@@ -129,10 +129,15 @@ record.
 
 - Measuring: folder identity and Git metadata, executable digests, the Codex
   route, and the dialogs that choose them.
-- Admission, and the host facts that only a first Setup Finish needs. Finish is
-  proven by the state at the click: the desktop judges the document shown then
-  with the live facts of that moment, and Go writes over that revision without
-  proving them again.
+- Admission, and the sign-in that only a first Setup Finish needs. The change
+  `journey` carries `signIn`: the ChatGPT page as it is at that moment and the
+  check the owner made in setup, or null where the page moved on or other work is
+  under way. Go judges the Finish over its own document and its own build
+  (`domain/settings.Complete`): the sign-in, every folder, the connection and the
+  app's answer over it. It refuses an incomplete one with `SETUP_INCOMPLETE` and
+  writes nothing. A finished setup stays finished and is not judged again. The
+  window shows the same steps from `src/ui/setup-completion.ts`, which decides
+  nothing.
 - The desktop's zod schema of the document, which checks what it shows.
 
 Go parses every input at the boundary, applies the rule and the invalidations of
@@ -148,6 +153,19 @@ another file, picked in its place and refused, answers with its refusal and
 changes nothing. So does another file whose handoff schema is not proven, where
 the saved one is proven and still there; where nothing proven is saved, or the
 saved file is gone, it takes its place.
+
+`domain/settings` decides both. The desktop states, beside what the check found,
+the path that was checked (`selectedPath`), the file it leads to and, where no
+file is at the saved path any more, that path (`missingPath`). The change
+`codexHost` is then refused with `CODEX_HOST_INCOMPATIBLE`, and
+`codexHostFailure` of another file writes nothing: it is answered before the
+change is admitted, so a running connector or an unfinished Stop neither refuses
+it nor is stopped for it, and the owner reads why the check failed. A saved file that could not be
+looked at is not stated as gone, so it stays.
+
+The saved Codex is judged as the file has it: a host change that was not saved
+hides its Task source in memory only, and the file still has it as proven. Where
+the file could not be read, no Codex is saved over it (`SETTINGS_READ_FAILED`).
 
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
@@ -366,6 +384,11 @@ route or Task source that the core only withdrew in memory is still in it.
   change: a start compares what is left of it with the saved settings.
 - An earlier release reads `config.json` by its name and leaves the mark where it
   is: it serves the saved settings.
+- A core that dies before the rename leaves the sibling of the mark or of
+  `config.json`. The next start removes both under the lock of the access store,
+  before any write: only private files of this user under exactly those names.
+  Where `config.json` is missing or cannot be read they stay, because one may be
+  the only copy of the settings. Nothing reads them.
 
 A core that takes the place of a lost one in the same run of the app is told
 more. `publish` names the owner's changes that the lost one gave no answer to,

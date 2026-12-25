@@ -199,11 +199,19 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 				t.Logf("killed with the change applied: %t, told as done: %t", applied, done)
 				// A kill inside the replacement leaves its sibling, which cannot be
 				// hit on demand: it is planted.
-				leftover := filepath.Join(fx.state, ".config.json.00000000-0000-4000-8000-0000000000ee.tmp")
-				must(t, os.WriteFile(leftover, []byte("{"), 0600))
+				leftovers := []string{filepath.Join(fx.state, ".config.json.00000000-0000-4000-8000-0000000000ee.tmp"),
+					filepath.Join(fx.state, ".resume-held.00000000-0000-4000-8000-0000000000ee.tmp")}
+				for _, leftover := range leftovers {
+					must(t, os.WriteFile(leftover, []byte("{"), 0600))
+				}
 
 				next := fx.start(t)
 				state, shown := next.publishesNext(kind == "remove" && !applied)
+				for _, leftover := range leftovers {
+					if _, err := os.Lstat(leftover); !os.IsNotExist(err) {
+						t.Fatalf("the start left %s: %v", filepath.Base(leftover), err)
+					}
+				}
 				held := folders(t, shown)
 				if state.Served != "granted" || held[other] != folders(t, saved)[other] || held[fx.workspace] != fx.folder {
 					t.Fatalf("the next engine shows %s %v, saved %v", state.Served, held, folders(t, saved))

@@ -225,7 +225,9 @@
     "task.handoff.create": "effect",
     "task.handoff.message": "effect",
     "task.handoff.continue": "effect",
-    "task.handoff.stop": "effect"
+    "task.handoff.stop": "effect",
+    "task.owner.list": "read",
+    "task.owner.stop": "effect"
   },
   "ordered": [
     "chat.check.begin",
@@ -1439,6 +1441,45 @@
         }
       }
     },
+    "TaskSourceControl": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["codex-message-schema/v1", "codex-interrupt-schema/v1"]
+        },
+        "protocol": {
+          "type": "text",
+          "values": ["codex-app-server/v2"]
+        },
+        "baseSchemaSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "schemaSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "TaskSourceControls": {
+      "type": "object",
+      "fields": {
+        "executableSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "message": {
+          "type": "TaskSourceControl",
+          "optional": true
+        },
+        "interrupt": {
+          "type": "TaskSourceControl",
+          "optional": true
+        },
+        "messageLacking": { "type": "boolean", "optional": true }
+      }
+    },
     "TaskCodexSource": {
       "type": "object",
       "fields": {
@@ -1492,6 +1533,10 @@
         },
         "followup": {
           "type": "TaskSourceFollowup",
+          "optional": true
+        },
+        "controls": {
+          "type": "TaskSourceControls",
           "optional": true
         },
         "socketPath": {
@@ -3651,10 +3696,102 @@
         }
       }
     },
+    "TaskHandoffOwnedRow": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id", "optional": true },
+        "lifecycle": {
+          "type": "text",
+          "values": [
+            "outcome_unknown",
+            "running",
+            "completed",
+            "failed",
+            "interrupted",
+            "needs_input",
+            "refused"
+          ]
+        },
+        "pending": {
+          "type": "text",
+          "optional": true,
+          "values": ["create", "continue", "resume", "message", "cancel"]
+        },
+        "reportedLifecycle": {
+          "type": "text",
+          "optional": true,
+          "values": ["completed", "failed", "interrupted"]
+        },
+        "cancelRequested": { "type": "boolean" },
+        "folder": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "startedAt": { "type": "utc", "optional": true },
+        "seenAt": { "type": "utc", "optional": true },
+        "canStop": { "type": "boolean" }
+      }
+    },
+    "TaskHandoffOwnedList": {
+      "type": "object",
+      "fields": {
+        "rows": { "type": "TaskHandoffOwnedRow[]", "maxItems": 50 }
+      }
+    },
     "TaskHandoffStatusRequest": {
       "type": "object",
       "fields": {
-        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" }
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "includeEvidence": { "type": "boolean", "optional": true }
+      }
+    },
+    "TaskHandoffReportedCommand": {
+      "type": "object",
+      "fields": {
+        "reportedExitCode": {
+          "type": "uint32",
+          "optional": true,
+          "maximum": 255
+        }
+      }
+    },
+    "TaskHandoffGap": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": [
+            "changed_paths",
+            "command_lines",
+            "history_completeness",
+            "exit_codes",
+            "other_items",
+            "truncated"
+          ]
+        }
+      }
+    },
+    "TaskHandoffReportedPath": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "minBytes": 1, "maxBytes": 1024 }
+      }
+    },
+    "TaskHandoffEvidence": {
+      "type": "object",
+      "fields": {
+        "reportedCommands": {
+          "type": "TaskHandoffReportedCommand[]",
+          "maxItems": 64
+        },
+        "commandCount": { "type": "uint32" },
+        "reportedPaths": {
+          "type": "TaskHandoffReportedPath[]",
+          "maxItems": 64
+        },
+        "unnamedPathCount": { "type": "uint32" },
+        "fileChangeCount": { "type": "uint32" },
+        "failedFileChangeCount": { "type": "uint32" },
+        "otherCount": { "type": "uint32" },
+        "gaps": { "type": "TaskHandoffGap[]", "maxItems": 6 }
       }
     },
     "TaskHandoffStatus": {
@@ -3663,7 +3800,14 @@
         "row": { "type": "TaskHandoffRow" },
         "reference": { "type": "TaskReference" },
         "capabilities": { "type": "TaskCapabilities" },
-        "mayNeedApproval": { "type": "boolean" }
+        "mayNeedApproval": { "type": "boolean" },
+        "observed": { "type": "boolean" },
+        "evidence": { "type": "TaskHandoffEvidence", "optional": true },
+        "evidenceState": {
+          "type": "text",
+          "optional": true,
+          "values": ["read", "unreadable", "turn_not_seen_ended"]
+        }
       }
     },
     "TaskHandoffResultRequest": {
@@ -3691,6 +3835,7 @@
           ]
         },
         "retained": { "type": "boolean" },
+        "observed": { "type": "boolean" },
         "text": { "type": "string", "maxBytes": 65536 }
       }
     },
@@ -3992,6 +4137,12 @@
           "description": "The owner's changes that engine gave no answer to, or withheld.",
           "maxItems": 32,
           "optional": true
+        },
+        "measured": {
+          "type": "string",
+          "description": "A check of the chosen Codex that the owner did not ask for. With it nothing is published.",
+          "maxBytes": 65536,
+          "optional": true
         }
       }
     },
@@ -4022,6 +4173,17 @@
         "publication": {
           "type": "ComputerAuthorityPublication",
           "optional": true
+        },
+        "unproven": { "type": "SettingsDocumentUnproven", "optional": true }
+      }
+    },
+    "SettingsDocumentUnproven": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "executableSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       }
     },
@@ -5790,6 +5952,10 @@
           "minBytes": 1,
           "maxBytes": 17,
           "pattern": "^(0|-?[1-9][0-9]{0,15})$"
+        },
+        "controls": {
+          "type": "TaskSourceControls",
+          "optional": true
         }
       }
     },
@@ -8902,6 +9068,12 @@
           "optional": true
         },
         "running": { "type": "text", "optional": true },
+        "handedOff": {
+          "type": "text",
+          "values": ["none", "some", "unknown"],
+          "description": "Of an update: whether a task handed off to Codex is unfinished. A journal that cannot be read is unknown.",
+          "optional": true
+        },
         "state": { "type": "SettingsDocumentState" }
       }
     },
@@ -8989,6 +9161,12 @@
         "drain": {
           "type": "id",
           "description": "Of an update: names this drain to calledoff.",
+          "optional": true
+        },
+        "handedOff": {
+          "type": "text",
+          "values": ["none", "some", "unknown"],
+          "description": "Of an update: whether a task handed off to Codex is unfinished. A journal that cannot be read is unknown.",
           "optional": true
         }
       }

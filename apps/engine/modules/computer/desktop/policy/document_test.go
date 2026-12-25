@@ -29,6 +29,8 @@ type owner struct {
 	outcome service.Outcome
 	quiet   bool
 	unread  bool
+	// shown is what a snapshot answers in place of a document that is damaged.
+	shown *service.SnapshotResult
 	// left is what the last engine left open.
 	left service.WithholdCommand
 }
@@ -75,6 +77,9 @@ func (o *owner) Retract(_ context.Context, command service.RetractCommand) (*ser
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
+	if o.shown != nil {
+		return o.shown, nil
+	}
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
 
@@ -118,6 +123,34 @@ func call(t *testing.T, d Document, method, operation, body string) (*envelope.O
 		}
 	}
 	return outcome, answer
+}
+
+// A change changes nothing only over a document that the file is known to have.
+func TestWhatLeavesTheSettingsAsTheyAre(t *testing.T) {
+	const other = `{"failure":"unsupported","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`
+	saved, revision := provenCodex(t), "1"
+	for name, row := range map[string]struct {
+		shown     *service.SnapshotResult
+		input     string
+		revision  *string
+		unchanged bool
+	}{
+		"another file":             {&service.SnapshotResult{Document: saved}, other, nil, true},
+		"the saved file":           {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/x/codex"}`, nil, false},
+		"a link to the saved file": {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/y/link","canonicalPath":"/x/codex"}`, nil, false},
+		"no saved Codex":           {&service.SnapshotResult{Document: saved.With("nativeHosts.codex", nil)}, other, nil, false},
+		"a file not read back":     {&service.SnapshotResult{Document: saved, Unread: true}, other, nil, false},
+		"no document":              {nil, other, nil, false},
+		"an input that is none":    {&service.SnapshotResult{Document: saved}, `{"failure":"else"}`, nil, false},
+		"asked over a revision":    {&service.SnapshotResult{Document: saved}, other, &revision, false},
+	} {
+		o := &owner{t: t, shown: row.shown}
+		got := Document{Owner: o}.Unchanged(t.Context(), wire.SettingsDocumentChange{Kind: "codexHostFailure", Now: "2026-12-23T00:00:00.000Z",
+			Input: row.input, Revision: row.revision})
+		if got != row.unchanged || len(o.asked) != 0 {
+			t.Error(name, got, o.asked)
+		}
+	}
 }
 
 // unheld is an authority that nobody holds.
@@ -170,6 +203,68 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	open := kept(t, "").With("computer.commands", "verification")
 	if next, err := o.left.Changes[0](open); err != nil || next.Text("computer.commands") != "none" {
 		t.Fatal("not the change that was asked", err)
+	}
+}
+
+// A first Finish is judged over the document and the running build. The desktop
+// states only the sign-in, and a claim beside it is no input.
+func TestAFirstFinishIsJudgedHere(t *testing.T) {
+	build := strings.Repeat("a", 64)
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	d := Document{Owner: o, BuildID: build, Claim: Lifetime(), Hold: unheld}
+	operations := 0
+	ask := func(input string) string {
+		t.Helper()
+		operations++
+		o.change = nil
+		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: "journey", Input: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, answer := call(t, d, "computer.settings.document.change", "op-finish-"+strconv.Itoa(operations), string(body))
+		if answer.Code != nil {
+			return *answer.Code
+		}
+		return answer.Status
+	}
+	const reading = `{"documentGeneration":1,"sequence":1}`
+	seen := func(state, build string) string {
+		return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
+			`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
+	}
+	value, err := domain.Decode([]byte(strings.NewReplacer("#B", build, "#F", "folder").Replace(`{
+		"computer":{"generation":1,"workspaces":[{"workspaceId":"#F","rootIdentity":{"device":"1","inode":"2"},
+			"accessCheck":{"buildId":"#B","computerGeneration":1,"rootIdentity":{"device":"1","inode":"2"}}}],"pendingEdit":null},
+		"connectors":{"secureMcp":{"generation":1,"tunnelId":"t","tunnelClient":{},"credential":"stored",
+			"chatgptApp":{"name":"Farol","tunnelId":"t","connectorGeneration":1},
+			"runtime":{"state":"ready","connectorGeneration":1,"computerGeneration":1,"runtimeGeneration":"r","buildId":"#B"},
+			"challenge":null,"attachment":{"tunnelId":"t","workspaceId":"#F","connectorGeneration":1,"computerGeneration":1,
+				"runtimeGeneration":"r","buildId":"#B","challengeSha256":"c"}}},
+		"setup":{"chatgpt":{"reachable":"reachable","verified":{"buildId":"#B"}},
+			"computer":{"reachable":"reachable","verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F"}},
+			"connect":{"verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F","runtimeGeneration":"r"}}}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete, _ := value.(*domain.Object)
+	if ask(seen("authenticated", build)) != "done" || !o.change.Finishing || !o.change.Proof(complete) {
+		t.Fatal("a complete setup")
+	}
+	if o.change.Proof(kept(t, "")) || o.change.Proof(complete.With("connectors.secureMcp.attachment", nil)) {
+		t.Fatal("the desktop's sign-in stood for the document")
+	}
+	for name, input := range map[string]string{
+		"signed out":    seen("signed_out", build),
+		"another build": seen("authenticated", strings.Repeat("b", 64)),
+		"nothing seen":  `{"currentStep":"connect","dismissed":true,"signIn":null}`,
+	} {
+		if ask(input) != "done" || !o.change.Finishing || o.change.Proof(complete) {
+			t.Error("complete with", name)
+		}
+	}
+	if code := ask(`{"currentStep":"connect","dismissed":true,"signIn":null,"complete":true}`); code != "SETTINGS_INPUT_INVALID" || o.change != nil {
+		t.Error("the desktop's own judgement was read", code)
 	}
 }
 
@@ -244,7 +339,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
 	recorded := map[string]string{
-		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"complete":false}`,
+		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,

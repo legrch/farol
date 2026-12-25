@@ -27,6 +27,9 @@ type writing struct {
 	adopt bool
 	// keep is the owner's word that what is saved is what he wants.
 	keep bool
+	// measured is a change that states what was measured of the Codex host, which
+	// its publication carries.
+	measured bool
 }
 
 // sourceChanged is a durable document that is no longer the one a credential
@@ -36,8 +39,8 @@ type sourceChanged struct{ durable *document.Object }
 func (sourceChanged) Error() string { return "settings file moved on" }
 
 // moves reports that a change moves what is being served: the approval, or what
-// running Tasks were given.
-func (s *Service) moves(ctx context.Context, before, candidate, original *document.Object) (bool, error) {
+// running Tasks were given. measured is a change that states a measurement.
+func (s *Service) moves(ctx context.Context, before, candidate, original *document.Object, measured bool) (bool, error) {
 	if err := s.unmoved(original); err != nil {
 		return false, err
 	}
@@ -50,6 +53,12 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	if err != nil || !same {
 		return !same, err
 	}
+	// A measurement travels with the change that states it, unless nothing can be
+	// served now: a measurement alone refuses no write. After any other write
+	// amend tells it to the publication in force.
+	if measured && s.tellable(ctx) {
+		return true, s.unmoved(original)
+	}
 	if s.deps.Tasks == nil {
 		return false, errTasks
 	}
@@ -58,6 +67,21 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 		return false, err
 	}
 	return changed, s.unmoved(original)
+}
+
+// tellable reports a measurement that no publication has carried, where one could
+// carry it now.
+func (s *Service) tellable(ctx context.Context) bool {
+	return s.authority != nil && s.authority.Behind() && !s.lost() && s.doubted == nil && !s.restricted(ctx)
+}
+
+// amend tells the publication that serves the saved document what was measured
+// since, after a write that withdrew nothing. That is no part of the write: a
+// failure changes nothing in its answer, and the next write tries again.
+func (s *Service) amend(ctx context.Context) {
+	if s.tellable(ctx) {
+		_ = s.authority.Amend(ctx, s.floored(s.current()))
+	}
 }
 
 // errServed joins the failure of a withdrawal after which not even the engine
@@ -140,18 +164,38 @@ func (s *Service) doubt(err error) {
 }
 
 // PublishCommand serves the approval of the document as it stands.
-type PublishCommand struct{}
+type PublishCommand struct {
+	// Takes is given the saved document under the turn and takes what was found
+	// of it that no document saves. With it nothing is withdrawn or published:
+	// the publication that serves the document is told what it now says more.
+	Takes func(saved *document.Object) bool
+}
 
 // PublishResult is its answer.
 type PublishResult struct{ Outcome }
 
 // Publish withdraws the served approval and publishes the current one: what a
-// new host does before anything may use it.
-func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult, error) {
+// new host does before anything may use it. A command that takes does neither.
+func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
+	}
+	if command.Takes != nil {
+		if current := s.current(); current == nil || !command.Takes(current) {
+			return &PublishResult{s.refused(codeInvalid)}, nil
+		}
+		if s.authority != nil && !s.lost() && s.authority.Behind() {
+			if s.authority.Amend(ctx, s.floored(s.current())) != nil {
+				return &PublishResult{s.refused(codeUnavailable)}, nil
+			}
+		}
+		// A state is shown all the same: what is wanted of the desktop changed.
+		s.mu.lock()
+		s.mark()
+		s.mu.unlock()
+		return &PublishResult{s.judged(s.done())}, nil
 	}
 	return &PublishResult{s.judged(s.serve(ctx))}, nil
 }
@@ -207,8 +251,9 @@ func (s *Service) serve(ctx context.Context) Outcome {
 
 // unpublish withdraws what is published over a document that is held back, and
 // may be there from before it was. A Stop that restricts refuses the call after
-// the engine has ended the publication for itself; it is asked again once that
-// Stop is over. The caller holds the turn and has found no withdrawal in doubt.
+// the engine has ended the publication for itself; the next publication or change
+// after that Stop asks it again, a restore does not. The caller holds the turn and
+// has found no withdrawal in doubt.
 func (s *Service) unpublish(ctx context.Context) error {
 	if !s.inherited || s.withdrawn {
 		return nil
@@ -375,7 +420,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		return nil
 	}
 	err = func() error {
-		changed, err := s.moves(ctx, before, candidate, original)
+		changed, err := s.moves(ctx, before, candidate, original, w.measured)
 		if err != nil {
 			return err
 		}
@@ -487,6 +532,9 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		case codeHeld:
 			return s.outcome(Done, held)
 		}
+		if publisher == nil {
+			s.amend(ctx)
+		}
 		return s.done()
 	}
 	if err == nil {
@@ -522,11 +570,10 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		// What was not sent left the file as it was.
 		fallback, unread, file = before, sent, s.inFile()
 	}
-	if !s.reread(fallback, file) {
+	if !s.reread(fallback, file, unread) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
-	s.unread = unread
 	// A credential settlement only: the fallback read returning exactly the
 	// saved document is the proof the first readback would have given. A write
 	// that withdrew authority keeps the stricter rule.

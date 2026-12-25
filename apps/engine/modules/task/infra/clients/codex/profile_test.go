@@ -167,7 +167,7 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 	}
 	qualified := snapshot.WithScratchIdentity(4, 5)
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
-	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection || SelectedProfile(seal.Selection).Interrupt != qualified.Interrupt {
+	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified.sealed()) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection || SelectedProfile(seal.Selection).Interrupt != qualified.Interrupt {
 		t.Fatal("publication sealed differently", seal)
 	}
 	var fenced error
@@ -241,9 +241,61 @@ func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
 	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
 		t.Fatal(out, err)
 	}
+	// The fence of a selected read compares this value: proofs that join the
+	// publication leave it as it was.
+	granted.Message, granted.Interrupt, granted.Measured = messageQualification(s), authorityInterrupt(s), true
+	proven, err := PublishedRead(true, granted, ref)
+	if err != nil || proven.Authority != out.Authority {
+		t.Fatal("proofs changed what the read is sealed to", proven, err)
+	}
 	granted.HostGeneration++
-	if out.Authority == any(*granted) {
-		t.Fatal("a later grant compares equal to the published one")
+	if moved, err := PublishedRead(true, granted, ref); err != nil || moved.Authority == out.Authority {
+		t.Fatal("a later grant compares equal to the published one", moved, err)
+	}
+}
+
+// A selected read is sealed to everything but the proofs: its claim and its
+// authority hold when they join, before and after the seal.
+func TestASealedReadHoldsWhenProofsJoin(t *testing.T) {
+	ctx := context.Background()
+	plain := authoritySnapshot()
+	proven := plain
+	proven.Message, proven.Interrupt, proven.Measured = messageQualification(plain.Selection), authorityInterrupt(plain.Selection), true
+	current := plain
+	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
+	read := ProfileRead{Source: "publication", ScratchDevice: 4, ScratchInode: 5,
+		Current: func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
+			return current.WithScratchIdentity(4, 5), ref, nil
+		},
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:      func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }}
+	open := func() (clientport.ProfileSeal, func() error) {
+		seal, err := read.Seal(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant, err := seal.Authority(func(context.Context) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seal, func() error { return grant(ctx, plain.WithScratchIdentity(4, 5).Selection.Binding) }
+	}
+	before, early := open()
+	current = proven
+	after, late := open()
+	if before.Snapshot != after.Snapshot || before.Source != after.Source || before.Selected != after.Selected {
+		t.Fatal("the claim would take another reader", before.Snapshot, after.Snapshot)
+	}
+	for name, ask := range map[string]func() error{"sealed before": early, "sealed after": late} {
+		if err := ask(); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	current = plain
+	current.ComputerGeneration++
+	current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
+	if err := early(); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("another publication kept the read", err)
 	}
 }
 

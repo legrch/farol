@@ -12,7 +12,11 @@ import (
 // observable: a refusal wins over an unknown outcome, and an unrecorded Send
 // over a plain unknown.
 func outcome(value any, err error) (*envelope.Outcome, error) {
+	var cause domain.CheckRefusal
 	switch {
+	case errors.As(err, &cause):
+		// Why the check may not begin, in the code the owner is shown.
+		return &envelope.Outcome{Status: "refused", Code: cause.Error()}, nil
 	case errors.Is(err, domain.ErrBusy):
 		return &envelope.Outcome{Status: "refused", Code: "CHATGPT_TASK_IN_PROGRESS"}, nil
 	case errors.Is(err, domain.ErrRefused):

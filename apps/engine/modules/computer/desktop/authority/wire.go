@@ -42,6 +42,8 @@ type Calls struct {
 	// Announced tells the owner of the settings of such a change before it is
 	// made, and of one that is then not made. It may be absent.
 	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool) (code string))
+	// Unchanged reports a change that would leave the settings as they are shown.
+	Unchanged func(context.Context, wire.SettingsDocumentChange) bool
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop capability.ResumeDesktop
 	Slot    interface {
@@ -51,6 +53,9 @@ type Calls struct {
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
+	// HandedOff says whether a handed-off task is unfinished: none, some or
+	// unknown. An update is told it with its hold.
+	HandedOff func() string
 	// NewID names a hold.
 	NewID func() string
 	// State is the settings document as its owner now shows it.
@@ -227,6 +232,12 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	if !ok {
 		return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "refused", Code: optional(codeInput)})
 	}
+	// A failed check of a Codex that is not the saved one says nothing about it. It
+	// is no change to admit or to stop anything for, and the desktop shows why the
+	// check failed.
+	if body.Change != nil && body.Change.Kind == "codexHostFailure" && c.Unchanged(ctx, *body.Change) {
+		return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "done"})
+	}
 	// A desktop that quits, or has not said what it knows, admits no command.
 	if c.Desktop.Facts().Closed {
 		return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "refused", Code: optional(codeTransition)})
@@ -285,6 +296,9 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 		id := c.NewID()
 		c.Holds.Keep(ctx, id, release)
 		answer.Status, answer.Code, answer.Id = "done", nil, &id
+		if body.Kind == "update" && c.HandedOff != nil {
+			answer.HandedOff = optional(c.HandedOff())
+		}
 	}
 	var err error
 	answer.State, err = c.shown(ctx)

@@ -92,9 +92,11 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 		"unknown":    {true, profileTestChild{roots: []profile.Root{root}, errs: []error{nil}}, task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
 		"moved":      {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
 		"lost":       {true, profileTestChild{roots: []profile.Root{root, root}, errs: []error{nil, broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
+		// A journal that was released leaves a plain refusal behind.
+		"released": {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			journal := &profileTestCloser{err: broken}
+			journal := &profileTestCloser{err: c.joined}
 			child := c.child
 			got, err := OpenChild(c.bound, "profile", &child, func(seen profile.Root) (*profileTestCloser, error) {
 				if seen != root {
@@ -111,6 +113,10 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 			}
 			if child.reads != c.reads || journal.closes != c.closes || errors.Is(err, broken) != (c.joined != nil) {
 				t.Fatal("changed child kept its journal or lost an error", child.reads, journal.closes, err)
+			}
+			// Only the plain failure answers whether it refused.
+			if _, plain := err.(*Failure); plain == (c.joined != nil) {
+				t.Fatalf("%T %v", err, err)
 			}
 		})
 	}
@@ -246,5 +252,62 @@ func TestChatCodexOffersNoStop(t *testing.T) {
 	}
 	if !Missing(ChatCodex(nil)) || !Missing(ChatCodex((*runtimeTestObserved)(nil))) {
 		t.Fatal("an absent provider was wrapped into a present one")
+	}
+}
+
+// Only a child that can be named is read for a task.
+func TestOwedReadsOnlyTheNamedChild(t *testing.T) {
+	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
+	var asked []profile.Root
+	unfinished := func(r profile.Root) bool { asked = append(asked, r); return true }
+	child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
+	owed := Owed(child, unfinished)
+	if child.reads != 0 {
+		t.Fatal("read before it was asked")
+	}
+	var absent *profileTestChild
+	if !owed() || owed() || Owed(absent, unfinished)() || !slices.Equal(asked, []profile.Root{root}) {
+		t.Fatal(asked)
+	}
+}
+
+func TestHandedOffLooksOnlyAtAChildThatCanBeNamed(t *testing.T) {
+	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
+	for serves, unread := range map[bool]string{false: "none", true: "unknown"} {
+		var asked []profile.Root
+		look := func(r profile.Root) (unfinished, ever, whole bool) { asked = append(asked, r); return true, true, true }
+		child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
+		on := !serves
+		current := func() bool { return on }
+		handedOff := HandedOff(child, look, current)
+		on = serves // Known only once the start composed the handoff.
+		var absent *profileTestChild
+		if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, current)(); first != "some" || gone != unread || none != unread || !slices.Equal(asked, []profile.Root{root}) {
+			t.Fatal(serves, first, gone, none, asked)
+		}
+	}
+}
+
+// A journal that does not show everything holds an update back only where the run
+// serves the handoff, or where a task was handed off before.
+func TestHandedOffIsUnsureOnlyWhereTheHandoffWasUsed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		unfinished, ever, whole bool
+		off, on                 string
+	}{
+		"no task, or no journal":      {whole: true, off: "none", on: "none"},
+		"all at their end":            {ever: true, whole: true, off: "none", on: "none"},
+		"one unfinished":              {unfinished: true, ever: true, whole: true, off: "some", on: "some"},
+		"one unfinished, not settled": {unfinished: true, ever: true, off: "some", on: "some"},
+		"handed off before":           {ever: true, off: "unknown", on: "unknown"},
+		"cannot be read":              {off: "none", on: "unknown"},
+	} {
+		look := func(profile.Root) (unfinished, ever, whole bool) { return tc.unfinished, tc.ever, tc.whole }
+		for serves, want := range map[bool]string{false: tc.off, true: tc.on} {
+			child := &profileTestChild{roots: []profile.Root{{}}, errs: []error{nil}}
+			if got := HandedOff(child, look, func() bool { return serves })(); got != want {
+				t.Error(name, serves, got)
+			}
+		}
 	}
 }

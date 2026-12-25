@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 )
 
@@ -82,6 +83,10 @@ func record(taskID, operationID string, action control.Action, receipt control.R
 	return capability.WorkflowRecord{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: capability.WorkflowReceiptState(receipt.State), Outcome: lifecycle(receipt.Lifecycle), Reference: capability.WorkflowReference(receipt.Reference), Output: receipt.Result, CancelRequested: receipt.CancelRequested}, nil
 }
 func mutation(out *control.MutationResponse, err error, taskID, operationID string, action control.Action) (capability.WorkflowRecord, error) {
+	var failure *control.Failure
+	if errors.As(err, &failure) && failure.Code == "TASK_PROJECT_BUSY" {
+		return capability.WorkflowRecord{}, task.ErrBusy
+	}
 	if err != nil {
 		return capability.WorkflowRecord{}, err
 	}

@@ -262,6 +262,33 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 		})
 	}
 }
+
+// refusingJournal answers every admission with one error and stores nothing.
+type refusingJournal struct {
+	*fakeJournal
+	err error
+}
+
+func (j refusingJournal) Admit(context.Context, task.Intent, uint64, task.Task) (*repo.Admission, error) {
+	return nil, j.err
+}
+
+// Only a journal without room says that nothing was stored. One that went away
+// may hold the operation.
+func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
+	for _, c := range []struct{ met, want error }{
+		{task.ErrFull, task.ErrUnavailable},
+		{task.ErrUnavailable, task.ErrUnknown},
+		{task.ErrUnknown, task.ErrUnknown},
+		{errors.New("lost admit acknowledgement"), task.ErrUnknown},
+	} {
+		_, j, a, f, _ := setup(task.Codex)
+		s := newService(refusingJournal{j, c.met}, a, map[task.Provider]client.Provider{task.Codex: f}, nil)
+		if out, err := s.Create(ctx, request(task.Codex)); out != nil || err != c.want || f.calls != 0 {
+			t.Fatal(c.met, out, err, f.calls)
+		}
+	}
+}
 func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 	for _, window := range []string{"admit", "dispatch", "finish"} {
 		t.Run(window, func(t *testing.T) {
@@ -438,6 +465,21 @@ func TestObserveRejectsForeignTurnAndDoesNotPersistFalseTerminal(t *testing.T) {
 	f.observation.Reference.TurnID = "foreign"
 	_, err := s.Result(ctx, ResultQuery{"task-1"})
 	if !errors.Is(err, task.ErrIdentity) {
+		t.Fatal(err)
+	}
+	snapshot, _ := j.Read(ctx, "task-1")
+	if snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(snapshot)
+	}
+}
+
+// A delegation whose turn completed without a text to read keeps waiting: the
+// terminal state is not stored.
+func TestObserveKeepsADelegationWithoutItsTextRunning(t *testing.T) {
+	s, j, _, f, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	f.observation.Lifecycle, f.observation.Result, f.observation.Unreadable = task.Completed, "", true
+	if _, err := s.Result(ctx, ResultQuery{"task-1"}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
 	}
 	snapshot, _ := j.Read(ctx, "task-1")
@@ -718,6 +760,23 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	_, _ = s.Create(ctx, request(task.Codex))
 	if f.calls != 1 {
 		t.Fatal("replayed uncertain effect")
+	}
+}
+
+// The one refusal that a thread does not contradict.
+func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
+	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	for at, settled := range map[task.Reference]bool{{ThreadID: "thread"}: true, {ThreadID: "thread", TurnID: "turn"}: false} {
+		s, j, _, f, _ := setup(task.Codex)
+		f.progress, f.receipt = []task.Reference{at}, refused
+		r, err := s.Create(ctx, request(task.Codex))
+		if err != nil || (r.Receipt == refused) != settled || !settled && r.Receipt.State != task.Uncertain {
+			t.Fatal(at, r, err)
+		}
+		snapshot, _ := j.Read(ctx, "task-1")
+		if (snapshot.Pending == "") != settled || (snapshot.Task.Lifecycle == task.Refused) != settled {
+			t.Fatal(at, snapshot)
+		}
 	}
 }
 

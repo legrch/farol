@@ -43,6 +43,16 @@ var chatGptSighting = either(
 	strict(nil, field{"state", oneOf("signed_out", "unreachable", "unsupported", "outcome_unknown")}),
 )
 
+// pageReading says which document of the ChatGPT page was read, and when among
+// its reads.
+var pageReading = strict(nil, field{"documentGeneration", integer()}, field{"sequence", integer()})
+
+// signInSeen is the sign-in as the desktop sees it at a Finish, beside the check
+// the owner made in setup.
+var signInSeen = strict(nil, field{"state", oneOf("authenticated", "signed_out", "unknown")},
+	field{"binding", nullable(pageReading)},
+	field{"check", nullable(strict(nil, field{"buildId", digest}, field{"binding", pageReading}))})
+
 // hostSource binds the reported Task source to the reported host.
 func hostSource(host *Object) bool {
 	source := host.At("taskSource")
@@ -58,6 +68,13 @@ func hostSource(host *Object) bool {
 		}
 	}
 	return source.Text("handoff.status") != "supported" || source.Text("handoff.contract.version") == host.Text("version")
+}
+
+// controlWitness is the proof of one further control of a host. It travels to
+// the publications and no saved form has a place for it.
+func controlWitness(kind string) check {
+	return strict(nil, field{"kind", exactly(kind)}, field{"protocol", exactly("codex-app-server/v2")},
+		field{"baseSchemaSha256", digest}, field{"schemaSha256", digest})
 }
 
 var inputs = map[string]check{
@@ -100,13 +117,19 @@ var inputs = map[string]check{
 	"general":   strict(nil, generalFields...),
 	"visitStep": strict(nil, field{"step", stepID}),
 	"journey": strict(nil, field{"currentStep", stepID}, field{"dismissed", boolean()},
-		field{"complete", boolean()}),
+		field{"signIn", nullable(signInSeen)}),
 	"observeChatGpt": strict(nil, field{"observation", chatGptSighting}, field{"preserve", boolean()}),
 	"codexHost": strict(hostSource, field{"executablePath", anyText()}, field{"executableSha256", digest},
 		field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
 		field{"schemaSha256", digest}, field{"buildId", digest},
-		field{"taskSource", otherwise(null, nullable(taskEvidence))}),
-	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)}),
+		field{"taskSource", otherwise(null, nullable(taskEvidence))},
+		field{"taskControls", optional(strict(nil,
+			field{"messageLacking", optional(exactly(true))},
+			field{"message", optional(controlWitness("codex-message-schema/v1"))},
+			field{"interrupt", optional(controlWitness("codex-interrupt-schema/v1"))}))},
+		field{"selectedPath", optional(anyText())}, field{"missingPath", optional(anyText())}),
+	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)},
+		field{"selectedPath", optional(anyText())}, field{"canonicalPath", optional(anyText())}),
 	"codexLive": strict(nil, field{"model", exactly("gpt-6-astra")}, field{"executableSha256", digest},
 		field{"schemaSha256", digest}, field{"buildId", digest}),
 	"codexLiveFailure":  strict(nil, field{"failure", oneOf("failed", "model_unavailable", "outcome_unknown")}),

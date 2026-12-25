@@ -207,6 +207,44 @@ func TestTheNextCoreIsNotBoundByAStopItsPredecessorLeft(t *testing.T) {
 	}
 }
 
+// An unfinished Stop holds every change of Codex back, but not the word that
+// another file than the saved one failed its check: that is answered as it is,
+// and no Stop is asked for it.
+func TestAFailedCheckOfAnotherCodexPassesAnUnfinishedStop(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.authority("codex", codexChoice())
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	e.joins()
+	address := fx.runs(t)[0]
+	made := e.changed(e.ok("computer.authority.change", fx.another(t), "add"))
+	left := fx.unfinished(t)
+	if made.Status != "unknown" || left == "" {
+		t.Fatalf("the change that left the Stop: %s %s", made.Status, value(made.Code))
+	}
+	failed := func(operation, path string) wire.ComputerAuthorityChanged {
+		return e.changed(e.ok("computer.authority.change", command("host.select-codex", "codexHostFailure",
+			map[string]any{"failure": "unsupported", "selectedPath": path, "canonicalPath": path}), operation))
+	}
+	before := fx.saved(t)
+	if other := failed("other", "/usr/bin/false"); other.Status != "done" || other.Code != nil || other.Stopped || other.Recorded {
+		t.Errorf("a check of another file: %+v", other)
+	}
+	if chosen := failed("chosen", "/usr/bin/true"); chosen.Status == "done" || value(chosen.Code) == "" {
+		t.Errorf("a check of the saved file: %s %s", chosen.Status, value(chosen.Code))
+	}
+	if !bytes.Equal(before, fx.saved(t)) || fx.unfinished(t) != left {
+		t.Error("the settings or the Stop moved")
+	}
+	e.kill(t)
+	gone(t, address)
+}
+
 // A member that never leaves ends the change unconfirmed. The core that wrote
 // the Stop stays bound by it, so a second one is refused having written nothing;
 // the one after it takes the profile over.

@@ -14,7 +14,12 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["computer", "go-core", "mutation-leftovers"]
+      "added": [
+        "computer",
+        "go-core",
+        "mutation-leftovers",
+        "retired-mutations"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -23,6 +28,7 @@
         "AUTHORITY_CHANGE_IN_PROGRESS",
         "AdmissionOperationID",
         "Agent",
+        "AppChosen",
         "AppName",
         "ApprovalDigest",
         "AttemptID",
@@ -36,7 +42,14 @@
         "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
         "COMPUTER_FENCE_UNHELD",
         "COMPUTER_MCP_",
+        "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+        "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+        "CONNECTION_CHECK_HOST_NOT_READY",
+        "CONNECTION_CHECK_OWNER_CHANGED",
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+        "CONNECTION_CHECK_SETUP_UNRESOLVED",
         "CONNECTOR_ALREADY_RUNNING",
+        "CONNECTOR_APP_TARGET_REQUIRED",
         "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
         "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
         "CONNECTOR_CONFIGURE_FAILED",
@@ -82,11 +95,13 @@
         "PendingEdit",
         "Project",
         "ProjectID",
+        "Proved",
         "Provider",
         "PublishOperationID",
         "Refused",
         "Restore",
         "Running",
+        "RuntimeCurrent",
         "RuntimeGeneration",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
@@ -95,6 +110,7 @@
         "SettingsRevision",
         "Slot",
         "SocketPath",
+        "Spent",
         "Starting",
         "Stream",
         "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
@@ -102,7 +118,9 @@
         "Task",
         "ThreadID",
         "Token",
+        "TunnelChosen",
         "TunnelID",
+        "Unresolved",
         "Unsettled",
         "Value",
         "Workspace",
@@ -250,6 +268,10 @@
     {
       "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
       "added": ["EndedLeftRunning"]
+    },
+    {
+      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
+      "added": ["Excluded"]
     }
   ],
   "computer-access": [
@@ -272,6 +294,7 @@
         "AUTHORITY_CHANGE_IN_PROGRESS",
         "AdmissionOperationID",
         "Agent",
+        "AppChosen",
         "AppName",
         "ApprovalDigest",
         "AttemptID",
@@ -281,7 +304,14 @@
         "COMPUTER_CONNECTION_CHECK_BUSY",
         "COMPUTER_FENCE_UNHELD",
         "COMPUTER_MCP_",
+        "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+        "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+        "CONNECTION_CHECK_HOST_NOT_READY",
+        "CONNECTION_CHECK_OWNER_CHANGED",
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+        "CONNECTION_CHECK_SETUP_UNRESOLVED",
         "CONNECTOR_ALREADY_RUNNING",
+        "CONNECTOR_APP_TARGET_REQUIRED",
         "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
         "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
         "CONNECTOR_CONFIGURE_FAILED",
@@ -328,12 +358,14 @@
         "Prior",
         "Project",
         "ProjectID",
+        "Proved",
         "Provider",
         "PublishOperationID",
         "Restore",
         "RootDevice",
         "RootInode",
         "Running",
+        "RuntimeCurrent",
         "RuntimeGeneration",
         "RuntimeID",
         "SECURE_MCP_WORKSPACE_LIMIT",
@@ -342,14 +374,17 @@
         "SETTINGS_INPUT_INVALID",
         "Slot",
         "SocketPath",
+        "Spent",
         "Starting",
         "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
         "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
         "Task",
         "ThreadID",
         "Token",
+        "TunnelChosen",
         "TunnelID",
         "TurnID",
+        "Unresolved",
         "Writer",
         "accessCheck",
         "after",
@@ -461,6 +496,10 @@
     {
       "why": "The private name of a first write, which an opening finishes or removes. The release neither reads nor removes it: what a downgrade over one does is in docs/reference/modules/computer/access.md.",
       "added": ["first.tmp"]
+    },
+    {
+      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
+      "added": ["Excluded"]
     }
   ],
   "config": [
@@ -510,7 +549,9 @@
         "CHECKPOINT_STATE",
         "CHECKPOINT_STORE_FAILED",
         "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH",
+        "CODEX_HOST_INTERRUPT_UNAVAILABLE",
         "CODEX_HOST_MESSAGE_UNAVAILABLE",
+        "CODEX_MUTATION_NOT_WRITTEN",
         "CODEX_READ_LAUNCH_INVALID",
         "COMPUTER_ADMISSION_REFUSED",
         "COMPUTER_ADMISSION_UNKNOWN",
@@ -715,7 +756,10 @@
         "SUMMARY_ENGINE_NOT_SELECTED",
         "SUMMARY_OBSERVATION_FAILED",
         "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+        "TASK_DISPATCH_CHANGED",
+        "TASK_NOT_SENT",
         "TASK_OBSERVATION_PASSED",
+        "TASK_OUTCOME_NEVER_KNOWN",
         "TASK_PROJECT_BUSY",
         "TASK_READ_SCRATCH_CHANGED",
         "TASK_READ_SCRATCH_CLOSED",
@@ -743,6 +787,7 @@
         "TASK_RUNTIME_RESERVATION_UNKNOWN",
         "TASK_RUNTIME_UNAVAILABLE",
         "TASK_STATE_UNCONFIRMED",
+        "TASK_TURN_NOT_STARTED",
         "TASK_TURN_STALE",
         "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID",
         "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
@@ -778,6 +823,7 @@
         "WINDOW_OPEN_FAILED",
         "WORKSPACE_LIMIT_REACHED",
         "WORKSPACE_METADATA_NOT_KEPT",
+        "WORKSPACE_PATH_EXCLUDED",
         "admission_policy",
         "awaiting_confirmation",
         "check-failed",
@@ -807,6 +853,8 @@
         "host.codex-base-schema",
         "host.codex-followup-schema",
         "host.codex-handoff-schema",
+        "host.codex-interrupt-schema",
+        "host.codex-message-schema",
         "host_context_confirmed",
         "host_readonly_task_unavailable",
         "host_settings_policy_changed",
@@ -835,6 +883,7 @@
         "tunnel_request_failed",
         "tunnel_response_invalid",
         "tunnel_unavailable",
+        "turn_not_seen_ended",
         "untouched",
         "validated",
         "verification-refused",
@@ -1771,6 +1820,10 @@
         "WORKFLOW_STATE_REFUSED",
         "WORKFLOW_UNAVAILABLE"
       ]
+    },
+    {
+      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT is a refusal there too, and so is TASK_TURN_NOT_STARTED, which the handoff service stores and this check does not see. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
+      "added": ["TASK_NOT_SENT", "TASK_OUTCOME_NEVER_KNOWN"]
     }
   ],
   "quit-receipt": [
@@ -1840,6 +1893,10 @@
         "Unknown",
         "unresolved-"
       ]
+    },
+    {
+      "why": "A refusal or an error that is answered to the caller, and not written into the store.",
+      "added": ["COMPUTER_MUTATION_STORE_UNAVAILABLE", "UPDATE_WORK_PENDING"]
     }
   ],
   "release-journal": [

@@ -27,3 +27,17 @@ func TestPublishedEffectsNeedEveryHandoffRead(t *testing.T) {
 		}
 	}
 }
+
+// The owner's list and stop of coding tasks are the desktop's alone: no
+// connector may serve either.
+func TestPublishedLeavesOutTheOwnersTaskMethods(t *testing.T) {
+	published := Published()
+	for _, owned := range []string{"task.owner.list", "task.owner.stop"} {
+		if !wire.KnownMethod(owned) {
+			t.Fatal("not a method", owned)
+		}
+		if _, ok := published[owned]; ok {
+			t.Error("a connector may serve", owned)
+		}
+	}
+}

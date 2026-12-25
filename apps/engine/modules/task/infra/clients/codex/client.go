@@ -24,6 +24,7 @@ type Client struct {
 	followup        FollowupQualification
 	interrupt       InterruptQualification
 	message         MessageQualification
+	measured        bool
 	boundary        Boundary
 	now             func() time.Time
 	recheck         func(context.Context, task.Binding) error
@@ -51,11 +52,12 @@ type Client struct {
 // explicitly invoked. Use NativeBoundary for production and an injected pipe
 // boundary for hermetic source tests. The current grant checker is mandatory.
 func New(o Options) (*Client, error) {
-	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) || (o.Message != (MessageQualification{}) && !o.Message.valid(o.Selection)) {
+	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) || (o.Message != (MessageQualification{}) && !o.Message.valid(o.Selection)) ||
+		(o.Selection.StopOnly && (o.Followup != (FollowupQualification{}) || o.Message != (MessageQualification{}))) {
 		return nil, task.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
+	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, measured: o.Measured, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
 }
 
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
@@ -125,7 +127,7 @@ func (c *Client) ensure(ctx context.Context) error {
 	var conn *proxy
 	if p != nil {
 		conn = newProxy(&clientProcess{Process: p})
-		conn.notification = c.notification
+		conn.notification, conn.stopOnly = c.notification, c.selection.StopOnly
 	}
 	c.mu.Lock()
 	c.connection = conn
@@ -174,7 +176,8 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	if _, err := c.qualify(ctx); err != nil {
 		return task.Capabilities{}, err
 	}
-	return task.Capabilities{Create: true, Continue: c.followup.valid(c.selection), Message: true, Cancel: c.interrupt.valid(c.selection)}, nil
+	starts := !c.selection.StopOnly
+	return task.Capabilities{Create: starts, Continue: c.followup.valid(c.selection), Message: starts, Cancel: c.interrupt.valid(c.selection)}, nil
 }
 
 // refused names no lifecycle: nothing ran, and the journal settles a rejected
@@ -196,7 +199,9 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if i.Action != task.Create || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) || i.Binding != c.selection.Binding || i.Expected != (task.Reference{}) || !i.Parent.Valid() || !task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
-	if !c.sendable(i) {
+	// A delegation of a Chat turn needs no proof to be sent, so this one is
+	// refused by name.
+	if c.selection.StopOnly || !c.sendable(i) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
 	}
 	raw, err := json.Marshal(d)
@@ -232,13 +237,13 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	}
 	ref := task.Reference{}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
-	// From here even a malformed/error/lost reply cannot attest no effect.
+	// From a first byte even a malformed/error/lost reply cannot attest no effect.
 	m, err := c.mutationRPC(ctx, "thread/start", map[string]any{
 		"projectId": i.Binding.ProjectID, "cwd": i.Binding.Writer.Path, "ephemeral": false, "model": i.Binding.Model,
 		"sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy, "allowProviderModelFallback": false,
 	}, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	thread, ok := object(m, "thread")
 	id, haveID := str(thread, "id")
@@ -251,11 +256,10 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	ref.ThreadID = id
-	if err := publish(progress, ref); err != nil {
-		return uncertain()
-	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return uncertain()
+	// No turn was asked for yet: whatever changed leaves only an empty thread. A
+	// thread that could not be stored binds the journal's owner, not this answer.
+	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
+		return c.unanswered(errNotWritten, i, ref)
 	}
 	policy := map[string]any{"type": kind, "networkAccess": false}
 	if c.selection.Sandbox == "workspace-write" {
@@ -268,7 +272,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	nameMessage(params, i)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	turn, ok := object(m, "turn")
 	turnID, haveID := str(turn, "id")
@@ -317,7 +321,9 @@ type Options struct {
 	Interrupt InterruptQualification
 	// Zero refuses create and follow-up of a handed off task, and nothing else. A
 	// nonzero value must match Selection.
-	Message  MessageQualification
+	Message MessageQualification
+	// Measured is AuthoritySnapshot's.
+	Measured bool
 	Boundary Boundary
 	Now      func() time.Time
 	// Recheck must use the owning current grant and selected route/config/host

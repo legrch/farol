@@ -73,6 +73,16 @@ describe("WorkspaceEditResults", () => {
     });
     expect(r.host.textContent).toContain("Edit not applied");
   });
+  it("says that an observation found the settings unusable", () => {
+    const id = `observe:${operationId}`;
+    const r = render({
+      delivery: true,
+      intents: { [id]: intent(id, "refused", "SETTINGS_UNAVAILABLE") },
+    });
+    expect(r.host.textContent).toContain(
+      "Farol could not use its settings just now. Try again",
+    );
+  });
   it("renders nothing without an operation", () => {
     expect(render().host.textContent).toBe("");
   });

@@ -328,6 +328,9 @@ func TestTaskHandoffShapesAreClosedAndTyped(t *testing.T) {
 			t.Fatal("wrong effect classification", method)
 		}
 	}
+	if !KnownMethod("task.owner.list") || RequiresOperationID("task.owner.list") || !KnownMethod("task.owner.stop") || !RequiresOperationID("task.owner.stop") {
+		t.Fatal("wrong classification of the owner's methods")
+	}
 }
 
 func TestTaskHandoffShapeLimits(t *testing.T) {
@@ -361,6 +364,36 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	check("TaskHandoffProject", "revision", nil, true)
 	check("TaskHandoffStatusRequest", "taskId", "t-0123456789abcdef0123456", false)
 	check("TaskHandoffStatusRequest", "taskId", "task", false)
+	check("TaskHandoffStatusRequest", "includeEvidence", nil, true)
+	tooMany := func(value any) []any {
+		out := make([]any, 65)
+		for i := range out {
+			out[i] = value
+		}
+		return out
+	}
+	// A status carries what a turn reported only when it was read.
+	check("TaskHandoffStatus", "evidence", fixture["TaskHandoffEvidence"], true)
+	check("TaskHandoffStatus", "evidence", nil, true)
+	check("TaskHandoffReportedCommand", "reportedExitCode", nil, true)
+	check("TaskHandoffReportedCommand", "reportedExitCode", 256, false)
+	check("TaskHandoffReportedCommand", "reportedExitCode", -1, false)
+	check("TaskHandoffGap", "kind", "verified", false)
+	check("TaskHandoffEvidence", "reportedPaths", tooMany(fixture["TaskHandoffReportedPath"]), false)
+	// The reader names a path of 1024 bytes: deep and CJK names are ordinary.
+	longest := strings.Repeat("\u6f22", 341) + "n"
+	check("TaskHandoffReportedPath", "path", longest, true)
+	check("TaskHandoffReportedPath", "path", longest+"n", false)
+	check("TaskHandoffReportedPath", "path", "", false)
+	check("TaskHandoffReportedPath", "path", nil, false)
+	check("TaskHandoffEvidence", "reportedPaths", []any{map[string]any{"path": longest}}, true)
+	// An evidence that was asked for says what became of the read.
+	for _, state := range []string{"read", "unreadable", "turn_not_seen_ended"} {
+		check("TaskHandoffStatus", "evidenceState", state, true)
+	}
+	check("TaskHandoffStatus", "evidenceState", "verified", false)
+	check("TaskHandoffEvidence", "reportedCommands", tooMany(fixture["TaskHandoffReportedCommand"]), false)
+	check("TaskHandoffEvidence", "gaps", nil, false)
 	check("TaskHandoffListRequest", "limit", nil, true)
 	check("TaskHandoffListRequest", "limit", 0, false)
 	check("TaskHandoffListRequest", "limit", 51, false)
@@ -375,6 +408,10 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"]}, true)
 	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"], fixture["TaskHandoffProject"]}, false)
 	check("TaskHandoffRow", "lifecycle", "accepted", false)
+	// Whoever answers says whether Codex was asked, or the answer is refused.
+	for _, name := range []string{"TaskHandoffStatus", "TaskHandoffResult"} {
+		check(name, "observed", nil, false)
+	}
 	check("TaskHandoffRow", "pending", "deliver", false)
 	check("TaskHandoffResult", "text", strings.Repeat("x", 65536), true)
 	check("TaskHandoffResult", "text", strings.Repeat("x", 65537), false)

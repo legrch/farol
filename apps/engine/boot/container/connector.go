@@ -13,6 +13,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -20,6 +21,7 @@ import (
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
@@ -40,7 +42,18 @@ import (
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -77,14 +90,14 @@ func TypedCalls() (connectordesktop.Typed, error) {
 // root when called.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes },
-		func() *delegation.HostRead { return s.codexRead }, buildID, journal, clock, start, originalStop, restriction)
+		func() *delegation.HostRead { return s.codexRead }, func() *handoffdesktop.Ingress { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root. Its admission is
-// constructed here, once per backend lifetime. mutations, shell and codex answer
-// with what the root has when the connector is called.
+// constructed here, once per backend lifetime. mutations, shell, codex and handoff
+// answer with what the root has when the connector is called.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
-	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead,
+	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffdesktop.Ingress,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
@@ -102,7 +115,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
 		Shell:     shell,
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
-			return codexMethods(connector.Lifetime, root, codex(), slot)
+			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
 		Typed: typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
@@ -171,6 +184,10 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.compose()
 	r.reserving.Authority, r.client, r.folders = area.authority, area.tunnel, area.route()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
+	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
+		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
+		Claims: r.claims, BuildID: r.buildID,
+	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -192,7 +209,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.authority = area.calls(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
-	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, Claim: r.document.Claim}
+	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, HandedOff: r.handedOff(), Claim: r.document.Claim}
 }
 
 // connectionMoved ends the waits of the window: a file mark moved.
@@ -211,6 +228,57 @@ func (r *nativeRuntime) connectionCommanded(ctx context.Context, answered bool) 
 func closeConnection(s *connectionsvc.Service) error {
 	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
 	return err
+}
+
+// handoff composes the task methods of the connector where the launch turned
+// them on, and the owner's own methods of the host pipe with or without that.
+// Nothing opens until the first call. measured is what the desktop proved last of
+// its Codex, which the owner's stop asks in every launch.
+func (a *taskArea) handoff(measured *policydesktop.Measured) *handoffdesktop.Ingress {
+	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
+	grants := publicationpeer.Grants{Publication: taskPublication(current.published), HostID: a.read.HostID, Scratch: shared.Scratch(),
+		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
+		Retained: new(publicationpeer.Retained)}
+	deadlines := budget.New(time.Now, context.WithDeadline)
+	turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
+	over := func(p *TaskProfile) handoffsvc.Dependencies {
+		return handoffsvc.Dependencies{
+			Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+			Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
+			Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}
+	}
+	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
+		Tasks: func() (handoffdesktop.Tasks, error) {
+			p, err := shared.Open()
+			return handoffdesktop.Served(p.service(), err, turns, over(p))
+		},
+		Owner: func() (handoffdesktop.Owned, error) {
+			p, err := shared.Open()
+			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured.Held)})
+		}})
+}
+
+// closeCodexRead shuts the read before the handoff ends the lifetime they share,
+// ends the handoff, which joins its calls, and then ends the read, which lets go
+// of the scratch. Each is asked whatever the one before it said, and what every
+// one of them left is told.
+func (r *nativeRuntime) closeCodexRead() error {
+	_, shut := r.codexRead.Shut(context.Background(), selection.ShutCommand{})
+	retired := r.handoff.Retire(context.Background())
+	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
+	return errors.Join(shut, retired, err)
+}
+
+// withdrawAndCloseRead ends the access of a closing run before it waits for the
+// selected Codex read. The changes of the handoff end first, for what they came
+// to is recorded under the publication.
+func (r *nativeRuntime) withdrawAndCloseRead() error {
+	r.handoff.Settle(context.Background())
+	withdrawn := lifetime.Owned(r.ingress, func(s *ComputerIngress) error {
+		_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
+		return err
+	})()
+	return errors.Join(withdrawn, r.closeCodexRead())
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself

@@ -146,6 +146,50 @@ func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
 	}
 }
 
+// What ends the execution early leaves the rest of the call to settle in. A
+// dispatch that has not begun by then is not made.
+func TestAnEndedExecutionLeavesTheCallToSettleIn(t *testing.T) {
+	began, calls := make(chan struct{}), 0
+	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(execution context.Context, _ client.Dispatch, _ func(task.Reference) error) (task.Receipt, error) {
+		calls++
+		close(began)
+		<-execution.Done()
+		return task.Receipt{}, execution.Err()
+	}}
+	observed := &taskBudgetObservedTest{Provider: provider, dispatch: func(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+		return provider.dispatch(ctx, d, progress)
+	}}
+	for _, selected := range []client.Provider{provider, observed} {
+		began, calls = make(chan struct{}), 0
+		wrapped := taskBudgetTest().Provider(selected)
+		call := func(ctx context.Context) (task.Receipt, error) {
+			if p, ok := wrapped.(client.ObservedProvider); ok {
+				return p.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
+			}
+			return wrapped.Dispatch(ctx, client.Dispatch{}, nil)
+		}
+		over := make(chan struct{})
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		ctx = Ending(taskBudgetTest().Until(ctx, time.Now().Add(time.Minute)), over)
+		go func() {
+			<-began
+			close(over)
+		}()
+		if receipt, err := call(ctx); !errors.Is(err, context.Canceled) || receipt.State == task.Rejected || ctx.Err() != nil {
+			t.Fatal("a dispatch under way: ", receipt, err, ctx.Err())
+		}
+		if receipt, err := call(ctx); err != nil || receipt != (task.Receipt{State: task.Rejected, Code: task.NotSent}) || calls != 1 {
+			t.Fatal("a dispatch after the end: ", receipt, err, calls)
+		}
+	}
+	over := make(chan struct{})
+	close(over)
+	if _, err := taskBudgetTest().Provider(provider).Supports(Ending(context.Background(), over), task.Binding{}); !errors.Is(err, context.Canceled) {
+		t.Fatal("a qualification after the end: ", err)
+	}
+}
+
 func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
 	provider := &taskBudgetProviderTest{dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		t.Fatal("expired dispatch called provider")
@@ -285,7 +329,7 @@ func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T)
 			want = now.Add(parentBudget)
 		}
 		actual, _ := ctx.Deadline()
-		execution, leave := taskBudgetAt(now).execution(ctx)
+		execution, leave := taskBudgetAt(now).Execution(ctx)
 		exec, _ := execution.Deadline()
 		wantExecution := original.Add(-2 * time.Second)
 		if now.Add(parentBudget).Before(wantExecution) {
@@ -352,5 +396,33 @@ func TestProviderRefusesQualificationEvidenceAfterExecutionExpired(t *testing.T)
 	wrapped = budget.Provider(&taskBudgetProviderTest{support: func(context.Context) error { return providerErr }})
 	if capabilities, err := wrapped.Supports(ctx, task.Binding{}); err != providerErr || !capabilities.Create {
 		t.Fatal("provider refusal replaced", capabilities, err)
+	}
+}
+
+func TestALeaseOnlyShortensTheExecution(t *testing.T) {
+	now := time.Now().Truncate(time.Millisecond)
+	b := taskBudgetAt(now)
+	total, cancel, err := b.Effect(context.Background(), strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	for lease, want := range map[time.Duration]time.Duration{15 * time.Second: 13 * time.Second, time.Minute: 27 * time.Second} {
+		leased := b.Until(total, now.Add(lease))
+		// The settlement of an effect outlives its call, and so does this limit.
+		execution, leave := b.Execution(context.WithoutCancel(leased))
+		if end, _ := execution.Deadline(); !end.Equal(now.Add(want)) {
+			t.Fatal(lease, end)
+		}
+		leave()
+		if end, _ := leased.Deadline(); !end.Equal(now.Add(29 * time.Second)) {
+			t.Fatal("the time to settle moved", end)
+		}
+	}
+	// Stored when the lease is nearly over: nothing is sent, and that is known.
+	late := b.Until(total, now.Add(time.Second))
+	receipt, err := b.Provider(&taskBudgetProviderTest{}).Dispatch(late, client.Dispatch{}, nil)
+	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" {
+		t.Fatal(receipt, err)
 	}
 }

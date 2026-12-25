@@ -197,3 +197,29 @@ func TestJournalOwnerBoundRemains160WhilePublicRequestBoundIs80(t *testing.T) {
 	}
 	expectState(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 }
+
+// Only a mutation that is done or was refused has a known outcome.
+func TestSettledIsDoneOrRefused(t *testing.T) {
+	refused := func(code string) func(*State) (*State, error) {
+		return func(s *State) (*State, error) {
+			return s.Refuse(Failure{Code: code, Source: "native-workspace"})
+		}
+	}
+	for phase, c := range map[Phase]struct {
+		move func(*State) (*State, error)
+		want bool
+	}{
+		Prepared:       {func(s *State) (*State, error) { return s, nil }, false},
+		Completed:      {func(s *State) (*State, error) { return s.Complete(receipt()) }, true},
+		Failed:         {refused("WORKSPACE_NOT_FOUND"), true},
+		OutcomeUnknown: {refused("WORKSPACE_MUTATION_OUTCOME_UNKNOWN"), false},
+	} {
+		got, err := c.move(prepared(t))
+		if err != nil || got.Phase() != phase || got.Settled() != c.want {
+			t.Fatal(phase, got, err)
+		}
+	}
+	if (State{}).Settled() {
+		t.Fatal("no state is settled")
+	}
+}

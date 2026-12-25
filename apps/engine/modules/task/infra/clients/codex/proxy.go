@@ -1,8 +1,10 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -20,12 +22,16 @@ type proxy struct {
 	ws           *websocket
 	once         sync.Once
 	lost         atomic.Bool
-	epoch        atomic.Uint64
-	done         chan struct{}
-	mu           sync.Mutex
-	nextID       uint64
-	pendingID    uint64
-	pending      chan reply
+	// oversized says that the connection was lost to an answer over the bound, to
+	// the request that was open. Any other message over it only ends the connection.
+	oversized atomic.Bool
+	epoch     atomic.Uint64
+	done      chan struct{}
+	mu        sync.Mutex
+	nextID    uint64
+	stopOnly  bool // set before connect, for a selection that only stops
+	pendingID uint64
+	pending   chan reply
 }
 
 func newProxy(p Process) *proxy {
@@ -72,6 +78,17 @@ func allowed(method string) bool {
 	}
 	return false
 }
+
+// stopping are the calls of a selection that only stops: the handshake, where a
+// turn stands, and the interrupt. None starts or steers a turn, and none
+// reads an item of one.
+func stopping(method string) bool {
+	switch method {
+	case "initialize", "thread/read", "thread/turns/list", "turn/interrupt":
+		return true
+	}
+	return false
+}
 func mutationMethod(method string) bool {
 	return method == "thread/start" || method == "turn/start" || method == "turn/steer" || method == "turn/interrupt"
 }
@@ -83,7 +100,7 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 	if mutationMethod(method) && beforeWrite == nil {
 		return nil, task.ErrUnsupported
 	}
-	if !allowed(method) || ctx.Err() != nil || p.lost.Load() {
+	if !allowed(method) || p.stopOnly && !stopping(method) || ctx.Err() != nil || p.lost.Load() {
 		return nil, task.ErrUnavailable
 	}
 	p.mu.Lock()
@@ -173,6 +190,8 @@ func (p *proxy) receive() {
 	for {
 		raw, err := p.ws.receive()
 		if err != nil {
+			var over oversize
+			p.oversized.Store(errors.As(err, &over) && p.answers(over.head))
 			p.fail()
 			return
 		}
@@ -254,6 +273,24 @@ func (p *proxy) receive() {
 		}
 		ch <- reply{value: out}
 	}
+}
+
+// answers reports that head begins the result of the open request: its id and
+// then the result, as Codex writes an answer. Anything else is not known to be one.
+func (p *proxy) answers(head []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(head))
+	d.UseNumber()
+	var said [4]json.Token
+	for i := range said {
+		token, err := d.Token()
+		if err != nil {
+			return false
+		}
+		said[i] = token
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pending != nil && said == [4]json.Token{json.Delim('{'), "id", json.Number(strconv.FormatUint(p.pendingID, 10)), "result"}
 }
 func rpcID(raw json.RawMessage) bool {
 	var s string

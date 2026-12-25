@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -73,6 +74,12 @@ func TestPartsLendTheirGateAndLeaseOnlyWhenLive(t *testing.T) {
 	parts := &Parts{Route: &Route{BeforeAdmission: func(context.Context) error { return refusal }}}
 	if deadline, current, err := parts.ReadLease(context.Background()); err != refusal || current != nil || !deadline.IsZero() {
 		t.Fatal("refused admission lent a lease", deadline, err)
+	}
+	if deadline, current, err := parts.Lease(context.Background(), authority.Write); err != refusal || current != nil || !deadline.IsZero() {
+		t.Fatal("refused admission lent a write lease", deadline, err)
+	}
+	if err := (&Parts{}).Published(context.Background()); err == nil {
+		t.Fatal("a slot without an owner is published")
 	}
 }
 

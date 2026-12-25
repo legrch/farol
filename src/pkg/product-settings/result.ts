@@ -77,6 +77,7 @@ export const ProductConfigurationResultSchema = z
         "WORKSPACE_FILE_PICKER_CANCELLED",
         "WORKSPACE_FILE_SELECTION_INVALID",
         "WORKSPACE_PATH_REFUSED",
+        "WORKSPACE_PATH_EXCLUDED",
         "WORKSPACE_ROOT_CHANGED",
         "WORKSPACE_NOT_A_FILE",
         "WORKSPACE_FILE_TOO_LARGE",

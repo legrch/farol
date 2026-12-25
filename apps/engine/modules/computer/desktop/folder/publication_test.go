@@ -83,7 +83,7 @@ func publisher(t *testing.T) *publishing {
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
-func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration) {
+func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration, exclusions ...string) {
 	t.Helper()
 	ctx := context.Background()
 	p.operation++
@@ -102,6 +102,10 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search},
 		Network:      authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(life).UnixMilli())}
+	for _, path := range exclusions {
+		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{WorkspaceID: folderA, Path: filepath.Join(work, path),
+			RestrictionSource: authority.ComputerApprovalSource})
+	}
 	if _, err = p.Root.Publish(ctx, publicationsvc.PublishCommand{OperationID: fmt.Sprintf("publish-%d", p.operation),
 		Prepare: func(context.Context) (*publicationsvc.Prepared, error) {
 			return &publicationsvc.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
@@ -243,5 +247,34 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	}
 	if _, err := (Browse{Open: p.Open}).List(ctx, listing); code(err) != "unknown "+rules.CodeReadFailed {
 		t.Fatal(err)
+	}
+}
+
+// A path that the owner excluded is refused in his own words, and a folder that
+// the approval does not hold is not told as one: both come as one code.
+func TestAnExcludedPathIsToldAsOne(t *testing.T) {
+	ctx := context.Background()
+	p := publisher(t)
+	p.publish(t, 7, time.Hour, "private")
+	browse := Browse{Open: p.Open}
+	read := func(at capability.FolderScope) map[string]error {
+		_, inspected := browse.Inspect(ctx, at)
+		_, listed := browse.List(ctx, at)
+		_, searched := browse.Search(ctx, at)
+		_, identified := browse.Snapshot(ctx, at)
+		return map[string]error{"inspect": inspected, "list": listed, "search": searched, "snapshot": identified}
+	}
+	for _, row := range []struct {
+		at             capability.FolderScope
+		refused, shown string
+	}{
+		{capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "private/note.txt", Pattern: "x"}, rules.CodePathExcluded, rules.CodePathExcluded},
+		{capability.FolderScope{Generation: 7, WorkspaceID: "other", RelativePath: "note.txt", Pattern: "x"}, "AUTHORITY_PATH_DENIED", rules.CodeUnavailable},
+	} {
+		for name, err := range read(row.at) {
+			if code(err) != row.refused || rules.Reads.Code(code(err)) != row.shown || rules.Withdraws(code(err)) {
+				t.Error(name, row.at.RelativePath, err)
+			}
+		}
 	}
 }

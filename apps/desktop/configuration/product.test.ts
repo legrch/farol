@@ -95,10 +95,9 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
         ...(error === undefined ? {} : { error }),
       }),
     asked: () =>
-      link.change.mock.calls.map(([kind, , input, revision]) => ({
+      link.change.mock.calls.map(([kind, , input]) => ({
         kind,
         input: JSON.parse(input) as unknown,
-        ...(revision === undefined ? {} : { revision }),
       })),
   };
 }
@@ -461,36 +460,42 @@ describe("the requests", () => {
     expect(h.asked()).toEqual([{ kind, input }]);
   });
 
-  it("asks a first Finish only with current proof", async () => {
+  it("asks Go for a Finish with the sign-in of that moment and judges nothing", async () => {
     const h = await attached();
     const journey = { currentStep: "connect", dismissed: true };
     const unfinished = guidedSettingsFixture();
     unfinished.setup.journey.dismissed = false;
     h.show({ document: unfinished });
-    for (const predicate of [
-      undefined,
-      () => false,
-      () => {
-        throw new Error("lost");
-      },
-    ])
-      await expect(
-        h.view.setSetupJourney(journey, predicate),
-      ).resolves.toMatchObject({ ok: false, error: "SETUP_INCOMPLETE" });
-    expect(h.link.change).not.toHaveBeenCalled();
-    await h.view.setSetupJourney(journey, () => true);
+    const seen = {
+      state: "signed_out",
+      binding: { documentGeneration: 1, sequence: 2 },
+      check: null,
+    } as const;
+    await h.view.setSetupJourney(journey, () => seen);
+    await h.view.setSetupJourney(journey, () => {
+      throw new Error("lost");
+    });
     await h.view.setSetupJourney({ currentStep: "computer", dismissed: false });
     expect(h.asked()).toEqual([
+      { kind: "journey", input: { ...journey, signIn: seen } },
+      { kind: "journey", input: { ...journey, signIn: null } },
       {
         kind: "journey",
-        input: { ...journey, complete: true },
-        revision: unfinished.revision,
-      },
-      {
-        kind: "journey",
-        input: { currentStep: "computer", dismissed: false, complete: false },
+        input: { currentStep: "computer", dismissed: false, signIn: null },
       },
     ]);
+  });
+
+  it.each([
+    [{ status: "refused", code: "SETUP_INCOMPLETE" }, "SETUP_INCOMPLETE"],
+    // The setup may be finished: a lost answer is no refusal and no Finish.
+    [{ status: "unknown" }, "SETTINGS_WRITE_FAILED"],
+  ] as const)("shows the answer %j to a Finish", async (reply, error) => {
+    const h = await attached(() => reply);
+    await expect(
+      h.view.setSetupJourney({ currentStep: "connect", dismissed: true }),
+    ).resolves.toMatchObject({ ok: false, error });
+    expect(h.link.change).toHaveBeenCalledOnce();
   });
 });
 

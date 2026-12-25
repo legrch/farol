@@ -398,6 +398,9 @@ either.
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending; `Attempted` answers whether a challenge is consumed.
+  The desktop judges the settings no more once the page is prepared: `Claim`,
+  `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
+  and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
 - `Reference` names the key file to the tunnel client, never the key. The
@@ -896,6 +899,37 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
+## Why a connection check may not begin
+
+`computer.check.claim` judges a new operation ID before it stores an attempt. A
+refusal carries its cause as the code of the outcome and leaves no attempt and no
+hold, so the same ID may be claimed later. A known ID is
+answered from the journal and is not judged again. The approval of the running
+connector is renewed first, as for every other admission, and only while the
+saved access still stands; a failed renewal refuses the check. The first cause
+that holds is named (`domain/connector/begin.go`):
+
+| Cause                                                                                                     | Code                                    |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| The settings or the claims cannot be read, or the connector cannot say what it holds                      | `CONNECTION_CHECK_HOST_NOT_READY`       |
+| A setup step, an app check or the end of the connector's process is unconfirmed                           | `CONNECTION_CHECK_SETUP_UNRESOLVED`     |
+| No tunnel is saved                                                                                        | `CONNECTION_CHECK_CONNECTOR_NOT_SET_UP` |
+| The saved runtime is not of this build and these settings, or no client is running: one that ended is not | `CONNECTION_CHECK_RUNTIME_NOT_RUNNING`  |
+| No app is chosen                                                                                          | `CONNECTOR_APP_TARGET_REQUIRED`         |
+| The retained proof is over another folder than the check                                                  | `CONNECTION_CHECK_OWNER_CHANGED`        |
+| There is no proof, and the challenge of the running start is used or not the saved one                    | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
+
+The folder of a check is the verified one, else the one verified last while it is
+still approved, else the first approved one. The preparation takes it from the
+settings and not from the request.
+
+The connector answers the challenge of its own start and no other, so a challenge
+is never made for a check. It is used once its claim is written, which is before a
+message is sent, or once a call of the tool ended without a proof. Only a new start
+makes another: `Disconnect`, then `Connect` in Setup under `Connect this Mac`.
+`Prepare new test` is not offered while the settings hold a challenge. The saved
+attachment stays as it is.
+
 ## A redelivered connector call
 
 The tunnel service may deliver a call again to the connection that takes the
@@ -1187,6 +1221,9 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
   summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
   way and holds new ones back until it has the fence, two seconds at the most.
+  A Task handoff call is told of the Stop and ends its own wait for Codex
+  (`Method.Settles`): a change among them answers what became of it, and what a
+  read found is not given out.
   Only `operation.log.{append,labels,flush}`, which record what the member did,
   need the join alone. A refused lookup in that log reaches the tool answer with
   its class and code.
@@ -1214,7 +1251,12 @@ core, and it closes itself. The next core finds its marker and no lock.
 `computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
 prepared, stopped and confirmed inside the core, by a start and by the drains;
 a second preparation revokes the first. `drain` holds the execution fence for an installed update
-until `release`, or until the desktop connection ends. Raising, lowering,
+until `release`, or until the desktop connection ends. Under the fence it reads the
+mutation records an earlier release left in `mutations` of the launch root, which
+nothing writes any more: over one that is prepared or of an unknown outcome, over a
+foreign name or over more than 4,096 entries it is refused with
+`UPDATE_WORK_PENDING`, and over what it cannot read or trust it answers
+`COMPUTER_MUTATION_STORE_UNAVAILABLE`. Neither keeps the fence. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 So does the successor of a run whose drain it has proven, after it excluded every

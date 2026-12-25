@@ -85,6 +85,10 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 		if lost {
 			return &CheckResult{unknown(rules.Reads.Code(found))}, nil
 		}
+		// The folder was not read, so its last check stands, as in Verify.
+		if rules.Unapproved(found) {
+			return refuse(rules.Reads.Code(found))
+		}
 		code, writable = found, seen.WritableByOthers
 	// Not measured is not gone: a recorded refusal would withdraw the evidence.
 	case !errors.Is(err, repo.RootGone):
