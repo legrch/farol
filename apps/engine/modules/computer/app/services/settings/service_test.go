@@ -76,8 +76,10 @@ type world struct {
 	// the model policy was last asked about.
 	published *document.Object
 	judged    uint64
-	// behind says the authority measured something it has not published.
+	// behind says the authority measured something it has not published, and amend
+	// fails telling it.
 	behind bool
+	amend  error
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 	mark    mark
@@ -182,7 +184,7 @@ func (w *world) Behind() bool { return w.behind }
 func (w *world) Amend(_ context.Context, d *document.Object) error {
 	w.asked = append(w.asked, "amend")
 	w.published = d
-	return w.publish
+	return errors.Join(w.publish, w.amend)
 }
 
 func (w *world) Room() error {

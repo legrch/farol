@@ -27,6 +27,9 @@ type writing struct {
 	adopt bool
 	// keep is the owner's word that what is saved is what he wants.
 	keep bool
+	// measured is a change that states what was measured of the Codex host, which
+	// its publication carries.
+	measured bool
 }
 
 // sourceChanged is a durable document that is no longer the one a credential
@@ -36,8 +39,8 @@ type sourceChanged struct{ durable *document.Object }
 func (sourceChanged) Error() string { return "settings file moved on" }
 
 // moves reports that a change moves what is being served: the approval, or what
-// running Tasks were given.
-func (s *Service) moves(ctx context.Context, before, candidate, original *document.Object) (bool, error) {
+// running Tasks were given. measured is a change that states a measurement.
+func (s *Service) moves(ctx context.Context, before, candidate, original *document.Object, measured bool) (bool, error) {
 	if err := s.unmoved(original); err != nil {
 		return false, err
 	}
@@ -50,9 +53,10 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	if err != nil || !same {
 		return !same, err
 	}
-	// What the authority measured since it last published travels with this write,
-	// unless nothing can be served now: a measurement alone refuses no write.
-	if s.authority.Behind() && s.doubted == nil && !s.restricted(ctx) {
+	// A measurement travels with the change that states it, unless nothing can be
+	// served now: a measurement alone refuses no write. After any other write
+	// amend tells it to the publication in force.
+	if measured && s.tellable(ctx) {
 		return true, s.unmoved(original)
 	}
 	if s.deps.Tasks == nil {
@@ -63,6 +67,21 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 		return false, err
 	}
 	return changed, s.unmoved(original)
+}
+
+// tellable reports a measurement that no publication has carried, where one could
+// carry it now.
+func (s *Service) tellable(ctx context.Context) bool {
+	return s.authority != nil && s.authority.Behind() && !s.lost() && s.doubted == nil && !s.restricted(ctx)
+}
+
+// amend tells the publication that serves the saved document what was measured
+// since, after a write that withdrew nothing. That is no part of the write: a
+// failure changes nothing in its answer, and the next write tries again.
+func (s *Service) amend(ctx context.Context) {
+	if s.tellable(ctx) {
+		_ = s.authority.Amend(ctx, s.floored(s.current()))
+	}
 }
 
 // errServed joins the failure of a withdrawal after which not even the engine
@@ -381,7 +400,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		return nil
 	}
 	err = func() error {
-		changed, err := s.moves(ctx, before, candidate, original)
+		changed, err := s.moves(ctx, before, candidate, original, w.measured)
 		if err != nil {
 			return err
 		}
@@ -492,6 +511,9 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			return s.unknown(held)
 		case codeHeld:
 			return s.outcome(Done, held)
+		}
+		if publisher == nil {
+			s.amend(ctx)
 		}
 		return s.done()
 	}

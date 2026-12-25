@@ -65,7 +65,7 @@ func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeRes
 	if command.Beside != nil {
 		undo = command.Beside()
 	}
-	outcome := s.change(ctx, command)
+	outcome := s.change(ctx, command, undo != nil)
 	if outcome.Status == Done || undo == nil {
 		return &ChangeResult{s.ended(ctx, lost, command.change(), outcome)}, nil
 	}
@@ -97,7 +97,8 @@ func (c ChangeCommand) change() settings.Change {
 	return c.Edit
 }
 
-func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
+// measured is a command that stated what was measured beside the document.
+func (s *Service) change(ctx context.Context, command ChangeCommand, measured bool) Outcome {
 	if (command.Rule == nil) == (command.Edit == nil) {
 		return s.refused(codeInvalid)
 	}
@@ -115,7 +116,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 		return s.refused(codeInvalid)
 	}
 	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle,
-		keep: command.Keep && byOwner(ctx)}
+		keep: command.Keep && byOwner(ctx), measured: measured}
 	changed := false
 	var written, replaced checks
 	if command.Settle {

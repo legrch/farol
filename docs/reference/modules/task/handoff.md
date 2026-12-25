@@ -325,7 +325,10 @@ no reader. The check reads only. Its result goes to the engine with
 settings and withdraws nothing: the publication that serves them is told the
 proofs in place, so a connector that runs keeps running. A call under way and a
 selected read that was opened before go on: a proof that joins is no change to
-them, while one that is gone or different is. A file that is no longer the saved
+them, while one that is gone or different is. A publication that could not be told is
+told after the next saved change of the settings. That change is saved and
+answered the same when the telling fails again, and withdraws nothing for it:
+only the owner's own check, which states the proofs, publishes anew for them. A file that is no longer the saved
 one, a version, protocol or schema that is not the saved one, or a check that
 fails, gives no proof, is not tried again and tells the owner nothing.
 

@@ -22,7 +22,7 @@ type DocumentAuthority interface {
 	// Served is the last acknowledged publication. It waits for no one.
 	Served() Served
 	// Behind reports that the publication of the same document would now say
-	// more, so the next write makes one. It waits for no one.
+	// more. It waits for no one.
 	Behind() bool
 	// Amend has the publication that serves this saved document say that, in
 	// place: whoever is bound to it stays bound. Where none serves it, nothing
