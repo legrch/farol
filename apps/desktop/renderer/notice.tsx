@@ -13,9 +13,9 @@ const words: Readonly<Record<PageNotice["kind"], string>> = {
     "The page tried to open an address that Farol does not open.",
   "sign-in-failed": "The sign-in page did not open.",
   "conversation-set-aside":
-    "Farol could not restore the saved conversation, so it kept that file aside and starts without it.",
+    "Farol could not read the saved conversation, so it kept that file aside and starts without it.",
   "conversation-unread":
-    "Farol could not read the saved conversation, so it starts without it and tries again at the next start. Your chats are still in ChatGPT.",
+    "Farol could not restore the saved conversation, so it starts without it and tries again at the next start. Your chats are still in ChatGPT.",
 };
 
 /** One line above the ChatGPT page: what happened, and at most one step. */
