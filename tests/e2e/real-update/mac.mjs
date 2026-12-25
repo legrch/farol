@@ -265,7 +265,7 @@ export function processes() {
       pid: Number(pid),
       parent: Number(parent),
       start,
-      command,
+      command: command.trim(),
     }));
 }
 
@@ -315,6 +315,18 @@ export const buildWindowTool = (work) => {
   return tool;
 };
 
+/** The window of updates whole, and of any other what it says of an update. */
+export function aboutUpdates(tree) {
+  let whole = false;
+  return tree.split("\n").filter((line) => {
+    if (line.startsWith("AXWindow\t")) {
+      whole = line.endsWith("\tFarol Updates");
+      return true;
+    }
+    return whole || /updat|recover|version|relaunch|^windows/iu.test(line);
+  });
+}
+
 export function windowTool(tool) {
   const tree = () => {
     const app = desktop();
@@ -332,7 +344,7 @@ export function windowTool(tool) {
     tree,
     sayTree(what) {
       say(`window: ${what}`);
-      for (const line of tree().split("\n")) say(`  ${line}`);
+      for (const line of aboutUpdates(tree())) say(`  ${line}`);
     },
     async press(role, name, seconds = 30) {
       let last;

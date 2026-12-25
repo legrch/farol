@@ -106,6 +106,7 @@ async function probe() {
 const OFFERS = ["Update available", "A new version is available"];
 const TROUBLE = [
   "did not finish",
+  "request failed",
   "didn’t finish",
   "needs attention",
   "needs recovery",
@@ -123,7 +124,7 @@ async function runs(window, version, except) {
   if (!app.launcher.startsWith(`${mac.APP}/`))
     throw new Error(`NOT_FROM_THE_INSTALLED_PLACE: ${app.launcher}`);
   await until("it has its main window", 300, () =>
-    /AXWindow\t\w+\tFarol/u.test(window.tree()),
+    /^AXWindow\t\w+\tFarol$/mu.test(window.tree()),
   );
   const installed = mac.installedVersion();
   if (!installed.startsWith(`${version} `))
