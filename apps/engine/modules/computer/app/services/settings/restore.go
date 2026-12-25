@@ -70,7 +70,7 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 		s.finish()
 		// The loss itself withdrew nothing where a Stop was being recorded.
 		_ = s.fence(ctx)
-		if outcome.Status != Done && !s.recorded && !s.kept(s.asked).None() && !s.mayServe() {
+		if outcome.Status != Done && s.heldAlone() {
 			outcome.Code = heldHere[outcome.Status]
 		}
 	}

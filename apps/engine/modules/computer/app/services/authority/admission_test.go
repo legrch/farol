@@ -622,14 +622,47 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 			Apply: func(context.Context) (capability.Recorded, error) {
 				return capability.Recorded{Status: capability.RecordDone}, w.reached("apply")
 			},
-			Announce: func(context.Context) func(bool) {
+			Announce: func(context.Context) func(bool) string {
 				_ = w.reached("announce")
-				return func(refused bool) { _ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused]) }
+				return func(refused bool) string {
+					_ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused])
+					return ""
+				}
 			}}); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(w.asked, row.order) {
 			t.Error(name, w.asked)
+		}
+	}
+}
+
+// Where the owner of the settings alone holds what was taken away, the unknown
+// answer says so in place of the Stop's own code. It stays unknown, and neither a
+// refusal nor a change that was made says it.
+func TestAnUnmadeChangeSaysWhatARestartMayGiveBack(t *testing.T) {
+	const here = "HELD_HERE"
+	for name, row := range map[string]struct {
+		given  func(*world)
+		held   string
+		status Status
+		code   string
+	}{
+		"a drain that ends":         {func(w *world) { w.running, w.failures["halt"] = true, true }, here, Unknown, here},
+		"a drain that ends, marked": {func(w *world) { w.running, w.failures["halt"] = true, true }, "", Unknown, codeUnconfirmed},
+		"an idle Stop fails":        {func(w *world) { w.failures["begin"] = true }, here, Unknown, here},
+		"an idle Stop not asked":    {func(w *world) { w.failures["idle"] = true }, here, Refused, codeTransition},
+		"made":                      {func(*world) {}, here, Done, ""},
+	} {
+		s, w := open(t)
+		row.given(w)
+		got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone}, nil
+			},
+			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } }})
+		if err != nil || got.Status != row.status || got.Code != row.code {
+			t.Error(name, got.Status, got.Code, err)
 		}
 	}
 }

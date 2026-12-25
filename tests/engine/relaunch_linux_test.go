@@ -352,6 +352,44 @@ func TestANarrowingWhoseStopIsNotRecordedOutlivesARelaunch(t *testing.T) {
 	next.end(t)
 }
 
+// The same narrowing where the disk takes neither the stopped settings nor the
+// mark: the answer says that a restart may give the access back, and the next
+// start knows nothing of the narrowing.
+func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	policy := func(policy string) wire.ComputerAuthorityChange {
+		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
+	}
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("widen", policy("approved-roots-v1"))
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
+	must(t, os.Chmod(fx.state, 0o700))
+	if made.Status != "unknown" || value(made.Code) != "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART" || made.Recorded ||
+		made.State.Withheld == nil || made.State.Served != "none" {
+		t.Fatalf("%s %s, %+v", made.Status, value(made.Code), made)
+	}
+	e.kill(t)
+	if !strings.Contains(string(fx.saved(t)), `"approved-roots-v1"`) || fx.marked(t) != "" {
+		t.Fatalf("the mark %q beside %s", fx.marked(t), fx.saved(t))
+	}
+	next, answer := fx.relaunched(t)
+	if answer.State.Withheld != nil {
+		t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	next.kill(t)
+}
+
 // Whatever the mark holds, Farol starts. One that is not read as it was written
 // withholds everything until the owner's word.
 func TestADamagedMarkHoldsAndNeverKeepsFarolFromStarting(t *testing.T) {
