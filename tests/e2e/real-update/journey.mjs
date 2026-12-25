@@ -15,6 +15,7 @@ const OLD = {
     "7784ba25ee6a16cdf9c1c733304d06ee364609e8eec52d0f63027b7912622d25",
 };
 const { say, until } = mac;
+const HELPER = /run-[a-z]+-release-helper/u;
 
 async function prepare() {
   const work = fs.mkdtempSync(
@@ -234,16 +235,8 @@ async function update(context, from, to, { killRestart = false } = {}) {
   window.sayTree("ready");
   context.heard = mac.sayRequests(work, context.heard);
   mac.sayRecords();
-  const before = mac.desktop();
-  await window.press("AXButton", "Install and Relaunch");
-  if (killRestart) await killOnceTheHelperRuns();
-  let after = await watchRestart(window, before, killRestart ? 240 : 900);
-  if (!after && killRestart) {
-    say("nothing opened Farol after the kill, so the user opens it");
-    mac.open();
-    after = await watchRestart(window, before);
-  }
-  if (!after) throw new Error("NO_NEW_DESKTOP");
+  if (killRestart) await restartKilled(context, from, to);
+  else await restart(window);
   await settled(window, from, to);
   mac.sayProcesses();
   mac.sayInstalled();
@@ -293,20 +286,66 @@ async function downloadKilledOnce(context, from, to) {
   await download(window);
 }
 
-/** The desktop dies when its helper is there and waits for its Quit. */
-async function killOnceTheHelperRuns() {
-  await until(
+/** The moments of a restart at which the desktop dies: its helper has only just
+ * started, and its helper waits for it to quit. */
+const restartKills = [
+  [
     "the helper runs",
-    300,
-    () =>
-      mac
-        .farolProcesses()
-        .some(({ command }) => /run-[a-z]+-release-helper/u.test(command)),
-    50,
-  );
-  const app = mac.desktop();
-  if (app) kill(app);
-  else say("the desktop had already ended");
+    () => mac.farolProcesses().some(({ command }) => HELPER.test(command)),
+  ],
+  [
+    "the helper waits for the exit",
+    () => {
+      const id = mac.readRecord("ready.json")?.operation?.operationId;
+      return id && mac.helperLog(id).includes('"waiting_for_exit"');
+    },
+  ],
+];
+
+/** Presses the button, kills once at the moment given, and returns when a
+ * desktop runs again. The user opens Farol where nothing else does. */
+async function restart(window, [what, seen] = []) {
+  const before = mac.desktop();
+  await window.press("AXButton", "Install and Relaunch");
+  if (seen) {
+    await until(what, 300, seen, 20);
+    const app = mac.desktop();
+    if (app) kill(app);
+    else say("NOT KILLED: the desktop had already ended");
+  }
+  let after = await watchRestart(window, before, seen ? 120 : 900);
+  if (!after && seen) {
+    say("nothing opened Farol after the kill, so the user opens it");
+    mac.open();
+    after = await watchRestart(window, before);
+  }
+  if (!after) throw new Error("NO_NEW_DESKTOP");
+}
+
+/** A killed restart leaves one whole version. While it is the old one, the user
+ * goes on with what the window offers. */
+async function restartKilled(context, from, to) {
+  const { window, work } = context;
+  for (const moment of [...restartKills, undefined]) {
+    await restart(window, moment);
+    if (mac.installedVersion().startsWith(`${to} `)) return;
+    await runs(window, from);
+    mac.sayRecords();
+    await openUpdates(window);
+    try {
+      await until("the window offers a way on", 90, () => {
+        const tree = window.tree();
+        return ["Install and Relaunch", "Download Update"].some((name) =>
+          tree.includes(name),
+        );
+      });
+    } finally {
+      window.sayTree(`after the kill: ${moment?.[0]}`);
+      context.heard = mac.sayRequests(work, context.heard);
+    }
+    if (window.tree().includes("Download Update")) await download(window);
+  }
+  throw new Error("STILL_THE_OLD_VERSION");
 }
 
 /** Removes Farol from the disposable machine and installs one version anew. */

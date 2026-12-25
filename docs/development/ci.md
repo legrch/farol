@@ -621,9 +621,10 @@ in this repository starts it: run it from a branch of your own, whose
    package and shows whether the runner lets the journey work at all.
 
 With three packages it makes three updates: A from the published 0.5.34, whose
-archive digest is pinned, to the first; B to the second; C to the third, with one
-`SIGKILL` of the desktop during the download and one while the helper waits for
-the restart. It installs with `scripts/install-release.sh`, presses the buttons a
+archive digest is pinned, to the first; B to the second; C to the third, with a
+`SIGKILL` of the desktop during the download, one when the helper has just
+started and, if the old version is still there, one when the helper waits for the
+exit. After each of them it goes on with what the window offers. It installs with `scripts/install-release.sh`, presses the buttons a
 person presses, through the accessibility interface, and prints the time of each
 step with the windows, processes, records and requests. An update passes when the
 new version runs from `/Applications` with its own window, the version before it

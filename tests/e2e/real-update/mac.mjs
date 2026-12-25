@@ -453,6 +453,12 @@ export function readRecord(name) {
   }
 }
 
+/** What the helper of one operation has written so far. */
+export function helperLog(operationId) {
+  const file = path.join(updates, operationId, "helper.log.jsonl");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+}
+
 /** Only this disposable machine's own copy and profile, both made by the job. */
 export function removeFarol() {
   requireDisposableMac();
