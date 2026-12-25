@@ -3277,7 +3277,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),
     canInstallOnNormalQuit: () => origin?.kind !== "private-launch",
-    reportsSelfInstall: true,
     applyOnQuit: (update, context) => apply(update, context),
   };
   const controller = decide(

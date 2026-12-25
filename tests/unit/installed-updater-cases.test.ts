@@ -277,8 +277,6 @@ function harness(present: readonly string[]) {
       if (error) throw error;
       return reply.answer;
     };
-  // The table is held to what the window is told, which Go always says.
-  ports.reportsSelfInstall = true;
   updater = new InstalledUpdater(ports as InstalledUpdaterPorts);
 
   return async (raw: Step, label: string) => {
@@ -304,8 +302,13 @@ function harness(present: readonly string[]) {
     await new Promise<void>((next) => setImmediate(next));
 
     const view = json(updater.snapshot());
+    // Only Go says this. The class serves a controller that has no timer.
+    const { installsByItself: _, ...shown } = step.view as Record<
+      string,
+      unknown
+    >;
     expect(calls, `${label}: calls`).toStrictEqual(step.calls);
-    expect(view, `${label}: view`).toStrictEqual(step.view);
+    expect(view, `${label}: view`).toStrictEqual(shown);
     expect(
       InstalledUpdateViewSchema.safeParse(view).success,
       `${label}: view is a public view`,
