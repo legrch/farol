@@ -45,7 +45,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/ipc.go",
-      "sha256": "dbdf293701211a608b4ae58de8e3cfd8281fc85ff9159dc49bfd3c85952d9579"
+      "sha256": "42514933e28666ce31aa5dab84e91011cc25c243247578b71ee05ad8f10e6e43"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/macho.go",

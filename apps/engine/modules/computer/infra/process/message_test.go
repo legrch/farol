@@ -128,3 +128,15 @@ func TestWatchdogControlHasNothingButItsTypeAndID(t *testing.T) {
 		}
 	}
 }
+
+func TestLongestWatchdogPrepareFitsTheChannel(t *testing.T) {
+	path := "/" + strings.Repeat("<", 4095)
+	arguments := slices.Repeat([]string{"\x01"}, wrappedArguments)
+	arguments[0] = strings.Repeat("<", wrappedTextBytes-wrappedArguments+1)
+	raw, err := json.Marshal(watchdogPrepare{Type: "prepare", ID: strings.Repeat("a", 64), Executable: path, Args: arguments, Cwd: path,
+		Environment: map[string]string{"A": strings.Repeat("&", commandTextBytes)},
+		Stdin:       base64.StdEncoding.EncodeToString(make([]byte, watchdogStdinBytes)), Deadline: time.Now().UnixMilli()})
+	if err != nil || len(raw)+1 > watchdogInputLimit {
+		t.Fatal(err, len(raw))
+	}
+}

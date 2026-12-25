@@ -16,7 +16,9 @@ import (
 	"unicode/utf8"
 )
 
-const watchdogInputLimit = 3 * 1024 * 1024
+// JSON writes one byte of a command's text as up to six. The limit holds the
+// longest order anyway, because an order refused here is told as unknown.
+const watchdogInputLimit = 5 * 1024 * 1024
 const watchdogFrameLimit = 96 * 1024
 const watchdogChunkLimit = 48 * 1024
 
