@@ -164,16 +164,6 @@ export function writtenRefusal(result: Intent): string | null {
       : null)
   );
 }
-/** A connection refused beside another change: it changes nothing itself. */
-export function connectRefusal(
-  result: Intent | null | undefined,
-): string | null {
-  return result?.state === "refused" &&
-    result.code === "AUTHORITY_CHANGE_IN_PROGRESS" &&
-    /^settings:connector\.(?:start|repair|save-and-connect):/u.test(result.id)
-    ? "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support."
-    : null;
-}
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)

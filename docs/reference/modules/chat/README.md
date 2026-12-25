@@ -905,9 +905,8 @@ serve it, and nothing in the desktop calls them: the app asks only `recover` and
   page the saved conversation is left as it is;
 - `cancel` removes the copies and discards a record that was never sent, or
   leaves the record to the next start (`keepRecord`). It answers whether the
-  copies are gone and, beside that, a discard that was refused or unproven: the
-  desktop reports a clean-up as failed only where the removal is not confirmed,
-  and after its ledger closed it still asks, leaving the record;
+  copies are gone and, beside that, a discard that was refused or unproven. No
+  desktop code calls it at present;
 - `recover` removes what an earlier run left, once, before anything is taken in.
 
 `infra/repos/staging` keeps the copies under

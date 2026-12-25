@@ -361,6 +361,16 @@ export function everyStepRefusal(
     )?.said ?? null
   );
 }
+/** A connection refused beside another change: it changes nothing itself. */
+export function connectRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  return result?.state === "refused" &&
+    result.code === "AUTHORITY_CHANGE_IN_PROGRESS" &&
+    /^settings:connector\.(?:start|repair|save-and-connect):/u.test(result.id)
+    ? "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support."
+    : null;
+}
 // Why a change of the folders or of the connection was not made, where the
 // window knows. A command of the connection changes nothing and has its own words.
 export function folderRefusal(
@@ -376,6 +386,7 @@ export function folderRefusal(
   if (!told || !result.code || !refusals[result.code]) return null;
   return (
     (connectionChange.test(result.id) ? everyStepRefusal(result) : null) ??
+    connectRefusal(result) ??
     refusals[result.code]!
   );
 }
