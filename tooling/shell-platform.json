@@ -109,7 +109,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/spawn.go",
-      "sha256": "088be0e82c92e0391f0c4a5aedb588a279037c870798601bdeddff17d875b1d4"
+      "sha256": "ad7a1b003978983cc6513d98c44e0df34bf68fd1a31ab6930bdf1c9f13ce98d5"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/spawn_darwin.go",

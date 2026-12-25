@@ -548,10 +548,10 @@ still do not qualify detached descendants or the owner's live connector.
 
 A failed process-group signal is sticky for that owned command. The watchdog
 reports refusal, schedules no escalation after a refused TERM, and never repeats
-an attempted KILL from a later close callback. It continues observing the actual
-root command; successful signal submission alone is not a terminal outcome. After
-that command closes, its reserved controller exit status preserves the refusal
-when IPC acknowledgement is unavailable. The parent retains unverified cleanup
+an attempted KILL. It then ends at once with its reserved exit status 84 and leaves
+the command and its group as they are; successful signal submission alone is not a
+terminal outcome. That status preserves the refusal when its message was lost: the
+parent reads it as an unknown end. The parent retains unverified cleanup
 without another signal or group probe after known refusal. Final controller close
 and disconnected IPC precede parent cleanup effects and terminal classification;
 exit alone cannot release a lease with pending receipts. Every group probe and

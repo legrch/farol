@@ -63,6 +63,9 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 	return process, channel, startErr
 }
 
+// Wait gives Unknown for a watchdog that a signal was refused to: it left its
+// group behind, whether or not its own report of that arrived. What it told of
+// the command before stays known.
 func (p *nativeWatchdogProcess) Wait() error {
 	err := p.command.Wait()
 	if p.command.ProcessState == nil {
@@ -70,6 +73,9 @@ func (p *nativeWatchdogProcess) Wait() error {
 	}
 	if err == nil {
 		return nil
+	}
+	if p.command.ProcessState.ExitCode() == watchdogSignalRefused {
+		return &processdomain.NativeFailure{Unknown: true}
 	}
 	// The helper normally kills its OWN group after reporting root close. Its
 	// exact observed exit is known; it certifies neither command exit nor cleanup.

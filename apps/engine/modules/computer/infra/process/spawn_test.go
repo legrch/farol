@@ -3,6 +3,7 @@
 package process
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -95,10 +97,20 @@ func (f *watchdogTransport) Wait() error {
 
 type watchdogStart func(ctx context.Context, image, directory string, check func() error) (watchdogProcess, watchdogChannel, error)
 
-func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport {
+// ownImage is the path that a measurement of this test binary accepts: macOS
+// keeps the temporary directory of a test build behind a symlink.
+func ownImage(t *testing.T) string {
 	t.Helper()
 	image, err := os.Executable()
 	must(t, err)
+	image, err = filepath.EvalSymlinks(image)
+	must(t, err)
+	return image
+}
+
+func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport {
+	t.Helper()
+	image := ownImage(t)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
@@ -106,13 +118,17 @@ func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport 
 	checks := 0
 	process, channel, err := start(ctx, image, directory, func() error { checks++; return ctx.Err() })
 	must(t, err)
-	f := &watchdogTransport{T: t, nativeWatchdogProcess: process.(*nativeWatchdogProcess), ctx: ctx, directory: directory}
-	command := f.command
+	command := process.(*nativeWatchdogProcess).command
 	if _, socket := channel.(*net.UnixConn); !socket || checks != 1 || command.Path != image || len(command.Args) != 2 || command.Args[1] != WatchdogCommand ||
 		command.Env == nil || len(command.Env) != 0 || command.Dir != directory || len(command.ExtraFiles) != 1 ||
 		command.Cancel != nil || command.WaitDelay != time.Second || !command.SysProcAttr.Setpgid {
 		t.Errorf("not the one start of the engine's image: %d checks, %+v", checks, command)
 	}
+	return watchTransport(ctx, t, command, channel, directory)
+}
+
+func watchTransport(ctx context.Context, t *testing.T, command *exec.Cmd, channel watchdogChannel, directory string) *watchdogTransport {
+	f := &watchdogTransport{T: t, nativeWatchdogProcess: &nativeWatchdogProcess{command}, ctx: ctx, directory: directory}
 	f.observed = &Child{handle: "transport", supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning,
 		group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
 	deadline, _ := ctx.Deadline()
@@ -330,6 +346,69 @@ until [ -s leaf ] && [ -s middle ]; do sleep 0.05; done; echo ready; wait`))
 	}
 }
 
+func TestWatchdogStatusOfARefusedSignalIsUnknown(t *testing.T) {
+	for script, unknown := range map[string]bool{"exit 0": false, "exit 2": false, "kill -KILL $$": false, "exit " + strconv.Itoa(watchdogSignalRefused): true} {
+		command := exec.Command("/bin/sh", "-c", script)
+		must(t, command.Start())
+		err := (&nativeWatchdogProcess{command}).Wait()
+		var failure *processsvc.NativeFailure
+		if (err != nil) != unknown || unknown && (!errors.As(err, &failure) || !failure.Unknown) {
+			t.Errorf("%s: %v", script, err)
+		}
+	}
+}
+
+// quietChannel loses the watchdog's report of a refused signal.
+type quietChannel struct {
+	watchdogChannel
+	lines *bufio.Reader
+	rest  []byte
+	lost  bool
+}
+
+func (c *quietChannel) Read(buffer []byte) (int, error) {
+	for len(c.rest) == 0 {
+		line, err := c.lines.ReadBytes('\n')
+		if err != nil {
+			return 0, err
+		}
+		if bytes.Contains(line, []byte("signal-refused")) {
+			c.lost = true
+			continue
+		}
+		c.rest = line
+	}
+	n := copy(buffer, c.rest)
+	c.rest = c.rest[n:]
+	return n, nil
+}
+
+// The last KILL is refused after the close was told. The command's own result
+// stays as told; only what became of its group is not known.
+func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
+	t.Cleanup(cancel)
+	helper, err := startAnchorHelper(directory, nil, refuseKill, filepath.Join(directory, "signals"))
+	must(t, err)
+	channel := &quietChannel{watchdogChannel: helper.channel, lines: bufio.NewReader(helper.channel)}
+	f := watchTransport(ctx, t, helper.command, channel, directory)
+	f.run(f.shell("echo done; echo done >&2; exit 7"))
+	f.settle()
+	out := f.read(processsvc.Window{})
+	if !channel.lost || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
+		t.Fatalf("no lost refusal: %v", f.command.ProcessState)
+	}
+	if out.Root != processsvc.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || out.ExitSignal != 0 ||
+		string(out.Stdout) != "done\n" || string(out.Stderr) != "done\n" {
+		t.Fatalf("the told result changed: %+v", out)
+	}
+	if out.Supervisor != processsvc.SupervisorUnknown || out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+		t.Fatalf("a cleanup was claimed: %+v", out)
+	}
+}
+
 func TestWatchdogIsNotStartedWithoutItsOwner(t *testing.T) {
 	refusal := errors.New("the owner is gone")
 	ended, cancel := context.WithCancel(context.Background())
@@ -451,8 +530,7 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 	selection.Snapshot.Approval.Workspaces[0].RootIdentity = command.RootIdentity
 	command.Environment = seatbeltEnvironment(selection, true)
 	f := newWatchdogFixtureFor(t, selection, command, &confinementEvidenceDouble{})
-	image, err := os.Executable()
-	must(t, err)
+	image := ownImage(t)
 	host := &fencedHost{command: command.Executable, root: root, scratch: scratch}
 	f.preparer.boundary.engine.Path, f.preparer.boundary.host = image, host
 
