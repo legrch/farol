@@ -133,7 +133,7 @@ async function owner(
   let pending = kill !== undefined;
   let app: App | null = null;
   let consumed = 0;
-  let launches = 0;
+  let searches = 0;
   let downloads = 0;
   let restarts = 0;
   let checks = 0;
@@ -177,6 +177,13 @@ async function owner(
           break;
         }
       }
+      // A launch searches once. One without a baseline first looks up the release
+      // it is itself (docs/installed-update-runtime.md).
+      const may = fs.existsSync(
+        path.join(mac.profile, "installed-updates/adopted-baseline.json"),
+      )
+        ? 1
+        : 2;
       const opened = mac.opened()[consumed];
       if (opened) {
         consumed++;
@@ -186,7 +193,7 @@ async function owner(
         await delay(20);
         continue;
       }
-      launches++;
+      searches += may;
       continue;
     }
     if (!app.messages.some((message) => message.started)) {
@@ -293,13 +300,13 @@ async function owner(
     wrong.push(`${exchanges.length} exchanges for ${restarts} Restarts`);
   if (mac.opened().length > restarts)
     wrong.push(`${mac.opened().length} opens for ${restarts} Restarts`);
-  // A launch searches once, and after that only the owner's check does.
-  const searches = mac.requests().filter((url) => /\/releases\?/u.test(url));
-  const wanted = said.filter((command) => command === '{"kind":"check"}');
-  if (searches.length > launches + wanted.length)
-    wrong.push(
-      `${searches.length} searches for ${launches} launches and ${wanted.length} checks`,
-    );
+  // After its launch only the owner's check searches.
+  searches += said.filter((command) => command === '{"kind":"check"}').length;
+  const searched = mac
+    .requests()
+    .filter((url) => /\/releases\?/u.test(url)).length;
+  if (searched > searches)
+    wrong.push(`${searched} searches, ${searches} called for`);
   const fetched = mac.requests().filter((url) => url.endsWith(".zip")).length;
   if (fetched > downloads)
     wrong.push(`${fetched} downloads, ${downloads} asked for`);
