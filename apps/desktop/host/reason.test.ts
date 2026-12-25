@@ -486,7 +486,6 @@ describe("desktop startup failure boundary", () => {
         new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN"),
         new Error("private /Users/owner/path"),
         new Error("GO_CORE_STARTUP_CLEANUP_UNCONFIRMED"),
-        new Error("GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED"),
       ]) {
         const write = vi.fn<(message: string) => void>();
         const exit = vi.fn<(code: number) => void>();
@@ -520,6 +519,16 @@ describe("desktop startup failure boundary", () => {
         "Farol could not start",
         "Farol's engine did not start, so Farol closed. Your folders were not changed. Open Farol again. If this happens again, download Farol from its releases page and report the code below.\n\nCode: GO_CORE_INVALID_COMPUTER_PUBLICATION",
       );
+    });
+
+    it("names no other copy where an earlier engine may still run", () => {
+      for (const code of [
+        "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED",
+        "GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED",
+      ])
+        expect(desktopStartupFailureNotice(code)?.message).not.toMatch(
+          /releases page/u,
+        );
     });
 
     it("says that it could not tell how an unconfirmed start ended", async () => {

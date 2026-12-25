@@ -290,6 +290,7 @@ describe("quit assembly", () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(cutAt).toBe(34_000);
       expect(f.log).toContain("close:core");
+      await ended(f.log);
     } finally {
       vi.useRealTimers();
     }
