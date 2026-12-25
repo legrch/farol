@@ -157,6 +157,38 @@ func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 	}
 }
 
+// It is taken back under the same turn also where nobody knows what became of the
+// change, and by a writer that was lost before it, for the owner and for Farol.
+func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
+	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+		s, w := open(t, verified(t))
+		w.publish = errPort
+		order := []string{}
+		command := ChangeCommand{Edit: narrow, Beside: func() func() {
+			order = append(order, "taken")
+			return func() {
+				if len(s.turn) != 1 {
+					t.Error(name, "taken back outside the turn")
+				}
+				order = append(order, "undone")
+			}
+		}}
+		if got := ask(t, s, command); got.Status != Unknown {
+			t.Fatal(name, got)
+		}
+		w.publish = nil
+		if got := ask(t, s, command); got.Status == Done {
+			t.Fatal(name, "a lost writer made a change", got)
+		}
+		if !slices.Equal(order, []string{"taken", "undone", "taken", "undone"}) {
+			t.Error(name, order)
+		}
+		if w.served {
+			t.Error(name, "a lost writer serves")
+		}
+	}
+}
+
 // Each check a command asks for is kept: one never takes another's place.
 func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 	s, w := open(t, verified(t))
