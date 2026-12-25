@@ -435,7 +435,7 @@ func TestStartedWatchdogEndsTheWholeGroup(t *testing.T) {
 // the exit and the output and claims neither a drain nor a cleanup.
 func TestWatchdogClaimsNoCloseOverALateHolder(t *testing.T) {
 	f := newWatchdogTransport(t, startWatchdog)
-	f.run(f.shell(f.member("sleep 600 & echo $! > late; ") + "wait"))
+	f.run(f.shell(f.member(`sleep 600 & echo \$! > late; `) + "wait"))
 	f.printed("ready\n")
 	begin := time.Now()
 	f.cancel()
