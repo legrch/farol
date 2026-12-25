@@ -45,7 +45,7 @@ func TestChatDispatchCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 		t.Fatal("sixth capacity check caused an effect")
 	}
 	state := taskWireTestData[wire.ChatState](t, peer.call("chat.conversation.state", "", chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: sixth.HandleId})), "ChatState")
-	if state.Handle != sixth || state.Phase != "admitted" {
+	if state.Handle != sixth || state.Phase != "pending" || state.HasResult {
 		t.Fatal("sixth queued identity lost", state)
 	}
 }

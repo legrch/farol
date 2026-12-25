@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { ChatBridge } from "../../apps/desktop/bridge/chat.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatBridge } from "./chat.ts";
+import type { Client } from "./client.ts";
 import {
   requiresOperationID,
   type ChatHandle,
   type ChatState,
   type Json,
   type Outcome,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 const context = { profileId: "profile", backendGeneration: "generation" };
 const handle: ChatHandle = {
   handleId: "h",
@@ -115,5 +115,31 @@ describe("Go conversation state projection bridge", () => {
       code: "CHAT_LIFECYCLE_UNSETTLED",
     });
     expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it("rejects a data shape that Go does not have", async () => {
+    const f = fixture((o) => ({
+      ...o,
+      data: { ...state, invented: true } as unknown as Json,
+    }));
+    await expect(f.bridge.state(handle)).rejects.toMatchObject({
+      state: "unknown",
+      code: "chat_response_invalid",
+    });
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it("captures the nested handle identity before the transport await", async () => {
+    const selected = { ...handle, binding: { ...handle.binding } };
+    const f = fixture((o) => {
+      selected.binding.taskId = "changed";
+      return o;
+    });
+    expect(await f.bridge.state(selected)).toEqual(state);
+  });
+  it("refuses an invalid authority-shaped handle before transport", async () => {
+    const f = fixture();
+    await expect(
+      f.bridge.state({ ...handle, root: "/" } as ChatHandle),
+    ).rejects.toMatchObject({ state: "refused" });
+    expect(f.request).not.toHaveBeenCalled();
   });
 });
