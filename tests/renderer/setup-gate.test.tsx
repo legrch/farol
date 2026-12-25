@@ -1386,6 +1386,7 @@ describe("a refused workspace check names its reason", () => {
     ["WORKSPACE_PATH_REFUSED", "may belong to another user of this Mac"],
     ["WORKSPACE_READ_FAILED", "Farol could not check this workspace"],
     ["SETTINGS_UNAVAILABLE", "Farol could not use its settings just now"],
+    ["WORKSPACE_PATH_EXCLUDED", "This path is excluded from the folder"],
   ])("%s", async (code, text) => {
     const h = await mount({ step: "folders" });
     const snapshot = syntheticSnapshot(

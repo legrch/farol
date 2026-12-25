@@ -177,6 +177,7 @@ const labels = { title: "Choose a file", buttonLabel: "Choose" } as const;
 describe("failure mappers", () => {
   const read = [
     "WORKSPACE_PATH_REFUSED",
+    "WORKSPACE_PATH_EXCLUDED",
     "WORKSPACE_ROOT_CHANGED",
     "WORKSPACE_NOT_FOUND",
     "WORKSPACE_NOT_A_FILE",

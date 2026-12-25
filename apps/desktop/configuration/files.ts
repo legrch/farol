@@ -101,6 +101,7 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
   function workspaceReadFailure(code: string): ProductConfigurationResult {
     switch (code) {
       case "WORKSPACE_PATH_REFUSED":
+      case "WORKSPACE_PATH_EXCLUDED":
       case "WORKSPACE_ROOT_CHANGED":
       case "WORKSPACE_NOT_FOUND":
       case "WORKSPACE_NOT_A_FILE":

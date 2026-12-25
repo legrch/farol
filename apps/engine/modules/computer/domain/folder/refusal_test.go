@@ -77,6 +77,9 @@ func TestOnlyAFailedReadIsToldAsOne(t *testing.T) {
 			t.Error(code, got)
 		}
 	}
+	if got := Reads.Code(Causes.Code(CodePathExcluded)); got != CodePathExcluded || Withdraws(got) {
+		t.Error("an excluded path", got)
+	}
 	for _, code := range []string{"WORKSPACE_HELPER_FAILED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_REQUEST_CANCELLED", CodeReadFailed} {
 		if got := Reads.Code(Causes.Code(code)); got != CodeReadFailed {
 			t.Error(code, got)
