@@ -56,6 +56,23 @@ func read(t *testing.T, files []string) (number int) {
 	return number
 }
 
+// quiet is unread, held for a second: no engine runs now, so a read that shows
+// here is another program's or a late record of the killed engine's, and must
+// not be taken for one of the next engine.
+func quiet(t *testing.T, files []string) {
+	t.Helper()
+	unread(t, files)
+	since := time.Now()
+	until(t, "files that nobody reads", func() bool {
+		if got := read(t, files); got != 0 {
+			t.Logf("%d files were read while no engine ran", got)
+			unread(t, files)
+			since = time.Now()
+		}
+		return time.Since(since) >= time.Second
+	})
+}
+
 // The engine dies while a search of the connector reads the folder. The caller
 // gets no result, the next engine reads nothing of the folder by itself and
 // serves the search that is asked of it.
@@ -86,7 +103,7 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 		}
 		e, c = again(t, fx)
 	}
-	unread(t, files)
+	quiet(t, files)
 
 	next, joined := again(t, fx)
 	if got := read(t, files); got != 0 {
