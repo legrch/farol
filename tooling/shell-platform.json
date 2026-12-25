@@ -109,11 +109,15 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/spawn.go",
-      "sha256": "ad7a1b003978983cc6513d98c44e0df34bf68fd1a31ab6930bdf1c9f13ce98d5"
+      "sha256": "a0ea95a250d268124e67fe46802bfad7066e7036ede09176da9dab121ee46ce4"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/spawn_darwin.go",
-      "sha256": "684d63755215680a7d44c02b020b953eebc4a26fc68e859de5a0d425a80a3f26"
+      "sha256": "c3b6b8ee177d95967141eea6ed78ed5543b28500214f74637da5234db529e987"
+    },
+    {
+      "path": "apps/engine/modules/computer/infra/process/spawn_linux.go",
+      "sha256": "a41841514b61f83dd9a28638fbb5e24838f00560b6517d2039cd06313c238338"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/unsupported.go",

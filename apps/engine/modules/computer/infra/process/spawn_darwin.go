@@ -13,7 +13,23 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
+
+// livingMembers counts the processes of a group that are no zombies, whoever
+// they belong to.
+func livingMembers(group int) (int, error) {
+	const zombie = 5 // SZOMB of sys/proc.h.
+	members, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", group)
+	living := 0
+	for _, member := range members {
+		if member.Proc.P_stat != zombie {
+			living++
+		}
+	}
+	return living, err
+}
 
 func configure(cmd *exec.Cmd) error {
 	// A dedicated group prevents inheriting the backend's group. We never signal

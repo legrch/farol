@@ -11,12 +11,20 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+	"unsafe"
 
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"golang.org/x/sys/unix"
 )
 
-type nativeWatchdogProcess struct{ command *exec.Cmd }
+type nativeWatchdogProcess struct {
+	command *exec.Cmd
+	kill    func(int, syscall.Signal) error
+}
+
+// watchdogGroupBound is how long the engine goes on ending a group whose
+// watchdog is dead.
+const watchdogGroupBound = time.Second
 
 // startWatchdog starts one watchdog, the engine's image at path in its closed
 // mode, as the leader of a new group and with one end of a socket pair.
@@ -55,7 +63,7 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 	// No CommandContext, parent signal, inherited environment or second attempt.
 	process, channel, startErr := startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
 		err := command.Start()
-		return &nativeWatchdogProcess{command}, connection, err
+		return &nativeWatchdogProcess{command, syscall.Kill}, connection, err
 	})
 	if process == nil {
 		connection.Close()
@@ -67,6 +75,9 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 // group behind, whether or not its own report of that arrived. What it told of
 // the command before stays known.
 func (p *nativeWatchdogProcess) Wait() error {
+	if p.killed() {
+		p.endGroup()
+	}
 	err := p.command.Wait()
 	if p.command.ProcessState == nil {
 		return &processdomain.NativeFailure{Unknown: true}
@@ -85,16 +96,82 @@ func (p *nativeWatchdogProcess) Wait() error {
 	return &processdomain.NativeFailure{Unknown: true}
 }
 
-// GroupGone only queries the PGID established by this retained helper. A reused
-// group can make the answer unverified, never authorize a new signal. Cleanup
-// signals remain inside the live watchdog, which still anchors its own group.
+// killed waits for the watchdog's end without reaping it and tells whether a
+// signal ended it. The watchdog handles the signals that ask, so that signal is a
+// KILL: its own one to its group or, not to be told apart, one from outside. A
+// watchdog that a signal was refused to exits instead.
+func (p *nativeWatchdogProcess) killed() bool {
+	const byProcess, exited, killed, dumped = 1, 1, 2, 3 // P_PID and CLD_*, alike on Linux and macOS.
+	for {
+		var info [32]int32 // A siginfo_t: signal, errno and code come first.
+		_, _, err := syscall.Syscall6(syscall.SYS_WAITID, byProcess, uintptr(p.command.Process.Pid), uintptr(unsafe.Pointer(&info)),
+			syscall.WEXITED|syscall.WNOWAIT, 0, 0)
+		switch {
+		case err == syscall.EINTR:
+			continue
+		case err != 0:
+			return false
+		}
+		switch info[2] {
+		case killed:
+			return true
+		case exited, dumped:
+			return false
+		}
+		time.Sleep(10 * time.Millisecond) // macOS also answers for a stopped process.
+	}
+}
+
+// endGroup ends whoever the watchdog's own KILL did not reach. macOS lists the
+// members of a group first and signals them after that, so one that is being
+// forked meanwhile is missed, and the watchdog died of the same KILL. Until its
+// leader is reaped the group's number cannot be anybody else's.
+//
+// The answer of kill does not tell when the group is empty: with zombies only,
+// Linux accepts the signal, and macOS refuses it with the same EPERM as for a
+// member that may not be signalled. So the members are looked at. After a refusal
+// nothing is signalled again. Nothing is claimed here either: GroupGone judges.
+func (p *nativeWatchdogProcess) endGroup() {
+	group := p.group()
+	if group == 0 {
+		return
+	}
+	refused := false
+	for end, empty := time.Now().Add(watchdogGroupBound), 0; time.Now().Before(end); {
+		living, err := livingMembers(group)
+		if err == nil && living == 0 {
+			// One look can miss a child of a member that died during that look.
+			if empty++; empty == 2 {
+				return
+			}
+			continue
+		}
+		empty = 0
+		if !refused {
+			refused = p.kill(-group, syscall.SIGKILL) != nil
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// group is the number of the group that this helper was started to lead, or 0.
+func (p *nativeWatchdogProcess) group() int {
+	if p == nil || p.command == nil || p.command.Process == nil || p.command.Process.Pid <= 1 ||
+		p.command.SysProcAttr == nil || !p.command.SysProcAttr.Setpgid || p.command.SysProcAttr.Pgid != 0 {
+		return 0
+	}
+	return p.command.Process.Pid
+}
+
+// GroupGone only queries the PGID established by this retained helper, after its
+// leader was reaped. A reused group can make the answer unverified, never
+// authorize a new signal.
 func (p *nativeWatchdogProcess) GroupGone(deadline time.Time) bool {
-	if p == nil || p.command == nil || p.command.Process == nil || p.command.ProcessState == nil ||
-		p.command.Process.Pid <= 1 || p.command.ProcessState.Pid() != p.command.Process.Pid ||
-		p.command.SysProcAttr == nil || !p.command.SysProcAttr.Setpgid {
+	group := p.group()
+	if group == 0 || p.command.ProcessState == nil || p.command.ProcessState.Pid() != group {
 		return false
 	}
-	return observeWatchdogGroupGone(p.command.Process.Pid, deadline, syscall.Kill, time.Now, time.Sleep)
+	return observeWatchdogGroupGone(group, deadline, syscall.Kill, time.Now, time.Sleep)
 }
 
 func observeWatchdogGroupGone(pgid int, deadline time.Time, query func(int, syscall.Signal) error, now func() time.Time, pause func(time.Duration)) bool {

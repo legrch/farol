@@ -790,6 +790,19 @@ the drain and the cleanup are not claimed, and the state reads `unknown`. The
 watchdog on Node had the same limit. A failed transport test prints when each
 message came and who was in the group during the grace.
 
+The last KILL goes to the whole group, the watchdog with it. macOS lists the
+members of a group first and signals them after that, so a member that is being
+forked at that moment is missed, and nobody in the group can repeat the signal. The
+engine does it: it sees the watchdog's end without reaping it (`waitid` with
+`WNOWAIT`), so the group's number cannot be given to anybody else, repeats the KILL
+until no living member is left, for one second at most, and only then reaps. It does
+so only when a signal ended the watchdog, never after status 84, and stops
+signalling when a KILL is refused to it. The members are looked at, because the
+answer of `kill` does not tell: for a group of zombies macOS gives the same `EPERM`
+as for a member that may not be signalled. Whoever outlives the second leaves the
+cleanup `unverified`. **A gap remains on macOS when the engine itself is dead:** the
+watchdog then ends the group alone, and a member that it misses lives on.
+
 The transport tests in `spawn_test.go` run that whole path on Linux and on macOS. On
 Linux they also run a confined command under it. There the Linux fence stands in for `/usr/bin/sandbox-exec`: the engine's half, the watchdog and the fence
 are the real ones, and the Seatbelt profile is not judged. This is a test of the

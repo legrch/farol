@@ -51,12 +51,13 @@ const (
 	refuseRoot = "refuse-root"
 	refuseTerm = "refuse-term"
 	refuseKill = "refuse-kill"
+	killItself = "kill-itself"
 	longGrace  = "long-grace"
 	noFault    = "no-fault"
 )
 
 // brokenWatchdog writes each signal that it attempts into the journal and
-// refuses the named one. Its clock on the wall is off by what setClock wrote.
+// refuses the named one, or lets its KILL miss everybody but itself. Its clock on the wall is off by what setClock wrote.
 func brokenWatchdog(fault, journal string) int {
 	attempt := func(name string, refused bool, send func() error) error {
 		file, err := os.OpenFile(journal, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
@@ -86,7 +87,11 @@ func brokenWatchdog(fault, journal string) int {
 		if signal == syscall.SIGKILL {
 			name, refused = "KILL", fault == refuseKill
 		}
-		return attempt(name, refused, func() error { return syscall.Kill(-os.Getpid(), signal) })
+		target := -os.Getpid()
+		if signal == syscall.SIGKILL && fault == killItself {
+			target = os.Getpid()
+		}
+		return attempt(name, refused, func() error { return syscall.Kill(target, signal) })
 	}
 	return runWatchdog(nil, effects)
 }
@@ -295,18 +300,31 @@ func (r *anchorRun) told(kinds ...string) {
 	}
 }
 
-// ended waits for the watchdog. A killed one took its whole group along.
+// ended waits for the watchdog as the engine does. A killed one took its whole
+// group along: on Linux with its own KILL, on macOS the engine ends a member that
+// was just being forked. What a failure leaves is ended while its leader, not yet
+// reaped, still holds the group's number.
 func (r *anchorRun) ended(code int, signal syscall.Signal) {
 	r.Helper()
-	if signal == syscall.SIGKILL {
+	group, process := r.command.Process.Pid, &nativeWatchdogProcess{r.command, syscall.Kill}
+	empty := func() bool { living, err := livingMembers(group); return err == nil && living == 0 }
+	timer := time.AfterFunc(anchorPatience, func() { _ = r.command.Process.Kill() })
+	if process.killed() && signal == syscall.SIGKILL {
+		if runtime.GOOS == "linux" && !eventually(empty) {
+			r.Error("the watchdog's own KILL left a member of the group")
+		}
+		process.endGroup()
+		if !empty() {
+			r.Error("a member of the group is left")
+			eventually(func() bool { _ = syscall.Kill(-group, syscall.SIGKILL); return empty() })
+		}
 		defer func() {
-			if !eventually(func() bool { return errors.Is(syscall.Kill(-r.command.Process.Pid, 0), syscall.ESRCH) }) {
-				r.Error("a member of the group is left")
+			if !eventually(func() bool { return errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) }) {
+				r.Error("the group is still there")
 			}
 		}()
 	}
-	timer := time.AfterFunc(anchorPatience, func() { _ = r.command.Process.Kill() })
-	_ = r.command.Wait()
+	_ = process.Wait()
 	if !timer.Stop() {
 		r.Error("the watchdog did not end")
 	}

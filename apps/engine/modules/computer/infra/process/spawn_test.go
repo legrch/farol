@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,15 +128,15 @@ func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport 
 		command.Cancel != nil || command.WaitDelay != time.Second || !command.SysProcAttr.Setpgid {
 		t.Errorf("not the one start of the engine's image: %d checks, %+v", checks, command)
 	}
-	return watchTransport(ctx, t, command, channel, directory)
+	return watchTransport(ctx, t, process.(*nativeWatchdogProcess), channel, directory)
 }
 
-func watchTransport(ctx context.Context, t *testing.T, command *exec.Cmd, channel watchdogChannel, directory string) *watchdogTransport {
-	f := &watchdogTransport{T: t, nativeWatchdogProcess: &nativeWatchdogProcess{command}, ctx: ctx, directory: directory}
+func watchTransport(ctx context.Context, t *testing.T, process *nativeWatchdogProcess, channel watchdogChannel, directory string) *watchdogTransport {
+	f := &watchdogTransport{T: t, nativeWatchdogProcess: process, ctx: ctx, directory: directory}
 	f.observed = &Child{handle: "transport", supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning,
 		group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
 	deadline, _ := ctx.Deadline()
-	f.witness = &witness{watchdogChannel: channel, group: command.Process.Pid, over: make(chan struct{})}
+	f.witness = &witness{watchdogChannel: channel, group: process.command.Process.Pid, over: make(chan struct{})}
 	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, output{f.observed, false}, output{f.observed, true})
 	f.child.id, f.observed.process = anchorID, f.child
 	go f.child.receive()
@@ -518,7 +519,7 @@ func TestWatchdogStatusOfARefusedSignalIsUnknown(t *testing.T) {
 	for script, unknown := range map[string]bool{"exit 0": false, "exit 2": false, "kill -KILL $$": false, "exit " + strconv.Itoa(watchdogSignalRefused): true} {
 		command := exec.Command("/bin/sh", "-c", script)
 		must(t, command.Start())
-		err := (&nativeWatchdogProcess{command}).Wait()
+		err := (&nativeWatchdogProcess{command, syscall.Kill}).Wait()
 		var failure *processsvc.NativeFailure
 		if (err != nil) != unknown || unknown && (!errors.As(err, &failure) || !failure.Unknown) {
 			t.Errorf("%s: %v", script, err)
@@ -561,7 +562,7 @@ func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
 	helper, err := startAnchorHelper(directory, nil, refuseKill, filepath.Join(directory, "signals"))
 	must(t, err)
 	channel := &quietChannel{watchdogChannel: helper.channel, lines: bufio.NewReader(helper.channel)}
-	f := watchTransport(ctx, t, helper.command, channel, directory)
+	f := watchTransport(ctx, t, &nativeWatchdogProcess{helper.command, syscall.Kill}, channel, directory)
 	f.run(f.shell("echo done; echo done >&2; exit 7"))
 	f.settle()
 	out := f.read(processsvc.Window{})
@@ -574,6 +575,151 @@ func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
 	}
 	if out.Supervisor != processsvc.SupervisorUnknown || out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
 		t.Fatalf("a cleanup was claimed: %+v", out)
+	}
+}
+
+// lasting is a member of the group that no TERM ends and that holds no pipe. It
+// leaves when it is let go.
+const lasting = `/bin/sh -c 'trap "" TERM; : > there; until [ -e go ]; do sleep 0.05; done' >/dev/null 2>&1 &
+until [ -e there ]; do sleep 0.05; done
+`
+
+func (f *watchdogTransport) letGo() {
+	f.Helper()
+	must(f.T, os.WriteFile(filepath.Join(f.directory, "go"), nil, 0o600))
+	if !eventually(func() bool { return errors.Is(syscall.Kill(-f.command.Process.Pid, 0), syscall.ESRCH) }) {
+		f.Error("a member of the group is left")
+	}
+}
+
+// newBrokenTransport has a watchdog with one fault and counts what the engine
+// itself signals. The answer of kill stands in for the kernel's.
+func newBrokenTransport(t *testing.T, fault string, kill func(int, syscall.Signal) error) (*watchdogTransport, *atomic.Int32) {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
+	t.Cleanup(cancel)
+	helper, err := startAnchorHelper(directory, nil, fault, filepath.Join(directory, "signals"))
+	must(t, err)
+	signals := &atomic.Int32{}
+	return watchTransport(ctx, t, &nativeWatchdogProcess{helper.command, func(pid int, signal syscall.Signal) error {
+		signals.Add(1)
+		if pid != -helper.command.Process.Pid || signal != syscall.SIGKILL {
+			t.Errorf("signalled %d with %v", pid, signal)
+			return syscall.EPERM
+		}
+		return kill(pid, signal)
+	}}, helper.channel, directory), signals
+}
+
+// The watchdog's KILL ends the watchdog and misses a living member, as on macOS
+// one that is just being forked. The engine ends that member.
+func TestEngineEndsWhoTheWatchdogsKillMissed(t *testing.T) {
+	t.Run("after the close", func(t *testing.T) {
+		f, signals := newBrokenTransport(t, killItself, syscall.Kill)
+		f.run(f.shell(lasting + "echo done; exit 7"))
+		out := f.ended() // The cleanup is confirmed.
+		if signals.Load() == 0 || out.ExitCode == nil || *out.ExitCode != 7 || string(out.Stdout) != "done\n" {
+			t.Fatalf("%d signals, %+v", signals.Load(), out)
+		}
+	})
+	t.Run("after too much output", func(t *testing.T) {
+		f, signals := newBrokenTransport(t, killItself, syscall.Kill)
+		f.run(f.shell(lasting + "head -c 4194305 /dev/zero; sleep 600"))
+		f.settle()
+		out := f.read(processsvc.Window{})
+		if signals.Load() == 0 || !out.OutputLimitReached || out.Supervisor != processsvc.SupervisorUnknown || out.OutputDrained ||
+			out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+			t.Errorf("%d signals, %+v", signals.Load(), out)
+		}
+		if !eventually(func() bool { return errors.Is(syscall.Kill(-f.command.Process.Pid, 0), syscall.ESRCH) }) {
+			t.Error("a member of the group is left")
+			f.letGo()
+		}
+	})
+}
+
+// A member that outlives the bound is told as it is. A signal that was refused to
+// the engine is not repeated.
+func TestEngineClaimsNoCleanupOfAMemberThatStays(t *testing.T) {
+	for name, answer := range map[string]error{"no effect": nil, "refused": syscall.EPERM} {
+		t.Run(name, func(t *testing.T) {
+			f, signals := newBrokenTransport(t, killItself, func(int, syscall.Signal) error { return answer })
+			begin := time.Now()
+			f.run(f.shell(lasting + "echo done; exit 7"))
+			f.settle()
+			waited := time.Since(begin)
+			defer f.letGo()
+			if living, err := livingMembers(f.command.Process.Pid); err != nil || living == 0 {
+				t.Errorf("nobody stayed: %v", err)
+			}
+			if waited < watchdogGroupBound || waited > anchorPatience/2 || (signals.Load() > 1) != (answer == nil) || signals.Load() == 0 {
+				t.Errorf("%d signals in %v", signals.Load(), waited)
+			}
+			out := f.read(processsvc.Window{})
+			if out.Root != processsvc.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || string(out.Stdout) != "done\n" {
+				t.Errorf("the told result changed: %+v", out)
+			}
+			if out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+				t.Errorf("a cleanup was claimed: %+v", out)
+			}
+		})
+	}
+}
+
+func TestEngineSignalsNothingAfterAWatchdogsRefusal(t *testing.T) {
+	for fault, end := range map[string]func(*watchdogTransport){
+		refuseRoot: func(f *watchdogTransport) { _ = f.child.Kill() },
+		refuseTerm: func(f *watchdogTransport) { _ = f.child.Kill() },
+		refuseKill: func(f *watchdogTransport) { f.child.close() },
+	} {
+		t.Run(fault, func(t *testing.T) {
+			f, signals := newBrokenTransport(t, fault, syscall.Kill)
+			f.run(f.shell(lasting + "echo up; until [ -e go ]; do sleep 0.05; done"))
+			f.printed("up\n")
+			end(f)
+			f.settle()
+			defer f.letGo()
+			living, err := livingMembers(f.command.Process.Pid)
+			if err != nil || living == 0 || signals.Load() != 0 || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
+				t.Errorf("%d signals, %d left, %v, watchdog %v", signals.Load(), living, err, f.command.ProcessState)
+			}
+			if out := f.read(processsvc.Window{}); out.Supervisor != processsvc.SupervisorUnknown || out.GroupCleanup != processsvc.CleanupUnverified {
+				t.Errorf("claimed after a refusal: %+v", out)
+			}
+		})
+	}
+}
+
+// A dead leader that nobody has waited for holds the group's number and is no
+// living member. What kill answers for it differs, so kill does not decide.
+func TestDeadLeaderHoldsItsGroupAndIsNoLivingMember(t *testing.T) {
+	command := exec.Command("/bin/sh", "-c", "read line; exit 3")
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	input, err := command.StdinPipe()
+	must(t, err)
+	must(t, command.Start())
+	process := &nativeWatchdogProcess{command, syscall.Kill}
+	if living, err := livingMembers(process.group()); err != nil || living != 1 {
+		t.Error("not one living member", living, err)
+	}
+	must(t, input.Close())
+	if process.killed() {
+		t.Error("an exit is no signal")
+	}
+	if living, err := livingMembers(process.group()); err != nil || living != 0 {
+		t.Error("a zombie lives", living, err)
+	}
+	var answer error
+	if runtime.GOOS == "darwin" {
+		answer = syscall.EPERM
+	}
+	if err := syscall.Kill(-process.group(), 0); !errors.Is(err, answer) {
+		t.Error("the kernel's answer for zombies changed", err)
+	}
+	if err := process.Wait(); err != nil || command.ProcessState.ExitCode() != 3 {
+		t.Error(err, command.ProcessState)
 	}
 }
 
