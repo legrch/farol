@@ -5,7 +5,7 @@ import "testing"
 // A line an earlier build wrote is that build's record of what happened: a code
 // the vocabulary has since lost must not hide it.
 func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
-	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost"} {
+	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost", "AGENT_OUTCOME_UNKNOWN"} {
 		for name, in := range map[string]map[string]any{"first": valid(), "execution": execution()} {
 			in["code"], in["outcome"] = code, "unknown"
 			entry, ok := stored(t, in)
