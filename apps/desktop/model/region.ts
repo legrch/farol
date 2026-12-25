@@ -1,6 +1,6 @@
 // Byte surgery on the marked regions of a Codex `config.toml`: the markers,
-// the latin1 byte string they travel as, and locating, replacing, removing and
-// inserting one region. Pure: nothing here touches a file.
+// the latin1 byte string they travel as, and locating, removing and inserting
+// one region. Pure: nothing here touches a file.
 
 export const BLOCK_BEGIN_MARKER =
   "# BEGIN FAROL MANAGED BLOCK — do not edit by hand";
@@ -18,10 +18,6 @@ export type Bytes = string;
 
 export function bytesOf(text: string): Bytes {
   return Buffer.from(text, "utf8").toString("latin1");
-}
-
-export function textOf(bytes: Bytes): string {
-  return Buffer.from(bytes, "latin1").toString("utf8");
 }
 
 export const BLOCK_BEGIN = bytesOf(BLOCK_BEGIN_MARKER);
@@ -135,14 +131,6 @@ export function removalSpan(
 export function removeRegion(bytes: Bytes, region: ManagedRegion): Bytes {
   const { from, to } = removalSpan(bytes, region);
   return bytes.slice(0, from) + bytes.slice(to);
-}
-
-export function replaceRegion(
-  bytes: Bytes,
-  region: ManagedRegion,
-  body: Bytes,
-): Bytes {
-  return `${bytes.slice(0, region.start)}${body}\n${bytes.slice(region.end)}`;
 }
 
 export function insertAt(bytes: Bytes, offset: number, body: Bytes): Bytes {

@@ -138,13 +138,6 @@ function table(): ReadonlyArray<Registered> {
     taskFailure: (error) => ({ failure: error }),
     setNavigationShortcuts: unused,
     installApplicationMenu: unused,
-    controlSchema: {
-      safeParse: () => ({
-        success: true,
-        data: { taskId: "task-1", action: "compact-context-fixture" },
-      }),
-    },
-    runContextFixtureControl: unused,
     section: () => "browser",
     setupOpen: () => false,
     shellOverlay: () => "none",
@@ -210,7 +203,6 @@ describe("privileged IPC registration contract", () => {
       channels.retiredReplies,
       channels.task,
       channels.navigationShortcuts,
-      channels.control,
       channels.browserHistory,
       channels.pageNotice,
       channels.layout,

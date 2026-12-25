@@ -43,14 +43,8 @@ import {
   configurationOperation,
   configurationResultTarget,
 } from "../../apps/desktop/operations/configuration";
-import {
-  recordedModelTurn,
-  recordedCompaction,
-} from "../../apps/desktop/operations/turn";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
-import { routeBModelTurnHandler } from "../../src/apps/desktop/farol-model-endpoint";
 import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
-import type { FarolModelSseEvent } from "../../src/apps/desktop/farol-model-endpoint";
 const identity = (id: string) =>
   createHash("sha256").update(id, "utf8").digest("hex");
 const stores: OperationsStore[] = [];
@@ -214,8 +208,7 @@ const table = [
   ["computer.search-workspace", "You"],
   ["computer.apply-workspace-edit", "You"],
   ["support.export", "You"],
-  ["host.run-route-b-check", "Codex"],
-  ["model.apply", "Codex"],
+  ["model.rollback", "Codex"],
   ["chatgpt.submit-readonly-task", "You"],
 ] as const;
 it.each(table)(
@@ -404,43 +397,6 @@ it("retains an unknown start's handle across restart without accepting content",
   expect(snapshot.entries[0]?.target).toEqual(target);
   expect(JSON.stringify(snapshot)).not.toContain("PRIVATE-CANARY");
 });
-it.each([
-  "response.completed",
-  "response.failed",
-  "response.incomplete",
-  "no-terminal",
-])("records Responses %s once after stream consumption", async (event) => {
-  const { store, log } = setup();
-  const frames: FarolModelSseEvent[] = [
-    { event, data: { text: "PRIVATE-CANARY" } },
-  ];
-  const handler = recordedModelTurn(store, async () => ({
-    ok: true,
-    stream: (async function* () {
-      yield* frames;
-    })(),
-  }));
-  const result = await handler({ body: "PRIVATE-PROMPT", headers: {} });
-  if (!result.ok || !("stream" in result)) throw Error("connection.start");
-  for await (const _frame of result.stream) {
-    /* Consume the original stream once. */
-  }
-  await store.flush(5000);
-  expect(reports(log)).toEqual([
-    {
-      source: "Codex",
-      kind: "model.responses.turn",
-      stream: {
-        ...(event === "no-terminal" ? {} : { first: { outcome: event } }),
-        repeated: false,
-        broken: false,
-      },
-    },
-  ]);
-  await store.flush(5000);
-  expect(JSON.stringify(await store.snapshot(5000))).not.toMatch(/PRIVATE/);
-});
-
 it("retains an unmatched start across process replacement and appends its observation without editing it", async () => {
   const { store, log } = setup();
   const finish = store.begin({
@@ -512,38 +468,6 @@ it.each([
     },
   ]);
 });
-
-it.each([
-  "TURN_OUTCOME_UNKNOWN",
-  "FAROL_MODEL_ROUTE_UNREACHABLE",
-  "server_error",
-])(
-  "sends the terminal metadata code %s and nothing of its message",
-  async (code) => {
-    const { store, log } = setup();
-    const handler = recordedModelTurn(store, async () => ({
-      ok: true,
-      events: [
-        {
-          event: "response.failed",
-          data: { response: { error: { code, message: "PRIVATE-CANARY" } } },
-        },
-      ],
-    }));
-    await handler({ body: "PRIVATE-PROMPT", headers: {} });
-    await store.flush(5000);
-    expect(reports(log)).toMatchObject([
-      {
-        stream: {
-          first: { outcome: "response.failed", error: { code } },
-          repeated: false,
-          broken: false,
-        },
-      },
-    ]);
-    expect(JSON.stringify(log.calls)).not.toMatch(/PRIVATE/);
-  },
-);
 
 it("extracts target-only metadata from a sealed workspace receipt", () => {
   const result = {
@@ -1447,67 +1371,6 @@ it.each(wrappedKinds)(
     ]);
   },
 );
-it.each(hostileText)(
-  "redacts provider failed-frame code and handler reason %# while forwarding original frames",
-  async (code) => {
-    const { store, log } = setup();
-    const frame = {
-      event: "response.failed",
-      data: { response: { error: { code } } },
-    };
-    const streaming = recordedModelTurn(store, async () => ({
-      ok: true,
-      stream: (async function* () {
-        yield frame;
-      })(),
-    }));
-    const result = await streaming({ body: {}, headers: {} });
-    if (!result.ok || !("stream" in result)) throw Error("fixture");
-    for await (const forwarded of result.stream) expect(forwarded).toBe(frame);
-    const refused = { ok: false, reason: code } as const;
-    expect(
-      await recordedModelTurn(
-        store,
-        async () => refused,
-      )({ body: {}, headers: {} }),
-    ).toBe(refused);
-    await store.flush(5000);
-    expect(reports(log)).toMatchObject([
-      {
-        stream: {
-          first: { outcome: "response.failed", error: { code: "?" } },
-        },
-      },
-      { answered: { value: { ok: false, reason: "?" } } },
-    ]);
-    expect(JSON.stringify(log.calls)).not.toContain("PRIVATE_");
-  },
-);
-
-it.each([...hostileText, null, 42, { nested: "PRIVATE_PROMPT" }])(
-  "classifies an upstream HTTP refusal without echo %# or retry",
-  async (code) => {
-    const fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ error: { code } }), { status: 400 }),
-    );
-    vi.stubGlobal("fetch", fetch);
-    try {
-      const handler = routeBModelTurnHandler(() => ({
-        baseUrl: "http://fixture.invalid",
-        token: "synthetic",
-      }));
-      expect(await handler({ body: {}, headers: {} })).toEqual({
-        ok: false,
-        reason: "provider_error",
-      });
-      expect(fetch).toHaveBeenCalledOnce();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  },
-);
-
 it.each(["sync", "reject", "success"])(
   "observes the real updater wrapper's %s settlement",
   async (settlement) => {
@@ -1594,32 +1457,6 @@ it("records an opaque synchronous exception even when inspecting it would throw"
   expect(caught === error).toBe(true);
   await store.flush(5000);
   expect(reports(log)).toMatchObject([{ thrown: true }]);
-});
-
-it("preserves compaction's promise and synchronous exception through its actual wrapper", async () => {
-  const { store, log } = setup();
-  const value = { ok: false, reason: "OPERATION_REFUSED" } as const;
-  const original = Promise.resolve(value);
-  const request = { body: {}, headers: {} };
-  expect(recordedCompaction(store, () => original)(request)).toBe(original);
-  await original;
-  const error = Error("PRIVATE_PROMPT");
-  try {
-    recordedCompaction(store, () => {
-      throw error;
-    })(request);
-    expect.unreachable();
-  } catch (caught) {
-    expect(caught).toBe(error);
-  }
-  await store.flush(5000);
-  expect(reports(log)).toMatchObject([
-    {
-      kind: "model.responses.compact",
-      answered: { value: { ok: false, reason: "OPERATION_REFUSED" } },
-    },
-    { kind: "model.responses.compact", thrown: true },
-  ]);
 });
 
 const privateWorkspace = "My private sentence about a personal appointment";

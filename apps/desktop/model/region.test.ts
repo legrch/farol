@@ -10,18 +10,14 @@ import {
   nestedInside,
   regionText,
   removeRegion,
-  replaceRegion,
   SELECTION_BEGIN,
   SELECTION_END,
-  textOf,
 } from "./region";
 
 const block = (body = "x = 1") => `${BLOCK_BEGIN}\n${body}\n${BLOCK_END}`;
 
 describe("region bytes", () => {
-  it("round-trips non-ASCII text through latin1 bytes", () => {
-    const text = "# — ключ\n";
-    expect(textOf(bytesOf(text))).toBe(text);
+  it("hold one character for each byte of the text", () => {
     expect(bytesOf("—")).toHaveLength(3);
     expect(BLOCK_BEGIN).toBe(bytesOf(BLOCK_BEGIN_MARKER));
   });
@@ -105,8 +101,7 @@ describe("region edits", () => {
     expect(removeRegion(bytes, region)).toBe("a = 1\nb = 2\n");
   });
 
-  it("replaces a region in place and inserts with a separator", () => {
-    expect(replaceRegion(bytes, region, "NEW")).toBe("a = 1\nNEW\nb = 2\n");
+  it("inserts with a separator", () => {
     expect(insertAt("", 0, "R")).toBe("R\n");
     expect(insertAt("a\n", 2, "R")).toBe("a\n\nR\n");
     expect(insertAt("a\nb\n", 2, "R")).toBe("a\n\nR\nb\n");

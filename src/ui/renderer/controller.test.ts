@@ -4345,8 +4345,8 @@ describe("request-owned native workspace readback", () => {
       vi.mocked(f.api.configure).mockRejectedValue(new Error("reply lost"));
       const original = await c.configure(command, id);
       const unrelated = await c.configure(
-        { kind: "model.rotate-token" },
-        "settings:model.rotate-token:",
+        { kind: "model.rollback" },
+        "settings:model.rollback:",
       );
       const checked = workspace(
         true,

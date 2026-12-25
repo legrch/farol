@@ -36,7 +36,6 @@ describe("expiresAlone", () => {
       "core.fresh.close",
       "task.registry.edit",
       "chat.browser.next",
-      "chat.route.next",
       "chat.session.next",
       "computer.settings.document.next",
       "release.update.next",

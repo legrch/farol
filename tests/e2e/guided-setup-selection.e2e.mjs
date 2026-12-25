@@ -550,7 +550,6 @@ async function closeOwned() {
     observations.push({
       kind: "pre-quit-isolation",
       pid: child.pid,
-      relayObserved: witness.relayObserved,
     });
   }
   const terminal =

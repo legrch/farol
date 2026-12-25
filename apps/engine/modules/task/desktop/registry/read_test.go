@@ -6,10 +6,9 @@ import (
 
 func TestReadAnswersTheCommittedState(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"owner"}`)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	first, second := h.admit(), h.admit()
 	state := h.read()
-	if state.Revision != "2" || len(state.Tasks) != 2 || state.Tasks[1].TaskId != "t" || state.Tasks[0].Label != "ChatGPT task 1" {
+	if state.Revision != "2" || len(state.Tasks) != 2 || state.Tasks[0].TaskId != first || state.Tasks[1].TaskId != second || state.Tasks[0].Label != "ChatGPT task 1" {
 		t.Fatalf("%+v", state)
 	}
 }

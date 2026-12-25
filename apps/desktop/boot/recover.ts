@@ -13,7 +13,7 @@ import { startupRouteOptions } from "../chat/route";
 import { startCodexRecheck } from "../host/recheck";
 import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
-import { startEngineContext, startModelRoute } from "../task/launch";
+import { startEngineContext } from "../task/launch";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -96,9 +96,8 @@ export async function recoverEngineRecords(
 export async function recoverEngineContext(
   done: DesktopSteps,
   proceed: () => void,
-  moved?: () => void,
 ): Promise<void> {
-  await startEngineContext(done, process.env, proceed, moved);
+  await startEngineContext(done, proceed);
 }
 
 // Once for an app run: the managed ChatGPT route, which keeps its page when the
@@ -164,11 +163,9 @@ export async function recoverChat(
     await done.recoverAgentRecord();
   });
   proceed();
-  await runDesktopStartupBoundary("context", async () => {
-    await recoverEngineContext(done, proceed);
-    // Once for the run: running Codex hosts hold what these two serve.
-    await startModelRoute(done, process.env, proceed);
-  });
+  await runDesktopStartupBoundary("context", () =>
+    recoverEngineContext(done, proceed),
+  );
 }
 
 /** Once for an engine: it holds the proofs of the chosen Codex in memory only. */

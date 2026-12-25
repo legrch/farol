@@ -39,9 +39,6 @@ const FACTS_QUIT_BUDGET_MS = 2_000;
 
 type DrainOptions = Parameters<typeof createQuitDrain>[0];
 
-/** A cell Quit only reads and empties. */
-type Claimed<T> = Readonly<{ get: () => T; set: (value: null) => void }>;
-
 export type QuitPorts = Readonly<
   Omit<ClaimPorts, "desktopAdmission" | "installedUpdates" | "process"> &
     Omit<
@@ -51,8 +48,6 @@ export type QuitPorts = Readonly<
       | "installedUpdates"
       | "now"
       | "startupConfirmed"
-      | "takeRelay"
-      | "takeRouteB"
       | "told"
       | "toldQuitBudgetMs"
       | "taskSaveQuitBudgetMs"
@@ -102,9 +97,6 @@ export type QuitPorts = Readonly<
           prepare: NonNullable<DrainOptions["prepare"]>;
         }>;
       }>;
-      /** Claimed, not copied: Quit empties each cell as it takes its owner. */
-      routeB: Claimed<ReturnType<CollectPorts["takeRouteB"]>>;
-      relay: Claimed<ReturnType<CollectPorts["takeRelay"]>>;
     }
 >;
 
@@ -279,17 +271,6 @@ export function assembleQuit(ports: QuitPorts): void {
       // record step reports the same answer.
       flushOperationsLog: async () => {
         await ports.operationsLog()?.shutdown(QUIT_RECORD_RESERVE_MS / 2);
-      },
-      takeModelLifecycle: ports.takeModelLifecycle,
-      takeRouteB: () => {
-        const routeB = ports.routeB.get();
-        ports.routeB.set(null);
-        return routeB;
-      },
-      takeRelay: () => {
-        const relay = ports.relay.get();
-        ports.relay.set(null);
-        return relay;
       },
       disposeChatGptRoutes: ports.disposeChatGptRoutes,
       disposeRuntimeTaskViews: ports.disposeRuntimeTaskViews,

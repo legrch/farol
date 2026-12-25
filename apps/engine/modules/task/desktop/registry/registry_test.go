@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,11 +21,10 @@ import (
 
 var requestShapes = map[string]string{
 	"task.registry.open": "Empty", "task.registry.read": "Empty", "task.registry.drain": "Empty",
-	"task.registry.admit": "TaskRegistryAdmit", "task.registry.begin": "TaskRegistryTurn",
-	"task.registry.launch": "TaskRegistryTurn", "task.registry.cancel": "TaskRegistryTurn",
-	"task.registry.settle": "TaskRegistrySettle", "task.registry.cancelled": "TaskRegistryCancelled",
+	"task.registry.admit":  "Empty",
+	"task.registry.cancel": "TaskRegistryRef", "task.registry.cancelled": "TaskRegistryCancelled",
 	"task.registry.observe": "TaskRegistryObserve", "task.registry.edit": "TaskRegistryEdit",
-	"task.registry.close": "TaskRegistryClose", "task.registry.steps": "TaskRegistryCommand",
+	"task.registry.close": "TaskRegistryRef", "task.registry.steps": "TaskRegistryCommand",
 }
 
 type silent struct{}
@@ -147,8 +145,15 @@ func (h host) read() wire.TaskRegistryState {
 	return result
 }
 
-// turnOf is the turnId of a task's admission, "turn" where there is none.
-func (h host) turnOf(id string) string {
+// admit adds an idle task and answers its identity.
+func (h host) admit() string {
+	h.t.Helper()
+	return h.change("task.registry.admit", `{}`).Task.TaskId
+}
+
+// first is the task that the requests of these tests call "t": the first one
+// that is held, "t" and "turn" where there is none.
+func (h host) first() (id, turn string) {
 	h.t.Helper()
 	var state wire.TaskRegistryState
 	if out := h.send("task.registry.read", `{}`); out.Status == "ok" {
@@ -156,34 +161,34 @@ func (h host) turnOf(id string) string {
 			h.t.Fatal(err)
 		}
 	}
-	for _, task := range state.Tasks {
-		if task.TaskId == id {
-			return task.TurnId
-		}
+	if len(state.Tasks) == 0 {
+		return "t", "turn"
 	}
-	return "turn"
+	return state.Tasks[0].TaskId, state.Tasks[0].TurnId
 }
 
-var named = regexp.MustCompile(`"taskId":"([^"]*)"`)
-
-// of completes a request about a task with the name of its admission.
+// of completes a request about "t" with its identity and the name of its
+// admission.
 func (h host) of(body string) string {
 	h.t.Helper()
-	return named.ReplaceAllStringFunc(body, func(field string) string {
-		return field + `,"turnId":"` + h.turnOf(named.FindStringSubmatch(field)[1]) + `"`
-	})
+	id, turn := h.first()
+	return strings.Replace(body, `"taskId":"t"`, `"taskId":"`+id+`","turnId":"`+turn+`"`, 1)
+}
+
+// named is a command about "t", which names a task without its admission.
+func (h host) named(body string) string {
+	h.t.Helper()
+	id, _ := h.first()
+	return strings.Replace(body, `"task":"t"`, `"task":"`+id+`"`, 1)
 }
 
 // valid is one acceptable request of every method, those about a task before of
 // has named its admission.
 var valid = map[string]string{
 	"task.registry.open": `{}`, "task.registry.read": `{}`, "task.registry.drain": `{}`,
-	"task.registry.admit":     `{"origin":"thread","threadId":"t","epoch":"1"}`,
-	"task.registry.begin":     `{"taskId":"t","epoch":"1"}`,
-	"task.registry.launch":    `{"taskId":"t","epoch":"1"}`,
-	"task.registry.cancel":    `{"taskId":"t","epoch":"1"}`,
-	"task.registry.settle":    `{"taskId":"t","epoch":"1","result":"completed"}`,
-	"task.registry.cancelled": `{"ticket":"ticket","epoch":"1","result":"cancelled"}`,
+	"task.registry.admit":     `{}`,
+	"task.registry.cancel":    `{"taskId":"t"}`,
+	"task.registry.cancelled": `{"ticket":"ticket","result":"cancelled"}`,
 	"task.registry.observe":   `{"taskId":"t","window":"opened"}`,
 	"task.registry.edit":      `{"taskId":"t","pinned":true}`,
 	"task.registry.close":     `{"taskId":"t"}`,
@@ -269,21 +274,15 @@ func TestBeforeOpenEveryMethodIsRefusedAndNothingIsCreated(t *testing.T) {
 
 func TestAfterDrainNewWorkIsRefusedAndResultsAreTaken(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", valid["task.registry.admit"])
-	h.change("task.registry.begin", h.of(valid["task.registry.begin"]))
-	h.change("task.registry.launch", h.of(valid["task.registry.launch"]))
-	var drained wire.TaskRegistryDrained
-	h.ok("task.registry.drain", `{}`, "TaskRegistryDrained", &drained)
-	if len(drained.Running) != 1 || drained.Running[0].TaskId != "t" || !drained.Running[0].TurnInFlight {
-		t.Fatalf("%+v", drained)
-	}
-	for _, method := range []string{"admit", "begin", "launch", "edit", "close"} {
+	h.admit()
+	h.change("task.registry.observe", h.of(`{"taskId":"t","activity":"running"}`))
+	h.ok("task.registry.drain", `{}`, "TaskRegistryDrained", &wire.TaskRegistryDrained{})
+	for _, method := range []string{"admit", "edit", "close"} {
 		h.refused("task.registry."+method, h.of(valid["task.registry."+method]), "TASK_OPERATION_IN_PROGRESS")
 	}
 	var ticket wire.TaskRegistryTicket
 	h.ok("task.registry.cancel", h.of(valid["task.registry.cancel"]), "TaskRegistryTicket", &ticket)
-	h.change("task.registry.cancelled", `{"ticket":"`+ticket.Ticket+`","epoch":"1","result":"cancelled"}`)
-	h.change("task.registry.settle", h.of(valid["task.registry.settle"]))
+	h.change("task.registry.cancelled", `{"ticket":"`+ticket.Ticket+`","result":"cancelled"}`)
 	h.change("task.registry.observe", h.of(valid["task.registry.observe"]))
 	if got := h.read(); !slices.Equal([]string{got.Tasks[0].Lifecycle}, []string{"cancelled"}) {
 		t.Fatalf("%+v", got)

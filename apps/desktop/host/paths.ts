@@ -1,12 +1,8 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 
-/** Inputs the layout is computed from. `userData` is the profile directory
- * (`app.getPath("userData")`); `tmpdir` is `os.tmpdir()`, used only for the
- * short caller-relay directory. */
+/** `userData` is the profile directory (`app.getPath("userData")`). */
 export type DesktopStatePathInputs = {
   readonly userData: string;
-  readonly tmpdir: string;
 };
 
 /** Every profile-local directory and file Desktop addresses by name. */
@@ -22,29 +18,20 @@ export type DesktopStatePaths = {
   readonly secureMcpConnector: string;
   readonly secureMcpLaunch: string;
   readonly secureMcpCredential: string;
-  readonly modelEndpoint: string;
   readonly codexHostProbe: string;
-  readonly codexHostRuntime: string;
   readonly workspaceMutations: string;
   // Written by an earlier version only; see apps/desktop/task/input.ts.
   readonly productAgentInputs: string;
-  readonly callerRelay: string;
 };
 
 /** Pure layout of the profile's state directories; no filesystem access. */
 export function desktopStatePaths(
   inputs: DesktopStatePathInputs,
 ): DesktopStatePaths {
-  const { userData, tmpdir } = inputs;
+  const { userData } = inputs;
   const state = path.join(userData, "farol-state");
   const priv = path.join(userData, "farol-private");
   const secureMcpConnector = path.join(state, "secure-mcp-connector");
-  // The relay socket path must stay under the 104-byte Unix socket limit, so
-  // it lives in a short temporary directory keyed by this profile.
-  const profile = createHash("sha256")
-    .update(userData)
-    .digest("hex")
-    .slice(0, 16);
   return Object.freeze({
     state,
     private: priv,
@@ -55,11 +42,8 @@ export function desktopStatePaths(
     secureMcpConnector,
     secureMcpLaunch: path.join(secureMcpConnector, "computer-authority"),
     secureMcpCredential: path.join(priv, "secure-mcp-connector"),
-    modelEndpoint: path.join(priv, "model-endpoint"),
     codexHostProbe: path.join(state, "codex-host-probe"),
-    codexHostRuntime: path.join(state, "codex-host-runtime"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     productAgentInputs: path.join(state, "product-agent-inputs"),
-    callerRelay: path.join(tmpdir, `farol-relay-${profile}`),
   });
 }

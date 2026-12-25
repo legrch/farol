@@ -9,9 +9,6 @@ import {
 import { createCell } from "./cell";
 import { createSequence } from "./sequence";
 import { assembleQuit, type QuitPorts } from "./quit";
-import { chatGptTaskConversation } from "../runtime/route";
-import { createRouteTurns } from "../task/turns";
-import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
@@ -50,7 +47,7 @@ afterEach(async () => {
 async function fixture(
   options: Readonly<{
     announce?: boolean;
-    routeClose?: () => Promise<void>;
+    updaterClose?: () => Promise<void>;
     /** False for a previous run that left its marker behind. */
     previousRunClean?: boolean;
     compiledGoCore?: unknown;
@@ -73,24 +70,10 @@ async function fixture(
       flushStorageData: mark(`flush:${name}`),
       cookies: { flushStore: async () => {} },
     }) as never;
-  const routeB = createCell<{ close: () => Promise<void> } | null>({
-    close:
-      options.routeClose ??
-      (async () => {
-        log.push("close:route-b");
-      }),
-  });
-  const relay = createCell<{ close: () => Promise<void> } | null>({
-    close: async () => void log.push("close:relay"),
-  });
   const drained = createCell(false);
   const stagingCleanups = createCleanups();
   let quitting = false;
   const startup = createSequence(() => quitting);
-  const take = (name: string) => () => {
-    log.push(`take:${name}`);
-    return null;
-  };
   const ports: QuitPorts = {
     app: {
       on: (event, value) => {
@@ -147,7 +130,8 @@ async function fixture(
     isolatedE2EHome: undefined,
     connectorStatusTimer: { current: null },
     installedUpdates: {
-      close: async () => void log.push("close:updater"),
+      close:
+        options.updaterClose ?? (async () => void log.push("close:updater")),
       stopTimer: mark("stop-update-timer"),
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
@@ -161,9 +145,6 @@ async function fixture(
     startupConnectionChecking: () => false,
     settleConnectorStops: async () => {},
     connectorStopsEnded: async () => {},
-    takeModelLifecycle: take("model"),
-    routeB,
-    relay,
     disposeChatGptRoutes: mark("dispose-routes"),
     disposeRuntimeTaskViews: mark("dispose-views"),
     stopRuntime: mark("stop-runtime"),
@@ -184,7 +165,7 @@ async function fixture(
       () => true,
       () => false,
     );
-  return { ports, log, quit, receipt, marked, drained, routeB, relay, startup };
+  return { ports, log, quit, receipt, marked, drained, startup };
 }
 
 const ended = (log: string[]) =>
@@ -197,8 +178,6 @@ describe("quit assembly", () => {
     const f = await fixture();
     assembleQuit(f.ports);
     expect(f.log).toEqual(["on:before-quit"]);
-    expect(f.routeB.get()).not.toBeNull();
-    expect(f.relay.get()).not.toBeNull();
   });
 
   it("drains, records and ends a fully recorded Quit through the terminal", async () => {
@@ -209,18 +188,13 @@ describe("quit assembly", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(await f.marked()).toBe(false);
     expect(f.drained.get()).toBe(true);
-    expect(f.routeB.get()).toBeNull();
-    expect(f.relay.get()).toBeNull();
     const at = (entry: string) => f.log.indexOf(entry);
     expect(at("claim")).toBeGreaterThan(0);
-    expect(at("claim")).toBeLessThan(at("take:model"));
-    expect(at("take:model")).toBeLessThan(at("stop-runtime"));
+    expect(at("claim")).toBeLessThan(at("stop-runtime"));
     expect(at("dispose-menu")).toBeLessThan(at("announce"));
     expect(f.log).toEqual(
       expect.arrayContaining([
         "close:updater",
-        "close:route-b",
-        "close:relay",
         "flush:default",
         "flush:chatgpt",
         "flush:runtime",
@@ -245,7 +219,7 @@ describe("quit assembly", () => {
 
   it("records an unconfirmed close and keeps the run marker", async () => {
     const f = await fixture({
-      routeClose: async () => {
+      updaterClose: async () => {
         throw new Error("still running");
       },
     });
@@ -254,7 +228,7 @@ describe("quit assembly", () => {
     await ended(f.log);
     expect(await f.receipt()).toMatchObject({
       drained: false,
-      unconfirmed: ["route-b"],
+      unconfirmed: ["installed-updater"],
     });
     expect(await f.marked()).toBe(true);
     expect(f.drained.get()).toBe(false);
@@ -275,7 +249,7 @@ describe("quit assembly", () => {
     });
     expect(f.quit()).toBe(true);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(f.log).not.toContain("take:model");
+    expect(f.log).not.toContain("stop-runtime");
     finish();
     await run;
     await ended(f.log);
@@ -414,7 +388,7 @@ describe("quit assembly", () => {
         .catch(() => undefined);
       assembleQuit(f.ports);
       f.quit();
-      await vi.waitFor(() => expect(f.log).toContain("close:relay"));
+      await vi.waitFor(() => expect(f.log).toContain("stop-runtime"));
       expect(f.log).not.toContain("announce");
       settle();
       await ended(f.log);
@@ -438,7 +412,7 @@ describe("quit assembly", () => {
     assembleQuit(f.ports);
     const startedAt = Date.now();
     f.quit();
-    await vi.waitFor(() => expect(f.log).toContain("close:relay"));
+    await vi.waitFor(() => expect(f.log).toContain("stop-runtime"));
     expect(f.quit()).toBe(true);
     expect(f.log).not.toContain("announce");
     expect(closeTaskSaves).toHaveBeenCalledOnce();
@@ -450,26 +424,15 @@ describe("quit assembly", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
 
-  // The update preparation waits between the claim and the collection; turns
-  // that run meanwhile must neither start nor press Send.
-  it("starts no turn and presses no Send from the tick it is claimed", async () => {
-    const go = scriptedLink();
-    const turns = createRouteTurns({
-      connect: () => go.link,
-      closeUnderWay: () => null,
-      leftSummary: () => false,
-      desktop: {
-        stop: async () => "cancelled",
-        tasksChanged: () => undefined,
-      },
-    });
-    const owner = turns.owner();
+  // The update preparation waits between the claim and the collection: no command
+  // may begin meanwhile.
+  it("stops the task admission in the tick it is claimed", async () => {
+    const f = await fixture();
     let prepared!: () => void;
     const preparing = new Promise<void>((resolve) => (prepared = resolve));
-    const f = await fixture({ closeTaskSaves: async () => void turns.close() });
     assembleQuit({
       ...f.ports,
-      stopTaskAdmission: () => void turns.close(),
+      stopTaskAdmission: () => void f.log.push("stop-admission"),
       installedUpdates: {
         ...f.ports.installedUpdates,
         quitPreparation: {
@@ -481,73 +444,9 @@ describe("quit assembly", () => {
       },
     });
 
-    const pressed: string[] = [];
-    let resume!: () => void;
-    const suspended = new Promise<void>((resolve) => (resume = resolve));
-    // A thread's turn as the provider runs it, over a page that asks before it
-    // presses and checks again in the step that presses.
-    const run = async (thread: string, opening: Promise<void>) => {
-      const turn = await admitted(owner, thread);
-      let granted = false;
-      const conversation = chatGptTaskConversation({
-        admit: async () => ({
-          ok: true as const,
-          open: async () => {
-            await opening;
-            return {
-              ok: true as const,
-              surface: {
-                runReadonlyTask: async (_prompt, _files, observer) => {
-                  await observer.grant!.ask();
-                  granted = true;
-                  await suspended;
-                  if (observer.beforeSend?.() !== false) pressed.push(thread);
-                  return {
-                    state: "failed_before_submit",
-                    code: "CHATGPT_SUBMIT_UNAVAILABLE",
-                    deltaCount: 0,
-                    outputText: "",
-                  } as never;
-                },
-              },
-            };
-          },
-          release: () => undefined,
-        }),
-      });
-      const done = conversation
-        .run(
-          { identity: { threadId: thread }, prompt: "Go.", tools: [] } as never,
-          {
-            turn: {
-              claim: () => owner.claim(turn),
-              start: () => owner.start(turn),
-              refuse: async (code: string) => void owner.refuse(turn, code),
-            },
-          } as never,
-        )
-        .then(async (result) => {
-          await owner.settle(turn, {
-            state: "not_submitted",
-            code: result.code,
-            matches: true,
-          });
-          return result.code;
-        });
-      return { done, granted: () => granted };
-    };
-    // One waits for its Start, one holds a permit.
-    const waiting = await run("waiting", suspended);
-    const sending = await run("sending", Promise.resolve());
-    await vi.waitFor(() => expect(sending.granted()).toBe(true));
-
     expect(f.quit()).toBe(true);
-    resume();
-    await expect(waiting.done).resolves.toBe("TASK_ROUTE_UNAVAILABLE");
-    await expect(sending.done).resolves.toBe("CHATGPT_SUBMIT_UNAVAILABLE");
-    expect(pressed).toEqual([]);
-    expect(go.sent.filter((method) => method === "start")).toHaveLength(1);
-    expect(go.sent).toEqual(expect.arrayContaining(["refuse", "settle"]));
+    expect(f.log).toContain("stop-admission");
+    expect(f.log).not.toContain("stop-runtime");
     prepared();
     await ended(f.log);
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });

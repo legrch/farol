@@ -38,7 +38,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });
   const tasks: TaskStep = composeTasks(base, authority, {
-    callerRelay: () => services.bridge.relay.get(),
     desktopAdmission: () => services.desktopAdmission,
     applyLayout: () => navigation.applyLayout(),
     publishLayout: () => navigation.publishLayout(),

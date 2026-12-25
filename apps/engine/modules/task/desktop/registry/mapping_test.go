@@ -10,8 +10,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func repeat(value string, count int) string { return strings.Repeat(value, count) }
-
 func TestAHalfSurrogateLeavesAsAReplacementAndNothingAbsentIsSent(t *testing.T) {
 	out, err := state(owner.State{Revision: 1, Tasks: []owner.Task{{Live: registry.Live{
 		ID: "t", SessionID: "t", TurnID: "u", Label: "cut \xed\xa0\xbd", Lifecycle: registry.Idle,

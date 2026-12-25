@@ -11,7 +11,6 @@ import type { DesktopBase } from "./base";
 
 export type TaskStepPorts = Pick<
   TaskAssemblyPorts,
-  | "callerRelay"
   | "applyLayout"
   | "publishLayout"
   | "focusForLayoutAfterRendererCommit"
@@ -48,7 +47,6 @@ export function composeTasks(
     contextOwnerId: base.contextOwnerId,
     contextProviderProfileId: base.contextProviderProfileId,
     contextModel: base.contextModel,
-    callerRelay: later.callerRelay,
     agentInputs: () => base.environment.statePaths().productAgentInputs,
     window: cells.view.window.get,
     chatGptHomeUrl: cells.chat.homeUrl.get,

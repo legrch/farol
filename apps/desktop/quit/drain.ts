@@ -235,9 +235,9 @@ export type QuitDrainPorts = Readonly<{
   // original attempt/unknown outcome: no retry, recursive Quit or relaunch.
   // Download preference is not consent for an install-on-Quit effect.
   prepare?(context: QuitPreparationContext): Promise<QuitPreparationResult>;
-  // Every owned child after preparation (if present): one-off host checks, the
-  // connector, Route B and the relay. Collected exactly
-  // once; a child that unregisters itself afterwards is still drained.
+  // Every owned child after preparation (if present): the host check and the
+  // connector. Collected exactly once; a child that unregisters itself
+  // afterwards is still drained.
   collect(context: Readonly<{ deadlineAt: number }>): readonly OwnedCloser[];
   deadlineMs: number;
   // Optional phase limits within the original deadline, never fresh budgets.

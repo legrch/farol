@@ -50,7 +50,6 @@ const cellOf = {
   directChatStart: "chat.directStart",
   desktopGoCore: "desk.goCore",
   configuration: "desk.configuration",
-  modelLifecycle: "desk.modelLifecycle",
   processAuditObserver: "desk.processAuditObserver",
   processAuditCollector: "desk.processAuditCollector",
   pendingWorkspacePick: "work.pick",

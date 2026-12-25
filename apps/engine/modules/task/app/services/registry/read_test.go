@@ -4,15 +4,14 @@ import "testing"
 
 func TestReadAnswersTheWholeState(t *testing.T) {
 	w := opened(t)
-	w.thread("a")
-	w.thread("b")
+	first, second := w.admit(), w.admit()
 	state := w.read()
-	if state.Revision != 2 || len(state.Tasks) != 2 || state.Tasks[0].ID != "a" || state.Tasks[1].ID != "b" {
+	if state.Revision != 2 || len(state.Tasks) != 2 || state.Tasks[0].ID != first || state.Tasks[1].ID != second {
 		t.Fatalf("%+v", state)
 	}
 	// An answer is a copy: changing it changes nothing.
 	state.Tasks[0].Label = "changed"
-	if w.task("a").Label != "Codex task 1" {
-		t.Fatal(w.task("a").Label)
+	if got := w.task(first).Label; got != "ChatGPT task 1" {
+		t.Fatal(got)
 	}
 }

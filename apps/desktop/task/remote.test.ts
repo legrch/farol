@@ -12,14 +12,11 @@ import {
   createRemoteTaskOwner,
   type RemoteTaskOwnerPorts,
   type TaskRegistryClient,
-  type WritersEnded,
 } from "./remote";
 
 // The task owner over the Go registry's client, here a fake that follows Go's
 // rules: the order of commands, what is published and when, what a lost or
 // refused answer shows, and what open, an update and Quit do.
-
-const none: WritersEnded = { tasks: new Set(), unconfirmed: false };
 
 describeTaskOwner("remote", async () => {
   let lose = false;
@@ -43,7 +40,6 @@ describeTaskOwner("remote", async () => {
   });
   return {
     owner,
-    turns: go,
     loseNextSave: () => {
       lose = true;
     },
@@ -95,7 +91,7 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
   });
   const { owner, go } = built;
   value(await owner.open());
-  const task = value(await owner.admit({ origin: "owner" }));
+  const task = value(await owner.admit());
   const ref = owner.ref(task.taskId)!;
   saves.length = 0;
   published.length = 0;
@@ -114,58 +110,6 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
 }
 
 describe("order and publication", () => {
-  it("sends nothing a page showed before the turn settled, so unknown stays", async () => {
-    let mark = 0;
-    const h = await build({ turnMark: () => mark });
-    value(await h.go.begin(h.ref, 1));
-    value(await h.go.launch(h.ref, 1));
-    h.go.sent.length = 0;
-    const release = h.hold();
-    const pinned = h.owner.edit(h.ref, { pinned: true });
-    const running = h.owner.observe(h.ref, { activity: "running" });
-    const idle = h.owner.observe(h.ref, { activity: "idle" });
-    // Go settles the turn as unknown while they wait.
-    const settled = h.go.settle(h.ref, 1, "outcome_unknown");
-    mark += 1;
-    release();
-    await Promise.all([pinned, settled, running, idle]);
-    expect(h.go.sent).not.toContain("observe");
-    await expect(h.go.read()).resolves.toMatchObject({
-      value: { tasks: [{ lifecycle: "outcome_unknown" }] },
-    });
-    // What it shows from then on is written.
-    value(await h.owner.observe(h.ref, { activity: "running" }));
-    expect(h.go.sent).toContain("observe");
-  });
-
-  it("reads the tasks again when Go may have changed them, once more for a change raised meanwhile", async () => {
-    const h = await build();
-    h.go.sent.length = 0;
-    h.published.length = 0;
-    // What Go wrote in its own process before each read is answered.
-    const writes = ["running", "idle"] as const;
-    let written = 0;
-    const read = h.go.read;
-    Object.assign(h.go, {
-      read: () => {
-        h.registry.setLifecycle(h.ref.taskId, writes[written++]!);
-        return read();
-      },
-    });
-    h.owner.refresh();
-    h.owner.refresh();
-    h.owner.refresh();
-    await flush();
-    await flush();
-    expect(h.go.sent).toEqual(["read", "read"]);
-    expect(h.published).toEqual(["running", "idle"]);
-    await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
-    h.go.sent.length = 0;
-    h.owner.refresh();
-    await flush();
-    expect(h.go.sent).toEqual([]);
-  });
-
   it("sends one command at a time, in call order", async () => {
     const h = await build();
     const release = h.hold();
@@ -240,7 +184,7 @@ describe("an address Go already holds", () => {
       });
     }
     expect(h.go.sent).toEqual(["observe"]);
-    // Another admission of the thread is Go's to refuse.
+    // Another admission of the task is Go's to refuse.
     await h.owner.observe(
       { ...h.ref, turnId: "replaced" },
       { conversation: url },
@@ -285,9 +229,9 @@ type Command = (h: Built) => Promise<unknown>;
 
 // Whether the answer's loss leaves the task shown as unknown (decision 4).
 const commands: [string, boolean, Command][] = [
-  ["admit", false, (h) => h.owner.admit({ origin: "owner" })],
-  ["cancel", false, (h) => h.owner.cancel(h.ref, 1)],
-  ["cancelled", true, (h) => h.owner.cancelled("ticket", 1, "cancelled")],
+  ["admit", false, (h) => h.owner.admit()],
+  ["cancel", false, (h) => h.owner.cancel(h.ref)],
+  ["cancelled", true, (h) => h.owner.cancelled("ticket", "cancelled")],
   ["window", true, (h) => h.owner.observe(h.ref, { window: "failed" })],
   ["activity", true, (h) => h.owner.observe(h.ref, { activity: "idle" })],
   [
@@ -323,9 +267,9 @@ describe.each(commands)("a lost answer to %s", (name, doubtful, command) => {
       expect(h.held()?.lifecycle).toBe("outcome_unknown");
       expect(h.owner.state!.revision).toBeGreaterThan(revision);
     }
-    await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
-    ).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
+    await expect(h.owner.seal(Date.now() + 5_000)).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
   });
 });
 
@@ -338,7 +282,7 @@ describe("a change that was not saved", () => {
       notSaved,
     );
     await expect(h.owner.close(h.ref)).resolves.toEqual(notSaved);
-    await expect(h.owner.admit({ origin: "owner" })).resolves.toEqual(notSaved);
+    await expect(h.owner.admit()).resolves.toEqual(notSaved);
     expect(h.owner.state).toEqual(before);
     expect(h.published).toEqual([]);
   });
@@ -354,7 +298,7 @@ describe("a change that was not saved", () => {
     const doubted = h.owner.state!.revision;
     expect(doubted).toBeGreaterThan(revision);
     // The overlay is not sent back: Go holds an idle task, which no Cancel takes.
-    await expect(h.owner.cancel(h.ref, 0)).resolves.toEqual({
+    await expect(h.owner.cancel(h.ref)).resolves.toEqual({
       status: "refused",
       code: "TASK_NOT_RUNNING",
     });
@@ -367,11 +311,10 @@ describe("a change that was not saved", () => {
 
   it("closes no later change after a Cancel's result that was not saved", async () => {
     const h = await build();
-    value(await h.go.begin(h.ref, 1));
-    value(await h.go.launch(h.ref, 1));
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    value(await h.owner.observe(h.ref, { activity: "running" }));
+    const { ticket } = value(await h.owner.cancel(h.ref));
     h.state.fail = new Error("DISK");
-    await expect(h.owner.cancelled(ticket, 1, "cancelled")).resolves.toEqual(
+    await expect(h.owner.cancelled(ticket, "cancelled")).resolves.toEqual(
       notSaved,
     );
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
@@ -381,12 +324,12 @@ describe("a change that was not saved", () => {
 
   it("takes no later change after a save Go could not confirm", async () => {
     const h = await build();
-    value(await h.go.begin(h.ref, 1));
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    value(await h.owner.observe(h.ref, { activity: "running" }));
+    const { ticket } = value(await h.owner.cancel(h.ref));
     h.state.fail = new Unconfirmed();
-    await expect(
-      h.owner.cancelled(ticket, 1, "cancelled"),
-    ).resolves.toMatchObject({ status: "unknown" });
+    await expect(h.owner.cancelled(ticket, "cancelled")).resolves.toMatchObject(
+      { status: "unknown" },
+    );
     h.state.fail = null;
     await expect(h.owner.edit(h.ref, { pinned: true })).resolves.toEqual(
       notSaved,
@@ -425,11 +368,10 @@ describe("a report that was not stored", () => {
   const conversation = (h: Built) =>
     h.owner.observe(h.ref, { conversation: address });
   const stored = (h: Built) => h.registry.get(h.ref.taskId)!.lifecycle;
-  // A task with a turn in flight, which Go began.
-  async function turning() {
+  // A task whose page works.
+  async function working() {
     const h = await build();
-    value(await h.go.begin(h.ref, 1));
-    value(await h.go.launch(h.ref, 1));
+    value(await h.owner.observe(h.ref, { activity: "running" }));
     h.go.sent.length = 0;
     return h;
   }
@@ -452,10 +394,10 @@ describe("a report that was not stored", () => {
   });
 
   it("sends an unstored unknown Cancel before a later report of its task", async () => {
-    const h = await turning();
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    const h = await working();
+    const { ticket } = value(await h.owner.cancel(h.ref));
     disk(h, false);
-    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    await h.owner.cancelled(ticket, "outcome_unknown");
     await expect(seen(h, "idle")).resolves.toEqual(notSaved);
     await expect(recovered(h)).resolves.toEqual(["cancelled", "observe"]);
     expect(stored(h)).toBe("outcome_unknown");
@@ -487,11 +429,11 @@ describe("a report that was not stored", () => {
   });
 
   it.each<[string, Command]>([
-    ["a Cancel ticket", (h) => h.owner.cancel(h.ref, 1)],
+    ["a Cancel ticket", (h) => h.owner.cancel(h.ref)],
     ["an Agent summary", (h) => h.owner.observe(h.ref, { agent: null })],
     ["a context summary", (h) => h.owner.observe(h.ref, { context: null })],
   ])("is not paid by %s", async (_name, command) => {
-    const h = await turning();
+    const h = await working();
     disk(h, false);
     await unsure(h);
     await expect(command(h)).resolves.toMatchObject({ status: "done" });
@@ -500,7 +442,7 @@ describe("a report that was not stored", () => {
   });
 
   it("is dropped where Go says it is no longer of the task", async () => {
-    const h = await turning();
+    const h = await working();
     disk(h, false);
     await unsure(h);
     disk(h, true);
@@ -541,10 +483,9 @@ describe("a report that was not stored", () => {
   // A failed load changes a cancelled task, and the load after it then makes it
   // idle; the last one alone would leave it cancelled.
   it("keeps a failed window ahead of a later opened one", async () => {
-    const h = await turning();
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
-    value(await h.owner.cancelled(ticket, 1, "cancelled"));
-    value(await h.go.settle(h.ref, 1, "completed"));
+    const h = await working();
+    const { ticket } = value(await h.owner.cancel(h.ref));
+    value(await h.owner.cancelled(ticket, "cancelled"));
     disk(h, false);
     await h.owner.observe(h.ref, { window: "failed" });
     await selected(h);
@@ -566,10 +507,10 @@ describe("a report that was not stored", () => {
   );
 
   it("is replaced by a page's later report like it", async () => {
-    const h = await turning();
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    const h = await working();
+    const { ticket } = value(await h.owner.cancel(h.ref));
     disk(h, false);
-    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    await h.owner.cancelled(ticket, "outcome_unknown");
     for (let round = 0; round < 3; round += 1) {
       await activity(h);
       await selected(h);
@@ -587,24 +528,24 @@ describe("a report that was not stored", () => {
     ]);
   });
 
-  // A newer ticket would make Go refuse the owed result, and a turn's end
-  // behind it would then end the task as idle.
+  // A newer ticket would make Go refuse the owed result, and an idle page
+  // behind it would then complete the task.
   it("lets no Cancel pass an owed Cancel's result", async () => {
-    const h = await turning();
-    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    const h = await working();
+    const { ticket } = value(await h.owner.cancel(h.ref));
     disk(h, false);
-    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    await h.owner.cancelled(ticket, "outcome_unknown");
     h.go.sent.length = 0;
-    await expect(h.owner.cancel(h.ref, 1)).resolves.toEqual(unavailable);
+    await expect(h.owner.cancel(h.ref)).resolves.toEqual(unavailable);
     expect(h.go.sent).toEqual(["cancelled"]);
     await expect(recovered(h)).resolves.toEqual(["cancelled"]);
     expect(stored(h)).toBe("outcome_unknown");
     value(await activity(h));
-    value(await h.owner.cancel(h.ref, 1));
+    value(await h.owner.cancel(h.ref));
   });
 
   it("is never one whose answer was unknown", async () => {
-    const h = await turning();
+    const h = await working();
     h.go.loseNext({ keepClient: true });
     await unsure(h);
     await h.owner.saved();
@@ -614,7 +555,7 @@ describe("a report that was not stored", () => {
   });
 
   it("is one that was never sent, the client being lost", async () => {
-    const h = await turning();
+    const h = await working();
     h.go.loseNext();
     await h.owner.edit(h.ref, { pinned: true });
     await expect(unsure(h)).resolves.toEqual(unavailable);
@@ -622,7 +563,7 @@ describe("a report that was not stored", () => {
   });
 
   it("ends with the task", async () => {
-    const h = await turning();
+    const h = await working();
     disk(h, false);
     await unsure(h);
     disk(h, true);
@@ -635,24 +576,22 @@ describe("a report that was not stored", () => {
   });
 
   it("is stored by Quit where the disk recovers", async () => {
-    const h = await turning();
+    const h = await working();
     disk(h, false);
     await unsure(h);
     disk(h, true);
-    await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
-    ).resolves.toBeUndefined();
+    await expect(h.owner.seal(Date.now() + 5_000)).resolves.toBeUndefined();
     expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
     expect(stored(h)).toBe("outcome_unknown");
   });
 
   it("fails a Quit whose disk does not recover", async () => {
-    const h = await turning();
+    const h = await working();
     disk(h, false);
     await unsure(h);
-    await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
-    ).rejects.toThrow("LIVE_TASK_SAVE_FAILED");
+    await expect(h.owner.seal(Date.now() + 5_000)).rejects.toThrow(
+      "LIVE_TASK_SAVE_FAILED",
+    );
     expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
   });
 });
@@ -660,21 +599,20 @@ describe("a report that was not stored", () => {
 // A result whose ticket is forgotten is about no task: with the client lost,
 // only a result for a remembered ticket puts its task in doubt.
 describe("a Cancel ticket", () => {
-  const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
   async function cancelling() {
     const h = await build();
-    const task = value(await h.go.admit(thread));
-    const ref = h.owner.ref(task.taskId)!;
-    value(await h.go.launch(ref, 1));
-    const ticket = async () => value(await h.owner.cancel(ref, 1)).ticket;
+    const task = value(await h.owner.admit());
+    const other = h.owner.ref(task.taskId)!;
+    value(await h.owner.observe(other, { activity: "running" }));
+    const ticket = async () => value(await h.owner.cancel(other)).ticket;
     const shownAfterLoss = async (kept: string) => {
       h.go.loseNext();
       await h.owner.edit(h.ref, { pinned: true });
-      await h.owner.cancelled(kept, 1, "cancelled");
-      return h.owner.state?.tasks.find((item) => item.taskId === ref.taskId)
+      await h.owner.cancelled(kept, "cancelled");
+      return h.owner.state?.tasks.find((item) => item.taskId === other.taskId)
         ?.lifecycle;
     };
-    return { ...h, thread: ref, ticket, shownAfterLoss };
+    return { ...h, other, ticket, shownAfterLoss };
   }
 
   it("is remembered until its result is answered", async () => {
@@ -687,8 +625,8 @@ describe("a Cancel ticket", () => {
   it("is forgotten once its result was answered", async () => {
     const h = await cancelling();
     const ticket = await h.ticket();
-    value(await h.owner.cancelled(ticket, 1, "outcome_unknown"));
-    value(await h.owner.observe(h.thread, { activity: "running" }));
+    value(await h.owner.cancelled(ticket, "outcome_unknown"));
+    value(await h.owner.observe(h.other, { activity: "running" }));
     await expect(h.shownAfterLoss(ticket)).resolves.toBe("running");
   });
 
@@ -702,9 +640,14 @@ describe("a Cancel ticket", () => {
   it("is forgotten once its task is closed", async () => {
     const h = await cancelling();
     const ticket = await h.ticket();
-    value(await h.owner.close(h.thread));
-    value(await h.go.admit(thread));
-    await expect(h.shownAfterLoss(ticket)).resolves.toBe("running");
+    value(await h.owner.close(h.other));
+    const shown = h.owner.state;
+    h.go.loseNext();
+    await expect(h.owner.cancelled(ticket, "cancelled")).resolves.toMatchObject(
+      { status: "unknown" },
+    );
+    // A doubt about a task counts as a step of what is shown.
+    expect(h.owner.state).toEqual(shown);
   });
 });
 
@@ -722,7 +665,7 @@ describe("what an update waits for", () => {
     expect(answered).toBe(true);
     // The update is aborted: nothing was drained.
     expect(h.go.sent).not.toContain("drain");
-    value(await h.owner.admit({ origin: "owner" }));
+    value(await h.owner.admit());
     value(await h.owner.edit(h.ref, { pinned: false }));
   });
 
@@ -789,26 +732,19 @@ describe("Quit", () => {
   const seal = (
     h: { owner: ReturnType<typeof remoteOwner>["owner"] },
     budgetMs = 5_000,
-    writers: Promise<WritersEnded> = Promise.resolve(none),
-  ) => h.owner.seal(Date.now() + budgetMs, writers);
+  ) => h.owner.seal(Date.now() + budgetMs);
 
-  it("waits for its writers and the queued save, drains last, then takes no more", async () => {
+  it("waits for the queued save, drains last, then takes no more", async () => {
     const h = await build();
-    let written!: () => void;
-    const writers = new Promise<WritersEnded>(
-      (resolve) => (written = () => resolve(none)),
-    );
     const release = h.hold();
     const queued = h.owner.edit(h.ref, { pinned: true });
     const sealed = vi.fn();
-    const sealing = seal(h, 5_000, writers).then(sealed);
+    const sealing = seal(h).then(sealed);
     const late = h.owner.observe(h.ref, { activity: "running" });
     await flush();
     expect(sealed).not.toHaveBeenCalled();
     release();
     await Promise.all([queued, late]);
-    expect(h.go.sent).toEqual(["edit", "observe"]);
-    written();
     await sealing;
     expect(h.go.sent).toEqual(["edit", "observe", "drain"]);
     await expect(h.owner.edit(h.ref, { pinned: false })).resolves.toEqual(
@@ -885,25 +821,7 @@ describe("Quit", () => {
     await expect(seal(h)).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
   });
 
-  it("is not clean where the answer of a turn's end was lost", async () => {
-    const h = await build();
-    const written = { ...none, unconfirmed: true };
-    await expect(seal(h, 5_000, Promise.resolve(written))).rejects.toThrow(
-      "LIVE_TASK_SAVE_UNCONFIRMED",
-    );
-    expect(h.go.sent).toEqual(["drain"]);
-  });
-
-  it("is not clean where Go still shows an ended turn's task running", async () => {
-    const h = await build();
-    await h.owner.observe(h.ref, { activity: "running" });
-    const written = { ...none, tasks: new Set([h.ref.taskId]) };
-    await expect(seal(h, 5_000, Promise.resolve(written))).rejects.toThrow(
-      "LIVE_TASK_SAVE_UNCONFIRMED",
-    );
-  });
-
-  it("is clean where the running task had no turn", async () => {
+  it("is clean where a page still works", async () => {
     const h = await build();
     await h.owner.observe(h.ref, { activity: "running" });
     await seal(h);
@@ -1035,21 +953,20 @@ describe("opening", () => {
         setSelectedTaskId: () => undefined,
         selectionMoved: () => undefined,
         publishTasksState: () => undefined,
-        turnMark: () => 0,
       });
       await expect(owner.open()).resolves.toEqual(unavailable);
       expect(owner.state).toBeNull();
       expect(owner.writable()).toBe(false);
       const ref = { taskId: "task-0", turnId: "turn-0" };
       for (const answer of [
-        owner.admit({ origin: "owner" }),
+        owner.admit(),
         owner.edit(ref, { pinned: true }),
         owner.close(ref),
         owner.read(),
       ]) {
         await expect(answer).resolves.toEqual(unavailable);
       }
-      await owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      await owner.seal(Date.now() + 5_000);
     },
   );
 
@@ -1059,9 +976,9 @@ describe("opening", () => {
     await expect(h.owner.open()).resolves.toMatchObject({ status: "unknown" });
     expect(h.owner.state).toBeNull();
     expect(h.built).toEqual([]);
-    await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
-    ).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
+    await expect(h.owner.seal(Date.now() + 5_000)).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
   });
 
   it("holds no task when one route cannot be built", async () => {
@@ -1071,9 +988,7 @@ describe("opening", () => {
     expect(h.routes.size).toBe(0);
     expect(h.owner.state).toBeNull();
     expect(h.owner.ref("task-0")).toBeNull();
-    await expect(h.owner.admit({ origin: "owner" })).resolves.toEqual(
-      unavailable,
-    );
+    await expect(h.owner.admit()).resolves.toEqual(unavailable);
     expect(h.go.sent).toEqual(["open"]);
     // The write of the open ended, and nothing is sent after it.
     await expect(h.owner.saved()).resolves.toBe(true);
@@ -1119,7 +1034,6 @@ describe("opening", () => {
         setSelectedTaskId: (taskId) => selected.push(taskId),
         selectionMoved: moved,
         publishTasksState: () => undefined,
-        turnMark: () => 0,
       });
       if (!how.unopened) value(await owner.open());
       const successor = () => {
@@ -1167,7 +1081,7 @@ describe("opening", () => {
       expect(h.owner.writable()).toBe(true);
       expect(h.owner.loaded()).toBe(true);
       await expect(h.owner.saved()).resolves.toBe(true);
-      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      await h.owner.seal(Date.now() + 5_000);
     });
 
     it("shows the last tasks read-only until it has read them", async () => {
@@ -1181,7 +1095,7 @@ describe("opening", () => {
         expect(h.owner.writable()).toBe(false);
         expect(h.owner.loaded()).toBe(false);
         for (const answer of [
-          h.owner.admit({ origin: "owner" }),
+          h.owner.admit(),
           h.owner.read(),
           h.owner.steps({
             command: "activate",
@@ -1238,7 +1152,7 @@ describe("opening", () => {
       await expect(h.owner.saved()).resolves.toBe(true);
     });
 
-    it("keeps a turn's unknown outcome over what its page was owed", async () => {
+    it("keeps an unknown outcome over what its page was owed", async () => {
       const h = await engines();
       value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));
       h.first.loseNext();
@@ -1263,7 +1177,7 @@ describe("opening", () => {
       h.successor();
       value(await h.owner.open());
       await expect(h.owner.saved()).resolves.toBe(true);
-      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      await h.owner.seal(Date.now() + 5_000);
     });
 
     it("keeps that doubt when the same engine answers", async () => {
@@ -1361,7 +1275,7 @@ describe("opening", () => {
             writable: false,
           }),
       ],
-      ["command", (owner: Owner) => owner.admit({ origin: "owner" })],
+      ["command", (owner: Owner) => owner.admit()],
     ])("is asked for again by the next %s, once", async (_, trigger) => {
       const h = await refused();
       clock = 4_999;
@@ -1382,7 +1296,7 @@ describe("opening", () => {
     it("sends a command behind the open it asked for", async () => {
       const h = await refused();
       clock = 5_000;
-      value(await h.owner.admit({ origin: "owner" }));
+      value(await h.owner.admit());
       expect(h.go.sent).toEqual(["open", "admit"]);
     });
 
@@ -1395,7 +1309,7 @@ describe("opening", () => {
         await flush();
       }
       expect(h.asked).toHaveBeenCalledTimes(3);
-      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      await h.owner.seal(Date.now() + 5_000);
       clock = 60_000;
       await h.owner.read();
       await flush();
@@ -1411,7 +1325,7 @@ describe("opening", () => {
       });
       clock = 60_000;
       await h.owner.read();
-      await h.owner.admit({ origin: "owner" });
+      await h.owner.admit();
       await flush();
       expect(asked).toHaveBeenCalledTimes(1);
     });

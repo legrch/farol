@@ -1,18 +1,16 @@
-// Redaction of bearer-token literals from anything the owner is shown. The
-// one boundary every evidence string (conflict line, provider diff, selection
-// diff) crosses: it runs over the WHOLE config text, before any diff folds
-// lines away, so a value that spans lines is replaced as one span and no
-// continuation line is ever left without its key. It walks the lexer's
+// Redaction of bearer-token literals from the backups an earlier version left. It
+// runs over the whole text, so a value that spans lines is replaced as one span
+// and no continuation line is ever left without its key. It walks the lexer's
 // tokens, so key-like text inside a string or a comment is never an
 // assignment.
 
 import { keyText, lexToml, lineEndOf, type TomlToken } from "./lex";
 
-/** What the preview shows in place of a bearer-token literal. */
+/** What stands in place of a bearer-token literal. */
 export const FAROL_MODEL_TOKEN_PLACEHOLDER = "<redacted: Farol Model token>";
 
 /**
- * What the preview shows in place of everything after a multi-line string
+ * What stands in place of everything after a multi-line string
  * that never closes: the lexer cannot tell what follows it from string
  * content, so no assignment there can be recognised, and the remainder is
  * withheld whole (fail closed).
@@ -22,17 +20,9 @@ export const FAROL_MODEL_UNTERMINATED_PLACEHOLDER =
 
 const TOKEN_KEY = "experimental_bearer_token";
 
-/**
- * Tells distinct redacted values apart without revealing them: the first
- * distinct value is the plain placeholder, later ones are numbered. Share one
- * registry between the texts of one diff so an unchanged value stays an
- * unchanged line and a changed one still shows as a change.
- */
-export type RedactionRegistry = Map<string, number>;
-
-export function newRedactionRegistry(): RedactionRegistry {
-  return new Map();
-}
+// Tells distinct redacted values apart without revealing them: the first
+// distinct value is the plain placeholder, later ones are numbered.
+type RedactionRegistry = Map<string, number>;
 
 function placeholderFor(registry: RedactionRegistry, raw: string): string {
   let id = registry.get(raw);
@@ -95,8 +85,8 @@ function valueEnd(
  */
 export function redactConfigText(
   text: string,
-  registry: RedactionRegistry = newRedactionRegistry(),
 ): Readonly<{ text: string; redacted: boolean }> {
+  const registry: RedactionRegistry = new Map();
   const tokens = lexToml(text);
   let output = "";
   let copied = 0;
@@ -133,26 +123,4 @@ export function redactConfigText(
     };
   }
   return { text: output + text.slice(copied), redacted };
-}
-
-export function redactBearerTokenLiterals(
-  text: string,
-  literal?: string,
-  registry?: RedactionRegistry,
-): Readonly<{ text: string; redacted: boolean }> {
-  const base = redactConfigText(text, registry);
-  let output = base.text;
-  let redacted = base.redacted;
-  if (literal !== undefined && literal.length > 0) {
-    // The known literal, and the escaped form a TOML basic string gives it
-    // (the provider block serialises it with JSON escaping).
-    const forms = new Set([literal, JSON.stringify(literal).slice(1, -1)]);
-    for (const form of forms) {
-      if (form.length > 0 && output.includes(form)) {
-        output = output.split(form).join(FAROL_MODEL_TOKEN_PLACEHOLDER);
-        redacted = true;
-      }
-    }
-  }
-  return { text: output, redacted };
 }

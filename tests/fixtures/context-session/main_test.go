@@ -91,7 +91,7 @@ func TestFixtureServesTheContextOwner(t *testing.T) {
 	if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
 		t.Fatal(err)
 	}
-	if next.Ask != nil || next.Done == nil || next.Done.Restored == nil {
+	if next.Done == nil || next.Done.Restored == nil {
 		t.Fatalf("%+v", next)
 	}
 	written, err := os.ReadFile(record)
@@ -100,6 +100,39 @@ func TestFixtureServesTheContextOwner(t *testing.T) {
 	}
 	if code := end(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
+	for left, unresolved := range map[string]string{"settled": "0", "sent": "1"} {
+		t.Run(left, func(t *testing.T) {
+			directory, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CONTEXT_SESSION_LEFT", left)
+			call, end := served(t, "serve", "--profile", "profile", "--state-directory", directory)
+			if got := call("chat.session.open", `{"owner":"owner-desktop","profile":"profile-isolated-farol"}`); got.Status != "ok" {
+				t.Fatal(got)
+			}
+			if got := call("chat.session.restore", `{"tasks":["`+LeftTask+`"],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
+				t.Fatal(got)
+			}
+			var next wire.ChatSessionNext
+			if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
+				t.Fatal(err)
+			}
+			if next.Done == nil || next.Done.Restored == nil || len(next.Done.Restored.Views) != 1 {
+				t.Fatalf("%+v", next)
+			}
+			if code := end(); code != 0 {
+				t.Fatalf("exit %d", code)
+			}
+			written, err := os.ReadFile(filepath.Join(directory, "summary-fence-recovery.json"))
+			if err != nil || !strings.Contains(string(written), `"unresolved":`+unresolved+`}`) {
+				t.Fatalf("%s %v", written, err)
+			}
+		})
 	}
 }
 

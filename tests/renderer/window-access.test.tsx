@@ -390,7 +390,7 @@ describe("what is said without sight", () => {
     const unrelated = [
       "connection-test:run:44444444-4444-4444-8444-444444444444",
       "settings:support.export:",
-      "settings:model.status:",
+      "settings:model.rollback:",
     ];
     await act(async () =>
       (h.c as unknown as { patch(value: object): void }).patch({

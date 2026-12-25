@@ -16,7 +16,7 @@ type Held<T> = { current: T };
 
 export type ClaimPorts = Readonly<{
   desktopAdmission: Pick<DesktopAdmission, "beginQuit">;
-  /** No Route B turn is claimed, started or sent from this call on. */
+  /** No operation of the ledger begins from this call on. */
   stopTaskAdmission: () => void;
   /** The owner write: a launch-time connector resume must not start after Quit. */
   cancelConnectorResume: () => void;
@@ -34,8 +34,7 @@ export type ClaimStep = Readonly<{ name: string; run(): void }>;
 export function quitClaim(ports: ClaimPorts): readonly ClaimStep[] {
   return [
     { name: "admission", run: () => ports.desktopAdmission.beginQuit() },
-    // Here and not at collection: preparation waits in between, and a turn that
-    // reached its page meanwhile would still press Send.
+    // Here and not at collection: preparation waits in between.
     { name: "task-admission", run: () => ports.stopTaskAdmission() },
     {
       name: "connector-resume",

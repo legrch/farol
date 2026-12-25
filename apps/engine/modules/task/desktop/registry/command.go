@@ -34,13 +34,9 @@ func command(body wire.TaskRegistryCommand) registry.Command {
 	result := registry.Command{
 		Verb: registry.Verb(body.Command), Closed: is(body.Closed), Demo: is(body.Demo), Pending: is(body.Pending),
 		Writable: is(body.Writable), Busy: is(body.Busy), Ready: is(body.Ready), Page: is(body.Page), Route: is(body.Route),
-		Closing: is(body.Closing), Surface: is(body.Surface), Turn: registry.TurnNone,
 	}
 	if body.Task != nil {
 		result.Task = *body.Task
-	}
-	if body.Turn != nil {
-		result.Turn = registry.Turning(*body.Turn)
 	}
 	return result
 }

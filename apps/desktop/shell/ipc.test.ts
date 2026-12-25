@@ -41,7 +41,6 @@ function harness(
     liveRoute: unknown;
     startupConnectionChecking: boolean;
     connectionAdmission: boolean;
-    controlData: unknown;
     engine: "running" | "restarting" | "restarted" | "stopped";
     store: OperationsStore;
   }> = {},
@@ -115,7 +114,6 @@ function harness(
     taskFailure: vi.fn((code: string) => ({ failure: code })),
     setNavigationShortcuts: vi.fn(),
     installApplicationMenu: vi.fn(),
-    runContextFixtureControl: vi.fn(async (..._args: unknown[]) => "fixture"),
     applyRendererLayout: vi.fn(),
     pageNotice: vi.fn((_request: unknown) => null),
     connectionAdmissionInProgress: vi.fn(() => state.connectionAdmission),
@@ -137,7 +135,6 @@ function harness(
     overrides.installedUpdateData === undefined
       ? { kind: "check" }
       : overrides.installedUpdateData;
-  const controlData = overrides.controlData;
   const ports: IpcPorts = {
     ipcMain: {
       on: (channel, listener) => {
@@ -193,13 +190,6 @@ function harness(
     taskFailure: calls.taskFailure,
     setNavigationShortcuts: calls.setNavigationShortcuts,
     installApplicationMenu: calls.installApplicationMenu,
-    controlSchema: {
-      safeParse: () =>
-        controlData
-          ? { success: true, data: fake(controlData) }
-          : { success: false },
-    },
-    runContextFixtureControl: calls.runContextFixtureControl,
     section: () => fake(state.section),
     setupOpen: () => state.setupOpen,
     shellOverlay: () => fake(state.shellOverlay),
@@ -262,7 +252,6 @@ describe("IPC table registration", () => {
       `handle:${channels.retiredReplies}`,
       `handle:${channels.task}`,
       `handle:${channels.navigationShortcuts}`,
-      `handle:${channels.control}`,
       `handle:${channels.browserHistory}`,
       `handle:${channels.pageNotice}`,
       `on:${channels.layout}`,
@@ -372,12 +361,6 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.setNavigationShortcuts,
     },
     {
-      channel: channels.control,
-      args: [{}],
-      answer: { error: "IPC_SENDER_DENIED" },
-      untouched: (h) => h.calls.runContextFixtureControl,
-    },
-    {
       channel: channels.browserHistory,
       args: [{ taskId: "task-1", direction: 1 }],
       answer: { handled: false, taskId: "", back: false, forward: false },
@@ -397,7 +380,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the fourteen product channels the contract names", () => {
+  it("covers exactly the thirteen product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)
@@ -410,9 +393,7 @@ describe("IPC sender trust", () => {
 
   for (const entry of refusals) {
     it(`refuses ${entry.channel} for a sender that is not the owned window`, async () => {
-      const h = harness({
-        controlData: { taskId: "task-1", action: "compact-context-fixture" },
-      });
+      const h = harness();
       expect(
         await h.invoke(entry.channel, h.untrusted(), ...entry.args),
       ).toEqual(entry.answer);
@@ -422,7 +403,6 @@ describe("IPC sender trust", () => {
     it(`refuses ${entry.channel} while there is no window`, async () => {
       const h = harness({
         window: null,
-        controlData: { taskId: "task-1", action: "compact-context-fixture" },
       });
       expect(
         await h.invoke(
@@ -806,40 +786,6 @@ describe("navigation shortcuts channel", () => {
       expect.objectContaining({ sidebar: expect.any(String) }),
     );
     expect(h.order.slice(-2)).toEqual(["set", "menu"]);
-  });
-});
-
-describe("control channel", () => {
-  it("answers an update in progress before it checks the sender", async () => {
-    const h = harness();
-    h.state.closed = true;
-    expect(await h.invoke(channels.control, h.untrusted(), {})).toEqual({
-      error: "UPDATE_IN_PROGRESS",
-    });
-  });
-
-  it("runs the context fixtures from the parsed command", async () => {
-    for (const action of [
-      "compact-context-fixture",
-      "confirm-context-fixture",
-    ]) {
-      const h = harness({ controlData: { taskId: "any-task", action } });
-      await expect(h.invoke(channels.control, h.trusted(), {})).resolves.toBe(
-        "fixture",
-      );
-      expect(h.calls.runContextFixtureControl).toHaveBeenCalledWith(
-        "any-task",
-        action,
-      );
-    }
-  });
-
-  it("refuses a command the schema rejects and runs nothing", async () => {
-    const h = harness();
-    await expect(h.invoke(channels.control, h.trusted(), {})).resolves.toEqual({
-      error: "IPC_CONTROL_INVALID",
-    });
-    expect(h.calls.runContextFixtureControl).not.toHaveBeenCalled();
   });
 });
 

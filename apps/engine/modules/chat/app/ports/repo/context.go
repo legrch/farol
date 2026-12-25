@@ -22,7 +22,6 @@ type ContextStore interface {
 	// at work on a lease too long.
 	Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error)
 	Release(ctx context.Context, grant session.Grant) error
-	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
 	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
 	// one already there proves that again.
 	PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error
@@ -30,11 +29,6 @@ type ContextStore interface {
 	// There being none is done.
 	DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error
 	Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error)
-	// PutSource keeps the original history before a summary of it is asked
-	// for.
-	PutSource(ctx context.Context, original session.Original) error
-	// DeleteSource is refused while the operation is not proven over.
-	DeleteSource(ctx context.Context, binding session.Binding, operationID string) error
 }
 
 // Recovery is what one start's reconciliation concluded about the execution
@@ -53,23 +47,13 @@ type ContextRecoveries interface {
 	PutRecovery(ctx context.Context, recovery Recovery) error
 }
 
-// ContextCheckpoints reads the checkpoints a context keeps.
-type ContextCheckpoints interface {
-	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
-}
-
 // ContextTraces is what the summary requests of one task leave beside its
 // session. Errors carry their kind as those of ContextStore do.
 type ContextTraces interface {
 	Attempt(ctx context.Context, binding session.Binding, operationID string) (session.Attempt, bool, error)
-	// PutAttempt only moves an attempt forward.
-	PutAttempt(ctx context.Context, attempt session.Attempt) error
 	DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error
 	Summary(ctx context.Context, binding session.Binding, operationID string) (session.Summary, bool, error)
-	PutSummary(ctx context.Context, summary session.Summary) error
 	DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error
-	Retirement(ctx context.Context, binding session.Binding) (session.Retirement, bool, error)
-	PutRetirement(ctx context.Context, retirement session.Retirement) error
 }
 
 // ContextTasks is what a start and a close of tasks do with every stored

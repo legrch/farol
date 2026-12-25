@@ -1,5 +1,4 @@
 import { constants } from "node:fs";
-import { createHash } from "node:crypto";
 import { ChildProcess } from "node:child_process";
 import { Server } from "node:http";
 import os from "node:os";
@@ -17,7 +16,6 @@ import {
   desktopIdentity,
   desktopUserDataPath,
 } from "../../tooling/harness-identity.ts";
-import { FAROL_MODEL_ENABLED } from "../../apps/desktop/host/features.ts";
 import { parsePreviewWindowMode } from "../../apps/desktop/window/placement.ts";
 import {
   packagedNativePaths,
@@ -39,7 +37,6 @@ export async function assertOwnerPreviewIdle(stateRoot, metadata = fs.lstat) {
 
 const admissions = new WeakMap();
 // Only refresh can attach a live app readback, never a caller-supplied actual.
-const relayReadbacks = new WeakMap();
 const allowedEnvironment = new Set([
   "HOME",
   "TMPDIR",
@@ -145,7 +142,7 @@ async function proofRoot(root, proof, auxiliary = false) {
 }
 // Metadata only: reject links/special files before any child can follow them.
 // Private roots protect descendant bytes; do not read credentials or profiles.
-async function tree(root, sockets = false, links = new Map()) {
+async function tree(root, links = new Map()) {
   let count = 0;
   async function missingLeaf(value, parent) {
     // An atomic writer can rename a leaf after readdir. Prove it is absent,
@@ -188,11 +185,7 @@ async function tree(root, sockets = false, links = new Map()) {
       if (
         info.uid !== process.getuid?.() ||
         info.isSymbolicLink() ||
-        !(
-          info.isDirectory() ||
-          info.isFile() ||
-          (sockets && info.isSocket())
-        ) ||
+        !(info.isDirectory() || info.isFile()) ||
         (!info.isDirectory() && info.nlink !== 1) ||
         (await fs.realpath(value)) !== value
       )
@@ -540,14 +533,6 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
       )
         throw invalid("AUXILIARY_INVALID");
     }
-    // No fixed-port probe. The model cannot bind its persisted endpoint.
-    if (FAROL_MODEL_ENABLED !== false) throw invalid("MODEL_GATE_CHANGED");
-    // The only deterministic shared-temp name is keyed by the proven physical
-    // profile. First admission requires absence; reopen requires our exact inode.
-    const relayRoot = path.join(
-      temp,
-      `farol-relay-${createHash("sha256").update(selected).digest("hex").slice(0, 16)}`,
-    );
     const prior = previous === undefined ? undefined : admissions.get(previous);
     if (
       previous !== undefined &&
@@ -565,16 +550,6 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
         (prior.processPair && !prior.desktopTerminal))
     )
       throw invalid("SINGLETON_TERMINAL_UNCONFIRMED");
-    let relay;
-    try {
-      relay = await directory(relayRoot);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (relay && (!prior?.relay || !same(relay, prior.relay)))
-      throw invalid("RELAY_OVERLAP");
-    if (prior?.relay && !relay) throw invalid("RELAY_CHANGED");
-    if (relay) await tree(relayRoot, true);
     if (prior) {
       if (
         auxiliaryRoot !== prior.auxiliaryRoot ||
@@ -598,7 +573,6 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
       kind: "isolated-native-preview-preflight",
       profileRoot,
       userData: selected,
-      relayRoot,
       windowMode: "hidden",
       endpoint: env.FAROL_E2E_CHATGPT_URL,
     });
@@ -610,8 +584,6 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
       auxiliary,
       auxiliaryRoot,
       proof,
-      relayRoot,
-      relay,
       fixture,
       launch: structuredClone(launchOptions),
       checked: false,
@@ -628,8 +600,6 @@ export async function recheckNativePreviewIsolation(receipt, actual, child) {
   // Consume the exact witness before checking. Failure cannot be retried or
   // turned into a fresh observation by replaying the older preflight receipt.
   admissions.delete(receipt);
-  const readback = relayReadbacks.get(actual);
-  relayReadbacks.delete(actual);
   endpoint(admitted.launch, admitted.fixture);
   await recheckBindings(admitted);
   for (const key of ["home", "userData", "sessionData"]) {
@@ -686,50 +656,9 @@ export async function recheckNativePreviewIsolation(receipt, actual, child) {
     child === undefined && !admitted.child
       ? undefined
       : await singleton(admitted, actual, child, processPair, desktopTerminal);
-  await tree(receipt.profileRoot, false, resource?.links);
+  await tree(receipt.profileRoot, resource?.links);
   if (admitted.auxiliary) await tree(admitted.auxiliaryRoot);
   await recheckBindings(admitted);
-  let relay;
-  try {
-    relay = await directory(admitted.relayRoot);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  if (admitted.relay && (!relay || !same(relay, admitted.relay)))
-    throw invalid("RELAY_CHANGED");
-  if (relay) {
-    await tree(admitted.relayRoot, true);
-    if (readback) {
-      const reported = actual.relay;
-      const info = await fs.lstat(admitted.relayRoot);
-      if (
-        !resource ||
-        !reported ||
-        reported.pid !== (processPair?.identity.desktopPid ?? child.pid) ||
-        reported.path !== admitted.relayRoot ||
-        !same(reported, relay) ||
-        reported.birthtimeMs !== info.birthtimeMs ||
-        !Number.isFinite(reported.processStartedAtMs) ||
-        !Number.isFinite(reported.observedAtMs) ||
-        (reported.birthtimeMs < reported.processStartedAtMs &&
-          !admitted.relay) ||
-        reported.observedAtMs < reported.birthtimeMs ||
-        reported.observedAtMs > readback.refreshedAtMs ||
-        info.birthtimeMs > readback.refreshedAtMs ||
-        (!admitted.relay && reported.created !== true)
-      )
-        throw invalid("RELAY_CHILD_UNCONFIRMED");
-    } else if (!admitted.relay) {
-      // An early window echo can precede the relay's creation. Never adopt it
-      // from harness metadata alone; a fresh live-child readback is mandatory.
-      if (!resource) throw invalid("RELAY_CHILD_UNCONFIRMED");
-      relay = undefined;
-    }
-    if (relay && !same(await directory(admitted.relayRoot), relay))
-      throw invalid("RELAY_CHANGED");
-  } else if (readback && actual.relay !== null) {
-    throw invalid("RELAY_CHILD_UNCONFIRMED");
-  }
   await recheckSingleton(resource, child);
   if (processPair)
     desktopTerminal = requalifyNativePreviewPair(processPair, actual, child);
@@ -737,7 +666,6 @@ export async function recheckNativePreviewIsolation(receipt, actual, child) {
   const observed = Object.freeze({
     ...receipt,
     kind: "isolated-native-preview-readback",
-    relayObserved: relay !== undefined,
     ...(processPair
       ? {
           launcherPid: processPair.identity.guardianPid,
@@ -748,7 +676,6 @@ export async function recheckNativePreviewIsolation(receipt, actual, child) {
   });
   admissions.set(observed, {
     ...admitted,
-    relay,
     child,
     singleton: resource,
     processPair,
@@ -758,9 +685,8 @@ export async function recheckNativePreviewIsolation(receipt, actual, child) {
   return observed;
 }
 
-// Startup can create the caller relay after the first hidden-window echo.
 // Refresh the original live child's witness before Quit; reopening still needs
-// the exact witnessed relay inode and a known graceful child terminal.
+// a known graceful child terminal.
 export async function refreshNativePreviewIsolation(receipt, application) {
   const admitted = admissions.get(receipt);
   if (!admitted?.checked || !admitted.child) throw invalid("RECEIPT_INVALID");
@@ -768,12 +694,9 @@ export async function refreshNativePreviewIsolation(receipt, application) {
   if (child !== admitted.child) throw invalid("SINGLETON_CHILD_UNOWNED");
   if (child.exitCode !== null || child.signalCode !== null)
     throw invalid("LIVE_CHILD_REQUIRED");
-  // Creation must precede dispatch, not merely the completion of the readback.
   // An unknown/failed evaluate consumes this witness and cannot be replayed.
-  const refreshedAtMs = performance.timeOrigin + performance.now();
   admissions.delete(receipt);
   const actual = await application.evaluate(({ app, BrowserWindow }) => ({
-    relay: app.__farolE2ERelayDirectory ?? null,
     pid: process.pid,
     home: app.getPath("home"),
     userData: app.getPath("userData"),
@@ -784,7 +707,6 @@ export async function refreshNativePreviewIsolation(receipt, application) {
       focused: window.isFocused(),
     })),
   }));
-  relayReadbacks.set(actual, { refreshedAtMs });
   admissions.set(receipt, admitted);
   return recheckNativePreviewIsolation(receipt, actual, child);
 }

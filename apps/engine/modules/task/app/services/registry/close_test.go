@@ -10,7 +10,7 @@ import (
 
 func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 	w := opened(t)
-	w.thread("t")
+	id := w.admit()
 	for range 2 {
 		must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
 	}
@@ -20,9 +20,9 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"open":  func() error { _, err := w.s.Open(background, OpenCommand{}); return err },
 		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
-		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner}); return err },
+		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
 		"remove": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
+			_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
 			return err
 		},
 		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
@@ -67,7 +67,7 @@ func TestCloseWaitsForTheRunningSave(t *testing.T) {
 	}
 	admitted := make(chan error, 1)
 	go func() {
-		_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+		_, err := w.s.Admit(background, AdmitCommand{})
 		admitted <- err
 	}()
 	<-saving

@@ -171,196 +171,44 @@ close closed=1 demo=1 pending=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROG
 close closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
 close closed=1 demo=1 pending=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
 cancel => page
-cancel turn=admitting => TASK_CANCEL_NOT_YET_BOUND
-cancel turn=running => turn
 cancel route=0 => TASK_NOT_FOUND
-cancel route=0 turn=admitting => TASK_NOT_FOUND
-cancel route=0 turn=running => TASK_NOT_FOUND
 cancel task=none => TASK_NOT_FOUND
-cancel task=none turn=admitting => TASK_NOT_FOUND
-cancel task=none turn=running => TASK_NOT_FOUND
 cancel task=none route=0 => TASK_NOT_FOUND
-cancel task=none route=0 turn=admitting => TASK_NOT_FOUND
-cancel task=none route=0 turn=running => TASK_NOT_FOUND
 cancel task=running => agent
-cancel task=running turn=admitting => agent
-cancel task=running turn=running => agent
 cancel task=running route=0 => agent
-cancel task=running route=0 turn=admitting => agent
-cancel task=running route=0 turn=running => agent
 cancel task=undelivered => agent
-cancel task=undelivered turn=admitting => agent
-cancel task=undelivered turn=running => agent
 cancel task=undelivered route=0 => agent
-cancel task=undelivered route=0 turn=admitting => agent
-cancel task=undelivered route=0 turn=running => agent
 cancel task=delivered => page
-cancel task=delivered turn=admitting => TASK_CANCEL_NOT_YET_BOUND
-cancel task=delivered turn=running => turn
 cancel task=delivered route=0 => TASK_NOT_FOUND
-cancel task=delivered route=0 turn=admitting => TASK_NOT_FOUND
-cancel task=delivered route=0 turn=running => TASK_NOT_FOUND
 cancel task=unresolved => page
-cancel task=unresolved turn=admitting => TASK_CANCEL_NOT_YET_BOUND
-cancel task=unresolved turn=running => turn
 cancel task=unresolved route=0 => TASK_NOT_FOUND
-cancel task=unresolved route=0 turn=admitting => TASK_NOT_FOUND
-cancel task=unresolved route=0 turn=running => TASK_NOT_FOUND
 cancel writable=0 => TASK_STATE_UNAVAILABLE
-cancel writable=0 task=unresolved route=0 turn=running => TASK_STATE_UNAVAILABLE
+cancel writable=0 task=unresolved route=0 => TASK_STATE_UNAVAILABLE
 cancel pending=1 => TASK_OPERATION_IN_PROGRESS
-cancel pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel pending=1 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-cancel pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel pending=1 writable=0 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel demo=1 => TASKS_UNAVAILABLE
-cancel demo=1 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 task=unresolved route=0 => TASKS_UNAVAILABLE
 cancel demo=1 writable=0 => TASKS_UNAVAILABLE
-cancel demo=1 writable=0 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 writable=0 task=unresolved route=0 => TASKS_UNAVAILABLE
 cancel demo=1 pending=1 => TASKS_UNAVAILABLE
-cancel demo=1 pending=1 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 task=unresolved route=0 => TASKS_UNAVAILABLE
 cancel demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
-cancel demo=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 writable=0 task=unresolved route=0 => TASKS_UNAVAILABLE
 cancel closed=1 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 writable=0 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 writable=0 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 demo=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 demo=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 writable=0 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 demo=1 pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 pending=1 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-cancel closed=1 demo=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
-thread => clean
-thread live=1 => open
-thread identity=0 => TASK_IDENTITY_INVALID
-thread identity=0 live=1 => TASK_IDENTITY_INVALID
-thread ready=0 => CHATGPT_CONNECTION_NOT_VERIFIED
-thread ready=0 live=1 => CHATGPT_CONNECTION_NOT_VERIFIED
-thread ready=0 identity=0 => CHATGPT_CONNECTION_NOT_VERIFIED
-thread ready=0 identity=0 live=1 => CHATGPT_CONNECTION_NOT_VERIFIED
-thread pending=1 => TASK_ROUTE_BUSY
-thread pending=1 live=1 => TASK_ROUTE_BUSY
-thread pending=1 identity=0 => TASK_ROUTE_BUSY
-thread pending=1 identity=0 live=1 => TASK_ROUTE_BUSY
-thread pending=1 ready=0 => TASK_ROUTE_BUSY
-thread pending=1 ready=0 live=1 => TASK_ROUTE_BUSY
-thread pending=1 ready=0 identity=0 => TASK_ROUTE_BUSY
-thread pending=1 ready=0 identity=0 live=1 => TASK_ROUTE_BUSY
-thread surface=1 => surface
-thread surface=1 live=1 => surface
-thread surface=1 identity=0 => surface
-thread surface=1 identity=0 live=1 => surface
-thread surface=1 ready=0 => surface
-thread surface=1 ready=0 live=1 => surface
-thread surface=1 ready=0 identity=0 => surface
-thread surface=1 ready=0 identity=0 live=1 => surface
-thread surface=1 pending=1 => surface
-thread surface=1 pending=1 live=1 => surface
-thread surface=1 pending=1 identity=0 => surface
-thread surface=1 pending=1 identity=0 live=1 => surface
-thread surface=1 pending=1 ready=0 => surface
-thread surface=1 pending=1 ready=0 live=1 => surface
-thread surface=1 pending=1 ready=0 identity=0 => surface
-thread surface=1 pending=1 ready=0 identity=0 live=1 => surface
-thread writable=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 ready=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 ready=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 ready=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 pending=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 ready=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 ready=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
-thread writable=0 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
-thread closing=1 => TASK_CLOSING
-thread closing=1 live=1 => TASK_CLOSING
-thread closing=1 identity=0 => TASK_CLOSING
-thread closing=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 ready=0 => TASK_CLOSING
-thread closing=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 pending=1 => TASK_CLOSING
-thread closing=1 pending=1 live=1 => TASK_CLOSING
-thread closing=1 pending=1 identity=0 => TASK_CLOSING
-thread closing=1 pending=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 pending=1 ready=0 => TASK_CLOSING
-thread closing=1 pending=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 pending=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 => TASK_CLOSING
-thread closing=1 surface=1 live=1 => TASK_CLOSING
-thread closing=1 surface=1 identity=0 => TASK_CLOSING
-thread closing=1 surface=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 ready=0 => TASK_CLOSING
-thread closing=1 surface=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 surface=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 live=1 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 identity=0 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 ready=0 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 => TASK_CLOSING
-thread closing=1 writable=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 ready=0 => TASK_CLOSING
-thread closing=1 writable=0 ready=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 live=1 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 ready=0 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 ready=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 ready=0 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 identity=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 ready=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 ready=0 live=1 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 ready=0 identity=0 => TASK_CLOSING
-thread closing=1 writable=0 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
+cancel closed=1 demo=1 pending=1 writable=0 task=unresolved route=0 => TASK_OPERATION_IN_PROGRESS

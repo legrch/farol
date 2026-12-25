@@ -86,7 +86,7 @@ func TestRecover(t *testing.T) {
 	recover := func(s stored, f *fences) RecoverResult {
 		t.Helper()
 		result, err := Recover(context.Background(), RecoverDependencies{
-			Tasks: s, Store: newMemory(), Engine: newEngine(newMemory()), Fence: f,
+			Tasks: s, Store: newMemory(), Engine: newEngine(), Fence: f,
 		}, RecoverCommand{})
 		if err != nil {
 			t.Fatal(err)
@@ -153,7 +153,7 @@ func TestRecoverConcludes(t *testing.T) {
 	}{
 		"blocked by its turn":    {blocked(session.Blocked, session.ContentOversized.Error(), "sent"), false, 0},
 		"a cleanup that fails":   {blocked(session.Blocked, session.ContentInvalid.Error(), "sent"), true, 1},
-		"blocked otherwise":      {blocked(session.Blocked, summaryStoreFailed, "sent"), false, 1},
+		"blocked otherwise":      {blocked(session.Blocked, "CONTEXT_SUMMARY_STORE_FAILED", "sent"), false, 1},
 		"another operation":      {blocked(session.Blocked, session.ContentInvalid.Error(), "other"), false, 1},
 		"an unknown outcome":     {blocked(session.OutcomeUnknown, session.ContentInvalid.Error(), "sent"), false, 1},
 		"no session to prove it": {session.Session{}, false, 1},
@@ -163,7 +163,7 @@ func TestRecoverConcludes(t *testing.T) {
 			if c.stored.Phase != "" {
 				store.sessions[binding] = c.stored
 			}
-			e := newEngine(store)
+			e := newEngine()
 			if c.fails {
 				e.fail["conclude"] = failed
 			}
@@ -186,7 +186,7 @@ func TestRecoverReadsEverythingFirst(t *testing.T) {
 	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
 	store, f := newMemory(), &fences{}
 	store.sessions[binding] = concludable
-	e := newEngine(store)
+	e := newEngine()
 	result, err := Recover(context.Background(), RecoverDependencies{
 		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
 		Store: store, Engine: e, Fence: f,
@@ -240,7 +240,7 @@ func TestRestoreAndDelete(t *testing.T) {
 	store.sessions[binding] = session.New(binding)
 	f, deleted := &fences{}, []string{}
 	tasks := stored{deleted: &deleted}
-	c, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: store, Tasks: tasks, Fences: f, Gate: &sync.Mutex{}})
+	c, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: store, Tasks: tasks, Fences: f, Engine: newEngine(), Gate: &sync.Mutex{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,20 +273,6 @@ func TestRestoreAndDelete(t *testing.T) {
 	if _, err := c.Delete(context.Background(), DeleteCommand{}); err != RequestInvalid {
 		t.Fatal(err)
 	}
-}
-
-// records keeps the recoveries written, or fails.
-type records struct {
-	written []repo.Recovery
-	fail    bool
-}
-
-func (r *records) PutRecovery(_ context.Context, recovery repo.Recovery) error {
-	if r.fail {
-		return failed
-	}
-	r.written = append(r.written, recovery)
-	return nil
 }
 
 // disk is the durable state of the context store and the fence over one or more
@@ -439,7 +425,7 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 			// restore is one process; ended says it did not return.
 			restore := func() (fence RecoverResult, ended bool) {
 				t.Helper()
-				engine := NewSummaryTurns(SummaryDependencies{Traces: w.disk, Fence: w.disk, Gate: &sync.Mutex{}})
+				engine := NewSummaryTurns(SummaryDependencies{Traces: w.disk, Fence: w.disk})
 				continuity, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: w.store,
 					Tasks: w.disk, Fences: w.disk, Engine: engine, Records: w.disk, Clock: &outside{}, Gate: &sync.Mutex{}})
 				if err != nil {

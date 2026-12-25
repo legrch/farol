@@ -24,30 +24,22 @@ type kind struct {
 
 func kinds() []kind {
 	nothing := func(*world) {}
-	thread := func(w *world) { w.thread("t") }
-	idle := func(w *world) {
-		w.thread("t")
-		w.settle("t", 1, registry.TurnCompleted)
-	}
-	begun := func(w *world) {
-		w.thread("t")
-		w.begin("t", 1)
-	}
-	inFlight := func(w *world) {
-		w.thread("t")
-		w.begin("t", 1)
-		w.launch("t", 1)
+	id := ""
+	idle := func(w *world) { id = w.admit() }
+	running := func(w *world) {
+		idle(w)
+		w.run(id)
 	}
 	observe := func(cmd ObserveCommand) func(*world) error {
 		return func(w *world) error {
-			cmd.ID, cmd.TurnID = "t", w.turnOf("t")
+			cmd.ID, cmd.TurnID = id, w.turnOf(id)
 			_, err := w.s.Observe(background, cmd)
 			return err
 		}
 	}
 	edit := func(cmd EditCommand) func(*world) error {
 		return func(w *world) error {
-			cmd.ID, cmd.TurnID = "t", w.turnOf("t")
+			cmd.ID, cmd.TurnID = id, w.turnOf(id)
 			_, err := w.s.Edit(background, cmd)
 			return err
 		}
@@ -56,45 +48,29 @@ func kinds() []kind {
 	shown := registry.ActivityUnknown
 	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
 	reported := func(w *world) {
-		w.thread("t")
-		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Context: &summary}))
+		idle(w)
+		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))
 	}
 	ticket := ""
 	return []kind{
-		{"admit owner", nothing, func(w *world) error {
-			_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
-			return err
-		}},
-		{"admit thread", thread, func(w *world) error {
-			_, err := w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: "u", Epoch: 1})
-			return err
-		}},
-		{"begin", idle, func(w *world) error {
-			_, err := w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 2})
-			return err
-		}},
-		{"launch", begun, func(w *world) error {
-			_, err := w.s.Launch(background, LaunchCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
-			return err
-		}},
-		{"settle", inFlight, func(w *world) error {
-			_, err := w.s.Settle(background, SettleCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1, Result: registry.TurnCompleted})
+		{"admit", nothing, func(w *world) error {
+			_, err := w.s.Admit(background, AdmitCommand{})
 			return err
 		}},
 		{"cancelled", func(w *world) {
-			inFlight(w)
-			ticket = w.ticket("t", 1)
-		}, func(w *world) error { return w.cancelled(ticket, 1, registry.CancelConfirmed) }},
+			running(w)
+			ticket = w.ticket(id)
+		}, func(w *world) error { return w.cancelled(ticket, registry.CancelConfirmed) }},
 		{"window", idle, observe(ObserveCommand{Opened: &failed})},
-		{"activity", thread, observe(ObserveCommand{Activity: &shown})},
-		{"conversation", thread, observe(ObserveCommand{Conversation: &url})},
-		{"agent", thread, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},
+		{"activity", idle, observe(ObserveCommand{Activity: &shown})},
+		{"conversation", idle, observe(ObserveCommand{Conversation: &url})},
+		{"agent", idle, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},
 		{"context cleared", reported, observe(ObserveCommand{Context: &registry.ContextSummary{Presence: registry.Cleared}})},
-		{"context report", thread, observe(ObserveCommand{Context: &summary})},
-		{"rename", thread, edit(EditCommand{Label: &label})},
-		{"pin", thread, edit(EditCommand{Pinned: &on})},
-		{"close", thread, func(w *world) error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
+		{"context report", idle, observe(ObserveCommand{Context: &summary})},
+		{"rename", idle, edit(EditCommand{Label: &label})},
+		{"pin", idle, edit(EditCommand{Pinned: &on})},
+		{"close", idle, func(w *world) error {
+			_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
 			return err
 		}},
 	}
@@ -134,7 +110,7 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 	}, want: ErrUnconfirmed, fenced: true}
 	for _, change := range kinds() {
 		for _, say := range append(answers(), gone) {
-			if say.name == gone.name && change.name == "admit owner" {
+			if say.name == gone.name && change.name == "admit" {
 				continue
 			}
 			t.Run(change.name+"/"+say.name, func(t *testing.T) {
@@ -185,9 +161,9 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				if say.fenced {
 					saves := w.disk.saves
 					refused(t, change.make(w), ErrUnavailable)
-					_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
+					_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t")})
 					refused(t, err, ErrUnavailable)
-					_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+					_, err = w.s.Admit(background, AdmitCommand{})
 					refused(t, err, ErrUnavailable)
 					if w.disk.saves != saves {
 						t.Fatal("a fenced service saved")
@@ -206,9 +182,9 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 func TestTheFirstSaveOfAnEmptyStoreThatReadsBackNothingWasNotSaved(t *testing.T) {
 	w := opened(t)
 	w.disk.next = func(registry.Stored) error { return unknown }
-	_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err := w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
-	w.thread("t")
+	w.admit()
 }
 
 func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
@@ -220,7 +196,7 @@ func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
 	// The caller's cancellation does not stop the read back.
 	ctx, cancel := context.WithCancel(background)
 	cancel()
-	result, err := w.s.Admit(ctx, AdmitCommand{Origin: FromOwner})
+	result, err := w.s.Admit(ctx, AdmitCommand{})
 	if err != nil || result.Revision != 1 {
 		t.Fatal(result, err)
 	}
@@ -230,17 +206,17 @@ func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
 // and nothing starts, in this run or in the one that opens what it left.
 func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	w := opened(t)
-	w.thread("t")
+	id := w.admit()
 	before := w.read()
 	w.disk.unsynced = true
-	_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err := w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnconfirmed)
 	if after := w.read(); after.Revision != before.Revision || len(after.Tasks) != 1 || len(w.disk.held().Tasks) != 2 {
 		t.Fatalf("%+v %+v", after, w.disk.held())
 	}
-	_, err = w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
+	_, err = w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
 	refused(t, err, ErrUnavailable)
-	_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err = w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
 	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
 

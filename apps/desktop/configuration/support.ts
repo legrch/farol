@@ -57,7 +57,6 @@ export type ConfigurationSupportPorts = Readonly<{
   runtime: () => Readonly<{ identity: string | null }> | null;
   // What ended, and on what: see ./facts.
   hostFacts: () => SupportHostFacts;
-  routeBRuntime: () => object | null;
   taskSurfaceFailures: Readonly<{ size: number }>;
   chatGptRoute: () => SetupRoute | null;
   setupSignInCheck: () => SetupCompletionContext["signInCheck"];
@@ -80,7 +79,6 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     runtimeState,
     runtime,
     hostFacts,
-    routeBRuntime,
     taskSurfaceFailures,
     chatGptRoute,
     setupSignInCheck,
@@ -165,7 +163,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
             ...(identity === null ? {} : { runtimeIdentity: identity }),
             nativeFilesystem: true,
             nativeAgent: false,
-            liveProvider: routeBRuntime() !== null,
+            liveProvider: false,
             node: process.versions.node,
             ...(electron === undefined ? {} : { electron }),
             ...(chrome === undefined ? {} : { chrome }),

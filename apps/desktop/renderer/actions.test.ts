@@ -110,41 +110,19 @@ describe("unresolved actions", () => {
     ]);
   });
 
-  it("does not invite a second Cancel of a turn that still runs", () => {
-    const cancel = unknown("cancel:task-1", "TASK_CANCEL_FAILED");
-    expect(causeOf(snapshotOf(cancel, { turnInFlight: true }))).toEqual([
-      DEFAULT,
-    ]);
-  });
-
-  it("keeps the default wording once the turn has settled or for any other unknown", () => {
+  it("keeps the default wording for an unknown Cancel", () => {
     const cancel = unknown("cancel:task-1", "TASK_CANCEL_FAILED");
     expect(causeOf(snapshotOf(cancel))).toEqual([DEFAULT]);
     expect(causeOf(snapshotOf(cancel, { lifecycle: "running" }))).toEqual([
       DEFAULT,
     ]);
-    expect(
-      causeOf(
-        snapshotOf(unknown("cancel:task-1", "TASK_OUTCOME_UNKNOWN"), {
-          turnInFlight: true,
-        }),
-      ),
-    ).toEqual([DEFAULT]);
-    expect(
-      causeOf(
-        snapshotOf(unknown("rename:task-1", "TASK_CANCEL_FAILED"), {
-          turnInFlight: true,
-        }),
-      ),
-    ).toEqual([DEFAULT]);
-    // Nor does a Cancel of another task's turn.
-    expect(
-      causeOf(
-        snapshotOf(unknown("cancel:task-2", "TASK_CANCEL_FAILED"), {
-          turnInFlight: true,
-        }),
-      ),
-    ).toEqual([DEFAULT]);
+    for (const [intent, code] of [
+      ["cancel:task-1", "TASK_OUTCOME_UNKNOWN"],
+      ["rename:task-1", "TASK_CANCEL_FAILED"],
+      // Nor does a Cancel of another task.
+      ["cancel:task-2", "TASK_CANCEL_FAILED"],
+    ] as const)
+      expect(causeOf(snapshotOf(unknown(intent, code)))).toEqual([DEFAULT]);
   });
 });
 

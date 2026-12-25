@@ -1,21 +1,12 @@
 package registry
 
-import (
-	"context"
-
-	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
-)
+import "context"
 
 type DrainCommand struct{}
 
-type DrainResult struct {
-	Revision uint64
-	// Running are the tasks whose work has not ended: running, with a turn in
-	// flight or with a running Agent.
-	Running []Task
-}
+type DrainResult struct{ Revision uint64 }
 
-// Drain stops new admissions, turns and edits for the rest of the process. The
+// Drain stops new admissions and edits for the rest of the process. The
 // results of work already started are still taken. It answers once the running
 // save has ended.
 func (s *Service) Drain(context.Context, DrainCommand) (*DrainResult, error) {
@@ -25,13 +16,5 @@ func (s *Service) Drain(context.Context, DrainCommand) (*DrainResult, error) {
 		return nil, ErrUnavailable
 	}
 	s.draining = true
-	state := view(s.state)
-	result := &DrainResult{Revision: state.Revision, Running: []Task{}}
-	for _, task := range state.Tasks {
-		if task.Lifecycle == registry.Running || task.TurnInFlight ||
-			(task.Agent.Presence == registry.Reported && task.Agent.Phase == registry.AgentRunning) {
-			result.Running = append(result.Running, task)
-		}
-	}
-	return result, nil
+	return &DrainResult{Revision: s.state.Revision()}, nil
 }

@@ -5,9 +5,9 @@
 // profile is macOS only. With a state directory it also serves the launch root
 // under it, answers what the desktop observes of it, and admits this one
 // connection as a member of it, whose only call is a stand-in for a workspace
-// read. The launch a member joins with is
-// prepared as it joins, as a start in the core prepares it. No window, provider or installed profile
-// is opened.
+// read. The launch a member joins with is prepared as it joins, as a start in
+// the core prepares it. CONTEXT_SESSION_LEFT first lays what an earlier version
+// left in the context store. No window, provider or installed profile is opened.
 package main
 
 import (
@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
@@ -74,9 +76,41 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 	return ended, nil
 }
 
+// LeftTask is the task whose context the fixture lays.
+const LeftTask = "0199c0de-0000-7000-8000-00000000f101"
+
+// lay writes the context of one task as an earlier version left it: settled, or
+// with a summary that was sent and never answered. Nothing is laid for "".
+func lay(directory, left string) error {
+	if left == "" {
+		return nil
+	}
+	kept, err := store.New(filepath.Join(directory, "context-continuity"), store.Defaults())
+	if err != nil {
+		return err
+	}
+	binding := session.Binding{
+		OwnerID: "owner-desktop", TaskID: LeftTask, HostThreadID: LeftTask, SessionID: LeftTask,
+		ProviderProfileID: "profile-isolated-farol", ModelID: "chatgpt", Mode: "chatgpt",
+	}
+	ctx := context.Background()
+	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
+		return err
+	}
+	return kept.PutAttempt(ctx, session.Attempt{
+		OperationID: "operation-left", Binding: binding,
+		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
+	})
+}
+
 // compose is the server and the one step that closes what it serves. Without a
 // state directory there is no store, as in `farol serve`.
 func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, error) {
+	if directory != "" {
+		if err := lay(directory, os.Getenv("CONTEXT_SESSION_LEFT")); err != nil {
+			return nil, nil, err
+		}
+	}
 	contexts, err := container.Contexts(func(build func(string) error) error {
 		if directory == "" {
 			return nil

@@ -28,7 +28,7 @@ func task(t owner.Task) wire.TaskRegistryTask {
 		TaskId: t.ID, SessionId: t.SessionID, TurnId: t.TurnID, Label: text(t.Label),
 		RequestedModel: optional(text(t.RequestedModel)), ObservedModel: optional(text(t.ObservedModel)),
 		RequestedMode: optional(text(t.RequestedMode)), ObservedMode: optional(text(t.ObservedMode)),
-		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: string(t.Lifecycle), TurnInFlight: t.TurnInFlight,
+		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: string(t.Lifecycle),
 		ConversationUrl: optional(t.ConversationURL),
 	}
 	if agent := t.Agent; agent.Presence == registry.Reported {

@@ -72,12 +72,12 @@ func TestReadsAreCopies(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	stored, live := r.Stored(), r.Live()
 	stored.Tasks[0].Label, live[0].Label = "changed", "changed"
-	if task, found := r.Task("task-1"); !found || task.Label != owned(1).Label || held(r, "task-1") != owned(1) || task.TurnInFlight {
+	if task, found := r.Task("task-1"); !found || task.Label != owned(1).Label || held(r, "task-1") != owned(1) {
 		t.Fatalf("%+v", task)
 	}
 }
 
-// What is published is the task without its stored address, and with its turn.
+// What is published is the task without its stored address.
 func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 	task := owned(1)
 	task.ObservedModel, task.ObservedMode, task.HasComputer, task.Pinned = "model", "mode", true, true
@@ -85,9 +85,6 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
 	task.ConversationURL = "https://chatgpt.com/c/a"
 	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Task{task}}))
-	r = ok(t)(ok(t)(r.Open("task-1", 1)).Launch("task-1", 1))
-	// The mark of the turn moved the task.
-	task.Lifecycle = Running
 	found, _ := r.Task("task-1")
 	if !slices.Equal(r.Live(), []Live{found}) {
 		t.Fatalf("%+v and %+v", r.Live(), found)
@@ -105,7 +102,7 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, live.FieldByName(name), stored.Field(i))
 		}
 	}
-	if !found.TurnInFlight || live.NumField() != stored.NumField() {
+	if live.NumField() != stored.NumField()-1 {
 		t.Fatalf("%+v", found)
 	}
 }
@@ -135,10 +132,7 @@ func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	refused(t, r, ErrRevision)(r.Rename("task-1", "Other"))
 	refused(t, r, ErrRevision)(r.Pin("task-1", true))
 	refused(t, r, ErrRevision)(r.Close("task-1"))
-	refused(t, r, ErrRevision)(r.Open("task-1", 1))
-	// The mark takes the last step, so the flight has none left.
-	marked := ok(t)(ok(t)(Registry{}.Restore(Stored{Revision: maxInteger - 1, Tasks: []Task{idle}})).Open("task-1", 1))
-	refused(t, marked, ErrRevision)(marked.Launch("task-1", 1))
+	refused(t, r, ErrRevision)(r.Observe("task-1", ActivityRunning))
 	// What is no change stays allowed, and so does what takes no step.
 	ok(t)(r.Rename("task-1", idle.Label))
 	ok(t)(r.SetConversation("task-1", "https://chatgpt.com/c/a"))
@@ -156,7 +150,6 @@ func same(a, b Registry) bool {
 // collide, also across kinds, and the limit is reached.
 type driver struct {
 	random  *rand.Rand
-	epochs  map[string]uint64
 	tickets []Ticket
 }
 
@@ -167,10 +160,6 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	if len(r.entries) > 0 && d.random.IntN(3) > 0 {
 		id = r.entries[d.random.IntN(len(r.entries))].task.ID
 	}
-	epoch := d.epochs[id]
-	if d.random.IntN(8) == 0 && epoch > 0 {
-		epoch--
-	}
 	agent := AgentSummary{
 		Presence: Reported, WorkspaceID: "w", Delivery: Delivery(d.pick("not_applicable", "pending", "acknowledged")),
 		Enforcement: EnforcementVerified,
@@ -178,7 +167,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	}
 	var next Registry
 	var err error
-	op := d.pick("owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
+	op := d.pick("owner", "start", "finish", "observe", "window",
 		"agent", "context", "conversation", "rename", "pin", "close")
 	if d.random.IntN(60) == 0 {
 		op = "restart"
@@ -186,21 +175,9 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	switch op {
 	case "owner":
 		next, err = r.AdmitOwner(id, d.pick("a", "s", "t", "u", "v", "w", "x", "y"), d.pick("a", "s", "1", "2", "3", "4", "5", "6", "7", "8"))
-	case "thread":
-		next, err = r.AdmitThread(id, d.pick("1", "2", "3", "4", "5", "6", "7", "8"))
-	case "open":
-		if d.random.IntN(2) == 0 {
-			d.epochs[id]++
-			epoch = d.epochs[id]
-		}
-		next, err = r.Open(id, epoch)
-	case "launch":
-		next, err = r.Launch(id, epoch)
-	case "settle":
-		next, err = r.Settle(id, epoch, TurnResult(d.pick("completed", "outcome_unknown")))
 	case "start":
 		var ticket Ticket
-		ticket, err = r.StartCancel(id, epoch)
+		ticket, err = r.StartCancel(id)
 		next = r
 		if err == nil {
 			d.tickets = append(d.tickets, ticket)
@@ -210,7 +187,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 		if len(d.tickets) > 0 {
 			ticket = d.tickets[len(d.tickets)-1-d.random.IntN(min(3, len(d.tickets)))]
 		}
-		next, err = r.FinishCancel(ticket, d.epochs[ticket.TaskID], CancelResult(d.pick("cancelled", "outcome_unknown")))
+		next, err = r.FinishCancel(ticket, CancelResult(d.pick("cancelled", "outcome_unknown")))
 	case "observe":
 		next, err = r.Observe(id, Activity(d.pick("idle", "running", "outcome_unknown")))
 	case "window":
@@ -236,10 +213,10 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 			next = r
 		}
 	case "restart":
-		// A new run has no turns, and its routes count from the start.
+		// A new run has no Cancel of the last one.
 		next, err = Registry{}.Restore(r.Stored())
 		if err == nil {
-			d.epochs, d.tickets = map[string]uint64{}, nil
+			d.tickets = nil
 		}
 	}
 	return op, next, err
@@ -277,7 +254,7 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 	random := rand.New(rand.NewPCG(20261222, 5))
 	done, refusals := map[string]int{}, map[error]int{}
 	for range 300 {
-		d := &driver{random: random, epochs: map[string]uint64{}}
+		d := &driver{random: random}
 		var r Registry
 		for range 300 {
 			before := snapshot(r)
@@ -299,20 +276,17 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 			if op != "restart" && slices.Equal(r.Live(), next.Live()) != (r.Revision() == next.Revision()) {
 				t.Fatalf("%s: revision %d to %d for %+v to %+v", op, r.Revision(), next.Revision(), r.Live(), next.Live())
 			}
-			if op == "launch" && !slices.EqualFunc(r.Live(), next.Live(), func(a, b Live) bool { return a.Lifecycle == b.Lifecycle }) {
-				t.Fatalf("launch wrote a lifecycle: %+v to %+v", r.Live(), next.Live())
-			}
 			holds(t, next)
 			// Another transition of the same state leaves the first one's result.
 			kept := snapshot(next)
-			d2 := &driver{random: random, epochs: map[string]uint64{}}
+			d2 := &driver{random: random}
 			if other, _, _ := d2.step(r); !same(next, kept) || !same(r, before) {
 				t.Fatalf("%s shared its state with %s", other, op)
 			}
 			r = next
 		}
 	}
-	for _, op := range []string{"owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
+	for _, op := range []string{"owner", "start", "finish", "observe", "window",
 		"agent", "context", "conversation", "rename", "pin", "close", "restart"} {
 		if done[op] == 0 {
 			t.Errorf("no %s ever succeeded", op)
