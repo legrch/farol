@@ -386,7 +386,9 @@ The interactive accepted-app session also does not admit a changed application
 generation after an updater replaces its accepted bytes. End the bound session
 cleanly before a separately selected generic guest-computer QA journey; record
 real updater journal/successor evidence independently. Never treat two archive
-installs or a VM restart as a product-update pass.
+installs or a VM restart as a product-update pass. No VM journey updates
+an installed application;
+[a real update on a hosted Mac](ci.md#a-real-update-on-a-hosted-mac) does.
 
 ### Helper16 functional qualification (November 12, 2026)
 

@@ -604,6 +604,44 @@ comes only from the committed `package.json` (`farolRelease.buildVersion` and
 `updateChannel`); taking a build number from `GITHUB_RUN_NUMBER` needs its own
 reviewed change.
 
+## A real update on a hosted Mac
+
+`tests/e2e/real-update/journey.mjs` lets installed, unmodified packages update
+themselves on a disposable `macos-26` runner. It starts nowhere else. No workflow
+in this repository starts it: run it from a branch of your own, whose
+`unstable.yml` builds the new versions and is never merged.
+
+1. Give each new version a commit of its own that raises the version and the
+   build version in `package.json`, `package-lock.json` and `resources.json`.
+2. For each commit, oldest first, run `task package`,
+   `tooling/prepare-release-archive.py` and `tooling/verify-release-assets.mjs`,
+   and move the three files to `<packages>/<version>/`.
+3. Run `node tests/e2e/real-update/journey.mjs update <packages>`. A read-only
+   `GITHUB_TOKEN` is enough. `probe` in place of `update <packages>` needs no
+   package and shows whether the runner lets the journey work at all.
+
+With three packages it makes three updates: A from the published 0.5.34, whose
+archive digest is pinned, to the first; B to the second; C to the third, with one
+`SIGKILL` of the desktop during the download and one while the helper waits for
+the restart. It installs with `scripts/install-release.sh`, presses the buttons a
+person presses, through the accessibility interface, and prints the time of each
+step with the windows, processes, records and requests. An update passes when the
+new version runs from `/Applications` with its own window, the version before it
+is kept, the records are settled, and a second start says that it is up to date.
+
+GitHub itself is not asked: the three hosts resolve to
+`tests/e2e/real-update/server.mjs` on the same runner, which answers in the shape
+of answers recorded from GitHub at the start of the run, with a certificate that
+the runner is made to trust. The journey therefore does not show:
+
+- the new packages on GitHub, its rate limits, or a slow or broken network;
+- a download by a browser and the Gatekeeper dialog that follows it: the
+  installer uses `curl`, which sets no quarantine attribute;
+- trust as a user has it: the Node part of the application gets the certificate
+  from `NODE_EXTRA_CA_CERTS`, the Go part from the system keychain;
+- a used profile, a ChatGPT sign-in, a connector, a tunnel or work in progress
+  during the restart, nor any macOS version but the runner's.
+
 ## Activation and observed timing
 
 The pull request checks and the release workflow are active. After a reviewed
