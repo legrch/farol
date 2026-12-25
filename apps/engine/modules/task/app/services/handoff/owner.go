@@ -116,8 +116,9 @@ type OwnerStop struct {
 // Stop is always admitted: it needs no grant, lease or switch. It is Service.Stop
 // over the owner's way, so Codex is asked once per OperationID. Where that way does
 // not pass, the one that proves only Codex and the turn is taken. An error says
-// that nothing of this stop is stored or sent only when it is not
-// task.ErrUnknown: without a way, or with a task that cannot be stopped.
+// that nothing of this stop is stored or sent only when it is neither
+// task.ErrUnknown nor capability.ErrHandoffHeld: without a way, or with a task that
+// cannot be stopped.
 func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 	if !task.ID(c.OperationID) || !task.ID(c.TaskID) || !task.ID(c.DispatchID) {
 		return nil, task.ErrInvalid
@@ -132,11 +133,13 @@ func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 	out, err := o.stop(ctx, c, way{o.ways.Owner, found.Task.Binding})
 	if unproven(err) && ctx.Err() == nil {
 		// The journal is asked first again, so what was stored is only told.
-		if again, failed := o.stop(ctx, c, way{o.ways.Stopping, found.Task.Binding}); failed == nil {
-			out, err = again, nil
+		again, failed := o.stop(ctx, c, way{o.ways.Stopping, found.Task.Binding})
+		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
+			// Held: between the two ways another call took this very stop, and may send it.
+			out, err = again, failed
 		}
 	}
-	if err != nil && !errors.Is(err, task.ErrConflict) && o.stored(ctx, c) {
+	if err != nil && !errors.Is(err, task.ErrConflict) && !errors.Is(err, capability.ErrHandoffHeld) && o.stored(ctx, c) {
 		// An earlier call stored this stop, and it may have been sent.
 		return nil, task.ErrUnknown
 	}

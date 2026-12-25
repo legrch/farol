@@ -137,6 +137,40 @@ func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
 	}
 }
 
+// contested lets another call take the operation between the first claim and the next.
+type contested struct {
+	capability.HandoffLifetime
+	claims int
+}
+
+func (c *contested) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {
+	if c.claims++; c.claims == 2 {
+		if _, err := c.HandoffLifetime.Claim(operationID, caller); err != nil {
+			return nil, err
+		}
+	}
+	return c.HandoffLifetime.Claim(operationID, caller)
+}
+
+// Two calls carry one press. The other one may be sending the stop, so this one does
+// not say that nothing was sent.
+func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.recheck = task.ErrIdentity
+	d := e.d
+	lifetime := &contested{HandoffLifetime: e.d.Lifetime}
+	d.Lifetime = lifetime
+	o, err := NewOwner(d, (&ownerWay{e: e}).stopsOnly())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := o.Stop(context.Background(), pressing(id, "stop"))
+	if out != nil || !errors.Is(err, capability.ErrHandoffHeld) || lifetime.claims != 2 || e.codex.sent() != 1 {
+		t.Fatal(out, err, lifetime.claims)
+	}
+}
+
 // A live route that passes is the way, and the other one is not asked for.
 func TestTheOwnersStopTakesTheLiveRouteWhileItPasses(t *testing.T) {
 	e := start(t)
