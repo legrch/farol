@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"os"
 	"path/filepath"
@@ -701,13 +702,24 @@ func together(t *testing.T, workers int, cases []string, one func(*testing.T, in
 }
 
 // ways are how a step is failed. Opening what is there changes nothing that
-// could be lost, and the errors of it are told apart by nothing, so each such
-// step takes one of them in turn.
-func ways(at step, index int) []failure {
+// could be lost.
+func ways(at step) []failure {
 	if at.kind == "open" {
-		return []failure{[]failure{noSpace, ioError, denied}[index%3]}
+		return []failure{noSpace, ioError, denied}
 	}
 	return []failure{noSpace, ioError, denied, lost}
+}
+
+// fewer are the ways of a table with thousands of cases: each opening takes one
+// of its ways. Which one follows from the step itself and not from its place
+// among the others, so a step more or less changes no other step's case.
+func fewer(at step) []failure {
+	all := ways(at)
+	if at.kind != "open" {
+		return all
+	}
+	turn := crc32.ChecksumIEEE([]byte(at.file)) + uint32(at.nth)
+	return []failure{all[turn%uint32(len(all))]}
 }
 
 func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
@@ -728,9 +740,9 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 			continue
 		}
 		var listed []string
-		for index, at := range base.steps {
+		for _, at := range base.steps {
 			listed = append(listed, at.String())
-			for _, how := range ways(at, index) {
+			for _, how := range fewer(at) {
 				cases = append(cases, each{f, base, at, how})
 				names = append(names, fmt.Sprintf("%s: %s %s", f.name, at, how.name))
 			}
@@ -781,9 +793,9 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 	}
 	var cases []each
 	var listed []string
-	for index, at := range steps {
+	for _, at := range steps {
 		listed = append(listed, at.String())
-		for _, how := range ways(at, index) {
+		for _, how := range ways(at) {
 			cases = append(cases, each{at, how})
 			names = append(names, fmt.Sprintf("%s %s", at, how.name))
 		}

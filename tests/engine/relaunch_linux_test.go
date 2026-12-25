@@ -233,7 +233,7 @@ func TestAMarkTheDiskRefusesCostsNoSavedChange(t *testing.T) {
 		{"create", "state/.resume-held.*.tmp", 1}, {"write", "state/.resume-held.*.tmp", 1},
 		{"sync", "state/.resume-held.*.tmp", 1}, {"rename", heldMark, 1}, {"dirsync", "state", 1}, {"remove", heldMark, 1},
 	} {
-		for _, how := range ways(at, 0) {
+		for _, how := range ways(at) {
 			t.Run(at.String()+" "+how.name, func(t *testing.T) {
 				t.Parallel()
 				fx := newFixture(t)
@@ -264,7 +264,7 @@ func TestAMarkTheDiskRefusesCostsNoSavedChange(t *testing.T) {
 func TestTheOwnersWordOutlivesAMarkTheDiskKeeps(t *testing.T) {
 	t.Parallel()
 	for name, spoil := range map[string]string{"known": "", "unknown": "{"} {
-		for _, how := range ways(step{"remove", heldMark, 1}, 0) {
+		for _, how := range ways(step{"remove", heldMark, 1}) {
 			t.Run(name+" "+how.name, func(t *testing.T) {
 				t.Parallel()
 				fx := refusedRemoval(t)
