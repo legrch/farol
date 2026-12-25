@@ -97,8 +97,11 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 			}
 			e, c = again(t, fx)
 		}
-		unread(t, files)
+		// The files beside the folder are touched first: whoever follows the changes
+		// of a disk comes to them first too, and is then told from the engine even
+		// where it is still under way.
 		unread(t, strange)
+		unread(t, files)
 		started := time.Now()
 		e, c = again(t, fx)
 		got := read(t, files)

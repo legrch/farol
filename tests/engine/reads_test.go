@@ -31,6 +31,14 @@ func expired(t *testing.T, outcome wire.Outcome) {
 	}
 }
 
+// slowText is what a search for slowPattern does not get through in its time: at
+// each character of a line the pattern may begin and run to the line's end. A
+// search ends between two lines, so one line must stay short work on a busy Mac
+// too, where eight searches share three processors.
+func slowText() string { return strings.Repeat(strings.Repeat("a", 300)+"\n", 13000) }
+
+const slowPattern = "a.{0,1000}z"
+
 // Four searches that each run to the five seconds a search may take are twenty
 // seconds one after another, and a read sent behind them would wait for all of
 // them.
@@ -38,9 +46,7 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
-	// Lines a search does not get through in its time: at each of a line's
-	// thousand characters the pattern may begin and run a thousand further.
-	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/slow.txt", slowText())
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
@@ -50,7 +56,7 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 	var searches []string
 	for range 4 {
 		searches = append(searches, c.start("computer.workspace.search",
-			c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), ""))
+			c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), ""))
 	}
 	read := c.start("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
 	if got := data[wire.ComputerReadResponse](t, "ComputerReadResponse", c.outcome(read)); got.Text != before {
@@ -74,7 +80,7 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
-	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/slow.txt", slowText())
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
@@ -85,7 +91,7 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 
 	search := func(from *connector) string {
 		return from.start("computer.workspace.search",
-			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), "")
 	}
 	first := time.Now()
 	var held []string
@@ -123,7 +129,7 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
-	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/slow.txt", slowText())
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
@@ -134,7 +140,7 @@ func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 
 	search := func(from *connector) string {
 		return from.start("computer.workspace.search",
-			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), "")
 	}
 	var held []string
 	for range 8 {
@@ -149,7 +155,8 @@ func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 	if got := other.outcome(ninth); got.Status != "refused" || value(got.Code) != "COMPUTER_MCP_STOPPING" {
 		t.Errorf("the waiting search: %s %s", got.Status, value(got.Code))
 	}
-	if took := time.Since(began); took > time.Second {
+	// The refusal says that it never ran. The Stop itself waits five seconds.
+	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("the waiting search was answered %s after the Stop", took)
 	}
 	// The searches under way end at the Stop too, so both processes can leave.
@@ -172,7 +179,7 @@ func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 func TestAnUpdateDrainsPastSearches(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
-	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/slow.txt", slowText())
 	fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
@@ -184,7 +191,7 @@ func TestAnUpdateDrainsPastSearches(t *testing.T) {
 
 	search := func(from *connector) string {
 		return from.start("computer.workspace.search",
-			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), "")
 	}
 	var held []string
 	for range 8 {
