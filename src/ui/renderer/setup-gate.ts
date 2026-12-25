@@ -735,6 +735,9 @@ export function setupStepCheck(
             (step === "folders"
               ? workspaceCheckRefusalReason(refusal?.code)
               : null) ??
+            (refusal?.code === "SETTINGS_UNAVAILABLE" && confirmed
+              ? "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol."
+              : null) ??
             (confirmed && !blockingRefusal
               ? "The action could not be completed. Check the setup guide before trying again."
               : step === "folders"
