@@ -526,44 +526,62 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
     FAULT_MS,
   );
 
-  // Electron lets one Farol run; an engine that outlives its app is a second
-  // owner all the same, and so is a launch whose lock did not hold.
+  // Electron lets one Farol run. Behind that lock, a second one does not open
+  // while the first lives; and an engine that outlives its app keeps its work.
   it(
     "leaves a download alone that another engine still makes",
     async () => {
       const mac = createMachine(built);
-      const engines = () =>
-        mac
-          .processes()
-          .filter(({ command }) => command.some((part) => part === "serve"));
       try {
         const place = found.find((line) => /^serve1 body /u.test(line))!;
         const app = await offered(mac);
+        const engine = mac
+          .processes()
+          .find(({ command }) => command.includes("serve"))!;
         fs.writeFileSync(mac.at("kill"), `hold ${place}`);
-        const [first] = engines();
-        const downloading = app.command({ kind: "download" });
+        app.send({ kind: "download" });
         await until("the engine holds", () => !fs.existsSync(mac.at("kill")));
         const updates = path.join(mac.profile, "installed-updates");
         const folders = () =>
           fs.readdirSync(updates).filter((name) => /^download-/u.test(name));
         const kept = folders();
         const pending = read(path.join(updates, "download-pending.json"));
+        const untouched = () => {
+          expect(folders()).toEqual(kept);
+          expect(read(path.join(updates, "download-pending.json"))).toBe(
+            pending,
+          );
+        };
+
         const second = mac.start();
-        await second.started();
-        expect(second.view()).toMatchObject({
+        await expect(second.started()).rejects.toThrow(
+          "FRESH_START_CURRENT_OWNER_UNCONFIRMED",
+        );
+        await second.exited;
+        untouched();
+
+        app.kill();
+        await app.exited;
+        const orphaned = mac.start();
+        await orphaned.started();
+        await orphaned.shows("why", ({ phase }) => phase === "failed");
+        expect(orphaned.view()).toMatchObject({
           phase: "failed",
-          code: "UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED",
+          code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
           recoveryRequired: true,
         });
-        expect(folders()).toEqual(kept);
-        expect(read(path.join(updates, "download-pending.json"))).toBe(pending);
-        second.quit();
-        await second.exited;
-        process.kill(first!.pid, "SIGCONT");
-        await downloading;
-        expect(app.view()).toMatchObject({ phase: "ready" });
-        app.quit();
-        await app.exited;
+        untouched();
+
+        // The engine ends, and the next launch clears what it left.
+        orphaned.quit();
+        await orphaned.exited;
+        process.kill(engine.pid, "SIGKILL");
+        const next = await offered(mac);
+        expect(folders()).toEqual([]);
+        await next.command({ kind: "download" });
+        expect(next.view()).toMatchObject({ phase: "ready" });
+        next.quit();
+        await next.exited;
       } catch (error) {
         console.log(mac.story());
         throw error;

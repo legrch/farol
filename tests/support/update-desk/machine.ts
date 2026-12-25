@@ -170,6 +170,8 @@ export function createMachine(desk: Desk) {
           return ended || answers > before;
         });
       },
+      /** What the window sends, without waiting for it. */
+      send: (command: object) => void child.send({ command }, () => undefined),
       quit: () => void child.send({ quit: true }, () => undefined),
       kill: () => void child.kill("SIGKILL"),
     };
