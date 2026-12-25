@@ -374,8 +374,20 @@ try {
     process.stderr.write(
       `${JSON.stringify({
         reached: (report.journey?.observations ?? []).map(({ stage }) => stage),
-        lastPhase: report.checkpoints?.findLast(({ phase }) =>
+        // The first one is the journey's; cleanup may add its own.
+        failedPhase: report.checkpoints?.find(({ phase }) =>
           phase.endsWith("-failed"),
+        ),
+        cleanupErrors: report.cleanupErrors,
+        core: report.backendLifecycle?.map(
+          ({ phase, event, code, state, exitCode, signal }) => ({
+            phase,
+            event,
+            code,
+            state,
+            exitCode,
+            signal,
+          }),
         ),
         refusedInputs:
           String(error?.message).match(

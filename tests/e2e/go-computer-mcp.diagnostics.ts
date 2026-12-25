@@ -50,14 +50,35 @@ const codes = new Set([
   "core_retirement_ack_unconfirmed",
   "core_retirement_ack_crossed",
   "backend_cleanup_unconfirmed",
+  // How the link to the core ends or answers.
+  "crossed_response_context",
+  "crossed_response_id",
+  "handshake_refused",
+  "invalid_response",
+  "protocol_violation",
+  "refused",
+  "request_deadline_expired",
+  "response_timeout",
+  "transport_ended",
+  "transport_failed",
+  "truncated_frame",
+  "unavailable",
+  "unknown",
   "profile_cleanup_unconfirmed",
 ]);
+// The machine codes of the connector and of the link to the core are words of
+// the source, never content: no digit, separator or lower case beside upper.
+const machineCode =
+  /^(?:(?:(?:COMPUTER_)?CONNECTOR|TUNNEL_CLIENT)_[A-Z_]{1,64}|backend_[a-z_]{1,64})$/u;
 export function diagnosticCode(error: unknown): string {
   // Never serialize arbitrary error messages, assertion values, payloads or paths.
   if (error && typeof error === "object") {
     const value = error as { code?: unknown; message?: unknown };
     for (const candidate of [value.code, value.message])
-      if (typeof candidate === "string" && codes.has(candidate))
+      if (
+        typeof candidate === "string" &&
+        (codes.has(candidate) || machineCode.test(candidate))
+      )
         return candidate;
     if (value.code === "ERR_ASSERTION") return "WITNESS_ASSERTION_FAILED";
   }

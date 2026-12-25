@@ -374,3 +374,19 @@ it("names the step of the first failure by its fixed code alone", () => {
 it("puts the disposable profile where a bundled journey names it", () => {
   expect(profileParent("/named")).toBe("/named");
 });
+
+it("passes the machine codes of the connector and the link, and nothing alike", () => {
+  for (const code of [
+    "CONNECTOR_START_FAILED",
+    "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+    "backend_closed",
+  ])
+    expect(diagnosticCode(new Error(code))).toBe(code);
+  for (const content of [
+    "CONNECTOR_START_FAILED: /home/someone",
+    "CONNECTOR_a1b2c3",
+    "backend_/tmp/x",
+    "PRIVATE_SENTINEL",
+  ])
+    expect(diagnosticCode(new Error(content))).toBe("WITNESS_FAILURE_REDACTED");
+});
