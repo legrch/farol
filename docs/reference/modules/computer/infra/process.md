@@ -763,7 +763,7 @@ watchdog as an ordinary POSIX program: one goroutine that leads the group, takes
 one `prepare` and one `start` on descriptor 3, and writes the messages that
 `ipc.go` reads. It refuses to run outside a group of its own or without that
 socket, opens no file of Farol and reads no environment. Its tests run the real
-program over real commands on Linux and macOS.
+program over real commands. They have run on Linux only.
 
 **The engine does not start it yet.** The packaged Shell still runs the Node
 source of `src/modules/computer/infra/native/watchdog.ts`; the switch and the

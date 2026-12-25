@@ -376,7 +376,7 @@ pwd
 echo "$1"
 for n in 3 4 5 6 7 8 9; do (: <&$n) 2>/dev/null && echo "descriptor $n"; done
 ps -o pgid= -p $$ | tr -d ' '
-/usr/bin/env | grep -v -e ^_= -e ^PWD= -e ^SHLVL= -e ^OLDPWD= | sort
+/usr/bin/env | grep -v -e ^_ -e ^PWD= -e ^SHLVL= -e ^OLDPWD= | sort
 exit 7`, "sh", "an argument λ")
 	prepare.Environment = map[string]string{"PATH": "/usr/bin:/bin", "SELECTED": "a=b c", "EMPTY": ""}
 	must(t, r.send(prepare))
