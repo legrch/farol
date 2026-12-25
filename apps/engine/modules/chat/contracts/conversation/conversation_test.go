@@ -2,7 +2,6 @@ package conversation_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -23,11 +22,11 @@ import (
 )
 
 // Source-only contract journey uses the actual facade, state owner, SSE encoder
-// and bounded backend-lifetime retainer. All browser/relay/Computer effects are
-// controlled ports. No external Responses endpoint or real relay ACK is claimed.
-type relayBrowser struct{ browser }
+// and bounded backend-lifetime retainer. All browser effects are controlled
+// ports. No external Responses endpoint is claimed.
+type runningBrowser struct{ browser }
 
-func (*relayBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
@@ -50,14 +49,14 @@ func (*relayBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.Obs
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func relayFacade(t *testing.T) (*conversation.Facade, *relayBrowser, *journal, *retained.Memory, conversation.Input) {
+func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journal, *retained.Memory, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
 	input.Selection.ConnectorID = "fixture-connector"
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
-	b, j := &relayBrowser{}, &journal{}
+	b, j := &runningBrowser{}, &journal{}
 	memory, err := retained.NewMemory(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +67,9 @@ func relayFacade(t *testing.T) (*conversation.Facade, *relayBrowser, *journal, *
 	}
 	return conversation.New(s), b, j, memory, input
 }
-func runningRelayHandle(t *testing.T) (*conversation.Handle, *relayBrowser, *journal, *retained.Memory, conversation.ComputerContext) {
+func runningHandle(t *testing.T) (*conversation.Handle, *runningBrowser, *journal, *retained.Memory, conversation.Binding) {
 	t.Helper()
-	f, b, j, m, i := relayFacade(t)
+	f, b, j, m, i := runningFacade(t)
 	ctx := context.Background()
 	h, err := f.Create(ctx, i)
 	if err != nil {
@@ -87,14 +86,10 @@ func runningRelayHandle(t *testing.T) (*conversation.Handle, *relayBrowser, *jou
 			t.Fatal(err)
 		}
 	}
-	scope, err := h.ComputerContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h, b, j, m, *scope
+	return h, b, j, m, i.Binding
 }
-func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
-	h, b, j, m, scope := runningRelayHandle(t)
+func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
+	h, b, j, m, bound := runningHandle(t)
 	ctx := context.Background()
 	frames, err := h.Events(ctx, 0)
 	if err != nil || len(frames) != 4 {
@@ -103,28 +98,18 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 	if !strings.Contains(string(frames[3].JSON), "Inspecting fixture") {
 		t.Fatal("missing useful delta")
 	}
-	call, err := h.BeginComputer(ctx, scope, "producer-call")
-	if err != nil {
-		t.Fatal(err)
-	}
 	current, err := h.Admission()
 	if err != nil {
 		t.Fatal(err)
 	}
 	effects := 0
 	if err := current.WithCurrent(ctx, func(binding *admission.TaskBinding) error {
-		if binding == nil || binding.TurnID != scope.Binding.TurnID || binding.TaskEpoch != scope.Binding.TaskEpoch || binding.ParticipantID != scope.Binding.ParticipantID {
+		if binding == nil || binding.TurnID != bound.TurnID || binding.TaskEpoch != bound.TaskEpoch || binding.ParticipantID != bound.ParticipantID {
 			t.Fatal("wrong owner")
 		}
 		effects++
 		return nil
 	}); err != nil {
-		t.Fatal(err)
-	}
-	// Real relay binding/operation registry and permission qualification belong to
-	// Root. This simulated correlated host ACK is not provider consumption proof.
-	ack := &conversation.ComputerReturn{Context: scope, CallID: "producer-call", Returned: true}
-	if err := call.AcknowledgeReturn(ctx, ack); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -133,10 +118,10 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 		}
 	}
 	result, err := h.Result(ctx)
-	if err != nil || !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != scope.Binding || result.ConversationID != scope.Physical.ConversationID || result.UserTurnID != scope.UserTurnID || result.ReplyID != scope.ReplyID {
+	if err != nil || !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != bound || result.ConversationID != "conversation" || result.UserTurnID != "user" || result.ReplyID != "reply" {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := store.RetainRequest{Binding: toRetainBinding(scope.Binding), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	request := store.RetainRequest{Binding: toRetainBinding(bound), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
 	selection := domainselection.Selection(result.Requested)
 	observed := fixtureFacts(selection).Projection()
 	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ConversationID, ProviderUserTurnID: result.UserTurnID, ProviderReplyID: result.ReplyID, Requested: selection, Observed: observed, Complete: true,
@@ -177,80 +162,9 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 		t.Fatal("duplicate effects")
 	}
 }
-func TestRelayContractRefusesMappingConflictsForeignHandlesAndDuplicateACK(t *testing.T) {
-	h, b, j, _, scope := runningRelayHandle(t)
-	ctx := context.Background()
-	before := j.revision
-	foreign, _, _, _, otherScope := runningRelayHandle(t)
-	otherScope.Binding.OperationID = "foreign-operation"
-	otherScope.Physical.Binding = otherScope.Binding
-	if _, err := h.BeginComputer(ctx, otherScope, "call"); err == nil {
-		t.Fatal("foreign logical identity accepted")
-	}
-	changed := scope
-	changed.Physical.Binding.TaskEpoch++
-	if _, err := h.BeginComputer(ctx, changed, "call"); err == nil {
-		t.Fatal("duplicated physical binding dropped")
-	}
-	changed = scope
-	changed.Physical.DocumentGeneration++
-	if _, err := h.BeginComputer(ctx, changed, "call"); err == nil {
-		t.Fatal("foreign physical document accepted")
-	}
-	if j.revision != before {
-		t.Fatal("mapping conflict wrote")
-	}
-	call, err := h.BeginComputer(ctx, scope, "call")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.BeginComputer(ctx, scope, "call"); err == nil {
-		t.Fatal("duplicate effect token")
-	}
-	// An independent same-value fixture handle does not authorize a token; it
-	// cannot resolve this call because no method accepts an ID-only call handle.
-	if err := (&conversation.ComputerCall{}).AcknowledgeReturn(ctx, &conversation.ComputerReturn{Context: scope, CallID: "call", Returned: true}); err == nil {
-		t.Fatal("forged token")
-	}
-	if _, err := foreign.BeginComputer(ctx, otherScope, "call"); err == nil {
-		t.Fatal("foreign body minted call")
-	}
-	before = j.revision
-	if err := call.AcknowledgeReturn(ctx, nil); err == nil {
-		t.Fatal("lost ACK resolved")
-	}
-	ack := &conversation.ComputerReturn{Context: changed, CallID: "call", Returned: true}
-	if err := call.AcknowledgeReturn(ctx, ack); err == nil {
-		t.Fatal("foreign return accepted")
-	}
-	if j.revision != before || b.sends != 1 {
-		t.Fatal("lost ACK changed owner")
-	}
-	ack.Context = scope
-	if err := call.AcknowledgeReturn(ctx, ack); err != nil {
-		t.Fatal(err)
-	}
-	before = j.revision
-	if err := call.AcknowledgeReturn(ctx, ack); err == nil || j.revision != before {
-		t.Fatal("duplicate return wrote")
-	}
+func TestAHandleWithoutATurnOwnsNoAdmission(t *testing.T) {
 	if _, err := (&conversation.Handle{}).Admission(); err == nil {
 		t.Fatal("forged admission")
-	}
-	if _, err := (&conversation.Handle{}).ComputerContext(ctx); err == nil {
-		t.Fatal("forged context")
-	}
-	if _, err := (&conversation.Handle{}).BeginComputer(ctx, scope, "call"); err == nil {
-		t.Fatal("forged begin")
-	}
-	var failure *conversation.Failure
-	if err := call.AcknowledgeReturn(ctx, ack); !errors.As(err, &failure) || failure.Retry != "never" {
-		t.Fatal("unclassified refusal")
-	}
-	// DTO mapping keeps actual identity and no private tool payload fields.
-	data, _ := json.Marshal(scope)
-	if strings.Contains(string(data), "Inspecting fixture") {
-		t.Fatal("private answer in context")
 	}
 }
 func toRetainBinding(b conversation.Binding) turn.TurnBinding {

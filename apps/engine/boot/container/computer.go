@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"reflect"
 	"sync"
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -20,13 +19,11 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
@@ -292,22 +289,6 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc
 			return computercapability.IntentRoute{Access: store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
 		}})
 	return intents, holder, err
-}
-
-// ComputerRelay builds the relay owner over a root's gates, claim set and Store.
-// Each Chat attachment selects a native route of its own.
-func ComputerRelay(held rootinfra.Root, root *publication.Service, turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
-	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: held.Effects, State: held.State, Root: publication.Borrow(root),
-		Claim: held.Claim, Store: heldStore(held), Identity: held.Identity, Clock: held.Clock,
-		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
-		Invalid: relaydesktop.Invalid, Chat: turns, Mutations: mutations,
-		Routes: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
-			route, err := connectordesktop.NewRoute(held.Store(), current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), held.Clock())
-			if err != nil {
-				return nil, err
-			}
-			return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
-		}})
 }
 
 // Methods registers everything once before Server.New copies the registry.

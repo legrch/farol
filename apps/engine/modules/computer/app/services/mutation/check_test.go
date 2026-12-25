@@ -19,12 +19,12 @@ func TestCheckSummarizesWithoutContentOrSharedHash(t *testing.T) {
 	} {
 		request := query
 		request.Operation = operation
-		out, err := New().Check(context.Background(), request)
+		out, err := (&Service{}).Check(context.Background(), request)
 		if err != nil || out.Operation.Kind != kind || out.RelativePath != "note.md" || out.Operation.RelativePath != "note.md" || *out.Operation.ExpectedSHA256 != strings.Repeat("a", 64) {
 			t.Fatalf("%s: %#v %v", kind, out, err)
 		}
 	}
-	out, err := New().Check(context.Background(), query)
+	out, err := (&Service{}).Check(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestCheckRefusesUnboundedIdentityAndInvalidInput(t *testing.T) {
 	} {
 		request := valid
 		change(&request)
-		out, err := New().Check(context.Background(), request)
+		out, err := (&Service{}).Check(context.Background(), request)
 		var failure *authority.Failure
 		if out != nil || !errors.As(err, &failure) {
 			t.Fatalf("%s: %#v %v", name, out, err)

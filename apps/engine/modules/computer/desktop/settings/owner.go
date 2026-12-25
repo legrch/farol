@@ -42,7 +42,7 @@ type OwnerDependencies struct {
 	Claim  func(string) error
 	Claims *operationsvc.Service
 	// Writes are the qualified journal and native owners.
-	Writes capability.RelayMutations
+	Writes capability.MutationOwners
 }
 
 // Owner composes a qualified exclusive journal/native owner. Its bounded
@@ -178,7 +178,7 @@ type Writable interface {
 // Writer is this owner as a connector of root writes through it now: its
 // ledger, whether it serves that root and its write owners. A nil owner has
 // none of them.
-func (o *Owner) Writer(root any) (ledger Writable, joined bool, writes capability.RelayMutations) {
+func (o *Owner) Writer(root any) (ledger Writable, joined bool, writes capability.MutationOwners) {
 	if o == nil {
 		return nil, false, writes
 	}

@@ -38,11 +38,6 @@
     "task.codex.discover": "read",
     "task.resume": "effect",
     "task.message": "effect",
-    "chat.computer.read": "effect",
-    "chat.computer.return": "effect",
-    "chat.computer.write": "effect",
-    "chat.computer.edit": "effect",
-    "chat.computer.mutation.read": "read",
     "core.retirement.prepare": "effect",
     "core.fresh.status": "read",
     "core.fresh.close": "effect",
@@ -3227,74 +3222,6 @@
         }
       }
     },
-    "ChatComputerRead": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        }
-      }
-    },
-    "ChatComputerReceipt": {
-      "type": "object",
-      "fields": {
-        "receiptId": {
-          "type": "id"
-        },
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "outputSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "outputBytes": {
-          "type": "decimal"
-        }
-      }
-    },
-    "ChatComputerOutput": {
-      "type": "object",
-      "fields": {
-        "receipt": {
-          "type": "ChatComputerReceipt"
-        },
-        "output": {
-          "type": "string",
-          "maxBytes": 524288
-        }
-      }
-    },
     "ComputerTextEdit": {
       "type": "object",
       "fields": {
@@ -3306,76 +3233,6 @@
         "newText": {
           "type": "string",
           "maxBytes": 262144
-        }
-      }
-    },
-    "ChatComputerWrite": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "content": {
-          "type": "string",
-          "maxBytes": 262144
-        },
-        "expectedSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "optional": true
-        }
-      }
-    },
-    "ChatComputerEdit": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "expectedSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "edits": {
-          "type": "ComputerTextEdit[]"
         }
       }
     },
@@ -3420,67 +3277,6 @@
         "retry": {
           "type": "string",
           "values": ["never"]
-        }
-      }
-    },
-    "ComputerMutationResponse": {
-      "type": "object",
-      "fields": {
-        "operationId": {
-          "type": "id"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "turnId": {
-          "type": "id"
-        },
-        "generation": {
-          "type": "decimal"
-        },
-        "phase": {
-          "type": "string",
-          "values": ["completed", "failed", "outcome_unknown"]
-        },
-        "publication": {
-          "type": "string",
-          "values": ["durable", "memory_only"]
-        },
-        "receipt": {
-          "type": "ComputerMutationReceipt",
-          "optional": true
-        },
-        "failure": {
-          "type": "ComputerMutationFailure",
-          "optional": true
-        }
-      }
-    },
-    "ChatComputerMutationRead": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        }
-      }
-    },
-    "ChatComputerMutationObservation": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "result": {
-          "type": "ComputerMutationResponse"
         }
       }
     },

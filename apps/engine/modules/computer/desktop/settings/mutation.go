@@ -44,7 +44,7 @@ type Mutation struct {
 
 // Qualified refuses a mutation owner without an identified root or without one
 // of its write owners.
-func Qualified(profileID, ownerID, computerID string, writes capability.RelayMutations) error {
+func Qualified(profileID, ownerID, computerID string, writes capability.MutationOwners) error {
 	if !envelope.ValidID(profileID) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
 		return workspacect.StoreUnavailable()
 	}

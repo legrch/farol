@@ -1102,7 +1102,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 				t.Fatal("actual completed result missing", result, err)
 			}
 			assertFollowState(t, c, [5]bool{true, false, false, false, false})
-			view := relayView(t, s, c)
+			view := queueView(t, s, c)
 			ack := Change{Action: Acknowledge, ResultID: result.ResultID}
 			settle := Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: view.Binding, ResultID: result.ResultID, Sequence: view.LastSequence + 1, Confirmed: true}}
 			first, second := ack, settle
@@ -1311,15 +1311,21 @@ func TestFollowStateRequiresActualOutputCompletion(t *testing.T) {
 }
 
 func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
-	s, c, _, _, _, correlation := relayRunning(t)
-	call := relayBegin(t, c, correlation)
+	s, b, _, _ := conversationOwner(t)
+	c, _ := createPrepared(t, s)
+	b.events = observations("fixture-user", "fixture-reply", "useful before tool; ")
+	if err := c.Send(context.Background(), 100); err != nil {
+		t.Fatal(err)
+	}
+	observeOK(t, c)
+	observeOK(t, c)
+	binding := queueView(t, s, c).Binding
+	applyOK(t, s, c.handle, Change{Action: RequestComputer, Binding: binding, CallID: "fixture-call"})
 	assertFollowState(t, c, [5]bool{})
 	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("outstanding tool call permitted Follow", err)
 	}
-	if err := call.AcknowledgeReturn(context.Background(), relayAck(correlation)); err != nil {
-		t.Fatal(err)
-	}
+	applyOK(t, s, c.handle, Change{Action: ResolveComputer, Binding: binding, CallID: "fixture-call"})
 	assertFollowState(t, c, [5]bool{})
 	observeOK(t, c)
 	observeOK(t, c)
@@ -1804,5 +1810,24 @@ func assertOwnerReadUnchanged(t *testing.T, c *Conversation, before []byte) {
 	t.Helper()
 	if !bytes.Equal(before, ownerReadProbe(t, c)) {
 		t.Fatal("read mutated owner state")
+	}
+}
+
+// queueView is what the queue holds of the turn of c.
+func queueView(t *testing.T, s *Service, c *Conversation) turn.Snapshot {
+	t.Helper()
+	s.deps.Gate.Lock()
+	defer s.deps.Gate.Unlock()
+	view, err := s.queue.Snapshot(identity(c.handle.fixed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+func TestAConversationWithoutAHandleOwnsNoAdmission(t *testing.T) {
+	var none *Conversation
+	if none.AdmissionOwner() != nil || (&Conversation{}).AdmissionOwner() != nil {
+		t.Fatal("forged owner")
 	}
 }

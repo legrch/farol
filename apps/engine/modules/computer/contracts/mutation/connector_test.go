@@ -53,7 +53,7 @@ func (s *connectorContractStore) Save(ctx context.Context, record *domain.State)
 
 func connectorContractFixture(t *testing.T) (*app.ConnectorService, *contractLease, *connectorContractStore, *contractNative, app.ConnectorSelection, ConnectorRequest) {
 	t.Helper()
-	_, lease, records, native, request := contractFixture(t)
+	lease, records, native, request := contractFixture()
 	selected := app.ConnectorSelection{
 		ConnectorOwner:     app.ConnectorOwner{OperationID: "connector-operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
 		ComputerGeneration: 7,
@@ -68,7 +68,7 @@ func connectorContractFixture(t *testing.T) (*app.ConnectorService, *contractLea
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service, lease, store, native, selected, ConnectorRequest{WorkspaceID: request.WorkspaceID, Operation: request.Operation}
+	return service, lease, store, native, selected, request
 }
 
 func connectorContractFailure(t *testing.T, response *ConnectorResponse, err error, code, source string) {
@@ -361,7 +361,6 @@ var _ capability.CurrentMutationObservation = (*connectorContractGuard)(nil)
 var _ repo.MutationRepository = (*connectorContractStore)(nil)
 
 func TestTypedNilOwnersAreRefusedLikeMissingOnes(t *testing.T) {
-	var service *app.Service
 	var execution *app.ConnectorService
 	var observation *app.ConnectorObserver
 	var owner *app.OwnerService
@@ -374,14 +373,8 @@ func TestTypedNilOwnersAreRefusedLikeMissingOnes(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	_, err := New(service).Check(ctx, CheckRequest{})
-	refused("check", "COMPUTER_INVALID_REQUEST", "contract", err)
-	_, err = New(service).Execute(ctx, ExecuteRequest{})
-	refused("execute", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
-	_, err = New(service).Read(ctx, ReadRequest{})
-	refused("read", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
 	refused("connector check", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", NewConnectorExecution(execution).Check(ctx, ConnectorRequest{}))
-	_, err = NewConnectorExecution(execution).Execute(ctx, ConnectorRequest{})
+	_, err := NewConnectorExecution(execution).Execute(ctx, ConnectorRequest{})
 	refused("connector execute", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
 	_, err = NewConnectorObservation(observation).Observe(ctx, ConnectorObservation{})
 	refused("connector observe", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)

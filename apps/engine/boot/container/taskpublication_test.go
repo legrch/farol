@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -152,7 +151,6 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	receipt := p.publish(t, nil)
 	root := p.ingress
-	binding := conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	host := computerrepo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, connectordesktop.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
@@ -167,7 +165,6 @@ func TestRootEffectsGateMembership(t *testing.T) {
 			return err
 		},
 		"hold": func() error { return (&computerConnector{root: root}).HoldPublication(func() error { return nil }) },
-		"bind": func() error { _, err := root.bindConversation(ctx, "gate-bind", binding, nil, nil); return err },
 		"promote": func() error {
 			_, err := root.promoteRead(ctx, "gate-promote", readPromotion{})
 			return err

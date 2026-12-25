@@ -107,7 +107,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 }
 
 // computerMutationDependencies is the write owners a test composes over.
-type computerMutationDependencies = computercapability.RelayMutations
+type computerMutationDependencies = computercapability.MutationOwners
 
 type chatMutationJournal struct {
 	records               map[mutation.Identity]mutation.State

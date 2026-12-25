@@ -175,7 +175,7 @@ func TestExecutionObserverHoldsNoEditText(t *testing.T) {
 }
 
 func TestQualifiedNeedsAnIdentifiedRootAndEveryWriteOwner(t *testing.T) {
-	complete := capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	complete := capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 	if err := Qualified("profile", "owner", "computer", complete); err != nil {
 		t.Fatal(err)
 	}

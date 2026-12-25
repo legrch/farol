@@ -153,13 +153,12 @@ claim that UID checks alone prove which peer sent a command.
 
 ## Who admits a participant
 
-Three services save one, and a shipped window reaches only the first:
+Two services save one, and a shipped window reaches only the first:
 
 | Admits                      | Reached                                                                   | Saves         | Revokes                              |
 | --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
 | `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
 | `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
-| `app/services/relay` bind   | tests alone compose it (`ChatComputer`)                                   | one a turn    | nobody                               |
 
 The connector keeps at most one participant that is not revoked. A close revokes
 it, or keeps it for the next open of the same connector generation and
@@ -171,11 +170,10 @@ change of the key, the tunnel or the approval, at most 32 in ten minutes. All bu
 the last are revoked, and removed when room is needed: participants in use never
 reach the bound.
 
-The read intent and the relay revoke nothing when their preview or turn is over.
-Should a window reach either again, its owner has to revoke the participant
-then: the Chat read service once a preview is discarded or its turn has ended,
-the relay once its turn has ended. The Store cannot tell that from a saved
-entry.
+The read intent revokes nothing when its preview or turn is over. Should a
+window reach it again, the Chat read service has to revoke the participant once
+the preview is discarded or its turn has ended. The Store cannot tell that from
+a saved entry.
 
 ## Native persistence and uncertainty
 
