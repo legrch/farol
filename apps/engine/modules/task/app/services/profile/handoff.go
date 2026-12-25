@@ -134,8 +134,9 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 	}
 	// Only a client whose effect was settled is used again: why another one never
 	// began is not known, and one that lost an answer, or was not let send, takes
-	// no further effect.
-	if kept != settled || receipt.Code == task.NotSent {
+	// no further effect. Nor does one that refused a stop: what it holds may be the
+	// reason, and the next press must not meet it again.
+	if kept != settled || receipt.Code == task.NotSent || effect.Action == task.Cancel && receipt.State == task.Rejected {
 		s.drop(ctx, record)
 	}
 	s.leave(record, in.Turn, kept == nothing && (effect.Action == task.Create || effect.Action == task.Continue), fresh && effect.Action == task.Create)

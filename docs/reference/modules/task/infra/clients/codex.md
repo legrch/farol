@@ -384,9 +384,13 @@ changes the sealed snapshot like any other change of the publication. Even over
 a granted selection, a Chat turn's task never advertises stop, because its
 lifetime's write hook refuses the interrupt. With a witness, Cancel takes the
 steps of Message: the same intent and admission checks (an empty message; a
-complete or absent parent), one unique active turn between two thread membership
-reads, the dispatch hook, and the refusal of a turn whose completion was already
-reported. It then sends one `turn/interrupt` with `threadId` and `turnId`; the
+complete or absent parent), the turn between two reads of its thread, the
+dispatch hook, and the refusal of a turn whose completion was already reported.
+It proves less than Message, under every selection: exactly this thread and that
+exactly this turn runs. The thread's project, folder and model, the lists of
+models and projects, and any other turn of the thread refuse no Cancel, as they
+would refuse every later one too. The turn is looked for in at most 3200 turns of
+its thread. `Supports` still proves the whole selection. It then sends one `turn/interrupt` with `threadId` and `turnId`; the
 vendor's matching reply is the acknowledgement, and the client reads nothing
 from its body. A known receipt is `running` with `cancelRequested`: the stop was
 requested and acknowledged, and only a later observation says how the turn

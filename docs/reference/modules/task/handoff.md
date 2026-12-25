@@ -268,7 +268,10 @@ connector cannot be configured with either.
   pending, and `canStop` is then false.
 - **Stop** takes the body of `task.handoff.stop` and answers as it does, with a
   new operation ID for every press. It is the stop described above, with the same
-  proofs of the task and the same rules for a lost answer. A stop that is stored
+  proofs of the task and the same rules for a lost answer. Over any way Codex is
+  asked only for this thread and this running turn, so a thread that shows
+  another model, project or folder by now is stopped too. A stop that Codex or its
+  client refused costs that client, and the next press gets a new one. A stop that is stored
   is never sent again. It is told as refused only when its stored receipt is a
   refusal; when the answer cannot be shown it is `TASK_OUTCOME_UNKNOWN`.
 

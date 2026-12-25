@@ -446,6 +446,24 @@ func TestAnEffectThatWasNotSentCostsItsClient(t *testing.T) {
 	}
 }
 
+// What refused a stop may be held by the client, which would refuse every press. A
+// message that was refused leaves the client of the running turn alone.
+func TestAStopThatWasRefusedCostsItsClient(t *testing.T) {
+	for action, closes := range map[task.Action]int{task.Cancel: 1, task.Message: 0} {
+		f := newHandoffFixture(t)
+		receipt := task.Receipt{State: task.Rejected, Code: "CODEX_OPERATION_CAPACITY"}
+		f.found = &repo.Operation{Receipt: receipt, Settled: true}
+		applied := 0
+		f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { applied++; return receipt, nil }
+		if got, err := f.run(t, f.scope("task"), action); err != nil || got != receipt || applied != 1 || f.opened[0].closes != closes {
+			t.Fatal(action, got, err, applied, f.opened[0].closes)
+		}
+		if _, err := f.run(t, f.scope("task"), action); err != nil || len(f.opened) != 1+closes {
+			t.Fatal(action, "the next press met the same client", err, len(f.opened))
+		}
+	}
+}
+
 // The time of an effect ran out before its intent was stored.
 func TestAnEffectThatIsTooLateToBeStoredIsNotUnknown(t *testing.T) {
 	for _, late := range []error{context.DeadlineExceeded, context.Canceled} {

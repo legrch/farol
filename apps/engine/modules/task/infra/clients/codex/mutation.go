@@ -122,6 +122,12 @@ func (q qualification) check(c *Client) error {
 }
 
 func (c *Client) qualify(ctx context.Context) (qualification, error) {
+	return c.qualifyFor(ctx, !c.selection.StopOnly)
+}
+
+// qualifyFor asks Codex for the model and the project only where listed: a turn that
+// runs is stopped also once Codex lists them no more.
+func (c *Client) qualifyFor(ctx context.Context, listed bool) (qualification, error) {
 	if err := c.verify(ctx); err != nil {
 		return qualification{}, err
 	}
@@ -129,8 +135,7 @@ func (c *Client) qualify(ctx context.Context) (qualification, error) {
 		return qualification{}, err
 	}
 	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
-	// A turn that runs is stopped also once Codex lists its model or project no more.
-	if !c.selection.StopOnly {
+	if listed {
 		if err := c.catalogue(ctx); err != nil {
 			return qualification{}, err
 		}

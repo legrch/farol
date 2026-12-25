@@ -99,20 +99,35 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	c.steer.Store(witness)
 	c.eventMu.Unlock()
 	defer c.steer.CompareAndSwap(witness, nil)
-	qualified, err := c.qualify(ctx)
+	// A stop proves its thread and its turn, under any selection, and a message the
+	// model, project and folder too. A thread that changed one of them would refuse
+	// every stop, for good, while Codex runs the turn.
+	stops := i.Action == task.Cancel
+	member := func() error {
+		if stops {
+			_, err := namedThread(ctx, c.rpc, i.Expected.ThreadID)
+			return err
+		}
+		return readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID)
+	}
+	active := c.activeTurn
+	if stops {
+		active = c.runningTurn
+	}
+	qualified, err := c.qualifyFor(ctx, !stops)
 	if err != nil {
 		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
 	}
-	if err := c.member(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := member(); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
-	if !c.activeTurn(ctx, i.Expected) || witness.closed.Load() {
+	if !active(ctx, i.Expected) || witness.closed.Load() {
 		return refused("CODEX_ACTIVE_TURN_REQUIRED"), nil
 	}
 	// History pages await provider IO. Recheck the same thread's selected
 	// membership after them, within the original budget and account witness.
 	// This is a point-in-time check; the vendor offers no remote project CAS.
-	if err := c.member(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := member(); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
@@ -190,6 +205,35 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 			return false
 		}
 		cursors[nextCursor] = true
+		cursor = nextCursor
+	}
+	return false
+}
+
+// runningTurn finds the one turn in the vendor's pages and says whether it runs. An
+// interrupt names its turn, so another one of the thread, also one that runs or that
+// this client cannot read, says nothing against it.
+func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
+	var cursor any
+	for range maxPages {
+		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"})
+		if err != nil {
+			return false
+		}
+		rows, ok := array(m, "data", pageSize)
+		if !ok {
+			return false
+		}
+		for _, raw := range rows {
+			if row, err := parse(raw); err == nil && equals(row, "id", ref.TurnID) {
+				lifecycle, valid := turnLifecycle(row)
+				return valid && lifecycle == task.Running
+			}
+		}
+		nextCursor, done, valid := next(m)
+		if done || !valid {
+			return false
+		}
 		cursor = nextCursor
 	}
 	return false

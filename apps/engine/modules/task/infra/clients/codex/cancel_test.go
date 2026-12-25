@@ -107,7 +107,7 @@ func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 }
 
 func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
-	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "project", "writer", "model", "missing", "completed", "failed", "interrupted", "another-active", "two-active", "grant", "physical", "expired", "capacity"} {
+	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "missing", "completed", "failed", "interrupted", "unknown-status", "another-active", "grant", "physical", "expired", "capacity"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newCancelFixture(t)
 			d := cancelDispatch(c.selection, "reject-cancel")
@@ -147,30 +147,18 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 			f.handle = func(q fixtureRequest) (any, bool) {
 				v, drop := cancelResponse(f, q)
 				m, _ := v.(map[string]any)
-				if q.method == "thread/read" {
-					thread := m["thread"].(map[string]any)
-					switch mode {
-					case "thread":
-						thread["id"] = "another-thread"
-					case "project":
-						thread["projectId"] = "another-project"
-					case "writer":
-						thread["cwd"] = "/other/writer"
-					case "model":
-						thread["model"] = "another-model"
-					}
+				if q.method == "thread/read" && mode == "thread" {
+					m["thread"].(map[string]any)["id"] = "another-thread"
 				}
 				if q.method == "thread/turns/list" {
 					row := m["data"].([]any)[0].(map[string]any)
 					switch mode {
 					case "missing":
 						m["data"] = []any{}
-					case "completed", "failed", "interrupted":
+					case "completed", "failed", "interrupted", "unknown-status":
 						row["status"] = mode
 					case "another-active":
 						row["id"] = "another-turn"
-					case "two-active":
-						m["data"] = append(m["data"].([]any), map[string]any{"id": "another-turn", "status": "inProgress"})
 					}
 				}
 				return v, drop
@@ -178,6 +166,66 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 			r, err := c.Cancel(context.Background(), d, progress)
 			if err != nil || r.State != task.Rejected || r.CancelRequested || len(f.seen("turn/interrupt")) != 0 {
 				t.Fatalf("unqualified interrupt: %+v %v", r, err)
+			}
+		})
+	}
+}
+
+// The live selection of a running turn: whatever its thread says by now of the model,
+// the project and the folder, and whatever else the thread or Codex lists, a stop of
+// exactly this turn is sent. Refused, every later press would meet the same.
+func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *testing.T) {
+	for _, mode := range []string{"project", "writer", "model", "lists", "second-active", "unreadable-turn", "later-page"} {
+		t.Run(mode, func(t *testing.T) {
+			c, f := newCancelFixture(t)
+			if c.selection.StopOnly {
+				t.Fatal("not a live selection")
+			}
+			if caps, err := c.Supports(context.Background(), c.selection.Binding); err != nil || !caps.Cancel || !caps.Message {
+				t.Fatal(caps, err)
+			}
+			f.handle = func(q fixtureRequest) (any, bool) {
+				v, drop := cancelResponse(f, q)
+				m, _ := v.(map[string]any)
+				switch q.method {
+				case "model/list", "project/list":
+					if mode == "lists" {
+						m["data"] = []any{}
+					}
+				case "thread/read":
+					thread := m["thread"].(map[string]any)
+					switch mode {
+					case "project":
+						thread["projectId"] = "another-project"
+					case "writer":
+						thread["cwd"] = "/other/writer"
+					case "model":
+						thread["model"] = "another-model"
+					}
+				case "thread/turns/list":
+					row := m["data"].([]any)[0]
+					switch mode {
+					case "second-active":
+						m["data"] = []any{map[string]any{"id": "another-turn", "status": "inProgress"}, row}
+					case "unreadable-turn":
+						m["data"] = []any{map[string]any{"id": "another-turn", "status": "of a later Codex"}, row}
+					case "later-page":
+						if string(q.params["cursor"]) == "null" {
+							m["data"], m["nextCursor"] = []any{map[string]any{"id": "another-turn", "status": "completed"}}, "more"
+						}
+					}
+				}
+				return v, drop
+			}
+			r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "live-stop"), func(task.Reference) error { return nil })
+			sent := f.seen("turn/interrupt")
+			if err != nil || r.State != task.Known || !r.CancelRequested || len(sent) != 1 || !equals(sent[0].params, "threadId", "thread-exact") || !equals(sent[0].params, "turnId", "turn-exact") {
+				t.Fatalf("the running turn was not stopped: %+v %v", r, err)
+			}
+			if mode == "project" || mode == "writer" || mode == "model" || mode == "lists" {
+				if r, err := c.Message(context.Background(), messageDispatch(c.selection, "live-message"), func(task.Reference) error { t.Error("unproven message"); return nil }); err != nil || r.State != task.Rejected || len(f.seen("turn/steer")) != 0 {
+					t.Fatalf("a message lost its proof: %+v %v", r, err)
+				}
 			}
 		})
 	}
