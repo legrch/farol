@@ -42,11 +42,8 @@ describe("the Codex tasks an earlier release issued", () => {
     await task("over", 2, old);
     await task("running", 2, old + 1);
     expect(await young()).toEqual(["running"]);
-    expect(
-      (
-        await issuedCodexTasks(journal, Number.POSITIVE_INFINITY, now)
-      ).toSorted(),
-    ).toEqual(["over", "running"]);
+    const all = await issuedCodexTasks(journal, Number.POSITIVE_INFINITY, now);
+    expect([...all].sort()).toEqual(["over", "running"]);
   });
 
   it("are young where there are more records than are read", async () => {

@@ -397,11 +397,6 @@
     },
     {
       "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/app/service",
-      "detail": "Folder outside the TS1 module tree: app/service (target app/services/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
       "file": "src/modules/chat/contract",
       "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
     },
