@@ -497,7 +497,10 @@ describe("what the desktop reads of Go's tunnel", () => {
   it("reads an answer without its counters as a check that failed", async () => {
     const host = core();
     Object.assign(host.answers, { ready: true });
-    expect(await runtime(host).check(sha("d"))).toEqual({ healthy: false });
+    expect(await runtime(host).check(sha("d"))).toEqual({
+      healthy: false,
+      code: "tunnel_response_invalid",
+    });
   });
 
   it("reads health only of a running tunnel", async () => {
