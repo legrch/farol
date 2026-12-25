@@ -809,17 +809,11 @@ are the real ones, and the Seatbelt profile is not judged. This is a test of the
 macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
-**Not qualified on macOS.** `tooling/shell-platform.json` pins these files so that
-the package can be built, under the id `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog`.
-The builder, the package gate, the desktop host and the engine accept that id, because
-the native run and `task package` on the owner's Mac need them. A release does not:
-`tooling/release-candidate.mjs` reads the record of the exact commit first, both when
-a tag is prepared and when a draft is published, and refuses an id with
-`NOT-QUALIFIED` in it (`RELEASE_CANDIDATE_SHELL_NOT_QUALIFIED`) and a record it cannot
-read. A release published by hand on GitHub passes no such step. No native run has covered these bytes. The last
-record with a native run is v28; v29, which this one replaces, never had its own.
-Before a merge, the Lead runs on a Mac with build `26A434`, outside any sandbox, on
-the exact commit:
+**Qualified on macOS 27.0.1, build `26A434`, arm64.** `tooling/shell-platform.json`
+pins these files as `macos-26A434-arm64-engine-watchdog-v30`. On 25 December 2026
+these commands passed on the owner's Mac outside any sandbox. The first three ran at
+`7a1168724`; the fourth ran at `e19c38e9c`, which changes only tests of
+`apps/engine/boot/container`:
 
 ```sh
 go test -count=1 -v ./apps/engine/modules/computer/infra/process -run 'Watchdog'
@@ -828,10 +822,18 @@ go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/e
 go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShellQuitAndWritableReopen$' -ingress-native
 ```
 
+
 The first two judge the program and the Seatbelt rules, the third a confined Bash
 under the watchdog with its output and its cancellation, the fourth two engines in
 turn with a real Shell command each. Without `-ingress-native` the fourth skips and
-still ends with `ok`. All must pass with these exact pins. Then a commit of its own
-changes the record's `id`, to `macos-26A434-arm64-` and a name not used before, and
-the three documents that name it; this one says what ran. A later change of a pinned
-file needs a new run.
+still ends with `ok`. `TestNativeSeatbeltCredentialAliases` stays excluded and
+unqualified. Not covered: a real sleep of the Mac, a package and an installed
+application.
+
+A later change of a pinned file needs a new run. Until then the record takes an id
+that begins with `NOT-QUALIFIED`. The builder, the package gate, the desktop host and
+the engine accept such an id, because the native run and `task package` on the
+owner's Mac need them. A release does not: `tooling/release-candidate.mjs` reads the
+record of the exact commit first, both when a tag is prepared and when a draft is
+published, and refuses such an id (`RELEASE_CANDIDATE_SHELL_NOT_QUALIFIED`) and a
+record it cannot read. A release published by hand on GitHub passes no such step.
