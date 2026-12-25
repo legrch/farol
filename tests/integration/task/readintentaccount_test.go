@@ -123,7 +123,7 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&accountSendClock{now: 1})
-	if _, err := NewChatComputerIngress(f.ingress, computer); err != nil {
+	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "read-admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})

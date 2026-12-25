@@ -63,11 +63,6 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 	launch := role.Mutable(t, role.First(t))
 	current := role.Start(t, launch, role.Generation)
 	text := retiredCopy(t, launch)
-	for _, name := range []string{"chat.archive.list", "chat.archive.read"} {
-		if _, ok := current.Methods()[name]; ok {
-			t.Fatal("active recovery reader exported by normal owner")
-		}
-	}
 	before := profileSnapshot(t, launch.Profile.Root)
 	out := current.Call(t, "chat.retired.list", "", wire.ChatArchiveListRequest{After: ""})
 	var page wire.ChatArchivePage

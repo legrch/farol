@@ -55,23 +55,6 @@ func TestBorrowedDrivesTheFenceOfItsService(t *testing.T) {
 	}
 }
 
-func TestBorrowedActivatesOnlyTheWithdrawnRevision(t *testing.T) {
-	h := newHarness(t)
-	root := Borrow(h.svc)
-	if _, err := h.svc.withdraw(); err != nil {
-		t.Fatal(err)
-	}
-	if err := root.Activate(2); err == nil || root.Active(1) {
-		t.Fatal("another revision activated", err)
-	}
-	if err := root.Activate(1); err != nil || !root.Active(1) || h.svc.unknown {
-		t.Fatal(err)
-	}
-	if err := root.Activate(1); err == nil || h.svc.unknown {
-		t.Fatal("active revision activated again", err)
-	}
-}
-
 func TestBorrowedPoisonsItsService(t *testing.T) {
 	h := newHarness(t)
 	Borrow(h.svc).Poison()

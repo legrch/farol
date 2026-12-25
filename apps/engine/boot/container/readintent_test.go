@@ -197,12 +197,11 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&accountSendClock{now: 1})
-	// The composed runtime: the relay shares Chat before the first admission.
-	relay, err := NewChatComputerIngress(f.ingress, computer)
-	if err != nil {
+	// The composed runtime shares Chat before the first admission.
+	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
 	}
-	served := owners{conversations: f.ingress, ingress: computer, browser: exchange, chatComputer: relay}
+	served := owners{conversations: f.ingress, ingress: computer, browser: exchange}
 	directory := t.TempDir()
 	if err := served.openOperations(func(open func(string) error) error { return open(directory) }, "test"); err != nil {
 		t.Fatal(err)

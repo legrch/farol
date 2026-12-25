@@ -14,7 +14,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -22,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -38,7 +36,7 @@ import (
 )
 
 // ComputerIngress is one Computer root over the Store, files and clock a test
-// gives it: the publication, the read intents, the claim set and the relay.
+// gives it: the publication, the read intents and the claim set.
 type ComputerIngress struct {
 	effects            sync.Mutex
 	approvalProjection sync.RWMutex
@@ -135,16 +133,9 @@ func (s *ComputerIngress) contract() *publicationct.Contract {
 	return s.published
 }
 
-func newChatComputerIngress(chat *container.ChatIngress, computer *ComputerIngress, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
-	if computer == nil {
-		computer = &ComputerIngress{}
-	}
-	return container.ChatComputer(chat, computer.shared(), computer.root, computer.intents, mutations)
-}
-
-// NewChatComputerIngress is the join that can only read.
-func NewChatComputerIngress(chat *container.ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
-	return newChatComputerIngress(chat, computer, computercapability.RelayMutations{})
+// shareChat gives the read intents of computer the Chat host, as a start does.
+func shareChat(chat *container.ChatIngress, computer *ComputerIngress) error {
+	return container.ShareChat(chat, computer.shared(), computer.intents)
 }
 
 // TaskProfile is the product's profile beside the journal, clients and lifetime

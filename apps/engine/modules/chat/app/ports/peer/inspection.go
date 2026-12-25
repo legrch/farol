@@ -1,5 +1,5 @@
-// Package peer declares what Chat asks of Computer and the values of the
-// Computer relay. None of them is a Computer or wire DTO.
+// Package peer declares what Chat asks of Computer. None of its values is a
+// Computer or wire DTO.
 package peer
 
 import (

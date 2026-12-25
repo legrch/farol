@@ -20,6 +20,7 @@ import {
   type ConnectionCheckCommandResult,
   type ExplicitConnectionCheck,
 } from "./connection";
+import type { ComputerCustodyScope } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorSupervisor } from "./supervisor";
@@ -44,29 +45,6 @@ export type ConnectorAppVerificationBinding = Readonly<{
   appName?: string;
 }>;
 
-// The explicit connection check must not be blocked by stale folder access, so
-// it tolerates configured folders with no current verification: the current
-// selection, else the saved verification target while it is still configured,
-// else the first configured folder, else the empty selection. Capturing the
-// binding and re-checking it use this one choice.
-//
-// The verified-id branch deliberately ignores `computer.generation` staleness
-// that the strict selection enforces. That is safe because the fallback only
-// scopes the tunnel check (the Go selection and the retained-proof comparison,
-// which stay on the folder an earlier check verified); nothing is ever recorded
-// for it. The attachment is published only when the strict selection exists.
-export function connectorCheckWorkspace(
-  settings: ProductSettings,
-): string | null {
-  const selection = connectorWorkspaceSelection(settings);
-  if (selection !== undefined) return selection;
-  const verifiedId = settings.setup.computer.verified?.workspaceId;
-  return verifiedId &&
-    settings.computer.workspaces.some((item) => item.workspaceId === verifiedId)
-    ? verifiedId
-    : (settings.computer.workspaces[0]?.workspaceId ?? null);
-}
-
 // The binding as Go's owner of the app verification reads it.
 export function connectorAppScope(binding: ConnectorAppVerificationBinding) {
   return {
@@ -83,19 +61,35 @@ export function connectorAppScope(binding: ConnectorAppVerificationBinding) {
   };
 }
 
-// `workspaceOf` defaults to the strict selection every other caller relies on;
-// only the explicit connection check passes its own fallback.
+// The scope that Go names, as the desktop keeps it.
+export function connectorAppBinding(
+  scope: ComputerCustodyScope,
+): ConnectorAppVerificationBinding {
+  return {
+    tunnelId: scope.tunnelId,
+    connectorGeneration: Number(scope.connectorGeneration),
+    computerGeneration: Number(scope.computerGeneration),
+    runtimeGeneration: scope.runtimeGeneration,
+    challengeSha256: scope.challengeSha256,
+    buildId: scope.buildId,
+    workspaceId: scope.workspaceId ?? null,
+    ...(scope.appName === undefined ? {} : { appName: scope.appName }),
+  };
+}
+
+// `workspaceId` is the strict selection unless the caller names a folder: only
+// the explicit connection check does, which Go may make over an unverified one.
 export function connectorAppBindingCurrent(
   settings: ProductSettings,
   expected: ConnectorAppVerificationBinding,
-  workspaceOf: (
-    settings: ProductSettings,
-  ) => string | null | undefined = connectorWorkspaceSelection,
+  workspaceId: string | null | undefined = connectorWorkspaceSelection(
+    settings,
+  ),
 ): boolean {
   const connector = settings.connectors.secureMcp;
   return (
     settings.computer.generation === expected.computerGeneration &&
-    workspaceOf(settings) === expected.workspaceId &&
+    workspaceId === expected.workspaceId &&
     connector.tunnelId === expected.tunnelId &&
     connector.generation === expected.connectorGeneration &&
     connector.runtime?.runtimeGeneration === expected.runtimeGeneration &&
@@ -110,6 +104,14 @@ export function connectorAppBindingCurrent(
       selectedConnectorApp(connector) === expected.appName)
   );
 }
+
+// The configured folders in their order and the one verified last: Go chooses the
+// folder of a check from these, so it chose among others once they moved.
+const folders = (settings: ProductSettings) =>
+  JSON.stringify([
+    settings.setup.computer.verified?.workspaceId ?? null,
+    ...settings.computer.workspaces.map(({ workspaceId }) => workspaceId),
+  ]);
 
 export type ConnectorCheckPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
@@ -278,11 +280,17 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
   ): Promise<ProductConfigurationResult> {
     // An owner's own toolbar check is a manual diagnostic: it must not
     // flip the sidebar to "Checking connection…". Setup keeps its state.
-    let expected: ConnectorAppVerificationBinding | null = null;
-    let workspace: string | null | undefined;
-    // True when the check ran on connectorCheckWorkspace's fallback because no
-    // folder is currently verified: a tunnel check that records no attachment.
-    let fallbackWorkspace = false;
+    // What the check is over, for what may be published after it. One holder,
+    // since the callbacks below fill it.
+    const over: {
+      binding: Omit<ConnectorAppVerificationBinding, "workspaceId"> | null;
+      /** The folder Go chose. Stale access to a folder must not block a check,
+       * so it may be one that is not verified now. */
+      workspaceId: string | null | undefined;
+      /** The configured folders where none is verified now: a tunnel check that
+       * records no attachment, and holds only while these stay as they are. */
+      unverified: string | null;
+    } = { binding: null, workspaceId: undefined, unverified: null };
     let outcome: ConnectionCheckCommandResult;
     function refusePrerequisites(
       reason: string,
@@ -348,7 +356,11 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
               throw error;
             }
           },
-          prepare: (input) => core.prepareConnectionCheck(input),
+          prepare: async (input) => {
+            const prepared = await core.prepareConnectionCheck(input);
+            over.workspaceId = prepared.workspaceId ?? null;
+            return prepared;
+          },
           advance: (input) => core.advanceConnectionCheck(input),
           observe: (id) => core.observeConnectionCheck(id),
           lost: () => !core.backendAvailable,
@@ -364,11 +376,8 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           const connector = settings.connectors.secureMcp;
           const { runtime, tunnelId } = connector;
           const appName = selectedConnectorApp(connector);
-          // Go chooses the folder of the check by the same rule. This one says
-          // only what may be published afterwards.
-          workspace = connectorCheckWorkspace(settings);
-          fallbackWorkspace =
-            connectorWorkspaceSelection(settings) === undefined;
+          if (connectorWorkspaceSelection(settings) === undefined)
+            over.unverified = folders(settings);
           const observed = await core.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(observed);
           const { challenge } = connector;
@@ -386,17 +395,15 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             );
           const challengeSha256 =
             proof?.receipt.challengeSha256 ?? challenge!.challengeSha256;
-          const binding: ConnectorAppVerificationBinding = {
+          over.binding = {
             tunnelId,
             connectorGeneration: connector.generation,
             computerGeneration: settings.computer.generation,
             runtimeGeneration: runtime.runtimeGeneration,
             buildId: runtime.buildId,
             challengeSha256,
-            workspaceId: workspace,
             appName,
           };
-          expected = binding;
           return {
             selection: {
               mode: proof ? ("status" as const) : ("bootstrap" as const),
@@ -454,29 +461,35 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     if (outcome.state !== "verified") return configurationFailure(outcome.code);
     if (!outcome.retained) {
       if (
-        !expected ||
-        workspace === undefined ||
+        !over.binding ||
+        over.workspaceId === undefined ||
         desktopGoCore() !== core ||
         configuration() !== config
       )
         return configurationFailure("CONNECTION_CHECK_OUTCOME_UNKNOWN");
-      if (fallbackWorkspace) {
+      const binding: ConnectorAppVerificationBinding = {
+        ...over.binding,
+        workspaceId: over.workspaceId,
+      };
+      if (over.unverified !== null) {
         const latest = config.snapshot();
-        // Still the same fallback owner: the strict selection stayed undefined
-        // and every other binding field is unchanged. Anything else (including
-        // a verification that now selects a folder) is not this check's owner.
+        // Still the same owner: no folder was verified, the folders are the ones
+        // of the check and every other binding field is unchanged. Anything else
+        // (including a verification that now selects a folder) is not this
+        // check's owner.
         if (
           latest.status !== "ready" ||
           connectorWorkspaceSelection(latest.settings) !== undefined ||
+          folders(latest.settings) !== over.unverified ||
           !connectorAppBindingCurrent(
             latest.settings,
-            expected,
-            connectorCheckWorkspace,
+            binding,
+            binding.workspaceId,
           )
         )
           return configurationFailure("CONNECTION_CHECK_OUTCOME_UNKNOWN");
         // The tunnel check succeeded, but the attachment is recorded only for
-        // the strict selection, never for a fallback folder.
+        // the strict selection, never for a folder that is not verified.
         return ProductConfigurationResultSchema.parse({
           ok: true,
           snapshot: latest,
@@ -492,7 +505,10 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       }
       // Only the existing sole Settings writer publishes attachment/setup state.
       // A historical replay never repeats this possibly unacknowledged write.
-      const published = await recordSecureMcpAttachment(workspace, expected);
+      const published = await recordSecureMcpAttachment(
+        binding.workspaceId,
+        binding,
+      );
       if (!published.ok)
         return configurationFailure(
           // The test ran, so a record that was not saved is no refusal of it.

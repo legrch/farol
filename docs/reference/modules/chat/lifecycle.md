@@ -412,8 +412,7 @@ A normal current Go owner exposes `chat.retired.list` and `chat.retired.read`
 for explicit reads of its profile's `chat-retired-<UUID>` result namespaces.
 These methods reuse the existing archive application service, current history
 read authority, canonical result parser and read-only result claim. They never
-open the active Chat writer's result namespace. The recovery-only
-`chat.archive.list/read` methods remain absent from the normal owner. The
+open the active Chat writer's result namespace. The
 typed adapter `apps/engine/modules/chat/rpc/archive` maps both reads and their closed
 outcomes; `boot` only serves it when the runtime composed the archive.
 

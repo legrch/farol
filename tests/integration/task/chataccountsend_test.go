@@ -50,11 +50,11 @@ func accountSendSnapshot() bridge.AccountObservation {
 }
 
 func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T) {
-	f, computer, admission, relay := readIntentUnapprovedWireFixture(t)
+	f, computer, admission := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, computer, admission)
 	resolveReadSelectionFixture(t, computer, admission)
 	f.physical.account = accountSendSnapshot()
-	peer := chatComputerWireConnectRelay(t, f, computer, relay)
+	peer := chatComputerWireServe(t, f, computer)
 	handle, err := computer.promoteRead(context.Background(), "wire-promote", readIntentPromotion(admission))
 	if err != nil {
 		t.Fatal(err)

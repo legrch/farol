@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
@@ -20,8 +19,8 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// P10b pin. After retirement every root entry that publishes, admits, renews,
-// binds a conversation or withdraws for continuity refuses before its claim
+// P10b pin. After retirement every root entry that publishes, admits, renews
+// or withdraws for continuity refuses before its claim
 // and any Store effect. Deactivate still withdraws, a repeated freeze
 // withdraws again and succeeds, and connector publication IO still holds the
 // effects gate without consulting retirement.
@@ -45,10 +44,6 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 	if err := renewal(p.ingress.root)(ctx); err == nil {
 		t.Fatal("retired renewal")
-	}
-	binding := conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
-	if _, err := p.ingress.bindConversation(ctx, "bind-retired", binding, nil, nil); err == nil {
-		t.Fatal("retired conversation binding")
 	}
 	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
 		t.Fatal("a retired entry claimed or reached the Store")

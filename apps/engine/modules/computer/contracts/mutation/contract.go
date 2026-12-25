@@ -3,29 +3,8 @@
 package mutation
 
 import (
-	"context"
-	"errors"
-
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
-
-// mutator is what this contract asks of the mutation service.
-type mutator interface {
-	Check(context.Context, mutationsvc.CheckQuery) (*mutationsvc.CheckResult, error)
-	Execute(context.Context, mutationsvc.ExecuteCommand) (*mutationsvc.ExecuteResult, error)
-	Read(context.Context, mutationsvc.ReadQuery) (*mutationsvc.ReadResult, error)
-}
-
-type Contract struct{ service mutator }
-
-func New(service mutator) *Contract {
-	// A nil service must stay absent so that every operation refuses it.
-	if service == (*mutationsvc.Service)(nil) {
-		return &Contract{}
-	}
-	return &Contract{service: service}
-}
 
 type Operation interface{ operation() }
 type Write struct {
@@ -44,26 +23,6 @@ func (Write) operation()  {}
 func (Edit) operation()   {}
 func (Remove) operation() {}
 
-type CheckRequest struct {
-	OperationID, OwnerID, SessionID, TaskID string
-	TaskEpoch                               uint64
-	ParticipantID, TurnID                   string
-	Generation                              uint64
-	CallID, WorkspaceID                     string
-	Operation                               Operation
-}
-type Summary struct {
-	Kind, RelativePath string
-	ExpectedSHA256     *string
-}
-type CheckResponse struct {
-	OperationID, OwnerID, SessionID, TaskID string
-	TaskEpoch                               uint64
-	ParticipantID, TurnID                   string
-	Generation                              uint64
-	CallID, WorkspaceID, RelativePath       string
-	Operation                               Summary
-}
 type Failure struct{ Code, Source, Retry string }
 
 func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
@@ -74,28 +33,6 @@ func cloneHash(v *string) *string {
 	copy := *v
 	return &copy
 }
-func (c *Contract) Check(ctx context.Context, r CheckRequest) (*CheckResponse, error) {
-	if c == nil || c.service == nil {
-		return nil, &Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
-	}
-	app := toApp(r)
-	out, err := c.service.Check(ctx, app)
-	if err != nil || out == nil {
-		var f *authority.Failure
-		if errors.As(err, &f) && f.Code == "COMPUTER_INVALID_REQUEST" && f.Source == "contract" {
-			return nil, &Failure{Code: f.Code, Source: f.Source, Retry: "never"}
-		}
-		return nil, &Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
-	}
-	return &CheckResponse{OperationID: out.OperationID, OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Operation: Summary{Kind: out.Operation.Kind, RelativePath: out.Operation.RelativePath, ExpectedSHA256: cloneHash(out.Operation.ExpectedSHA256)}}, nil
-}
-
-func toApp(r CheckRequest) mutationsvc.CheckQuery {
-	app := mutationsvc.CheckQuery{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID}
-	app.Operation = toAppOperation(r.Operation)
-	return app
-}
-
 func toAppOperation(operation Operation) mutationsvc.Operation {
 	switch v := operation.(type) {
 	case Write:

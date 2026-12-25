@@ -46,7 +46,7 @@ type taskSelection = publicationpeer.Selection
 type SettingsMutationIngress struct {
 	*settingsdesktop.Owner
 	computer     *ComputerIngress
-	dependencies *computercapability.RelayMutations
+	dependencies *computercapability.MutationOwners
 	selftest     *selftestsvc.Service
 }
 
@@ -58,7 +58,7 @@ func viewMutations(owner *settingsdesktop.Owner) *SettingsMutationIngress {
 	return &SettingsMutationIngress{Owner: owner, dependencies: &owner.Writes, selftest: owner.SelfTest}
 }
 
-func settingsMutationIngress(computer *ComputerIngress, d computercapability.RelayMutations) (*SettingsMutationIngress, error) {
+func settingsMutationIngress(computer *ComputerIngress, d computercapability.MutationOwners) (*SettingsMutationIngress, error) {
 	owner, err := settingsMutations(computer, d)
 	view := viewMutations(owner)
 	if view != nil {

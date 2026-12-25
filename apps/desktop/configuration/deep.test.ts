@@ -399,7 +399,7 @@ describe("runManualDeepTest", () => {
       expect(f.send).toHaveBeenCalledOnce();
     });
 
-    it("asks Go without an app too, under a name that no app has", async () => {
+    it("asks Go without an app too, and names none", async () => {
       const f = await deepFixture();
       f.state.appName = null;
       const begin = vi.fn(async () => ({
@@ -411,8 +411,22 @@ describe("runManualDeepTest", () => {
       expect(await f.run(id)).toEqual(
         refusal("CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
       );
-      expect(begin).toHaveBeenCalledExactlyOnceWith(id, "deep", "-");
+      expect(begin).toHaveBeenCalledExactlyOnceWith(id, "deep", null);
       expectNoSend(f);
+    });
+
+    it("has the page pick the app that Go names", async () => {
+      const f = await deepFixture();
+      f.state.appName = null;
+      expect(await f.run(randomUUID())).toMatchObject({ ok: true });
+      expect(f.send).toHaveBeenCalledOnce();
+      expect(f.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        [],
+        expect.anything(),
+        "ordinary",
+        { name: "Farol" },
+      );
     });
 
     it.each<[string, (f: DeepFixture) => unknown]>([

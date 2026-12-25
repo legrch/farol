@@ -9,7 +9,7 @@ Existing refused/unknown operations remain frozen.
 
 ## Selected execution and durable intent
 
-`New()` preserves pure Check. `NewForExecution` captures one trusted operation ID,
+`NewForExecution` captures one trusted operation ID,
 consumer-owned Execution lease, injected clock/gate, journal, digester and native
 producer. Body owner/session/task/epoch/participant/turn must equal the selected
 binding. Turn Generation and CallID are correlation, not Computer generation or
@@ -24,8 +24,8 @@ digest bind that identity. Atomic Admit must publish the exact Prepared record
 **durably before effects**. A malformed/lost admission ACK is unknown and the
 service never admits/dispatches again. Same-key payload/workspace changes conflict.
 An Existing record grants no execution, including Prepared. A Prepared observer
-reports unknown without saving a guessed interrupt over a still-active peer; Read
-can later observe that SAME key's terminal result. Root journal owns cross-service
+reports unknown without saving a guessed interrupt over a still-active peer; the
+connector and owner observers can later show that SAME key's terminal result. Root journal owns cross-service
 coalescing/incarnation tracking, result retention and client ACK; the module adds
 no acknowledgement/deletion owner.
 
@@ -50,7 +50,7 @@ terminal publication acknowledgement retains the known completed/failed/unknown
 fact in the same service as `memory_only`, without another Save. Restart sees the
 durable record (possibly Prepared/unknown), never execution permission. Known
 completion survives denied disclosure; a fresh selected reader may re-deliver it
-under current owners. Read never Admit/Save/Mutate and exposes no ACK method.
+under current owners. An observer never Admit/Save/Mutate and exposes no ACK method.
 
 Root/Core must map these independent in-process DTOs into the accepted wire
 contract, including local pending/not_found states. They are not advertised public

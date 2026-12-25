@@ -110,7 +110,7 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 }
 
 // settingsMutations is the mutation owner of computer; no computer has no root.
-func settingsMutations(computer *ComputerIngress, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+func settingsMutations(computer *ComputerIngress, writes computercapability.MutationOwners) (*settingsdesktop.Owner, error) {
 	if computer == nil {
 		computer = &ComputerIngress{}
 	}

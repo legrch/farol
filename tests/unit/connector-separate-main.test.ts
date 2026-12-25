@@ -2,7 +2,6 @@ import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { confirmSeparateAppVerificationAttempt } from "../../apps/desktop/connector/attempt";
-import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/verification";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
 import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness";
@@ -13,6 +12,7 @@ import {
   createConnectorCheck,
 } from "../../apps/desktop/connector/check";
 import { createConnectorVerify } from "../../apps/desktop/connector/verify";
+import { appVerificationBegun } from "../support/app-verification";
 import { connectorCheckHost } from "../support/connector-check-ports";
 import { connectorVerifyHost } from "../support/connector-verify-ports";
 import {
@@ -25,6 +25,7 @@ import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/route";
 import type {
   ComputerCheckAdvanceRequest,
   ComputerCheckObserveResponse,
+  ComputerCustodyBegin,
 } from "../../apps/desktop/bridge/wire";
 import {
   fixtureBuildId,
@@ -80,6 +81,21 @@ function fixture() {
   const clearOld = vi.fn(async (_body: object) => {});
   // Go's owner of the app check: the claim, its withdrawal and the attachment.
   const custody = vi.fn(async (call: string, body: object) => {
+    if (call === "begin") {
+      const answer = appVerificationBegun(
+        settings,
+        fixtureBuildId,
+        body as ComputerCustodyBegin,
+      );
+      return {
+        result: {
+          ok: answer.status === "done",
+          error: answer.code,
+          snapshot: { status: "ready", settings },
+        },
+        answer,
+      };
+    }
     if (call === "claim") await claim(body);
     if (call === "clear") await clearOld(body);
     // No receipt ever arrives here: only a proof that already stands is answered.
@@ -96,7 +112,6 @@ function fixture() {
       result: { ok: true, snapshot: { status: "ready", settings } },
       answer: {
         status: "done",
-        attempted: false,
         evidence: {
           runtimeGeneration: "b".repeat(64),
           computerGeneration: "1",
@@ -199,7 +214,6 @@ function fixture() {
       chatGptTaskAdmissionReady: () => true,
       selectedConnectorApp,
       connectorWorkspaceSelection,
-      separateAppVerificationScopeCurrent,
       confirmSeparateAppVerificationAttempt,
       waitForConnectorAppReceipt: async () => null,
     }),
@@ -276,6 +290,7 @@ describe("actual separate-check desktop admission", () => {
         operationId,
         mode: "status",
         checkId,
+        workspaceId: fixtureWorkspaceId,
         prompt: `Call computer_connection_status once. Use checkId "${checkId}".`,
       };
     });

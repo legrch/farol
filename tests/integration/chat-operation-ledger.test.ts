@@ -477,7 +477,7 @@ it("begins no check that no connector can carry, and stores nothing of it", asyn
   const operationId = randomUUID();
   await run(at, async (ledger) => {
     await recover(ledger);
-    expect(await ledger.begin(operationId, "deep", "-")).toEqual({
+    expect(await ledger.begin(operationId, "deep", null)).toEqual({
       status: "refused",
       code: "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
     });

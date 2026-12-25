@@ -88,7 +88,7 @@ func (a *settingsArea) readBaseline(ctx context.Context) bool {
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*settingsdesktop.Owner, error) {
 	return a.owners.Get(func() (*settingsdesktop.Owner, error) {
-		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.RelayMutations{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.MutationOwners{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
 
@@ -183,7 +183,7 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.MutationOwners) (*settingsdesktop.Owner, error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}

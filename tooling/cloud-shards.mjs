@@ -181,6 +181,7 @@ export const fileSeconds = Object.freeze({
   "tests/integration/source-identity.test.mjs": 4,
   "tests/integration/source-privacy.test.mjs": 10,
   "tests/integration/task-model-discovery.test.ts": 6,
+  "tests/integration/update-kills.test.ts": 270,
   "tests/tooling/install-release.test.mjs": 114,
   "tests/tooling/owner-preview-artifact.test.mjs": 4,
   "tests/unit/farol-model-report-identity.test.mjs": 60,

@@ -50,16 +50,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/admission"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/contracts/intent"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
-	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
@@ -254,44 +249,23 @@ func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpe
 	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
 }
 
-// NewChatComputerIngress serves the one existing Chat/Computer join to the Chat
-// host. The join owns neither an executor nor a queue.
-func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(computer != nil); err != nil {
-		return nil, err
-	}
-	return ChatComputer(chat, computer.held, computer.root, computer.intents, computercapability.RelayMutations{})
-}
-
-// ChatComputer builds the relay over the Chat turn registry and serves it to the
-// Chat host. It installs the one Chat facade and turn registry the read intents
-// promote into before the first read admission: promotion and subsequent Follow
+// ShareChat installs the one Chat facade and turn registry the read intents
+// promote into, before the first read admission: promotion and subsequent Follow
 // must retain the original facade identity.
-func ChatComputer(chat *ChatIngress, held rootinfra.Root, root *publication.Service, intents *intentsvc.Service, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(chat != nil, root != nil); err != nil {
-		return nil, err
+func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Service) error {
+	if err := connectordesktop.Owned(chat != nil, intents != nil); err != nil {
+		return err
 	}
-	host := relaydesktop.Host{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
+	host := connectordesktop.ChatHost{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
 	err := host.Serves(peerOf(held), held.Identity().OwnerID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	_, err = intents.Share(context.Background(), intentsvc.ShareCommand{Chat: IntentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
 		h := chat.Retain(id, binding, live, beforeSend)
 		return h.ID, h.Binding
 	})})
-	if err != nil {
-		return nil, err
-	}
-	turns := relaypeer.New(func(id string) (conversation.Binding, *conversation.Handle, error) {
-		h, err := chat.Get(id)
-		return h.Binding, h.Conversation, err
-	}, workspacect.StoreUnavailable)
-	owner, err := ComputerRelay(held, root, turns, mutations)
-	if err != nil {
-		return nil, err
-	}
-	return relaydesktop.New(owner, chat.Peer()), nil
+	return err
 }
 
 // Turns is the Route B turn service of one launch over the live tasks it writes

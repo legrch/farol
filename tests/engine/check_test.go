@@ -195,7 +195,10 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
 		t.Fatalf("claim: %+v", first)
 	}
-	e.ok("computer.check.prepare", now.selection(), "prepare")
+	if prepared := data[wire.ComputerCheckPrepareResponse](t, "ComputerCheckPrepareResponse",
+		e.ok("computer.check.prepare", now.selection(), "prepare")); value(prepared.WorkspaceId) != value(now.scope().WorkspaceId) {
+		t.Fatalf("the folder of the check: %+v", prepared)
+	}
 	advance := func(stage string) wire.ComputerCheckAdvanceResponse {
 		t.Helper()
 		return data[wire.ComputerCheckAdvanceResponse](t, "ComputerCheckAdvanceResponse",
@@ -265,6 +268,15 @@ func (e *engine) unchallenged(operation string, of record, challenge string) rec
 	return recorded(e.t, document)
 }
 
+// fullCheck begins one, naming the app the window shows unless it is empty.
+func fullCheck(id, app string) wire.ChatCheckBegin {
+	begin := wire.ChatCheckBegin{OperationId: id, Test: "deep"}
+	if app != "" {
+		begin.AppName = &app
+	}
+	return begin
+}
+
 // A Full check is refused by its first cause before anything of it is stored, so
 // the same click begins once the connector can carry it. It leaves the challenge
 // of the start alone, so the next Ping begins, and it is not sent over a connector
@@ -276,29 +288,26 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 	e := fx.start(t)
 	e.ok("chat.operation.recover", wire.ChatOperationRecover{Deep: true}, "recover-checks")
 	e.approve(fx.workspace, "read")
-	begin := func(id, app string) wire.ChatCheckBegin {
-		return wire.ChatCheckBegin{OperationId: id, Test: "deep", AppName: app}
-	}
 	held := func(id string) *wire.ChatOperationRecord {
 		return data[wire.ChatOperationFound](t, "ChatOperationFound", e.ok("chat.operation.read", wire.ChatOperationRead{Attempt: &id}, "")).Record
 	}
 	refused := func(operation, id, app, want string) {
 		t.Helper()
-		if code := e.refused("chat.check.begin", begin(id, app), operation); code != want {
+		if code := e.refused("chat.check.begin", fullCheck(id, app), operation); code != want {
 			t.Fatalf("%s: %s, not %s", operation, code, want)
 		}
 		if kept := held(id); kept != nil {
 			t.Fatalf("%s left %+v", operation, kept)
 		}
 	}
-	refused("without-a-tunnel", full, "-", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP")
+	refused("without-a-tunnel", full, "", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP")
 	c := e.connect()
-	refused("without-an-app", full, "-", "CONNECTOR_APP_TARGET_REQUIRED")
+	refused("without-an-app", full, "", "CONNECTOR_APP_TARGET_REQUIRED")
 	before := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
 	refused("with-another-app", full, "Another", "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
 
-	begun := data[wire.ChatCheckBegun](t, "ChatCheckBegun", e.ok("chat.check.begin", begin(full, appName), "begin"))
-	if begun.Prompt == "" || held(full) == nil {
+	begun := data[wire.ChatCheckBegun](t, "ChatCheckBegun", e.ok("chat.check.begin", fullCheck(full, ""), "begin"))
+	if begun.Prompt == "" || begun.AppName != appName || held(full) == nil {
 		t.Fatalf("the check is not stored: %+v", begun)
 	}
 	if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent")); !got.Granted {
@@ -313,7 +322,7 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 		t.Fatalf("the Ping after it: %+v", first)
 	}
 
-	e.ok("chat.check.begin", begin(next, appName), "begin-next")
+	e.ok("chat.check.begin", fullCheck(next, appName), "begin-next")
 	e.close(c, "stop")
 	if code := e.refused("chat.check.intent", wire.ChatCheckIntent{OperationId: next}, "intent-next"); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
 		t.Fatal("a Send over a stopped connector:", code)
@@ -376,7 +385,7 @@ func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 			}
 			// A Full check carries no challenge, so it is what the owner can do next.
 			const full = "00000000-0000-4000-8000-0000000000f3"
-			e.ok("chat.check.begin", wire.ChatCheckBegin{OperationId: full, Test: "deep", AppName: appName}, "begin-full")
+			e.ok("chat.check.begin", fullCheck(full, appName), "begin-full")
 			if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent-full")); !got.Granted {
 				t.Fatal("the Send of a Full check over the used challenge")
 			}
@@ -416,7 +425,7 @@ func TestACheckOverAClientThatEndedStoresNothing(t *testing.T) {
 	if code := e.refused("computer.check.claim", claim, attempt); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
 		t.Fatal("a check over a client that ended:", code)
 	}
-	if code := e.refused("chat.check.begin", wire.ChatCheckBegin{OperationId: attempt, Test: "deep", AppName: appName}, "begin-ended"); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
+	if code := e.refused("chat.check.begin", fullCheck(attempt, appName), "begin-ended"); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
 		t.Fatal("a Full check over a client that ended:", code)
 	}
 	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")

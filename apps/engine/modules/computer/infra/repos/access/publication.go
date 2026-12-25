@@ -39,7 +39,6 @@ var (
 	_ transitions           = (*Store)(nil)
 	_ repo.PublicationStore = Publication{}
 	_ repo.IntentStore      = Publication{}
-	_ repo.RelayStore       = Publication{}
 )
 
 // Publication is the held access Store as the publication service uses it.

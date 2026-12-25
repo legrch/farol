@@ -1,27 +1,17 @@
-// The desktop's settings owners as the product composes them: the real `farol
-// serve`, built from this tree, over the real frames. The questions Go answers
-// need no native launch; the settings document needs one over its state
-// directory, as the desktop starts it. Both run on Linux too.
+// The desktop's settings owner as the product composes it: the real `farol
+// serve`, built from this tree, over the real frames. The settings document
+// needs a native launch over its state directory, as the desktop starts it. It
+// runs on Linux too.
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll } from "vitest";
 
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
 import type {
   OwnerAnswer,
   SettingsReply,
 } from "../../apps/desktop/bridge/settings";
-import type { ComputerSettingsPolicyResponse } from "../../apps/desktop/bridge/wire";
 import {
   askFolder,
   type FolderName,
@@ -31,7 +21,6 @@ import type {
   SettingsLink,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   openSettingsCore,
   OwnerConfigurationService,
@@ -40,37 +29,8 @@ import {
   type SettingsCore,
 } from "./settings";
 
-// The parts of an answer that a stop's or a connector's record holds.
-const STOP = ["revision", "step", "dropRuntime", "connector", "connect"];
-
-/** A record, as Go's rules answer it, over a document held in memory. */
-export function withRecord(
-  settings: ProductSettings,
-  patch: string,
-): ProductSettings {
-  const answer = JSON.parse(patch) as Record<string, any>;
-  const other = Object.keys(answer).find((name) => !STOP.includes(name));
-  if (other) throw new Error(`the answer holds ${other}`);
-  const next = structuredClone(settings);
-  if (answer.revision !== undefined) next.revision = answer.revision;
-  Object.assign(next.setup.computer, answer.step);
-  const connector = next.connectors.secureMcp as Record<string, unknown>;
-  for (const [name, value] of Object.entries(answer.connector ?? {}))
-    // The file leaves these out instead of holding null.
-    if (
-      value === null &&
-      (name === "chatgptApp" || name === "appVerificationPending")
-    )
-      delete connector[name];
-    else connector[name] = value;
-  if (answer.dropRuntime) connector.runtime = null;
-  if (answer.connect !== undefined) next.setup.connect = answer.connect;
-  return next;
-}
-
 let binary: string | undefined;
 let owner: string | undefined;
-let rules: Promise<Client> | undefined;
 const cores = new Set<SettingsCore>();
 const directories: string[] = [];
 
@@ -114,67 +74,11 @@ beforeAll(() => {
 
 afterAll(async () => {
   for (const core of [...cores]) await stopSettingsCore(core);
-  await (await rules?.catch(() => undefined))?.close();
-  rules = undefined;
   binary = undefined;
   owner = undefined;
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 }, 30_000);
-
-// The facts of one revision, under the names the file stores. A folder's
-// continuity and the pending edit have owners of their own.
-function settingsFacts(settings: ProductSettings): string {
-  const { computerId, generation, name, commands, filePolicy, workspaces } =
-    settings.computer;
-  return JSON.stringify({
-    revision: settings.revision,
-    computer: {
-      computerId,
-      generation,
-      name,
-      commands,
-      filePolicy,
-      workspaces: workspaces.map(
-        ({ continuity: _continuity, ...folder }) => folder,
-      ),
-    },
-    step: settings.setup.computer,
-    connector: settings.connectors.secureMcp,
-    connect: settings.setup.connect,
-  });
-}
-
-/**
- * One rule of Go's, asked over the wire. The product asks none of them: its
- * changes are commands that Go's owner of the document makes itself.
- */
-export async function goSettingsRules(
-  revision: number,
-  facts: string,
-  command: string,
-): Promise<
-  | Readonly<{ status: "answered"; patch: string }>
-  | Readonly<{ status: "refused"; code: string }>
-> {
-  const client = await (rules ??= spawnCore(
-    executable(),
-    "settings-rules",
-    "development",
-    15_000,
-  ));
-  const outcome = await client.request(
-    "computer.settings.policy",
-    { revision: String(revision), facts, command },
-    { id: randomUUID() },
-  );
-  if (outcome.status === "refused" && outcome.code !== undefined)
-    return { status: "refused", code: outcome.code };
-  if (outcome.status !== "ok")
-    throw new Error(`the rules answered ${outcome.status}`);
-  const answer = outcome.data as unknown as ComputerSettingsPolicyResponse;
-  return { status: "answered", patch: answer.patch };
-}
 
 type Engine = Readonly<{ executable: string; buildId: string }>;
 
@@ -280,41 +184,9 @@ export class RuledConfigurationService extends OwnerConfigurationService {
     });
   }
 
-  /**
-   * The connector record a test stands a connector up with. No desktop change
-   * writes it: Go's rule decides the record, which is saved while no core holds
-   * the file. A refusal is the rule's and writes nothing.
-   */
-  async connectorRecord(kind: string, input: unknown): Promise<MutationResult> {
-    const held = this.snapshot();
-    if (held.status !== "ready") throw new Error("settings missing");
-    const refused = (error: string) =>
-      ({ ok: false, error, snapshot: this.snapshot() }) as MutationResult;
-    const ruling = await goSettingsRules(
-      held.settings.revision,
-      settingsFacts(held.settings),
-      JSON.stringify({
-        kind,
-        now: (this as unknown as { now(): string }).now(),
-        input,
-      }),
-    );
-    if (ruling.status !== "answered") return refused(ruling.code);
-    if (ruling.patch === "{}")
-      return { ok: true, snapshot: this.snapshot() } as MutationResult;
-    // Patched over the file's own members and spelled as Go spells the file.
-    const file = path.join(this.stateRoot, "config.json");
-    const saved = existsSync(file)
-      ? (JSON.parse(readFileSync(file, "utf8")) as ProductSettings)
-      : held.settings;
-    const next = JSON.stringify(withRecord(saved, ruling.patch), null, 2);
-    const reply = await this.write(async () => {
-      await this.replace(`${next}\n`);
-      return { status: "done" };
-    });
-    if (reply.status === "done")
-      return { ok: true, snapshot: this.snapshot() } as MutationResult;
-    return refused("SETTINGS_WRITE_FAILED");
+  /** A connector record that no desktop change writes, as Go's owner makes it. */
+  connectorRecord(kind: string, input: unknown): Promise<MutationResult> {
+    return this.ask(kind, input);
   }
 
   /** Marks the Computer, as Go does for an edit that may have taken effect. */

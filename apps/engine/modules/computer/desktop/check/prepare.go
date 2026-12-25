@@ -31,6 +31,7 @@ type prepareView struct {
 	Phase          string  `json:"phase"`
 	Mode           string  `json:"mode"`
 	CheckID        *string `json:"checkId,omitempty"`
+	WorkspaceID    string  `json:"workspaceId,omitempty"`
 	Prompt         string  `json:"prompt"`
 	PromptDigest   string  `json:"promptDigest"`
 	ScopeDigest    string  `json:"scopeDigest"`
@@ -75,7 +76,7 @@ func prepareResult(e domain.Entry, prompt string) prepareView {
 	}
 	return prepareView{
 		OperationID: e.Request.OperationID, Phase: string(e.Phase),
-		Mode: string(e.Scope.Mode), CheckID: checkID, Prompt: prompt,
+		Mode: string(e.Scope.Mode), CheckID: checkID, WorkspaceID: e.Scope.WorkspaceID, Prompt: prompt,
 		PromptDigest: e.Scope.PromptDigest, ScopeDigest: e.Scope.ScopeDigest, DocumentDigest: e.Scope.DocumentDigest,
 	}
 }

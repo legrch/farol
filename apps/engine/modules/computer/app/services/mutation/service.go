@@ -43,9 +43,6 @@ type Service struct {
 	refusedAsHeld bool
 }
 
-// New retains the pure Check-only compatibility surface.
-func New() *Service { return &Service{} }
-
 // NewForExecution captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
 func NewForExecution(operationID string, lease Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {

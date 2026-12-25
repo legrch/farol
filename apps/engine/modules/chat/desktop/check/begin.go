@@ -12,10 +12,14 @@ import (
 // begin is chat.check.begin: the check is recorded and its message given.
 func begin(owner *service.Service) envelope.Method {
 	return effect("ChatCheckBegin", func(ctx context.Context, body wire.ChatCheckBegin) (*envelope.Outcome, error) {
-		answer, err := owner.Begin(ctx, service.BeginCommand{ID: body.OperationId, Kind: check.Kind(body.Test), App: body.AppName})
+		command := service.BeginCommand{ID: body.OperationId, Kind: check.Kind(body.Test)}
+		if body.AppName != nil {
+			command.App = *body.AppName
+		}
+		answer, err := owner.Begin(ctx, command)
 		if err != nil {
 			return refusal(err)
 		}
-		return done(wire.ChatCheckBegun{Prompt: answer.Message})
+		return done(wire.ChatCheckBegun{Prompt: answer.Message, AppName: answer.App})
 	})
 }

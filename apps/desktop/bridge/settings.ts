@@ -6,7 +6,8 @@ import {
   validate,
   type ComputerCustodyAnswer,
   type ComputerCustodyAttach,
-  type ComputerCustodyAttempted,
+  type ComputerCustodyBegin,
+  type ComputerCustodyBegun,
   type ComputerCustodyClaim,
   type ComputerCustodyClear,
   type ComputerCustodyConfigure,
@@ -36,7 +37,7 @@ export type SettingsReply = Readonly<{
 /** The commands of Go's owner of the connector key, by their method. */
 export type CustodyCalls = Readonly<{
   configure: ComputerCustodyConfigure;
-  attempted: ComputerCustodyAttempted;
+  begin: ComputerCustodyBegin;
   claim: ComputerCustodyClaim;
   clear: ComputerCustodyClear;
   attach: ComputerCustodyAttach;
@@ -48,13 +49,14 @@ export type CustodyReply = SettingsReply &
     /** Only where Go answered a key change: what it can still settle. */
     recovery?: ComputerCustodyRecovery | null;
     stored?: boolean | undefined;
-    attempted?: boolean | undefined;
+    /** Only where Go says that a check may go on: it grants no Send. */
+    begun?: ComputerCustodyBegun | undefined;
     evidence?: ComputerCustodyEvidence | undefined;
   }>;
 
 const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
   configure: "ComputerCustodyConfigure",
-  attempted: "ComputerCustodyAttempted",
+  begin: "ComputerCustodyBegin",
   claim: "ComputerCustodyClaim",
   clear: "ComputerCustodyClear",
   attach: "ComputerCustodyAttach",
@@ -215,7 +217,7 @@ export class SettingsDocuments {
       `computer.custody.${call}`,
       body as unknown as Json,
       { body: custodyShapes[call], answer: "ComputerCustodyAnswer" },
-      { effect: call !== "attempted", timeoutMs: changeMillis },
+      { effect: call !== "begin", timeoutMs: changeMillis },
     );
     const reply = { status, ...(code === undefined ? {} : { code }) };
     if (!answer) return reply;
@@ -223,7 +225,7 @@ export class SettingsDocuments {
       ...reply,
       ...(call === "configure" ? { recovery: answer.recovery ?? null } : {}),
       stored: answer.stored,
-      attempted: answer.attempted,
+      begun: answer.begun,
       evidence: answer.evidence,
     };
   }
