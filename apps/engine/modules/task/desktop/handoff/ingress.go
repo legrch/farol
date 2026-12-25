@@ -27,6 +27,8 @@ const (
 	retireBudget = 9 * time.Second
 	// changeBudget is how long of that a change under way is waited for.
 	changeBudget = 5 * time.Second
+
+	handoffStop = "task.handoff.stop"
 )
 
 // Tasks are the handoff operations of one lifetime.
@@ -103,10 +105,11 @@ func New(c Config) *Ingress {
 }
 
 // Retire takes no call any more, waits for the changes under way, ends the
-// lifetime, which cuts the reads, and joins them, all within one budget. A change
-// or a call that outlasts its wait leaves the outcome unknown; the lifetime ends
-// all the same, and its end fences what that call can still write. The handoff is
-// ended once: every later Retire tells what the first did.
+// lifetime, which cuts the reads, and joins them, all within one budget. Of those
+// changes only a stop still sends anything. A change or a call that outlasts its
+// wait leaves the outcome unknown; the lifetime ends all the same, and its end
+// fences what that call can still write. The handoff is ended once: every later
+// Retire tells what the first did.
 func (g *Ingress) Retire(ctx context.Context) error {
 	if g == nil {
 		return nil
@@ -166,6 +169,13 @@ func (g *Ingress) admitted(effect bool) bool {
 	return true
 }
 
+// retiring says that the end of the handoff began.
+func (g *Ingress) retiring() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.closed
+}
+
 func (g *Ingress) leave(effect bool) {
 	if effect {
 		g.changes.Done()
@@ -196,7 +206,7 @@ func (g *Ingress) Methods(base map[string]envelope.Method, slot Slot) map[string
 		add("task.handoff.create", "TaskHandoffCreate", true, create)
 		add("task.handoff.message", "TaskHandoffFollow", true, message)
 		add("task.handoff.continue", "TaskHandoffFollow", true, proceed)
-		add("task.handoff.stop", "TaskHandoffStop", true, stop)
+		add(handoffStop, "TaskHandoffStop", true, stop)
 	}
 	return methods
 }
@@ -252,6 +262,10 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 		// A Stop of the connector ends what is sent for it at once: the grant may
 		// still stand while the owner's change waits for this call to return.
 		stopped := envelope.StopOf(ctx)
+		// So does the end of the run, which comes before that of the connector: a
+		// change that still waits starts no work after it. A stop ends work, so it
+		// may still be sent.
+		sends := effect && name != handoffStop
 		// Codex gets less than the lease, so that what it did can still be told.
 		leased, release := context.WithDeadline(g.budget.Until(ctx, deadline), deadline)
 		defer release()
@@ -262,7 +276,7 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			return nil
 		}
 		caller := func(ctx context.Context) error {
-			if stopped(ctx) {
+			if stopped(ctx) || sends && g.retiring() {
 				return task.ErrUnavailable
 			}
 			return granted(ctx)

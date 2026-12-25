@@ -608,6 +608,49 @@ func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
 	}
 }
 
+// A change taken before the end of the run may still wait to be sent. It then
+// sends nothing: no work starts under a Quit. A stop goes on, for it ends work.
+func TestAChangeThatWaitsSendsNothingOnceTheRunEnds(t *testing.T) {
+	for _, name := range changes {
+		t.Run(name, func(t *testing.T) {
+			r := composed(Rights{See: true, Control: true})
+			inside, resume := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(resume) })
+			t.Cleanup(release)
+			var before, after error
+			r.tasks.during = func(caller capability.HandoffCaller) {
+				before = caller(context.Background())
+				close(inside)
+				<-resume
+				after = caller(context.Background())
+			}
+			raw, err := json.Marshal(change(name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			method, answered := r.methods()[name], make(chan struct{})
+			go func() {
+				defer close(answered)
+				_, _ = method.Handle(context.Background(), envelope.Request{OperationID: "operation", Body: raw})
+			}()
+			<-inside
+			retired := retiring(t, r.ingress)
+			release()
+			<-answered
+			if err := <-retired; err != nil {
+				t.Fatal(err)
+			}
+			var want error
+			if name != "task.handoff.stop" {
+				want = task.ErrUnavailable
+			}
+			if before != nil || !errors.Is(after, want) {
+				t.Fatal(before, after)
+			}
+		})
+	}
+}
+
 // A read is not waited for: the end of the lifetime cuts it, and it is joined.
 func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
 	r := composed(Rights{See: true})
