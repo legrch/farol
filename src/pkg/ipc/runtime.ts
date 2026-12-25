@@ -35,6 +35,7 @@ export const PageNoticeSchema = z.strictObject({
     "address-refused",
     "sign-in-failed",
     "conversation-set-aside",
+    "conversation-unread",
   ]),
   origin: z.string().max(270).optional(),
 });

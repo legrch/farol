@@ -101,6 +101,7 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
   function workspaceReadFailure(code: string): ProductConfigurationResult {
     switch (code) {
       case "WORKSPACE_PATH_REFUSED":
+      case "WORKSPACE_PATH_EXCLUDED":
       case "WORKSPACE_ROOT_CHANGED":
       case "WORKSPACE_NOT_FOUND":
       case "WORKSPACE_NOT_A_FILE":
@@ -108,6 +109,17 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
       case "WORKSPACE_NOT_TEXT":
       case "WORKSPACE_SEARCH_TIMEOUT":
         return configurationFailure(code);
+      // The approval refused, so the file was not looked at (Go's folder.Reads).
+      case "COMPUTER_AUTHORITY_STORE_UNAVAILABLE":
+      case "COMPUTER_APPROVAL_STORE_UNAVAILABLE":
+      case "COMPUTER_APPROVAL_NOT_FOUND":
+      case "COMPUTER_APPROVAL_INVALID":
+      case "AUTHORITY_OWNER_MISMATCH":
+      case "AUTHORITY_COMPUTER_MISMATCH":
+      case "AUTHORITY_EXPIRED":
+      case "AUTHORITY_CAPABILITY_DENIED":
+      case "AUTHORITY_PATH_DENIED":
+        return configurationFailure("SETTINGS_UNAVAILABLE");
       default:
         return configurationFailure("WORKSPACE_READ_FAILED");
     }
@@ -151,7 +163,7 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
           "go-unavailable",
           null,
         );
-      return { ok: false, code: "WORKSPACE_READ_FAILED" };
+      return { ok: false, code: "SETTINGS_UNAVAILABLE" };
     }
     try {
       const result = await core.listSettingsWorkspace(

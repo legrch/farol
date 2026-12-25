@@ -17,26 +17,10 @@ import {
 } from "./support";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 
-// The completion predicate is the one pure collaborator these tests need to
-// observe rather than re-derive: it records the context the handler builds and
-// returns a scripted verdict. Its own rules have their own tests.
-const completion = vi.hoisted(() => ({
-  calls: [] as unknown[][],
-  verdict: false,
-}));
-vi.mock("../../../src/ui/setup-completion", () => ({
-  setupCompletionAllowed: (...args: unknown[]) => {
-    completion.calls.push(args);
-    return completion.verdict;
-  },
-}));
-
 // These scripted ports cover command routing, refusal order, capture order and
 // report assembly only. They do not qualify a real shell, a native save dialog,
 // a native filesystem, a ChatGPT page, a live provider or a production profile.
 beforeEach(() => {
-  completion.calls = [];
-  completion.verdict = false;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-24T10:00:00.000Z"));
 });
@@ -92,6 +76,8 @@ type Route = NonNullable<ReturnType<ConfigurationSupportPorts["chatGptRoute"]>>;
 
 function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
   const events: string[] = [];
+  // What was said of the sign-in, as the change took it.
+  const stated: unknown[] = [];
   const state: {
     snapshot: Snapshot;
     runtimeState: "starting" | "ready";
@@ -138,12 +124,9 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
       return okParsable();
     }),
     setSetupJourney: vi.fn(
-      async (
-        _input: unknown,
-        isComplete: (settings: unknown) => boolean,
-      ): Promise<unknown> => {
+      async (_input: unknown, signIn: () => unknown): Promise<unknown> => {
         events.push("setSetupJourney");
-        isComplete(readySnapshot.settings);
+        stated.push(signIn());
         return okParsable();
       },
     ),
@@ -236,6 +219,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
   const handler = createConfigurationSupport(ports);
   return {
     events,
+    stated,
     state,
     configuration,
     openExternal,
@@ -347,14 +331,11 @@ describe("setup.progress", () => {
     dismissed: true,
   };
 
-  function contextOf(call = 0) {
-    return completion.calls[call]![1] as {
-      buildId: string;
-      current: boolean;
-      signInObservation: unknown;
-      signInCheck: unknown;
-    };
-  }
+  const seen = {
+    state: "authenticated",
+    binding: { documentGeneration: 1, sequence: 2 },
+    check: null,
+  };
 
   it("records a step without reading the sign-in page when not dismissed", async () => {
     const s = scene();
@@ -367,12 +348,7 @@ describe("setup.progress", () => {
       dismissed: false,
     });
     expect(s.observeSignInStatus).not.toHaveBeenCalled();
-    expect(contextOf()).toEqual({
-      buildId: fixtureBuildId,
-      current: false,
-      signInObservation: null,
-      signInCheck: null,
-    });
+    expect(s.stated).toEqual([null]);
   });
 
   it("reads the existing sign-in document once, before the journal write", async () => {
@@ -382,62 +358,54 @@ describe("setup.progress", () => {
       buildId: fixtureBuildId,
       binding: { documentGeneration: 1, sequence: 1 },
     };
-    completion.verdict = true;
     await s.run(dismissed);
     expect(s.events).toEqual(["observe", "setSetupJourney"]);
     expect(s.observeSignInStatus).toHaveBeenCalledTimes(1);
-    expect(contextOf()).toEqual({
-      buildId: fixtureBuildId,
-      current: true,
-      signInObservation: {
-        state: "authenticated",
-        binding: { documentGeneration: 1, sequence: 2 },
-        buildId: fixtureBuildId,
-        pending: false,
-      },
-      signInCheck: s.state.signInCheck,
-    });
+    expect(s.stated).toEqual([{ ...seen, check: s.state.signInCheck }]);
     expect(s.isCurrentSignInStatus).toHaveBeenCalledWith(
       expect.objectContaining({ state: "authenticated" }),
     );
   });
 
-  it("returns the service result even when completion is refused", async () => {
+  it.each(["signed_out", "unknown"] as const)(
+    "states a page that is %s as it is and judges nothing",
+    async (state) => {
+      const s = scene();
+      s.state.route = s.route;
+      s.observeSignInStatus.mockResolvedValueOnce({
+        state,
+        binding: null,
+      } as never);
+      await s.run(dismissed);
+      expect(s.stated).toEqual([{ state, binding: null, check: null }]);
+    },
+  );
+
+  it("returns the refusal of the service", async () => {
     const s = scene();
     s.state.route = s.route;
-    s.configuration.setSetupJourney.mockImplementationOnce(
-      async (_input, isComplete) => {
-        expect(isComplete(readySnapshot.settings)).toBe(false);
-        return {
-          ok: false,
-          error: "SETUP_INCOMPLETE",
-          snapshot: errorSnapshot,
-        };
-      },
-    );
+    s.configuration.setSetupJourney.mockResolvedValueOnce({
+      ok: false,
+      error: "SETUP_INCOMPLETE",
+      snapshot: errorSnapshot,
+    });
     expect(failureOf(await s.run(dismissed))).toBe("SETUP_INCOMPLETE");
   });
 
-  it("treats a failed sign-in read as no observation and never current", async () => {
+  it("states nothing after a failed sign-in read", async () => {
     const s = scene();
     s.state.route = s.route;
     s.observeSignInStatus.mockRejectedValueOnce(new Error("page"));
     await s.run(dismissed);
     expect(s.observeSignInStatus).toHaveBeenCalledTimes(1);
-    expect(contextOf()).toMatchObject({
-      current: false,
-      signInObservation: null,
-    });
+    expect(s.stated).toEqual([null]);
     expect(s.isCurrentSignInStatus).not.toHaveBeenCalled();
   });
 
-  it("has no observation and is never current without a route", async () => {
+  it("states nothing without a route", async () => {
     const s = scene();
     await s.run(dismissed);
-    expect(contextOf()).toMatchObject({
-      current: false,
-      signInObservation: null,
-    });
+    expect(s.stated).toEqual([null]);
   });
 
   it("captures the route and check before awaiting the observation", async () => {
@@ -451,11 +419,11 @@ describe("setup.progress", () => {
       };
     });
     await s.run(dismissed);
-    expect(contextOf().current).toBe(false);
+    expect(s.stated).toEqual([null]);
     expect(s.isCurrentSignInStatus).not.toHaveBeenCalled();
   });
 
-  it("is not current when the sign-in check changed after capture", async () => {
+  it("states nothing when the sign-in check changed after capture", async () => {
     const s = scene();
     s.state.route = s.route;
     s.state.signInCheck = null;
@@ -470,15 +438,15 @@ describe("setup.progress", () => {
       };
     });
     await s.run(dismissed);
-    expect(contextOf().current).toBe(false);
+    expect(s.stated).toEqual([null]);
   });
 
-  it("is not current when the observation is no longer the route's current one", async () => {
+  it("states nothing when the observation is no longer the route's current one", async () => {
     const s = scene();
     s.state.route = s.route;
     s.isCurrentSignInStatus.mockReturnValueOnce(false);
     await s.run(dismissed);
-    expect(contextOf().current).toBe(false);
+    expect(s.stated).toEqual([null]);
   });
 
   it.each([
@@ -512,28 +480,28 @@ describe("setup.progress", () => {
         s.state.authorityChanging = true;
       },
     ],
-  ])("is not current when %s", async (_label, disturb) => {
+  ])("states nothing when %s", async (_label, disturb) => {
     const s = scene();
     s.state.route = s.route;
     disturb(s);
     await s.run(dismissed);
-    expect(contextOf().current).toBe(false);
+    expect(s.stated).toEqual([null]);
   });
 
-  it("reads the live admission and authority state when the predicate runs", async () => {
+  it("reads the live admission and authority state when the change takes the sign-in", async () => {
     const s = scene();
     s.state.route = s.route;
     s.configuration.setSetupJourney.mockImplementationOnce(
-      async (_input, isComplete) => {
+      async (_input, signIn) => {
         // The state moves after the observation was captured and before the
-        // service evaluates the predicate under its own lock.
+        // service takes it under its own lock.
         s.state.runtimeState = "starting";
-        isComplete(readySnapshot.settings);
+        s.stated.push(signIn());
         return { ok: true, snapshot: readySnapshot };
       },
     );
     await s.run(dismissed);
-    expect(contextOf().current).toBe(false);
+    expect(s.stated).toEqual([null]);
   });
 });
 

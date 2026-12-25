@@ -164,6 +164,23 @@ describe("a saved conversation that was set aside", () => {
   });
 });
 
+describe("a saved conversation that was not restored", () => {
+  it("is said until dismissed, and nothing is told of it", () => {
+    const h = subject();
+    h.notice.conversationUnread();
+    h.notice.left();
+    h.notice.refused("https://ads.example.net/", false);
+    const said = h.answer("read")!;
+    expect(PageNoticeSchema.parse(said)).toEqual({
+      id: said.id,
+      kind: "conversation-unread",
+    });
+    h.answer("dismiss", said.id);
+    expect(h.notice.current()).toBeNull();
+    expect(h.effects.told).not.toHaveBeenCalled();
+  });
+});
+
 describe("a sign-in page that did not open", () => {
   it("is tried again only when asked, and dismissed otherwise", () => {
     const h = subject();

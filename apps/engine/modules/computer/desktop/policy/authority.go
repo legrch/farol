@@ -21,9 +21,13 @@ type Authority struct {
 	Deactivate func(context.Context, string) (*wire.ComputerAuthorityDeactivateResponse, error)
 	Publish    func(context.Context, string, authority.Approval, wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error)
 	// Cut withdraws the root's fence in memory alone.
-	Cut   func(context.Context) error
-	NewID func() (string, error)
-	Now   func() time.Time
+	Cut func(context.Context) error
+	// Replace changes what the named publication carries beside its approval.
+	Replace func(context.Context, connector.Publication, wire.ComputerAuthorityPublishRequest) (bool, error)
+	NewID   func() (string, error)
+	Now     func() time.Time
+	// Measured is what each publication says beside the saved facts.
+	Measured *Measured
 
 	mu     sync.Mutex
 	served peer.Served
@@ -45,6 +49,39 @@ func (a *Authority) serve(served peer.Served) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.served = served
+}
+
+// Behind reports a measurement that no publication has carried yet.
+func (a *Authority) Behind() bool { return a.Measured.behind() }
+
+// Amend has the publication that serves saved carry what was measured since. Its
+// fence stays, so a connector bound to it stays bound. A write that moves what is
+// served withdraws first, so the publication in force may be of an earlier
+// revision, such as the one a connector started under, and still be the
+// document's own.
+func (a *Authority) Amend(ctx context.Context, saved *document.Object) error {
+	served := a.Served().Publication
+	if served == nil {
+		return nil
+	}
+	controls := a.Measured.offered()
+	amended, err := a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: taskFacts(saved, a.Now(), controls)})
+	if err != nil {
+		return err
+	}
+	if amended {
+		a.Measured.carried(controls)
+	}
+	return nil
+}
+
+// taskFacts is what a publication of saved says beside its approval.
+func taskFacts(saved *document.Object, now time.Time, controls *wire.TaskSourceControls) *wire.TaskCurrentSourceFacts {
+	return &wire.TaskCurrentSourceFacts{
+		Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
+		NowMillis: envelope.Decimal(uint64(now.UnixMilli())),
+		Controls:  controls,
+	}
 }
 
 var errNoCut = errors.New("policy: no engine hold")
@@ -95,18 +132,17 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 		return err
 	}
 	renewable := true
+	controls := p.authority.Measured.offered()
 	published, err := p.authority.Publish(ctx, operation, derived.Approval, wire.ComputerAuthorityPublishRequest{
 		Fence: p.receipt.Fence, ExpectedStoreRevision: p.receipt.StoreRevision,
 		SettingsRevision:      envelope.Decimal(saved.Count("revision")),
 		RenewableOwnerConsent: &renewable,
-		TaskCurrentSettings: &wire.TaskCurrentSourceFacts{
-			Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
-			NowMillis: envelope.Decimal(uint64(now.UnixMilli())),
-		},
+		TaskCurrentSettings:   taskFacts(saved, now, controls),
 	})
 	if err != nil {
 		return err
 	}
+	p.authority.Measured.carried(controls)
 	served := peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{
 		Fence: published.Fence, StoreRevision: published.StoreRevision, SettingsRevision: published.SettingsRevision,
 		Generation: published.Generation, ApprovalDigest: published.ApprovalDigest, PublishOperationID: published.PublishOperationId}}

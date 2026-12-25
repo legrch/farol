@@ -390,6 +390,43 @@ func (fx *fixture) takeAway() wire.ComputerAuthorityChange {
 		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + fx.folder + `"}`}}
 }
 
+// saved is config.json as it is on the disk, nil where there is none.
+func (fx *fixture) saved(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	must(t, err)
+	return raw
+}
+
+// command is a change of the authority by the command of that kind.
+func command(kind, change string, input map[string]any, members ...string) wire.ComputerAuthorityChange {
+	named := map[string]any{"kind": kind}
+	for _, member := range members {
+		named[member] = input[member]
+	}
+	encoded := func(value any) string {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			panic(err)
+		}
+		return string(raw)
+	}
+	return wire.ComputerAuthorityChange{Command: encoded(named),
+		Change: &wire.SettingsDocumentChange{Kind: change, Now: "2026-12-23T00:00:00.000Z", Input: encoded(input)}}
+}
+
+func codexChoice() wire.ComputerAuthorityChange { return codexAt("/usr/bin/true") }
+
+// codexAt is the owner's choice of that Codex file.
+func codexAt(path string) wire.ComputerAuthorityChange {
+	return command("host.select-codex", "codexHost", map[string]any{"executablePath": path,
+		"executableSha256": digest("codex"), "version": "1.2.3", "protocol": "codex-app-server/v2",
+		"schemaSha256": digest("schema"), "buildId": buildID, "taskSource": nil})
+}
+
 func (e *engine) changed(outcome wire.Outcome) wire.ComputerAuthorityChanged {
 	e.t.Helper()
 	return data[wire.ComputerAuthorityChanged](e.t, "ComputerAuthorityChanged", outcome)

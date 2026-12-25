@@ -208,6 +208,10 @@ type approval struct {
 	withdrawn, published int
 }
 
+func (*approval) Behind() bool { return false }
+
+func (*approval) Amend(context.Context, *document.Object) error { return nil }
+
 func (*approval) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
 func (*approval) Hold(context.Context) error { return nil }
 func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {

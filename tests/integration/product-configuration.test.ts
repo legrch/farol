@@ -9,9 +9,21 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  buildEngine,
+  RuledConfigurationService as ProductConfigurationService,
+} from "../support/rules";
+import type { SetupSignIn } from "../../apps/desktop/configuration/input";
 import { writeSettings } from "../support/settings";
 import {
   ProductConfigurationCommandSchema,
@@ -366,16 +378,41 @@ function dependencies() {
   };
 }
 
+// Setup is complete only for the build that proved it, so its cases run an
+// engine of that build.
+const setupBuild = "3".repeat(64);
+let setupEngine: ReturnType<typeof buildEngine>;
+let setupEngineRoot: string;
+beforeAll(async () => {
+  setupEngineRoot = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-setup-build-")),
+  );
+  setupEngine = buildEngine(setupEngineRoot, setupBuild);
+}, 300_000);
+afterAll(() => fs.rm(setupEngineRoot, { recursive: true, force: true }));
+
+function setupService(store: ProductSettingsStore) {
+  const service = new ProductConfigurationService(store, dependencies());
+  service.engine = setupEngine;
+  return service;
+}
+
+// What the desktop states of the sign-in; it judges nothing.
+const stated =
+  ({ signInObservation: seen, signInCheck: check }: SetupCompletionContext) =>
+  (): SetupSignIn | null =>
+    seen && { state: seen.state, binding: seen.binding, check };
+
 // Synthetic main-side receipts and disposable settings, never live provider proof.
 async function setupCompletionFixture(appName = "Farol") {
   const root = await stateRoot();
   const store = new ProductSettingsStore({ root });
-  const first = new ProductConfigurationService(store, dependencies());
+  const first = setupService(store);
   await first.initialize();
   const snapshot = first.snapshot();
   if (snapshot.status !== "ready") throw new Error("settings missing");
   const settings = snapshot.settings;
-  const buildId = "3".repeat(64);
+  const buildId = setupBuild;
   const workspaceId = "22222222-2222-4222-8222-222222222222";
   const runtimeGeneration = "a".repeat(64);
   const verifiedAt = "2026-10-22T10:00:00.000Z";
@@ -452,7 +489,7 @@ async function setupCompletionFixture(appName = "Farol") {
     },
     signInCheck: { buildId, binding: { documentGeneration: 1, sequence: 1 } },
   };
-  const service = new ProductConfigurationService(store, dependencies());
+  const service = setupService(store);
   await service.initialize();
   await service.seed(settings);
   return { root, store, service, settings, context };
@@ -2159,7 +2196,7 @@ describe("Farol product configuration", () => {
       expect(
         await service.setSetupJourney(
           { currentStep: "connect", dismissed: true },
-          (settings) => setupCompletionAllowed(settings, context),
+          stated(context),
         ),
       ).toMatchObject({ ok: true });
     },
@@ -2184,11 +2221,9 @@ describe("Farol product configuration", () => {
     });
     if (command.kind !== "setup.progress") throw new Error("wrong command");
     const { kind: _kind, ...journey } = command;
-    expect(
-      await first.setSetupJourney(journey, (settings) =>
-        setupCompletionAllowed(settings, context),
-      ),
-    ).toMatchObject({ ok: true });
+    expect(await first.setSetupJourney(journey, stated(context))).toMatchObject(
+      { ok: true },
+    );
     const restarted = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
       dependencies(),
@@ -2208,7 +2243,7 @@ describe("Farol product configuration", () => {
     expect(
       await service.setSetupJourney(
         { currentStep: "connect", dismissed: true },
-        (settings) => setupCompletionAllowed(settings, context),
+        stated(context),
       ),
     ).toMatchObject({ ok: true });
     expect(await service.recordSecureMcpStopped()).toMatchObject({ ok: true });
@@ -2240,10 +2275,10 @@ describe("Farol product configuration", () => {
     expect(checklist.ready).toBe(false);
     expect(setupStepCheck(snapshot, "attachment").allowed).toBe(false);
     expect(
-      await restarted.setSetupJourney(
-        { currentStep: "connect", dismissed: true },
-        () => false,
-      ),
+      await restarted.setSetupJourney({
+        currentStep: "connect",
+        dismissed: true,
+      }),
     ).toMatchObject({ ok: true });
     expect(setupCompletionAllowed(saved.settings, context)).toBe(false);
   });
@@ -2302,7 +2337,7 @@ describe("Farol product configuration", () => {
         if (state === "stale") connector.attachment!.buildId = "4".repeat(64);
         if (state === "unknown") settings.setup.connect.outcomeUnknown = true;
       }
-      const service = new ProductConfigurationService(store, dependencies());
+      const service = setupService(store);
       await service.initialize();
       await service.seed(settings);
       const before = service.snapshot();
@@ -2313,7 +2348,7 @@ describe("Farol product configuration", () => {
       expect(setupChecklist(renderer).ready).toBe(false);
       const result = await service.setSetupJourney(
         { currentStep: "connect", dismissed: true },
-        (current) => setupCompletionAllowed(current, context),
+        stated(context),
       );
       expect(ProductConfigurationResultSchema.parse(result)).toEqual({
         ok: false,
@@ -2328,7 +2363,7 @@ describe("Farol product configuration", () => {
     },
   );
 
-  it("fails closed without a host predicate and allows ordinary Setup progress", async () => {
+  it("fails closed without a sign-in and allows ordinary Setup progress", async () => {
     const { service } = await setupCompletionFixture();
     expect(
       await service.setSetupJourney({ currentStep: "verify", dismissed: true }),

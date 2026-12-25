@@ -1,10 +1,12 @@
 package task
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -93,6 +95,91 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	reservationCurrent(t, r, false)
 }
 
+// busyJournal refuses the next launch for its folder. meanwhile runs inside that.
+type busyJournal struct {
+	repo.AdmissionJournal
+	busy      bool
+	meanwhile func()
+}
+
+func (j *busyJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	if !j.busy {
+		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+	}
+	if j.meanwhile != nil {
+		j.meanwhile()
+	}
+	return nil, task.ErrBusy
+}
+
+// A launch refused for its folder was not stored, so the same turn may launch once the
+// folder is free, unless it was fenced meanwhile. Until then it has no admission.
+func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
+	for name, fenced := range map[string]bool{"refused": false, "fenced meanwhile": true} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			store := &busyJournal{AdmissionJournal: j, busy: true}
+			o, _ := New(store, "task")
+			r, _ := o.Select(ownerSelection())
+			if fenced {
+				store.meanwhile = r.Fence
+			}
+			i, next := filesystemCreate(task.Codex)
+			if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, task.ErrBusy) || m.writes != 0 {
+				t.Fatal(out, err)
+			}
+			reservationCurrent(t, r, false)
+			if r.Sendable(task.Create) == nil {
+				t.Fatal("a launch that was not stored may be sent")
+			}
+			store.busy = false
+			out, err := r.Admit(filesystemCtx, i, 0, next)
+			if (err == nil && out.Claimed) == fenced {
+				t.Fatal("the next launch", out, err)
+			}
+			reservationCurrent(t, r, !fenced)
+		})
+	}
+}
+
+// The next turn of a task is refused for its folder and asked again: the same turn is
+// taken, and until then the one before it stands.
+func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	launched := filesystemLaunch(t, j, task.Codex)
+	prepared := filesystemComplete(t, j)
+	store := &busyJournal{AdmissionJournal: j, busy: true}
+	o, _ := New(store, launched.ID)
+	scope := ownerSelection()
+	scope.TaskEpoch, scope.TurnID = 2, "next-turn"
+	r, err := o.Select(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.Read(filesystemCtx, launched.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := filesystemCreate(task.Codex)
+	i.OperationID, i.Action, i.Expected = "next", task.Continue, launched.Reference
+	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+	prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+	for range 2 {
+		if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); out != nil || !errors.Is(err, task.ErrBusy) {
+			t.Fatal(out, err)
+		}
+		reservationCurrent(t, r, false)
+		if o.binding != launched.Admission.Binding {
+			t.Fatal("the turn before was given up", o.binding)
+		}
+	}
+	store.busy = false
+	if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); err != nil || !out.Claimed {
+		t.Fatal("refused for good", out, err)
+	}
+	reservationCurrent(t, r, true)
+}
+
 // A turn whose admission ended while an operation on it was pending stays closed
 // through that operation's progress: its own end follows the reply, is recorded
 // before Finish, and a route left unavailable would refuse it.
@@ -137,6 +224,66 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 			op, err := j.Lookup(filesystemCtx, "create")
 			if err != nil || len(op.Events.Events) != 1 {
 				t.Fatal("end of the turn lost", op, err)
+			}
+		})
+	}
+}
+
+// fullJournal has no room for a message. meanwhile runs inside that refusal.
+type fullJournal struct {
+	repo.AdmissionJournal
+	meanwhile func()
+	refusal   error
+}
+
+func (j *fullJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	if i.Action != task.Message || j.refusal == nil {
+		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+	}
+	if j.meanwhile != nil {
+		j.meanwhile()
+	}
+	return nil, j.refusal
+}
+
+// A message the journal has no room for costs the turn nothing. A fence that came
+// meanwhile stands, and any other refusal closes the route as before.
+func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
+	for name, tc := range map[string]struct {
+		refusal error
+		fenced  bool
+		current bool
+	}{
+		"full":                  {task.ErrFull, false, true},
+		"full and fenced since": {task.ErrFull, true, false},
+		"another refusal":       {task.ErrUnavailable, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, _ := filesystemFixture(t)
+			full := &fullJournal{AdmissionJournal: j}
+			_, route, _ := executionOwner(t, full)
+			reservationCurrent(t, route, true)
+			before, err := route.Read(filesystemCtx, "task")
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := task.Intent{OperationID: "message", TaskID: "task", Action: task.Message, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding, Parent: before.Task.Parent, Expected: before.Task.Reference, Admission: before.Task.Admission.Binding}
+			full.refusal = tc.refusal
+			if tc.fenced {
+				full.meanwhile = route.Fence
+			}
+			if out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task); out != nil || !errors.Is(err, tc.refusal) {
+				t.Fatal(out, err)
+			}
+			reservationCurrent(t, route, tc.current)
+			if (route.Sendable(task.Message) == nil) != tc.current {
+				t.Fatal("sendable", route.Sendable(task.Message))
+			}
+			// Once there is room again the running turn takes a message.
+			full.refusal = nil
+			out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task)
+			if (err == nil && out.Claimed) != tc.current {
+				t.Fatal("the next message", out, err)
 			}
 		})
 	}

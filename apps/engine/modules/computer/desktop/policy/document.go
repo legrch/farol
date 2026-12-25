@@ -39,8 +39,12 @@ type Owner interface {
 // written in this process alone.
 type Document struct {
 	Owner Owner
+	// BuildID is the running build, over which a first Finish is judged.
+	BuildID string
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
+	// Measured keeps what a recorded host says beside what is saved of it.
+	Measured *Measured
 	// Changing reports a change under way that writes the settings later than it
 	// began; nil where nothing does.
 	Changing func() bool
@@ -89,8 +93,8 @@ var recorded = map[service.Status]capability.RecordStatus{
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
 // state is one snapshot of the owner on the wire.
-func state(sequence uint64, shown *document.Object, fault, held string, withheld bool, served peer.Served) wire.SettingsDocumentState {
-	state := wire.SettingsDocumentState{Sequence: envelope.Decimal(sequence), Served: served.Kind}
+func (d Document) state(sequence uint64, shown *document.Object, fault, held string, withheld bool, served peer.Served) wire.SettingsDocumentState {
+	state := wire.SettingsDocumentState{Sequence: envelope.Decimal(sequence), Served: served.Kind, Unproven: d.Measured.unproven(shown)}
 	if held != "" {
 		state.Held = &held
 	}
@@ -116,8 +120,8 @@ func state(sequence uint64, shown *document.Object, fault, held string, withheld
 
 // answer is one outcome on the wire. An outcome without a document names why
 // the settings cannot be shown.
-func answer(outcome service.Outcome) (*envelope.Outcome, error) {
-	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Held, outcome.Withheld, outcome.Served)}
+func (d Document) answer(outcome service.Outcome) (*envelope.Outcome, error) {
+	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: d.state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Held, outcome.Withheld, outcome.Served)}
 	if outcome.Code != "" {
 		body.Code = &outcome.Code
 	}
@@ -134,7 +138,7 @@ func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error)
 	if err != nil {
 		return wire.SettingsDocumentState{}, err
 	}
-	return state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil
+	return d.state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil
 }
 
 // refused answers what never reached the owner: an input no change could be read
@@ -144,13 +148,31 @@ func (d Document) refused(ctx context.Context, code string) (*envelope.Outcome, 
 	if err != nil {
 		return nil, err
 	}
-	return answer(service.Outcome{Status: service.Refused, Code: code, Document: shown.Document, Sequence: shown.Sequence,
+	return d.answer(service.Outcome{Status: service.Refused, Code: code, Document: shown.Document, Sequence: shown.Sequence,
 		Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Served: shown.Served})
 }
 
 // effected admits one effect's body under its operation identity.
 func effected(request envelope.Request, shape string, into any) bool {
 	return request.OperationID != "" && envelope.DecodeBody(request, shape, into) == nil
+}
+
+// written makes one change and keeps what it says was proven of the host only if
+// the record was written. Both happen inside the owner's turn: no other change's
+// publication carries it, and none takes back another's.
+func (d Document) written(ctx context.Context, asked Asked, run Run) (service.Outcome, error) {
+	return run(ctx, proving{d.Owner, func() func() { return d.Measured.read(asked) }})
+}
+
+// proving has a change take what it states of the host with it.
+type proving struct {
+	Writes
+	read func() (undo func())
+}
+
+func (p proving) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	command.Beside = p.read
+	return p.Writes.Change(ctx, command)
 }
 
 // Applied reads one change of the settings for the owner of the authority, which
@@ -171,7 +193,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		return nil, errInput
 	}
 	return func(ctx context.Context) (capability.Recorded, error) {
-		outcome, err := run(ctx, d.Owner)
+		outcome, err := d.written(ctx, asked, run)
 		if err != nil {
 			return capability.Recorded{}, err
 		}
@@ -201,12 +223,28 @@ func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Conte
 	}
 }
 
+// Unchanged reports a change that would leave the settings as they are shown, for
+// the owner of the authority: there is nothing to stop anything for. Where the
+// file may hold another document than the shown one, nobody can say so.
+func (d Document) Unchanged(ctx context.Context, body wire.SettingsDocumentChange) bool {
+	change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+	if err != nil || body.Revision != nil {
+		return false
+	}
+	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
+	if err != nil || shown.Document == nil || shown.Unread {
+		return false
+	}
+	next, err := change(shown.Document)
+	return err == nil && next == shown.Document
+}
+
 func (d Document) change(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentChange
 	if !effected(request, "SettingsDocumentChange", &body) {
 		return envelope.InvalidRequest()
 	}
-	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input), BuildID: d.BuildID}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {
@@ -218,11 +256,11 @@ func (d Document) change(ctx context.Context, request envelope.Request) (*envelo
 	if err != nil || !recordable[asked.Kind] {
 		return d.refused(ctx, codeInput)
 	}
-	outcome, err := run(ctx, d.Owner)
+	outcome, err := d.written(ctx, asked, run)
 	if err != nil {
 		return nil, err
 	}
-	return answer(outcome)
+	return d.answer(outcome)
 }
 
 // leftOpen is what the engine before this one left open. A change that cannot be
@@ -243,6 +281,9 @@ func leftOpen(body wire.SettingsDocumentPublish) service.WithholdCommand {
 	return left
 }
 
+// publish serves the approval anew. With the measurement of a check the desktop
+// made by itself it only takes that, and serves where publications carry it:
+// nothing is written to the settings.
 func (d Document) publish(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentPublish
 	if !effected(request, "SettingsDocumentPublish", &body) {
@@ -255,16 +296,23 @@ func (d Document) publish(ctx context.Context, request envelope.Request) (*envel
 			return nil, err
 		}
 	}
-	release, code := d.Hold(ctx)
-	if release == nil {
-		return d.refused(ctx, code)
+	command := service.PublishCommand{}
+	if body.Measured != nil {
+		asked := Asked{Kind: hostKind, Input: []byte(*body.Measured)}
+		command.Takes = func(saved *document.Object) bool { return d.Measured.recheck(saved, asked) }
+	} else {
+		// Only a publication withdraws what a connector that runs is bound to.
+		release, code := d.Hold(ctx)
+		if release == nil {
+			return d.refused(ctx, code)
+		}
+		defer release()
 	}
-	defer release()
-	result, err := d.Owner.Publish(ctx, service.PublishCommand{})
+	result, err := d.Owner.Publish(ctx, command)
 	if err != nil {
 		return nil, err
 	}
-	return answer(result.Outcome)
+	return d.answer(result.Outcome)
 }
 
 // next answers the state after the one the caller has, waiting until its
@@ -298,7 +346,7 @@ func (d Document) next(ctx context.Context, request envelope.Request) (*envelope
 	if shown.Quiet {
 		return &envelope.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
 	}
-	return envelope.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
+	return envelope.Result(d.state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
 }
 
 // settled answers the state no change is still to write, or that there is none
@@ -317,7 +365,7 @@ func (d Document) settled(ctx context.Context) (*envelope.Outcome, error) {
 	if !shown.Settled || changing() {
 		return unsettled, nil
 	}
-	return envelope.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
+	return envelope.Result(d.state(shown.Sequence, shown.Document, shown.Error, shown.Held, shown.Withheld, shown.Served), nil)
 }
 
 // StopRestores ends what the writer publishes by itself, before the

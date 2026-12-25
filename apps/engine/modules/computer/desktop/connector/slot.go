@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -41,10 +42,25 @@ func (p *Parts) WithPublication(ctx context.Context, inspect func(bound bool) er
 	return connectorsvc.Borrow(p.Owner).WithCurrent(ctx, func(binding *peer.TaskBinding) error { return inspect(binding != nil) })
 }
 
-// ReadLease admits one read lease of the slot's route for one socket operation
-// of another module: its deadline, and a check that it still holds.
+// Published refuses a slot whose owner has no task binding now.
+func (p *Parts) Published(ctx context.Context) error {
+	return p.WithPublication(ctx, func(bound bool) error {
+		if !bound {
+			return workspacect.StoreUnavailable()
+		}
+		return nil
+	})
+}
+
+// ReadLease is Lease for a read.
 func (p *Parts) ReadLease(ctx context.Context) (time.Time, func(context.Context) error, error) {
-	lease, err := p.Route.Admit(ctx, authority.Read)
+	return p.Lease(ctx, authority.Read)
+}
+
+// Lease admits one lease of kind on the slot's route for one socket operation
+// of another module: its deadline, and a check that it still holds.
+func (p *Parts) Lease(ctx context.Context, kind authority.Capability) (time.Time, func(context.Context) error, error) {
+	lease, err := p.Route.Admit(ctx, kind)
 	if err != nil {
 		return time.Time{}, nil, err
 	}

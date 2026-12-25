@@ -451,6 +451,7 @@ export const refusedCodes = [
   "CODEX_HOST_HANDOFF_UNAVAILABLE",
   "CODEX_HOST_HOME_UNSAFE",
   "CODEX_HOST_INCOMPATIBLE",
+  "CODEX_HOST_INTERRUPT_UNAVAILABLE",
   "CODEX_HOST_MESSAGE_UNAVAILABLE",
   "CODEX_HOST_MODEL_UNAVAILABLE",
   "CODEX_HOST_NOT_CONFIGURED",
@@ -1122,6 +1123,14 @@ export const refusedCodes = [
   // A coding task that was not started: nothing was stored or sent.
   "TASK_PROJECT_BUSY",
   "TASK_REVISION_CHANGED",
+  // A change of another turn than the task is at: nothing was stored or sent.
+  "TASK_DISPATCH_CHANGED",
+  // Farol kept the start back before its first byte: Codex was never asked for
+  // the turn. The client names the same moment for every mutation.
+  "TASK_NOT_SENT",
+  "CODEX_MUTATION_NOT_WRITTEN",
+  // A lost create that recorded no thread, so no turn was asked for.
+  "TASK_TURN_NOT_STARTED",
   "TASK_STATE_UNAVAILABLE",
   "TASK_TURN_STALE",
   "TASK_UNAVAILABLE",
@@ -1318,6 +1327,7 @@ export const refusedCodes = [
   "WORKSPACE_NOT_FOUND",
   "WORKSPACE_NOT_GIT_REPOSITORY",
   "WORKSPACE_NOT_TEXT",
+  "WORKSPACE_PATH_EXCLUDED",
   "WORKSPACE_PATH_REFUSED",
   "WORKSPACE_PICKER_CANCELLED",
   "WORKSPACE_POLICY_TOO_LARGE",
@@ -1845,6 +1855,8 @@ export const refusedCodes = [
   "timestamp_overflow",
   "too_large",
   "transport_unavailable",
+  // Asked evidence of a turn that is not seen to have ended: nothing was read.
+  "turn_not_seen_ended",
   "type",
   "unavailable",
   "unreadable",

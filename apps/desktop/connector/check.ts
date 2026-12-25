@@ -14,9 +14,8 @@ import {
 import {
   ConnectionCheckRefusal,
   type ConnectionCheckCode,
+  claimRefusal,
   connectionCheckDigest,
-  connectionCheckRuntimeReady,
-  connectionCheckRuntimeRefusal,
   runExplicitConnectionCheck,
   type ConnectionCheckCommandResult,
   type ExplicitConnectionCheck,
@@ -129,7 +128,6 @@ export type ConnectorCheckPorts = Readonly<{
     | "installedUpdateAdmission"
   >;
   buildIdentity: Readonly<{ buildId: string }>;
-  randomUUID: () => string;
   connectorVerificationProof: typeof connectorVerificationProofReader;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
@@ -150,7 +148,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     liveTaskRoutes,
     desktopAdmission,
     buildIdentity,
-    randomUUID,
     connectorVerificationProof,
     configurationFailure,
     embeddedBrowserEnabled,
@@ -287,11 +284,70 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     // folder is currently verified: a tunnel check that records no attachment.
     let fallbackWorkspace = false;
     let outcome: ConnectionCheckCommandResult;
+    function refusePrerequisites(
+      reason: string,
+      code: ConnectionCheckCode = "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+    ): never {
+      console.error(`FAROL_CONNECTION_CHECK_REFUSED ${reason}`);
+      throw new ConnectionCheckRefusal(code);
+    }
+    // What this process alone knows: its own state, the ChatGPT page and the
+    // settings it shows. It is named before any cause of the connector.
+    function host() {
+      if (
+        !embeddedBrowserEnabled() ||
+        desktopAdmission.closed() ||
+        desktopGoCore() !== core ||
+        configuration() !== config ||
+        (selectedTaskId() ?? "") !== command.taskId
+      ) {
+        return refusePrerequisites(
+          `host embedded=${embeddedBrowserEnabled()} quit=${desktopAdmission.quitInProgress} update=${desktopAdmission.installedUpdateAdmission} core=${desktopGoCore() === core} config=${configuration() === config} task=${selectedTaskId() ?? ""}/${command.taskId}`,
+          "CONNECTION_CHECK_HOST_NOT_READY",
+        );
+      }
+      const route =
+        origin !== "setup" && command.taskId
+          ? liveTaskRoutes.get(command.taskId)
+          : chatGptRoute();
+      const owner = window();
+      if (!route || !owner || owner.isDestroyed()) {
+        return refusePrerequisites(
+          `document route=${Boolean(route)} owner=${Boolean(owner)} destroyed=${owner?.isDestroyed() ?? true}`,
+        );
+      }
+      const snapshot = config.snapshot();
+      if (snapshot.status !== "ready") {
+        return refusePrerequisites(
+          `settings status=${snapshot.status}`,
+          "CONNECTION_CHECK_HOST_NOT_READY",
+        );
+      }
+      return { route, settings: snapshot.settings };
+    }
+    // What this process sees of the connector, for the log alone: Go judged it.
+    function seen(settings: ProductSettings): string {
+      const connector = settings.connectors.secureMcp;
+      const runtime = connector.runtime;
+      const live = secureMcpConnectorRuntime();
+      return `app=${selectedConnectorApp(connector) !== null} tunnel=${connector.tunnelId !== null} state=${runtime?.state ?? "missing"} build=${runtime?.buildId === buildIdentity.buildId} computer=${runtime?.computerGeneration === settings.computer.generation} connector=${runtime?.connectorGeneration === connector.generation} running=${live?.isRunning() ?? "missing"} unresolved=${live?.hasUnresolvedEffect() ?? "missing"}`;
+    }
     {
       outcome = await runExplicitConnectionCheck(
         command,
         {
-          claim: (input) => core.claimConnectionCheck(input),
+          claim: async (input) => {
+            try {
+              return await core.claimConnectionCheck(input);
+            } catch (error) {
+              const cause = claimRefusal(error);
+              if (cause)
+                console.error(
+                  `FAROL_CONNECTION_CHECK_REFUSED runtime ${cause} ${seen(host().settings)}`,
+                );
+              throw error;
+            }
+          },
           prepare: (input) => core.prepareConnectionCheck(input),
           advance: (input) => core.advanceConnectionCheck(input),
           observe: (id) => core.observeConnectionCheck(id),
@@ -304,126 +360,34 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           // A saved sign-in checkpoint is not the page. Ping sends from the
           // live ChatGPT document; prepareConnectorCheckDocument still requires
           // that document to read as signed in.
-          function refusePrerequisites(
-            reason: string,
-            code: ConnectionCheckCode = "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-          ): never {
-            console.error(`FAROL_CONNECTION_CHECK_REFUSED ${reason}`);
-            throw new ConnectionCheckRefusal(code);
-          }
-          if (
-            !embeddedBrowserEnabled() ||
-            desktopAdmission.closed() ||
-            desktopGoCore() !== core ||
-            configuration() !== config ||
-            (selectedTaskId() ?? "") !== command.taskId
-          ) {
-            return refusePrerequisites(
-              `host embedded=${embeddedBrowserEnabled()} quit=${desktopAdmission.quitInProgress} update=${desktopAdmission.installedUpdateAdmission} core=${desktopGoCore() === core} config=${configuration() === config} task=${selectedTaskId() ?? ""}/${command.taskId}`,
-              "CONNECTION_CHECK_HOST_NOT_READY",
-            );
-          }
-          const route =
-            origin !== "setup" && command.taskId
-              ? liveTaskRoutes.get(command.taskId)
-              : chatGptRoute();
-          const owner = window();
-          if (!route || !owner || owner.isDestroyed()) {
-            return refusePrerequisites(
-              `document route=${Boolean(route)} owner=${Boolean(owner)} destroyed=${owner?.isDestroyed() ?? true}`,
-            );
-          }
-          const snapshot = config.snapshot();
-          if (snapshot.status !== "ready") {
-            return refusePrerequisites(
-              `settings status=${snapshot.status}`,
-              "CONNECTION_CHECK_HOST_NOT_READY",
-            );
-          }
-          let settings = snapshot.settings;
+          const { route, settings } = host();
           const connector = settings.connectors.secureMcp;
-          const runtime = connector.runtime;
+          const { runtime, tunnelId } = connector;
           const appName = selectedConnectorApp(connector);
-          // Stale folder access must not block a tunnel ping: see
-          // connectorCheckWorkspace. The currency check below uses it too.
+          // Go chooses the folder of the check by the same rule. This one says
+          // only what may be published afterwards.
           workspace = connectorCheckWorkspace(settings);
           fallbackWorkspace =
             connectorWorkspaceSelection(settings) === undefined;
-          // What never clears by pinging again, whoever is still unsure of it.
-          const unconfirmed = () =>
-            settings.setup.connect.outcomeUnknown ||
-            connector.appVerificationPending === true ||
-            secureMcpConnectorRuntime()?.getTunnelObservation()?.state ===
-              "outcome_unknown";
-          if (
-            appName === null ||
-            workspace === undefined ||
-            connector.tunnelId === null ||
-            runtime?.state !== "ready" ||
-            runtime.buildId !== buildIdentity.buildId ||
-            runtime.computerGeneration !== settings.computer.generation ||
-            runtime.connectorGeneration !== connector.generation ||
-            !connectionCheckRuntimeReady(secureMcpConnectorRuntime()) ||
-            unconfirmed()
-          ) {
-            const live = secureMcpConnectorRuntime();
-            return refusePrerequisites(
-              `runtime app=${appName !== null} workspace=${workspace !== undefined} tunnel=${connector.tunnelId !== null} state=${runtime?.state ?? "missing"} build=${runtime?.buildId === buildIdentity.buildId} computer=${runtime?.computerGeneration === settings.computer.generation} connector=${runtime?.connectorGeneration === connector.generation} running=${live?.isRunning() ?? "missing"} unresolved=${live?.hasUnresolvedEffect() ?? "missing"}`,
-              connectionCheckRuntimeRefusal({
-                appSelected: appName !== null,
-                workspaceKnown: workspace !== undefined,
-                tunnelPresent: connector.tunnelId !== null,
-                runtimeState: runtime?.state ?? "missing",
-                buildCurrent: runtime?.buildId === buildIdentity.buildId,
-                generationsCurrent:
-                  runtime?.computerGeneration ===
-                    settings.computer.generation &&
-                  runtime?.connectorGeneration === connector.generation,
-                running: live?.isRunning() ?? false,
-                unresolvedEffect:
-                  (live?.hasUnresolvedEffect() ?? false) || unconfirmed(),
-              }) ?? undefined,
-            );
-          }
           const observed = await core.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(observed);
-          if (proof && proof.workspaceId !== workspace)
-            throw new ConnectionCheckRefusal("CONNECTION_CHECK_OWNER_CHANGED");
-          let challenge = connector.challenge;
-          const challengeCurrent =
-            challenge &&
-            challenge.buildId === runtime.buildId &&
-            challenge.runtimeGeneration === runtime.runtimeGeneration &&
-            challenge.computerGeneration === runtime.computerGeneration;
-          // Toolbar/setup ping is the @Farol challenge send. When the previous
-          // one-time challenge was consumed and Go has no retained proof yet,
-          // mint a fresh challenge against the live ready runtime instead of
-          // refusing Send.
-          if (!proof && !challengeCurrent) {
-            const issued = await config.recordSecureMcpChallenge({
-              challenge: randomUUID(),
-              runtimeGeneration: runtime.runtimeGeneration,
-              computerGeneration: runtime.computerGeneration,
-              buildId: runtime.buildId,
-            });
-            if (!issued.ok || issued.snapshot.status !== "ready") {
-              return refusePrerequisites("challenge-mint");
-            }
-            settings = issued.snapshot.settings;
-            challenge = settings.connectors.secureMcp.challenge;
-            if (
-              !challenge ||
-              challenge.buildId !== runtime.buildId ||
-              challenge.runtimeGeneration !== runtime.runtimeGeneration ||
-              challenge.computerGeneration !== runtime.computerGeneration
-            ) {
-              return refusePrerequisites("challenge-stale");
-            }
-          }
+          const { challenge } = connector;
+          // Go found all of these in the settings it holds: the ones shown here
+          // are older. The preparation judges the challenge itself.
+          if (
+            appName === null ||
+            tunnelId === null ||
+            !runtime ||
+            (!proof && !challenge)
+          )
+            return refusePrerequisites(
+              `settings behind ${seen(settings)}`,
+              "CONNECTION_CHECK_HOST_NOT_READY",
+            );
           const challengeSha256 =
             proof?.receipt.challengeSha256 ?? challenge!.challengeSha256;
           const binding: ConnectorAppVerificationBinding = {
-            tunnelId: connector.tunnelId,
+            tunnelId,
             connectorGeneration: connector.generation,
             computerGeneration: settings.computer.generation,
             runtimeGeneration: runtime.runtimeGeneration,
@@ -433,28 +397,13 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             appName,
           };
           expected = binding;
-          // Ask whether the app verification consumed this challenge; this check
-          // claims nothing. Go performs its own exclusive publication immediately
-          // before dispatch intent.
-          if (!proof) {
-            const { answer } = await config.custody("attempted", {
-              challengeSha256,
-            });
-            if (answer.status !== "done")
-              throw new Error("CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE");
-            if (answer.attempted)
-              throw new ConnectionCheckRefusal(
-                "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-              );
-          }
           return {
             selection: {
               mode: proof ? ("status" as const) : ("bootstrap" as const),
               appName,
               model: "temporary-instant" as const,
-              tunnelId: connector.tunnelId,
+              tunnelId,
               computerGeneration: String(settings.computer.generation),
-              ...(workspace === null ? {} : { workspaceId: workspace }),
               challengeDigest: challengeSha256,
               ...(proof ? {} : { challenge: challenge!.value }),
             },

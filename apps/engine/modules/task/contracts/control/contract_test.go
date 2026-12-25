@@ -34,6 +34,7 @@ type memory struct {
 	snapshot   *repo.Snapshot
 	ops        map[string]repo.Operation
 	failFinish bool
+	refusal    error // of the next intent, which is then not stored
 }
 
 func (j *memory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
@@ -60,6 +61,9 @@ func (j *memory) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 func (j *memory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.refusal != nil {
+		return nil, j.refusal
+	}
 	if op, ok := j.ops[i.OperationID]; ok {
 		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
 	}
@@ -602,6 +606,29 @@ func TestFacadeErrorProjectionAndInvalidRequestsPreserveNoEffect(t *testing.T) {
 	requireFailure(t, err, "TASK_REQUEST_CANCELLED")
 	if f.provider.effects != 0 {
 		t.Fatal("cancelled request executed")
+	}
+}
+
+// Nothing was stored or sent, so a Chat is not told that something may have been.
+func TestAFolderAtWorkRefusesAStartAndTheNextTurnByName(t *testing.T) {
+	f := newFixture(t, task.Codex)
+	f.journal.refusal = task.ErrBusy
+	_, err := f.facade.Create(ctx, f.createRequest())
+	requireFailure(t, err, "TASK_PROJECT_BUSY")
+	if len(f.journal.ops) != 0 || f.provider.effects != 0 {
+		t.Fatal("a refused start was stored or sent")
+	}
+	f = newFixture(t, task.Codex)
+	f.create()
+	if out, err := f.facade.Status(ctx, control.TaskRequest{TaskID: "task"}); err != nil || out.Lifecycle != control.Completed {
+		t.Fatal(out, err)
+	}
+	f.selectRoute(2)
+	f.journal.refusal = task.ErrBusy
+	_, err = f.facade.ContinueExact(ctx, control.ContinueExactRequest{OperationID: "continue-1", TaskID: "task", Message: "next", ExpectedDispatchID: "create-1"})
+	requireFailure(t, err, "TASK_PROJECT_BUSY")
+	if len(f.journal.ops) != 1 || f.provider.effects != 1 {
+		t.Fatal("a refused turn was stored or sent")
 	}
 }
 

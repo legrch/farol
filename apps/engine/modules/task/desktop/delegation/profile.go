@@ -33,6 +33,50 @@ type TaskChild interface {
 	TaskRoot() (profile.Root, error)
 }
 
+// Owed asks unfinished of the profile's Task child, when it is called. A child
+// that cannot be named owes nothing.
+func Owed(child TaskChild, unfinished func(profile.Root) bool) func() bool {
+	return func() bool {
+		if Missing(child) {
+			return false
+		}
+		root, err := child.TaskRoot()
+		return err == nil && unfinished(root)
+	}
+}
+
+// The three answers of HandedOff.
+const (
+	handedOffNone    = "none"
+	handedOffSome    = "some"
+	handedOffUnknown = "unknown"
+)
+
+// HandedOff says whether a handed off task is unfinished, for what must not go on
+// over one. look tells of the journal in the profile's Task child: whether such a
+// task is there, whether any was ever handed off, and whether that is all there is
+// to know. What is not all, or a child that cannot be named, is unknown only where
+// serves says that this run turned the handoff on, or where a task was handed off
+// before: elsewhere nothing tells that the handoff was ever used, and nothing is
+// held back for it.
+func HandedOff(child TaskChild, look func(profile.Root) (unfinished, ever, whole bool), serves func() bool) func() string {
+	return func() string {
+		var unfinished, ever, whole bool
+		if !Missing(child) {
+			if root, err := child.TaskRoot(); err == nil {
+				unfinished, ever, whole = look(root)
+			}
+		}
+		switch {
+		case unfinished:
+			return handedOffSome
+		case !whole && (ever || serves()):
+			return handedOffUnknown
+		}
+		return handedOffNone
+	}
+}
+
 // OpenChild opens the journal of the selected profile's Task child and never
 // creates a missing one. The child is read before and after opening: a journal
 // over a child that changed is released and never used.
@@ -51,7 +95,13 @@ func OpenChild[J interface{ Close() error }](bound bool, profileID string, child
 	}
 	current, err := child.TaskRoot()
 	if err != nil || current != root {
-		return none, errors.Join(&Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}, journal.Close())
+		refused := &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		// Joined with a failed release it no longer answers Refused, and reads as
+		// unknown; a released journal leaves the plain refusal.
+		if unreleased := journal.Close(); unreleased != nil {
+			return none, errors.Join(refused, unreleased)
+		}
+		return none, refused
 	}
 	return journal, nil
 }

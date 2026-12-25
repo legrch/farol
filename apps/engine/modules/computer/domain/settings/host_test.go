@@ -219,6 +219,75 @@ func TestARouteSetAsideIsNotTakenToAnotherFile(t *testing.T) {
 	}
 }
 
+// A proven Codex gives way to one that proves less only where its own file was
+// checked, or is known to be gone.
+func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
+	const elsewhere = "/opt/codex-0.177.4/codex"
+	d := rich(t)
+	at := func(host Host, selected, missing string) Host {
+		host.SelectedPath, host.MissingPath = selected, missing
+		return host
+	}
+	less := unproven(t, d, elsewhere)
+	silent := less
+	silent.TaskSource = nil
+	failed := made(t, HostFailed("unreachable", ""), d)
+	for name, row := range map[string]struct {
+		saved   *document.Object
+		host    Host
+		refused bool
+	}{
+		"another file that proves less":           {d, at(less, elsewhere, ""), true},
+		"another file that says nothing":          {d, at(silent, elsewhere, ""), true},
+		"nothing measured beside it":              {d, less, true},
+		"another path is gone":                    {d, at(less, elsewhere, "/opt/other"), true},
+		"the saved file is gone":                  {d, at(less, elsewhere, "/opt/codex"), false},
+		"another file that is proven":             {d, at(proven(d, elsewhere, "9"), elsewhere, ""), false},
+		"the saved file itself":                   {d, at(unproven(t, d, "/opt/codex"), "/opt/codex", ""), false},
+		"a link to the saved file":                {d, at(unproven(t, d, "/opt/codex"), "/opt/link", ""), false},
+		"the saved path, now a link to elsewhere": {d, at(less, "/opt/codex", ""), false},
+		"over one whose check failed":             {failed, at(less, elsewhere, ""), false},
+		"over an unproven one":                    {made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d), at(less, elsewhere, ""), false},
+		"over one without a source":               {d.With("nativeHosts.codex.taskSource", nil), at(less, elsewhere, ""), false},
+		"over none":                               {made(t, ClearHost, d), at(less, elsewhere, ""), false},
+	} {
+		next, err := RecordHost(row.host, docTime)(row.saved)
+		if row.refused {
+			if !errors.Is(err, HostIncompatible) || next != nil {
+				t.Error(name, err)
+			}
+			continue
+		}
+		if err != nil || next.Text("nativeHosts.codex.executablePath") != row.host.ExecutablePath {
+			t.Error(name, err)
+		}
+	}
+}
+
+// A failed check counts against the saved Codex only where it was of its file,
+// under whatever name, and where nothing is saved.
+func TestAFailedCheckOfAnotherFileSaysNothingOfTheSavedOne(t *testing.T) {
+	d := rich(t)
+	for name, row := range map[string]struct {
+		saved               *document.Object
+		selected, canonical string
+		counts              bool
+	}{
+		"the saved file":                {d, "/opt/codex", "/opt/codex", true},
+		"the saved file, gone":          {d, "/opt/codex", "", true},
+		"a link to it":                  {d, "/opt/link", "/opt/codex", true},
+		"another file":                  {d, "/opt/other", "/opt/other", false},
+		"another file, not known where": {d, "/opt/other", "", false},
+		"a check of what is saved":      {d, "", "", true},
+		"no saved file":                 {made(t, ClearHost, d), "/opt/other", "/opt/other", true},
+	} {
+		next, err := OfSavedHost(row.selected, row.canonical, HostFailed("unsupported", "0.177.4"))(row.saved)
+		if err != nil || (next != row.saved) != row.counts {
+			t.Error(name, err)
+		}
+	}
+}
+
 func TestAProvenHostThatReplacesAProvenOneDropsItsRoute(t *testing.T) {
 	d := rich(t)
 	next := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), d)

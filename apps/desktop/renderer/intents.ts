@@ -7,6 +7,7 @@ import {
   signInOpenSaid,
 } from "../../../src/ui/remedy";
 import {
+  SETTINGS_UNUSABLE,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../../../src/ui/root";
@@ -206,6 +207,8 @@ export function actionFeedback(result: Intent): string {
   if (kept) return kept;
   const own = writtenRefusal(result);
   if (own) return own;
+  if (result.state === "refused" && result.code === "SETTINGS_UNAVAILABLE")
+    return SETTINGS_UNUSABLE;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

@@ -53,7 +53,6 @@ export function connectorCheckHost(
     get connectorConnection() {
       return owner("connectorConnection");
     },
-    randomUUID: call("randomUUID"),
     connectorVerificationProof: call("connectorVerificationProof"),
     configurationFailure: call("configurationFailure"),
     embeddedBrowserEnabled: call("embeddedBrowserEnabled"),

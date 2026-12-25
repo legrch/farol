@@ -116,9 +116,11 @@ type UnattemptedQuery struct {
 
 type UnattemptedResult struct{ Unattempted bool }
 
-// Unattempted reports whether a refused selection preceded any provider client
-// attempt. The read slot is claimed BEFORE any client factory or registration,
-// so its absence under the same gate proves none was attempted.
+// Unattempted reports whether a refused selection preceded any attempt of the
+// selected read's provider client. The read slot is claimed BEFORE that client's
+// factory and registration, so its absence under the same gate proves none was
+// attempted. The clients of Chat turns and of the handoff are not the read's:
+// Close ends them and reports their failures whatever this answers.
 func (s *Service) Unattempted(_ context.Context, q UnattemptedQuery) (*UnattemptedResult, error) {
 	if s == nil {
 		return nil, task.ErrUnavailable
@@ -128,7 +130,7 @@ func (s *Service) Unattempted(_ context.Context, q UnattemptedQuery) (*Unattempt
 	}
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
-	return &UnattemptedResult{Unattempted: !s.d.Closed.Load() && s.read == nil && len(s.clients) == 0}, nil
+	return &UnattemptedResult{Unattempted: !s.d.Closed.Load() && s.read == nil}, nil
 }
 
 // Reads hands the selected-read service one lifetime and the publication that

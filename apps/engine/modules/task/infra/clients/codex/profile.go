@@ -20,6 +20,8 @@ type ProfileSelection struct {
 	Interrupt InterruptQualification
 	// Zero leaves a handed off task without create and follow-up.
 	Message MessageQualification
+	// Measured is that of the snapshot.
+	Measured bool
 }
 
 func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
@@ -56,7 +58,7 @@ type Native struct {
 func NewNative() *Native {
 	boundary, reads := nativeBoundaries()
 	return &Native{Verifier: boundary(), Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
+		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
 	}}}
 }
 
@@ -91,7 +93,7 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAut
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
-	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt, Message: o.Selected.Message}, ProfileAuthority(o)
+	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt, Message: o.Selected.Message, Measured: o.Selected.Measured}, ProfileAuthority(o)
 }
 
 // PublishedTurn follows one live publication over a fixed host and private
@@ -153,9 +155,10 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	}
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
 	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
+	held := snapshot.sealed()
 	return clientport.ProfileSeal{
 		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt},
-		Source:    r.Source, Snapshot: snapshot, Selected: selected,
+		Source:    r.Source, Snapshot: held, Selected: selected,
 		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
 			read := func(ctx context.Context) (AuthoritySnapshot, error) {
 				if err := fence(ctx); err != nil {
@@ -171,9 +174,9 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 				if exact != ref {
 					return AuthoritySnapshot{}, task.ErrIdentity
 				}
-				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode), nil
+				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode).sealed(), nil
 			}
-			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
+			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: held, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
 			if err != nil {
 				return nil, err
 			}
@@ -200,7 +203,7 @@ func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Refer
 	if !current || granted == nil {
 		return peer.SelectedPublication{}, task.ErrUnavailable
 	}
-	grant := *granted
+	grant := granted.sealed()
 	return peer.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
 }
 

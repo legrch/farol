@@ -25,10 +25,20 @@ type TaskPublicationSource struct {
 	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
 	ProjectBoundCreateStatus                                        bool
 	Followup                                                        *TaskPublicationFollowup
+	// Measured says that this run of the desktop read this executable's schema and
+	// found no message proof. Without it a missing one is not known to be lacking.
+	Measured           bool
+	Message, Interrupt *TaskPublicationControl
 }
 
 // TaskPublicationFollowup is the independent follow-up schema witness.
 type TaskPublicationFollowup struct {
+	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
+}
+
+// TaskPublicationControl is the independent schema witness of one further
+// control, measured by this run of the desktop and saved nowhere.
+type TaskPublicationControl struct {
 	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
 }
 
@@ -63,4 +73,7 @@ type TaskPublication struct {
 	VerifiedComputerGeneration                                      uint64
 	VerifiedWorkspaceID, Access                                     string
 	Followup                                                        *TaskPublicationFollowup
+	// Measured is that of the source.
+	Measured           bool
+	Message, Interrupt *TaskPublicationControl
 }

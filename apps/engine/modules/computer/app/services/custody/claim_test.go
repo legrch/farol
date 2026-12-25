@@ -151,3 +151,77 @@ func TestClearWithdrawsOnlyThisAttemptsMark(t *testing.T) {
 	f.document = f.document.With("computer.generation", uint64(4))
 	want(t, clear(s, false), Refused, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
 }
+
+// moves are the ways the settings can move from under a check that began over
+// ready: each spoils one part of its scope.
+var moves = map[string]struct {
+	path  string
+	value any
+}{
+	"tunnel":               {"connectors.secureMcp.tunnelId", "tunnel_other"},
+	"connector generation": {"connectors.secureMcp.generation", uint64(9)},
+	"computer generation":  {"computer.generation", uint64(9)},
+	"runtime":              {"connectors.secureMcp.runtime", nil},
+	"runtime generation":   {"connectors.secureMcp.runtime.runtimeGeneration", receipt},
+	"runtime build":        {"connectors.secureMcp.runtime.buildId", receipt},
+	"challenge":            {"connectors.secureMcp.challenge.challengeSha256", receipt},
+	"consumed challenge":   {"connectors.secureMcp.challenge", nil},
+	"folder check":         {"setup.computer.verified.workspaceId", nil},
+	"chosen app":           {"connectors.secureMcp.chatgptApp", nil},
+	"app name":             {"connectors.secureMcp.chatgptApp.name", "Other"},
+}
+
+// The desktop asks no settings itself once a check is prepared: each of the
+// three commands says that they moved, and none writes over them.
+func TestSettingsThatMovedAreSaidByEveryCommandOfACheck(t *testing.T) {
+	const moved = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+	for label, move := range moves {
+		t.Run(label, func(t *testing.T) {
+			s, f := service(t)
+			proven(f)
+			f.document = f.document.With(move.path, move.value)
+			want(t, claim(t, s, ClaimCommand{Scope: asked()}), Refused, moved)
+			for _, separate := range []bool{false, true} {
+				out, err := s.Clear(context.Background(), ClearCommand{Scope: asked(), Separate: separate})
+				if err != nil {
+					t.Fatal(err)
+				}
+				want(t, out.Outcome, Refused, moved)
+			}
+			scope := asked()
+			out := attach(t, s, AttachCommand{Scope: &scope, Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}})
+			want(t, out.Outcome, Refused, moved)
+			if out.Evidence != nil || len(f.calls) != 0 {
+				t.Fatal("moved settings were written or a proof was read", f.calls)
+			}
+		})
+	}
+}
+
+// What the desktop refuses before it opens a page is refused by the claim too,
+// so an early answer that is missing or stale never leads to a Send.
+func TestTheClaimRefusesARuntimeThatIsNotReadyForItsChallenge(t *testing.T) {
+	for label, path := range map[string]string{
+		"runtime computer":     "connectors.secureMcp.runtime.computerGeneration",
+		"runtime connector":    "connectors.secureMcp.runtime.connectorGeneration",
+		"challenge computer":   "connectors.secureMcp.challenge.computerGeneration",
+		"challenge runtime":    "connectors.secureMcp.challenge.runtimeGeneration",
+		"challenge build":      "connectors.secureMcp.challenge.buildId",
+		"runtime state":        "connectors.secureMcp.runtime.state",
+		"folder check's count": "setup.computer.verified.configRevision",
+	} {
+		s, f := service(t)
+		var value any = uint64(9)
+		switch label {
+		case "challenge runtime", "challenge build":
+			value = receipt
+		case "runtime state":
+			value = "unreachable"
+		}
+		f.document = f.document.With(path, value)
+		out := claim(t, s, ClaimCommand{Scope: asked()})
+		if out.Status != Refused || out.Code != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" || len(f.calls) != 0 {
+			t.Fatal(label, out.Status, out.Code, f.calls)
+		}
+	}
+}

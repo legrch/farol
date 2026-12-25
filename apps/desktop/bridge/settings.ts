@@ -127,6 +127,11 @@ export class SettingsDocuments {
     return this.latest?.error;
   }
 
+  /** The Codex Go wants checked again, as its newest state says. */
+  get unproven(): SettingsDocumentState["unproven"] {
+    return this.latest?.unproven;
+  }
+
   // Shows every newer state from now on, the last one known first, and waits
   // for the writes Go makes on its own.
   follow(
@@ -194,6 +199,11 @@ export class SettingsDocuments {
           ? { withheld: true }
           : { unanswered: named };
     return this.effect("publish", body, "SettingsDocumentPublish");
+  }
+
+  /** Gives Go a check the owner did not ask for. Nothing of it is saved. */
+  prove(measured: string): Promise<SettingsReply> {
+    return this.effect("publish", { measured }, "SettingsDocumentPublish");
   }
 
   /** One command of the connector key's owner, asked once. */

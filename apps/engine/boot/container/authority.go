@@ -116,8 +116,8 @@ func (a *authorityArea) route() *folderdesktop.Wire {
 // calls is the desktop route of a change and of the holds that exclude one.
 func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
 	document := a.runtime.document
-	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Desktop: a.facts,
-		Slot: a.slot, Commanded: commanded, Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
+	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Unchanged: document.Unchanged, Desktop: a.facts,
+		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		State: document.Shown, Claim: document.Claim}
 }
 

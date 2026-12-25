@@ -18,6 +18,19 @@ const filesystemMaxBytes = 32 << 20
 const filesystemMaxTasks = 1024
 const filesystemMaxOperations = 8192
 
+// What a launch and a message leave free of both bounds, for the end of what they
+// start: a full journal would keep a running worker that nobody can stop.
+const filesystemEndBytes = 4 << 20
+const filesystemEndOperations = 64
+
+// filesystemBounds is how far an admission of the action may fill the journal.
+func filesystemBounds(action task.Action) (size, operations int) {
+	if action == task.Cancel || action == task.Deliver {
+		return filesystemMaxBytes, filesystemMaxOperations
+	}
+	return filesystemMaxBytes - filesystemEndBytes, filesystemMaxOperations - filesystemEndOperations
+}
+
 type filesystemImage struct {
 	ProfileID  string
 	Version    uint8
@@ -43,8 +56,11 @@ type filesystemOperation struct {
 func filesystemStored(op repo.Operation) filesystemOperation {
 	return filesystemOperation{Reservation: op.Reservation, Events: op.Events, Intent: op.Intent, Lineage: op.Lineage, Receipt: op.Receipt, Settled: op.Settled}
 }
+
+// operation is the only way of a stored receipt out of the journal, so no reader
+// can take one that is never known for a refusal.
 func (o filesystemOperation) operation() repo.Operation {
-	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt, Settled: o.Settled}
+	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
 }
 
 type filesystemEnvelope struct {
@@ -84,7 +100,7 @@ func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	}
 	out = append(out, '\n')
 	if len(out) > filesystemMaxBytes {
-		return nil, task.ErrUnavailable
+		return nil, task.ErrFull
 	}
 	return out, nil
 }

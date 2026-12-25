@@ -27,7 +27,13 @@ func (f *LaunchFlag) Set(value string) error {
 type ReadLaunch struct {
 	HostID      string
 	TrustedTemp string
+	// Handoff is what the owner turned on beside the read.
+	Handoff HandoffRights
 }
+
+// HandoffRights are the rights of the task handoff. Nothing decodes them: no
+// flag and no desktop setting sets them yet, so every launch has them off.
+type HandoffRights struct{ See, Control bool }
 
 func (r ReadLaunch) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
 

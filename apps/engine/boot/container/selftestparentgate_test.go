@@ -490,8 +490,10 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	closed := rt.Close()
 	want := strings.Join([]string{
 		"custody close unconfirmed",
-		"TASK_OUTCOME_UNKNOWN",
+		// The run withdraws its publication before it ends the read, so a read that
+		// ends slowly is never waited for under a live one.
 		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)",
+		"TASK_OUTCOME_UNKNOWN",
 		"unsettled endpoint",
 		"CHAT_LIFECYCLE_UNSETTLED",
 		"CHAT_JOURNAL_INVALID",

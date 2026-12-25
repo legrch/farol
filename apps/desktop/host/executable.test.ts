@@ -81,8 +81,6 @@ async function fixture() {
     env: {} as Record<string, string | undefined>,
     // The Codex the settings hold, where they hold one.
     saved: undefined as string | undefined,
-    // Whether the handoff of the saved one was proven on this machine.
-    proven: false,
     dialog: { canceled: false, filePaths: [] as string[] },
     codexProbe: vi.fn(
       async (..._arguments: unknown[]) => codexProbe as unknown,
@@ -92,7 +90,7 @@ async function fixture() {
       ok: true,
     })),
     recordCodexHostFailure: vi.fn(
-      async (..._input: unknown[]): Promise<Recorded> => ({
+      async (_input: unknown): Promise<Recorded> => ({
         ok: true,
       }),
     ),
@@ -107,9 +105,7 @@ async function fixture() {
       const result =
         kind === "codexHost"
           ? await state.recordCodexHost(input)
-          : await state.recordCodexHostFailure(
-              ...(Object.values(input) as [string, string?]),
-            );
+          : await state.recordCodexHostFailure(input);
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
     },
   };
@@ -120,15 +116,7 @@ async function fixture() {
         : {
             status: "ready",
             settings: {
-              nativeHosts: {
-                codex: {
-                  executablePath: state.saved,
-                  localVerification: state.proven ? {} : null,
-                  taskSource: state.proven
-                    ? { evidence: { handoff: { status: "supported" } } }
-                    : null,
-                },
-              },
+              nativeHosts: { codex: { executablePath: state.saved } },
             },
           },
     recordSecureMcpTunnelClient: async (input: unknown) => {
@@ -295,6 +283,7 @@ describe("verifyCodexExecutable", () => {
       schemaSha256: sha("b"),
       taskSource: { handoff: { status: "supported" } },
       buildId: sha("c"),
+      selectedPath: target,
     });
     expect(result).toEqual({
       ok: true,
@@ -335,20 +324,6 @@ describe("verifyCodexExecutable", () => {
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
   });
 
-  it.each(["CODEX_HOST_INCOMPATIBLE", "CODEX_HOST_PROBE_FAILED"])(
-    "keeps the saved Codex as it is when another file is refused with %s",
-    async (thrown) => {
-      const s = await fixture();
-      s.state.saved = await file(s.directory, "kept", "codex");
-      const picked = await file(s.directory, "picked", "codex");
-      s.state.codexProbe.mockRejectedValue(new Error(thrown));
-      expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
-        failed(thrown),
-      );
-      expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
-    },
-  );
-
   const unproven = {
     ...codexProbe,
     taskSource: {
@@ -359,69 +334,82 @@ describe("verifyCodexExecutable", () => {
     },
   };
 
-  it("keeps the proven Codex when the handoff of another file is refused", async () => {
+  // Go decides which Codex may take the place of the saved one. Here is only what
+  // it is told of the files.
+  it("shows Go's refusal of a Codex that proves less, and records no failure", async () => {
     const s = await fixture();
     s.state.saved = await file(s.directory, "kept", "codex");
-    s.state.proven = true;
     const picked = await file(s.directory, "picked", "codex");
     s.state.codexProbe.mockResolvedValue(unproven);
+    s.state.recordCodexHost.mockResolvedValue({
+      ok: false,
+      error: "CODEX_HOST_INCOMPATIBLE",
+    });
     expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
       failed("CODEX_HOST_INCOMPATIBLE"),
     );
-    expect(s.state.recordCodexHost).not.toHaveBeenCalled();
+    const told = s.state.recordCodexHost.mock.calls[0]![0];
+    expect(told).toMatchObject({ selectedPath: picked });
+    expect(told).not.toHaveProperty("missingPath");
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["nothing proven is saved", false, false],
-    ["the proven file is gone", true, true],
-  ])(
-    "saves a Codex without a proven handoff where %s",
-    async (_case, proven, gone) => {
-      const s = await fixture();
-      s.state.saved = await file(s.directory, "kept", "codex");
-      s.state.proven = proven;
-      if (gone) await rm(s.state.saved);
-      const picked = await file(s.directory, "picked", "codex");
-      s.state.codexProbe.mockResolvedValue(unproven);
-      await s.subject.verifyCodexExecutable(command, picked);
-      expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("records what a check of the proven file itself now says", async () => {
+  it("tells Go that the saved file is gone, also where its folder is", async () => {
     const s = await fixture();
-    s.state.saved = await file(s.directory, "kept", "codex");
-    s.state.proven = true;
+    const picked = await file(s.directory, "picked", "codex");
     s.state.codexProbe.mockResolvedValue(unproven);
-    await s.subject.verifyCodexExecutable(command, s.state.saved);
-    expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
+    for (const gone of [
+      path.join(s.directory, "gone", "codex"),
+      path.join(picked, "codex"),
+    ]) {
+      s.state.saved = gone;
+      await s.subject.verifyCodexExecutable(command, picked);
+      expect(s.state.recordCodexHost).toHaveBeenLastCalledWith(
+        expect.objectContaining({ selectedPath: picked, missingPath: gone }),
+      );
+    }
   });
 
-  it("replaces the proven Codex with another whose handoff is proven", async () => {
+  it("does not call a saved file gone that it could not look at", async () => {
     const s = await fixture();
-    s.state.saved = await file(s.directory, "kept", "codex");
-    s.state.proven = true;
+    // A link that leads to itself: neither found nor known to be missing.
+    s.state.saved = path.join(s.directory, "loop");
+    await symlink(s.state.saved, s.state.saved);
     const picked = await file(s.directory, "picked", "codex");
+    s.state.codexProbe.mockResolvedValue(unproven);
     await s.subject.verifyCodexExecutable(command, picked);
     expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
+    expect(s.state.recordCodexHost.mock.calls[0]![0]).not.toHaveProperty(
+      "missingPath",
+    );
   });
 
-  it("records a failed check of the saved Codex, also through a link to it", async () => {
+  it("tells Go which file a failed check was of, also through a link", async () => {
     const s = await fixture();
     s.state.saved = await file(s.directory, "kept", "codex");
     const link = path.join(s.directory, "codex-link");
     await symlink(s.state.saved, link);
+    const picked = await file(s.directory, "picked", "codex");
     s.state.codexProbe.mockRejectedValue(new Error("CODEX_HOST_PROBE_FAILED"));
-    for (const checked of [s.state.saved, link]) {
-      await s.subject.verifyCodexExecutable(command, checked);
+    for (const checked of [s.state.saved, link, picked]) {
+      expect(await s.subject.verifyCodexExecutable(command, checked)).toEqual(
+        failed("CODEX_HOST_PROBE_FAILED"),
+      );
     }
     await rm(s.state.saved);
     await s.subject.verifyCodexExecutable(command, s.state.saved);
-    expect(s.state.recordCodexHostFailure.mock.calls).toEqual([
-      ["unreachable"],
-      ["unreachable"],
-      ["unreachable"],
+    const failure = "unreachable";
+    expect(
+      s.state.recordCodexHostFailure.mock.calls.map(([input]) => input),
+    ).toEqual([
+      {
+        failure,
+        selectedPath: s.state.saved,
+        canonicalPath: s.state.saved,
+      },
+      { failure, selectedPath: link, canonicalPath: s.state.saved },
+      { failure, selectedPath: picked, canonicalPath: picked },
+      { failure, selectedPath: s.state.saved },
     ]);
   });
 
@@ -458,9 +446,10 @@ describe("verifyCodexExecutable", () => {
       expect(
         await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
       ).toEqual(failed(refusal));
-      expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
-        kind,
-      );
+      expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
+        failure: kind,
+        selectedPath: "/fixture/codex",
+      });
     },
   );
 
@@ -475,10 +464,11 @@ describe("verifyCodexExecutable", () => {
       }),
     );
     await s.subject.verifyCodexExecutable(command, "/fixture/codex");
-    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
-      "unsupported",
-      "0.177.4",
-    );
+    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
+      failure: "unsupported",
+      version: "0.177.4",
+      selectedPath: "/fixture/codex",
+    });
   });
 
   it("treats a thrown non-error as an unreachable host", async () => {
@@ -487,9 +477,10 @@ describe("verifyCodexExecutable", () => {
     expect(
       await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
     ).toEqual(failed("CODEX_HOST_PROBE_FAILED"));
-    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
-      "unreachable",
-    );
+    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
+      failure: "unreachable",
+      selectedPath: "/fixture/codex",
+    });
   });
 
   it("returns the failure record's own refusal and does not map the probe error", async () => {

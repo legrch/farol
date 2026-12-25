@@ -107,7 +107,7 @@ func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 }
 
 func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
-	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "project", "writer", "model", "missing", "completed", "failed", "interrupted", "another-active", "two-active", "grant", "physical", "expired", "capacity"} {
+	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "missing", "completed", "failed", "interrupted", "unknown-status", "another-active", "grant", "physical", "expired", "capacity"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newCancelFixture(t)
 			d := cancelDispatch(c.selection, "reject-cancel")
@@ -147,30 +147,18 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 			f.handle = func(q fixtureRequest) (any, bool) {
 				v, drop := cancelResponse(f, q)
 				m, _ := v.(map[string]any)
-				if q.method == "thread/read" {
-					thread := m["thread"].(map[string]any)
-					switch mode {
-					case "thread":
-						thread["id"] = "another-thread"
-					case "project":
-						thread["projectId"] = "another-project"
-					case "writer":
-						thread["cwd"] = "/other/writer"
-					case "model":
-						thread["model"] = "another-model"
-					}
+				if q.method == "thread/read" && mode == "thread" {
+					m["thread"].(map[string]any)["id"] = "another-thread"
 				}
 				if q.method == "thread/turns/list" {
 					row := m["data"].([]any)[0].(map[string]any)
 					switch mode {
 					case "missing":
 						m["data"] = []any{}
-					case "completed", "failed", "interrupted":
+					case "completed", "failed", "interrupted", "unknown-status":
 						row["status"] = mode
 					case "another-active":
 						row["id"] = "another-turn"
-					case "two-active":
-						m["data"] = append(m["data"].([]any), map[string]any{"id": "another-turn", "status": "inProgress"})
 					}
 				}
 				return v, drop
@@ -178,6 +166,114 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 			r, err := c.Cancel(context.Background(), d, progress)
 			if err != nil || r.State != task.Rejected || r.CancelRequested || len(f.seen("turn/interrupt")) != 0 {
 				t.Fatalf("unqualified interrupt: %+v %v", r, err)
+			}
+		})
+	}
+}
+
+// The live selection of a running turn: whatever its thread says by now of the model,
+// the project and the folder, and whatever Codex lists that this client cannot read, a
+// stop of exactly this turn is sent. Refused, every later press would meet the same.
+func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *testing.T) {
+	for _, mode := range []string{"project", "writer", "model", "lists", "unreadable-turn", "later-page"} {
+		t.Run(mode, func(t *testing.T) {
+			c, f := newCancelFixture(t)
+			if c.selection.StopOnly {
+				t.Fatal("not a live selection")
+			}
+			if caps, err := c.Supports(context.Background(), c.selection.Binding); err != nil || !caps.Cancel || !caps.Message {
+				t.Fatal(caps, err)
+			}
+			f.handle = func(q fixtureRequest) (any, bool) {
+				v, drop := cancelResponse(f, q)
+				m, _ := v.(map[string]any)
+				switch q.method {
+				case "model/list", "project/list":
+					if mode == "lists" {
+						m["data"] = []any{}
+					}
+				case "thread/read":
+					thread := m["thread"].(map[string]any)
+					switch mode {
+					case "project":
+						thread["projectId"] = "another-project"
+					case "writer":
+						thread["cwd"] = "/other/writer"
+					case "model":
+						thread["model"] = "another-model"
+					}
+				case "thread/turns/list":
+					row := m["data"].([]any)[0]
+					switch mode {
+					case "unreadable-turn":
+						m["data"] = []any{map[string]any{"id": "another-turn", "status": "of a later Codex"}, row}
+					case "later-page":
+						if string(q.params["cursor"]) == "null" {
+							m["data"], m["nextCursor"] = []any{map[string]any{"id": "another-turn", "status": "completed"}}, "more"
+						}
+					}
+				}
+				return v, drop
+			}
+			r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "live-stop"), func(task.Reference) error { return nil })
+			sent := f.seen("turn/interrupt")
+			if err != nil || r.State != task.Known || !r.CancelRequested || len(sent) != 1 || !equals(sent[0].params, "threadId", "thread-exact") || !equals(sent[0].params, "turnId", "turn-exact") {
+				t.Fatalf("the running turn was not stopped: %+v %v", r, err)
+			}
+			if mode == "project" || mode == "writer" || mode == "model" || mode == "lists" {
+				if r, err := c.Message(context.Background(), messageDispatch(c.selection, "live-message"), func(task.Reference) error { t.Error("unproven message"); return nil }); err != nil || r.State != task.Rejected || len(f.seen("turn/steer")) != 0 {
+					t.Fatalf("a message lost its proof: %+v %v", r, err)
+				}
+			}
+		})
+	}
+}
+
+// One turn runs in a thread. A newer one that runs ended the named one. An older one
+// that is still listed so did not, for the named one began after it, and refusing over
+// it would refuse every press. Where the order is not proven no age is known.
+func TestSourceOnlyCancelWeighsAnotherRunningTurnByItsAge(t *testing.T) {
+	own := map[string]any{"id": "turn-exact", "status": "inProgress"}
+	other := map[string]any{"id": "another-turn", "status": "inProgress"}
+	unreadable := map[string]any{"id": "another-turn", "status": "of a later Codex"}
+	for name, tc := range map[string]struct {
+		pages   [][]any
+		ordered bool
+		sent    int
+	}{
+		"newer":                     {pages: [][]any{{other, own}}, ordered: true},
+		"newer, on the page before": {pages: [][]any{{other}, {own}}, ordered: true},
+		"newer and unreadable":      {pages: [][]any{{unreadable, own}}, ordered: true, sent: 1},
+		"older":                     {pages: [][]any{{own, other}}, ordered: true, sent: 1},
+		"older, on the next page":   {pages: [][]any{{own}, {other}}, ordered: true, sent: 1},
+		"listed before, no order":   {pages: [][]any{{other, own}}, sent: 1},
+		"listed after, no order":    {pages: [][]any{{own, other}}, sent: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newCancelFixture(t)
+			if tc.ordered {
+				c.followup = followupQualification(c.selection)
+			}
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method != "thread/turns/list" {
+					return cancelResponse(f, q)
+				}
+				page, more := 0, any(nil)
+				if string(q.params["cursor"]) != "null" {
+					page = 1
+				} else if len(tc.pages) > 1 {
+					more = "more"
+				}
+				return map[string]any{"data": tc.pages[page], "nextCursor": more}, false
+			}
+			r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "weighed-stop"), func(task.Reference) error { return nil })
+			if err != nil || len(f.seen("turn/interrupt")) != tc.sent || (r.State == task.Known) != (tc.sent == 1) || tc.sent == 0 && r.Code != "CODEX_ACTIVE_TURN_REQUIRED" {
+				t.Fatalf("stop beside another running turn: %+v %v", r, err)
+			}
+			for _, q := range f.seen("thread/turns/list") {
+				if _, asked := q.params["sortDirection"]; asked != tc.ordered || asked && !equals(q.params, "sortDirection", "desc") {
+					t.Fatal("the order was not asked for as it is proven", q.params)
+				}
 			}
 		})
 	}
@@ -516,6 +612,9 @@ func TestSourceOnlyControlOfATurnSeenToEndIsRefused(t *testing.T) {
 			r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { t.Error("ended turn lineage"); return nil })
 			if err != nil || r.State != task.Rejected || r.Code != "CODEX_ACTIVE_TURN_REQUIRED" || len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
 				t.Fatalf("control of an ended turn: %+v %v", r, err)
+			}
+			if err := c.Close(context.Background()); err != nil || c.Ended() != completeRef() {
+				t.Fatal("a closed client lost the end it was told", c.Ended(), err)
 			}
 		})
 	}

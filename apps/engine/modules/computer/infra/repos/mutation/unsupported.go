@@ -50,3 +50,9 @@ func inspectSettledExisting(context.Context, Root, [settledRecordCount]ExpectedS
 func inspectInterruptedChatSettledExisting(context.Context, Root, [interruptedChatSettledRecordCount]ExpectedSettledRecord, func(InterruptedChatSettledInspection) error) (*InterruptedChatSettledInspection, error) {
 	return nil, unavailable()
 }
+
+// Retired are the records under the launch root's mutations that an earlier
+// release wrote; here they cannot be read.
+type Retired struct{ Root string }
+
+func (Retired) Settled(context.Context) (bool, error) { return false, unavailable() }

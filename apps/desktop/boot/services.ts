@@ -10,6 +10,7 @@ import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
+import { askedCheckRunning } from "../host/recheck";
 import { retainedRoutes } from "../host/stop";
 import { exposeRelayDirectory } from "../host/witness";
 import { createBridge } from "../runtime/bridge";
@@ -60,6 +61,7 @@ export function composeServices(
   const retainedConversation = createRetainedConversation(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
     () => base.pageNotice.conversationSetAside(),
+    () => base.pageNotice.conversationUnread(),
   );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission(
@@ -68,7 +70,7 @@ export function composeServices(
       directChatStart: () => cells.chat.directStart.get() !== null,
       workspaceEdit: () => cells.work.edit.get() !== null,
       codexAgent: () => done.codexAgentOperationActive(),
-      hostCheck: () => cells.work.hostCheckClients.size > 0,
+      hostCheck: () => askedCheckRunning(cells.work.hostCheckClients),
       connectorStart: () => cells.connector.startInFlight.get() !== null,
       engineRestart: () => cells.run.engine.get() === "restarting",
       engineDown: () => engineDown(cells.run.engine.get()),
