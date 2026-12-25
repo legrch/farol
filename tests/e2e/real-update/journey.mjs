@@ -1,6 +1,9 @@
 // A real update of a real package on a disposable hosted Mac. See
 // docs/development/ci.md, "A real update on a hosted Mac".
 //   node tests/e2e/real-update/journey.mjs probe
+//   node tests/e2e/real-update/journey.mjs update <folder of packages>
+// The folder holds one folder for each new version, oldest first, with the
+// three files that tooling/prepare-release-archive.py wrote.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,12 +38,22 @@ async function prepare() {
     ]),
   );
   say("installing with the public installer from the real GitHub");
-  execFileSync("/bin/sh", [installer, OLD.tag.slice(1)], { stdio: "inherit" });
-  mac.sayInstalled();
-  mac.sayRecords();
+  await install(tool, installer, OLD.tag.slice(1));
   mac.trustOwnAuthority(work);
   await mac.becomeGithub(work);
   return { work, window: tool, releases, heard: mac.requests(work).length };
+}
+
+/** The installer ends by opening Farol, which is then quit from its menu. */
+async function install(window, installer, version) {
+  execFileSync("/bin/sh", [installer, version], {
+    stdio: "inherit",
+    env: mac.session(),
+  });
+  mac.sayInstalled();
+  await runs(window, version);
+  await mac.quit(window);
+  mac.sayRecords();
 }
 
 const askedForReleases = (work, from) =>
@@ -90,21 +103,286 @@ async function probe() {
   mac.sayRecords();
 }
 
-const journeys = { probe };
+const OFFERS = ["Update available", "A new version is available"];
+const TROUBLE = [
+  "did not finish",
+  "didn’t finish",
+  "needs attention",
+  "needs recovery",
+  "Recovery is blocked",
+  "unconfirmed",
+  "not confirmed",
+];
+
+/** The desktop with a window of its own, from the installed place. */
+async function runs(window, version, except) {
+  const app = await until(`a desktop runs`, 900, () => {
+    const found = mac.desktop();
+    return found && found.pid !== except ? found : null;
+  });
+  if (!app.command.startsWith(`${mac.APP}/`))
+    throw new Error(`NOT_FROM_THE_INSTALLED_PLACE: ${app.command}`);
+  await until("it has its main window", 300, () =>
+    /AXWindow\t\w+\tFarol/u.test(window.tree()),
+  );
+  const installed = mac.installedVersion();
+  if (!installed.startsWith(`${version} `))
+    throw new Error(`INSTALLED_VERSION: ${installed}`);
+  say(`Farol ${installed} runs from ${mac.APP}, process ${app.pid}`);
+  return app;
+}
+
+/** Shows every change of Farol's processes until the version is running. */
+async function watchRestart(before) {
+  let shown = "";
+  const from = Date.now();
+  for (;;) {
+    const all = mac.farolProcesses();
+    const line = all
+      .map(({ pid, command }) => `${pid}:${kind(command)}`)
+      .join(" ");
+    if (line !== shown) say(`  now ${line || "nothing of Farol runs"}`);
+    shown = line;
+    const app = mac.desktop();
+    if (app && app.pid !== before.pid) {
+      say(`the new desktop came after ${(Date.now() - from) / 1000} s`);
+      return app;
+    }
+    if (Date.now() - from > 900_000) throw new Error("NO_NEW_DESKTOP");
+    await mac.pause(250);
+  }
+}
+
+function kind(command) {
+  const part = /(run-[a-z-]+|publish-[a-z-]+|serve[a-z-]*)/u.exec(command);
+  if (part) return part[1];
+  const type = /--type=([a-z-]+)/u.exec(command);
+  if (type) return type[1];
+  if (command.includes("MacOS/Electron ")) return "electron";
+  return path.basename(command.split(" ")[0]);
+}
+
+async function openUpdates(window) {
+  await window.menu("Check for Updates…");
+  await window.shows(60, "Farol Updates");
+}
+
+async function offered(window, version) {
+  await openUpdates(window);
+  await until(`version ${version} is offered`, 90, () => {
+    const tree = window.tree();
+    return (
+      tree.includes("Download Update") &&
+      tree.includes(version) &&
+      OFFERS.some((title) => tree.includes(title))
+    );
+  });
+}
+
+async function download(window) {
+  await window.press("AXButton", "Download Update");
+  await until("it is downloaded and verified", 900, () => {
+    const tree = window.tree();
+    if (tree.includes("did not finish")) {
+      window.sayTree("the download ended");
+      throw new Error("DOWNLOAD_FAILED");
+    }
+    return tree.includes("Install and Relaunch");
+  });
+}
+
+/** The version runs, the one before it is kept and nothing is left open. */
+async function settled(window, from, to) {
+  await runs(window, to);
+  await until("the records are settled", 180, () => {
+    const last = mac.readRecord("last-update.json");
+    return last?.phase === "completed" && last.target?.version === to;
+  });
+  const last = mac.readRecord("last-update.json");
+  const kept = path.join(mac.updates, last.operationId, mac.PREVIOUS);
+  const previous = mac.installedVersion(kept);
+  say(`kept: ${previous} at ${last.operationId}/${mac.PREVIOUS}`);
+  if (!previous.startsWith(`${from} `)) throw new Error("PREVIOUS_NOT_KEPT");
+  if (fs.existsSync(path.join(mac.updates, "download-pending.json")))
+    throw new Error("DOWNLOAD_RECORD_LEFT");
+}
+
+async function clean(window, version, work, heard) {
+  await openUpdates(window);
+  await window.shows(90, "You’re up to date");
+  window.sayTree(`Farol ${version}`);
+  const tree = window.tree();
+  const trouble = TROUBLE.filter((words) => tree.includes(words));
+  if (trouble.length) throw new Error(`TROUBLE_SHOWN: ${trouble.join(", ")}`);
+  return mac.sayRequests(work, heard);
+}
+
+/** One update by the buttons of the window, and a second start after it. */
+async function update(context, from, to, { killRestart = false } = {}) {
+  const { window, work } = context;
+  await offered(window, to);
+  window.sayTree("the offer");
+  if (killRestart) await downloadKilledOnce(context, from, to);
+  else await download(window);
+  window.sayTree("ready");
+  context.heard = mac.sayRequests(work, context.heard);
+  mac.sayRecords();
+  const before = mac.desktop();
+  await window.press("AXButton", "Install and Relaunch");
+  if (killRestart) await killOnceTheHelperRuns();
+  await watchRestart(before);
+  await settled(window, from, to);
+  mac.sayProcesses();
+  mac.sayInstalled();
+  mac.sayRecords();
+  context.heard = await clean(window, to, work, context.heard);
+  await mac.quit(window);
+  say("the second start");
+  mac.open();
+  await runs(window, to);
+  await settled(window, from, to);
+  context.heard = await clean(window, to, work, context.heard);
+  mac.sayRecords();
+}
+
+function kill({ pid, command }) {
+  process.kill(pid, "SIGKILL");
+  say(`SIGKILL to ${pid} (${kind(command)})`);
+}
+
+/** The desktop dies in the middle of a slow download; the next start offers it
+ * again, and the whole download then succeeds. */
+async function downloadKilledOnce(context, from, to) {
+  const { window, work, releases } = context;
+  mac.publish(work, { releases, bytesPerSecond: 8_000_000 });
+  await window.press("AXButton", "Download Update");
+  await until("a part of the archive is on the disk", 60, () => {
+    const folder = path.join(mac.updates, "github-updates");
+    return (
+      fs.existsSync(folder) &&
+      fs
+        .readdirSync(folder)
+        .some((name) => fs.statSync(path.join(folder, name)).size > 16_000_000)
+    );
+  });
+  mac.sayRecords();
+  kill(mac.desktop());
+  for (const seconds of [1, 4, 10]) {
+    await mac.pause(seconds * 1000);
+    mac.sayProcesses();
+  }
+  mac.sayRecords();
+  context.heard = mac.sayRequests(work, context.heard);
+  mac.publish(work, { releases });
+  mac.open();
+  await runs(window, from);
+  await mac.pause(5000);
+  window.sayTree("after the kill in the download");
+  mac.sayRecords();
+  await offered(window, to);
+  await download(window);
+}
+
+/** The desktop dies when its helper is there and waits for its Quit. */
+async function killOnceTheHelperRuns() {
+  await until(
+    "the helper runs",
+    300,
+    () =>
+      mac
+        .farolProcesses()
+        .some(({ command }) => /run-[a-z]+-release-helper/u.test(command)),
+    50,
+  );
+  const app = mac.desktop();
+  if (app) kill(app);
+  else say("the desktop had already ended");
+}
+
+/** Removes Farol from the disposable machine and installs one version anew. */
+async function installAnew(window, version) {
+  for (const process_ of mac.farolProcesses())
+    try {
+      process.kill(process_.pid, "SIGKILL");
+    } catch {
+      // It has ended.
+    }
+  await until("nothing of Farol runs", 30, () => !mac.farolProcesses().length);
+  mac.removeFarol();
+  say(`installing ${version} with its own installer from the local GitHub`);
+  const installer = path.join(process.cwd(), "scripts/install-release.sh");
+  await install(window, installer, version);
+}
+
+/** A: 0.5.34 to a new package. B: that one to the next. C: the same to a third
+ * with a kill in the download and one in the restart. */
+async function updates() {
+  const folder = path.resolve(process.argv[3]);
+  const versions = fs
+    .readdirSync(folder)
+    .sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
+  const context = await prepare();
+  const { work, window, releases } = context;
+  mac.sessionVariable("NODE_EXTRA_CA_CERTS", path.join(work, "ca.pem"));
+  mac.open();
+  let now = OLD.tag.slice(1);
+  const failed = [];
+  for (const [index, next] of versions.entries()) {
+    const name = "ABC"[index];
+    say(`==== ${name}: ${now} to ${next}${name === "C" ? ", with kills" : ""}`);
+    try {
+      if (name !== "A" && failed.length) {
+        await installAnew(window, now);
+        mac.open();
+      }
+      await runs(window, now);
+      const release = mac.releaseOf(
+        `v${next}`,
+        path.join(folder, next),
+        true,
+        `The journey of a real update, ${next}.`,
+      );
+      releases.push(release);
+      mac.publish(work, { releases });
+      await update(context, now, next, { killRestart: name === "C" });
+      say(`==== ${name} PASSED`);
+    } catch (error) {
+      failed.push(name);
+      say(`==== ${name} FAILED: ${error.message}`);
+      tell(window);
+      context.heard = mac.sayRequests(work, context.heard);
+    }
+    now = next;
+  }
+  if (failed.length) throw new Error(`failed: ${failed.join(", ")}`);
+}
+
+/** Everything there is to read after a failure. */
+function tell(window) {
+  for (const read of [
+    () => window?.sayTree("at the failure"),
+    mac.sayProcesses,
+    mac.sayInstalled,
+    mac.sayRecords,
+    mac.sayCrashes,
+  ])
+    try {
+      read();
+    } catch (error) {
+      say(`not read: ${error.message}`);
+    }
+}
+
+const journeys = { probe, update: updates };
 const journey = journeys[process.argv[2]];
-if (!journey) throw new Error("USAGE: journey.mjs probe");
+if (!journey) throw new Error("USAGE: journey.mjs probe | update <packages>");
 mac.requireDisposableMac();
 try {
   await journey();
   say("JOURNEY ENDED: everything it looks for was seen");
 } catch (error) {
   say(`JOURNEY FAILED: ${error.message}`);
-  try {
-    mac.sayProcesses();
-    mac.sayRecords();
-  } catch (more) {
-    say(`no more to read: ${more.message}`);
-  }
+  if (process.argv[2] === "probe") tell();
   process.exitCode = 1;
 }
 // The server is another user's process and must not hold the step open.

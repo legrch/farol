@@ -235,7 +235,7 @@ export function sayRequests(work, from) {
 // ---- the application ----
 
 /** The environment of a user's session: nothing of the job reaches the app. */
-const session = () => ({
+export const session = () => ({
   HOME: home,
   USER: os.userInfo().username,
   LOGNAME: os.userInfo().username,
@@ -406,6 +406,24 @@ export function readRecord(name) {
   } catch {
     return null;
   }
+}
+
+/** Only this disposable machine's own copy and profile, both made by the job. */
+export function removeFarol() {
+  requireDisposableMac();
+  const slot = path.dirname(APP);
+  for (const name of fs.readdirSync(slot))
+    if (name.startsWith("Farol.app"))
+      fs.rmSync(path.join(slot, name), { recursive: true });
+  fs.rmSync(profile, { recursive: true, force: true });
+  fs.rmSync(`${profile}-installer`, { recursive: true, force: true });
+}
+
+/** What macOS wrote about programs that ended by a fault. */
+export function sayCrashes() {
+  const folder = path.join(home, "Library/Logs/DiagnosticReports");
+  const names = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
+  say(`crash reports: ${names.join(", ") || "none"}`);
 }
 
 /** Quit from the menu, as a user does, and nothing of Farol is left. */
