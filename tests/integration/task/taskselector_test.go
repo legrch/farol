@@ -100,7 +100,7 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 }
 
 func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
-	for _, cut := range []string{"active", "unknown", "foreign-dispatch", "foreign-handle", "parent-cancelled", "host-changed"} {
+	for _, cut := range []string{"active", "unknown", "foreign-dispatch", "foreign-handle", "parent-ended", "host-changed"} {
 		t.Run(cut, func(t *testing.T) {
 			s, f, h, g := taskSelectorSetup(t, cut == "unknown")
 			ctx := context.Background()
@@ -119,8 +119,8 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 				dispatch = "other"
 			case "foreign-handle":
 				prior.HandleId = "other"
-			case "parent-cancelled":
-				if err := f.parent.Conversation.Cancel(ctx); err != nil {
+			case "parent-ended":
+				if err := f.chat.end(f.parent); err != nil {
 					t.Fatal(err)
 				}
 			case "host-changed":
@@ -486,7 +486,7 @@ func TestCurrentCodexSourceRechecksGrantAndParentAfterProviderWait(t *testing.T)
 				if req.Method == "model/list" && catalogues.Add(1) == 2 {
 					if cut == "settings" {
 						current.withdraw()
-					} else if err := f.parent.Conversation.Cancel(ctx); err != nil {
+					} else if err := f.chat.end(f.parent); err != nil {
 						t.Error(err)
 					}
 					cutReached.Store(true)

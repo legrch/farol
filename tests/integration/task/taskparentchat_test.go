@@ -32,9 +32,9 @@ func actualTaskParentPeer(t *testing.T, h turndesktop.Handle, s parentpeer.Selec
 	return peer
 }
 
-func TestTaskParentChatActualOwnerCompletionAndCancellationInvalidate(t *testing.T) {
-	for _, cancelOwner := range []bool{false, true} {
-		t.Run(map[bool]string{false: "completed", true: "cancelled"}[cancelOwner], func(t *testing.T) {
+func TestTaskParentChatActualOwnerCompletionInvalidates(t *testing.T) {
+	for _, acknowledged := range []bool{false, true} {
+		t.Run(map[bool]string{false: "completed", true: "acknowledged"}[acknowledged], func(t *testing.T) {
 			f := newChatComputerFixture(t)
 			h := f.start(t, "parent-chat", chatComputerInput(true))
 			s := selectedTaskParent(h)
@@ -50,12 +50,10 @@ func TestTaskParentChatActualOwnerCompletionAndCancellationInvalidate(t *testing
 			if len(f.journal.entries) != entries || f.physical.sends != sends {
 				t.Fatal("parent check performed effects")
 			}
-			if cancelOwner {
-				if err := h.Conversation.Cancel(ctx); err != nil {
-					t.Fatal(err)
-				}
-			} else {
+			if acknowledged {
 				_ = f.finish(t, h)
+			} else if err := f.end(h); err != nil {
+				t.Fatal(err)
 			}
 			entries, sends = len(f.journal.entries), f.physical.sends
 			if err := peer.RecheckParent(ctx, s.Parent); err == nil {

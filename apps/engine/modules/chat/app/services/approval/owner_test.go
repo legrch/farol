@@ -35,11 +35,11 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if err != nil || grant == nil {
 		t.Fatal(grant, err)
 	}
-	if revision, err := first.Revoke(ctx, 1); err != nil || revision != 2 {
-		t.Fatal(revision, err)
+	if out, err := first.(owner).service.Revoke(ctx, RevokeCommand{ExpectedRevision: 1}); err != nil || out.Revision != 2 {
+		t.Fatal(out, err)
 	}
-	if revision, err := second.Revision(ctx); err != nil || revision != 0 {
-		t.Fatal("another owner was withdrawn", revision, err)
+	if out, err := second.(owner).service.Revision(ctx, RevisionQuery{}); err != nil || out.Revision != 0 {
+		t.Fatal("another owner was withdrawn", out, err)
 	}
 	if opened, err := owners.Open(client.AccountScope{}, ownerClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {
 		t.Fatal("invalid scope opened an owner", opened, err)

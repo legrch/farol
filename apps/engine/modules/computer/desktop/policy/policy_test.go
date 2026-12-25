@@ -52,12 +52,15 @@ func TestARuleRefusesWithItsCode(t *testing.T) {
 
 func TestADocumentOutsideTheClosedShapeReachesNoRule(t *testing.T) {
 	for name, c := range map[string][2]string{
+		"no kind: load":   {saved, `{"kind":"load","now":"","input":{}}`},
+		"no kind: apply":  {saved, `{"kind":"apply","now":"","input":{"next":{},"provenPending":true}}`},
+		"no kind: retain": {saved, `{"kind":"retain","now":"","input":{"after":{}}}`},
 		"unknown kind":    {saved, `{"kind":"confirm","now":"","input":{}}`},
 		"unknown input":   {saved, `{"kind":"rename","now":"","input":{"name":"a","more":1}}`},
-		"unknown fact":    {`{"revision":7,"more":true}`, `{"kind":"load","now":"","input":{}}`},
-		"duplicate key":   {saved, `{"kind":"load","kind":"load","now":"","input":{}}`},
-		"two documents":   {saved, `{"kind":"load","now":"","input":{}} {}`},
-		"no input":        {saved, `{"kind":"load","now":""}`},
+		"unknown fact":    {`{"revision":7,"more":true}`, `{"kind":"rename","now":"","input":{"name":"a"}}`},
+		"duplicate key":   {saved, `{"kind":"rename","kind":"rename","now":"","input":{"name":"a"}}`},
+		"two documents":   {saved, `{"kind":"rename","now":"","input":{"name":"a"}} {}`},
+		"no input":        {saved, `{"kind":"rename","now":""}`},
 		"connector input": {saved, `{"kind":"selectTunnel","now":"","input":{"tunnelId":1}}`},
 	} {
 		if answer, err := ask(c[0], c[1]); !errors.Is(err, errInput) {

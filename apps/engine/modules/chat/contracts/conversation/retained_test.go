@@ -781,7 +781,8 @@ func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
 		}
 		// One is given up by its caller, the other is left as it is: retirement
 		// records both.
-		if err := lose("lost-operation", "lost-turn").Cancel(context.Background()); err != nil {
+		given := lifecycle.CancelCommand{Admission: lose("lost-operation", "lost-turn").AdmissionOwner().(*lifecycle.Handle), ResultID: "lost-operation"}
+		if _, err := old.Cancel(context.Background(), given); err != nil {
 			t.Fatal(err)
 		}
 		lose("again-operation", "again-turn")

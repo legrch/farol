@@ -68,7 +68,6 @@
     "chat.history.list": "read",
     "chat.history.result": "read",
     "chat.conversation.start": "effect",
-    "chat.conversation.account.revoke": "effect",
     "computer.workspace.list": "read",
     "computer.connector.verify": "read",
     "computer.connector.verification": "read",
@@ -503,8 +502,7 @@
           "type": "string",
           "maxBytes": 64,
           "optional": true
-        },
-        "verifyOnly": { "type": "boolean", "optional": true }
+        }
       }
     },
     "ComputerMemberJoin": {

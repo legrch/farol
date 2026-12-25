@@ -291,7 +291,7 @@ describe("actual separate-check desktop admission", () => {
         mode: "status",
         checkId,
         workspaceId: fixtureWorkspaceId,
-        prompt: `Call computer_connection_status once. Use checkId "${checkId}".`,
+        prompt: `Call computer_connection_status ONCE. Use checkId "${checkId}".`,
       };
     });
     core.advanceConnectionCheck = vi.fn(
@@ -325,7 +325,7 @@ describe("actual separate-check desktop admission", () => {
       workspaceId: fixtureWorkspaceId,
     });
     f.route.mockImplementation(async (prompt, _files, hooks) => {
-      expect(prompt).toContain("computer_connection_status once.");
+      expect(prompt).toContain("computer_connection_status ONCE.");
       expect(prompt).toContain(`checkId "${checkId}"`);
       expect(hooks.connectionCheck).toBe(true);
       await hooks.onDispatchIntent!();

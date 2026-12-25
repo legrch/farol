@@ -122,14 +122,10 @@ model policy, mints the private account approval and calls `CreateAuthorized`.
 `apps/engine/modules/chat/app/services/start` owns its order.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
-it grants no Computer access. `chat.conversation.account.revoke` uses the same
-retained account service across all successor handles. Each admitted account
-owner has exactly one revoke attempt, kept as a marker rather than a ledger
-slot. Once that marker is set, the in-memory withdrawal completes even if the
-caller leaves; such a caller still gets the unconfirmed answer. Chat ingress
-keeps every claimed operation ID for the whole backend lifetime in a compact
-`fence` set with no eviction and no count cap, so a late or lost result can
-never mint replacement work and withdrawal never depends on spare capacity.
+it grants no Computer access. Nothing in Farol withdraws that approval: it ends
+with its conversation. Chat ingress keeps every claimed operation ID for the
+whole backend lifetime in a compact `fence` set with no eviction and no count
+cap, so a late or lost result can never mint replacement work.
 Unknown outcomes remain consumed. A client that re-sends an ID
 after a Farol restart is not deduplicated; closing that needs a durable table.
 
@@ -140,12 +136,12 @@ The host must preserve one active PrepareNext consumer. The exact assembled
 typed-start path passed at `56ed3941` with the controlled provider; production
 account/profile qualification remains open.
 
-| Case subset                            | Executable source evidence                                                                                                                                                                                                                               | Layer and remaining witness                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `apps/engine/modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
-| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`                                       | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                                    | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Case subset                            | Executable source evidence                                                                                                                                                                                           | Layer and remaining witness                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `apps/engine/modules/chat/desktop/turn/{start,consent}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/desktop/turn/start_test.go`                                                                                          | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`   | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`

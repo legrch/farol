@@ -255,13 +255,6 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	}
 	return nil
 }
-func (c *Conversation) Cancel(ctx context.Context) error {
-	if c == nil || c.owner == nil || c.handle == nil {
-		return Invalid
-	}
-	_, err := c.owner.Cancel(ctx, CancelCommand{Admission: c.handle, ResultID: c.handle.fixed.OperationID})
-	return err
-}
 
 // WithConversation exposes only content-free live state under the owning gate.
 // Callbacks cannot perform IO/mutation/reentry or mint admission.
@@ -382,27 +375,6 @@ func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (s
 }
 func streamScope(b turn.TurnBinding) stream.Scope {
 	return stream.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, TurnGeneration: b.TurnGeneration}
-}
-
-// Resume records an explicit owner action; it does not infer readiness or Send.
-// The next explicit Send still requires fresh observed selection evidence.
-func (c *Conversation) Resume(ctx context.Context) error {
-	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return Invalid
-	}
-	s, h := c.owner, c.handle
-	s.deps.Gate.Lock()
-	if err := s.settlementAvailable(ctx); err != nil {
-		s.deps.Gate.Unlock()
-		return err
-	}
-	view, err := s.queue.Snapshot(identity(h.fixed))
-	s.deps.Gate.Unlock()
-	if err != nil {
-		return err
-	}
-	_, err = s.transition(ctx, h, Change{Action: Resume, Binding: view.Binding})
-	return err
 }
 
 func selectionEvidence(h *Handle) selection.Evidence {

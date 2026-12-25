@@ -528,7 +528,6 @@ describe("what the desktop reads of Go's tunnel", () => {
           version: "1.2.3",
         },
       },
-      { done: { status: "ok" } },
       {
         done: {
           status: "refused",
@@ -544,14 +543,18 @@ describe("what the desktop reads of Go's tunnel", () => {
       version: "1.2.3",
       protocol: "openai-tunnel-client/v1",
     });
-    const selection = {
-      executablePath: "/app/tunnel-client",
-      executableSha256: sha("a"),
-    };
-    await tunnel.verify(selection);
-    await expect(tunnel.verify(selection)).rejects.toThrow(
-      "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
-    );
-    expect(host.sent("probe")[1]!.body).toMatchObject({ verifyOnly: true });
+    await expect(
+      tunnel.probe({
+        executablePath: "/app/tunnel-client",
+        expectedDiscovery: {
+          canonicalPath: "/app/tunnel-client",
+          sha256: sha("a"),
+        },
+      }),
+    ).rejects.toThrow("TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE");
+    expect(host.sent("probe")[1]!.body).toMatchObject({
+      expectedPath: "/app/tunnel-client",
+      expectedSha256: sha("a"),
+    });
   });
 });

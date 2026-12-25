@@ -305,7 +305,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 			f := workflowProfileSetup(t, cut == "provider-lost-ack", 1)
 			ctx := context.Background()
 			if cut == "parent-before-constructor" {
-				if err := f.parent.Conversation.Cancel(ctx); err != nil {
+				if err := f.chat.end(f.parent); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow()); err == nil {
@@ -315,7 +315,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 			}
 			if cut == "parent-after-compose" {
 				f.composer.before = func() {
-					if err := f.parent.Conversation.Cancel(ctx); err != nil {
+					if err := f.chat.end(f.parent); err != nil {
 						t.Fatal(err)
 					}
 				}

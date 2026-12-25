@@ -1,10 +1,6 @@
 package policy
 
-import (
-	"encoding/json"
-
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-)
+import connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 type record func(connector.Settings, change) (connector.Delta, error)
 
@@ -66,32 +62,4 @@ var records = map[string]record{
 	"capture": with(func(s connector.Settings, _ struct{}, _ string) (connector.Delta, error) {
 		return connector.Capture(s)
 	}),
-	"retain": with(func(s connector.Settings, in struct {
-		After json.RawMessage `json:"after"`
-	}, _ string) (connector.Delta, error) {
-		after, err := written(in.After)
-		if err != nil {
-			return connector.Delta{}, err
-		}
-		return connector.Retain(s, after), nil
-	}),
-	"apply": with(func(s connector.Settings, in struct {
-		Next          json.RawMessage `json:"next"`
-		ProvenPending bool            `json:"provenPending"`
-	}, _ string) (connector.Delta, error) {
-		next, err := written(in.Next)
-		if err != nil {
-			return connector.Delta{}, err
-		}
-		return connector.Apply(s, next, in.ProvenPending)
-	}),
-}
-
-// written is the facts a write would leave.
-func written(raw json.RawMessage) (connector.Settings, error) {
-	var next facts
-	if strict(raw, &next) != nil {
-		return connector.Settings{}, errInput
-	}
-	return next.record(), nil
 }

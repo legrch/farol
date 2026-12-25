@@ -610,7 +610,7 @@ func TestChatStartConversationsDoNotShareACapture(t *testing.T) {
 	f := newChatStartFixture(t)
 	first := f.owned(t, f.startOrdinary(t, "first-conversation").Handle)
 	second := f.owned(t, f.startOrdinary(t, "second-conversation").Handle)
-	if first.model == nil || second.model == nil || first.model == second.model || first.account == second.account {
-		t.Fatal("two conversations share a capture or an account owner")
+	if first.model == nil || second.model == nil || first.model == second.model {
+		t.Fatal("two conversations share a capture")
 	}
 }
