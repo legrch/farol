@@ -507,6 +507,42 @@ describe("installed helper bounded readiness protocol", () => {
     expect(result.status).toBe("ready");
   });
 
+  it("keeps the original child observable when the ready record changes after spawn", async () => {
+    const retain = vi.fn(async () => {});
+    const record = vi.fn(
+      async (_operation: import("./helper.js").InstalledUpdateOperation) => {
+        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+      },
+    );
+    const { child, pending } = await launch(
+      1000,
+      request,
+      record,
+      undefined,
+      undefined,
+      {
+        lifetime: { available: () => true, retain },
+      },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      status: "outcome_unknown",
+      reason: "spawn_record_failed",
+    });
+    expect(result.operation).toBe(record.mock.calls[0]![0]);
+    expect(result.operation.pid).toBe(child.pid);
+    expect(result.operation.observe().exit).toBeNull();
+    expect(child.requestPipe.destroyed).toBe(true);
+    expect(child.requests).toHaveLength(0);
+    expect(retain).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+    child.finish(79, "refused");
+    const completion = await result.operation.completion;
+    expect(completion.code).toBe(79);
+    expect(result.operation.observe().exit).toBe(completion);
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
   it.each(["failed", "timed-out"])(
     "never sends after a %s spawned-identity record",
     async (mode) => {

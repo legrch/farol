@@ -511,9 +511,6 @@ The desktop receives no extraction path. It reads the exact preparation by diges
 
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
-The apply request carries the prepared device, inode and birth time. The
-helper checks the directory before its first journal write and again before
-exchange.
 
 Live cancellation requires the saved identity. Only startup recovery can
 reclaim a legacy preparation without it. In that case the first observation
@@ -522,6 +519,20 @@ clears children through the open bundle and checks the binding and remaining
 entries again after syncing the parent. A mismatch preserves the ready record
 for reconciliation. The final empty-directory removal relies on exclusive
 profile ownership because the name check and removal are separate calls.
+
+After the final browser check, the desktop sends `dispatchIntent` with the
+operation ID and the digest returned by preparation. Under the profile lock
+the engine checks both builds, the binding, the staged directory and the
+absence of a journal or restore. It changes the preparation to an operation
+and returns the digest of that record. This transition starts no process.
+
+Desktop checks that digest after helper selection. It checks the preceding
+record again after syncing each temporary PID and process-start record and
+before replacing the name. These checks rely on exclusive profile ownership.
+They cannot make two filesystem calls atomic against a separate writer.
+A failed spawn record prevents the request from being sent. The apply request
+carries the prepared device, inode and birth time. The helper checks the
+directory before its first journal write and again before exchange.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
