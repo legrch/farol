@@ -64,6 +64,16 @@ func ReadManifest(data []byte, pin signature.Pin) (Manifest, bool) {
 	return manifestOf(value, pin)
 }
 
+// ReadPublished applies current feed admission even when the bytes arrive locally.
+func ReadPublished(data []byte, pin signature.Pin) (Manifest, bool) {
+	value, ok := document.Decode(data)
+	if !ok {
+		return Manifest{}, false
+	}
+	m, reason := published(value, pin)
+	return m, reason == ""
+}
+
 func manifestOf(value any, pin signature.Pin) (Manifest, bool) {
 	object, ok := value.(map[string]any)
 	format := formatOf(value)

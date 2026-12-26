@@ -6,9 +6,34 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 )
+
+type pinnedArchive struct{ m *machine }
+
+func (a pinnedArchive) Unchanged() bool { return a.m.step("archive unchanged") == nil }
+func (a pinnedArchive) Close()          { _ = a.m.step("close archive") }
+func (u unpacked) PinArchive(context.Context) (client.ArchivePin, error) {
+	if err := u.machine.step("pin archive"); err != nil {
+		return nil, err
+	}
+	return pinnedArchive{u.machine}, nil
+}
+
+func TestImportLosesArchiveBeforePublication(t *testing.T) {
+	for _, step := range []string{"pin archive", "archive unchanged"} {
+		t.Run(step, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			m.fails[step] = errDisk
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			if got != nil || err == nil || m.pending == nil || m.ready != nil || !slices.Contains(m.steps, step) || slices.Contains(m.steps, "offer") || slices.Contains(m.steps, "remove package") {
+				t.Fatalf("got %+v err %v steps %v", got, err, m.steps)
+			}
+		})
+	}
+}
 
 type localImportHost struct{ *machine }
 
@@ -44,7 +69,7 @@ func TestLocalImportStagesAndOffers(t *testing.T) {
 	if err != nil || got == nil || got.Record != "the offer" {
 		t.Fatalf("result %+v, error %v", got, err)
 	}
-	m.took(t, "begin downloading", "make", "begin downloading made", "local", "begin verifying made", "select", "open /download-"+name, "offer", "remove package", "settle")
+	m.took(t, "begin downloading", "make", "begin downloading made", "local", "begin verifying made", "select", "open /download-"+name, "pin archive", "archive unchanged", "offer", "archive unchanged", "remove package", "settle", "close archive")
 	if m.ready == nil || m.ready.Handle != at+"/handle" || m.pending != nil {
 		t.Fatalf("ready %+v pending %+v", m.ready, m.pending)
 	}
@@ -52,6 +77,9 @@ func TestLocalImportStagesAndOffers(t *testing.T) {
 
 func TestLocalImportRejectsBeforeBringing(t *testing.T) {
 	for label, change := range map[string]func(*machine, *SettleCommand, *[]byte){
+		"retired repository": func(_ *machine, _ *SettleCommand, b *[]byte) {
+			*b = []byte(strings.Replace(readyManifest, "legrch/farol", "legrch/farol-releases", 1))
+		},
 		"invalid manifest": func(_ *machine, _ *SettleCommand, b *[]byte) { *b = []byte("{}") },
 		"older build": func(_ *machine, _ *SettleCommand, b *[]byte) {
 			*b = []byte(strings.Replace(readyManifest, `"version":"0.5.35"`, `"version":"0.5.33"`, 1))
@@ -88,5 +116,40 @@ func TestLocalImportDoesNotOverwriteAnOfferAppearingDuringImport(t *testing.T) {
 	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
 	if err == nil || got != nil || m.ready != other || slices.Contains(m.steps, "offer") {
 		t.Fatalf("result %+v error %v ready %+v steps %v", got, err, m.ready, m.steps)
+	}
+}
+
+func TestLocalImportUnknownIsReconciledByFreshOwner(t *testing.T) {
+	// Ended is a boolean port: a live producer and an unknown observation both
+	// supply false. The double cannot establish which underlying state occurred.
+	for _, scenario := range []string{"live", "unknown", "gone"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			m.fails["local"] = download.Uncertain(download.ReasonCleanup)
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			if got != nil || err == nil || m.pending == nil || m.ready != nil {
+				t.Fatalf("import: %+v %v, pending=%+v ready=%+v", got, err, m.pending, m.ready)
+			}
+			prior := len(m.steps)
+			m.alive = scenario != "gone"
+			fresh := m.service()
+			settled, err := fresh.Settle(t.Context(), start)
+			if scenario == "gone" {
+				if err != nil || settled == nil || settled.Outcome != Interrupted || m.pending != nil {
+					t.Fatalf("gone: %+v %v, pending=%+v", settled, err, m.pending)
+				}
+				if !slices.Contains(m.steps[prior:], "interrupted") {
+					t.Fatalf("interruption not recorded: %v", m.steps[prior:])
+				}
+			} else {
+				if settled != nil || err == nil || m.pending == nil {
+					t.Fatalf("unconfirmed: %+v %v, pending=%+v", settled, err, m.pending)
+				}
+				fails(t, err, delivery.StagingUnknown, true)
+			}
+			if m.ready != nil || slices.Contains(m.steps[prior:], "local") || slices.Contains(m.steps[prior:], "offer") || slices.Contains(m.steps[prior:], "bring") || slices.Contains(m.steps[prior:], "select") {
+				t.Fatalf("unexpected new effect: ready=%+v steps=%v", m.ready, m.steps[prior:])
+			}
+		})
 	}
 }

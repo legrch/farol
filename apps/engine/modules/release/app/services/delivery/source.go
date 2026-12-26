@@ -21,7 +21,7 @@ type ImportResult struct{ Record string }
 // It neither replaces a prior ready update nor creates a network candidate.
 func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportResult, error) {
 	start := command.Start
-	m, ok := selection.ReadManifest(command.Manifest, s.Pin)
+	m, ok := selection.ReadPublished(command.Manifest, s.Pin)
 	if !ok || command.Path == "" || start.Source == nil || start.Source.Digest == "" || start.Slot == "" || start.Source.Image.Slot != start.Slot || m.Channel != start.Running.Channel || !start.Running.Installed.Precedes(m) || s.Fresh == nil || s.Local == nil {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
@@ -64,15 +64,23 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 		return nil, unknown
 	}
 	pending, err := s.Records.Pending(start.Root)
-	if err != nil || pending == nil || !pending.For(m) || pending.Folder.ID != got.ID || pending.Folder.Identity == nil || !held.extraction.SameBundle() {
+	if err != nil || pending == nil || !pending.For(m) || pending.Folder == nil || pending.Folder.ID != got.ID || pending.Folder.Identity == nil || !held.extraction.SameBundle() {
 		return nil, unknown
 	}
 	found, err := s.Folders.Look(start.Root, pending.Folder.Name())
 	if err != nil || found == nil || !found.Private || found.Identity != *pending.Folder.Identity || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
 		return nil, unknown
 	}
+	pin, err := held.extraction.PinArchive(ctx)
+	if err != nil || pin == nil {
+		return nil, unknown
+	}
+	defer pin.Close()
+	if !admitted() || !held.extraction.SameBundle() || !pin.Unchanged() {
+		return nil, unknown
+	}
 	record, err := s.Fresh.OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m})
-	if err != nil || record == "" {
+	if err != nil || record == "" || !pin.Unchanged() {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
 	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || s.Records.Settle(start.Root) != nil {

@@ -20,6 +20,12 @@ type PackageStage interface {
 	Cleanup(ctx context.Context, root string) lease.Report
 }
 
+// ArchivePin holds the verified archive across publication.
+type ArchivePin interface {
+	Unchanged() bool
+	Close()
+}
+
 // PackageExtraction is one unpacked archive. Every error is a *download.Failure;
 // one that is Unknown leaves the folder, because something may still write there.
 type PackageExtraction interface {
@@ -29,6 +35,7 @@ type PackageExtraction interface {
 	// checks directory identity only. Contents are measured separately.
 	PinBundle() error
 	SameBundle() bool
+	PinArchive(context.Context) (ArchivePin, error)
 	// MatchesBundle binds a directory observation to the pinned application.
 	MatchesBundle(delivery.Identity) bool
 	// Place moves only that application, once, then measures its contents.

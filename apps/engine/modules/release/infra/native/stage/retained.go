@@ -56,6 +56,20 @@ func (s *Stage) Open(root, handle string, want download.Archive) (*Held, error) 
 	return held, nil
 }
 
+// Repin validates the original archive's identity and bytes after extraction.
+func (s *Stage) Repin(ctx context.Context, root string, original *Held) (*Held, error) {
+	a, before, err := s.admit(root, original.Path(), original.want, unix.O_RDONLY)
+	if err != nil {
+		return nil, err
+	}
+	next := &Held{archive: a, want: original.want, state: before}
+	if !same(before, original.state) || a.recheck(ctx, before, original.want) != nil {
+		next.Close()
+		return nil, download.Uncertain(download.ReasonCleanup)
+	}
+	return next, nil
+}
+
 // Path is the only name of the archive.
 func (h *Held) Path() string { return filepath.Join(h.archive.path, h.archive.name) }
 

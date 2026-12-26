@@ -247,6 +247,10 @@ func (t Tools) recheck(ctx context.Context) error {
 
 func (x *extraction) Root() string { return x.path }
 
+func (x *extraction) PinArchive(ctx context.Context) (client.ArchivePin, error) {
+	return x.archives.Repin(ctx, x.parent.path, x.held)
+}
+
 func (x *extraction) Close() { x.held.Close() }
 
 func (x *extraction) Document(name string, limit int64, digest string) ([]byte, error) {

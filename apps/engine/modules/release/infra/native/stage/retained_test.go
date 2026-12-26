@@ -173,6 +173,12 @@ func TestOpenHoldsExactlyTheKeptArchive(t *testing.T) {
 	if held.Path() != handle || held.Archive() != want || !held.Unchanged() {
 		t.Fatalf("%s %+v", held.Path(), held.Archive())
 	}
+	held.Close()
+	pin, err := New().Repin(t.Context(), root, held)
+	if err != nil || !pin.Unchanged() {
+		t.Fatalf("repin: %v", err)
+	}
+	defer pin.Close()
 	// Another file with the same bytes under the name is not the held one.
 	if err := os.Rename(handle, handle+".old"); err != nil {
 		t.Fatal(err)
@@ -180,7 +186,11 @@ func TestOpenHoldsExactlyTheKeptArchive(t *testing.T) {
 	if err := os.WriteFile(handle, []byte("archive"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if held.Unchanged() {
+	if again, err := New().Repin(t.Context(), root, held); err == nil {
+		again.Close()
+		t.Fatal("repinned replacement")
+	}
+	if pin.Unchanged() {
 		t.Fatal("a file that took the name passes for the held one")
 	}
 	other := want
