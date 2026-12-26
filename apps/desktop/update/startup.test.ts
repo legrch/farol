@@ -507,6 +507,35 @@ describe("operation binding and journal under a real directory", () => {
     expect(absent).toHaveBeenCalledOnce();
   });
 
+  // The helper publishes each phase by a rename. One may fall into the read.
+  it.each([
+    [1, "is read once more"],
+    [2, "is refused"],
+  ])("a journal replaced during %i read(s) %s", async (times) => {
+    await bound();
+    const journal = {
+      schema: "farol.installed-update-journal/1",
+      ...operation,
+      phase: "launch_requested",
+    };
+    await write("journal.json", journal);
+    const file = path.join(opDir(), "journal.json");
+    const open = fs.open.bind(fs);
+    let replaced = 0;
+    vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      if (args[0] === file && replaced < times) {
+        replaced++;
+        await write("next.json", { ...journal, phase: "completed" });
+        await fs.rename(path.join(opDir(), "next.json"), file);
+      }
+      return open(...(args as Parameters<typeof fs.open>));
+    });
+    const read = st.readStartupOperationJournal(dir, operation, "shared");
+    if (times === 1) expect(await read).toMatchObject({ phase: "completed" });
+    else await rejectsWith(read, "UPDATE_RECORD_CHANGED");
+    expect(replaced).toBe(times);
+  });
+
   it("refuses a malformed journal and one of another operation", async () => {
     await bound();
     await write("journal.json", { schema: "wrong" });

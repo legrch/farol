@@ -249,7 +249,18 @@ export function createStartup(ports: StartupPorts) {
         throw error;
       }
     };
-    let raw = await journalOnce();
+    let raw: unknown;
+    try {
+      raw = await journalOnce();
+    } catch (error) {
+      // The helper replaces its journal by a rename, which may fall into the read.
+      if (
+        !(error instanceof Error) ||
+        error.message !== "UPDATE_RECORD_CHANGED"
+      )
+        throw error;
+      raw = await journalOnce();
+    }
     if (raw === null) {
       // JSON null is malformed journal evidence, not the pre-journal crash window.
       // Preserve it; only a separate ENOENT observation permits the none row.
