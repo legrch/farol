@@ -16,6 +16,9 @@ const allowlist = new Map([
     "Validates the fixed product build identity.",
   ],
   ["tooling/package.mjs", "Writes product bundle metadata and notices."],
+  ["tooling/native-launcher.mjs", "Names the packaged product executable."],
+  ["tooling/signing-policy.mjs", "Pins the product's signing identity."],
+  ["tooling/sign-package.mjs", "Signs the fixed product bundle."],
   [
     "tooling/package-layout.mjs",
     "Defines current and historical package layouts.",
