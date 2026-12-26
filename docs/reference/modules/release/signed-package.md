@@ -100,9 +100,11 @@ too: for a signed package it has to compare them with the raw side of the declar
 **[part 2]**.
 
 One pin cannot be rewritten: `farol-backend` has the raw digest of the extractor
-compiled in (`infra/native/verification/verification.go:33`). Until **[part 2]** a
-signed copy therefore refuses its own extractor and installs no update. The digest
-must come from the attested resources of the running copy, not from a constant.
+compiled in (`extractorDigest` in `infra/native/verification/verification.go`). It
+counts in a build without a pinned team. A signed build takes the digest from the
+`build-manifest.json` of its own captured image, after the whole image was measured
+(`extractorOf` in `infra/native/verification/image.go`) **[today]**, and never from the
+package that it judges. Without a captured image it has no tools and opens no package.
 
 ## Order
 
@@ -138,8 +140,9 @@ refusal: it is called `TOOL_UNANSWERED`, and for the notary the submission stays
 unknown or keeps its ID. `NOTARY_PENDING` and `NOTARY_STATUS_UNKNOWN` name the ID.
 
 The notary gets one submission. The tool writes that it is about to submit before it
-submits. An answer that was lost is unknown: the tool never sends again, and only asks
-about a submission whose ID it has. The result has its final name only after step 13,
+submits. A submission is named in lower case, in the record and in the package, whatever
+case the notary answers in; Go reads no other. An answer that was lost is unknown: the
+tool never sends again, and only asks about a submission whose ID it has. The result has its final name only after step 13,
 so a half-done package cannot be taken for a signed one.
 
 ## Vendor bytes
@@ -198,11 +201,19 @@ are read **[today]**: Go `release.go`, `document.go`, `claim.go`, the manifest o
 local record in `github-release.ts`, and `verification.go`. Three limits hold until the
 policy check is written:
 
-- Go's installer refuses every signed release with `INSTALL_SIGNATURE_INVALID`, also one
-  of the pinned team, because `signature.go` accepts any signer.
+- Go's installer refuses every signed release. One of the pinned team ends with
+  `INSTALL_SIGNATURE_INVALID`, because `signature.go` still accepts any signer. One of
+  another team, or any in a build without a pinned team, is no manifest that this build
+  reads, and ends earlier with `INSTALL_MANIFEST_INVALID`.
 - `claim.go` asks the verifier for the measured `teamId`, and no verifier gives one yet.
-- The desktop's own verifier, which works only where no Go core runs, refuses every
-  signed release (`packageMatchesRelease`).
+- The desktop's own verifier, which works only where no Go core runs and for the import
+  with the app closed, refuses every signed release, and with a pinned team every
+  unsigned one too (`packageMatchesRelease`). So a signed build imports nothing yet.
+
+A fourth one is a limit for part 2. An image is captured only of the copy in
+`/Applications`. A signed copy in `~/Applications` has none, so it finds no extractor
+that it may trust and cannot update. Part 2 either captures one there too, or says
+that a signed copy belongs in `/Applications`.
 
 A build without a pinned team answers a release of format 2 in the feed with
 `release_format_newer`, as released copies do.
@@ -224,9 +235,24 @@ A build without a pinned team answers a release of format 2 in the feed with
 ## No unsigned package after a signed one
 
 **The rule.** An unsigned package, or one of another signer, is refused when any of
-these is true: the running or installed copy is signed, `adopted-baseline/2` exists,
-or `publisher.json` exists. A record that cannot be read counts as existing. It makes
-no difference whether there is an installed copy.
+these is true: the running or installed copy is signed, `publisher.json` exists in any
+state, or the baseline says that a signed copy was here. It makes no difference whether
+there is an installed copy.
+
+What a file says, the same in Go and in the desktop **[today]**:
+
+| File                    | State                                                                                   | A signed copy was here |
+| ----------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
+| `publisher.json`        | there, readable or not                                                                  | yes                    |
+| `adopted-baseline.json` | a JSON object with exactly the schema `/1` and no member that `/1` does not have        | no                     |
+| `adopted-baseline.json` | any other JSON object: `/2`, a later form, `/1` with one member more                    | yes                    |
+| `adopted-baseline.json` | cut, no object, a key twice, a wrong mode, a link: nothing a reader takes for an object | says nothing           |
+
+The last row is why `publisher.json` comes first and stays. An unsigned copy with a
+damaged baseline and no `publisher.json` behaves as it did before there were signed
+copies: it starts beside a settled receipt and may update in the app, it is stopped
+where the baseline itself is needed, and the installer refuses. A signed package or a
+signed copy never goes on over a baseline that it cannot read.
 
 One Go rule decides this from the records and the pinned team, for the updater before a
 download and before a package is opened, and for the installer
@@ -234,13 +260,18 @@ download and before a package is opened, and for the installer
 
 - **In the app.** A signed build is compiled with the team. Its updater accepts only
   format 2 **[today]** and a package that passes the policy check **[part 2]**, whatever
-  the profile says.
+  the profile says. The records are asked before the download, and again right before the
+  package is opened.
 - **By the installer.** Go places only into an empty slot, so it asks for both records,
   always **[today]**. The signature of an installed copy is asked by the script that
   would move it away, `scripts/install-release.sh` **[part 2]**.
 - **By hand, in Finder.** Farol cannot stop a copy from being replaced, and the unsigned
-  copy judges itself. Unsigned builds that have these readers refuse to start **[today]**: `confirmPublisher` (`apps/desktop/update/adoption.ts`)
-  runs before anything is written, asked or captured. The start comes before Go runs, so
+  copy judges itself. Unsigned builds that have these readers refuse to start **[today]**.
+  Every start of an installed copy passes one step, `confirmStart`
+  (`apps/desktop/update/startup.ts`), before anything is written or captured: a
+  start by hand in `/Applications`, in `~/Applications` or of a private image, and
+  every relaunch by the helper, which repeats it under the lease. A development folder
+  is not asked. The start comes before Go runs, so
   the desktop checks the closed form there: whole records, this slot, this profile, the
   publisher of this build. Who may follow whom stays with Go.
 
@@ -272,11 +303,10 @@ team, bundle ID, and the version and build of the first signed copy.
 Go owns both forms and the decision; the desktop gives it the measured facts and shows
 the answer. Both read the two records **[today]**; the cases they share are in
 `tests/fixtures/release-signed-cases.json`. Nothing writes them yet **[part 2]**. A
-baseline that does not say `/1`, a damaged one for example, counts as one of a signed
-copy, so an unsigned copy does not start beside it either, even with a settled
-`last-update.json`.
+version has three parts, each at most 18446744073709551615, which is what Go holds.
 
-**How Go compares `/2` with the next candidate.** Slot, profile, team and bundle ID have
+**How Go compares `/2` with the next candidate.** A signed candidate needs a named slot
+and profile before anything else, also in an empty profile. Slot, profile, team and bundle ID have
 to be equal, whatever the versions are. Then the rule of `/1` (`follows` in
 `domain/install/profile.go`) with the fields of `/2`: an equal version is admitted only with equal `buildVersion`,
 `buildId` and `artifactSha256`; a higher version only with a higher `buildVersion`;
@@ -289,27 +319,28 @@ last, and the first signed version is above every unsigned one.
 desktop, lands before the first writer. `/1` stays readable. A `/2` that is refused is
 never answered by falling back to `/1` or to an unsigned package.
 
-**Order of writing: the baseline first, then `publisher.json`.** Both only after the
-policy check of the running copy, and after every check for a pending or unknown
-update. The baseline goes first because it is the only one of the two that 0.5.34 can
-meet at all.
+**Order of writing, a condition for part 2: `publisher.json` first, then the baseline.**
+Both only after the policy check of the running copy, and after every check for a
+pending or unknown update. Nothing ever removes `publisher.json`: no update, repair,
+cleanup or installer. Without these two an unsigned copy would pass where a signed one
+was, as soon as the baseline is damaged, because a damaged one says nothing.
 
 What a signed copy does that passes the policy check, when team, bundle ID, slot and
 profile of every record on disk agree with it:
 
-| On disk                                                     | At start                                                                                                   |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| neither, or a valid `/1` of any build                       | writes `/2`, over the unchanged `/1` if there is one, then `publisher.json`                                |
-| `/2` of the same build with the same digest                 | keeps `/2`; writes `publisher.json` only if it is missing                                                  |
-| `/2` of another signed build, which the copy may follow     | replaces `/2` first, only while its old bytes are unchanged; then writes `publisher.json` if it is missing |
-| `/2` of the same build with another digest                  | refuses, writes nothing                                                                                    |
-| `/2` of another signed build that is newer                  | refuses, writes nothing                                                                                    |
-| `publisher.json` without `/2`, alone or beside a valid `/1` | as in the first row, and keeps `publisher.json`                                                            |
+| On disk                                                       | At start                                                                    |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| neither, or a valid `/1` of any build                         | writes `publisher.json`, then `/2`, over the unchanged `/1` if there is one |
+| `publisher.json` without `/2`, alone or beside a valid `/1`   | a stop between the two writes: keeps `publisher.json` and writes `/2`       |
+| both, `/2` of the same build with the same digest             | writes nothing                                                              |
+| both, `/2` of another signed build, which the copy may follow | replaces `/2`, only while its old bytes are unchanged                       |
+| `/2` of the same build with another digest                    | refuses, writes nothing                                                     |
+| `/2` of another signed build that is newer                    | refuses, writes nothing                                                     |
+| `/2` without `publisher.json`                                 | writes `publisher.json` first, then goes on as in the row of its `/2`       |
 
-So a stop between the two writes leaves `/2` alone, and the next start of the same or of
-a newer signed copy completes it. `publisher.json` alone does not come from this order;
-it is a profile from which somebody removed the baseline. An unsigned package is refused
-in every row but the first; there it is refused as soon as the installed copy is signed.
+The last row does not come from this order; it is a profile from which somebody removed
+a file. An unsigned package is refused in every row but the first; there it is refused
+as soon as the installed copy is signed.
 
 A record with another team, bundle ID, slot or profile path, and one that cannot be
 read, stops the start. It is kept as it is, and neither file is written. A missing file
