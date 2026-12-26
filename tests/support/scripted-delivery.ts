@@ -41,7 +41,8 @@ export type DeliveryScript = Readonly<{
     manifest: ReleaseManifest,
     progress: Readonly<{
       received(bytes: number): void;
-      /** Resolves once the record says that a package is judged. */
+      /** Resolves once the record says that a package is judged. A success
+       * says so by itself; only a lost verifier needs this. */
       verifying(): Promise<void>;
     }>,
   ): Promise<Readonly<{ ok: true; value: { handle: string } }> | Refused>;
@@ -142,17 +143,21 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         await fs.lstat(folder, { bigint: true }),
       );
       await write(pending, intent);
+      // Go says so in the record before it judges a package, and once.
+      const verifying = async () => {
+        if (stage.phase === "verifying") return;
+        stage.phase = "verifying";
+        await write(pending, intent);
+        tell({ stage: "verifying" });
+      };
       let answer: Awaited<ReturnType<DeliveryScript["download"]>>;
       try {
         answer = await script.download(manifest, {
           received: (bytes) =>
             tell({ stage: "transferring", receivedBytes: String(bytes) }),
-          verifying: async () => {
-            stage.phase = "verifying";
-            await write(pending, intent);
-            tell({ stage: "verifying" });
-          },
+          verifying,
         });
+        if (answer.ok) await verifying();
       } catch {
         throw uncertain();
       }

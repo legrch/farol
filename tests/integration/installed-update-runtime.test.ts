@@ -4618,7 +4618,9 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       recoveryRequired: true,
     });
     await fs.access(ready);
-    await fs.access(pending);
+    expect(JSON.parse(await fs.readFile(pending, "utf8")).download.phase).toBe(
+      "verifying",
+    );
     vi.mocked(fs.unlink).mockImplementation(unlink);
     first!.close();
     const recovered = await createClassRuntime(options());
