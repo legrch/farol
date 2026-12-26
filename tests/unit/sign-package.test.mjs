@@ -513,12 +513,16 @@ describe("the signing stage", () => {
   });
 
   it("names a submission in lower case, whatever the notary answers in", async () => {
-    const signer = scriptedSigner({ submission: SUBMISSION.toUpperCase() });
-    const artifact = await stage(signer);
-    expect(artifact.signing.notarySubmissionId).toBe(SUBMISSION);
+    const submission = SUBMISSION.toUpperCase();
+    await refused(
+      scriptedSigner({ submission, notary: ["In Progress"] }),
+      `NOTARY_PENDING:${SUBMISSION}`,
+    );
     expect(await readJSON(recordFile())).toMatchObject({
       submissionId: SUBMISSION,
     });
+    const artifact = await stage(scriptedSigner({ submission }));
+    expect(artifact.signing.notarySubmissionId).toBe(SUBMISSION);
   });
 
   it("keeps a submission from standing for another package", async () => {
