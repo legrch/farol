@@ -8071,6 +8071,56 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     await controller.close();
   });
 
+  it.each(["removed", "lost reply"])(
+    "serializes another Restart behind a pending discard of the same archive: %s",
+    async (result) => {
+      const entered = deferred();
+      const finish = deferred();
+      let refuse = true;
+      const controller = await optedIn({
+        ...options(),
+        acquireAdmission: async () => ({
+          ok: true as const,
+          release,
+          recheck: async () => {
+            if (!refuse) return { ok: true as const };
+            refuse = false;
+            return { ok: false as const, code: "UPDATE_BROWSER_BUSY" };
+          },
+        }),
+      });
+      mocks.verify.mockClear();
+      mocks.discardPackage.mockClear();
+      mocks.discardPackage.mockImplementationOnce(async () => {
+        entered.resolve();
+        await finish.promise;
+        if (result === "lost reply")
+          throw new Error("fixture discard reply lost");
+      });
+      const first = controller.restart();
+      await entered.promise;
+      try {
+        await controller.restartConfirmed(manifest.version);
+        expect(mocks.verify).toHaveBeenCalledOnce();
+        expect(mocks.discardPackage).toHaveBeenCalledOnce();
+        expect(mocks.helper).not.toHaveBeenCalled();
+      } finally {
+        finish.resolve();
+        await first;
+      }
+      await controller.restartConfirmed(manifest.version);
+      if (result === "lost reply") {
+        expect(mocks.verify).toHaveBeenCalledOnce();
+        expect(mocks.discardPackage).toHaveBeenCalledOnce();
+        expect(mocks.helper).not.toHaveBeenCalled();
+      } else {
+        expect(mocks.verify).toHaveBeenCalledTimes(2);
+        expect(mocks.helper).toHaveBeenCalledOnce();
+      }
+      await controller.close();
+    },
+  );
+
   it("does not acquire admission or copy when already expired", async () => {
     const acquireAdmission = vi.fn(options().acquireAdmission);
     const controller = await optedIn({ ...options(), acquireAdmission });
