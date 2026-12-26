@@ -1959,7 +1959,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   };
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
+    expectedDigest: string,
   ) => {
+    const unchanged = async () => {
+      let observed: string | null = null;
+      await readRecord(pendingDownloadFile, true, (digest) => {
+        observed = digest;
+      });
+      if (observed !== expectedDigest)
+        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
+    };
     const download = intent.download;
     // Legacy intents have no producer/stage witness. Never guess their ownership.
     if (
@@ -1967,11 +1976,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       !(await originalHelperEnded({ helper: download.producer }))
     )
       throw new Error("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
+    await unchanged();
     await finishDownloadStage(download, false);
+    await unchanged();
     await writeRecord(
       path.join(root, "last-interrupted-download.json"),
       interruptedDownloadRecord(intent, new Date().toISOString()),
     );
+    await unchanged();
     await fs.unlink(pendingDownloadFile);
     const parent = await fs.open(
       root,
@@ -2163,12 +2175,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     // Presence, not content, decides each fence: a record holding JSON null is
     // present and invalid, and keeps recovery fenced like a corrupt one.
     let downloadRaw: unknown;
+    let downloadDigest: string | null = null;
     let pending: z.infer<typeof RestoreIntent> | null;
     let raw: unknown;
     try {
       downloadRaw = await readDownloadPending(
         pendingDownloadFile,
-        readRecord,
+        (file) =>
+          readRecord(file, true, (digest) => {
+            downloadDigest = digest;
+          }),
         recordAbsent,
       );
       pending = await readRestoreIntent(restoreFile, readRecord, recordAbsent);
@@ -2193,7 +2209,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return known("UPDATE_RESTORE_OUTCOME_UNKNOWN");
     if (downloadRecovery === "reconcile") {
       try {
-        await reconcileInterruptedDownload(downloadIntent!);
+        if (downloadDigest === null)
+          throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
+        await reconcileInterruptedDownload(downloadIntent!, downloadDigest);
       } catch (error) {
         // These say why the stage was kept, and each is its own unknown
         // outcome; every other failure is the generic staging one.
@@ -3021,6 +3039,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               )
             )
               return known("UPDATE_LOCAL_VERSION_MISMATCH");
+            if (options.goCoreArtifact === undefined)
+              return known("UPDATE_HELPER_GO_CORE_REQUIRED");
             return stageSelectedUpdate(manifest, async (verifyPackage) => {
               const imported = await transport.importLocal(
                 localArchive.path,

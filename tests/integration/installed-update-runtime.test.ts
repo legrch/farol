@@ -1579,6 +1579,28 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       ).toMatchObject({ intent, outcome: "producer-ended-stage-removed" });
     });
 
+    it("keeps a substituted pending intent when the interruption receipt is written", async () => {
+      const intent = await left(async () => another);
+      const replacement = JSON.stringify({ ...intent, buildId: "replacement" });
+      const receipt = path.join(updates(), "last-interrupted-download.json");
+      const rename = fs.rename.bind(fs);
+      let replaced = false;
+      vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+        await rename(from, to);
+        if (to === receipt) {
+          await fs.writeFile(pendingFile(), replacement, { mode: 0o600 });
+          replaced = true;
+        }
+      });
+      expect(await start()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_DOWNLOAD_STAGE_CHANGED",
+        recoveryRequired: true,
+      });
+      expect(replaced).toBe(true);
+      expect(await fs.readFile(pendingFile(), "utf8")).toBe(replacement);
+    });
+
     it.each<[string, () => Promise<object | undefined>, string]>([
       [
         "a stage of an earlier process",
@@ -1660,9 +1682,17 @@ describe("supervised installed updater (native files/lease, mocked package/proce
     await controller!.prepareLocal();
     await controller!.restart();
     expect(controller!.snapshot()).toMatchObject({
-      phase: "ready",
-      blockedBy: "UPDATE_HELPER_GO_CORE_REQUIRED",
+      phase: "failed",
+      code: "UPDATE_HELPER_GO_CORE_REQUIRED",
+      recoveryRequired: false,
     });
+    expect(mocks.importLocal).not.toHaveBeenCalled();
+    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(
+      (await fs.readdir(path.join(userData, "installed-updates"))).filter(
+        (name) => name.startsWith("download-"),
+      ),
+    ).toEqual([]);
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.publishBinding).not.toHaveBeenCalled();
     expect(JSON.stringify(mocks.exec.mock.calls)).not.toMatch(/python/u);
@@ -7911,13 +7941,6 @@ describe("selected local update composition (disposable state, native ports doub
 
   it.each([
     ["a full disk", "before the import", 1, "ENOSPC", "UPDATE_DISK_FULL"],
-    [
-      "a full disk",
-      "while its folder is recorded",
-      2,
-      "ENOSPC",
-      "UPDATE_DISK_FULL",
-    ],
     ["a full disk", "before the verification", 3, "ENOSPC", "UPDATE_DISK_FULL"],
     [
       "a refused write",
@@ -7961,6 +7984,38 @@ describe("selected local update composition (disposable state, native ports doub
       await controller.close();
     },
   );
+
+  it("preserves the unwitnessed allocation on a full disk while its folder is recorded", async () => {
+    const open = fs.open.bind(fs);
+    let writes = 0;
+    vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      if (String(args[0]).includes("/download-pending.json.") && ++writes === 2)
+        throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+      return open(...args);
+    });
+    const controller = (await createClassRuntime(localOptions()))!;
+    await controller.initialize();
+    await controller.prepareLocal();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      recoveryRequired: true,
+    });
+    await controller.prepareLocal();
+    await controller.close();
+    expect(writes).toBe(2);
+    expect(mocks.importLocal).not.toHaveBeenCalled();
+    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(mocks.helper).not.toHaveBeenCalled();
+    const dir = path.join(userData, "installed-updates");
+    const pending = JSON.parse(
+      await fs.readFile(path.join(dir, "download-pending.json"), "utf8"),
+    );
+    expect(pending.download.identity).toBeUndefined();
+    expect(
+      await fs.readdir(path.join(dir, "download-" + pending.download.id)),
+    ).toEqual([]);
+  });
 
   it("imports nothing when a close races the durable allocation", async () => {
     const controller = (await createClassRuntime(localOptions()))!;
@@ -10950,9 +11005,17 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
     const controller = await legacy();
     await controller.restart();
     expect(controller.snapshot()).toMatchObject({
-      phase: "ready",
-      blockedBy: "UPDATE_HELPER_GO_CORE_REQUIRED",
+      phase: "failed",
+      code: "UPDATE_HELPER_GO_CORE_REQUIRED",
+      recoveryRequired: false,
     });
+    expect(mocks.importLocal).not.toHaveBeenCalled();
+    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(
+      (await fs.readdir(path.join(userData, "installed-updates"))).filter(
+        (name) => name.startsWith("download-"),
+      ),
+    ).toEqual([]);
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.publishBinding).not.toHaveBeenCalled();
     expect(mocks.goAdapter).not.toHaveBeenCalled();

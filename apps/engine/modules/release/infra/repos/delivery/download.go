@@ -297,10 +297,17 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 	} else {
 		before, _, readErr := Read(at, readyFile)
 		kept, parseErr := codec.DecodeRetained(before)
-		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.HelperPresent || kept.ArchiveReleased != nil || !current() {
+		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") || !current() {
 			return errChanged
 		}
-		err = r.system.rename(at, temporary, at, target)
+		// Never overwrite an entry that arrived after the digest check. Keep
+		// the displaced bytes alongside the pending intent on interruption.
+		// Only the verified prior offer permits publishing into the empty name.
+		saved := temporary + ".previous"
+		if r.system.exclusive(at, target, saved) != nil || r.system.sync(parent) != nil || !matches(saved, previous) || !matches(temporary, digest) || !current() {
+			return errChanged
+		}
+		err = r.system.exclusive(at, temporary, target)
 	}
 	if err != nil || r.system.sync(parent) != nil || !current() || !matches(target, digest) {
 		return errChanged
