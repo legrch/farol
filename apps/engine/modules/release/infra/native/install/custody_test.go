@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 func openCustody(t *testing.T, dir string) *custody {
@@ -221,7 +221,7 @@ func TestPreviousReadsTheRecordStartupSettles(t *testing.T) {
 	if err != nil || !present {
 		t.Fatalf("present=%t error=%v", present, err)
 	}
-	if err := installdomain.AdmitPrevious(record, publisher.Pin{}); err != nil {
+	if err := installdomain.AdmitPrevious(record, signature.Pin{}); err != nil {
 		t.Fatalf("settled record not admitted: %v", err)
 	}
 }

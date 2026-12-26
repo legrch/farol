@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 type measured struct {
@@ -35,7 +35,7 @@ func TestToolsBelongToTheImageThatWasCaptured(t *testing.T) {
 	app := filepath.Join(home, "Farol.app")
 	captured := delivery.Image{Extractor: app + "/x", Verifier: app + "/v", Node: app + "/n", App: app, Digest: "digest"}
 	trees := &measured{}
-	image := NewImage(trees, publisher.Pin{})
+	image := NewImage(trees, signature.Pin{})
 	image.Select(captured)
 	tools, err := image.Tools(t.Context())
 	if err != nil || tools.Extractor != app+"/x" || tools.Verifier != app+"/v" || tools.Node != app+"/n" {
@@ -58,7 +58,7 @@ func TestToolsBelongToTheImageThatWasCaptured(t *testing.T) {
 }
 
 func TestToolsNeedAnImage(t *testing.T) {
-	image := NewImage(&measured{}, publisher.Pin{})
+	image := NewImage(&measured{}, signature.Pin{})
 	whole := delivery.Image{Extractor: "/a/x", Verifier: "/a/v", Node: "/a/n"}
 	for name, change := range map[string]func(*delivery.Image){
 		"none was selected": func(i *delivery.Image) { *i = delivery.Image{} },
@@ -117,7 +117,7 @@ func TestTheExtractorIsPinnedByTheMeasuredImage(t *testing.T) {
 			if row.extractor != "" {
 				extractor = filepath.Join(app, row.extractor)
 			}
-			image := NewImage(&measured{}, publisher.Of("TESTTEAM00"))
+			image := NewImage(&measured{}, signature.Of("TESTTEAM00"))
 			image.Select(delivery.Image{Extractor: extractor, Verifier: app + "/v", Node: app + "/n", App: app, Digest: "digest"})
 			tools, err := image.Tools(t.Context())
 			if err != nil || tools.Pin == nil {
@@ -129,7 +129,7 @@ func TestTheExtractorIsPinnedByTheMeasuredImage(t *testing.T) {
 			}
 		})
 	}
-	image := NewImage(&measured{}, publisher.Of("TESTTEAM00"))
+	image := NewImage(&measured{}, signature.Of("TESTTEAM00"))
 	image.Select(delivery.Image{Extractor: "/a/x", Verifier: "/a/v", Node: "/a/n"})
 	if _, err := image.Tools(t.Context()); err == nil {
 		t.Error("a signed build works with tools that nothing names")

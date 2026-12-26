@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // Manifest is the verified release manifest of the staged bundle. Raw keeps
@@ -21,7 +21,7 @@ type Manifest struct {
 // ParseManifest admits only a stable darwin/arm64 release manifest of this
 // repository, from the publisher that pin takes packages of. It keeps an
 // independent copy of data.
-func ParseManifest(data []byte, pin publisher.Pin) (Manifest, error) {
+func ParseManifest(data []byte, pin signature.Pin) (Manifest, error) {
 	var m Manifest
 	var raw struct {
 		Schema         string `json:"schema"`
@@ -58,7 +58,7 @@ func formatOf(team string) string {
 
 // Values is the complete manifest check that runs just before the intent
 // record: every field of a stable release, agreeing with the parsed manifest.
-func Values(m Manifest, pin publisher.Pin) (map[string]string, bool) {
+func Values(m Manifest, pin signature.Pin) (map[string]string, bool) {
 	values, valid := ManifestValues(m.Raw, false, pin)
 	if !valid || values["teamId"] != m.TeamID || values["version"] != m.Version || values["buildVersion"] != m.BuildVersion || values["buildId"] != m.BuildID || values["artifactSha256"] != m.ArtifactSha256 {
 		return values, false
@@ -70,7 +70,7 @@ func Values(m Manifest, pin publisher.Pin) (map[string]string, bool) {
 // published fields and returns its string fields. A retained manifest from the
 // former release repository is admitted only where allowRetainedRepository, a
 // signed one only from the pinned team. Only a signed one has a teamId.
-func ManifestValues(raw []byte, allowRetainedRepository bool, pin publisher.Pin) (map[string]string, bool) {
+func ManifestValues(raw []byte, allowRetainedRepository bool, pin signature.Pin) (map[string]string, bool) {
 	required := []string{"schema", "repository", "channel", "product", "bundleId", "version", "buildVersion", "sourceCommit", "sourceTreeDigest", "buildId", "artifactSha256", "archiveSha256", "archiveName", "archiveSize", "platform", "arch", "signing", "notarized", "sourceDirty"}
 	fields, ok := object(raw, required, []string{"teamId"})
 	if !ok {

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"golang.org/x/sys/unix"
 )
 
@@ -555,24 +555,24 @@ func TestTheProfileOfASignedCopy(t *testing.T) {
 	next := installdomain.Manifest{TeamID: "TESTTEAM00", Version: "1.0.1", BuildVersion: "101", BuildID: strings.Repeat("3", 64), ArtifactSha256: strings.Repeat("4", 64)}
 	unsigned, passed := next, next
 	unsigned.TeamID, passed.BuildVersion = "", "100"
-	pin := publisher.Of("TESTTEAM00")
+	pin := signature.Of("TESTTEAM00")
 	for _, tc := range []struct {
 		name, records string
-		pin           publisher.Pin
+		pin           signature.Pin
 		next          installdomain.Manifest
 		admitted      bool
 	}{
 		{"a newer signed one", "both records", pin, next, true},
 		{"a newer signed one after a stop", "a stop after the baseline", pin, next, true},
 		{"no newer one", "both records", pin, passed, false},
-		{"an unsigned one", "both records", publisher.Pin{}, unsigned, false},
+		{"an unsigned one", "both records", signature.Pin{}, unsigned, false},
 		{"an unsigned one in a signed build", "both records", pin, unsigned, false},
-		{"a signed one for a build without a publisher", "both records", publisher.Pin{}, next, false},
-		{"another build's publisher", "both records", publisher.Of("OTHERTEAM0"), next, false},
+		{"a signed one for a build without a publisher", "both records", signature.Pin{}, next, false},
+		{"another build's publisher", "both records", signature.Of("OTHERTEAM0"), next, false},
 		{"another slot", "baseline: another slot", pin, next, false},
 		{"another profile", "publisher: another profile", pin, next, false},
 		{"a record that is cut", "baseline: cut", pin, next, false},
-		{"an unsigned one after the publisher alone", "the publisher alone", publisher.Pin{}, unsigned, false},
+		{"an unsigned one after the publisher alone", "the publisher alone", signature.Pin{}, unsigned, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, app, _, _ := profileFixture(t)

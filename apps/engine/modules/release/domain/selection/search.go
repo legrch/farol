@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const (
@@ -63,7 +63,7 @@ type Search struct {
 	installed Installed
 	channel   Channel
 	own       bool
-	pin       publisher.Pin
+	pin       signature.Pin
 	list      catalogue
 	// chosen are the releases left to look at, latest first; asset is the
 	// manifest of the first, once the list is known.
@@ -75,14 +75,14 @@ type Search struct {
 
 // Newer searches for the latest release that follows the installed one, of the
 // publisher that the installed one trusts.
-func Newer(installed Installed, channel Channel, pin publisher.Pin) *Search {
+func Newer(installed Installed, channel Channel, pin signature.Pin) *Search {
 	return begin(&Search{installed: installed, channel: channel, pin: pin})
 }
 
 // Own searches for the published manifest of the installed release itself. It
 // states what was published and proves nothing about the installed bytes: the
 // caller must still measure them against it.
-func Own(installed Installed, channel Channel, pin publisher.Pin) *Search {
+func Own(installed Installed, channel Channel, pin signature.Pin) *Search {
 	return begin(&Search{installed: installed, channel: channel, own: true, pin: pin})
 }
 

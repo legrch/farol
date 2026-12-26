@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/search"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 func TestReadRefusesAReadThatIsNotTheSearchs(t *testing.T) {
@@ -29,7 +29,7 @@ func TestReadRefusesAReadThatIsNotTheSearchs(t *testing.T) {
 
 func TestSearchReadsThroughTheClient(t *testing.T) {
 	server := serve(t, func(connection net.Conn) { write(connection, "HTTP/1.1 200 OK\r\n\r\n[]") })
-	result, err := search.New(server.client(), publisher.Pin{}).Search(t.Context(), search.SearchQuery{
+	result, err := search.New(server.client(), signature.Pin{}).Search(t.Context(), search.SearchQuery{
 		Installed: selection.Installed{Version: "0.5.0", BuildVersion: "5"}, Channel: selection.Stable,
 	})
 	if err != nil || result.Refusal != "" || result.Candidate != nil || len(server.requests()) != 1 {

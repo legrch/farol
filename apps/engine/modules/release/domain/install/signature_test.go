@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const signedProfile = "/Users/owner/Library/Application Support/io.github.legrch.farol"
@@ -63,17 +63,17 @@ func TestSharedSignedRecords(t *testing.T) {
 		t.Run(row.Name, func(t *testing.T) {
 			records := SignedRecords{Baseline: signedFile(row.Baseline), Publisher: signedFile(row.Publisher)}
 			want := map[bool]SignedRefusal{true: "", false: PublisherUnconfirmed}[row.Confirmed]
-			if got := records.Judge(publisher.Of(cases.Team), signedHere, signedNext); got != want {
+			if got := records.Judge(signature.Of(cases.Team), signedHere, signedNext); got != want {
 				t.Errorf("a signed package: %q, want %q", got, want)
 			}
 			want = map[bool]SignedRefusal{true: PublisherLost, false: ""}[row.Signed]
-			if got := records.Judge(publisher.Pin{}, signedHere, unsigned); got != want {
+			if got := records.Judge(signature.Pin{}, signedHere, unsigned); got != want {
 				t.Errorf("an unsigned package: %q, want %q", got, want)
 			}
-			if got := records.Judge(publisher.Of(cases.Team), signedHere, unsigned); got != PublisherLost {
+			if got := records.Judge(signature.Of(cases.Team), signedHere, unsigned); got != PublisherLost {
 				t.Errorf("an unsigned package in a signed build: %q", got)
 			}
-			if got := records.Judge(publisher.Pin{}, signedHere, signedNext); got != PublisherUnpinned {
+			if got := records.Judge(signature.Pin{}, signedHere, signedNext); got != PublisherUnpinned {
 				t.Errorf("a signed package without a publisher: %q", got)
 			}
 		})
@@ -105,11 +105,11 @@ func TestWhoFollowsASignedBaseline(t *testing.T) {
 		"no team":                       {signedNext, func(m *Manifest) { m.TeamID = "" }, PublisherLost},
 	} {
 		test.edit(&test.next)
-		if got := records.Judge(publisher.Of(cases.Team), signedHere, test.next); got != test.want {
+		if got := records.Judge(signature.Of(cases.Team), signedHere, test.next); got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
 	}
-	if got := records.Judge(publisher.Of(cases.Team), SignedPlace{Profile: signedProfile}, signedNext); got != PublisherUnconfirmed {
+	if got := records.Judge(signature.Of(cases.Team), SignedPlace{Profile: signedProfile}, signedNext); got != PublisherUnconfirmed {
 		t.Errorf("nobody said which slot asks: %q", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestWhoFollowsASignedBaseline(t *testing.T) {
 func TestARecordThatCannotBeReadCounts(t *testing.T) {
 	unread := SignedFile{Present: true}
 	for _, records := range []SignedRecords{{Baseline: unread}, {Publisher: unread}} {
-		if records.Judge(publisher.Pin{}, signedHere, candidate()) != PublisherLost || records.Judge(publisher.Of("TESTTEAM00"), signedHere, signedNext) != PublisherUnconfirmed {
+		if records.Judge(signature.Pin{}, signedHere, candidate()) != PublisherLost || records.Judge(signature.Of("TESTTEAM00"), signedHere, signedNext) != PublisherUnconfirmed {
 			t.Errorf("%+v is taken for none", records)
 		}
 	}
@@ -134,7 +134,7 @@ func TestAKeyTwiceIsNoRecord(t *testing.T) {
 			{Baseline: twice(both.Baseline, unsignedBaseline), Publisher: both.Publisher},
 			{Baseline: both.Baseline, Publisher: twice(both.Publisher, publisherRecord)},
 		} {
-			if got := records.Judge(publisher.Of("TESTTEAM00"), signedHere, signedNext); got != PublisherUnconfirmed {
+			if got := records.Judge(signature.Of("TESTTEAM00"), signedHere, signedNext); got != PublisherUnconfirmed {
 				t.Errorf("%q", got)
 			}
 		}
@@ -147,7 +147,7 @@ func twice(file SignedFile, schema string) SignedFile {
 
 func TestSharedSignedManifests(t *testing.T) {
 	cases := loadSigned(t)
-	pin := publisher.Of(cases.Team)
+	pin := signature.Of(cases.Team)
 	for _, row := range cases.Manifests {
 		t.Run(row.Name, func(t *testing.T) {
 			whole := maps.Clone(cases.Manifest)
@@ -168,10 +168,10 @@ func TestSharedSignedManifests(t *testing.T) {
 			if ok != row.Read || ok && m.TeamID != cases.Team {
 				t.Errorf("as a package: %t %+v", ok, m)
 			}
-			if _, err := ParseManifest(data, publisher.Pin{}); code(err) != "INSTALL_MANIFEST_INVALID" && row.Read {
+			if _, err := ParseManifest(data, signature.Pin{}); code(err) != "INSTALL_MANIFEST_INVALID" && row.Read {
 				t.Errorf("without a publisher: %v", err)
 			}
-			if _, ok := ManifestValues(data, true, publisher.Pin{}); ok {
+			if _, ok := ManifestValues(data, true, signature.Pin{}); ok {
 				t.Error("read without a publisher")
 			}
 		})
@@ -187,7 +187,7 @@ func TestSharedSignedManifests(t *testing.T) {
 
 func TestASignedReceiptIsFollowedByItsTeam(t *testing.T) {
 	cases := loadSigned(t)
-	pin := publisher.Of(cases.Team)
+	pin := signature.Of(cases.Team)
 	r := retainedFixture(t)
 	receipt := mutate(t, r.saved, func(v map[string]any) {
 		signed := v["manifest"].(map[string]any)
@@ -202,7 +202,7 @@ func TestASignedReceiptIsFollowedByItsTeam(t *testing.T) {
 	if !CandidateAdmitted(saved, next) || CandidateAdmitted(saved, candidate()) {
 		t.Error("not only its own team follows")
 	}
-	if _, ok := ParseSaved(receipt, publisher.Pin{}); ok {
+	if _, ok := ParseSaved(receipt, signature.Pin{}); ok {
 		t.Error("read without a publisher")
 	}
 	if _, ok := ParseSaved(r.saved, pin); !ok {

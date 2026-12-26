@@ -31,7 +31,7 @@ import (
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
@@ -104,14 +104,14 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 // holds the claim of the profile.
 func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 	return a.bringing.Get(func() *deliverydesktop.Adapter {
-		archives, image := stagenative.New(), verificationnative.NewImage(treenative.Measurer{}, publisher.Pinned())
+		archives, image := stagenative.New(), verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
 		packages := verificationnative.New(archives, image.Tools)
 		github, disk := hostclient.New(), deliveryrepo.New()
 		return deliverydesktop.New(deliverysvc.New(deliverysvc.Dependencies{
-			Search:   search.Searches{Service: search.New(github, publisher.Pinned())},
+			Search:   search.Searches{Service: search.New(github, signature.Pinned())},
 			Archives: download.Archives{Service: download.New(github, archives)},
 			Packages: verify.Packages{Service: verify.New(packages)},
-			Records:  disk, Folders: disk, Processes: packages, Image: image, Clock: updaternative.Clock{}, ID: disk.ID, Pin: publisher.Pinned(),
+			Records:  disk, Folders: disk, Processes: packages, Image: image, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
 		}), sweepsvc.New(sweepnative.New()))
 	})
 }
@@ -153,5 +153,5 @@ func (a *releaseArea) slot(buildID string) slotcommand.Dependencies[*slotnative.
 
 func (a *releaseArea) install() installcommand.Dependencies {
 	files := installnative.Files{}
-	return installcommand.Dependencies{WriteAhead: files.WriteAhead, Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: files, Profile: installnative.Profile{Pin: publisher.Pinned()}, Processes: installnative.Processes{}, Pin: publisher.Pinned()}).Swap}
+	return installcommand.Dependencies{WriteAhead: files.WriteAhead, Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: files, Profile: installnative.Profile{Pin: signature.Pinned()}, Processes: installnative.Processes{}, Pin: signature.Pinned()}).Swap}
 }

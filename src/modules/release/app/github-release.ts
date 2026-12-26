@@ -5,9 +5,11 @@ import {
   MAX_ARCHIVE_BYTES,
   MAX_MANIFEST_BYTES,
   MAX_RELEASES_JSON_BYTES,
+  PINNED_TEAM,
   RELEASE_MANIFEST_ASSET,
   RELEASE_PAGE_SIZE,
   RETAINED_GITHUB_RELEASE_REPOSITORY,
+  trustsTeam,
   type GithubReleaseErrorCode,
   type GithubReleasePorts,
   type InstalledReleaseIdentity,
@@ -18,7 +20,6 @@ import {
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
 } from "../domain/github.ts";
-import { PINNED_TEAM, trustsTeam } from "../domain/publisher.ts";
 import {
   compareReleaseVersions,
   parseReleaseVersion,

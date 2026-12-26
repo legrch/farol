@@ -8,12 +8,10 @@ import {
 } from "../../../src/modules/release/app/github-release.ts";
 import {
   FAROL_BUNDLE_ID,
-  type ReleaseManifest,
-} from "../../../src/modules/release/domain/github.ts";
-import {
   PINNED_TEAM,
   trustsTeam,
-} from "../../../src/modules/release/domain/publisher.ts";
+  type ReleaseManifest,
+} from "../../../src/modules/release/domain/github.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import { openLock } from "../../../src/pkg/lock/open.ts";
 
@@ -40,7 +38,7 @@ export const AdoptedBaseline = z.strictObject({
 });
 
 // The two records of a signed profile. Nothing here writes them. Go says who may
-// follow a signed copy (apps/engine/modules/release/domain/install/signed.go); the
+// follow a signed copy (apps/engine/modules/release/domain/install/signature.go); the
 // start comes before Go runs, so it checks here only that the records are whole and
 // belong to this slot, this profile and the publisher of this build.
 export const PUBLISHER_FILE = "publisher.json";

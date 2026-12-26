@@ -1,5 +1,5 @@
-// Package publisher says whose packages this build trusts.
-package publisher
+// Package signature says whose packages this build trusts.
+package signature
 
 import "regexp"
 

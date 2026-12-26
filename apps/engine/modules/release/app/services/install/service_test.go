@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"reflect"
 	"strings"
 	"testing"
@@ -46,7 +46,7 @@ type world struct {
 	manifest  []byte
 	build     []byte
 	previous  []byte
-	pin       publisher.Pin
+	pin       signature.Pin
 }
 
 func (w *world) step(name string) error {
@@ -691,7 +691,7 @@ func TestNoSignedReleaseIsPlaced(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
-			w.pin, w.manifest = publisher.Of(row.team), row.manifest
+			w.pin, w.manifest = signature.Of(row.team), row.manifest
 			_, err := w.service().Swap(t.Context(), command)
 			var failure *installdomain.Error
 			if !errors.As(err, &failure) || failure.Code != row.code {

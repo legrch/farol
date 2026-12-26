@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // The whole table of claims is tests/fixtures/release-extraction-cases.json, which
@@ -49,11 +49,11 @@ func TestChannel(t *testing.T) {
 
 func TestWhatASignedPackageClaims(t *testing.T) {
 	const team = "TESTTEAM00"
-	m := selection.Manifest{Product: "Farol", BundleID: publisher.BundleID, Version: "1.0.1", Channel: selection.Stable, Signing: "developer-id", Notarized: true, TeamID: team}
+	m := selection.Manifest{Product: "Farol", BundleID: signature.BundleID, Version: "1.0.1", Channel: selection.Stable, Signing: "developer-id", Notarized: true, TeamID: team}
 	unsigned := m
 	unsigned.Signing, unsigned.Notarized, unsigned.TeamID = "unsigned", false, ""
 	signing := map[string]any{
-		"kind": "developer-id", "teamId": team, "identifier": publisher.BundleID, "runtimeBytes": "signed-vendor-derivative",
+		"kind": "developer-id", "teamId": team, "identifier": signature.BundleID, "runtimeBytes": "signed-vendor-derivative",
 		"derivativeSha256": strings.Repeat("a", 64), "notarySubmissionId": "01234567-89ab-cdef-0123-456789abcdef",
 	}
 	claims := func(m selection.Manifest, schema int, signing map[string]any) bool {

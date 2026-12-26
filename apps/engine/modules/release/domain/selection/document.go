@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const (
@@ -56,7 +56,7 @@ var (
 // ReadManifest admits a complete manifest of the release feed or of the retired
 // repository. Only a local record may hold the second. A signed one has to be of
 // the pinned team; an unsigned one stays readable as a record of the past.
-func ReadManifest(data []byte, pin publisher.Pin) (Manifest, bool) {
+func ReadManifest(data []byte, pin signature.Pin) (Manifest, bool) {
 	value, ok := document.Decode(data)
 	if !ok {
 		return Manifest{}, false
@@ -64,7 +64,7 @@ func ReadManifest(data []byte, pin publisher.Pin) (Manifest, bool) {
 	return manifestOf(value, pin)
 }
 
-func manifestOf(value any, pin publisher.Pin) (Manifest, bool) {
+func manifestOf(value any, pin signature.Pin) (Manifest, bool) {
 	object, ok := value.(map[string]any)
 	format := formatOf(value)
 	keys := manifestKeys
@@ -110,7 +110,7 @@ func manifestOf(value any, pin publisher.Pin) (Manifest, bool) {
 
 // signing is whether the manifest says of its signature what its format allows.
 // These words choose what is checked of a package. They never prove it.
-func signing(format int, m Manifest, pin publisher.Pin) bool {
+func signing(format int, m Manifest, pin signature.Pin) bool {
 	switch format {
 	case unsignedFormat:
 		return m.Signing == "unsigned" && !m.Notarized && m.TeamID == ""
@@ -123,7 +123,7 @@ func signing(format int, m Manifest, pin publisher.Pin) bool {
 // published admits a manifest of the release feed. One that names a later
 // format is told apart before anything else in it is read or trusted; without a
 // publisher the signed format is such a later one.
-func published(value any, pin publisher.Pin) (Manifest, Refusal) {
+func published(value any, pin signature.Pin) (Manifest, Refusal) {
 	if format := formatOf(value); format > signedFormat || format == signedFormat && !pin.Set() {
 		return Manifest{}, FormatNewer
 	}

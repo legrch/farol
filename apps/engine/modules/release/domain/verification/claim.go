@@ -8,8 +8,8 @@ import (
 	"regexp"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const (
@@ -78,7 +78,7 @@ func signed(signing map[string]any, m selection.Manifest) bool {
 	submission, _ := signing["notarySubmissionId"].(string)
 	_, derived := digest(signing["derivativeSha256"])
 	return document.Exactly(signing, []string{"kind", "teamId", "identifier", "runtimeBytes", "derivativeSha256", "notarySubmissionId"}) &&
-		signing["teamId"] == m.TeamID && signing["identifier"] == publisher.BundleID &&
+		signing["teamId"] == m.TeamID && signing["identifier"] == signature.BundleID &&
 		signing["runtimeBytes"] == "signed-vendor-derivative" && derived && submissionForm.MatchString(submission)
 }
 

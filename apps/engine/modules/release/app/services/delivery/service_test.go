@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const (
@@ -46,7 +46,7 @@ type machine struct {
 	cleaned int
 	// records is what is on disk of a publisher.
 	records installdomain.SignedRecords
-	pin     publisher.Pin
+	pin     signature.Pin
 	// during runs while the archive arrives.
 	during func()
 }
@@ -298,9 +298,9 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 	signed.TeamID, signed.Version, signed.BuildVersion = "TESTTEAM00", "1.0.1", "101"
 	passed := signed
 	passed.BuildVersion = "100"
-	pin := publisher.Of("TESTTEAM00")
+	pin := signature.Of("TESTTEAM00")
 	for name, row := range map[string]struct {
-		pin      publisher.Pin
+		pin      signature.Pin
 		records  installdomain.SignedRecords
 		slot     string
 		manifest selection.Manifest

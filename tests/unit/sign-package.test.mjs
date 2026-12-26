@@ -375,11 +375,11 @@ describe("the signing stage", () => {
       )?.[1];
     expect([
       pinned(
-        "apps/engine/modules/release/domain/publisher/publisher.go",
+        "apps/engine/modules/release/domain/signature/signature.go",
         /^const team = "([^"]*)"$/mu,
       ),
       pinned(
-        "src/modules/release/domain/publisher.ts",
+        "src/modules/release/domain/github.ts",
         /^export const PINNED_TEAM: string = "([^"]*)";$/mu,
       ),
     ]).toEqual([SIGNING_TEAM_ID, SIGNING_TEAM_ID]);

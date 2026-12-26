@@ -1,4 +1,4 @@
-package publisher
+package signature
 
 import "testing"
 

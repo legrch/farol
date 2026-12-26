@@ -10,11 +10,11 @@ real certificate, Apple's notary service and a Mac.
 
 ## Identity
 
-| Value     | Rule                                                                                                                                                                                                                                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`, compiled into Go (`domain/publisher`) and the desktop (`src/modules/release/domain/publisher.ts`); a test keeps the three equal. It is empty now, and empty fails closed. |
-| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                                                                                                                                                           |
-| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.                                                                                                                                              |
+| Value     | Rule                                                                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`, compiled into Go (`domain/signature`) and the desktop (`src/modules/release/domain/github.ts`); a test keeps the three equal. It is empty now, and empty fails closed. |
+| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                                                                                                                                                        |
+| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.                                                                                                                                           |
 
 The explicit designated requirement of a component with identifier `ID` and team
 `TEAM` is:
@@ -230,7 +230,7 @@ no difference whether there is an installed copy.
 
 One Go rule decides this from the records and the pinned team, for the updater before a
 download and before a package is opened, and for the installer
-(`SignedRecords.Judge`, `domain/install/signed.go`) **[today]**.
+(`SignedRecords.Judge`, `domain/install/signature.go`) **[today]**.
 
 - **In the app.** A signed build is compiled with the team. Its updater accepts only
   format 2 **[today]** and a package that passes the policy check **[part 2]**, whatever

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 	"os"
@@ -22,7 +22,7 @@ import (
 // publisher.
 type Profile struct {
 	// Pin is the publisher of this build.
-	Pin publisher.Pin
+	Pin signature.Pin
 	// exited replaces the ps observation in this package's tests only.
 	exited func(context.Context, int) bool
 }

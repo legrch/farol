@@ -8,18 +8,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // Service searches the releases.
 type Service struct {
 	reader client.ReleaseReader
-	pin    publisher.Pin
+	pin    signature.Pin
 }
 
 // New composes the service. pin is the publisher of this build.
-func New(reader client.ReleaseReader, pin publisher.Pin) *Service {
+func New(reader client.ReleaseReader, pin signature.Pin) *Service {
 	return &Service{reader: reader, pin: pin}
 }
 

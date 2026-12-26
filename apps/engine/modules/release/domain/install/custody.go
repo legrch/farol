@@ -3,7 +3,7 @@ package install
 import (
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // The custody record phases. A pending record is the durable intent before the
@@ -47,14 +47,14 @@ func Encode(r Record) ([]byte, error) {
 // AdmitPrevious admits a new attempt after a previous record only when that
 // record is a consistent completed or refused one. A pending or unreadable
 // record leaves the previous outcome unknown and blocks a new attempt.
-func AdmitPrevious(b []byte, pin publisher.Pin) error { return admit(b, false, pin) }
+func AdmitPrevious(b []byte, pin signature.Pin) error { return admit(b, false, pin) }
 
 // AdmitOverEmptySlot is AdmitPrevious for an attempt that holds the custody
 // lock and sees the slot empty. A consistent pending record admits it too: no
 // installer is left to make that move, and nothing it would have placed is there.
-func AdmitOverEmptySlot(b []byte, pin publisher.Pin) error { return admit(b, true, pin) }
+func AdmitOverEmptySlot(b []byte, pin signature.Pin) error { return admit(b, true, pin) }
 
-func admit(b []byte, emptySlot bool, pin publisher.Pin) error {
+func admit(b []byte, emptySlot bool, pin signature.Pin) error {
 	var r Record
 	if json.Unmarshal(b, &r) != nil || (r.Schema != "farol.bootstrap-install/1" && r.Schema != Schema) || r.Phase != PhaseCompleted && r.Phase != PhaseRefused && !(emptySlot && r.Phase == PhasePending) {
 		return New(PreviousOutcomeUnknown)

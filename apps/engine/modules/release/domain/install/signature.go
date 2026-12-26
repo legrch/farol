@@ -2,7 +2,7 @@ package install
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // The two records of a signed profile, in its installed-updates. An unsigned copy
@@ -52,7 +52,7 @@ const (
 // rule of who may come after a signed copy, for the running application and for
 // the installer. Whether the package really is what its manifest says is proven
 // elsewhere; an unsigned baseline is compared by AdoptedBaseline.
-func (r SignedRecords) Judge(pin publisher.Pin, at SignedPlace, candidate Manifest) SignedRefusal {
+func (r SignedRecords) Judge(pin signature.Pin, at SignedPlace, candidate Manifest) SignedRefusal {
 	switch {
 	case candidate.TeamID == "" && (pin.Set() || r.signed()):
 		return PublisherLost
@@ -91,14 +91,14 @@ func (r SignedRecords) Unsigned() bool {
 	return ok && named && schema == unsignedBaseline
 }
 
-func (r SignedRecords) publisherOf(pin publisher.Pin, at SignedPlace) bool {
+func (r SignedRecords) publisherOf(pin signature.Pin, at SignedPlace) bool {
 	fields, ok := texts(r.Publisher.Data, "schema", "slot", "userData", "teamId", "bundleId", "version", "buildVersion")
 	return ok && fields["schema"] == publisherRecord && here(fields, at) && trusted(fields, pin) &&
 		StableVersion(fields["version"]) && BuildVersion(fields["buildVersion"])
 }
 
 // signedValues is the measured build of a baseline that a signed copy wrote.
-func signedValues(raw []byte, pin publisher.Pin, at SignedPlace) (map[string]string, bool) {
+func signedValues(raw []byte, pin signature.Pin, at SignedPlace) (map[string]string, bool) {
 	whole, ok := object(raw, []string{"schema", "slot", "userData", "version", "buildVersion", "buildId", "sourceCommit", "sourceTreeDigest", "artifactSha256", "publisher", "adoptedAt"}, nil)
 	if !ok {
 		return nil, false
@@ -123,8 +123,8 @@ func here(fields map[string]string, at SignedPlace) bool {
 	return at.Slot != "" && fields["slot"] == at.Slot && at.Profile != "" && fields["userData"] == at.Profile
 }
 
-func trusted(fields map[string]string, pin publisher.Pin) bool {
-	return pin.Trusts(fields["teamId"]) && fields["bundleId"] == publisher.BundleID
+func trusted(fields map[string]string, pin signature.Pin) bool {
+	return pin.Trusts(fields["teamId"]) && fields["bundleId"] == signature.BundleID
 }
 
 // texts is an object that has exactly these keys, all of them strings.

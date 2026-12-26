@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 )
@@ -22,7 +22,7 @@ import (
 // says which one it is; that it still is what was captured is measured here.
 type Image struct {
 	trees client.TreeMeasure
-	pin   publisher.Pin
+	pin   signature.Pin
 	mu    sync.Mutex
 	image delivery.Image
 }
@@ -31,7 +31,7 @@ var _ client.DeliveryImage = (*Image)(nil)
 
 // NewImage measures with trees. Until Select it has no tools. pin is the publisher
 // of this build.
-func NewImage(trees client.TreeMeasure, pin publisher.Pin) *Image {
+func NewImage(trees client.TreeMeasure, pin signature.Pin) *Image {
 	return &Image{trees: trees, pin: pin}
 }
 

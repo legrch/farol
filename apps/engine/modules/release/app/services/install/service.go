@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"time"
 )
 
@@ -27,7 +27,7 @@ type Dependencies struct {
 	Profile   client.InstallProfile
 	Processes client.InstallProcesses
 	// Pin is the publisher of this build.
-	Pin publisher.Pin
+	Pin signature.Pin
 }
 
 // Service runs the install swap.

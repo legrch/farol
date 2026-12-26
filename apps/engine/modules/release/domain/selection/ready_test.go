@@ -3,7 +3,7 @@ package selection
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 func TestABuildWithoutANumberSupersedesNothing(t *testing.T) {
@@ -19,10 +19,10 @@ func TestABuildWithoutANumberSupersedesNothing(t *testing.T) {
 }
 
 func TestReadmitNeedsWholeJSONInTheManifest(t *testing.T) {
-	if _, refusal := Readmit(Saved{Handle: "archive", Manifest: []byte("{")}, publisher.Pin{}); refusal != RetainedManifestInvalid {
+	if _, refusal := Readmit(Saved{Handle: "archive", Manifest: []byte("{")}, signature.Pin{}); refusal != RetainedManifestInvalid {
 		t.Fatalf("%q", refusal)
 	}
-	if _, refusal := Readmit(Saved{Handle: "archive"}, publisher.Pin{}); refusal != RetainedManifestInvalid {
+	if _, refusal := Readmit(Saved{Handle: "archive"}, signature.Pin{}); refusal != RetainedManifestInvalid {
 		t.Fatalf("%q", refusal)
 	}
 }

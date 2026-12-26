@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // An empty slot may retain a completed update profile after the app was
@@ -98,7 +98,7 @@ func validBuild(value Build) bool {
 // installed startup consumer parses. Whether its helper has exited is the
 // caller's observation, made only after this admission. A signed release has to be
 // of the pinned team.
-func ParseSaved(b []byte, pin publisher.Pin) (Saved, bool) {
+func ParseSaved(b []byte, pin signature.Pin) (Saved, bool) {
 	var saved Saved
 	if json.Unmarshal(b, &saved) != nil || !savedReceipt(b, saved, pin) || saved.Schema != "farol.ready-update/1" || saved.Phase != "completed" || saved.Operation.ID == "" || len(saved.Operation.ID) != 32 || !validBuild(saved.Operation.Source) || !validBuild(saved.Operation.Target) || saved.RunningBuildID != saved.Operation.Target.BuildID || saved.Manifest.Schema != formatOf(saved.Manifest.TeamID) || saved.Manifest.Version != saved.Operation.Target.Version || saved.Manifest.BuildID != saved.Operation.Target.BuildID || saved.Manifest.ArtifactSha256 != saved.Operation.Target.Digest || !BuildVersion(saved.Manifest.BuildVersion) || saved.Helper == nil || saved.Helper.ProcessStart == nil || *saved.Helper.ProcessStart == "" {
 		return saved, false
@@ -185,7 +185,7 @@ func AdoptedBaseline(raw []byte, profile string, candidate Manifest) bool {
 	if !valid || !check.Fits(adoptedAt, 0, 64) {
 		return false
 	}
-	values, valid := ManifestValues(fields["manifest"], false, publisher.Pin{})
+	values, valid := ManifestValues(fields["manifest"], false, signature.Pin{})
 	if !valid {
 		return false
 	}
@@ -230,7 +230,7 @@ func savedOperation(raw []byte, operation Operation) bool {
 	return valid && id == operation.ID
 }
 
-func retainedManifest(raw []byte, saved Saved, pin publisher.Pin) bool {
+func retainedManifest(raw []byte, saved Saved, pin signature.Pin) bool {
 	values, valid := ManifestValues(raw, true, pin)
 	return valid &&
 		values["teamId"] == saved.Manifest.TeamID &&
@@ -240,7 +240,7 @@ func retainedManifest(raw []byte, saved Saved, pin publisher.Pin) bool {
 		values["artifactSha256"] == saved.Manifest.ArtifactSha256
 }
 
-func savedReceipt(raw []byte, saved Saved, pin publisher.Pin) bool {
+func savedReceipt(raw []byte, saved Saved, pin signature.Pin) bool {
 	required := []string{"schema", "handle", "manifest", "operation", "observedAt", "phase", "runningBuildId"}
 	optional := []string{"notes", "downloadId", "archiveReleased", "helper"}
 	fields, ok := object(raw, required, optional)
