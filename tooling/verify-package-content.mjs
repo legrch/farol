@@ -1,5 +1,10 @@
 import { GO_CORE_ENTRIES, verifyGoCoreArtifact } from "./go-core-artifact.mjs";
-import { verifyPackagedExecutableSignature } from "./package-code-signature.mjs";
+import { SCRIPT_LAUNCHER, isDeclaredLauncher } from "./native-launcher.mjs";
+import {
+  outerAppUnsigned,
+  verifyPackagedExecutableSignature,
+  verifyPackagedLauncherSignature,
+} from "./package-code-signature.mjs";
 import { verifyRuntimeExecutableClosure } from "./runtime-launch-manifest.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -32,19 +37,6 @@ import {
 } from "./runtime-contract.mjs";
 
 const runtimeRelativePath = "Contents/Frameworks/Electron Runtime.app";
-const expectedLauncher = `#!/bin/sh
-set -eu
-
-launcher_path=$0
-case "$launcher_path" in
-  /*) ;;
-  *) launcher_path="$PWD/$launcher_path" ;;
-esac
-macos_dir=\${launcher_path%/*}
-contents_dir=\${macos_dir%/*}
-export ELECTRON_FORCE_IS_PACKAGED=true
-exec "$contents_dir/Resources/app/farol-backend" run-desktop-launcher "$@"
-`;
 function requireValue(condition, code) {
   if (!condition) throw new Error(code);
 }
@@ -403,10 +395,18 @@ export async function verifyPackageContent({
       (launcherStat.mode & 0o777) === 0o755,
     "PACKAGE_LAUNCHER_MODE_INVALID",
   );
+  // The exact script, or the exact program that the build manifest declares.
+  const launcher = await fs.readFile(launcherPath);
+  const nativeLauncher = !launcher.equals(Buffer.from(SCRIPT_LAUNCHER));
   requireValue(
-    (await fs.readFile(launcherPath, "utf8")) === expectedLauncher,
+    nativeLauncher
+      ? layout.core &&
+          embedded.launcher !== undefined &&
+          isDeclaredLauncher(launcher, embedded.launcher)
+      : embedded.launcher === undefined,
     "PACKAGE_LAUNCHER_INVALID",
   );
+  if (nativeLauncher) verifyPackagedLauncherSignature(launcherPath);
 
   const runtimeApp = path.join(appPath, runtimeRelativePath);
   const runtimePlist = path.join(runtimeApp, "Contents/Info.plist");
@@ -424,14 +424,13 @@ export async function verifyPackageContent({
 
   const helpers = ["", " (GPU)", " (Plugin)", " (Renderer)"];
   function requireUnsigned(target) {
-    const signature = spawnSync("/usr/bin/codesign", ["-d", target], {
-      encoding: "utf8",
-    });
+    const signature = spawnSync(
+      "/usr/bin/codesign",
+      ["-d", "--verbose=2", target],
+      { encoding: "utf8" },
+    );
     requireValue(
-      signature.status !== 0 &&
-        /code object is not signed at all/u.test(
-          `${signature.stdout}${signature.stderr}`,
-        ),
+      outerAppUnsigned(signature, nativeLauncher),
       "PACKAGE_SIGNING_IDENTITY_INVALID",
     );
   }

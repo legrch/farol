@@ -35,6 +35,7 @@ policy needs its own runtime wiring, build closure and fresh source acceptance.
 ## Module documents
 
 - [First install and adoption boundary](adoption.md)
+- [Signed package: contract](signed-package.md)
 - [Current-alpha journal persistence](journal.md)
 - [Native boundary](native.md)
 - [Go installed slot-binding publication](slot-binding.md)

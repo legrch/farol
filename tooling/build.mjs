@@ -5,6 +5,7 @@ import {
 import { buildGoBackend, releaseOwnedTemporary } from "./go-backend-build.mjs";
 import { readGoBuildInputs } from "./go-build-inputs.mjs";
 import { embedBuiltCore, GO_CORE_ENTRIES } from "./go-core-artifact.mjs";
+import { embedLauncher, launcherChoice } from "./native-launcher.mjs";
 import { declareCoreResources } from "./core-resources.mjs";
 import { verifyRuntimeExecutableClosure } from "./runtime-launch-manifest.mjs";
 import { embedTunnelClient } from "./tunnel-client-artifact.mjs";
@@ -52,7 +53,9 @@ import {
   toolchainPackageRoots,
 } from "./dependency-digests.mjs";
 
-const arguments_ = process.argv.slice(2);
+// The launcher is always compiled; which one a package gets is package.mjs's
+// choice, made from the same command line.
+const arguments_ = launcherChoice(process.argv.slice(2)).rest;
 const checkWitnessInputs =
   arguments_.length === 1 && arguments_[0] === "--check-witness-inputs";
 const goInputs = await readGoBuildInputs(checkWitnessInputs ? [] : arguments_);
@@ -419,6 +422,7 @@ assertBuildIdentity(
   ),
 );
 let core;
+let launcher;
 if (goInputs) {
   if (!inputExact || buildIdentity.sourceDirty)
     throw new Error("GO_BUILD_REQUIRES_EXACT_SOURCE");
@@ -434,6 +438,7 @@ if (goInputs) {
   });
   try {
     core = await embedBuiltCore(output, built, buildIdentity);
+    launcher = await embedLauncher(path.dirname(output), built.launcher);
   } finally {
     // The embedded copy is the build output; the compiler artifact is scratch.
     await releaseOwnedTemporary(repositoryRoot, built.path, "go-artifact-");
@@ -507,7 +512,7 @@ const entries = core
   : BUILD_ENTRIES;
 const manifest = {
   schema: core ? 4 : 3,
-  ...(core ? { core } : {}),
+  ...(core ? { core, launcher } : {}),
   product: "Farol",
   bundleId: "io.github.legrch.farol",
   version: buildIdentity.version,

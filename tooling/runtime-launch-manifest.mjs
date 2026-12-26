@@ -197,6 +197,16 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "runtime",
       "app-bundled-electron",
     ),
+    // The packaged app's executable becomes the engine beside it.
+    launch(
+      "desktop.bundle-launcher",
+      "apps/engine/cmd/launcher/main.go",
+      "become",
+      "go.syscall.Exec",
+      "backend",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
     launch(
       "release.go-process-observation",
       "apps/engine/modules/release/infra/native/probe/boundary.go",

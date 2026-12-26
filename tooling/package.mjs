@@ -17,6 +17,12 @@ import { sourceIdentity } from "./source-identity.mjs";
 import { verifyBundledTunnelClient } from "./tunnel-client-artifact.mjs";
 import { validateTunnelNotice } from "./tunnel-notice.mjs";
 import { packageInfoPlist } from "./package-platform.mjs";
+import {
+  SCRIPT_LAUNCHER,
+  launcherChoice,
+  packagedManifest,
+  readLauncher,
+} from "./native-launcher.mjs";
 import { normalizePackagedFileModes } from "./package-file-modes.mjs";
 import {
   PACKAGE_SCHEMA,
@@ -33,6 +39,7 @@ const runtimeRelativePath = "Contents/Frameworks/Electron Runtime.app";
 const runtimeApp = path.join(appPath, runtimeRelativePath);
 const repositoryRoot = root;
 const scope = ".";
+const { native: nativeLauncher } = launcherChoice(process.argv.slice(2));
 // Validate the version-bound notice input before replacing a retained package.
 const tunnelNoticeBytes = await fs.readFile(
   path.join(root, "resources/native/go/TUNNEL_CLIENT_NOTICES.txt"),
@@ -53,20 +60,6 @@ const packageDocument = JSON.parse(
 const previewVersion = packageDocument.version;
 const releaseFields = releaseBuildFields(packageDocument);
 const bundleVersion = previewVersion.split("-", 1)[0];
-
-const launcher = `#!/bin/sh
-set -eu
-
-launcher_path=$0
-case "$launcher_path" in
-  /*) ;;
-  *) launcher_path="$PWD/$launcher_path" ;;
-esac
-macos_dir=\${launcher_path%/*}
-contents_dir=\${macos_dir%/*}
-export ELECTRON_FORCE_IS_PACKAGED=true
-exec "$contents_dir/Resources/app/farol-backend" run-desktop-launcher "$@"
-`;
 
 const manifest = JSON.parse(
   await fs.readFile(path.join(builtRoot, "build-manifest.json"), "utf8"),
@@ -116,6 +109,9 @@ if (
 }
 if (manifest.schema === 4)
   await verifyGoCoreArtifact(builtRoot, manifest.core, buildIdentity);
+const launcher = nativeLauncher
+  ? await readLauncher(path.dirname(builtRoot), manifest.launcher)
+  : SCRIPT_LAUNCHER;
 const currentSource = sourceIdentity(repositoryRoot, scope);
 if (
   manifest.dirty ||
@@ -180,9 +176,10 @@ await normalizePackagedFileModes(appResources, {
 // Schema-6 retains this transport name for older embedded verifiers. The
 // payload is the pinned Go executable and is never passed to Python.
 await fs.chmod(path.join(appResources, "update-archive.py"), 0o700);
-await fs.copyFile(
-  path.join(builtRoot, "build-manifest.json"),
+await fs.writeFile(
   path.join(appResources, "build-manifest.json"),
+  `${JSON.stringify(packagedManifest(manifest, nativeLauncher), null, 2)}\n`,
+  { mode: 0o600 },
 );
 await fs.writeFile(
   path.join(appResources, "package.json"),
