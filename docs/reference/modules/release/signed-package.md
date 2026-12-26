@@ -1,0 +1,279 @@
+# Signed package
+
+What a Developer ID build of Farol is, in which order it is made, and what every
+reader must check. Unsigned packages stay as they are until the owner switches. One
+build is either unsigned or signed.
+
+Marks: **[today]** is in the code now, **[part 2]** is still to be written in the
+updater, the installer or the verifiers, **[certificate]** can be proven only with a
+real certificate, Apple's notary service and a Mac.
+
+## Identity
+
+| Value     | Rule                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`. It is empty now, and empty fails closed. |
+| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                          |
+| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.             |
+
+The explicit designated requirement of a component with identifier `ID` and team
+`TEAM` is:
+
+```text
+identifier "ID" and anchor apple generic
+and certificate 1[field.1.2.840.113635.100.6.2.6]
+and certificate leaf[field.1.2.840.113635.100.6.1.13]
+and certificate leaf[subject.OU] = "TEAM"
+```
+
+A reader passes this text to `codesign --verify --strict -R` itself. It never takes
+the team or the requirement from a manifest or from the signature that it judges.
+
+## What is signed, inside out
+
+Every signature has the hardened runtime and a secure timestamp. `--deep` is never
+used to sign. Paths are below `Contents/`; `RT` is
+`Frameworks/Electron Runtime.app/Contents`.
+
+| Step | Component                                                                   | Identifier                       | Entitlements               |
+| ---- | --------------------------------------------------------------------------- | -------------------------------- | -------------------------- |
+| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Libraries/*`         | `libffmpeg`, `libvk_swiftshader` | none                       |
+| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Helpers/*`           | `chrome_crashpad_handler`        | none                       |
+| 1    | `RT/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt`              | `ShipIt`                         | none                       |
+| 2    | `RT/Frameworks/{Electron Framework,Mantle,ReactiveObjC,Squirrel}.framework` | the vendor's bundle IDs          | none                       |
+| 3    | `RT/Frameworks/Electron Helper.app`                                         | `com.github.Electron.helper`     | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (Renderer).app`                              | `com.github.Electron.helper`     | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (GPU).app`                                   | `com.github.Electron.helper`     | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (Plugin).app`                                | `com.github.Electron.helper`     | none                       |
+| 4    | `Frameworks/Electron Runtime.app`                                           | `com.github.Electron`            | `allow-jit`, `audio-input` |
+| 5    | `Resources/app/farol-backend`                                               | `io.github.legrch.farol.backend` | none                       |
+| 5    | `Resources/app/update-archive.py` (a Go program under an old name)          | `io.github.legrch.farol.archive` | none                       |
+| 5    | `Resources/app/tunnel-client`                                               | `io.github.legrch.farol.tunnel`  | none                       |
+| 7    | `Farol.app`, with `MacOS/Farol` as its main executable                      | `io.github.legrch.farol`         | none                       |
+
+Why these entitlements:
+
+- `com.apple.security.cs.allow-jit`: V8 makes executable memory. Electron's
+  notarization guide asks for this one, and says that
+  `allow-unsigned-executable-memory` is for Electron 11 and older and must not be
+  given later. Farol has Electron 44.
+- `com.apple.security.device.audio-input`: voice input in ChatGPT, only on the
+  process that asks (`apps/desktop/chat/harden.ts`). Whether the audio helper or the
+  backend, which is the process that macOS holds responsible, needs it too is
+  **[certificate]**. It is added there only if voice fails without it.
+- The Plugin helper gets none. Electron's defaults give it
+  `disable-library-validation` for foreign libraries, and Farol loads none.
+- Go programs have no JIT and load no foreign library. The camera, Bluetooth, USB,
+  location and photos of Electron's defaults are not used.
+
+The upstream tunnel client has only a linker signature, so the notary would refuse
+it as it is; Farol signs it. The launcher has to be a Mach-O file: a script keeps its
+signature in extended attributes, and a ZIP loses them.
+
+## Hashes, and when each is written
+
+| Holder                                                             | Holds                                          | Written      |
+| ------------------------------------------------------------------ | ---------------------------------------------- | ------------ |
+| `core-artifact.json`                                               | backend                                        | step 6       |
+| `main.cjs`, the host's compiled declarations                       | every other built entry, all three Go programs | step 6       |
+| `build-manifest.json` `core`, `entrySha256`                        | the same, and `main.cjs`                       | step 6, last |
+| `build-manifest.json` `launcher`                                   | the launcher **before** signing                | by the build |
+| `_CodeSignature/CodeResources`, sealed by the launcher's signature | every file of the bundle                       | step 7       |
+| `signed-derivative.json` (beside the app)                          | raw and signed bytes, before the ticket        | step 9       |
+| `artifact.json` (beside the app)                                   | the final tree                                 | step 13      |
+| `farol-release.json`, `SHA256SUMS`                                 | the final tree and the archive                 | step 14      |
+
+Two holders decide the order:
+
+- `build-manifest.json` can never hold the signed launcher. That signature covers the
+  seal, and the seal covers the manifest. The manifest keeps the raw digest as the
+  record of the build; the signed launcher is proven by the outer signature.
+- `main.cjs` holds compiled digests **[today]** (`tooling/build.mjs`,
+  `__FAROL_GO_CORE__`, `__FAROL_GO_RESOURCES__`, and the pins of the tunnel client and
+  the extractor). Signing changes those programs, so step 6 replaces exactly the raw
+  digest and size of the signed programs and of `core-artifact.json`. Putting the raw
+  values back must give the raw `main.cjs` byte for byte, otherwise signing stops.
+
+One pin cannot be rewritten: `farol-backend` has the raw digest of the extractor
+compiled in (`infra/native/verification/verification.go:33`). Until **[part 2]** a
+signed copy therefore refuses its own extractor and installs no update. The digest
+must come from the attested resources of the running copy, not from a constant.
+
+## Order
+
+1.–4. sign Electron, 5. sign the Go programs, 6. write the inner manifests, 7. sign
+the app, 8. verify every signature against the policy, 9. bind the declaration, 10. ZIP for the notary, 11. submit once and wait, 12. staple and validate, 13. verify
+everything again and write the final tree digest, 14. make the release archive and
+the release manifest.
+
+Stapling adds `Contents/CodeResources`. No signature covers that file, so the tree
+digest is taken after it, and never before. Nothing changes the app after step 13.
+
+`tooling/sign-package.mjs` does steps 1 to 13. Step 14 stays with
+`prepare-release-archive.py` **[part 2]**.
+
+The notary gets one submission. The tool writes that it is about to submit before it
+submits. An answer that was lost is unknown: the tool never sends again, and only asks
+about a submission whose ID it has. The result has its final name only after step 13,
+so a half-done package cannot be taken for a signed one.
+
+## Vendor bytes
+
+The raw package is proven first: the Electron tree against `ELECTRON_RUNTIME`, the
+tunnel client and the extractor against their pins, the backend and the launcher
+against the build manifest. The signed bytes are a declared derivative in the form of
+[the signed-derivative declaration](../../../signed-derivative-provenance.md): the raw
+digest, the signed digest and the observed signature of each component. The words
+`unmodified-vendor-bundle` are only for an unsigned package.
+
+## Words of a signed release
+
+| Document             | Unsigned **[today]**                                              | Signed                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `artifact.json`      | schema 7, `signing.kind: unsigned`, `notarized: false`            | schema 8, `signing: {kind: developer-id, teamId, identifier, runtimeBytes: signed-vendor-derivative, derivativeSha256}`, `notarized: true` |
+| `farol-release.json` | `farol.github-release/1`, `signing: unsigned`, `notarized: false` | `farol.github-release/2`, `signing: developer-id`, `teamId`, `notarized: true`                                                             |
+
+Format 1 is always unsigned and format 2 is always signed and notarized; any other
+combination is invalid. Format 2 rather than a new word in format 1, because released
+copies already know a later format and say `release_format_newer`
+(`domain/selection/document.go`), while a changed word would read as a broken release.
+
+These words choose what is checked. They never prove it.
+
+## Consumers
+
+"Policy check" is `codesign --verify --strict` with the explicit requirement for the
+pinned team and `io.github.legrch.farol`, the hardened runtime, and the same for the
+backend and the Electron runtime. Everything in the last two columns is **[part 2]**.
+
+| Consumer                                                                                       | Checks today                                                    | Must check for a signed release                                                                           | Answers otherwise                                                                 |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `tooling/verify-package-content.mjs` (also bundled as `update-package.mjs`)                    | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents | `PACKAGE_SIGNING_IDENTITY_INVALID`                                                |
+| `tooling/prepare-release-archive.py` `read_artifact`, `prepare`                                | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                 | `RELEASE_IDENTITY_INVALID`                                                        |
+| `tooling/verify-release-assets.mjs`                                                            | `signing: unsigned`                                             | format 2 with the pinned team                                                                             | `RELEASE_ASSET_IDENTITY_INVALID`                                                  |
+| `tooling/vm_app_service.py` `farol_release_policy`                                             | exact script launcher, explicitly unsigned app                  | policy check                                                                                              | `APP_PAYLOAD_INCOMPATIBLE`                                                        |
+| `scripts/install-release.sh`                                                                   | backend and Electron valid, app unsigned                        | policy check with the team in the script, stapled ticket                                                  | stops, `/Applications` untouched                                                  |
+| Go `domain/install/release.go`, `domain/selection/document.go`, `domain/verification/claim.go` | words of format 1                                               | words of format 2, equal to the compiled team; format 1 only as a past record                             | the existing refusal of an invalid manifest                                       |
+| Go `infra/native/install/signature.go`                                                         | two valid signatures, any signer                                | policy check on the staged and the placed copy                                                            | `SignatureInvalid`                                                                |
+| Go `infra/native/process/signature.go`                                                         | two valid signatures, any signer                                | policy check before the relaunch                                                                          | `launch_signature_refused`; `launch_signature_unknown` when it could not be asked |
+| TypeScript `src/modules/release/app/github-release.ts`                                         | `signing: unsigned`                                             | the same words as Go                                                                                      | manifest invalid                                                                  |
+| Extractor pins: `verification.go:33`, `src/modules/release/infra/native/verifier.ts`           | the raw digest                                                  | the digest in the attested resources of the running copy                                                  | the existing extractor refusal                                                    |
+| First launch: `apps/desktop/update/{startup,adoption}.ts`                                      | the published manifest and the tree digest                      | policy check of the own copy, then the measured digest is the baseline                                    | a startup notice, and exit                                                        |
+
+## No unsigned package after a signed one
+
+- **In the app.** A signed build is compiled with the team. Its updater accepts only
+  format 2 and a package that passes the policy check. The deciding fact is the
+  signature of the running copy, so no file in the profile can weaken it.
+- **By the installer.** The deciding fact is the signature of the installed copy. If
+  there is no copy, it is `installed-updates/publisher.json`
+  (`farol.publisher/1`: team, bundle ID, first signed version). The first signed start
+  writes it, nothing removes it, and a different team in it is refused.
+- **By hand, in Finder.** Farol cannot stop a copy from being replaced, and an old
+  unsigned build does not know `publisher.json`. A signed build therefore writes its
+  baseline as `farol.adopted-baseline/2`. Build 0.5.34 accepts only `/1`
+  (`adoption.ts`, `AdoptedBaseline`), so where it reads the baseline it refuses to
+  start with `UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` and leaves the record alone. This
+  stops an accidental downgrade. It does not stop someone who can write the profile.
+
+## First signed copy, over an unsigned one
+
+The owner quits Farol and replaces `/Applications/Farol.app`. The profile stays,
+because its path depends only on the bundle ID. There is no automatic way from an
+unsigned beta to a signed version.
+
+The start is refused while anything about an update is pending or unknown **[today]**:
+an installer record that is `pending`, a restore intent, an active operation whose
+helper is live or unknown, or a download or cleanup marker beside a settled receipt
+(`startup.ts:384-565`). Part 2 keeps every one of these checks before the new source of
+trust.
+
+Two cases of today's code, both for a copy placed by hand:
+
+| Case                                | Path                                                                                                                   | What the user sees                                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Offline, no `adopted-baseline.json` | `readAdoptedRecord` says absent; `startup.ts:620` asks GitHub; `adoption.ts` answers `UPDATE_ADOPTION_NETWORK_FAILURE` | "Farol can't verify this copy yet … Connect to the internet, then open Farol again." (`host/reason.ts:151`), exit 1. Nothing is written.                                             |
+| A valid old record of another build | `readAdoptedRecord` says superseded, and the same question goes to GitHub                                              | Offline: the same notice. Online and published: Farol starts, and the record is replaced only if its bytes did not change. Not published: "Farol isn't a published release", exit 1. |
+
+Two neighbours. A copy that the public installer placed starts offline, because its
+completed record carries the manifest. A copy whose slot still has
+`Farol.app.receipt.json` of an older build and no `last-update.json` is refused with
+`UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` even online (`startup.ts:655-658`); part 2 has to
+treat such a valid receipt as superseded, like the old baseline.
+
+Where can trust come from?
+
+| Failure                                      | A. The package proves itself (signature and sealed manifest) | B. The manifest must be public before anyone installs |
+| -------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------- |
+| No network, or GitHub limits requests        | starts                                                       | does not start                                        |
+| Trying the package before publication        | starts                                                       | impossible                                            |
+| Release withdrawn later                      | starts                                                       | a first start is refused                              |
+| Damaged or changed copy                      | the signature fails, refused                                 | the digest differs, refused                           |
+| Package of another signer with Farol's words | refused by the team                                          | refused, unless it is also published                  |
+| Certificate stolen or revoked                | needs macOS and a new release                                | the publication is a second lock                      |
+
+**Decision proposed: A.** macOS checks the seal, Farol checks team and bundle ID by the
+explicit requirement, and the sealed `build-manifest.json` must name the running build.
+The tree digest measured after that check becomes the baseline. B would keep the
+dependency on the network that blocks the start today, and the owner could not try a
+build before publishing it.
+
+With A, an old record is read first and is never taken for the new build. A valid one
+of another build is replaced only if its bytes are unchanged; an unreadable one stops
+the start and is kept. A pending or unknown update stops the start before any of this.
+
+A copy that was changed can also change its own check. A protects against accidents, a
+wrong package and a foreign signer in the updater and the installer; on the first
+opening of a download the judge is Gatekeeper.
+
+## Signed to signed
+
+The same updater as today, with format 2 and the policy check on the staged copy, on
+the placed copy and before the relaunch. The team and the bundle ID must be equal on
+both sides. A new team is not an update; it needs its own decision.
+
+## What a new signing identity changes in an existing profile
+
+| Subject                 | Known                                                                                                                | To be tried **[certificate]**                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Single-instance lock    | A file in the profile. It does not depend on the signature.                                                          | nothing                                                                                                        |
+| Keychain                | Farol's code does not use `safeStorage`. If Chromium made a "Safe Storage" item, macOS ties it to the old signature. | whether macOS asks once at the first signed start, and whether the ChatGPT sign-in survives, also after "Deny" |
+| Privacy permissions     | macOS ties a permission to the bundle ID and the signature. Ad hoc code is tied to its exact bytes.                  | whether microphone and folder permissions are asked for once more, and then stay across signed updates         |
+| Gatekeeper              | Today the installer's copy has no quarantine attribute.                                                              | a downloaded, stapled copy opens offline                                                                       |
+| Private execution image | Farol runs a private copy of itself. A signature survives a plain copy.                                              | the copy passes the policy check and voice works from it                                                       |
+
+Only a real certificate can also prove: that the notary accepts the package, that
+Electron, the shell sandbox and the tunnel work under the hardened runtime with these
+entitlements, and that `codesign` prints the requirement as the policy expects.
+
+## The native launcher before any signature
+
+`apps/engine/cmd/launcher` is a small Go program that replaces the shell script: it
+sets `ELECTRON_FORCE_IS_PACKAGED` and becomes
+`Resources/app/farol-backend run-desktop-launcher`, with the same process ID,
+arguments and exit code.
+
+The build always compiles it and records it in `build-manifest.json` as `launcher`.
+`task package -- --launcher=native` puts it into the package; without the switch the
+package is the same as before. The switch exists because installed copies up to 0.5.34
+verify the next package with their own verifier, which knows only the exact script:
+they answer `PACKAGE_LAUNCHER_INVALID` to a native launcher. A signed package always
+has the native one.
+
+A Go program gets an ad hoc signature from its linker, and `codesign -d` reports it for
+the whole app. An app counts as unsigned when `codesign` finds no signature, or finds
+only that one: ad hoc, linker-signed, no team, no sealed resources.
+
+## Release workflow, proposed
+
+`release.yml` stays unchanged. When the owner decides, the D16 placeholder becomes:
+
+1. `task package -- --launcher=native --go-inputs=…`;
+2. import the certificate into a temporary keychain, in a protected environment that
+   only the owner approves;
+3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`;
+4. delete the temporary keychain, also after a failure;
+5. `prepare-release-archive.py` and `verify-release-assets.mjs` for format 2.
+
+A lost or pending notary answer ends the job. The job is not started again with a new
+submission until the owner has looked up the first one.
