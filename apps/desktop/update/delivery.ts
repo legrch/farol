@@ -17,6 +17,7 @@ import {
   type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
+  type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
   type ReleaseDeliverySwept,
 } from "../bridge/wire.ts";
@@ -148,6 +149,12 @@ export class UpdateDelivery {
     return this.run("reclaim", kept(archive));
   }
 
+  unprepare(
+    asked: ReleaseDeliveryUnprepare,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("unprepare", { ...asked });
+  }
+
   /** Ends what an earlier process left of an update, first of all after a start,
    * and says what is there. Only the one owner of the profile asks for it. */
   settle(
@@ -251,6 +258,7 @@ const results = {
   verify: "ReleaseDeliveryOpened",
   discard: "Empty",
   reclaim: "Empty",
+  unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",
 } as const;

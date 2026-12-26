@@ -365,9 +365,7 @@ func (m *settleMachine) Milliseconds() (int64, bool) { return startedNow.UnixMil
 // it, and why a ready update was not installed.
 func (m *settleMachine) start(t *testing.T, disk *Repo) (answer, blockedBy string) {
 	t.Helper()
-	s := service.New(service.Dependencies{
-		Search: m, Archives: m, Packages: m, Records: disk, Updates: disk, Folders: disk, Processes: m, Image: m, Slot: m, Clock: m, ID: disk.ID,
-	})
+	s := m.service(disk)
 	_, running := settleBuild(m.runs)
 	command := service.SettleCommand{Root: m.folder.root, Slot: settleSlot, Running: running}
 	result, err := s.Settle(t.Context(), command)
@@ -729,4 +727,44 @@ func TestTextIsWrittenAsTheDesktopWritesIt(t *testing.T) {
 	if want := "{\"notes\":\"<&>\u2028\u2029\\\\u2028\\\"\\u0001\",\"none\":null}\n"; err != nil || string(data) != want {
 		t.Errorf("%q, want %q, %v", data, want, err)
 	}
+}
+
+func (m *settleMachine) service(disk *Repo) *service.Service {
+	return service.New(service.Dependencies{
+		Search: m, Archives: m, Packages: m, Records: disk, Updates: disk, Folders: disk, Processes: m, Image: m, Slot: m, Clock: m, ID: disk.ID,
+	})
+}
+
+func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
+	table := readSettleTable(t)
+	for _, row := range table.rows {
+		if row.Name != "steps 5 and 6, a preparation with a copy" {
+			continue
+		}
+		folder := newSettleFolder(t, table, row)
+		disk := New()
+		m := newSettleMachine(row, folder)
+		_, running := settleBuild("source")
+		_, record, err := disk.Ready(folder.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := service.UnprepareCommand{Root: folder.root, Slot: settleSlot, Version: running.Version, BuildID: running.BuildID, OperationID: operationID, Record: record.Digest}
+		before := folder.seen(t)
+		s := m.service(disk)
+		result, err := s.Unprepare(t.Context(), cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sameFolder(t, folder.seen(t), folder.left(t, row, before))
+		kept, after, err := disk.Ready(folder.root)
+		if err != nil || kept == nil || kept.Preparation != nil || result.Record != after.Digest || result.Record == record.Digest {
+			t.Fatalf("%+v %+v %v", kept, result, err)
+		}
+		if _, err := s.Unprepare(t.Context(), cmd); err == nil {
+			t.Error("a repeated request succeeded")
+		}
+		return
+	}
+	t.Fatal("missing preparation fixture")
 }

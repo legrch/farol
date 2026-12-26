@@ -348,3 +348,76 @@ func TestAStartEndsACopyThatWentWithoutItsRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestUnprepareOnlyGivesUpTheExactUndispatchedCopy(t *testing.T) {
+	for label, change := range map[string]func(*settling){
+		"helper log":                 func(d *settling) { d.entries = append(d.entries, settled.Log) },
+		"unknown entry":              func(d *settling) { d.entries = append(d.entries, "other") },
+		"changed during measurement": func(d *settling) { d.measured = func(int) { d.record.Digest = "another" } },
+		"same preparation":           nil,
+		"other record":               func(d *settling) { d.record.Digest = "another" },
+		"other operation":            func(d *settling) { op := restart; op.ID = "other"; d.ready.Preparation = &op },
+		"no preparation":             func(d *settling) { d.ready.Preparation = nil },
+		"already dispatched":         func(d *settling) { d.ready.Operation = &restart },
+		"named helper":               func(d *settling) { d.ready.Named = true },
+		"journal":                    func(d *settling) { d.journal = &farol.Journal{Operation: restart} },
+		"other binding":              func(d *settling) { d.shared = true },
+		"other slot content":         func(d *settling) { d.slot = after },
+		"no archive":                 func(d *settling) { d.ready.GivenUp = true },
+		"no record":                  func(d *settling) { d.ready = nil },
+	} {
+		t.Run(label, func(t *testing.T) {
+			m := restarted(nil)
+			d := &m.update
+			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			if change != nil {
+				change(d)
+			}
+			got, err := m.service().Unprepare(t.Context(), UnprepareCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"})
+			if change != nil {
+				var failure *delivery.Failure
+				if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+					t.Fatalf("%+v %v", got, err)
+				}
+				d.wrote(t)
+				return
+			}
+			if err != nil || got.Record != "ready" || d.ready.Preparation != nil || d.ready.Handle != "/handle" {
+				t.Fatalf("%+v %v", got, err)
+			}
+			d.wrote(t, "drop copy", "ready")
+		})
+	}
+}
+
+func TestALostWithdrawalLeavesThePreparationForAStart(t *testing.T) {
+	for _, step := range []string{"drop copy", "ready"} {
+		t.Run(step, func(t *testing.T) {
+			m := restarted(nil)
+			d := &m.update
+			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			d.cut = func(name string) error {
+				if name == step {
+					return errors.New("lost")
+				}
+				return nil
+			}
+			got, err := m.service().Unprepare(t.Context(), UnprepareCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"})
+			fails(t, err, settled.Unavailable, true)
+			if got != nil || d.ready.Preparation == nil {
+				t.Fatalf("%+v %+v", got, d.ready)
+			}
+			if step == "ready" {
+				d.wrote(t, "drop copy", "ready")
+			} else {
+				d.wrote(t, "drop copy")
+			}
+			d.cut, d.steps = nil, nil
+			settledAgain, err := m.service().Settle(t.Context(), starting(before, nil))
+			if err != nil || settledAgain.Outcome != Asked {
+				t.Fatalf("%+v %v", settledAgain, err)
+			}
+			d.wrote(t, "drop copy", "ready")
+		})
+	}
+}

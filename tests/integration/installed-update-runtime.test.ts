@@ -3300,6 +3300,86 @@ describe("installed updater composition (disposable filesystem and mocked native
       await controller!.close();
     },
   );
+  it("does not repeat a withdrawal whose answer was lost", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: { app: staging } },
+      unprepare: {
+        state: "failed",
+        code: "UPDATE_RECOVERY_UNAVAILABLE",
+        unknown: true,
+      },
+    });
+    const recheck = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, code: "UPDATE_BROWSER_DRAFT" });
+    const controller = (await overCore(go.core, {
+      acquireAdmission: async () => ({ ok: true, release, recheck }),
+    }))!;
+    await controller.initialize();
+    await controller.restart();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      recoveryRequired: true,
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    });
+    const bytes = await fs.readFile(ready, "utf8");
+    const { preparation } = JSON.parse(bytes);
+    const calls = go.works.length;
+    expect(go.works.at(-1)).toMatchObject({
+      kind: "unprepare",
+      body: {
+        operationId: preparation.operationId,
+        record: createHash("sha256").update(bytes).digest("hex"),
+      },
+    });
+    await controller.restart();
+    await controller.applyOnNormalQuit({
+      kind: "ordinary-quit",
+      deadlineAt: Date.now() + 10_000,
+    });
+    expect(go.works).toHaveLength(calls);
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.copyApp).toHaveBeenCalledOnce();
+    await controller.close();
+  });
+
+  it("keeps a changed preparation after a late refusal and never dispatches it", async () => {
+    const recheck = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockImplementationOnce(async () => {
+        await fs.appendFile(ready, " ");
+        return { ok: false, code: "UPDATE_BROWSER_DRAFT" };
+      });
+    const controller = (await createClassRuntime({
+      ...options(),
+      acquireAdmission: async () => ({ ok: true, release, recheck }),
+    }))!;
+    await controller.initialize();
+    await controller.check();
+    await controller.download();
+    await controller.restart();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      recoveryRequired: true,
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    });
+    const bytes = await fs.readFile(ready, "utf8");
+    const { preparation } = JSON.parse(bytes);
+    expect(bytes.endsWith(" ")).toBe(true);
+    await controller.restart();
+    expect(await fs.readFile(ready, "utf8")).toBe(bytes);
+    expect(
+      await fs.readdir(path.join(path.dirname(ready), preparation.operationId)),
+    ).toContain("staged.app");
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.copyApp).toHaveBeenCalledOnce();
+    await controller.close();
+  });
+
   it("holds admission through helper handoff after two fresh idle observations", async () => {
     const recheck = vi.fn(async () => ({ ok: true as const }));
     const controller = await createClassRuntime({

@@ -7208,6 +7208,7 @@
             "discard",
             "reclaim",
             "settle",
+            "unprepare",
             "sweep"
           ]
         },
@@ -7341,6 +7342,17 @@
       "type": "object",
       "fields": {
         "app": { "type": "string", "minBytes": 1, "maxBytes": 16384 }
+      }
+    },
+    "ReleaseDeliveryUnprepare": {
+      "type": "object",
+      "description": "The exact preparation the desktop gave up before dispatch.",
+      "fields": {
+        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }
     },
     "ReleaseDeliverySettle": {

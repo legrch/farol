@@ -75,6 +75,7 @@ describe("the update that Go brings in", () => {
       discard: "ReleaseDeliveryHandle",
       verify: "ReleaseDeliveryPackage",
       reclaim: "ReleaseDeliveryPackage",
+      unprepare: "ReleaseDeliveryUnprepare",
       settle: "ReleaseDeliverySettle",
       sweep: "ReleaseDeliverySweep",
     };
@@ -86,6 +87,7 @@ describe("the update that Go brings in", () => {
       done({ app: "/a" }),
       done({}),
       done({}),
+      done({ record: digest }),
       done({ more: true, digest: false, kept: ["why"] }),
     ]);
     const delivery = over(served);
@@ -112,6 +114,15 @@ describe("the update that Go brings in", () => {
     await delivery.discard("/h");
     await delivery.reclaim({ handle: "/h", manifest });
     expect(
+      await delivery.unprepare({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
       await delivery.sweep({ codexConfig: "/c", buildId: digest, digest }),
     ).toEqual({
       ok: true,
@@ -127,6 +138,7 @@ describe("the update that Go brings in", () => {
         "verify",
         "discard",
         "reclaim",
+        "unprepare",
         "sweep",
       ]);
     for (const { body, operationId } of served.begun()) {

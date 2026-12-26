@@ -172,7 +172,7 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		}
 	}
 	if at.kept.Preparation != nil {
-		if err := s.unprepare(ctx, at); err != nil {
+		if err := s.unprepare(ctx, at, false); err != nil {
 			return nil, err
 		}
 	}
@@ -309,9 +309,43 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	return nil
 }
 
+// UnprepareCommand identifies the preparation the desktop wrote before the copy.
+// Record is the digest of that write, never one read after admission was lost.
+type UnprepareCommand struct {
+	Root, Slot, Version, BuildID, OperationID, Record string
+}
+
+// UnprepareResult names the record that once again offers the archive.
+type UnprepareResult struct{ Record string }
+
+// Unprepare ends a copy before dispatch while the desktop still holds admission.
+// Unlike startup this must never settle another operation or reconcile a download.
+func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*UnprepareResult, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	kept, record, err := s.Updates.Ready(command.Root)
+	if err != nil || kept == nil || command.Record == "" || record.Digest != command.Record ||
+		kept.Preparation == nil || kept.Preparation.ID != command.OperationID || kept.Operation != nil ||
+		kept.Named || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(command.Root); err != nil || pending != nil {
+		return nil, unknown
+	}
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = command.Root, command.Slot
+	at.Running.Version, at.Running.BuildID = command.Version, command.BuildID
+	if err := s.admit(at); err != nil {
+		return nil, err
+	}
+	if err := s.unprepare(ctx, at, true); err != nil {
+		return nil, err
+	}
+	return &UnprepareResult{Record: at.record.Digest}, nil
+}
+
 // unprepare gives up the copy of a restart that did not begin. The binding stays,
 // for a start behind a lost last write to check this very slot again.
-func (s *Service) unprepare(ctx context.Context, at *start) error {
+func (s *Service) unprepare(ctx context.Context, at *start, live bool) error {
 	op := *at.kept.Preparation
 	installed, err := s.installed(ctx, at, op)
 	if err != nil {
@@ -320,6 +354,18 @@ func (s *Service) unprepare(ctx context.Context, at *start) error {
 	if !at.ready || at.pending != nil || at.kept.Operation != nil || at.kept.Helper != nil ||
 		settled.Settled(op, installed, at.Running) != settled.RolledBack || s.journaled(at.Root, op) {
 		return delivery.Uncertain(settled.PreparationUnknown)
+	}
+	// Measuring the installation can take time. A live cancellation is
+	// narrower than recovery: the helper must never have reached its log.
+	if live {
+		entries, err := s.Updates.Entries(at.Root, op)
+		if err != nil || !settled.Untouched(entries) || ctx.Err() != nil {
+			return delivery.Uncertain(settled.PreparationUnknown)
+		}
+		still, current, err := s.Updates.Ready(at.Root)
+		if err != nil || still == nil || current.Digest != at.record.Digest || ctx.Err() != nil {
+			return delivery.Uncertain(settled.PreparationUnknown)
+		}
 	}
 	return s.withdraw(at, op)
 }

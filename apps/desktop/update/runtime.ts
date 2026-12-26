@@ -3309,6 +3309,33 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (quitContext) keepAdmission = true;
         retained = { ...retained, preparation: preparing };
         await wait(() => writeReady(ensureActive));
+        // The copy may take long enough for the record to change. Give up
+        // only the preparation written above, even after a lost reply.
+        const undoPreparation = async () => {
+          if (!retained?.preparation)
+            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
+          if (delivery) {
+            const record = readyDigest;
+            readyDigest = null;
+            if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+            const undone = await wait(() =>
+              delivery.unprepare({
+                slot,
+                version: options.build.version,
+                buildId: options.build.buildId,
+                operationId,
+                record,
+              }),
+            );
+            ensureActive();
+            if (!undone.ok) throw new Error(undone.code);
+            readyDigest = undone.value.record;
+          } else {
+            await wait(() => removePreparedCopy(preparing, ensureActive));
+          }
+          retained = { ...retained, preparation: undefined };
+          if (!delivery) await wait(() => writeReady(ensureActive));
+        };
         if (quitContext)
           await wait(() =>
             writeRecord(
@@ -3331,9 +3358,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           if (quitContext && expired()) throw error;
           full = diskFull(error);
           try {
-            await wait(() => removePreparedCopy(preparing, ensureActive));
-            retained = { ...retained, preparation: undefined };
-            await wait(() => writeReady(ensureActive));
+            await undoPreparation();
           } catch {
             ensureActive();
             await wait(() =>
@@ -3367,20 +3392,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             code: full ? "UPDATE_DISK_FULL" : "UPDATE_PREPARE_FAILED",
           };
         }
-        retained = {
-          ...retained,
-          preparation: undefined,
-          operation: preparing,
-        };
         // Copying and physical verification can take time. Re-read fenced
         // browser state immediately before durable dispatch, not just at click.
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
-          retained = { ...retained, operation: null, preparation: preparing };
-          await wait(() => writeReady(ensureActive));
-          await wait(() => removePreparedCopy(preparing, ensureActive));
-          retained = { ...retained, preparation: undefined };
-          await wait(() => writeReady(ensureActive));
+          await undoPreparation();
           keepAdmission = false;
           return { status: "blocked", code: finalRecheck.code };
         }
@@ -3393,6 +3409,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // Durable dispatch intent precedes launch. A failed commit may already
         // have persisted dispatch, so keep admission even when its sync fails.
         keepAdmission = true;
+        retained = {
+          ...retained,
+          preparation: undefined,
+          operation: preparing,
+        };
         await wait(() => writeReady(ensureActive));
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),

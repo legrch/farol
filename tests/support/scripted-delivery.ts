@@ -308,6 +308,27 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     },
     sweep: async (body) =>
       (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
+    unprepare: async (body) => {
+      const fileName = file("ready.json");
+      const ready = JSON.parse(await fs.readFile(fileName, "utf8"));
+      if (
+        (await digestOf(fileName)) !== body.record ||
+        ready.preparation?.operationId !== body.operationId ||
+        ready.operation !== null ||
+        !/^[a-f0-9]{32}$/u.test(ready.preparation.operationId)
+      )
+        throw uncertain();
+      await fs.rm(
+        path.join(root, ready.preparation.operationId, "staged.app"),
+        {
+          recursive: true,
+          force: true,
+        },
+      );
+      delete ready.preparation;
+      await write(fileName, ready);
+      return { record: await digestOf(fileName) };
+    },
     settle: (body) => settle(body),
   };
 

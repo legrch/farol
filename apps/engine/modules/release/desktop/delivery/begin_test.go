@@ -140,3 +140,17 @@ func TestASweepRunsBesideTheWork(t *testing.T) {
 		t.Errorf("%+v %s", state, state.Result)
 	}
 }
+
+func TestUnprepareNeedsTheRecordAndOperationTogether(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32]}
+	// No ready record exists. Even a well-formed request cannot delete anything.
+	failed(t, d.do("unprepare", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid"} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "unprepare", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
