@@ -1554,7 +1554,7 @@ func (f measuredSlot) Holds(ctx context.Context, path string, build release.Buil
 
 // The filesystem and record writes are real. Build measurement is scripted.
 func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
-	for _, scenario := range []string{"success", "changed bytes", "different directory", "different source", "helper log", "wrong record", "wrong operation", "mode", "missing witness", "restore"} {
+	for _, scenario := range []string{"success", "changed bytes", "different directory", "different source", "helper log", "wrong record", "wrong operation", "mode", "missing witness", "restore", "cancel before write", "cancel after rename", "directory sync failure"} {
 		t.Run(scenario, func(t *testing.T) {
 			m, disk, undo := liveCopy(t)
 			kept, record, err := disk.Ready(undo.Root)
@@ -1583,6 +1583,20 @@ func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
 				cmd.OperationID = earlierID
 			}
 			before := content(t, cmd.Root, readyFile)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			sync := disk.system.sync
+			disk.system.sync = func(file *os.File) error {
+				if file.Name() == cmd.Root {
+					switch scenario {
+					case "cancel after rename":
+						cancel()
+					case "directory sync failure":
+						return unix.EIO
+					}
+				}
+				return sync(file)
+			}
 			s := m.service(disk)
 			s.Slot = measuredSlot(func(ctx context.Context, path string, build release.Build) (bool, error) {
 				if path == staged {
@@ -1595,6 +1609,8 @@ func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
 					t.Fatal("wrong source")
 				}
 				switch scenario {
+				case "cancel before write":
+					cancel()
 				case "different directory":
 					if err := os.Rename(staged, staged+".aside"); err != nil {
 						t.Fatal(err)
@@ -1617,15 +1633,24 @@ func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
 				}
 				return scenario != "different source", nil
 			})
-			got, err := s.DispatchIntent(t.Context(), cmd)
-			if scenario != "success" {
+			got, err := s.DispatchIntent(ctx, cmd)
+			lost := scenario == "cancel after rename" || scenario == "directory sync failure"
+			if !lost && scenario != "success" {
 				if err == nil || got != nil || content(t, cmd.Root, readyFile) != before {
 					t.Fatalf("unexpected intent: %+v %v", got, err)
 				}
 				return
 			}
 			after, written, readErr := disk.Ready(cmd.Root)
-			if err != nil || got == nil || readErr != nil || after == nil || after.Operation == nil || *after.Operation != op || after.Preparation != nil || after.Staged == nil || *after.Staged != found.Identity || got.Record != written.Digest {
+			if lost {
+				var failure *delivery.Failure
+				if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+					t.Fatalf("lost response authorized dispatch: %+v %v", got, err)
+				}
+			} else if err != nil || got == nil || got.Record != written.Digest {
+				t.Fatalf("wrong record: %+v %v", got, err)
+			}
+			if readErr != nil || after == nil || after.Operation == nil || *after.Operation != op || after.Preparation != nil || after.Staged == nil || *after.Staged != found.Identity {
 				t.Fatalf("intent: %+v %v %v", got, err, readErr)
 			}
 			if _, err := s.DispatchIntent(t.Context(), cmd); err == nil {
