@@ -123,6 +123,28 @@ func TestARecordThatCannotBeReadCounts(t *testing.T) {
 	}
 }
 
+// The desktop reads parsed JSON, in which the first of the two is gone.
+func TestAKeyTwiceIsNoRecord(t *testing.T) {
+	for _, row := range loadSigned(t).Records {
+		if row.Name != "both records" {
+			continue
+		}
+		both := SignedRecords{Baseline: signedFile(row.Baseline), Publisher: signedFile(row.Publisher)}
+		for _, records := range []SignedRecords{
+			{Baseline: twice(both.Baseline, unsignedBaseline), Publisher: both.Publisher},
+			{Baseline: both.Baseline, Publisher: twice(both.Publisher, publisherRecord)},
+		} {
+			if got := records.Judge(publisher.Of("TESTTEAM00"), signedHere, signedNext); got != PublisherUnconfirmed {
+				t.Errorf("%q", got)
+			}
+		}
+	}
+}
+
+func twice(file SignedFile, schema string) SignedFile {
+	return SignedFile{Present: true, Data: append([]byte(`{"schema":"`+schema+`",`), file.Data[1:]...)}
+}
+
 func TestSharedSignedManifests(t *testing.T) {
 	cases := loadSigned(t)
 	pin := publisher.Of(cases.Team)

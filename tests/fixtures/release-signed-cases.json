@@ -212,13 +212,6 @@
       "baseline": ""
     },
     {
-      "name": "baseline: a key twice",
-      "signed": true,
-      "confirmed": false,
-      "baseline": "{\"schema\":\"farol.adopted-baseline/1\",\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
-      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
-    },
-    {
       "name": "publisher: another slot",
       "signed": true,
       "confirmed": false,

@@ -366,6 +366,25 @@ describe("the signing stage", () => {
       await expect(fs.lstat(gone)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  // The updater compiles the same team, so it cannot trust one that nobody signs
+  // with, nor miss the one that somebody does.
+  it("signs for the publisher that Go and the desktop trust", () => {
+    const pinned = (file, form) =>
+      form.exec(
+        readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"),
+      )?.[1];
+    expect([
+      pinned(
+        "apps/engine/modules/release/domain/publisher/publisher.go",
+        /^const team = "([^"]*)"$/mu,
+      ),
+      pinned(
+        "src/modules/release/domain/publisher.ts",
+        /^export const PINNED_TEAM: string = "([^"]*)";$/mu,
+      ),
+    ]).toEqual([SIGNING_TEAM_ID, SIGNING_TEAM_ID]);
+  });
+
   it("does nothing without the pinned team and its Developer ID", async () => {
     expect(SIGNING_TEAM_ID).toBe("");
     for (const [code, options] of [

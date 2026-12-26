@@ -4,9 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { openLock } from "../../../src/pkg/lock/open.ts";
+import signedCases from "../../../tests/fixtures/release-signed-cases.json";
 import {
   completeInstallerPlacement,
+  confirmPublisher,
   holdInstallerCustody,
+  readAdoptedRecord,
+  recordAbsent,
   resolveAdoptionManifest,
 } from "./adoption";
 import { readRecord, writeRecord } from "./records";
@@ -165,6 +169,122 @@ describe("first-launch adoption of a newer release format", () => {
 });
 
 // Holding the installer's own lock is the proof that no installer runs.
+describe("the records of a signed copy", () => {
+  const app = "/Applications/Farol.app";
+  // Real files of a private folder, through the real reader.
+  async function placed(row: { baseline?: string; publisher?: string }) {
+    const root = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "farol-signed-records-")),
+    );
+    const files = Object.entries({
+      "adopted-baseline.json": row.baseline,
+      "publisher.json": row.publisher,
+    }).flatMap(([name, text]) =>
+      text === undefined
+        ? []
+        : [
+            [
+              path.join(root, name),
+              text.replace("<slot>", app).replace("<profile>", root),
+            ] as const,
+          ],
+    );
+    for (const [file, text] of files)
+      await fs.writeFile(file, text, { mode: 0o600 });
+    const at = {
+      root,
+      slot: app,
+      userData: root,
+      read: readRecord,
+      absent: recordAbsent,
+    };
+    return {
+      at,
+      async unchanged() {
+        expect((await fs.readdir(root)).sort()).toEqual(
+          files.map(([file]) => path.basename(file)).sort(),
+        );
+        for (const [file, text] of files)
+          expect(await fs.readFile(file, "utf8")).toBe(text);
+        await fs.rm(root, { recursive: true });
+      },
+    };
+  }
+  const outcome = (work: Promise<unknown>) =>
+    work.then(
+      () => "confirmed",
+      (error: Error) => error.message,
+    );
+  const refused = "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED";
+
+  it.each(signedCases.records)(
+    "$name: a start goes on only from what its publisher left",
+    async (row) => {
+      const { at, unchanged } = await placed(row);
+      expect(
+        await outcome(confirmPublisher({ ...at, team: signedCases.team })),
+      ).toBe(row.confirmed ? "confirmed" : refused);
+      expect(await outcome(confirmPublisher(at))).toBe(
+        row.signed ? refused : "confirmed",
+      );
+      expect(
+        await outcome(confirmPublisher({ ...at, team: "OTHERTEAM0" })),
+      ).toBe(row.signed ? refused : "confirmed");
+      await unchanged();
+    },
+  );
+
+  it("counts a record that cannot be read as one of a signed copy", async () => {
+    for (const name of ["adopted-baseline.json", "publisher.json"]) {
+      const { at, unchanged } = await placed({});
+      expect(
+        await outcome(
+          confirmPublisher({
+            ...at,
+            read: async (file) => {
+              if (path.basename(file) === name) throw new Error("EACCES");
+              return null;
+            },
+          }),
+        ),
+      ).toBe(refused);
+      await unchanged();
+    }
+  });
+
+  it("takes a signed baseline only for the very build that wrote it", async () => {
+    const row = signedCases.records.find(
+      ({ name }) => name === "both records",
+    )!;
+    const { at, unchanged } = await placed(row);
+    const signed = {
+      ...build,
+      version: "1.0.0",
+      buildVersion: "100",
+      buildId: digest("a"),
+      sourceCommit: "b".repeat(40),
+      sourceTreeDigest: digest("c"),
+    };
+    const read = (over: Partial<BuildIdentity>, team?: string) =>
+      readAdoptedRecord({ ...at, build: { ...signed, ...over }, team });
+    expect(await read({}, signedCases.team)).toEqual({
+      kind: "expected",
+      expected: { digest: digest("d"), version: "1.0.0", buildId: digest("a") },
+    });
+    for (const [over, team] of [
+      [{}, undefined],
+      [{}, "OTHERTEAM0"],
+      [{ version: "1.0.1" }, signedCases.team],
+      [{ buildVersion: "101" }, signedCases.team],
+      [{ buildId: digest("e") }, signedCases.team],
+      [{ sourceCommit: "e".repeat(40) }, signedCases.team],
+      [{ sourceTreeDigest: digest("e") }, signedCases.team],
+    ] as const)
+      expect(await outcome(read(over, team))).toBe(refused);
+    await unchanged();
+  });
+});
+
 describe("installer custody lock", () => {
   it("is held only while no installer holds it", async () => {
     const custody = await fs.mkdtemp(path.join(os.tmpdir(), "custody-"));

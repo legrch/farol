@@ -10,11 +10,11 @@ real certificate, Apple's notary service and a Mac.
 
 ## Identity
 
-| Value     | Rule                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------- |
-| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`. It is empty now, and empty fails closed. |
-| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                          |
-| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.             |
+| Value     | Rule                                                                                                                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`, compiled into Go (`domain/publisher`) and the desktop (`src/modules/release/domain/publisher.ts`); a test keeps the three equal. It is empty now, and empty fails closed. |
+| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                                                                                                                                                           |
+| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.                                                                                                                                              |
 
 The explicit designated requirement of a component with identifier `ID` and team
 `TEAM` is:
@@ -179,7 +179,7 @@ and `prepare-release-archive.py` refuses a signed package again, both with
 
 The reason: the unsigned package and its signed form come from one build and differ in
 the tree digest, while an installation takes an equal version for an equal digest
-(`apps/engine/modules/release/domain/install/profile.go:183-187`). Such a pair would
+(`follows` in `apps/engine/modules/release/domain/install/profile.go`). Such a pair would
 be refused on the owner's Mac, after publication, instead of before it.
 
 ## Consumers
@@ -193,21 +193,33 @@ package or of a copy becomes a baseline, the check therefore goes to all nested 
 `codesign --verify --deep --strict` for the app, and the explicit requirement of every
 component in the table above. `--deep` is only for checking.
 
-Everything in the last two columns is **[part 2]**.
+The last two columns are **[part 2]**, but for the words and the extractor's pin, which
+are read **[today]**: Go `release.go`, `document.go`, `claim.go`, the manifest of a
+local record in `github-release.ts`, and `verification.go`. Three limits hold until the
+policy check is written:
 
-| Consumer                                                                                       | Checks today                                                    | Must check for a signed release                                                                           | Answers otherwise                                                                 |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `tooling/verify-package-content.mjs` (also bundled as `update-package.mjs`)                    | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents | `PACKAGE_SIGNING_IDENTITY_INVALID`                                                |
-| `tooling/prepare-release-archive.py` `read_artifact`, `prepare`                                | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                 | `RELEASE_IDENTITY_INVALID`                                                        |
-| `tooling/verify-release-assets.mjs`                                                            | `signing: unsigned`                                             | format 2 with the pinned team                                                                             | `RELEASE_ASSET_IDENTITY_INVALID`                                                  |
-| `tooling/vm_app_service.py` `farol_release_policy`                                             | exact script launcher, explicitly unsigned app                  | policy check                                                                                              | `APP_PAYLOAD_INCOMPATIBLE`                                                        |
-| `scripts/install-release.sh`                                                                   | backend and Electron valid, app unsigned                        | policy check with the team in the script, stapled ticket                                                  | stops, `/Applications` untouched                                                  |
-| Go `domain/install/release.go`, `domain/selection/document.go`, `domain/verification/claim.go` | words of format 1                                               | words of format 2, equal to the compiled team; format 1 only as a past record                             | the existing refusal of an invalid manifest                                       |
-| Go `infra/native/install/signature.go`                                                         | two valid signatures, any signer                                | policy check on the staged and the placed copy                                                            | `SignatureInvalid`                                                                |
-| Go `infra/native/process/signature.go`                                                         | two valid signatures, any signer                                | policy check before the relaunch                                                                          | `launch_signature_refused`; `launch_signature_unknown` when it could not be asked |
-| TypeScript `src/modules/release/app/github-release.ts`                                         | `signing: unsigned`                                             | the same words as Go                                                                                      | manifest invalid                                                                  |
-| Extractor pins: `verification.go:33`, `src/modules/release/infra/native/verifier.ts`           | the raw digest                                                  | the digest in the attested resources of the running copy                                                  | the existing extractor refusal                                                    |
-| First launch: `apps/desktop/update/{startup,adoption}.ts`                                      | the published manifest and the tree digest                      | policy check of the own copy, then the measured digest is the baseline                                    | a startup notice, and exit                                                        |
+- Go's installer refuses every signed release with `INSTALL_SIGNATURE_INVALID`, also one
+  of the pinned team, because `signature.go` accepts any signer.
+- `claim.go` asks the verifier for the measured `teamId`, and no verifier gives one yet.
+- The desktop's own verifier, which works only where no Go core runs, refuses every
+  signed release (`packageMatchesRelease`).
+
+A build without a pinned team answers a release of format 2 in the feed with
+`release_format_newer`, as released copies do.
+
+| Consumer                                                                                       | Checks today                                                    | Must check for a signed release                                                                                                                              | Answers otherwise                                                                 |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `tooling/verify-package-content.mjs` (also bundled as `update-package.mjs`)                    | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents                                                    | `PACKAGE_SIGNING_IDENTITY_INVALID`                                                |
+| `tooling/prepare-release-archive.py` `read_artifact`, `prepare`                                | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                                                                    | `RELEASE_IDENTITY_INVALID`                                                        |
+| `tooling/verify-release-assets.mjs`                                                            | `signing: unsigned`                                             | format 2 with the pinned team                                                                                                                                | `RELEASE_ASSET_IDENTITY_INVALID`                                                  |
+| `tooling/vm_app_service.py` `farol_release_policy`                                             | exact script launcher, explicitly unsigned app                  | policy check                                                                                                                                                 | `APP_PAYLOAD_INCOMPATIBLE`                                                        |
+| `scripts/install-release.sh`                                                                   | backend and Electron valid, app unsigned                        | policy check with the team in the script, stapled ticket                                                                                                     | stops, `/Applications` untouched                                                  |
+| Go `domain/install/release.go`, `domain/selection/document.go`, `domain/verification/claim.go` | words of format 1                                               | words of format 2, equal to the compiled team; format 1 only as a past record                                                                                | the existing refusal of an invalid manifest                                       |
+| Go `infra/native/install/signature.go`                                                         | two valid signatures, any signer                                | policy check on the staged and the placed copy                                                                                                               | `SignatureInvalid`                                                                |
+| Go `infra/native/process/signature.go`                                                         | two valid signatures, any signer                                | policy check before the relaunch                                                                                                                             | `launch_signature_refused`; `launch_signature_unknown` when it could not be asked |
+| TypeScript `src/modules/release/app/github-release.ts`                                         | `signing: unsigned`                                             | the same words as Go                                                                                                                                         | manifest invalid                                                                  |
+| Extractor pin: `infra/native/verification`                                                     | the raw digest                                                  | in a signed build, `entrySha256["update-archive.py"]` of the running copy's `build-manifest.json`, read after its tree was measured; never the package's own | the existing extractor refusal                                                    |
+| First launch: `apps/desktop/update/{startup,adoption}.ts`                                      | the published manifest and the tree digest                      | policy check of the own copy, then the measured digest is the baseline                                                                                       | a startup notice, and exit                                                        |
 
 ## No unsigned package after a signed one
 
@@ -216,16 +228,25 @@ these is true: the running or installed copy is signed, `adopted-baseline/2` exi
 or `publisher.json` exists. A record that cannot be read counts as existing. It makes
 no difference whether there is an installed copy.
 
+One Go rule decides this from the records and the pinned team, for the updater before a
+download and before a package is opened, and for the installer
+(`SignedRecords.Judge`, `domain/install/signed.go`) **[today]**.
+
 - **In the app.** A signed build is compiled with the team. Its updater accepts only
-  format 2 and a package that passes the policy check, whatever the profile says.
-- **By the installer.** It asks for the signature of the installed copy, if there is
-  one, and for both records, always.
+  format 2 **[today]** and a package that passes the policy check **[part 2]**, whatever
+  the profile says.
+- **By the installer.** Go places only into an empty slot, so it asks for both records,
+  always **[today]**. The signature of an installed copy is asked by the script that
+  would move it away, `scripts/install-release.sh` **[part 2]**.
 - **By hand, in Finder.** Farol cannot stop a copy from being replaced, and the unsigned
-  copy judges itself. Unsigned builds that have the readers of part 2 refuse to start.
+  copy judges itself. Unsigned builds that have these readers refuse to start **[today]**: `confirmPublisher` (`apps/desktop/update/adoption.ts`)
+  runs before anything is written, asked or captured. The start comes before Go runs, so
+  the desktop checks the closed form there: whole records, this slot, this profile, the
+  publisher of this build. Who may follow whom stays with Go.
 
 **Accepted limit: 0.5.34 put back by hand.** It may start over a signed copy's profile.
 It takes its own settled `last-update.json` first and then never reads the baseline
-(`startup.ts:523-658`). Without that file it reads the baseline, does not know `/2`,
+(`observeSharedSlotStartup`). Without that file it reads the baseline, does not know `/2`,
 and refuses with `UPDATE_ACCEPTED_SOURCE_UNCONFIRMED`. The signed version does not
 change `last-update.json` to prevent this: it is the evidence of another update.
 
@@ -249,13 +270,20 @@ was placed by hand, so nothing here may need them.
 team, bundle ID, and the version and build of the first signed copy.
 
 Go owns both forms and the decision; the desktop gives it the measured facts and shows
-the answer. All of this is **[part 2]**.
+the answer. Both read the two records **[today]**; the cases they share are in
+`tests/fixtures/release-signed-cases.json`. Nothing writes them yet **[part 2]**. A
+baseline that does not say `/1`, a damaged one for example, counts as one of a signed
+copy, so an unsigned copy does not start beside it either, even with a settled
+`last-update.json`.
 
 **How Go compares `/2` with the next candidate.** Slot, profile, team and bundle ID have
-to be equal, whatever the versions are. Then the rule of `/1` (`profile.go:165-193`)
-with the fields of `/2`: an equal version is admitted only with equal `buildVersion`,
+to be equal, whatever the versions are. Then the rule of `/1` (`follows` in
+`domain/install/profile.go`) with the fields of `/2`: an equal version is admitted only with equal `buildVersion`,
 `buildId` and `artifactSha256`; a higher version only with a higher `buildVersion`;
 everything else is refused.
+
+The version in `publisher.json` is not compared: without a `/2` nothing says what ran
+last, and the first signed version is above every unsigned one.
 
 **Readers first.** Every reader of `/2` and of `publisher.json`, in Go and in the
 desktop, lands before the first writer. `/1` stays readable. A `/2` that is refused is
@@ -289,7 +317,7 @@ is created only where no file is, so a record that appeared meanwhile is read ag
 not written over.
 
 **Open: one lock over compare and write.** `publishAdoptedRecord`
-(`apps/desktop/update/adoption.ts:343`) compares the old bytes and then writes, in two
+(`apps/desktop/update/adoption.ts`) compares the old bytes and then writes, in two
 steps. Its comment assumes that every concurrent writer agrees. With `/1` and `/2`
 that is no longer given: another version of Farol could write between the steps and
 lose its record. Part 2 either proves one lock over both steps for every writer of
@@ -305,20 +333,20 @@ unsigned beta to a signed version.
 The start is refused while anything about an update is pending or unknown **[today]**:
 an installer record that is `pending`, a restore intent, an active operation whose
 helper is live or unknown, or a download or cleanup marker beside a settled receipt
-(`startup.ts:384-565`). Part 2 keeps every one of these checks before the new source of
+(`observeSharedSlotStartup` in `startup.ts`). Part 2 keeps every one of these checks before the new source of
 trust.
 
 Two cases of today's code, both for a copy placed by hand:
 
-| Case                                | Path                                                                                                                   | What the user sees                                                                                                                                                                   |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Offline, no `adopted-baseline.json` | `readAdoptedRecord` says absent; `startup.ts:620` asks GitHub; `adoption.ts` answers `UPDATE_ADOPTION_NETWORK_FAILURE` | "Farol can't verify this copy yet … Connect to the internet, then open Farol again." (`host/reason.ts:151`), exit 1. Nothing is written.                                             |
-| A valid old record of another build | `readAdoptedRecord` says superseded, and the same question goes to GitHub                                              | Offline: the same notice. Online and published: Farol starts, and the record is replaced only if its bytes did not change. Not published: "Farol isn't a published release", exit 1. |
+| Case                                | Path                                                                                                               | What the user sees                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Offline, no `adopted-baseline.json` | `readAdoptedRecord` says absent; `startup.ts` asks GitHub; `adoption.ts` answers `UPDATE_ADOPTION_NETWORK_FAILURE` | "Farol can't verify this copy yet … Connect to the internet, then open Farol again." (`host/reason.ts:151`), exit 1. Nothing is written.                                             |
+| A valid old record of another build | `readAdoptedRecord` says superseded, and the same question goes to GitHub                                          | Offline: the same notice. Online and published: Farol starts, and the record is replaced only if its bytes did not change. Not published: "Farol isn't a published release", exit 1. |
 
 Two neighbours. A copy that the public installer placed starts offline, because its
 completed record carries the manifest. A copy whose slot still has
 `Farol.app.receipt.json` of an older build and no `last-update.json` is refused with
-`UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` even online (`startup.ts:655-658`); part 2 has to
+`UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` even online (`startup.ts`); part 2 has to
 treat such a valid receipt as superseded, like the old baseline.
 
 Where can trust come from?

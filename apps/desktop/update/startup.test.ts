@@ -1494,6 +1494,36 @@ describe("observeSharedSlotStartup", () => {
       );
     });
 
+    // Without any evidence, over an unsigned baseline and beside the settled
+    // receipt of an unsigned update, which alone would let the copy start.
+    it.each([
+      ["publisher.json", { schema: "farol.publisher/1" }],
+      ["publisher.json", null],
+      ["adopted-baseline.json", { schema: "farol.adopted-baseline/2" }],
+      ["adopted-baseline.json", null],
+    ])(
+      "does not start an unsigned copy over the %s of a signed one (%j)",
+      async (name, value) => {
+        for (const evidence of [
+          () => undefined,
+          (f: ReturnType<typeof fixture>) => settle(f),
+          (f: ReturnType<typeof fixture>) =>
+            f.records.set(custodyFile, { phase: "pending" }),
+        ]) {
+          const f = fixture(newerBuild);
+          evidence(f);
+          f.records.set(path.join(root, name), value);
+          const before = structuredClone([...f.records]);
+          await rejectsWith(f.observe(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+          expect([...f.records]).toEqual(before);
+          expect(f.observation.writeRecord).not.toHaveBeenCalled();
+          expect(f.p.adoptionManifest).not.toHaveBeenCalled();
+          expect(f.observation.readProcess).not.toHaveBeenCalled();
+          expect(captureMock).not.toHaveBeenCalled();
+        }
+      },
+    );
+
     it("classifies a present null or malformed restore marker as an invalid record", async () => {
       for (const value of [null, {}, { schema: "other" }]) {
         const f = fixture(newerBuild);
