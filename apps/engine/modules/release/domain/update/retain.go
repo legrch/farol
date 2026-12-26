@@ -1,5 +1,15 @@
 package update
 
+// admitReady gives a retained package its own choice, even when it came
+// from a discovery of the same version and build in this lifetime.
+func (t *turn) admitReady(pkg Package) {
+	if t.generation != "" {
+		t.issued++
+		t.readySerial = t.issued
+	}
+	t.ready, t.retained = pkg, true
+}
+
 // retain makes a verified package durable. Quit still settles the staging
 // intent, so this runs after Close too.
 func (t *turn) retain(staged Package) {
@@ -31,7 +41,7 @@ func (t *turn) stagingFailure(refusal Refused, recoveryRequired bool) View {
 func (t *turn) retainedAnswer(answer Answer) {
 	switch value := answer.(type) {
 	case Done:
-		t.ready, t.retained = t.lane.staged, true
+		t.admitReady(t.lane.staged)
 		if t.closing() {
 			t.finish(false)
 			return

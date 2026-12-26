@@ -1,5 +1,7 @@
 package update
 
+import "strconv"
+
 type Phase string
 
 const (
@@ -16,7 +18,8 @@ const (
 // empty string, a false presence flag and a zero struct are absent fields.
 type View struct {
 	Phase            Phase
-	Checked          bool // Idle: CheckedAt is set
+	Offer            string // Opaque identity of this discovery or retained package.
+	Checked          bool   // Idle: CheckedAt is set
 	CheckedAt        int64
 	Version          string
 	Deferred         bool
@@ -37,6 +40,18 @@ type View struct {
 // whether the timer will install a ready package.
 func (s State) View() View {
 	view := s.view
+	if s.generation != "" {
+		var serial uint64
+		switch view.Phase {
+		case Available:
+			serial = s.available.serial
+		case Ready:
+			serial = s.readySerial
+		}
+		if serial != 0 {
+			view.Offer = s.generation + "." + strconv.FormatUint(serial, 10)
+		}
+	}
 	view.InstallsByItself = s.installsByItself()
 	if s.ports.ReadAutomatic {
 		view.Automatic = s.automatic

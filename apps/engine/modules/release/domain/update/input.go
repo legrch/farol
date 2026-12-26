@@ -64,6 +64,7 @@ type Command struct {
 	Replacing   bool        // PrepareLocal
 	BuildID     string      // PrepareLocal when Replacing
 	Key         string      // Acknowledge
+	Offer       string      // Download, Skip and Later from the displayed view
 	Enabled     bool        // SetAutomatic, SetOnQuit
 	Scope       Scope       // SetAutomatic
 	Request     QuitRequest // ApplyOnQuit

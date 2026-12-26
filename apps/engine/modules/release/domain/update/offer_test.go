@@ -1,6 +1,9 @@
 package update
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // What each release is to an opted-in owner, by the facts the desktop gives. The
 // build that is offered is the one that is downloaded.
@@ -96,5 +99,79 @@ func TestAPostponedReleaseIsDownloadedOnlyByHand(t *testing.T) {
 	h.sent(Transfer)
 	if got := h.waiting(Transfer).BuildID; got != "build-a2" {
 		t.Fatal(got)
+	}
+}
+
+func TestDisplayedChoiceBelongsToOneOfferAndOwner(t *testing.T) {
+	if _, ok := NewOwner(Ports{}, ""); ok {
+		t.Fatal("owner without a generation")
+	}
+	open := func(generation string, restored Restored) *harness {
+		h := start(t, Ports{})
+		var ok bool
+		h.state, ok = NewOwner(Ports{}, generation)
+		if !ok {
+			t.Fatal("missing owner")
+		}
+		h.do(Command{Kind: Initialize})
+		h.answer(RecoverRetained, restored)
+		return h
+	}
+	show := func(h *harness, found Found) string {
+		h.do(Command{Kind: Check, Manual: true})
+		h.answer(Discover, found)
+		key := h.state.View().Offer
+		if key == "" {
+			t.Fatal("missing offer")
+		}
+		return key
+	}
+	stale := func(h *harness, kind CommandKind, key string) {
+		t.Helper()
+		before := h.state
+		out := h.do(Command{Kind: kind, Offer: key})
+		if !reflect.DeepEqual(before, h.state) || len(out.Effects) != 0 || len(out.Completed) != 1 || out.Completed[0] != (Completion{Call: h.call, Command: kind}) {
+			t.Fatalf("stale %s changed state or issued work: %+v", kind, out)
+		}
+	}
+	for kind, effect := range map[CommandKind]EffectKind{Download: Transfer, Skip: SkipBuild, Later: DeferBuild} {
+		h := open("first", Restored{})
+		a := show(h, foundA())
+		other := open("second", Restored{})
+		show(other, foundA())
+		stale(other, kind, a)
+		b := show(h, foundOf(foundA().Version, "another-build"))
+		stale(h, kind, a)
+		again := show(h, foundA())
+		stale(h, kind, a)
+		stale(h, kind, b)
+		stale(h, kind, "")
+		h.do(Command{Kind: kind, Offer: again})
+		h.sent(effect)
+		if got := h.waiting(effect).BuildID; got != foundA().BuildID {
+			t.Fatal(got)
+		}
+	}
+	download := open("download", Restored{})
+	shown := show(download, foundA())
+	download.do(Command{Kind: Download, Offer: shown})
+	if download.state.View().Offer != "" {
+		t.Fatal("downloading still offers a choice")
+	}
+	download.answer(Transfer, Staged{Package: packageA})
+	download.answer(Retain, Done{})
+	if download.state.View().Offer == "" {
+		t.Fatal("missing retained offer")
+	}
+	stale(download, Later, shown)
+	restored := Restored{Retained: true, Package: packageA}
+	before := open("old", restored).state.View()
+	h := open("new", restored)
+	stale(h, Later, before.Offer)
+	stale(h, Later, "")
+	key := h.state.View().Offer
+	h.do(Command{Kind: Later, Offer: key})
+	if key == "" || !h.state.deferredByUser || h.state.View().Offer != key {
+		t.Fatal("current Ready choice did not defer the same offer")
 	}
 }
