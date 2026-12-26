@@ -2,6 +2,8 @@ package update
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
@@ -60,7 +62,14 @@ func (a *Adapter) start(pipe context.Context, ports rules.Ports) (*owner.Service
 	case a.service != nil:
 		return a.service, false, nil
 	}
-	service := owner.New(ports, a.dependencies.Clock, a.dependencies.Timers, a.dependencies.Gate)
+	generation := make([]byte, 16)
+	if _, err := rand.Read(generation); err != nil {
+		return nil, false, owner.ErrUnavailable
+	}
+	service, err := owner.NewOwner(ports, a.dependencies.Clock, a.dependencies.Timers, a.dependencies.Gate, hex.EncodeToString(generation))
+	if err != nil {
+		return nil, false, err
+	}
 	a.service, a.ports = service, ports
 	a.detach = context.AfterFunc(pipe, func() {
 		defer close(a.detached)

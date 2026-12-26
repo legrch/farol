@@ -120,6 +120,7 @@ export const NormalQuitUpdateStateSchema = z.discriminatedUnion("status", [
   }),
 ]);
 export type NormalQuitUpdateState = z.infer<typeof NormalQuitUpdateStateSchema>;
+export const UpdateOfferSchema = z.string().min(1).max(64);
 const PreferenceProjection = {
   automaticUpdatePreference: AutomaticUpdatePreferenceSchema.optional(),
   installOnQuitPreference: InstallOnQuitPreferenceSchema.optional(),
@@ -162,6 +163,7 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
   z.strictObject({
     ...PreferenceProjection,
     phase: z.literal("available"),
+    offer: UpdateOfferSchema.optional(),
     version: z.string().max(128),
     deferred: z.boolean(),
     notes: z.string().max(4096).optional(),
@@ -170,6 +172,7 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
   z.strictObject({
     ...PreferenceProjection,
     phase: z.literal("ready"),
+    offer: UpdateOfferSchema.optional(),
     version: z.string().max(128),
     deferred: z.boolean(),
     blockedBy: Code.nullable(),
@@ -228,7 +231,11 @@ export const InstalledUpdateCommandSchema = z.discriminatedUnion("kind", [
     version: z.string().min(1).max(128),
   }),
   z.strictObject({
-    kind: z.enum(["status", "check", "download", "skip", "later", "restart"]),
+    kind: z.enum(["status", "check", "restart"]),
+  }),
+  z.strictObject({
+    kind: z.enum(["download", "skip", "later"]),
+    offer: UpdateOfferSchema,
   }),
   z.strictObject({
     kind: z.literal("set-automatic-update-preference"),

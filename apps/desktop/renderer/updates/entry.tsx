@@ -55,7 +55,13 @@ export function attachUpdatesOwner(
         else
           await controller.update(
             intent.kind,
-            intent.kind === "restart-confirmed" ? intent.version : undefined,
+            intent.kind === "restart-confirmed"
+              ? intent.version
+              : intent.kind === "download" ||
+                  intent.kind === "skip" ||
+                  intent.kind === "later"
+                ? intent.offer
+                : undefined,
           );
       }
       if (!disposed) {
@@ -267,23 +273,32 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
           <>
             {update.phase === "available" && (
               <button
-                disabled={disabled("skip")}
-                onClick={() => api.intent({ kind: "skip" })}
+                disabled={disabled("skip") || !update.offer}
+                onClick={() =>
+                  update.offer &&
+                  api.intent({ kind: "skip", offer: update.offer })
+                }
               >
                 Skip This Version
               </button>
             )}
             <button
-              disabled={disabled("later")}
-              onClick={() => api.intent({ kind: "later" })}
+              disabled={disabled("later") || !update.offer}
+              onClick={() =>
+                update.offer &&
+                api.intent({ kind: "later", offer: update.offer })
+              }
             >
               Remind Me Later
             </button>
             {update.phase === "available" ? (
               <button
                 className="primary"
-                disabled={disabled("download")}
-                onClick={() => api.intent({ kind: "download" })}
+                disabled={disabled("download") || !update.offer}
+                onClick={() =>
+                  update.offer &&
+                  api.intent({ kind: "download", offer: update.offer })
+                }
               >
                 Download Update
               </button>
@@ -389,9 +404,9 @@ export function projectUpdates(snapshot: WindowSnapshot): UpdatesProjection {
         snapshot.environment === "preview" &&
         snapshot.runtime === "ready" &&
         updateCheckAllowed(update),
-      download: current && update.phase === "available",
-      skip: current && update.phase === "available",
-      later: current && release && !update.deferred,
+      download: current && update.phase === "available" && !!update.offer,
+      skip: current && update.phase === "available" && !!update.offer,
+      later: current && release && !!update.offer && !update.deferred,
       "restart-confirmed": current && confirmedRestartAllowed(update),
       automatic: current && automaticUpdateAvailable(snapshot),
       // Recovery remains owned by the existing shell surface and its guards.

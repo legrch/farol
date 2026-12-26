@@ -4,8 +4,7 @@ package update
 // from a discovery of the same version and build in this lifetime.
 func (t *turn) admitReady(pkg Package) {
 	if t.generation != "" {
-		t.issued++
-		t.readySerial = t.issued
+		t.readySerial++
 	}
 	t.ready, t.retained = pkg, true
 }

@@ -29,6 +29,7 @@ afterEach(async () => {
 });
 const available: InstalledUpdateView = {
   phase: "available",
+  offer: "offer-a",
   version: "0.2.0-owner.beta.4",
   deferred: false,
   notice: { key: "version:0.2.0-owner.beta.4", seen: false, blockedBy: null },
@@ -137,6 +138,7 @@ it.each(["available", "ready"] as const)(
   async (phase) => {
     const legacy: InstalledUpdateView = {
       ...(phase === "ready" ? { phase, blockedBy: null } : { phase }),
+      offer: "offer-a",
       version: available.version,
       deferred: false,
       automaticUpdatePreference: { status: "confirmed", enabled: true },
@@ -209,6 +211,7 @@ it("never grants automatic updating in a Dev sheet", async () => {
   const { host, f } = await mount(
     {
       phase: "available",
+      offer: "offer-a",
       version: available.version,
       deferred: false,
       automaticUpdatePreference: { status: "confirmed", enabled: true },
@@ -231,6 +234,7 @@ it.each([
   available,
   {
     phase: "ready",
+    offer: "offer-a",
     version: available.version,
     deferred: false,
     blockedBy: null,
@@ -346,11 +350,14 @@ it("lost notice replies stay unknown and cannot be retried or used to release an
   await act(async () => c.update("notice-seen", available.notice!.key));
   vi.mocked(f.api.installedUpdate).mockResolvedValue({ phase: "downloading" });
   await act(async () =>
-    expect((await c.update("download")).state).toBe("applied"),
+    expect((await c.update("download", "offer-a")).state).toBe("applied"),
   );
   expect(c.getSnapshot().intents["update-notice"]?.state).toBe("unknown");
   expect(f.api.installedUpdate).toHaveBeenCalledTimes(2);
-  expect(f.api.installedUpdate).toHaveBeenLastCalledWith({ kind: "download" });
+  expect(f.api.installedUpdate).toHaveBeenLastCalledWith({
+    kind: "download",
+    offer: "offer-a",
+  });
 });
 it("a known notice preference refusal remains retained without adding technical warnings to the update dialog", async () => {
   const { host, f } = await mount();
@@ -383,7 +390,7 @@ it("acknowledging a notice never clears an unknown update intention even after a
   vi.mocked(f.api.installedUpdate).mockRejectedValue(
     new Error("update reply lost"),
   );
-  await act(async () => c.update("download"));
+  await act(async () => c.update("download", "offer-a"));
   expect(c.getSnapshot().intents.update?.state).toBe("unknown");
   await act(async () => f.emit("update", available));
   expect(button(host, "Dismiss update notice").disabled).toBe(false);
@@ -395,6 +402,7 @@ it("acknowledging a notice never clears an unknown update intention even after a
   expect(c.getSnapshot().intents.update?.state).toBe("unknown");
   expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
     kind: "download",
+    offer: "offer-a",
   });
 });
 it("a late acknowledgement reply cannot overwrite a newer update event", async () => {
@@ -495,6 +503,7 @@ it.each([
 ])("says what installing does while %s holds it", async (blockedBy, text) => {
   const blocked: InstalledUpdateView = {
     phase: "ready",
+    offer: "offer-a",
     version: available.version,
     deferred: false,
     blockedBy,
@@ -558,6 +567,7 @@ it("keeps the quiet notice visible through sidebar collapse without acknowledgin
 it("offers one manual admission check for a ready update despite a separate saved-notice failure", async () => {
   const ready: InstalledUpdateView = {
     phase: "ready",
+    offer: "offer-a",
     version: available.version,
     deferred: false,
     blockedBy: "UPDATE_WORK_PENDING",
@@ -597,6 +607,7 @@ it("offers one manual admission check for a ready update despite a separate save
 it("retains separate admission and notice reasons without rewriting the destination", async () => {
   const ready: InstalledUpdateView = {
     phase: "ready",
+    offer: "offer-a",
     version: available.version,
     deferred: false,
     blockedBy: "UPDATE_WORK_DRAIN_UNCONFIRMED",
@@ -619,6 +630,7 @@ it("retains separate admission and notice reasons without rewriting the destinat
 it("keeps confirmation available with truthful feedback when its fresh admission remains busy", async () => {
   const ready: InstalledUpdateView = {
     phase: "ready",
+    offer: "offer-a",
     version: available.version,
     deferred: false,
     blockedBy: null,
@@ -655,6 +667,7 @@ it.each([true, false])(
   async (installsByItself) => {
     const { host, c } = await mount({
       phase: "ready",
+      offer: "offer-a",
       version: available.version,
       deferred: false,
       blockedBy: null,

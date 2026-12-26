@@ -42,14 +42,16 @@ func (s State) View() View {
 	view := s.view
 	if s.generation != "" {
 		var serial uint64
+		kind := ".a"
 		switch view.Phase {
 		case Available:
 			serial = s.available.serial
 		case Ready:
+			kind = ".r"
 			serial = s.readySerial
 		}
 		if serial != 0 {
-			view.Offer = s.generation + "." + strconv.FormatUint(serial, 10)
+			view.Offer = s.generation + kind + strconv.FormatUint(serial, 10)
 		}
 	}
 	view.InstallsByItself = s.installsByItself()

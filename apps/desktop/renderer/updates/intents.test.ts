@@ -108,6 +108,37 @@ const refused = (id: string, code: string): Intent => ({
 });
 
 describe("update intent", () => {
+  it("does not dismiss a replacement offer when an earlier Later completes", async () => {
+    const first = { ...available, offer: "owner.1" };
+    const next = { ...available, offer: "owner.2" };
+    const h = harness(snapshotWith(first));
+    h.world.reply = () => {
+      h.world.revision++;
+      h.world.state = snapshotWith(next);
+      return { ...first, deferred: true };
+    };
+    expect(await h.intents.update("later", first.offer)).toEqual(
+      refused("update", "UPDATE_NOT_AVAILABLE"),
+    );
+    expect(h.world.adopted).toEqual([]);
+    expect(h.world.state.update).toEqual(next);
+    const changed = harness(snapshotWith(first), { reply: () => next });
+    expect(await changed.intents.update("later", first.offer)).toEqual(
+      refused("update", "UPDATE_NOT_AVAILABLE"),
+    );
+  });
+
+  it("forwards the displayed offer after a newer offer is projected", async () => {
+    const h = harness(snapshotWith({ ...available, offer: "new" }));
+    for (const kind of ["download", "skip", "later"] as const) {
+      await h.intents.update(kind, "old");
+      expect(h.world.calls.at(-1)?.command).toEqual({ kind, offer: "old" });
+    }
+    const missing = harness(snapshotWith(available));
+    await missing.intents.update("later");
+    expect(missing.api.installedUpdate).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["download", idle, "UPDATE_NOT_AVAILABLE"],
     ["skip", ready, "UPDATE_NOT_AVAILABLE"],

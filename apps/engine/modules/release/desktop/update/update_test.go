@@ -67,6 +67,7 @@ type fixture struct {
 	pipe     context.Context
 	hangUp   context.CancelFunc
 	requests int
+	offer    string
 }
 
 func setup(t *testing.T) *fixture {
@@ -209,7 +210,11 @@ func (f *fixture) poll() *wire.ReleaseUpdateEffect {
 	if outcome.Status == "unavailable" {
 		return nil
 	}
-	return decode[wire.ReleaseUpdateNextResult](f.t, outcome).Effect
+	effect := decode[wire.ReleaseUpdateNextResult](f.t, outcome).Effect
+	if effect != nil && effect.Kind == string(rules.Publish) && effect.View != nil {
+		f.offer = value(effect.View.Offer)
+	}
+	return effect
 }
 
 func (f *fixture) take(kind rules.EffectKind) wire.ReleaseUpdateEffect {
@@ -295,6 +300,9 @@ func (f *fixture) opened(ports map[string]any) {
 func (f *fixture) command(name string) <-chan envelope.Outcome {
 	f.t.Helper()
 	body := deadlined(nil)
+	if name == "download" || name == "skip" || name == "later" {
+		body["offer"] = f.offer
+	}
 	if name == "check" {
 		body["manual"] = true
 	}
@@ -513,6 +521,37 @@ func TestASkipRoundTrips(t *testing.T) {
 		is(t, result(t, skip), "ok", "")
 		for _, name := range []string{"manual", "scheduled"} {
 			is(t, f.perform(f.command(name), map[string]map[string]any{"discover": offering}), "ok", "")
+		}
+	})
+}
+
+// A button keeps the identity displayed with its offer, even after a new build appears.
+func TestStaleOfferChoicesHaveNoEffect(t *testing.T) {
+	bubble(t, func(f *fixture) {
+		f.opened(ported())
+		f.offered()
+		old := f.offer
+		check := f.command("check")
+		f.answer(rules.Publish, doneBody)
+		next := map[string]any{"result": "found", "found": map[string]any{"available": true, "version": "2.0.0", "buildId": digest, "choices": map[string]any{"read": true}}}
+		f.answer(rules.Discover, next)
+		f.answer(rules.Publish, doneBody)
+		is(t, result(t, check), "ok", "")
+		current := f.offer
+		if old == "" || current == "" || old == current {
+			t.Fatal("offers did not change")
+		}
+		before, _ := json.Marshal(f.state())
+		for _, name := range []string{"download", "skip", "later"} {
+			choice := f.start("release.update."+name, deadlined(map[string]any{"offer": old}))
+			is(t, result(t, choice), "ok", "")
+			if f.poll() != nil {
+				t.Fatalf("%s produced an effect", name)
+			}
+			after, _ := json.Marshal(f.state())
+			if string(before) != string(after) {
+				t.Fatalf("%s changed state", name)
+			}
 		}
 	})
 }

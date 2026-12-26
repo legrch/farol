@@ -30,22 +30,22 @@ func (a *Adapter) scheduled() envelope.Method {
 }
 
 func (a *Adapter) download() envelope.Method {
-	return command(a, "ReleaseUpdateCommand", func(ctx context.Context, s *owner.Service, _ wire.ReleaseUpdateCommand) (*envelope.Outcome, error) {
-		_, err := s.Download(ctx, owner.DownloadCommand{})
+	return command(a, "ReleaseUpdateChoice", func(ctx context.Context, s *owner.Service, body wire.ReleaseUpdateChoice) (*envelope.Outcome, error) {
+		_, err := s.Download(ctx, owner.DownloadCommand{Offer: body.Offer})
 		return completed(err)
 	})
 }
 
 func (a *Adapter) skip() envelope.Method {
-	return command(a, "ReleaseUpdateCommand", func(ctx context.Context, s *owner.Service, _ wire.ReleaseUpdateCommand) (*envelope.Outcome, error) {
-		_, err := s.Skip(ctx, owner.SkipCommand{})
+	return command(a, "ReleaseUpdateChoice", func(ctx context.Context, s *owner.Service, body wire.ReleaseUpdateChoice) (*envelope.Outcome, error) {
+		_, err := s.Skip(ctx, owner.SkipCommand{Offer: body.Offer})
 		return completed(err)
 	})
 }
 
 func (a *Adapter) later() envelope.Method {
-	return command(a, "ReleaseUpdateCommand", func(ctx context.Context, s *owner.Service, _ wire.ReleaseUpdateCommand) (*envelope.Outcome, error) {
-		_, err := s.Later(ctx, owner.LaterCommand{})
+	return command(a, "ReleaseUpdateChoice", func(ctx context.Context, s *owner.Service, body wire.ReleaseUpdateChoice) (*envelope.Outcome, error) {
+		_, err := s.Later(ctx, owner.LaterCommand{Offer: body.Offer})
 		return completed(err)
 	})
 }

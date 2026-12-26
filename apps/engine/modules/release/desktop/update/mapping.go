@@ -76,6 +76,7 @@ func view(v rules.View) wire.ReleaseUpdateView {
 		}
 	case rules.Available, rules.Ready:
 		out.Version, out.Deferred, out.Notes = &v.Version, &v.Deferred, optional(v.Notes)
+		out.Offer = optional(v.Offer)
 		if v.Phase == rules.Ready {
 			out.BlockedBy = optional(v.BlockedBy)
 			if v.InstallsByItself {

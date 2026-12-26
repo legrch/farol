@@ -22,6 +22,13 @@ import {
 
 type App = ReturnType<Machine["start"]>;
 
+function downloadChoice(app: App) {
+  const view = app.view();
+  if (view?.phase !== "available" || !view.offer)
+    throw new Error("Missing displayed download offer");
+  return { kind: "download", offer: view.offer };
+}
+
 /** The steps of the Go half that leave a disk of their own: what a sync or an
  * acknowledgement adds, a killed process cannot show. */
 const DURABLE =
@@ -311,7 +318,7 @@ async function owner(
         break;
       }
     } else if (view?.phase === "available") {
-      if (downloads++ < 3) await press(app, { kind: "download" });
+      if (downloads++ < 3) await press(app, downloadChoice(app));
       else {
         wrong.push("offered again after three downloads");
         break;
@@ -485,10 +492,12 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         found = places(mac.trace());
         console.log(found.join("\n"));
         // The launch checks by itself; the owner may come before its answer.
-        const pressed = said.filter((command) => !command.includes("check"));
+        const pressed = said
+          .map((command) => JSON.parse(command).kind)
+          .filter((kind) => kind !== "check");
         expect({ wrong, pressed }).toEqual({
           wrong: [],
-          pressed: ['{"kind":"download"}', '{"kind":"restart"}'],
+          pressed: ["download", "restart"],
         });
         for (const step of MUST)
           expect(
@@ -548,7 +557,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
       try {
         const mend = spoil(mac);
         const app = await offered(mac);
-        await app.command({ kind: "download" });
+        await app.command(downloadChoice(app));
         expect(app.view()).toMatchObject({ phase: "failed", code });
         expect(app.view()!.recoveryRequired ?? false).toBe(false);
         const updates = path.join(mac.profile, "installed-updates");
@@ -559,7 +568,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         ).toEqual([]);
         mend();
         await app.command({ kind: "check" });
-        await app.command({ kind: "download" });
+        await app.command(downloadChoice(app));
         expect(app.view()).toMatchObject({ phase: "ready" });
         expect(await mac.installed()).toBe("old");
       } catch (error) {
@@ -585,7 +594,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
           .processes()
           .find(({ command }) => command.includes("serve"))!;
         fs.writeFileSync(mac.at("kill"), `hold ${place}`);
-        app.send({ kind: "download" });
+        app.send(downloadChoice(app));
         await until("the engine holds", () => !fs.existsSync(mac.at("kill")));
         const updates = path.join(mac.profile, "installed-updates");
         const folders = () =>
@@ -617,7 +626,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         process.kill(engine.pid, "SIGKILL");
         const next = await offered(mac);
         expect(folders()).toEqual([]);
-        await next.command({ kind: "download" });
+        await next.command(downloadChoice(next));
         expect(next.view()).toMatchObject({ phase: "ready" });
         next.quit();
         await next.exited;

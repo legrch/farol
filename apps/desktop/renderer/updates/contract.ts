@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { InstalledUpdateViewSchema } from "../../../../src/modules/release/contract/installed";
+import {
+  InstalledUpdateViewSchema,
+  UpdateOfferSchema,
+} from "../../../../src/modules/release/contract/installed";
 
 export const updatesChannels = Object.freeze({
   open: "farol:updates:open",
@@ -24,7 +27,11 @@ export function isUpdatesDocument(url: URL): boolean {
 
 export const UpdatesIntentSchema = z.discriminatedUnion("kind", [
   z.strictObject({
-    kind: z.enum(["check", "download", "skip", "later", "recovery"]),
+    kind: z.enum(["check", "recovery"]),
+  }),
+  z.strictObject({
+    kind: z.enum(["download", "skip", "later"]),
+    offer: UpdateOfferSchema,
   }),
   z.strictObject({
     kind: z.literal("restart-confirmed"),

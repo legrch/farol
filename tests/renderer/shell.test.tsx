@@ -689,6 +689,7 @@ it("R24 refused/unavailable update remains honest and review is dismissible", as
   await act(async () => {
     f.emit("update", {
       phase: "ready",
+      offer: "offer-a",
       version: "1.0",
       deferred: false,
       blockedBy: "WORK_PENDING",
@@ -744,6 +745,7 @@ it("R16 R23 R24 distinct update controls preserve exact operations and pending f
   expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "check" });
   const ready = {
     phase: "ready",
+    offer: "offer-a",
     version: "1.0",
     deferred: false,
     blockedBy: null,
@@ -759,14 +761,35 @@ it("R16 R23 R24 distinct update controls preserve exact operations and pending f
     c.overlay("update");
   });
   await act(async () => button(host, "Remind Me Later").click());
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "later" });
+  expect(f.api.installedUpdate).toHaveBeenCalledWith({
+    kind: "later",
+    offer: "offer-a",
+  });
   expect(c.getSnapshot().overlay).toBe("none");
 });
+it.each(["download", "skip", "later"] as const)(
+  "rejects %s without the displayed offer",
+  async (kind) => {
+    const { c, f } = await mount();
+    await act(async () =>
+      f.emit("update", {
+        phase: "available",
+        offer: "offer-a",
+        version: "1.0",
+        deferred: false,
+      }),
+    );
+    vi.mocked(f.api.installedUpdate).mockClear();
+    expect((await c.update(kind)).state).toBe("refused");
+    expect(f.api.installedUpdate).not.toHaveBeenCalled();
+  },
+);
 it("offers Download only for a current available release", async () => {
   const { host, c, f } = await mount();
   await act(async () => {
     f.emit("update", {
       phase: "available",
+      offer: "offer-a",
       version: "0.2.0-owner.beta.5",
       deferred: false,
     });
@@ -775,9 +798,12 @@ it("offers Download only for a current available release", async () => {
   expect(host.textContent).toContain("is available to download");
   expect(document.activeElement).toBe(button(host, "Remind Me Later"));
   await act(async () => button(host, "Download Update").click());
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "download" });
+  expect(f.api.installedUpdate).toHaveBeenCalledWith({
+    kind: "download",
+    offer: "offer-a",
+  });
   await act(async () => f.emit("update", { phase: "idle", checkedAt: 10 }));
-  expect((await c.update("download")).state).toBe("refused");
+  expect((await c.update("download", "offer-a")).state).toBe("refused");
   expect(
     vi
       .mocked(f.api.installedUpdate)
@@ -790,6 +816,7 @@ it("keeps the update indicator in the rail only while an update needs attention"
   await act(async () =>
     f.emit("update", {
       phase: "available",
+      offer: "offer-a",
       version: "0.2.0-owner.beta.5",
       deferred: false,
     }),
@@ -815,6 +842,7 @@ it("renders release notes as text without creating provider-supplied markup", as
   await act(async () => {
     f.emit("update", {
       phase: "available",
+      offer: "offer-a",
       version: "0.2.0-owner.beta.5",
       deferred: false,
       notes: "Cleaner Setup. <script>not executable</script>",
@@ -829,13 +857,19 @@ it("renders release notes as text without creating provider-supplied markup", as
 // Design parity fixtures prove renderer composition/guards, not native updates.
 it.each([
   [
-    { phase: "available", version: "1.0", deferred: false },
+    { phase: "available", offer: "offer-a", version: "1.0", deferred: false },
     "Update available",
     "is available to download",
     ["Skip This Version", "Remind Me Later", "Download Update"],
   ],
   [
-    { phase: "ready", version: "1.0", deferred: false, blockedBy: null },
+    {
+      phase: "ready",
+      offer: "offer-a",
+      version: "1.0",
+      deferred: false,
+      blockedBy: null,
+    },
     "Ready to install",
     "is ready to install.",
     ["Remind Me Later", "Install and Relaunch"],
@@ -1059,6 +1093,7 @@ it.each([
     await act(async () => {
       f.emit("update", {
         phase: "ready",
+        offer: "offer-a",
         version: "0.2.1",
         deferred: false,
         blockedBy,
@@ -1098,6 +1133,7 @@ it.each([
     await act(async () =>
       f.emit("update", {
         phase: "ready",
+        offer: "offer-a",
         version: "0.2.1",
         deferred: false,
         blockedBy: null,
@@ -1117,6 +1153,7 @@ it.each(["UPDATE_BROWSER_RELEASE_UNCONFIRMED", "UPDATE_STATE_UNREADABLE"])(
     await act(async () => {
       f.emit("update", {
         phase: "ready",
+        offer: "offer-a",
         version: "0.2.1",
         deferred: false,
         blockedBy,
@@ -1145,8 +1182,14 @@ it.each(["available", "ready"] as const)(
       f.emit(
         "update",
         phase === "available"
-          ? { phase, version: "1.0", deferred: true }
-          : { phase, version: "1.0", deferred: true, blockedBy: null },
+          ? { phase, offer: "offer-a", version: "1.0", deferred: true }
+          : {
+              phase,
+              offer: "offer-a",
+              version: "1.0",
+              deferred: true,
+              blockedBy: null,
+            },
       ),
     );
     const trigger = host.querySelector<HTMLButtonElement>(
@@ -1169,6 +1212,7 @@ it("a temporarily blocked ready update can establish explicit postponement", asy
   vi.mocked(f.api.installedUpdate).mockClear();
   vi.mocked(f.api.installedUpdate).mockResolvedValue({
     phase: "ready",
+    offer: "offer-a",
     version: "1.0",
     deferred: true,
     blockedBy: "UPDATE_BROWSER_DRAFT",
@@ -1176,6 +1220,7 @@ it("a temporarily blocked ready update can establish explicit postponement", asy
   await act(async () => {
     f.emit("update", {
       phase: "ready",
+      offer: "offer-a",
       version: "1.0",
       deferred: true,
       blockedBy: "UPDATE_BROWSER_DRAFT",
@@ -1186,6 +1231,7 @@ it("a temporarily blocked ready update can establish explicit postponement", asy
   await act(async () => button(host, "Remind Me Later").click());
   expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
     kind: "later",
+    offer: "offer-a",
   });
   expect(c.getSnapshot().overlay).toBe("none");
 });
@@ -1195,7 +1241,12 @@ it("Updates moves focus to local dismissal when a focused release action becomes
   const operation = deferred<unknown>();
   vi.mocked(f.api.installedUpdate).mockReturnValueOnce(operation.promise);
   await act(async () => {
-    f.emit("update", { phase: "available", version: "1.0", deferred: false });
+    f.emit("update", {
+      phase: "available",
+      offer: "offer-a",
+      version: "1.0",
+      deferred: false,
+    });
     c.overlay("update");
   });
   const download = button(host, "Download Update");
@@ -1214,7 +1265,12 @@ it("Updates moves focus to local dismissal when a focused release action becomes
 it("Updates uses only supplied notes and confirmed installed version", async () => {
   const { host, c, f } = await mount();
   await act(async () => {
-    f.emit("update", { phase: "available", version: "1.0", deferred: false });
+    f.emit("update", {
+      phase: "available",
+      offer: "offer-a",
+      version: "1.0",
+      deferred: false,
+    });
     c.overlay("update");
   });
   expect(host.querySelector("dialog .update-release")).toBeNull();
@@ -1238,15 +1294,19 @@ it("offers version-scoped Skip only for an available release", async () => {
   await act(async () => {
     f.emit("update", {
       phase: "available",
+      offer: "offer-a",
       version: "0.2.0-owner.beta.5",
       deferred: false,
     });
     c.overlay("update");
   });
   await act(async () => button(host, "Skip This Version").click());
-  expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "skip" });
+  expect(f.api.installedUpdate).toHaveBeenCalledWith({
+    kind: "skip",
+    offer: "offer-a",
+  });
   await act(async () => f.emit("update", { phase: "idle", checkedAt: 10 }));
-  expect((await c.update("skip")).state).toBe("refused");
+  expect((await c.update("skip", "offer-a")).state).toBe("refused");
   expect(
     vi
       .mocked(f.api.installedUpdate)
@@ -1642,7 +1702,13 @@ it("R24 checking follows recovery eligibility without offering a downgrade", asy
   const { host, c, f } = await mount();
   for (const update of [
     { phase: "unavailable", code: "NOT_INSTALLED" },
-    { phase: "ready", version: "1.0", deferred: false, blockedBy: null },
+    {
+      phase: "ready",
+      offer: "offer-a",
+      version: "1.0",
+      deferred: false,
+      blockedBy: null,
+    },
     {
       phase: "failed",
       code: "RECOVERY",
@@ -1856,6 +1922,7 @@ it.each(["available", "ready"] as const)(
         version: "1.0",
         deferred: false,
         ...(phase === "ready" ? { blockedBy: null } : {}),
+        offer: "offer-a",
         notice,
       });
       c.overlay("update-recovery");
@@ -1910,12 +1977,14 @@ it.each([
   { phase: "failed", code: "UPDATE_FAILED", recoveryRequired: false },
   {
     phase: "available",
+    offer: "offer-a",
     version: "1.0",
     deferred: false,
     notes: "New features",
   },
   {
     phase: "ready",
+    offer: "offer-a",
     version: "1.0",
     deferred: false,
     blockedBy: "WORK_PENDING",
@@ -1971,6 +2040,7 @@ it("B04 an ordinary successful target update explains restart with its available
   await act(async () => {
     f.emit("update", {
       phase: "ready",
+      offer: "offer-a",
       version: "1.0",
       deferred: false,
       blockedBy: null,
@@ -1992,6 +2062,7 @@ it("B04 distinguishes installed and downloaded versions and refuses an unknown-s
   await act(async () => {
     f.emit("update", {
       phase: "ready",
+      offer: "offer-a",
       version: "0.2.0-owner.beta.4",
       deferred: false,
       blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
@@ -2016,6 +2087,7 @@ it("native menu preserves the current destination and downloaded update without 
     c.navigate({ area: "setup", setupStep: "connection" });
     f.emit("update", {
       phase: "ready",
+      offer: "offer-a",
       version: "0.2.2",
       deferred: false,
       blockedBy: null,
@@ -2032,7 +2104,13 @@ it("native menu preserves the current destination and downloaded update without 
 });
 const boundedUpdateActions = [
   [
-    { phase: "ready", version: "1.0", deferred: false, blockedBy: null },
+    {
+      phase: "ready",
+      offer: "offer-a",
+      version: "1.0",
+      deferred: false,
+      blockedBy: null,
+    },
     "Install and Relaunch",
     "restart-confirmed",
   ],
@@ -2842,7 +2920,12 @@ it("normal update recovery stays separate from Unresolved actions", async () => 
 it("native menu rechecks an available release while its rail opens the saved offer directly", async () => {
   const { host, f, c } = await mount();
   await act(async () =>
-    f.emit("update", { phase: "available", version: "0.2.2", deferred: false }),
+    f.emit("update", {
+      phase: "available",
+      offer: "offer-a",
+      version: "0.2.2",
+      deferred: false,
+    }),
   );
   vi.mocked(f.api.installedUpdate).mockClear();
   await act(async () => button(host, "Update available").click());
@@ -2875,6 +2958,7 @@ it.each([
     const { host, f, c } = await mount();
     const ready: WindowSnapshot["update"] = {
       phase: "ready",
+      offer: "offer-a",
       version: "0.2.3",
       deferred: false,
       blockedBy,
@@ -2903,6 +2987,7 @@ it.each([
     await act(async () => pending.resolve({ ...ready, blockedBy: null }));
     expect(c.getSnapshot().update).toMatchObject({
       phase: "ready",
+      offer: "offer-a",
       version: "0.2.3",
       blockedBy: null,
     });
@@ -2926,6 +3011,7 @@ it.each([
     const { f, c } = await mount();
     const ready: WindowSnapshot["update"] = {
       phase: "ready",
+      offer: "offer-a",
       version: "0.2.3",
       deferred: false,
       blockedBy,

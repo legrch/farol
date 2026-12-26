@@ -6727,6 +6727,13 @@
         }
       }
     },
+    "ReleaseUpdateChoice": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": { "type": "decimal" },
+        "offer": { "type": "string", "minBytes": 1, "maxBytes": 64 }
+      }
+    },
     "ReleaseUpdateCheck": {
       "type": "object",
       "fields": {
@@ -6851,6 +6858,7 @@
     "ReleaseUpdateView": {
       "type": "object",
       "fields": {
+        "offer": { "type": "string", "minBytes": 1, "maxBytes": 64, "optional": true },
         "phase": {
           "type": "string",
           "values": [

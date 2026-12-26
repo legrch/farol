@@ -206,7 +206,12 @@ class Recorded {
         const at = this.sent.findIndex((item) => item.method === method);
         if (at < 0) return;
         const item = this.sent.splice(at, 1)[0]!;
-        expect(item.body, `body of ${first}`).toStrictEqual(value(second));
+        // The legacy tape predates offer identity. Assert the additional
+        // field separately from the original command bytes.
+        const expected = ["download", "skip", "later"].includes(method)
+          ? { ...(value(second) as Fields), offer: "legacy" }
+          : value(second);
+        expect(item.body, `body of ${first}`).toStrictEqual(expected);
         this.queue.shift();
         this.pending.set(method, [
           ...(this.pending.get(method) ?? []),
@@ -315,9 +320,9 @@ function harness(present: readonly string[], steps: Event[][] | undefined) {
     check: (step) => updater.check(step.manual),
     manualCheck: () => updater.manualCheck(),
     scheduledCheck: () => updater.scheduledCheck(),
-    download: () => updater.download(),
-    skip: () => updater.skip(),
-    later: () => updater.later(),
+    download: () => updater.download("legacy"),
+    skip: () => updater.skip("legacy"),
+    later: () => updater.later("legacy"),
     restart: () => updater.restart(),
     restartConfirmed: (step) => updater.restartConfirmed(step.version),
     prepareLocal: (step) => updater.prepareLocal(step.expectedBuildId),
@@ -742,7 +747,7 @@ describe("release update driver over a pipe", () => {
   it("keeps every wire deadline within 15 s and waits longer for the reply", async () => {
     const wire = pipe();
     await wire.ready(choices);
-    void wire.driver.download();
+    void wire.driver.download("legacy");
     await settle();
     for (const request of wire.log) {
       expect(request.timeoutMs).toBeLessThanOrEqual(30_000);
@@ -913,9 +918,9 @@ describe("release update driver over a pipe", () => {
     const commands: Record<string, () => Promise<void>> = {
       check: () => driver.check(true),
       manualCheck: () => driver.manualCheck(),
-      download: () => driver.download(),
-      skip: () => driver.skip(),
-      later: () => driver.later(),
+      download: () => driver.download("legacy"),
+      skip: () => driver.skip("legacy"),
+      later: () => driver.later("legacy"),
       prepareLocal: () => driver.prepareLocal(),
       restart: () => driver.restart(),
       restartConfirmed: () => driver.restartConfirmed("2.0.0"),
@@ -989,7 +994,7 @@ describe("release update driver over a pipe", () => {
     const wire = pipe();
     await wire.ready({ ...choices, view: offered });
     await wire.effect({ effect: "1", kind: "noticeSeen", key: "k" });
-    const download = wire.driver.download();
+    const download = wire.driver.download("legacy");
     const scheduled = wire.driver.scheduledCheck();
     const refused = expect(download).rejects.toMatchObject({
       code: "UPDATE_RESTART_REQUIRED",
@@ -1474,7 +1479,7 @@ describe("release update driver over a pipe", () => {
     const wire = pipe();
     await wire.ready(choices);
     let ended = false;
-    void wire.driver.download().then(() => {
+    void wire.driver.download("legacy").then(() => {
       ended = true;
     });
     const request = await wire.take("download");
@@ -1488,6 +1493,31 @@ describe("release update driver over a pipe", () => {
     expect(wire.sent("download")).toHaveLength(1);
     expect(wire.driver.snapshot()).toMatchObject({ phase: "ready" });
   });
+
+  it.each(["download", "skip", "later"] as const)(
+    "carries the displayed offer through %s even after replacement",
+    async (kind) => {
+      const wire = pipe();
+      const shown = {
+        phase: "available",
+        version: "2.0.0",
+        deferred: false,
+        offer: "owner.1",
+      };
+      await wire.ready({ ...choices, view: shown });
+      const first = wire.driver.snapshot();
+      if (first.phase !== "available" || !first.offer)
+        throw new Error("missing offer");
+      await wire.publish("1", { ...shown, offer: "owner.2" });
+      expect(wire.driver.snapshot()).toMatchObject({ offer: "owner.2" });
+      const sent = wire.driver[kind](first.offer);
+      const request = await wire.take(kind);
+      expect(request.body.offer).toBe("owner.1");
+      request.reply(ok());
+      await sent;
+      expect(wire.sent(kind)).toHaveLength(1);
+    },
+  );
 
   it("ends a pending command once closing, whatever the view shows", async () => {
     const wire = pipe();
@@ -1518,7 +1548,7 @@ describe("release update driver over a pipe", () => {
       else request.reply(refusal);
       await vi.advanceTimersByTimeAsync(1_000);
     };
-    void wire.driver.download();
+    void wire.driver.download("legacy");
     await refuse();
     await refuse();
     (await wire.take("download")).reply(ok());
@@ -1526,7 +1556,7 @@ describe("release update driver over a pipe", () => {
     expect(wire.sent("download")).toHaveLength(3);
 
     let ended = false;
-    void wire.driver.download().then(() => {
+    void wire.driver.download("legacy").then(() => {
       ended = true;
     });
     for (let attempt = 0; attempt < 5; attempt++) await refuse();
@@ -1539,8 +1569,8 @@ describe("release update driver over a pipe", () => {
   it("sends ordered commands one after another's reply", async () => {
     const wire = pipe();
     await wire.ready(choices);
-    void wire.driver.download();
-    void wire.driver.later();
+    void wire.driver.download("legacy");
+    void wire.driver.later("legacy");
     void wire.driver.check(true);
     const first = await wire.take("download");
     await wire.take("check");
@@ -1903,7 +1933,7 @@ describe("release update driver over a pipe", () => {
         "a command without its reply",
         {},
         async (wire) => {
-          void wire.driver.download();
+          void wire.driver.download("legacy");
           await wire.take("download");
         },
         {},
@@ -1975,11 +2005,11 @@ describe("release update driver over a pipe", () => {
         "Later on a ready package",
         {},
         async (wire) => {
-          void wire.driver.later();
+          void wire.driver.later("legacy");
           (await wire.take("later")).reply(ok());
           await settle();
         },
-        { view: readyView },
+        { view: { ...readyView, offer: "legacy" } },
       ],
       [
         "a Quit",

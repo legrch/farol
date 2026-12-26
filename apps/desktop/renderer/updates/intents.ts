@@ -192,6 +192,15 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
         state: "refused",
         code: "UPDATE_NOT_AVAILABLE",
       });
+    if (
+      (action === "download" || action === "skip" || action === "later") &&
+      !noticeKey
+    )
+      return Promise.resolve({
+        id: "update",
+        state: "refused",
+        code: "UPDATE_NOT_AVAILABLE",
+      });
     if (action === "restart") {
       const state = ports.snapshot().update;
       if (state.phase !== "ready" || state.blockedBy !== null)
@@ -223,7 +232,9 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
           await invokeTrackedUpdate(
             action === "restart-confirmed"
               ? { kind: "restart-confirmed", version: noticeKey! }
-              : { kind: action },
+              : action === "download" || action === "skip" || action === "later"
+                ? { kind: action, offer: noticeKey! }
+                : { kind: action },
             operationId,
           ),
         );
@@ -237,6 +248,20 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
         if (value.data.phase === "unavailable")
           adoptUnavailable(value.data, revision);
         else if (ports.revision() === revision) ports.adopt(value.data);
+        if (action === "later") {
+          const latest = ports.snapshot().update;
+          for (const shown of [latest, value.data]) {
+            if (
+              (shown.phase === "ready" || shown.phase === "available") &&
+              shown.offer !== noticeKey
+            )
+              return {
+                id: "update",
+                state: "refused",
+                code: "UPDATE_NOT_AVAILABLE",
+              };
+          }
+        }
         return {
           id: "update",
           state:

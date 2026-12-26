@@ -29,6 +29,27 @@ describe("installed update contract", () => {
       );
   });
 
+  it("requires bounded offers for choices while allowing transitional views", () => {
+    for (const kind of ["download", "skip", "later"]) {
+      expect(InstalledUpdateCommandSchema.safeParse({ kind }).success).toBe(
+        false,
+      );
+      for (const offer of ["", "x".repeat(65)])
+        expect(
+          InstalledUpdateCommandSchema.safeParse({ kind, offer }).success,
+        ).toBe(false);
+      expect(
+        InstalledUpdateCommandSchema.safeParse({ kind, offer: "opaque" })
+          .success,
+      ).toBe(true);
+    }
+    const available = { phase: "available", version: "2", deferred: false };
+    expect(InstalledUpdateViewSchema.safeParse(available).success).toBe(true);
+    expect(
+      InstalledUpdateViewSchema.safeParse({ ...available, offer: "" }).success,
+    ).toBe(false);
+  });
+
   it("refuses impossible progress and a member that is no more", () => {
     expect(
       UpdateDownloadProgressSchema.safeParse({
