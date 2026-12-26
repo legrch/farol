@@ -6574,10 +6574,13 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         }),
         { mode: 0o600 },
       );
+      // A settled receipt never owns the staged directory.
+      const { stagedIdentity, ...receipt } = record;
+      expect(stagedIdentity).toBeDefined();
       await fs.writeFile(
         path.join(updateRoot, "last-update.json"),
         JSON.stringify({
-          ...record,
+          ...receipt,
           observedAt: "2026-10-22T00:00:00.000Z",
           phase: "completed",
           runningBuildId: target.buildId,
@@ -6689,12 +6692,12 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       expect(controller.snapshot().phase).toBe("ready");
       const lstat = fs.lstat.bind(fs);
       let failing = true;
-      vi.spyOn(fs, "lstat").mockImplementation(async (file) => {
+      vi.spyOn(fs, "lstat").mockImplementation(async (file, ...args) => {
         if (failing && String(file).endsWith("restore-pending.json"))
           throw Object.assign(new Error("fixture transient read error"), {
             code: "EIO",
           });
-        return lstat(file);
+        return lstat(file, ...args);
       });
       await controller.restart();
       expect(controller.snapshot()).toMatchObject({
@@ -6762,10 +6765,13 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       const record = JSON.parse(await fs.readFile(ready, "utf8"));
       const op = record.operation;
       const updateRoot = path.join(userData, "installed-updates");
+      // A settled receipt never owns the staged directory.
+      const { stagedIdentity, ...receipt } = record;
+      expect(stagedIdentity).toBeDefined();
       await fs.writeFile(
         path.join(updateRoot, "last-update.json"),
         JSON.stringify({
-          ...record,
+          ...receipt,
           observedAt: "2026-10-22T00:00:00.000Z",
           phase: "completed",
           runningBuildId: target.buildId,
@@ -8416,7 +8422,9 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
         // The fence stands (this fixture's archive lies outside the update
         // root, so the marker cannot be trusted), but the unfinished copy it
         // guards is reconciled first and nothing else in the record changes.
-        const { preparation, ...rest } = JSON.parse(originalBytes);
+        const { preparation, stagedIdentity, ...rest } =
+          JSON.parse(originalBytes);
+        expect(stagedIdentity).toBeDefined();
         expect(await fs.readFile(ready, "utf8")).not.toBe(originalBytes);
         expect(JSON.parse(await fs.readFile(ready, "utf8"))).toEqual(rest);
         await expect(
@@ -10409,7 +10417,13 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
         [...source.matchAll(/options\.removeDirectory\(([^,]+),/gu)].map(
           (match) => match[1],
         ),
-      ).toEqual(["tombstone", "path.join(directory"]);
+      ).toEqual(["tombstone", "staged"]);
+      expect(source).toContain(
+        'const staged = path.join(directory, "staged.app")',
+      );
+      expect(source).toMatch(
+        /downloadStageIdentityChanged\(current, retained\.stagedIdentity\)[^]*?throw new Error\("UPDATE_PREPARATION_UNRECONCILED"\);[^]*?await options\.removeDirectory\(staged, true\)/u,
+      );
     });
   });
 
