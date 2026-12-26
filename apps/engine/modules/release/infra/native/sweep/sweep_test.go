@@ -4,6 +4,9 @@ package sweep
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
@@ -21,9 +24,10 @@ import (
 )
 
 var (
-	running  = strings.Repeat("a", 64)
 	runs     = strings.Repeat("b", 64)
-	earlier  = strings.Repeat("c", 64)
+	running  = content(runs)
+	earlier  = content("old")
+	newer    = content("new")
 	one, two = strings.Repeat("1", 32), strings.Repeat("2", 32)
 
 	errDead = errors.New("the process is dead")
@@ -76,10 +80,77 @@ func (h *home) write(name, text string) {
 
 func (h *home) bundle(at, build string) {
 	h.Helper()
-	h.write(filepath.Join(sweep.Root, at, "Contents/executable"), "executable")
-	h.write(filepath.Join(sweep.Root, at, "Contents/Resources/app/build-identity.json"), `{"product":"Farol","buildId":"`+build+`"}`)
-	h.write(filepath.Join(sweep.Root, at, "Contents/Info.plist"), "plist")
-	h.check(os.Symlink("executable", h.at(at, "Contents/link")))
+	h.check(lay(h.at(at), build))
+}
+
+// entries is how many a bundle has.
+const entries = 7
+
+// lay makes an application of that build.
+func lay(at, build string) error {
+	resources := filepath.Join(at, "Contents/Resources/app")
+	return errors.Join(
+		os.MkdirAll(resources, 0o700),
+		os.WriteFile(filepath.Join(at, "Contents/executable"), []byte("executable"), 0o600),
+		os.WriteFile(filepath.Join(at, "Contents/Info.plist"), []byte("plist"), 0o600),
+		os.WriteFile(filepath.Join(resources, identity), []byte(`{"product":"Farol","buildId":"`+build+`"}`), 0o600),
+		os.Symlink("executable", filepath.Join(at, "Contents/link")),
+	)
+}
+
+// content is the digest of an application of that build.
+func content(build string) string {
+	folder, err := os.MkdirTemp("", "sweep")
+	if err == nil {
+		err = lay(folder, build)
+	}
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
+	return digest(folder)
+}
+
+// digest is the farol.tree-digest/v2 of a folder.
+func digest(folder string) string {
+	sum := sha256.New()
+	sum.Write([]byte("farol.tree-digest/v2\x00"))
+	text := func(value string) {
+		sum.Write(binary.BigEndian.AppendUint32(nil, uint32(len(value))))
+		sum.Write([]byte(value))
+	}
+	if err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == folder {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		kind, link, bytes := byte('d'), "", []byte(nil)
+		switch {
+		case info.Mode()&fs.ModeSymlink != 0:
+			kind = 'l'
+			link, err = os.Readlink(path)
+		case info.Mode().IsRegular():
+			kind = 'f'
+			bytes, err = os.ReadFile(path)
+		}
+		text(strings.TrimPrefix(path, folder+"/"))
+		sum.Write([]byte{kind})
+		sum.Write(binary.BigEndian.AppendUint32(nil, uint32(info.Mode().Perm())))
+		switch kind {
+		case 'l':
+			text(link)
+		case 'f':
+			one := sha256.Sum256(bytes)
+			sum.Write(one[:])
+		}
+		return err
+	}); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(sum.Sum(nil))
 }
 
 func (h *home) capture(digest, build string) {
@@ -89,16 +160,28 @@ func (h *home) capture(digest, build string) {
 
 func (h *home) journal(id, phase string) {
 	h.Helper()
-	build := `{"digest":"` + running + `","version":"1","buildId":"` + runs + `"}`
+	h.record(id, phase, earlier)
+}
+
+// record writes the journal of an update from that content.
+func (h *home) record(id, phase, source string) {
+	h.Helper()
+	build := func(digest string) string {
+		return `{"digest":"` + digest + `","version":"1","buildId":"` + runs + `"}`
+	}
 	h.write(filepath.Join(sweep.Root, id, "journal.json"),
-		`{"schema":"farol.installed-update-journal/1","operationId":"`+id+`","source":`+build+`,"target":`+build+`,"phase":"`+phase+`"}`)
+		`{"schema":"farol.installed-update-journal/1","operationId":"`+id+`","source":`+build(source)+`,"target":`+build(newer)+`,"phase":"`+phase+`"}`)
 }
 
 func (h *home) operation(id string, bundles ...string) {
 	h.Helper()
 	h.journal(id, "completed")
 	for _, name := range bundles {
-		h.bundle(filepath.Join(id, name), "old")
+		if name == "previous.app" {
+			h.bundle(filepath.Join(id, name), "old")
+		} else {
+			h.bundle(filepath.Join(id, name), "new")
+		}
 	}
 }
 
@@ -227,7 +310,7 @@ func TestNothingOfAnEarlierVersionStays(t *testing.T) {
 	h.operation(two, "failed.app", "staged.app")
 	h.journal(two, "rolled_back")
 	h.capture(earlier, "old")
-	h.capture(strings.Repeat("d", 64), runs)
+	h.capture(newer, "new")
 	if kept := h.start(running); len(kept) != 0 {
 		t.Error(kept)
 	}
@@ -312,7 +395,7 @@ func TestAnotherFolderInThePlaceOfTheImageStays(t *testing.T) {
 					t.Error(notes, kept)
 				}
 			}
-			if !dies && !said(kept, one+"/previous.app", errContents) {
+			if !dies && !said(kept, one+"/previous.app", errContent) {
 				t.Error(kept)
 			}
 			// Nothing else waits for it.
@@ -367,6 +450,50 @@ func TestWhatTakesThePlaceOfTheParentStays(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The folder that has the image, or that of updates, moves away while the image is
+// removed. What was opened in it moves along.
+func TestWhatIsMovedOutsideInTheRemovalStays(t *testing.T) {
+	for name, folder := range map[string]string{"an operation": one, "the captures": sweep.Captures, "the folder of updates": ""} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.operation(one)
+			if folder == sweep.Captures {
+				h.capture(earlier, "old")
+			} else {
+				h.bundle(filepath.Join(one, "previous.app"), "old")
+			}
+			outside, real := filepath.Join(filepath.Dir(h.profile), "outside"), h.system
+			h.system.unlink = func(dir int, name string, flags int) error {
+				if _, err := os.Stat(outside); err != nil {
+					h.check(os.Rename(h.at(folder), outside))
+				}
+				return real.unlink(dir, name, flags)
+			}
+			kept := h.start(running)
+			if len(kept) != 1 || !said(kept, sweep.Prefix, errChanged) && !said(kept, "previous.app", errChanged) && !said(kept, earlier, errChanged) {
+				t.Error(kept)
+			}
+			at := outside
+			if folder == "" {
+				at = filepath.Join(outside, one)
+			}
+			left, records := 0, 0
+			h.check(filepath.WalkDir(at, func(path string, _ fs.DirEntry, err error) error {
+				below := strings.TrimPrefix(path, at+"/"+sweep.Prefix)
+				if below != path && strings.Contains(below, "/"+"Contents") {
+					left++
+				} else if below != path && strings.HasSuffix(below, intentSuffix) {
+					records++
+				}
+				return err
+			}))
+			if left != entries-1 || records != 1 {
+				t.Error("left", left, "records", records)
+			}
+		})
 	}
 }
 

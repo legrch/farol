@@ -19,12 +19,14 @@ const (
 	Captures = "installed-execution"
 	// Prefix begins the name that an image has while it is removed.
 	Prefix = ".spent-"
+
+	previous = "previous.app"
 )
 
 // Bundles are the images an operation may leave. launch-Farol.app is the one
 // earlier versions relaunched from.
 func Bundles() []string {
-	return []string{"previous.app", "failed.app", "staged.app", "launch-Farol.app"}
+	return []string{previous, "failed.app", "staged.app", "launch-Farol.app"}
 }
 
 // Finished is whether the operation is over. A journal in any other phase may
@@ -45,12 +47,27 @@ type Image struct {
 	Name string
 	// Retired is the name it was given to be removed; empty before.
 	Retired string
-	// Again is whether something has Name again since it was retired.
+	// Again is whether another image has Name since it was retired.
 	Again bool
 	// Phase is that of the operation, Build what the capture says it was built as.
 	Phase, Build string
+	// Digest is what Farol recorded its content to be.
+	Digest string
 	// Parent is which folder has it, Is which one it is.
 	Parent, Is delivery.Identity
+}
+
+// Recorded is the digest that Farol recorded for the content of the image, given
+// those of the operation: a capture is named by its own, previous.app is what the
+// operation came from, and every other bundle is, or should have become, its target.
+func (i Image) Recorded(source, target string) string {
+	switch {
+	case i.Folder == Captures:
+		return i.Name
+	case i.Name == previous:
+		return source
+	}
+	return target
 }
 
 // Now is the name it has.
@@ -66,8 +83,8 @@ func (i Image) Path() string { return i.below(i.Now()) }
 
 func (i Image) below(name string) string { return Root + "/" + i.Folder + "/" + name }
 
-// names are where something may still look for it. A name that something else has
-// again leads there.
+// names are where something may still look for it. A name that another image has
+// by now leads there.
 func (i Image) names() []string {
 	if i.Retired != "" && i.Again {
 		return []string{i.Path()}
@@ -102,7 +119,7 @@ func (i Image) Own(digest string) bool {
 }
 
 // NamedIn is whether a saved configuration names the image. What it says of a name
-// that something else has again is about that.
+// that another image has by now is about that one.
 func (i Image) NamedIn(configuration string) bool {
 	if i.Retired != "" && strings.Contains(configuration, i.Retired) {
 		return true

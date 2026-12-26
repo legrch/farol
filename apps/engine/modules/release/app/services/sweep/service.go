@@ -109,7 +109,7 @@ func (s *Service) tell(all ...string) []string {
 func (s *Service) remove(ctx context.Context, root client.SweepRoot, image sweep.Image, codex string) error {
 	// What takes long comes first, so that little time is left between the last
 	// answers and the rename.
-	if err := root.Whole(ctx, image); err != nil {
+	if err := root.Prove(ctx, image); err != nil {
 		return err
 	}
 	if err := unused(ctx, root, image); err != nil {

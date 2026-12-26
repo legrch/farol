@@ -37,13 +37,15 @@ type SweepRoot interface {
 	Configuration(ctx context.Context, codex string) (string, error)
 	// Used is what the processes of this user hold open or name.
 	Used(context.Context) ([]string, error)
-	// Whole is nil when the image is still there and all of it is on the disk of
-	// the folder of updates.
-	Whole(context.Context, sweep.Image) error
-	// Retire records that the image may be removed and gives it its retired name.
+	// Prove is nil when all of the image is what Farol recorded: its content has the
+	// digest and, once it is retired, what is left of it is only what the record of
+	// its removal lists.
+	Prove(context.Context, sweep.Image) error
+	// Retire records what of a proven image may be removed and gives it its retired
+	// name.
 	Retire(sweep.Image) (sweep.Image, error)
 	// Restore gives a retired image its name back.
 	Restore(sweep.Image) error
-	// Remove removes a retired image, and then its record.
+	// Remove removes what its record lists of a retired image, and then the record.
 	Remove(context.Context, sweep.Image) error
 }

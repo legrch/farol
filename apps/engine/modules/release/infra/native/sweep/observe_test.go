@@ -51,7 +51,7 @@ func TestOnlyWhatTheUpdaterMakesIsAnImage(t *testing.T) {
 	h.note(h.at(sweep.Captures, "notes"))
 	h.note(h.at(sweep.Captures, earlier, application))
 	h.note(h.at(sweep.Captures, earlier, "beside"))
-	// Nothing beside it, but not what an application has.
+	// Nothing beside it, but not the application.
 	lone := strings.Repeat("d", 64)
 	h.note(h.at(sweep.Captures, lone, application))
 	h.operation(two)
@@ -71,8 +71,8 @@ func TestOnlyWhatTheUpdaterMakesIsAnImage(t *testing.T) {
 		}
 	}
 	for name, why := range map[string]error{
-		one + "/previous.app": errForeign, sweep.Captures + "/" + earlier: errContents, sweep.Captures + "/" + lone: errContents,
-		two + "/previous.app": errLayout, two + "/staged.app": errLayout,
+		one + "/previous.app": errForeign, sweep.Captures + "/" + earlier: errBeside, sweep.Captures + "/" + lone: errContent,
+		two + "/previous.app": errContent, two + "/staged.app": errContent,
 	} {
 		if !said(kept, name, why) {
 			t.Error(name, kept)
@@ -90,76 +90,33 @@ func TestAFolderOpenToOthersIsNotTheUpdaters(t *testing.T) {
 	h.wantImages(one + "/previous.app")
 }
 
-// A capture has to say which build of Farol it is.
-func TestACaptureThatDoesNotSayItsBuildStays(t *testing.T) {
-	file := filepath.Join(sweep.Root, sweep.Captures, earlier, application, contents, "Resources/app", identity)
-	for name, spoil := range map[string]func(*home){
-		"nothing":         func(h *home) { h.check(os.Remove(filepath.Join(h.profile, file))) },
-		"torn":            func(h *home) { h.write(file, `{"product":"Farol"`) },
-		"no build":        func(h *home) { h.write(file, `{"product":"Farol"}`) },
-		"another product": func(h *home) { h.write(file, `{"product":"Other","buildId":"old"}`) },
-		"no plist": func(h *home) {
-			h.check(os.Remove(h.at(sweep.Captures, earlier, application, contents, "Info.plist")))
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := newHome(t)
-			h.capture(earlier, "old")
-			spoil(h)
-			why := errIdentity
-			if name == "no plist" {
-				why = errLayout
-			}
-			if kept := h.start(running); len(kept) != 1 || !said(kept, earlier, why) || h.asked != 0 {
-				t.Error(kept, h.asked)
-			}
-			h.wantImages(sweep.Captures + "/" + earlier)
-		})
-	}
-}
-
-// The copy is made entry by entry in no known order, so one that was stopped has any
-// part of an application. Only staged.app is one.
-func TestACopyThatWasStoppedGoes(t *testing.T) {
-	for name, part := range map[string]string{"nothing yet": "", "no contents": contents, "a part": contents + "/MacOS/Farol", "another part": contents + "/Resources/app"} {
-		t.Run(name, func(t *testing.T) {
-			h := newHome(t)
-			h.operation(one)
-			for _, bundle := range []string{"staged.app", "previous.app"} {
-				h.check(os.MkdirAll(h.at(one, bundle, part), 0o700))
-			}
-			if kept := h.start(running); len(kept) != 1 || !said(kept, one+"/previous.app", errLayout) {
-				t.Error(kept)
-			}
-			h.wantImages(one + "/previous.app")
-		})
-	}
-}
-
-// The Finder writes it into every folder that somebody opens.
-func TestTheFileOfTheFinderGoesWithTheImage(t *testing.T) {
-	places := []string{filepath.Join(one, "previous.app"), filepath.Join(sweep.Captures, earlier), filepath.Join(sweep.Captures, earlier, application)}
-	for _, folder := range []bool{false, true} {
+// What the build says is never a reason to remove anything: without it the running
+// build is measured.
+func TestTheRunningCaptureStaysWhateverItSays(t *testing.T) {
+	for name, text := range map[string]string{"torn": `{"product":`, "another build": `{"product":"Farol","buildId":"old"}`} {
 		h := newHome(t)
-		h.operation(one, "previous.app")
-		h.capture(earlier, "old")
-		for _, at := range places {
-			if folder {
-				h.note(h.at(at, finder))
-			} else {
-				h.write(filepath.Join(sweep.Root, at, finder), "x")
-			}
-		}
-		kept := h.start(running)
-		if folder {
-			if len(kept) != 2 || len(h.notes()) != 3 {
-				t.Error(kept, h.notes())
-			}
-			continue
-		}
-		if len(kept) != 0 {
-			t.Error(kept)
+		h.write(filepath.Join(sweep.Root, sweep.Captures, running, application, "Contents/Resources/app", identity), text)
+		if kept := h.start(running); len(kept) != 0 {
+			t.Error(name, kept)
 		}
 		h.wantImages()
 	}
+}
+
+// A link at the name that an image had leads to the image: what names it means that one.
+func TestALinkToARetiredImageStillNamesIt(t *testing.T) {
+	h, image, _ := begun(t)
+	h.check(os.Symlink(filepath.Base(image), h.at(one, "previous.app")))
+	h.write("farol-state/config.json", `{"command":"`+h.at(one, "previous.app/Contents/executable")+`"}`)
+	if kept := h.start(running); !said(kept, filepath.Base(image), errors.New("in use")) {
+		t.Error(kept)
+	}
+	if _, err := os.Stat(filepath.Join(image, "Contents/executable")); err != nil {
+		t.Error(err)
+	}
+	// Another application there is what the configuration means.
+	h.check(os.Remove(h.at(one, "previous.app")))
+	h.bundle(filepath.Join(one, "previous.app"), "old")
+	h.start(running)
+	h.wantImages(one + "/previous.app")
 }

@@ -62,7 +62,7 @@ func (d *disk) Used(context.Context) ([]string, error) {
 	d.users = d.users[1:]
 	return now, err
 }
-func (d *disk) Whole(context.Context, sweep.Image) error { return d.step("whole") }
+func (d *disk) Prove(context.Context, sweep.Image) error { return d.step("prove") }
 func (d *disk) Retire(image sweep.Image) (sweep.Image, error) {
 	d.rename(image, ".spent-new")
 	image.Retired = ".spent-new"
@@ -120,7 +120,7 @@ func TestACallRemovesOneImageAndAsksEverythingForIt(t *testing.T) {
 	}{{"one", true}, {"two", false}} {
 		d.steps = nil
 		got := next(t, s, digest)
-		want := "rest settle whole used phase configuration rest retire used phase configuration rest remove " + step.folder
+		want := "rest settle prove used phase configuration rest retire used phase configuration rest remove " + step.folder
 		if got.More != step.more || got.Digest || len(got.Kept) != 0 || strings.Join(d.steps, " ") != want {
 			t.Error(got, d.steps)
 		}
@@ -148,7 +148,7 @@ func TestARemovalThatHasBegunIsFinishedFirst(t *testing.T) {
 	retired.Retired = ".spent-old"
 	d := &disk{found: client.SweepFound{Images: []sweep.Image{bundle("one"), retired}}, phase: "completed"}
 	got := next(t, New(d), "")
-	if want := "rest settle whole used configuration rest remove " + sweep.Captures; !got.More || got.Digest || strings.Join(d.steps, " ") != want {
+	if want := "rest settle prove used configuration rest remove " + sweep.Captures; !got.More || got.Digest || strings.Join(d.steps, " ") != want {
 		t.Error(got, d.steps)
 	}
 }
@@ -160,7 +160,7 @@ func TestDoubtKeepsAnImageAndNoOther(t *testing.T) {
 		set       func(*disk)
 		why, last string
 	}{
-		"another volume":      {func(d *disk) { d.failing = "whole" }, "disk, broken", "whole"},
+		"another content":     {func(d *disk) { d.failing = "prove" }, "disk, broken", "prove"},
 		"no listing":          {func(d *disk) { d.failing = "used" }, "disk, broken", "used"},
 		"in use":              {func(d *disk) { d.users = [][]string{path} }, "in use", "used"},
 		"no journal":          {func(d *disk) { d.failing = "phase" }, "disk, broken", "phase"},
@@ -223,7 +223,7 @@ func TestUnreadableRecordsAndABrokenDisk(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	d := &disk{found: client.SweepFound{Images: []sweep.Image{begun("one")}}, phase: "completed", failing: "whole"}
+	d := &disk{found: client.SweepFound{Images: []sweep.Image{begun("one")}}, phase: "completed", failing: "prove"}
 	if got, err := New(d).Next(ctx, NextCommand{}); got != nil || !errors.Is(err, context.Canceled) {
 		t.Error("the core ends", got, err)
 	}

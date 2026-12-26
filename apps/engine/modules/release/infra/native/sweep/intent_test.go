@@ -4,8 +4,10 @@ package sweep
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -34,16 +36,28 @@ func TestTheRecordSaysWhichObjectMayGo(t *testing.T) {
 		t.Error(info.Mode())
 	}
 	r := h.hold()
-	folder, parent, err := r.enter(r.folder, one)
+	parent, err := r.own(r.folder, one, all)
 	h.check(err)
-	defer func() { _ = folder.Close() }()
-	got, err := r.read(folder, filepath.Base(image))
-	h.check(err)
-	is, err := r.own(folder, filepath.Base(image), others)
-	h.check(err)
-	if want := intentOf(sweep.Image{Folder: one, Name: "previous.app", Retired: filepath.Base(image), Parent: parent, Is: is}); got != want {
-		t.Errorf("%+v, want %+v", got, want)
-	}
+	h.check(r.parent(sweep.Image{Folder: one, Parent: parent}, func(at *level) error {
+		got, err := r.read(at, filepath.Base(image))
+		h.check(err)
+		is, err := r.own(at.folder, filepath.Base(image), others)
+		h.check(err)
+		list := inventory{}
+		h.check(filepath.WalkDir(image, func(path string, _ fs.DirEntry, err error) error {
+			if err != nil || path == image {
+				return err
+			}
+			is, mode, _, err := r.system.entry(unix.AT_FDCWD, path)
+			list[strings.TrimPrefix(path, image+"/")] = itemOf(mode, is)
+			return err
+		}))
+		want := intentOf(sweep.Image{Folder: one, Name: "previous.app", Retired: filepath.Base(image), Parent: parent, Is: is}, list)
+		if !reflect.DeepEqual(got.intent, want) || len(list) != entries {
+			t.Errorf("%+v, want %+v", got.intent, want)
+		}
+		return nil
+	}))
 }
 
 // Another number of the same disk is what a boot may give it.
@@ -175,4 +189,120 @@ func TestARecordThatCannotBeWrittenRenamesNothing(t *testing.T) {
 		t.Error(kept)
 	}
 	h.wantImages(one + "/previous.app")
+}
+
+// exchange puts a private note of the owner's in the place of a file.
+func (h *home) exchange(file string) {
+	h.Helper()
+	h.check(os.WriteFile(file+"~", []byte(note), 0o600))
+	h.check(os.Rename(file+"~", file))
+}
+
+func (h *home) wantNote(file string) {
+	h.Helper()
+	if data, err := os.ReadFile(file); err != nil || string(data) != note {
+		h.Error("the note is gone", err)
+	}
+}
+
+// What has the name of the draft by then is not the draft.
+func TestWhatTakesThePlaceOfADraftStays(t *testing.T) {
+	for name, fails := range map[string]bool{"the publication fails": true, "it is published": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.operation(one, "previous.app")
+			real, at := h.system, ""
+			h.system.move = func(dir int, from, to string) error {
+				if !strings.HasSuffix(from, draft) {
+					return real.move(dir, from, to)
+				}
+				at = h.at(one, from)
+				h.exchange(at)
+				if fails {
+					return errDead
+				}
+				at = h.at(one, to)
+				return real.move(dir, from, to)
+			}
+			if kept := h.start(running); len(kept) != 1 || !strings.Contains(kept[0], one+"/previous.app: ") {
+				t.Error(kept)
+			}
+			h.wantNote(at)
+			if _, err := os.Stat(h.at(one, "previous.app/Contents/executable")); err != nil {
+				t.Error("the image was renamed", err)
+			}
+		})
+	}
+}
+
+// And before it is published at all.
+func TestADraftThatIsExchangedWhileItIsWrittenIsNotPublished(t *testing.T) {
+	h := newHome(t)
+	h.operation(one, "previous.app")
+	real, at := h.system, ""
+	h.system.sync = func(file *os.File) error {
+		if at == "" {
+			at = h.at(one, file.Name())
+			h.exchange(at)
+		}
+		return real.sync(file)
+	}
+	if kept := h.start(running); !said(kept, one+"/previous.app", errChanged) {
+		t.Error(kept)
+	}
+	h.wantNote(at)
+	h.wantImages(one + "/previous.app")
+}
+
+func TestWhatTakesThePlaceOfARecordStays(t *testing.T) {
+	t.Run("in the removal", func(t *testing.T) {
+		h := newHome(t)
+		h.operation(one, "previous.app")
+		real, record := h.system, ""
+		h.system.unlink = func(dir int, name string, flags int) error {
+			if record == "" {
+				record = h.retired(one) + intentSuffix
+				h.exchange(record)
+			}
+			return real.unlink(dir, name, flags)
+		}
+		if kept := h.start(running); !said(kept, one, errRecord) {
+			t.Error(kept)
+		}
+		h.wantNote(record)
+		h.system = real
+		if kept := h.start(running); !said(kept, filepath.Base(record), errIntent) {
+			t.Error(kept)
+		}
+		h.wantNote(record)
+	})
+	t.Run("before the name is given back", func(t *testing.T) {
+		h := newHome(t)
+		h.operation(one, "previous.app")
+		r := h.hold()
+		retired := h.retire(r)
+		record := h.at(one, retired.Retired+intentSuffix)
+		h.exchange(record)
+		if err := r.Restore(retired); !errors.Is(err, errRecord) {
+			t.Error(err)
+		}
+		h.wantNote(record)
+	})
+	t.Run("with the same bytes", func(t *testing.T) {
+		h := newHome(t)
+		h.operation(one, "previous.app")
+		r := h.hold()
+		retired := h.retire(r)
+		record := h.at(one, retired.Retired+intentSuffix)
+		data, err := os.ReadFile(record)
+		h.check(err)
+		h.check(os.Rename(record, h.at(one, "aside")))
+		h.check(os.WriteFile(record, data, 0o600))
+		if err := r.Remove(t.Context(), retired); !errors.Is(err, errRecord) {
+			t.Error(err)
+		}
+		if _, err := os.Stat(h.at(one, retired.Retired, "Contents/executable")); err != nil {
+			t.Error(err)
+		}
+	})
 }

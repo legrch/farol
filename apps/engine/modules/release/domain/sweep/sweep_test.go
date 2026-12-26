@@ -97,6 +97,17 @@ func TestAConfigurationNamesAnImageByItsOperationOrDigest(t *testing.T) {
 	}
 }
 
+func TestEachImageHasTheDigestOfTheBuildItIs(t *testing.T) {
+	for name, want := range map[string]string{"previous.app": "source", "failed.app": "target", "staged.app": "target", "launch-Farol.app": "target"} {
+		if got := (Image{Folder: operation, Name: name}).Recorded("source", "target"); got != want {
+			t.Error(name, got)
+		}
+	}
+	if got := (Image{Folder: Captures, Name: digest}).Recorded("source", "target"); got != digest {
+		t.Error(got)
+	}
+}
+
 func TestBundlesAreExactNames(t *testing.T) {
 	if got := strings.Join(Bundles(), " "); got != "previous.app failed.app staged.app launch-Farol.app" {
 		t.Error(got)
