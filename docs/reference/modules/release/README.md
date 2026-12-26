@@ -3,19 +3,19 @@
 Native capabilities of this module are selected by Go-aware desktop builds:
 
 - the [Go slot-binding publisher](slot-binding.md);
-- the Go apply/recovery/rollback helper entries (`run-closed-release-helper`,
+- the Go apply and recovery helper entries (`run-closed-release-helper`,
   `run-live-release-helper`), which the desktop runs with no Python fallback.
   The Python helper file stays shipped under the
   [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule).
 - the macOS desktop lifetime root (`run-desktop-launcher`). It starts Electron
   and holds the original helper's lifetime after Electron Quit. It has no
-  update, rollback, journal or promotion-lease authority. Electron remains the
+  update, journal or promotion-lease authority. Electron remains the
   predecessor; private metadata/ACK fd7/8 do not replace helper fd3/4/5/6.
 
 In the installed app the Go
 [state machine](#updater-state-machine) in `domain/update` and its owner,
-[the updater service](#updater-service), decide when to check, download, apply,
-recover or roll back. The desktop asks through the
+[the updater service](#updater-service), decide when to check, download, apply
+or recover. The desktop asks through the
 [`release.update.*` methods](#desktop-methods) and its
 [driver](#desktop-driver) performs the effects through the same ports, records,
 verifier, helper and lease as before. Without a started core there are no
@@ -57,14 +57,11 @@ preparation-cleanup transition, confirmed cleanup and archive reverification
 before Ready. A launch-requested phase stays outcome unknown; a completed phase
 only records the launch command returning, not GUI acceptance.
 
-A settled target with its measured predecessor yields `RollbackAvailable` even
+A settled target with its measured predecessor yields `SettledTarget` even
 when original-helper exit is unconfirmed, preserving the accepted runtime's
 startup observation. An interrupted pair requires confirmed helper exit before
-`ExplicitRecovery`. Neither assessment authorizes dispatch. Explicit restoration
-must acquire the real native admission lease, reverify the retained operation and
-record its own durable intent; a lease held by the original helper stays held.
-See `apps/desktop/update/runtime.ts` (settled startup classification
-and `restore`) and `docs/installed-update-runtime.md`. The paired domain regression
+`ExplicitRecovery`. Neither assessment authorizes dispatch.
+See `apps/desktop/update/runtime.ts` (settled startup classification) and `docs/installed-update-runtime.md`. The paired domain regression
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
 
@@ -191,7 +188,7 @@ nothing is sent without present consent.
 - An `UNKNOWN` code or unresolved stage code from discovery, download,
   retention, local import, startup recovery, skip or defer requires recovery,
   whether `recoveryRequired` is absent or `false`.
-- An unrecognized restart or restore status is unknown instead of staying
+- An unrecognized restart status is unknown instead of staying
   `applying`.
 - A lost publication of a result that already requires recovery keeps its view
   and publishes it once more, instead of replacing it.
@@ -271,7 +268,6 @@ effect of its chain left something that only this one was to finish:
 | `retain`                | **the intent and extracted files of the staging**                              | refused `UPDATE_INTERRUPTED`, **recovery**                | `UPDATE_STAGING_OUTCOME_UNKNOWN`                         |
 | `skip`, `defer`         | nothing; the first effect of its command                                       | refused `UPDATE_INTERRUPTED`, no recovery                 | `UPDATE_SKIP_`/`LATER_OUTCOME_UNKNOWN`                   |
 | `restart`               | nothing; the announcement only shows and the retained package is meant to stay | blocked `UPDATE_HELPER_NOT_STARTED`                       | `UPDATE_HANDOFF_UNKNOWN`                                 |
-| `restore`               | for recover, the interrupted operation, which the `recovery` view keeps        | blocked `UPDATE_HELPER_NOT_STARTED`                       | `UPDATE_HANDOFF_UNKNOWN`                                 |
 | `applyOnQuit`           | nothing                                                                        | blocked `UPDATE_QUIT_OWNER_UNAVAILABLE`                   | unknown `UPDATE_HANDOFF_UNKNOWN`                         |
 | `notice`                | nothing; the result it labels stands without it                                | notices blocked `UPDATE_INTERRUPTED`                      | `UPDATE_NOTICE_OUTCOME_UNKNOWN`, may still land          |
 | `noticeSeen`            | nothing                                                                        | refused `UPDATE_INTERRUPTED`                              | `UPDATE_NOTICE_OUTCOME_UNKNOWN`, may still land          |
@@ -396,7 +392,7 @@ Go also held the end of a limit in memory. Until that time the driver answers a
 search with the refusal GitHub gave and asks no port, so the next core learns the
 limit too.
 Records, verifier, helper, lease and packaged entries are shared with older
-builds, so a rollback is an older build.
+builds.
 
 The supervised route (`createSupervisedInstalledUpdateRuntime`) runs with the app
 closed, so it has no core to ask, and alone gives the effects to the class.
@@ -481,9 +477,7 @@ from the real adapter (`release-update-wire.json`, written again with `-record`)
   apply must reacquire native admission.
 - Readiness ACK is not installed success. Accepted/unknown handoff prevents
   further dispatch in that lifetime; malformed results are unknown.
-- A known discovery failure preserves independently measured local rollback.
-  Uncertain staging/retention or restore handoff removes that action and fences
-  additional work. Raw adapter error text must never become a presentation
+- Uncertain staging, retention or handoff fences additional work. Raw adapter error text must never become a presentation
   error.
 - Close cancels only network requests and waits for the issued durable operation.
   A completed verified download still reaches Retain after Close, at Quit only

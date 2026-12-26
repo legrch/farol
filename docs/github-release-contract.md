@@ -49,7 +49,7 @@ The desktop's transport imports a selected archive for the supervised route, jud
 
 The transport only issues direct HTTPS GETs to a pinned releases API page or to an address of the pattern that release assets of `legrch/farol` have, within the size limit of each; it downloads no archive. Which manifest is asked for is the choice of its caller, the adoption. It follows at most one asset redirect to `release-assets.githubusercontent.com`; API redirects, foreign hosts, non-HTTPS URLs, credentials, compressed responses, repeated redirects and unexpected status codes fail closed. The request deadline is 30 seconds. No request sends an authorization token or cookie. The engine's client holds the same rules, and its archive request has a 15-minute deadline. `TransportFailure` adds `certainty: known | unknown` and a reason to the existing port failure code. `unknown` is reserved for staging cleanup or path-readback uncertainty and must not trigger automatic retry. The current pure app API reduces port failures to its existing error code, so the integration layer must retain the transport's direct failure detail when deciding what to display or reconcile.
 
-The caller owns scheduling, update status, active-operation admission, Later/Restart & Update UI, fixed install slot, helper handoff, rollback, and post-restart reconciliation. It must use existing task/operation state as the authority for safe restart. Existing `tooling/promote-preview.mjs`, `promotion-apply.{mjs,py}`, `promotion-destination.mjs`, `promotion-obligations.mjs`, and `promotion-lease.mjs` are the placement and active-work integration seam; this packet adds no parallel installer. It does not introduce a task truth store, Apple signing prerequisite, or Electron `autoUpdater`.
+The caller owns scheduling, update status, active-operation admission, Later/Restart & Update UI, fixed install slot, helper handoff, and post-restart reconciliation. It must use existing task/operation state as the authority for safe restart. Existing `tooling/promote-preview.mjs`, `promotion-apply.{mjs,py}`, `promotion-destination.mjs`, `promotion-obligations.mjs`, and `promotion-lease.mjs` are the placement and active-work integration seam; this packet adds no parallel installer. It does not introduce a task truth store, Apple signing prerequisite, or Electron `autoUpdater`.
 
 These tests use mocks and GitHub-shaped fixtures only. They prove parsing, selection and verification policy, assuming honest port implementations. They do not prove a live GitHub release, package verification, installed N-to-N+1 update, helper behavior, or Gatekeeper acceptance.
 
@@ -78,9 +78,9 @@ replacement operation automatically.
 
 The fixed-slot helper acknowledges its exact operation before normal Quit. It
 waits for that process and its confirmed drain, verifies the predecessor and
-new package, preserves `previous.app`, switches the bundle, and relaunches. The
+new package, switches the bundle, keeps the old one as `previous.app`, and relaunches. The
 new process measures its installed tree and predecessor against the same journal
-before recording success. Configuration is kept in the existing NEW user-data
+before recording success, and then deletes the old bundle. Configuration is kept in the existing NEW user-data
 root. Neither this protocol nor unsigned distribution disables Gatekeeper.
 
 Publication must use an immutable new tag and a draft release until all assets
@@ -95,7 +95,7 @@ Interrupted downloads have an operation-owned staging directory and a durable
 producer PID/start witness before the first request. On a later launch, an intent
 without a ready record can be cancelled only after the original producer is
 observed ended and that exact staging directory is reconciled. Its interrupted
-result is recorded before the intent is cleared; previous accepted packages and
-rollback records are not removed. A live or unobservable producer, replaced
+result is recorded before the intent is cleared; accepted packages and
+the records of other operations are not removed. A live or unobservable producer, replaced
 staging directory, uncertain cleanup, legacy intent without a witness, or an
 unconfirmed native verification after the HTTP phase remains fenced. No download or helper is replayed by that reconciliation.

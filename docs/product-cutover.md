@@ -42,7 +42,7 @@ It is not evidence of a successful automatic update or full V0 replacement.
 7. Independently measure installed bytes, config and serving identity. Perform
    allowed production workspace/Computer/shared-Codex and Quit/reopen checks, with
    V0 stopped. Test Dev alongside it. Required live refusals stay non-replayable.
-8. Qualify ordinary GitHub N → N+1, Later, Restart & Update, readback and rollback
+8. Qualify ordinary GitHub N → N+1, Later, Restart & Update and readback
    from this baseline. A manual migration cannot replace this acceptance.
 
 ## What preview retirement preserves
@@ -86,7 +86,7 @@ tree and bundle are returned by their recorded inodes, not reconstructed.
 
 V0 restoration is a separate exact plan using its private predecessor and original
 unchanged state. Never run the new/old client against the same tunnel at once.
-After ordinary branded updates, prefer their own bound predecessor/rollback path;
+An ordinary branded update keeps no earlier application once it has settled;
 do not overwrite those journals to use this one-time migration backwards.
 
 Disposable tests cover identities, interruption, refusal, receipt/download custody

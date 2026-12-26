@@ -34,14 +34,12 @@ versioned archive or a source of authority for other unknown output.
 5. **Builds live in GitHub Releases.** Locally, keep only the current
    `_output/package` candidate and the current Dev image. Do not keep copies of
    packages or of the installed application as an accumulating archive. The
-   owner-approved exception is one necessary `previous.app` for the current
-   update, managed by the existing update/recovery owner and its journal. It
-   remains while an active update or retained rollback consumer needs it;
-   release requires confirmed completion of those consumers. UNKNOWN and
-   unfinished operations retain their original evidence, never cleanup authority.
-   Downloading a predecessor from a qualified Release asset requires separate
-   digest, restore-path and installed acceptance. It is not established by this
-   retention policy or a reason to remove the input the existing helper needs.
+   application an update replaced stays beside its journal only while that update
+   runs. When the new version has started and the operation is settled, the next
+   start of Farol deletes it
+   ([what a settled update leaves](../installed-update-runtime.md#what-a-settled-update-leaves)).
+   UNKNOWN and unfinished operations retain their original evidence, never
+   cleanup authority. Whoever wants an earlier version installs it.
 
 ## Commands
 

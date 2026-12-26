@@ -224,6 +224,6 @@ installed Go Computer acceptance.
 `task package` remains the sole candidate producer. Its Go-enabled artifact needs
 normal Electron/native/package qualification before use as an accepted product.
 Direct execution inside `_output/package` is unsupported. Package creation,
-installation, update/rollback and live provider qualification are separate steps.
+installation, update and live provider qualification are separate steps.
 
 [Development](README.md) · [Documentation](../README.md)
