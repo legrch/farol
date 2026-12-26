@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 )
 
@@ -45,11 +46,13 @@ func (d *disk) Resting() (bool, error) {
 	d.rested++
 	return d.busy == 0 || d.rested < d.busy, d.step("rest")
 }
-func (d *disk) Settle() (*client.SweepFound, error) {
+func (d *disk) Settle(context.Context) (*client.SweepFound, error) {
 	return &client.SweepFound{Images: slices.Clone(d.found.Images), Kept: d.found.Kept}, d.step("settle")
 }
-func (d *disk) Phase(sweep.Image) (string, error)    { return d.phase, d.step("phase") }
-func (d *disk) Configuration(string) (string, error) { return d.named, d.step("configuration") }
+func (d *disk) Phase(sweep.Image) (string, error) { return d.phase, d.step("phase") }
+func (d *disk) Configuration(context.Context, string) (string, error) {
+	return d.named, d.step("configuration")
+}
 func (d *disk) Used(context.Context) ([]string, error) {
 	err := d.step("used")
 	if len(d.users) == 0 {
@@ -61,17 +64,31 @@ func (d *disk) Used(context.Context) ([]string, error) {
 }
 func (d *disk) Whole(context.Context, sweep.Image) error { return d.step("whole") }
 func (d *disk) Retire(image sweep.Image) (sweep.Image, error) {
+	d.rename(image, ".spent-new")
 	image.Retired = ".spent-new"
 	return image, d.step("retire")
 }
-func (d *disk) Restore(sweep.Image) error { return d.step("restore") }
+func (d *disk) Restore(image sweep.Image) error {
+	d.rename(image, "")
+	return d.step("restore")
+}
+func (d *disk) rename(image sweep.Image, retired string) {
+	for at := range d.found.Images {
+		if d.found.Images[at].Is == image.Is {
+			d.found.Images[at].Retired = retired
+		}
+	}
+}
 func (d *disk) Remove(_ context.Context, image sweep.Image) error {
+	if d.failing == "remove "+image.Folder {
+		return d.step(d.failing)
+	}
 	d.found.Images = slices.DeleteFunc(d.found.Images, func(one sweep.Image) bool { return one.Folder == image.Folder && one.Name == image.Name })
 	return d.step("remove " + image.Folder)
 }
 
 func bundle(folder string) sweep.Image {
-	return sweep.Image{Folder: folder, Name: "previous.app", Phase: "completed"}
+	return sweep.Image{Folder: folder, Name: "previous.app", Phase: "completed", Is: delivery.Identity{Inode: folder}}
 }
 
 func begun(folder string) sweep.Image {
@@ -103,7 +120,7 @@ func TestACallRemovesOneImageAndAsksEverythingForIt(t *testing.T) {
 	}{{"one", true}, {"two", false}} {
 		d.steps = nil
 		got := next(t, s, digest)
-		want := "rest settle whole used phase configuration rest retire used remove " + step.folder
+		want := "rest settle whole used phase configuration rest retire used phase configuration rest remove " + step.folder
 		if got.More != step.more || got.Digest || len(got.Kept) != 0 || strings.Join(d.steps, " ") != want {
 			t.Error(got, d.steps)
 		}
@@ -117,11 +134,11 @@ func TestNothingToRemoveAsksForNothing(t *testing.T) {
 	unfinished := bundle("one")
 	unfinished.Phase = "launch_requested"
 	d := &disk{found: client.SweepFound{Images: []sweep.Image{own(), unfinished}}}
-	if got := next(t, New(d), ""); got.More || got.Digest || strings.Join(d.steps, " ") != "rest settle" {
+	if got := next(t, New(d), ""); got.More || got.Digest || strings.Join(d.steps, " ") != "rest settle" || !slices.Equal(got.Kept, []string{unfinished.Path() + ": an update is not over"}) {
 		t.Error(got, d.steps)
 	}
 	d = &disk{busy: 1}
-	if got := next(t, New(d), ""); got.More || got.Digest || len(got.Kept) != 0 || strings.Join(d.steps, " ") != "rest" {
+	if got := next(t, New(d), ""); got.More || got.Digest || !slices.Equal(got.Kept, []string{"every image: an update is not over"}) || strings.Join(d.steps, " ") != "rest" {
 		t.Error("an update is open", got, d.steps)
 	}
 }
@@ -147,12 +164,13 @@ func TestDoubtKeepsAnImageAndNoOther(t *testing.T) {
 		"no listing":          {func(d *disk) { d.failing = "used" }, "disk, broken", "used"},
 		"in use":              {func(d *disk) { d.users = [][]string{path} }, "in use", "used"},
 		"no journal":          {func(d *disk) { d.failing = "phase" }, "disk, broken", "phase"},
-		"its journal changed": {func(d *disk) { d.phase = "prepared" }, "its update is not over", "phase"},
+		"its journal changed": {func(d *disk) { d.phase = "prepared" }, "an update is not over", "phase"},
 		"no configuration":    {func(d *disk) { d.failing = "configuration" }, "disk, broken", "configuration"},
 		"named":               {func(d *disk) { d.named = "one" }, "in use", "configuration"},
 		"an update began":     {func(d *disk) { d.busy = 2 }, "an update has begun", "rest"},
 		"not retired":         {func(d *disk) { d.failing = "retire" }, "disk, broken", "retire"},
 		"in use by then":      {func(d *disk) { d.users = [][]string{nil, path} }, "in use", "restore"},
+		"an update by then":   {func(d *disk) { d.busy = 3 }, "an update has begun", "restore"},
 		"not removed":         {func(d *disk) { d.failing = "remove one" }, "disk, broken", "remove one"},
 	} {
 		d := &disk{found: client.SweepFound{Images: []sweep.Image{bundle("one"), bundle("two")}}, phase: "completed"}
@@ -166,6 +184,20 @@ func TestDoubtKeepsAnImageAndNoOther(t *testing.T) {
 		if slices.ContainsFunc(again.Kept, func(line string) bool { return strings.Contains(line, "/one/") }) || again.More {
 			t.Errorf("%s: the same image again: %+v", name, again)
 		}
+	}
+}
+
+// Only one of them is the running build's, and what they say does not tell which.
+func TestTwoCapturesOfTheRunningBuildAskForTheDigest(t *testing.T) {
+	copied := own()
+	copied.Name, copied.Is = strings.Repeat("b", 64), delivery.Identity{Inode: "copied"}
+	d := &disk{found: client.SweepFound{Images: []sweep.Image{copied, own()}}}
+	s := New(d)
+	if got := next(t, s, ""); !got.More || !got.Digest {
+		t.Fatal(got)
+	}
+	if got := next(t, s, digest); got.More || len(got.Kept) != 0 || !slices.Equal(d.found.Images, []sweep.Image{own()}) {
+		t.Error(got, d.found.Images)
 	}
 }
 

@@ -39,9 +39,14 @@ func TestTheRunningBuildKeepsOnlyItsLiveCapture(t *testing.T) {
 		"its own": {live, false, true}, "its own, retired": {retired, false, false},
 		"another capture": {other, true, false}, "a bundle": {bundle, true, false},
 	} {
-		if test.image.Needs("build") != test.needs || test.image.Own(digest) != test.own {
+		if Needs([]Image{test.image}, "build") != test.needs || test.image.Own(digest) != test.own {
 			t.Error(name)
 		}
+	}
+	again := live
+	again.Name = other.Name
+	if !Needs([]Image{live, again}, "build") || Needs([]Image{live, retired}, "build") || Needs(nil, "build") {
+		t.Error("two captures say they are the running build")
 	}
 }
 
@@ -72,8 +77,10 @@ func TestAnImageIsLookedForByEveryNameItHad(t *testing.T) {
 
 func TestAConfigurationNamesAnImageByItsOperationOrDigest(t *testing.T) {
 	bundle, capture := Image{Folder: operation, Name: "previous.app"}, Image{Folder: Captures, Name: digest}
-	replaced := capture
-	replaced.Retired, replaced.Again = ".spent-c", true
+	retired := capture
+	retired.Retired = ".spent-c"
+	replaced := retired
+	replaced.Again = true
 	for name, test := range map[string]struct {
 		image Image
 		text  string
@@ -81,6 +88,7 @@ func TestAConfigurationNamesAnImageByItsOperationOrDigest(t *testing.T) {
 	}{
 		"an operation": {bundle, "command = " + operation, true}, "another operation": {bundle, digest, false},
 		"a capture": {capture, digest, true}, "the folder only": {capture, Captures, false},
+		"the retired name alone": {retired, ".spent-c/Farol.app", true}, "the old name": {retired, digest, true},
 		"the name leads to another": {replaced, digest, false}, "the retired name": {replaced, ".spent-c/Farol.app", true},
 	} {
 		if test.image.NamedIn(test.text) != test.want {

@@ -3,6 +3,7 @@
 package sweep
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -71,7 +72,7 @@ func (r *root) absent(at int, name string) bool {
 // which are below the state, and the configuration of Codex. A folder that should
 // be there and is not says that the looking is wrong, not that nothing names an
 // image.
-func (r *root) Configuration(codex string) (string, error) {
+func (r *root) Configuration(ctx context.Context, codex string) (string, error) {
 	folder := filepath.Join(r.profile(), state)
 	if _, mode, uid, err := r.system.entry(unix.AT_FDCWD, folder); err != nil || !foldered(mode, uid, others) {
 		return "", errConfiguration
@@ -95,7 +96,7 @@ func (r *root) Configuration(codex string) (string, error) {
 	} else if !missing(codex) {
 		return "", errConfiguration
 	}
-	read := reader{}
+	read := reader{ctx: ctx}
 	for _, name := range []string{profiles, settings, codex} {
 		if err := read.add(name); err != nil {
 			return "", errors.Join(errConfiguration, err)
@@ -122,11 +123,15 @@ func leads(name string) bool {
 
 // reader collects the text of files and of all files in folders.
 type reader struct {
+	ctx   context.Context
 	text  strings.Builder
 	files int
 }
 
 func (r *reader) add(name string) error {
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
 	file, err := os.OpenFile(name, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

@@ -77,7 +77,8 @@ func (h *home) write(name, text string) {
 func (h *home) bundle(at, build string) {
 	h.Helper()
 	h.write(filepath.Join(sweep.Root, at, "Contents/executable"), "executable")
-	h.write(filepath.Join(sweep.Root, at, "Contents/Resources/app/build-identity.json"), `{"buildId":"`+build+`"}`)
+	h.write(filepath.Join(sweep.Root, at, "Contents/Resources/app/build-identity.json"), `{"product":"Farol","buildId":"`+build+`"}`)
+	h.write(filepath.Join(sweep.Root, at, "Contents/Info.plist"), "plist")
 	h.check(os.Symlink("executable", h.at(at, "Contents/link")))
 }
 
@@ -121,7 +122,8 @@ func (h *home) notes() []string {
 	return found
 }
 
-// images is all that is left of images and of their removal.
+// images is all that is left of images and of their removal. A record that was never
+// whole is no part of either, and stays.
 func (h *home) images() []string {
 	h.Helper()
 	var left []string
@@ -132,7 +134,7 @@ func (h *home) images() []string {
 		}
 		h.check(err)
 		for _, entry := range entries {
-			if name := entry.Name(); name != "journal.json" && name != "note" {
+			if name := entry.Name(); name != "journal.json" && name != "note" && !strings.HasSuffix(name, draft) {
 				left = append(left, folder+"/"+name)
 			}
 		}
@@ -265,7 +267,8 @@ func TestDeathAtEveryStep(t *testing.T) {
 			return
 		}
 		h.healthy()
-		if kept := h.start(running); len(kept) != 0 {
+		kept := slices.DeleteFunc(h.start(running), func(line string) bool { return strings.HasSuffix(line, draft+": "+errNoIntent.Error()) })
+		if len(kept) != 0 {
 			t.Error(at, kept)
 		}
 		h.wantImages(one + "/outside")
@@ -284,11 +287,11 @@ func TestAnotherFolderInThePlaceOfTheImageStays(t *testing.T) {
 			h.operation(two, "previous.app")
 			move, unlink, moved := h.system.move, h.system.unlink, false
 			h.system.move = func(dir int, from, to string) error {
-				if !moved {
+				if from == "previous.app" && !moved {
 					moved = true
 					h.check(os.Rename(h.at(one, "previous.app"), filepath.Join(h.profile, "aside")))
 					h.note(h.at(one, "previous.app"))
-				} else if dies {
+				} else if dies && moved {
 					return errDead
 				}
 				return move(dir, from, to)
@@ -347,7 +350,12 @@ func TestWhatTakesThePlaceOfTheParentStays(t *testing.T) {
 				case "before the last look":
 					h.system.used = func(context.Context, string) ([]string, error) { exchange(); return nil, nil }
 				case "before the rename":
-					h.system.move = func(dir int, from, to string) error { exchange(); return real.move(dir, from, to) }
+					h.system.move = func(dir int, from, to string) error {
+						if from == "previous.app" {
+							exchange()
+						}
+						return real.move(dir, from, to)
+					}
 				default:
 					h.system.unlink = func(dir int, name string, flags int) error { exchange(); return real.unlink(dir, name, flags) }
 				}
@@ -495,5 +503,57 @@ func TestAMissingFolderOfUpdatesIsAnError(t *testing.T) {
 	h.check(os.Symlink(h.profile, h.root))
 	if _, err := New().Open(h.root); err == nil {
 		t.Error("a link was followed")
+	}
+}
+
+// On such a disk another folder may have been given the inode since.
+func TestADiskThatDoesNotSayWhenAFolderWasMadeKeepsIt(t *testing.T) {
+	for _, half := range []bool{false, true} {
+		for _, of := range []string{"", "previous.app"} {
+			h := newHome(t)
+			h.operation(one, "previous.app")
+			if half {
+				h.system.unlink = func(int, string, int) error { return errDead }
+				h.start(running)
+				h.healthy()
+				if of != "" {
+					of = filepath.Base(h.retired(one))
+				}
+			}
+			unborn, _, _, err := deliveryrepo.Metadata(unix.AT_FDCWD, h.at(one, of))
+			h.check(err)
+			h.system.entry = func(dir int, name string) (delivery.Identity, uint32, uint32, error) {
+				is, mode, uid, err := deliveryrepo.Metadata(dir, name)
+				if is == unborn {
+					is.Birth = "0"
+				}
+				return is, mode, uid, err
+			}
+			before := h.images()
+			if kept := h.start(running); !said(kept, one, errBirth) || !slices.Equal(h.images(), before) {
+				t.Error(half, of, kept, h.images())
+			}
+		}
+	}
+}
+
+// Nothing goes once the desktop gave up, and a hanging listing ends with it.
+func TestAListingThatHangsEndsWithTheCall(t *testing.T) {
+	for _, hangs := range []int{1, 2} {
+		h := newHome(t)
+		h.operation(one, "previous.app")
+		ctx, cancel := context.WithCancel(t.Context())
+		h.system.used = func(ctx context.Context, _ string) ([]string, error) {
+			if h.asked++; h.asked == hangs {
+				cancel()
+				<-ctx.Done()
+			}
+			return nil, ctx.Err()
+		}
+		swept, err := service.New(Disk{h.system}).Next(ctx, service.NextCommand{Root: h.root, Codex: h.codex, Build: runs, Digest: running})
+		if swept != nil || !errors.Is(err, context.Canceled) {
+			t.Error(swept, err)
+		}
+		h.wantImages(one + "/previous.app")
 	}
 }

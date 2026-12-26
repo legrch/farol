@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	listingBound = time.Minute
+	listingBound = 10 * time.Second
 	listingBytes = 64 << 20
 )
 
@@ -41,6 +41,8 @@ func output(command *exec.Cmd) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// What the program started may still hold the other end.
+	command.Cancel = func() error { return errors.Join(command.Process.Kill(), out.Close()) }
 	if err := command.Start(); err != nil {
 		return nil, err
 	}

@@ -43,6 +43,13 @@ func TestAToolEndsWithTheCore(t *testing.T) {
 	if _, err := output(exec.CommandContext(ctx, "/bin/sleep", "60")); err == nil || time.Since(began) > 30*time.Second {
 		t.Error("it went on", err)
 	}
+	// What it started has its output open, and lives.
+	ctx, cancel = context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	began = time.Now()
+	if _, err := output(exec.CommandContext(ctx, "/bin/sh", "-c", "sleep 20 & wait")); err == nil || time.Since(began) > 10*time.Second {
+		t.Error("it went on", err)
+	}
 	if data, err := output(exec.CommandContext(t.Context(), "/bin/cat", "/dev/zero")); data != nil || !errors.Is(err, limit.ErrTooLarge) {
 		t.Error("an endless listing", len(data), err)
 	}

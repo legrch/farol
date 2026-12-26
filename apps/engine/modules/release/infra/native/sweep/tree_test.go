@@ -5,7 +5,6 @@ package sweep
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 	"testing"
 
@@ -28,7 +27,7 @@ func TestAWalkVisitsAFolderAfterWhatIsInIt(t *testing.T) {
 	h.check(err)
 	defer func() { _ = folder.Close() }()
 	var seen []string
-	h.check(r.walk(t.Context(), folder, func(_ *os.File, name string, flags int) error {
+	h.check(r.walk(t.Context(), &level{folder: folder}, func(_ *level, name string, flags int) error {
 		if flags == unix.AT_REMOVEDIR {
 			name += "/"
 		}
@@ -41,7 +40,7 @@ func TestAWalkVisitsAFolderAfterWhatIsInIt(t *testing.T) {
 			t.Error(pair, seen)
 		}
 	}
-	if len(seen) != 8 {
+	if len(seen) != 9 {
 		t.Error(seen)
 	}
 }
@@ -51,7 +50,7 @@ func TestAWalkEndsWhenTheCoreDoes(t *testing.T) {
 	r := h.hold()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := r.walk(ctx, r.folder, func(*os.File, string, int) error { t.Error("visited"); return nil }); !errors.Is(err, context.Canceled) {
+	if err := r.walk(ctx, &level{folder: r.folder}, func(*level, string, int) error { t.Error("visited"); return nil }); !errors.Is(err, context.Canceled) {
 		t.Error(err)
 	}
 }

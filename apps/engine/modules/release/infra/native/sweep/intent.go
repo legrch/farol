@@ -23,6 +23,8 @@ const (
 	intentSchema = "farol.image-removal/1"
 	// intentSuffix ends the name of the record beside the retired image.
 	intentSuffix = ".json"
+	// draft ends the name that a record has until all of it is on the disk.
+	draft = ".new"
 )
 
 var errIntent = errors.New("its removal record does not name it")
@@ -78,14 +80,19 @@ func (r *root) write(in *os.File, image sweep.Image) error {
 	if err != nil {
 		return err
 	}
+	at, name := int(in.Fd()), image.Retired+intentSuffix
 	trace.Step("write image removal")
-	file, err := r.system.create(int(in.Fd()), image.Retired+intentSuffix)
+	file, err := r.system.create(at, name+draft)
 	if err != nil {
 		return err
 	}
-	if err := durable.Write(file, data, func() error { return r.system.sync(file) }); err != nil {
-		// Nothing was renamed: the record allows nothing.
-		return errors.Join(err, r.system.unlink(int(in.Fd()), image.Retired+intentSuffix, 0))
+	err = durable.Write(file, data, func() error { return r.system.sync(file) })
+	if err == nil {
+		trace.Step("publish image removal")
+		err = r.system.move(at, name+draft, name)
+	}
+	if err != nil {
+		return errors.Join(err, r.system.unlink(at, name+draft, 0))
 	}
 	return r.system.sync(in)
 }
@@ -105,6 +112,21 @@ func (r *root) read(in *os.File, retired string) (intent, error) {
 		return intent{}, errors.Join(errIntent, err)
 	}
 	return value, nil
+}
+
+// release drops the record of a retired image that is gone, if it is one of this
+// folder: a file is not Farol's because of its name.
+func (r *root) release(in *os.File, image sweep.Image) error {
+	record, err := r.read(in, image.Retired)
+	if err != nil {
+		return err
+	}
+	image.Name, image.Is = record.Name, delivery.Identity(record.Image)
+	image.Is.Device = r.is.Device
+	if !named(image) || !record.names(image, r.device) {
+		return errIntent
+	}
+	return r.drop(in, image.Retired)
 }
 
 // drop takes the record of a retired name away.

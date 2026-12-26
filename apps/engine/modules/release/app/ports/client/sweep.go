@@ -30,11 +30,11 @@ type SweepRoot interface {
 	Resting() (bool, error)
 	// Settle drops the record of each removal that has nothing left, and finds the
 	// images, those whose removal has only begun included.
-	Settle() (*SweepFound, error)
+	Settle(context.Context) (*SweepFound, error)
 	// Phase is what the journal of the operation says now.
 	Phase(sweep.Image) (string, error)
 	// Configuration is the text of every saved configuration, with that of Codex.
-	Configuration(codex string) (string, error)
+	Configuration(ctx context.Context, codex string) (string, error)
 	// Used is what the processes of this user hold open or name.
 	Used(context.Context) ([]string, error)
 	// Whole is nil when the image is still there and all of it is on the disk of

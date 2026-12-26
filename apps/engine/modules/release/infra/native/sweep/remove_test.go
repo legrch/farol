@@ -6,6 +6,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -16,7 +19,7 @@ import (
 // only is the one image that has the name.
 func (h *home) only(name string) sweep.Image {
 	h.Helper()
-	found, err := h.hold().Settle()
+	found, err := h.hold().Settle(h.Context())
 	h.check(err)
 	for _, image := range found.Images {
 		if image.Name == name {
@@ -68,8 +71,10 @@ func TestADisplacedFolderIsKept(t *testing.T) {
 	h.operation(one, "previous.app")
 	move, moves := h.system.move, 0
 	h.system.move = func(dir int, from, to string) error {
-		moves++
-		if moves == 1 {
+		if strings.HasSuffix(from, draft) {
+			return move(dir, from, to)
+		}
+		if moves++; moves == 1 {
 			h.check(os.Rename(h.at(one, "previous.app"), h.at("aside")))
 			h.note(h.at(one, "previous.app"))
 		} else {
@@ -102,6 +107,82 @@ func TestARemovalThatIsStoppedIsFinishedLater(t *testing.T) {
 		t.Error(err)
 	}
 	h.retired(one)
+	if kept := h.start(running); len(kept) != 0 {
+		t.Error(kept)
+	}
+	h.wantImages()
+}
+
+// Something new beside what is left of an image keeps all of it.
+func TestAHalfRemovedImageWithSomethingNewBesideItStays(t *testing.T) {
+	for _, folder := range []string{one, sweep.Captures} {
+		h := newHome(t)
+		if folder == one {
+			h.operation(one, "previous.app")
+		} else {
+			h.capture(earlier, "old")
+		}
+		h.system.unlink = func(int, string, int) error { return errDead }
+		h.start(running)
+		h.healthy()
+		at := h.retired(folder)
+		if folder != one {
+			at = filepath.Join(at, application)
+		}
+		h.note(filepath.Join(at, "beside"))
+		if kept := h.start(running); !said(kept, sweep.Prefix, errContents) {
+			t.Error(kept)
+		}
+		if _, err := os.Stat(filepath.Join(at, contents, "executable")); err != nil || len(h.notes()) != 1 {
+			t.Error("something went", err)
+		}
+	}
+}
+
+// A held folder that is moved away takes its entries along.
+func TestAFolderThatIsMovedAwayKeepsItsEntries(t *testing.T) {
+	h := newHome(t)
+	h.operation(one, "previous.app")
+	for _, name := range []string{"a", "b", "c"} {
+		h.write(filepath.Join(sweep.Root, one, "previous.app/Contents/Resources/app", name), "x")
+	}
+	outside, real := filepath.Join(h.profile, "outside"), h.system
+	h.system.unlink = func(dir int, name string, flags int) error {
+		if _, err := os.Stat(outside); err != nil && slices.Contains([]string{"a", "b", "c", identity}, name) {
+			h.check(os.Rename(filepath.Join(h.retired(one), contents), outside))
+		}
+		return real.unlink(dir, name, flags)
+	}
+	kept := h.start(running)
+	left, err := os.ReadDir(filepath.Join(outside, "Resources/app"))
+	if err != nil || len(left) != 3 || !said(kept, one, errChanged) {
+		t.Error(err, len(left), kept)
+	}
+	if _, err := os.Stat(h.retired(one) + intentSuffix); err != nil {
+		t.Error("the record is gone", err)
+	}
+}
+
+// One entry that cannot go keeps itself and the folders above it.
+func TestAnEntryThatStaysDoesNotKeepTheOthers(t *testing.T) {
+	h := newHome(t)
+	h.operation(one, "previous.app")
+	stuck, real, tries := errors.New("it is stuck"), h.system, 0
+	h.system.unlink = func(dir int, name string, flags int) error {
+		if name == "executable" || name == "link" {
+			tries++
+			return stuck
+		}
+		return real.unlink(dir, name, flags)
+	}
+	if kept := h.start(running); len(kept) != 1 || strings.Count(kept[0], stuck.Error()) != 2 || tries != 2 {
+		t.Error(kept, tries)
+	}
+	left, err := os.ReadDir(filepath.Join(h.retired(one), contents))
+	if err != nil || len(left) != 2 {
+		t.Error(left, err)
+	}
+	h.healthy()
 	if kept := h.start(running); len(kept) != 0 {
 		t.Error(kept)
 	}

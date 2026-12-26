@@ -17,13 +17,13 @@ var errDisplaced = errors.New("something else took its place and is kept under t
 
 // Whole looks through all of the image and changes nothing.
 func (r *root) Whole(ctx context.Context, image sweep.Image) error {
-	return r.within(image, func(_, held *os.File) error {
-		return r.walk(ctx, held, func(*os.File, string, int) error { return nil })
+	return r.within(image, func(_ *os.File, held *level) error {
+		return r.walk(ctx, held, func(*level, string, int) error { return nil })
 	})
 }
 
 // within holds the folder of the image and the image itself.
-func (r *root) within(image sweep.Image, do func(folder, held *os.File) error) error {
+func (r *root) within(image sweep.Image, do func(folder *os.File, held *level) error) error {
 	folder, err := r.parent(image)
 	if err != nil {
 		return err
@@ -35,7 +35,7 @@ func (r *root) within(image sweep.Image, do func(folder, held *os.File) error) e
 		return err
 	}
 	defer func() { _ = held.Close() }()
-	return do(folder, held)
+	return do(folder, &level{folder: held, name: image.Now(), is: image.Is, in: &level{folder: folder}})
 }
 
 // Retire writes the record and renames the image. Another object that took the
@@ -44,7 +44,7 @@ func (r *root) within(image sweep.Image, do func(folder, held *os.File) error) e
 func (r *root) Retire(image sweep.Image) (sweep.Image, error) {
 	retired := image
 	retired.Retired = retiredName()
-	err := r.within(image, func(folder, _ *os.File) error {
+	err := r.within(image, func(folder *os.File, _ *level) error {
 		at := int(folder.Fd())
 		if err := r.write(folder, retired); err != nil {
 			return err
@@ -66,7 +66,7 @@ func (r *root) Retire(image sweep.Image) (sweep.Image, error) {
 
 // Restore gives the image its name back while nothing else has it.
 func (r *root) Restore(image sweep.Image) error {
-	return r.within(image, func(folder, _ *os.File) error {
+	return r.within(image, func(folder *os.File, _ *level) error {
 		if err := r.system.move(int(folder.Fd()), image.Retired, image.Name); err != nil {
 			return err
 		}
@@ -80,7 +80,7 @@ func (r *root) Restore(image sweep.Image) error {
 // Remove empties the image through its own descriptor, so what takes its name
 // meanwhile keeps its content.
 func (r *root) Remove(ctx context.Context, image sweep.Image) error {
-	return r.within(image, func(folder, held *os.File) error {
+	return r.within(image, func(folder *os.File, held *level) error {
 		record, err := r.read(folder, image.Retired)
 		if err != nil {
 			return err
@@ -88,9 +88,16 @@ func (r *root) Remove(ctx context.Context, image sweep.Image) error {
 		if !record.names(image, r.device) {
 			return errIntent
 		}
+		// What a removal that was cut short left has nothing new beside it.
+		if err := r.top(folder, image); err != nil {
+			return err
+		}
 		trace.Step("rm image")
-		if err := r.walk(ctx, held, func(in *os.File, name string, flags int) error {
-			return r.system.unlink(int(in.Fd()), name, flags)
+		if err := r.walk(ctx, held, func(at *level, name string, flags int) error {
+			if err := r.placed(at); err != nil {
+				return err
+			}
+			return r.system.unlink(int(at.folder.Fd()), name, flags)
 		}); err != nil {
 			return err
 		}

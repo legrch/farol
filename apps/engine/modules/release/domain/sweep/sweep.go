@@ -78,11 +78,21 @@ func (i Image) names() []string {
 // Over is whether nothing resumes what left the image.
 func (i Image) Over() bool { return i.Folder == Captures || Finished(i.Phase) }
 
-// Needs is whether only the digest of the running build tells that the image is
-// not its own. build is what the running build says it is, which its own capture
-// repeats: it is enough to keep that one, never to remove another.
-func (i Image) Needs(build string) bool {
-	return i.Retired == "" && (i.Folder != Captures || i.Build != build)
+// Needs is whether only the digest of the running build tells which of the images is
+// its own. build is what the running build says it is, which its own capture
+// repeats: it is enough to keep a single one, never to remove another.
+func Needs(images []Image, build string) bool {
+	claims := 0
+	for _, image := range images {
+		switch {
+		case image.Retired != "":
+		case image.Folder != Captures || image.Build != build:
+			return true
+		default:
+			claims++
+		}
+	}
+	return claims > 1
 }
 
 // Own is whether the running build, of that digest, works from the image. One that
@@ -94,8 +104,11 @@ func (i Image) Own(digest string) bool {
 // NamedIn is whether a saved configuration names the image. What it says of a name
 // that something else has again is about that.
 func (i Image) NamedIn(configuration string) bool {
+	if i.Retired != "" && strings.Contains(configuration, i.Retired) {
+		return true
+	}
 	if i.Again {
-		return strings.Contains(configuration, i.Retired)
+		return false
 	}
 	if i.Folder == Captures {
 		return strings.Contains(configuration, i.Name)

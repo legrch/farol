@@ -59,7 +59,7 @@ type images struct {
 func (i images) Open(string) (client.SweepRoot, error)              { return i, nil }
 func (images) Close()                                               {}
 func (images) Resting() (bool, error)                               { return true, nil }
-func (i images) Settle() (*client.SweepFound, error)                { return i.w.look() }
+func (i images) Settle(context.Context) (*client.SweepFound, error) { return i.w.look() }
 func (i images) Whole(ctx context.Context, _ sweeprule.Image) error { return i.w.whole(ctx) }
 
 // begun is an image whose removal has begun, so it goes without any digest.

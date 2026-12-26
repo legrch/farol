@@ -28,6 +28,7 @@ var (
 	errVolume  = errors.New("on another volume")
 	errChanged = errors.New("changed")
 	errForeign = errors.New("not a private folder of this user")
+	errBirth   = errors.New("the disk does not say when it was made")
 )
 
 // system is the steps that a test can make fail or answer otherwise.
@@ -107,6 +108,9 @@ func (r *root) own(in *os.File, name string, mask uint32) (delivery.Identity, er
 		return is, errForeign
 	case is.Device != r.is.Device:
 		return is, errVolume
+	case is.Birth == "" || is.Birth == "0":
+		// Another folder may have been given the same inode since.
+		return is, errBirth
 	}
 	return is, nil
 }
@@ -129,6 +133,23 @@ func (r *root) parent(image sweep.Image) (*os.File, error) {
 		return nil, errors.Join(errChanged, folder.Close())
 	}
 	return folder, nil
+}
+
+// into opens a folder further down, one by one.
+func (r *root) into(in *os.File, names ...string) (*os.File, error) {
+	at := in
+	for _, name := range names {
+		next, _, err := r.enter(at, name)
+		if at != in {
+			// It was only read.
+			_ = at.Close()
+		}
+		if err != nil {
+			return nil, err
+		}
+		at = next
+	}
+	return at, nil
 }
 
 // open opens the image itself, by the name it has now.

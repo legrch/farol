@@ -66,6 +66,7 @@ const MUST = [
   /^run-live-release-helper open-before/u,
   /^serve2 request releases/u,
   /^serve2 write image removal/u,
+  /^serve2 publish image removal/u,
   /^serve2 rename image/u,
   /^serve2 rm image/u,
   /^serve2 unlink image removal/u,
@@ -121,14 +122,17 @@ const killAll = (found: readonly Readonly<{ pid: number }>[]) => {
       // ended meanwhile
     }
 };
-/** Every copy of an app below the update folder. */
+/** Every copy of an app below the update folder, and the record of its removal. One
+ * that was cut short before it had its name stays. */
 const images = (mac: Machine) => {
   const updates = path.join(mac.profile, "installed-updates");
   return fs.readdirSync(updates).flatMap((folder) =>
     /^[0-9a-f]{32}$|^installed-execution$/u.test(folder)
       ? fs
           .readdirSync(path.join(updates, folder))
-          .filter((name) => /\.app$|^[0-9a-f]{64}$|^\.spent-/u.test(name))
+          .filter((name) =>
+            /\.app$|^[0-9a-f]{64}$|^\.spent-[0-9a-f]{32}(\.json)?$/u.test(name),
+          )
           .map((name) => `${folder}/${name}`)
       : [],
   );

@@ -3,6 +3,7 @@
 package sweep
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -26,7 +27,10 @@ const (
 	all = 0o077
 
 	application = "Farol.app"
-	identity    = application + "/Contents/Resources/app/build-identity.json"
+	contents    = "Contents"
+	staged      = "staged.app"
+	identity    = "build-identity.json"
+	finder      = ".DS_Store"
 )
 
 var (
@@ -37,10 +41,12 @@ var (
 	errJournal  = errors.New("its journal cannot be read")
 	errNoIntent = errors.New("no record allows its removal")
 	errContents = errors.New("more than an application")
+	errLayout   = errors.New("not laid out as the application")
+	errIdentity = errors.New("it does not say which build it is")
 )
 
 // Settle finds the images of every operation and the captures.
-func (r *root) Settle() (*client.SweepFound, error) {
+func (r *root) Settle(ctx context.Context) (*client.SweepFound, error) {
 	names, err := r.folder.Readdirnames(-1)
 	if err != nil {
 		return nil, err
@@ -50,6 +56,9 @@ func (r *root) Settle() (*client.SweepFound, error) {
 	for _, name := range names {
 		if name != sweep.Captures && !operationName.MatchString(name) {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		if err := r.folderOf(found, name); err != nil {
 			keep(found, name, "", err)
@@ -92,12 +101,12 @@ func (r *root) folderOf(found *client.SweepFound, name string) error {
 			continue
 		}
 		if name == sweep.Captures {
-			whole, build := r.capture(folder, live)
-			if !whole {
-				continue
-			}
-			image.Build = build
-		} else if err := r.bundle(folder, live); err != nil {
+			_, err = r.own(folder, live, all)
+		}
+		if err == nil {
+			image.Build, err = r.layout(folder, image)
+		}
+		if err != nil {
 			keep(found, name, live, err)
 			continue
 		}
@@ -129,7 +138,7 @@ func named(image sweep.Image) bool {
 
 // begun finds the images whose removal has begun. A record without a retired image
 // has nothing left to allow, because it was written before the rename or everything
-// is removed. Whatever else is doubtful stays, with its record.
+// is removed. Whatever else is doubtful stays, a record that is not whole included.
 func (r *root) begun(found *client.SweepFound, folder *os.File, names []string, like sweep.Image) []sweep.Image {
 	var images []sweep.Image
 	for _, name := range names {
@@ -145,7 +154,7 @@ func (r *root) begun(found *client.SweepFound, folder *os.File, names []string, 
 		image := like
 		image.Retired = strings.TrimSuffix(name, intentSuffix)
 		if _, _, _, err := r.system.entry(int(folder.Fd()), image.Retired); errors.Is(err, unix.ENOENT) {
-			if err := r.drop(folder, image.Retired); err != nil {
+			if err := r.release(folder, image); err != nil {
 				keep(found, like.Folder, name, err)
 			}
 			continue
@@ -180,52 +189,117 @@ func (r *root) permitted(folder *os.File, image *sweep.Image) error {
 	return err
 }
 
-// bundle is nil for what has nothing but the contents of an application: a folder
-// that somebody else put there under the same name may have more.
-func (r *root) bundle(in *os.File, name string) error {
-	folder, _, err := r.enter(in, name)
+// top is nil for an image that has nothing beside the application, at the top and,
+// in a capture, beside the contents of the application. Half of one passes.
+func (r *root) top(in *os.File, image sweep.Image) error {
+	if image.Folder != sweep.Captures {
+		return r.alone(in, image.Now(), contents)
+	}
+	if err := r.alone(in, image.Now(), application); err != nil {
+		return err
+	}
+	folder, err := r.into(in, image.Now())
 	if err != nil {
 		return err
 	}
-	names, err := folder.Readdirnames(-1)
-	if err := errors.Join(err, folder.Close()); err != nil {
+	// It was only read.
+	defer func() { _ = folder.Close() }()
+	if err := r.alone(folder, application, contents); !errors.Is(err, unix.ENOENT) {
 		return err
-	}
-	if len(names) > 1 || len(names) == 1 && names[0] != "Contents" {
-		return errContents
 	}
 	return nil
 }
 
-// capture is whether the folder is the private copy of one build and nothing
-// else, and what that copy says it was built as.
-func (r *root) capture(captures *os.File, name string) (bool, string) {
-	if _, err := r.own(captures, name, all); err != nil {
-		return false, ""
-	}
-	folder, _, err := r.enter(captures, name)
+// alone is nil for a folder that has at most the one entry, and the file that the
+// Finder leaves in a folder that somebody opened.
+func (r *root) alone(in *os.File, name, only string) error {
+	folder, err := r.into(in, name)
 	if err != nil {
-		return false, ""
+		return err
 	}
 	// It was only read.
 	defer func() { _ = folder.Close() }()
-	if names, err := folder.Readdirnames(-1); err != nil || !slices.Equal(names, []string{application}) {
-		return false, ""
-	}
-	fd, err := unix.Openat(int(folder.Fd()), identity, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	names, err := folder.Readdirnames(-1)
 	if err != nil {
-		return true, ""
+		return err
+	}
+	for _, one := range names {
+		if one != only && (one != finder || !r.regular(folder, one)) {
+			return errContents
+		}
+	}
+	return nil
+}
+
+func (r *root) regular(in *os.File, name string) bool {
+	_, mode, _, err := r.system.entry(int(in.Fd()), name)
+	return err == nil && mode&unix.S_IFMT == unix.S_IFREG
+}
+
+// layout is nil for an image that is laid out as the application is. Of a capture it
+// says what that was built as, and a capture has to say it.
+func (r *root) layout(in *os.File, image sweep.Image) (string, error) {
+	if err := r.top(in, image); err != nil {
+		return "", err
+	}
+	path := []string{image.Name, contents}
+	if image.Folder == sweep.Captures {
+		path = []string{image.Name, application, contents}
+	}
+	inside, err := r.into(in, path...)
+	if errors.Is(err, unix.ENOENT) && image.Name == staged {
+		return "", nil
+	} else if err != nil {
+		return "", errors.Join(errLayout, err)
+	}
+	// It was only read.
+	defer func() { _ = inside.Close() }()
+	app, err := r.into(inside, "Resources", "app")
+	if errors.Is(err, errVolume) {
+		return "", err
+	}
+	if err != nil || !r.regular(inside, "Info.plist") {
+		if app != nil {
+			_ = app.Close()
+		}
+		if image.Name == staged && stopped(inside) {
+			return "", nil
+		}
+		return "", errors.Join(errLayout, err)
+	}
+	defer func() { _ = app.Close() }()
+	if image.Folder != sweep.Captures {
+		return "", nil
+	}
+	return builtAs(app)
+}
+
+// stopped is whether the contents may be those of a copy that was stopped: a part of
+// what an application has, in any order, and nothing else.
+func stopped(inside *os.File) bool {
+	names, err := inside.Readdirnames(-1)
+	return err == nil && !slices.ContainsFunc(names, func(name string) bool {
+		return !slices.Contains([]string{"Frameworks", "Info.plist", "MacOS", "Resources", "_CodeSignature"}, name)
+	})
+}
+
+func builtAs(app *os.File) (string, error) {
+	fd, err := unix.Openat(int(app.Fd()), identity, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", errors.Join(errIdentity, err)
 	}
 	file := os.NewFile(uintptr(fd), identity)
+	// It was only read.
 	defer func() { _ = file.Close() }()
 	var said struct {
+		Product string `json:"product"`
 		BuildID string `json:"buildId"`
 	}
 	data, err := io.ReadAll(io.LimitReader(file, codec.MaxRecordBytes))
-	if err != nil || json.Unmarshal(data, &said) != nil {
-		return true, ""
+	if err != nil || json.Unmarshal(data, &said) != nil || said.Product != "Farol" || said.BuildID == "" {
+		return "", errors.Join(errIdentity, err)
 	}
-	return true, said.BuildID
+	return said.BuildID, nil
 }
 
 func phaseOf(folder *os.File, operation string) (string, error) {
