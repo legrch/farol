@@ -45,7 +45,7 @@ type wirePredecessor struct {
 
 type wireHandoff struct {
 	Schema               string           `json:"schema"`
-	Phase                string           `json:"phase"`
+	Phase                *string          `json:"phase,omitempty"`
 	OperationID          string           `json:"operationId"`
 	Action               string           `json:"action"`
 	Source               wireBuild        `json:"source"`
@@ -59,14 +59,24 @@ type wireHandoff struct {
 }
 
 func (JSONCodec) Handoff(frame client.HelperHandoffFrame) ([]byte, error) {
+	return encodeFrame(frame, &frame.Phase)
+}
+
+// EncodeContinue uses the same correlation as the helper, with no phase or
+// error member. The receiving helper independently validates the whole frame.
+func (JSONCodec) EncodeContinue(frame client.HelperContinueFrame) ([]byte, error) {
+	return encodeFrame(client.HelperHandoffFrame{Schema: frame.Schema, Correlation: frame.Correlation}, nil)
+}
+
+func encodeFrame(frame client.HelperHandoffFrame, phase *string) ([]byte, error) {
 	c := frame.Correlation
 	w := wireHandoff{
-		Schema: frame.Schema, Phase: frame.Phase, OperationID: c.OperationID,
+		Schema: frame.Schema, Phase: phase, OperationID: c.OperationID,
 		Action: c.Action, Source: wireBuild{c.Source.Digest, c.Source.Version, c.Source.BuildID},
 		Target: wireBuild{c.Target.Digest, c.Target.Version, c.Target.BuildID},
 		PID:    c.PID, ProcessStart: c.ProcessStart,
 	}
-	values := []string{w.Schema, w.Phase, w.OperationID, w.Action, w.Source.Digest,
+	values := []string{w.Schema, frame.Phase, w.OperationID, w.Action, w.Source.Digest,
 		w.Source.Version, w.Source.BuildID, w.Target.Digest, w.Target.Version,
 		w.Target.BuildID, w.ProcessStart}
 	if c.RelaunchPresentation != nil {
