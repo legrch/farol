@@ -1499,3 +1499,49 @@ func TestReplacedStagedNameKeepsItsContentsDuringRemoval(t *testing.T) {
 		t.Fatal("lost preparation", err)
 	}
 }
+
+func TestWithdrawalDoesNotClearEvidenceWhenTheDirectoryChangesAtUnlink(t *testing.T) {
+	for _, step := range []string{"empty replacement", "new log", "changed binding", "new copy"} {
+		t.Run(step, func(t *testing.T) {
+			m, disk, cmd := witnessedCopy(t)
+			parent := filepath.Join(cmd.Root, cmd.OperationID)
+			path := filepath.Join(parent, settled.Copy)
+			unlink := disk.system.unlink
+			changed := false
+			disk.system.unlink = func(at int, name string, flags int) error {
+				if name != settled.Copy {
+					return unlink(at, name, flags)
+				}
+				changed = true
+				if step == "empty replacement" {
+					if err := os.Rename(path, path+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := unlink(at, name, flags); err != nil {
+					return err
+				}
+				switch step {
+				case "new log":
+					return os.WriteFile(filepath.Join(parent, settled.Log), []byte("started"), 0600)
+				case "changed binding":
+					return os.WriteFile(filepath.Join(parent, settled.Binding), []byte("changed"), 0600)
+				case "new copy":
+					return os.Mkdir(path, 0700)
+				}
+				return nil
+			}
+			got, err := m.service(disk).Unprepare(t.Context(), cmd)
+			var failure *delivery.Failure
+			if !changed || got != nil || !errors.As(err, &failure) || !failure.Unknown {
+				t.Fatalf("changed operation accepted: %+v %v", got, err)
+			}
+			if _, after, err := disk.Ready(cmd.Root); err != nil || after.Digest != cmd.Record {
+				t.Fatal("lost preparation", err)
+			}
+		})
+	}
+}

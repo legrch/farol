@@ -488,6 +488,27 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 	if err != nil || !binds(binding, op, shared) || !how.Allows(names) {
 		return errors.Join(errChanged, err)
 	}
+	// Recheck through the held parent after the effect or a lost reply.
+	// An unexpected entry, including another copy, keeps the ready witness.
+	confirm := func() error {
+		if err := r.system.sync(held.itself); err != nil {
+			return err
+		}
+		dir, err := held.below.Open(".")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = dir.Close() }()
+		names, err := dir.Readdirnames(-1)
+		if err != nil || !how.Allows(names) || slices.Contains(names, settled.Copy) {
+			return errChanged
+		}
+		now, _, err := Read(int(dir.Fd()), settled.Binding)
+		if err != nil || !bytes.Equal(binding, now) {
+			return errChanged
+		}
+		return held.placed()
+	}
 	trace.Step("rm " + settled.Copy)
 	if staged == nil && how != settled.AtStartup {
 		return errChanged
@@ -496,10 +517,7 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 	if errors.Is(err, unix.ENOENT) {
 		// Either the move never happened or a previous removal lost its reply.
 		// Never call RemoveAll on an absent name: a stranger may take it.
-		if err := r.system.sync(held.itself); err != nil {
-			return err
-		}
-		return held.placed()
+		return confirm()
 	}
 	// Old startup records predate the durable witness. Pin what was
 	// observed here so a later replacement cannot inherit the deletion.
@@ -548,10 +566,7 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 	if err := r.system.unlink(int(held.itself.Fd()), settled.Copy, unix.AT_REMOVEDIR); err != nil {
 		return err
 	}
-	if err := r.system.sync(held.itself); err != nil {
-		return err
-	}
-	return held.placed()
+	return confirm()
 }
 
 // DropReady removes the update that waited for the owner.
