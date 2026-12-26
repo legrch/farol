@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { HOSTS, recordedHeaders } from "./github.mjs";
 
 export const APP = "/Applications/Farol.app";
-export const PREVIOUS = "previous.app";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
 const profile = path.join(
@@ -500,6 +499,26 @@ export function archivesOnDisk(folder = updates) {
       ])
       .filter(([, size]) => size !== undefined),
   );
+}
+
+/** Every application that is still below the folder of updates, by its path. */
+export function applicationsLeft(folder = updates) {
+  const left = [];
+  const visit = (name) => {
+    const entries = unlessGone(
+      () => fs.readdirSync(path.join(folder, name), { withFileTypes: true }),
+      [],
+    );
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const below = path.join(name, entry.name);
+      // An image that is being removed has a name of its own.
+      if (/\.app$|^\.spent-/u.test(entry.name)) left.push(below);
+      else visit(below);
+    }
+  };
+  visit("");
+  return left.sort();
 }
 
 export function readRecord(name) {

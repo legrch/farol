@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  applicationsLeft,
   archivesOnDisk,
   desktopIn,
   farolIn,
@@ -48,6 +49,29 @@ describe("the hosted Mac of the real update", () => {
         "download-a/github-updates/one.zip": 0,
         "download-b/github-updates/two.zip": 7,
       });
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("finds every application that an update left", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "real-update-"));
+    try {
+      expect(applicationsLeft(path.join(folder, "absent"))).toEqual([]);
+      const images = [
+        "installed-execution/one/Farol.app",
+        "operation-a/.spent-previous.app-1",
+        "operation-b/staged.app",
+      ];
+      for (const name of [...images, "download-a/github-updates"])
+        fs.mkdirSync(path.join(folder, name, "Contents/Inner.app"), {
+          recursive: true,
+        });
+      fs.rmSync(path.join(folder, "download-a/github-updates/Contents"), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(folder, "operation-a/journal.json"), "{}");
+      expect(applicationsLeft(folder)).toEqual(images);
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
     }
