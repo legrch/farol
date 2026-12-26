@@ -119,7 +119,7 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 	defer func() { _ = directory.Close() }()
 	var opened unix.Stat_t
 	found, err := look(int(directory.Fd()), name)
-	if err != nil || found == nil || !found.Private || found.Identity != is || unix.Fstat(int(itself.Fd()), &opened) != nil || !leads(opened, is) {
+	if err != nil || found == nil || !found.Private || found.Identity != is || unix.Fstat(int(itself.Fd()), &opened) != nil || !Leads(opened, is) {
 		return errors.Join(errChanged, err)
 	}
 	names, err := itself.Readdirnames(-1)
