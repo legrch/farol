@@ -1250,7 +1250,7 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       },
     );
 
-    it("keeps replaced pending bytes when fresh supervised startup discards a verified Ready", async () => {
+    it("keeps replaced pending bytes before verifying or discarding a prior producer's Ready", async () => {
       const input = await selected();
       mocks.settleLocalDownload.mockRejectedValueOnce(
         new Error("fixture lost settlement"),
@@ -1265,10 +1265,16 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       );
       await first.close();
       const replacement = Buffer.concat([originalPending, Buffer.from(" ")]);
-      let discarded = false;
-      mocks.discardPackage.mockImplementationOnce(async () => {
-        discarded = true;
-        await fs.writeFile(pendingFile(), replacement);
+      mocks.verify.mockClear();
+      mocks.discardPackage.mockClear();
+      const open = fs.open.bind(fs);
+      let replaced = false;
+      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (!replaced && args[0] === ready) {
+          await fs.writeFile(pendingFile(), replacement);
+          replaced = true;
+        }
+        return open(...args);
       });
       await releasePromotionLease(input.lease);
       held = null;
@@ -1276,7 +1282,10 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         await selected(),
       ))!;
       await second.initialize();
-      expect(discarded).toBe(true);
+      expect(replaced).toBe(true);
+      expect(mocks.verify).not.toHaveBeenCalled();
+      expect(mocks.discardPackage).not.toHaveBeenCalled();
+      expect(mocks.settleLocalDownload).toHaveBeenCalledTimes(1);
       expect(await fs.readFile(pendingFile())).toEqual(replacement);
       expect(await fs.readFile(ready)).toEqual(originalReady);
       expect(second.snapshot()).toMatchObject({
