@@ -399,10 +399,11 @@ export async function verifyPackageContent({
   const launcher = await fs.readFile(launcherPath);
   const nativeLauncher = !launcher.equals(Buffer.from(SCRIPT_LAUNCHER));
   requireValue(
-    !nativeLauncher ||
-      (layout.core &&
-        embedded.launcher !== undefined &&
-        isDeclaredLauncher(launcher, embedded.launcher)),
+    nativeLauncher
+      ? layout.core &&
+          embedded.launcher !== undefined &&
+          isDeclaredLauncher(launcher, embedded.launcher)
+      : embedded.launcher === undefined,
     "PACKAGE_LAUNCHER_INVALID",
   );
   if (nativeLauncher) verifyPackagedLauncherSignature(launcherPath);

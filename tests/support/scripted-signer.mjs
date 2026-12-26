@@ -26,10 +26,13 @@ function placeOf(target) {
   const executable = component
     ? target.slice(0, -component.path.length) + component.executable
     : path.join(target, OUTER_COMPONENT.executable);
+  const directory = path.dirname(executable);
   return {
     executable,
     seal: path.join(
-      path.dirname(path.dirname(executable)),
+      path.basename(directory) === "MacOS"
+        ? path.dirname(directory)
+        : directory,
       "_CodeSignature/CodeResources",
     ),
   };
@@ -74,8 +77,10 @@ const spelled = (requirement) =>
     .replace(/= "([A-Z0-9]+)"$/u, "= $1");
 
 /**
- * `faults`: sign(facts, target) changes what a signature says, after(call)
- * runs behind every call, notary is the list of answers to `info`.
+ * `faults`: sign(facts, target) changes what a signature says, before(call) and
+ * after(call)
+ * runs behind every call, notary is the list of answers to `info`, and
+ * unanswered(tool, arguments) names a failure of the call itself.
  */
 export function scriptedSigner(faults = {}) {
   const calls = [];
@@ -158,8 +163,11 @@ export function scriptedSigner(faults = {}) {
   }
   function run(tool, arguments_) {
     calls.push([tool, ...arguments_]);
+    faults.before?.(tool, arguments_);
     let answer;
-    if (tool === "codesign") answer = codesign(arguments_);
+    const failure = faults.unanswered?.(tool, arguments_);
+    if (failure) answer = { status: null, failure, stdout: "", stderr: "" };
+    else if (tool === "codesign") answer = codesign(arguments_);
     else if (tool === "notarytool") answer = notarytool(arguments_);
     else if (tool === "ditto") {
       fs.writeFileSync(arguments_.at(-1), "archive");

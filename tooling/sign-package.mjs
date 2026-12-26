@@ -1,14 +1,29 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { TREE_DIGEST_VERSION, treeDigest } from "./artifact-digest.mjs";
+import { answered, requireTool, toolRunner } from "./apple-tools.mjs";
 import { assertBuildIdentity } from "./build-identity-contract.mjs";
-import { requireTool, verifiedSignature } from "./code-signature.mjs";
+import {
+  assertCanonicalArtifactPath,
+  assertExactSourceIdentity,
+  candidatePaths,
+} from "./candidate-contract.mjs";
+import { verifiedSignature } from "./code-signature.mjs";
+import { holdFileLock } from "./file-lock.mjs";
 import { verifyGoCoreArtifact } from "./go-core-artifact.mjs";
 import { isDeclaredLauncher } from "./native-launcher.mjs";
-import { ELECTRON_RUNTIME } from "./runtime-contract.mjs";
+import {
+  readSubmission,
+  settle,
+  submit,
+  writeDurably,
+} from "./notary-submission.mjs";
+import {
+  ELECTRON_RUNTIME,
+  assertRuntimeClosure,
+  signedRuntimeClosure,
+} from "./runtime-contract.mjs";
 import {
   SIGNED_DERIVATIVE_SCHEMA,
   assertSignedDerivativeBinding,
@@ -26,17 +41,35 @@ import {
   pinnedTeam,
   signingIdentity,
 } from "./signing-policy.mjs";
+import {
+  assertInventory,
+  assertOnlyChanged,
+  copyApp,
+  measure,
+  measureBytes,
+  measureFile,
+  measureTree,
+  sealOf,
+  sha256,
+  snapshotTree,
+} from "./signing-tree.mjs";
+import { sourceIdentity } from "./source-identity.mjs";
 
 // The signing stage: an unsigned package becomes a signed, notarized and
 // stapled one. The order and its reasons are in
 // docs/reference/modules/release/signed-package.md. Every external tool is
 // called through `run`, and only the last step gives the result its name.
 export const SIGNED_PACKAGE_SCHEMA = 8;
-const NOTARY_SCHEMA = "farol.notary-submission/1";
 const PROGRAMS = ["farol-backend", "update-archive.py", "tunnel-client"];
 const TICKET = "Contents/CodeResources";
+const COMPONENTS = [...INNER_COMPONENTS, OUTER_COMPONENT];
 
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const resource = (name) => `${RESOURCES}/${name}`;
+const HOST = resource("main.cjs");
+const CORE = resource("core-artifact.json");
+const MANIFEST = resource("build-manifest.json");
+const IDENTITY = resource("build-identity.json");
+
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const readJSON = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -53,78 +86,21 @@ async function exists(target) {
     return false;
   }
 }
-const copyApp = (from, to) =>
-  fs.cp(from, to, {
-    recursive: true,
-    verbatimSymlinks: true,
-    preserveTimestamps: true,
-  });
-async function measureFile(file) {
-  const bytes = await fs.readFile(file);
-  return { kind: "file", size: bytes.length, sha256: sha256(bytes) };
-}
-async function measureTree(directory) {
-  return {
-    kind: "tree",
-    version: TREE_DIGEST_VERSION,
-    sha256: await treeDigest(directory),
-  };
-}
-async function measure(target) {
-  return (await fs.lstat(target)).isDirectory()
-    ? measureTree(target)
-    : measureFile(target);
-}
 
-/** Every program in the app has to be in the policy, and the policy in the app. */
-async function assertInventory(app) {
-  const found = [];
-  async function visit(directory) {
-    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-      const target = path.join(directory, entry.name);
-      if (entry.isDirectory()) await visit(target);
-      else if (entry.isFile()) {
-        const handle = await fs.open(target, "r");
-        const head = Buffer.alloc(4);
-        await handle.read(head, 0, 4, 0);
-        await handle.close();
-        if (
-          ["cffaedfe", "cefaedfe", "cafebabe", "cafebabf"].includes(
-            head.toString("hex"),
-          )
-        )
-          found.push(path.relative(app, target));
-      }
-    }
-  }
-  await visit(app);
-  const listed = [...INNER_COMPONENTS, OUTER_COMPONENT].map(
-    (component) => component.executable,
-  );
-  const unlisted = found.filter((name) => !listed.includes(name));
-  const missing = listed.filter((name) => !found.includes(name));
-  requireValue(
-    unlisted.length === 0,
-    `SIGNING_PROGRAM_UNLISTED:${unlisted.join(",")}`,
-  );
-  requireValue(
-    missing.length === 0,
-    `SIGNING_PROGRAM_MISSING:${missing.join(",")}`,
-  );
-}
-
-async function assertManifestTrue(app, manifest) {
-  const resources = path.join(app, RESOURCES);
-  for (const entry of manifest.entries)
+function assertManifestTrue(manifest, entries) {
+  for (const name of manifest.entries)
     requireValue(
-      sha256(await fs.readFile(path.join(resources, entry))) ===
-        manifest.entrySha256[entry],
-      `SIGNING_ENTRY_DIGEST_FALSE:${entry}`,
+      entries.get(resource(name))?.content === manifest.entrySha256[name],
+      `SIGNING_ENTRY_DIGEST_FALSE:${name}`,
     );
 }
 
-/** The unsigned package, proven against the pins that signing makes unreadable. */
-async function readUnsigned(directory, vendor) {
+/**
+ * The unsigned package, proven against the build that was asked for and the
+ * pins that signing makes unreadable. What it returns is the raw side of all
+ * that follows: nothing reads the package a second time.
+ */
+async function readUnsigned(directory, candidate, vendor) {
   const app = path.join(directory, "Farol.app");
   const artifact = await readJSON(path.join(directory, "artifact.json"));
   requireValue(
@@ -134,58 +110,94 @@ async function readUnsigned(directory, vendor) {
       artifact.sourceDirty === false,
     "SIGNING_SOURCE_NOT_UNSIGNED",
   );
+  const { digest, entries, bytes } = await snapshotTree(app, [
+    HOST,
+    CORE,
+    MANIFEST,
+    IDENTITY,
+    LAUNCHER,
+  ]);
   requireValue(
-    (await treeDigest(app)) === artifact.artifactSha256,
+    digest === artifact.artifactSha256,
     "SIGNING_SOURCE_DIGEST_MISMATCH",
   );
-  const resources = path.join(app, RESOURCES);
-  const manifestFile = path.join(resources, "build-manifest.json");
-  const manifest = await readJSON(manifestFile);
-  const identity = assertBuildIdentity(
-    await readJSON(path.join(resources, "build-identity.json")),
+  requireValue(
+    digest === candidate.artifactSha256 &&
+      artifact.buildId === candidate.buildId,
+    "SIGNING_SOURCE_NOT_THE_CANDIDATE",
   );
+  const document = (name) => {
+    requireValue(bytes.has(name), `SIGNING_SOURCE_INCOMPLETE:${name}`);
+    return JSON.parse(bytes.get(name).toString("utf8"));
+  };
+  const manifest = document(MANIFEST);
+  const identity = assertBuildIdentity(document(IDENTITY));
   requireValue(
     manifest.schema === 4 &&
       manifest.buildId === identity.buildId &&
-      artifact.buildId === identity.buildId &&
-      artifact.version === identity.version &&
-      artifact.buildVersion === identity.buildVersion,
+      ["buildId", "version", "buildVersion"].every(
+        (key) => artifact[key] === identity[key],
+      ) &&
+      ["sourceCommit", "sourceTreeDigest"].every(
+        (key) => artifact[key] === identity[key],
+      ),
     "SIGNING_SOURCE_BUILD_MISMATCH",
   );
   assertAboveLastUnsigned(identity);
-  const launcher = await fs.readFile(path.join(app, LAUNCHER));
   requireValue(
     manifest.launcher !== undefined &&
-      isDeclaredLauncher(launcher, manifest.launcher),
+      bytes.has(LAUNCHER) &&
+      isDeclaredLauncher(bytes.get(LAUNCHER), manifest.launcher),
     "SIGNING_NATIVE_LAUNCHER_REQUIRED",
   );
-  await verifyGoCoreArtifact(resources, manifest.core, identity);
-  await assertManifestTrue(app, manifest);
+  await verifyGoCoreArtifact(
+    path.join(app, RESOURCES),
+    manifest.core,
+    identity,
+  );
   requireValue(
-    (await treeDigest(path.join(app, RUNTIME))) === vendor.runtimeTree,
+    same(document(CORE), manifest.core),
+    "SIGNING_SOURCE_BUILD_MISMATCH",
+  );
+  assertManifestTrue(manifest, entries);
+  assertRuntimeClosure(artifact.runtime, ELECTRON_RUNTIME, RUNTIME);
+  requireValue(
+    artifact.electronSourceSha256 === vendor.runtimeTree,
     "SIGNING_VENDOR_RUNTIME_MISMATCH",
   );
   for (const name of ["tunnel-client", "update-archive.py"])
     requireValue(
-      sha256(await fs.readFile(path.join(resources, name))) === vendor[name],
+      entries.get(resource(name))?.content === vendor[name],
       `SIGNING_VENDOR_BYTES_MISMATCH:${name}`,
     );
   await assertInventory(app);
   const components = [];
-  for (const component of [...INNER_COMPONENTS, OUTER_COMPONENT])
+  for (const component of COMPONENTS)
     components.push({
       path: component.path,
       role: component.role,
       raw: await measure(path.join(app, component.path)),
     });
+  const runtime = components.find((component) => component.path === RUNTIME);
+  requireValue(
+    runtime.raw.sha256 === vendor.runtimeTree,
+    "SIGNING_VENDOR_RUNTIME_MISMATCH",
+  );
+  // The parts above were measured apart from the whole.
+  requireValue(
+    (await measureTree(app)).sha256 === digest,
+    "SIGNING_SOURCE_CHANGED",
+  );
   return {
     app,
     artifact,
     manifest,
     identity,
+    entries,
+    host: bytes.get(HOST),
     raw: {
       buildIdentity: identity,
-      buildManifestSha256: sha256(await fs.readFile(manifestFile)),
+      buildManifestSha256: entries.get(MANIFEST).content,
       inputLedgerSha256: manifest.inputLedgerSha256,
       runtime: {
         version: ELECTRON_RUNTIME.version,
@@ -193,7 +205,7 @@ async function readUnsigned(directory, vendor) {
         arch: ELECTRON_RUNTIME.arch,
         distributionAsset: ELECTRON_RUNTIME.distribution.asset,
         distributionSha256: ELECTRON_RUNTIME.distribution.sha256,
-        extractedTree: await measureTree(path.join(app, RUNTIME)),
+        extractedTree: runtime.raw,
       },
       components: components.sort(byPath),
     },
@@ -240,54 +252,73 @@ export function rewriteHostDeclarations(text, changes) {
   return rewritten;
 }
 
-/** The manifests inside the app, after its programs and before its seal. */
-async function writeInnerManifests(app, source) {
-  const resources = path.join(app, RESOURCES);
-  const at = (name) => path.join(resources, name);
-  const changes = [];
-  for (const name of PROGRAMS)
-    changes.push({
-      raw: await measureFile(path.join(source.app, RESOURCES, name)),
-      signed: await measureFile(at(name)),
-    });
-  const { size, sha256: backend } = changes[0].signed;
-  const core = {
-    ...source.manifest.core,
-    binary: { ...source.manifest.core.binary, size, sha256: backend },
+/**
+ * The manifests inside the app, after its programs and before its seal. They
+ * come from the raw bytes that were admitted, never from the staged files.
+ */
+async function writeInnerManifests(app, source, signed) {
+  const { entries, manifest, identity, host } = source;
+  const rawOf = (name) => {
+    const { size, content } = entries.get(name);
+    return { size, sha256: content };
   };
-  const rawCore = await measureFile(at("core-artifact.json"));
-  await fs.writeFile(at("core-artifact.json"), json(core));
-  await verifyGoCoreArtifact(resources, core, source.identity);
-  changes.push({
-    raw: rawCore,
-    signed: await measureFile(at("core-artifact.json")),
-  });
-  await fs.writeFile(
-    at("main.cjs"),
-    rewriteHostDeclarations(await fs.readFile(at("main.cjs"), "utf8"), changes),
+  for (const name of [HOST, CORE, MANIFEST])
+    requireValue(
+      (await measureFile(path.join(app, name))).sha256 === rawOf(name).sha256,
+      `SIGNING_CHANGED_ANOTHER_FILE:${name}`,
+    );
+  const write = async (name, text) => {
+    const bytes = Buffer.from(text, "utf8");
+    await fs.writeFile(path.join(app, name), bytes);
+    signed.set(name, measureBytes(bytes));
+  };
+  const backend = signed.get(resource("farol-backend"));
+  const core = {
+    ...manifest.core,
+    binary: {
+      ...manifest.core.binary,
+      size: backend.size,
+      sha256: backend.sha256,
+    },
+  };
+  await write(CORE, json(core));
+  await verifyGoCoreArtifact(path.join(app, RESOURCES), core, identity);
+  await write(
+    HOST,
+    rewriteHostDeclarations(
+      host.toString("utf8"),
+      [...PROGRAMS.map(resource), CORE].map((name) => ({
+        raw: rawOf(name),
+        signed: signed.get(name),
+      })),
+    ),
   );
-  const entrySha256 = { ...source.manifest.entrySha256 };
+  const entrySha256 = { ...manifest.entrySha256 };
   for (const name of [...PROGRAMS, "core-artifact.json", "main.cjs"]) {
     requireValue(
       Object.hasOwn(entrySha256, name),
       `SIGNING_ENTRY_UNDECLARED:${name}`,
     );
-    entrySha256[name] = sha256(await fs.readFile(at(name)));
+    entrySha256[name] = signed.get(resource(name)).sha256;
   }
-  await fs.writeFile(
-    at("build-manifest.json"),
-    json({ ...source.manifest, core, entrySha256 }),
-  );
+  // The launcher is signed after this file, which can only name it as built.
+  const { launcher: rawLauncher, ...rest } = manifest;
+  await write(MANIFEST, json({ ...rest, core, entrySha256, rawLauncher }));
 }
 
-async function sign(run, app, work, component, { identity, team }) {
-  const outer = component === OUTER_COMPONENT;
-  const target = outer ? app : path.join(app, component.path);
-  const { mode } = await fs.lstat(target);
-  const expected = expectedSignature(component, team);
+/** Signs one component and notes the bytes that it got in `signed`. */
+async function sign({ run, app, work, source, signed, identity, team }, part) {
+  const target = part === OUTER_COMPONENT ? app : path.join(app, part.path);
+  const executable = path.join(app, part.executable);
+  requireValue(
+    (await measureFile(executable)).sha256 ===
+      source.entries.get(part.executable).content,
+    `SIGNING_CHANGED_ANOTHER_FILE:${part.executable}`,
+  );
+  const expected = expectedSignature(part, team);
   const entitlements = path.join(work, "entitlements.plist");
-  if (component.entitlements.length > 0)
-    await fs.writeFile(entitlements, entitlementsPlist(component.entitlements));
+  if (part.entitlements.length > 0)
+    await fs.writeFile(entitlements, entitlementsPlist(part.entitlements));
   requireTool(
     run,
     "codesign",
@@ -299,35 +330,55 @@ async function sign(run, app, work, component, { identity, team }) {
       "--options",
       "runtime",
       "--identifier",
-      component.identifier,
+      part.identifier,
       `-r=designated => ${expected.designatedRequirement}`,
-      ...(component.entitlements.length > 0
-        ? ["--entitlements", entitlements]
-        : []),
+      ...(part.entitlements.length > 0 ? ["--entitlements", entitlements] : []),
       target,
     ],
-    `SIGNING_FAILED:${component.path}`,
+    `SIGNING_FAILED:${part.path}`,
   );
-  await fs.chmod(target, mode & 0o777);
+  await fs.chmod(executable, source.entries.get(part.executable).mode);
+  signed.set(part.executable, await measureFile(executable));
   verifiedSignature(run, target, expected);
+  const seal = sealOf(part);
+  if (seal !== null) signed.set(seal, await measureFile(path.join(app, seal)));
+}
+
+/** Signs a private copy. Returns the digest of exactly what was meant. */
+async function signCopy(context) {
+  const { app, source, signed } = context;
+  await copyApp(source.app, app);
+  const changes = () =>
+    [...signed].map(([name, { sha256: digest }]) => [name, digest]);
+  requireValue(
+    (await measureTree(app)).sha256 === source.artifact.artifactSha256,
+    "SIGNING_COPY_MISMATCH",
+  );
+  for (const component of INNER_COMPONENTS) await sign(context, component);
+  await writeInnerManifests(app, source, signed);
+  await assertOnlyChanged(app, source.entries, changes());
+  await sign(context, OUTER_COMPONENT);
+  return assertOnlyChanged(app, source.entries, changes());
 }
 
 /**
  * Reads the signed app again, from its bytes and its signatures alone. Every
- * hash in it has to be true, and every signature the one of the policy.
+ * hash in it has to be true, every signature the one of the policy, and the
+ * whole of it `tree`, also after the last look.
  */
-async function observe(run, app, team) {
+async function observe(run, app, team, tree) {
+  const { digest, entries, bytes } = await snapshotTree(app, [
+    MANIFEST,
+    IDENTITY,
+  ]);
+  requireValue(digest === tree, "SIGNED_APP_CHANGED");
   await assertInventory(app);
-  const manifest = await readJSON(
-    path.join(app, RESOURCES, "build-manifest.json"),
-  );
-  await assertManifestTrue(app, manifest);
+  const manifest = JSON.parse(bytes.get(MANIFEST).toString("utf8"));
+  assertManifestTrue(manifest, entries);
   await verifyGoCoreArtifact(
     path.join(app, RESOURCES),
     manifest.core,
-    assertBuildIdentity(
-      await readJSON(path.join(app, RESOURCES, "build-identity.json")),
-    ),
+    assertBuildIdentity(JSON.parse(bytes.get(IDENTITY).toString("utf8"))),
   );
   const outerSignature = verifiedSignature(
     run,
@@ -335,7 +386,7 @@ async function observe(run, app, team) {
     expectedSignature(OUTER_COMPONENT, team),
   );
   const components = [];
-  for (const component of [...INNER_COMPONENTS, OUTER_COMPONENT]) {
+  for (const component of COMPONENTS) {
     const target = path.join(app, component.path);
     components.push({
       path: component.path,
@@ -346,16 +397,14 @@ async function observe(run, app, team) {
           : verifiedSignature(run, target, expectedSignature(component, team)),
     });
   }
-  return {
-    appTree: await measureTree(app),
-    components: components.sort(byPath),
-    outerSignature,
-  };
+  const appTree = await measureTree(app);
+  requireValue(appTree.sha256 === tree, "SIGNED_APP_CHANGED");
+  return { appTree, components: components.sort(byPath), outerSignature };
 }
 
 /** Raw bytes, policy and what macOS sees now, held against one declaration. */
-async function bind(run, app, source, team, declaration) {
-  const observed = await observe(run, app, team);
+async function bind({ run, app, source, team }, tree, declaration) {
+  const observed = await observe(run, app, team, tree);
   return assertSignedDerivativeBinding(
     declaration ?? {
       schema: SIGNED_DERIVATIVE_SCHEMA,
@@ -367,12 +416,10 @@ async function bind(run, app, source, team, declaration) {
       trustedRaw: source.raw,
       signaturePolicy: {
         outer: expectedSignature(OUTER_COMPONENT, team),
-        components: [...INNER_COMPONENTS, OUTER_COMPONENT]
-          .map((component) => ({
-            path: component.path,
-            signature: expectedSignature(component, team),
-          }))
-          .sort(byPath),
+        components: COMPONENTS.map((component) => ({
+          path: component.path,
+          signature: expectedSignature(component, team),
+        })).sort(byPath),
       },
       observedSigned: {
         ...observed,
@@ -387,111 +434,22 @@ async function bind(run, app, source, team, declaration) {
   );
 }
 
-async function writeDurably(file, value) {
-  const handle = await fs.open(`${file}.next`, "w", 0o600);
-  try {
-    await handle.writeFile(json(value));
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  await fs.rename(`${file}.next`, file);
-  const directory = await fs.open(path.dirname(file), "r");
-  try {
-    await directory.sync();
-  } finally {
-    await directory.close();
-  }
-}
-
-function notaryAnswer(answer) {
-  try {
-    const value = JSON.parse(answer.stdout);
-    return value !== null && typeof value === "object" ? value : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * One submission in the life of a package. The record says `submitting` before
- * the submission leaves, so a lost answer stays unknown and is never sent again.
- */
-async function submit({ run, work, app, source, team, profile }) {
-  const file = path.join(work, "notary.json");
-  const archive = path.join(work, "notary.zip");
-  requireTool(
-    run,
-    "ditto",
-    ["-c", "-k", "--keepParent", app, archive],
-    "SIGNING_ARCHIVE_FAILED",
-  );
-  const record = {
-    schema: NOTARY_SCHEMA,
-    state: "submitting",
-    submissionId: null,
-    team,
-    sourceArtifactSha256: source.artifact.artifactSha256,
-    signedTreeSha256: await treeDigest(app),
-    archiveSha256: (await measureFile(archive)).sha256,
-  };
-  await writeDurably(file, record);
-  const answer = run("notarytool", [
-    "submit",
-    archive,
-    "--keychain-profile",
-    profile,
-    "--output-format",
-    "json",
-    "--no-wait",
-  ]);
-  const { id } = notaryAnswer(answer);
-  if (answer?.status !== 0 || !/^[0-9a-f-]{36}$/iu.test(id ?? ""))
-    throw new Error("NOTARY_SUBMISSION_UNKNOWN");
-  const submitted = { ...record, state: "submitted", submissionId: id };
-  await writeDurably(file, submitted);
-  // Only a wait: what it says is asked again below.
-  run("notarytool", [
-    "wait",
-    id,
-    "--keychain-profile",
-    profile,
-    "--timeout",
-    "30m",
-  ]);
-  return submitted;
-}
-
-function settle({ run, profile }, record) {
-  requireValue(record.state === "submitted", "NOTARY_SUBMISSION_UNKNOWN");
-  const answer = run("notarytool", [
-    "info",
-    record.submissionId,
-    "--keychain-profile",
-    profile,
-    "--output-format",
-    "json",
-  ]);
-  const { id, status } = notaryAnswer(answer);
-  if (answer?.status !== 0 || id !== record.submissionId)
-    throw new Error("NOTARY_STATUS_UNKNOWN");
-  if (status === "In Progress") throw new Error("NOTARY_PENDING");
-  if (status !== "Accepted") throw new Error(`NOTARY_REFUSED:${status}`);
-}
-
-/** Staples a copy, and proves that the ticket is all that was added. */
+/** Staples a copy and proves that the ticket is all that was added. */
 async function staple(run, app, stapled, signedTree) {
-  await fs.rm(stapled, { recursive: true, force: true });
   await copyApp(app, stapled);
   requireTool(run, "stapler", ["staple", stapled], "STAPLE_FAILED");
-  requireTool(run, "stapler", ["validate", stapled], "STAPLE_INVALID");
   const ticket = path.join(stapled, TICKET);
   requireValue(await exists(ticket), "STAPLE_TICKET_MISSING");
+  const { sha256: stamp } = await measureFile(ticket);
   const aside = `${stapled}.ticket`;
   await fs.rename(ticket, aside);
-  const without = await treeDigest(stapled);
+  const { sha256: without } = await measureTree(stapled);
   await fs.rename(aside, ticket);
   requireValue(without === signedTree, "STAPLE_CHANGED_THE_APP");
+  const { digest, entries } = await snapshotTree(stapled);
+  requireValue(entries.get(TICKET).content === stamp, "SIGNED_APP_CHANGED");
+  requireTool(run, "stapler", ["validate", stapled], "STAPLE_INVALID");
+  return digest;
 }
 
 const VENDOR = async () => ({
@@ -503,83 +461,118 @@ const VENDOR = async () => ({
 });
 
 /**
- * Makes `output` from the unsigned package in `source`. `work` keeps an
- * unfinished run; after a submission a new call goes on with that one.
+ * Makes `output` from the unsigned package in `source`. `candidate` is the
+ * digest and build ID that were asked for, `checkout` reads the identity of the
+ * selected sources. `work` keeps an unfinished run; after a submission a new
+ * call goes on with that one. The caller of `work` is alone from the first look
+ * at it until the end: a lock beside it, which no step here removes.
  */
-export async function signPackage({
-  source: directory,
-  work,
-  output,
-  identity,
-  notaryProfile: profile,
-  run,
-  team = SIGNING_TEAM_ID,
-  vendor,
-}) {
+export async function signPackage(options) {
+  const { work, output, identity, notaryProfile, team, run } = {
+    team: SIGNING_TEAM_ID,
+    ...options,
+  };
   pinnedTeam(team);
   signingIdentity(identity, team);
   requireValue(
-    /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(profile ?? ""),
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(notaryProfile ?? ""),
     "NOTARY_PROFILE_INVALID",
   );
+  await fs.mkdir(path.dirname(work), { recursive: true });
+  const lock = await holdFileLock(`${work}.lock`);
+  requireValue(lock.state !== "busy", "SIGNING_BUSY");
+  requireValue(lock.state === "locked", "SIGNING_LOCK_UNAVAILABLE");
+  try {
+    return await signAlone({
+      ...options,
+      team,
+      run,
+      profile: notaryProfile,
+      vendor: options.vendor ?? (await VENDOR()),
+      app: path.join(work, "Farol.app"),
+      output,
+      alone: async () =>
+        requireValue(!(await lock.lost()), "SIGNING_LOCK_LOST"),
+    });
+  } finally {
+    await lock.release();
+  }
+}
+
+async function signAlone(options) {
+  const { run, work, app, output, team, profile, checkout, alone } = options;
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
-  const source = await readUnsigned(directory, vendor ?? (await VENDOR()));
-  const app = path.join(work, "Farol.app");
+  const source = await readUnsigned(
+    options.source,
+    options.candidate,
+    options.vendor,
+  );
+  const assertSource = async () =>
+    assertExactSourceIdentity(await checkout(), source.artifact);
+  await assertSource();
   const declarationFile = path.join(work, "signed-derivative.json");
-  const context = { run, work, app, source, team, profile };
-  let record;
-  if (await exists(path.join(work, "notary.json"))) {
-    record = await readJSON(path.join(work, "notary.json"));
-    requireValue(
-      record.schema === NOTARY_SCHEMA &&
-        record.team === team &&
-        record.sourceArtifactSha256 === source.artifact.artifactSha256,
-      "NOTARY_RECORD_OF_ANOTHER_PACKAGE",
-    );
-  } else {
+  let record = await readSubmission(work, {
+    team,
+    source: source.artifact.artifactSha256,
+  });
+  if (record === null) {
     // Nothing left this Mac yet, so an unfinished attempt is only waste.
     await fs.rm(work, { recursive: true, force: true });
     await fs.mkdir(work, { recursive: true, mode: 0o700 });
-    await copyApp(source.app, app);
-    requireValue(
-      (await treeDigest(app)) === source.artifact.artifactSha256,
-      "SIGNING_COPY_MISMATCH",
-    );
-    for (const component of INNER_COMPONENTS)
-      await sign(run, app, work, component, { identity, team });
-    await writeInnerManifests(app, source);
-    await sign(run, app, work, OUTER_COMPONENT, { identity, team });
+    const context = { ...options, source, signed: new Map() };
+    const tree = await signCopy(context);
     await writeDurably(
       declarationFile,
-      await bind(run, app, source, team, undefined),
+      json(await bind(context, tree, undefined)),
     );
-    record = await submit(context);
+    record = await submit({
+      run,
+      work,
+      app,
+      profile,
+      team,
+      source: source.artifact.artifactSha256,
+      tree,
+      admit: async () => {
+        requireValue(
+          (await measureTree(app)).sha256 === tree,
+          "SIGNED_APP_CHANGED",
+        );
+        await assertSource();
+        await alone();
+      },
+    });
   }
-  settle(context, record);
-  const declaration = await readJSON(declarationFile);
-  await bind(run, app, source, team, declaration);
-  requireValue(
-    declaration.signed.appTree.sha256 === record.signedTreeSha256,
-    "NOTARY_RECORD_OF_ANOTHER_PACKAGE",
-  );
+  settle({ run, profile }, record);
+  // These bytes are bound, and these bytes are published.
+  const derivative = await fs.readFile(declarationFile);
+  const declaration = JSON.parse(derivative.toString("utf8"));
+  await bind({ run, app, source, team }, record.signedTreeSha256, declaration);
 
   const result = path.join(work, "result");
   const signedApp = path.join(result, "Farol.app");
   await fs.rm(result, { recursive: true, force: true });
   await fs.mkdir(result, { mode: 0o700 });
-  await staple(run, app, signedApp, record.signedTreeSha256);
-  const after = await observe(run, signedApp, team);
+  const tree = await staple(run, app, signedApp, record.signedTreeSha256);
+  const after = await observe(run, signedApp, team, tree);
   requireValue(
     same(after.components, declaration.signed.components) &&
       same(after.outerSignature, declaration.signed.outerSignature),
     "SIGNED_APP_CHANGED",
   );
-  const derivative = await fs.readFile(declarationFile);
+  const {
+    electronSourceSha256: rawElectronTreeSha256,
+    runtime: _raw,
+    ...unsigned
+  } = source.artifact;
   const artifact = {
-    ...source.artifact,
+    ...unsigned,
     schema: SIGNED_PACKAGE_SCHEMA,
     artifactPath: path.join(output, "Farol.app"),
-    artifactSha256: after.appTree.sha256,
+    artifactSha256: tree,
+    rawArtifactSha256: source.artifact.artifactSha256,
+    rawElectronTreeSha256,
+    runtime: signedRuntimeClosure(ELECTRON_RUNTIME, RUNTIME),
     signing: {
       kind: "developer-id",
       teamId: team,
@@ -590,30 +583,30 @@ export async function signPackage({
     },
     notarized: true,
   };
-  await fs.writeFile(path.join(result, "signed-derivative.json"), derivative, {
-    mode: 0o600,
-  });
-  await fs.writeFile(path.join(result, "artifact.json"), json(artifact), {
-    mode: 0o600,
-  });
+  const documents = new Map([
+    ["signed-derivative.json", derivative],
+    ["artifact.json", Buffer.from(json(artifact), "utf8")],
+  ]);
+  for (const [name, bytes] of documents)
+    await fs.writeFile(path.join(result, name), bytes, { mode: 0o600 });
   await fs.mkdir(path.dirname(output), { recursive: true });
-  // The one step that makes it a signed package.
+  // One more look at all of it, and then the one step that makes it a signed
+  // package.
+  for (const [name, bytes] of documents)
+    requireValue(
+      (await fs.readFile(path.join(result, name))).equals(bytes),
+      "SIGNED_APP_CHANGED",
+    );
+  requireValue(
+    (await fs.readdir(result)).length === documents.size + 1 &&
+      (await measureTree(signedApp)).sha256 === tree,
+    "SIGNED_APP_CHANGED",
+  );
+  requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
+  await alone();
   await fs.rename(result, output);
   await fs.rm(work, { recursive: true, force: true });
   return artifact;
-}
-
-function macTool(tool, arguments_) {
-  const [command, prefix] = {
-    codesign: ["/usr/bin/codesign", []],
-    ditto: ["/usr/bin/ditto", []],
-    notarytool: ["/usr/bin/xcrun", ["notarytool"]],
-    stapler: ["/usr/bin/xcrun", ["stapler"]],
-  }[tool];
-  return spawnSync(command, [...prefix, ...arguments_], {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-  });
 }
 
 async function main(arguments_) {
@@ -630,19 +623,39 @@ async function main(arguments_) {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   // Before anything is read: without the pinned team there is nothing to do.
   signingIdentity(options.identity, SIGNING_TEAM_ID);
+  const { artifactFile } = candidatePaths(root);
+  const candidate = await readJSON(artifactFile);
+  assertCanonicalArtifactPath(root, candidate);
+  const checkout = async () => sourceIdentity(root, ".");
+  assertExactSourceIdentity(await checkout(), candidate);
   const verified = spawnSync(
     process.execPath,
     [path.join(root, "tooling/verify-package.mjs")],
-    { cwd: root, stdio: "inherit" },
+    {
+      cwd: root,
+      stdio: "inherit",
+      timeout: 15 * 60_000,
+      killSignal: "SIGKILL",
+    },
+  );
+  answered(
+    { status: verified.status, failure: verified.error?.code },
+    "verify-package",
+    "source",
   );
   requireValue(verified.status === 0, "SIGNING_SOURCE_REFUSED");
   const artifact = await signPackage({
-    source: path.join(root, "_output/package"),
+    source: path.dirname(artifactFile),
     work: path.join(root, "_output/signing"),
     output: path.join(root, "_output/signed"),
+    candidate: {
+      artifactSha256: candidate.artifactSha256,
+      buildId: candidate.buildId,
+    },
+    checkout,
     identity: options.identity,
     notaryProfile: options["notary-profile"],
-    run: macTool,
+    run: toolRunner(),
   });
   process.stdout.write(json(artifact));
 }

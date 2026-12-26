@@ -95,21 +95,24 @@ export const LAST_UNSIGNED_RELEASE = Object.freeze({ ...lastUnsigned });
 
 // An installation takes an equal version for an equal digest, and the signed
 // form of a build has another one than the unsigned form.
-export function assertAboveLastUnsigned({ version, buildVersion }) {
+export function assertAboveLastUnsigned(
+  { version, buildVersion },
+  unsigned = LAST_UNSIGNED_RELEASE,
+) {
   const numbers = (value) =>
     /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u
       .exec(value ?? "")
       ?.slice(1)
       .map(BigInt);
   const candidate = numbers(version);
-  const last = numbers(LAST_UNSIGNED_RELEASE.version);
+  const last = numbers(unsigned.version);
   const differs = candidate?.findIndex((value, index) => value !== last[index]);
   if (
     candidate === undefined ||
     differs === -1 ||
     candidate[differs] < last[differs] ||
     !/^[1-9][0-9]{0,8}$/u.test(buildVersion ?? "") ||
-    Number(buildVersion) <= Number(LAST_UNSIGNED_RELEASE.buildVersion)
+    Number(buildVersion) <= Number(unsigned.buildVersion)
   )
     throw new Error("SIGNED_VERSION_NOT_ABOVE_UNSIGNED");
 }

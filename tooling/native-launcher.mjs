@@ -84,6 +84,15 @@ export async function readLauncher(buildRoot, declaration) {
   return bytes;
 }
 
+/**
+ * The build manifest as a package carries it. The compiled launcher is a fact of
+ * the build; a package names it only when it has it.
+ */
+export function packagedManifest(manifest, native) {
+  const { launcher, ...rest } = manifest;
+  return native ? { ...rest, launcher } : rest;
+}
+
 /** The arguments of a build and a package, without the choice of the launcher. */
 export function launcherChoice(arguments_) {
   const choices = arguments_.filter((value) => value.startsWith("--launcher="));

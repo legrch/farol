@@ -7,7 +7,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { treeDigest } from "../../src/pkg/artifact-tree-digest/digest.ts";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
+import { toolRunner } from "../../tooling/apple-tools.mjs";
+import { holdFileLock } from "../../tooling/file-lock.mjs";
 import { SCRIPT_LAUNCHER } from "../../tooling/native-launcher.mjs";
+import {
+  ELECTRON_RUNTIME,
+  runtimeClosure,
+} from "../../tooling/runtime-contract.mjs";
 import {
   rewriteHostDeclarations,
   signPackage,
@@ -44,6 +50,12 @@ let app;
 let work;
 let output;
 let vendor;
+let candidate;
+let checkout;
+// The signing fixture is one above whatever the last unsigned release is.
+const [major, minor, patch] = LAST_UNSIGNED_RELEASE.version.split(".");
+const VERSION = `${major}.${minor}.${Number(patch) + 1}`;
+const BUILD = String(Number(LAST_UNSIGNED_RELEASE.buildVersion) + 1);
 beforeEach(async () => {
   root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-sign-package-")),
@@ -89,14 +101,14 @@ async function seal(change = {}) {
   const resources = path.join(app, RESOURCES);
   const read = (name) => fs.readFile(path.join(resources, name));
   const identity = createBuildIdentity({
-    version: "0.6.0",
-    ...change.identity,
-    buildVersion: "90",
+    version: VERSION,
+    buildVersion: BUILD,
     updateChannel: "github-stable",
     builtAt: "2026-12-26T10:00:00.000Z",
     sourceCommit: "a".repeat(40),
     sourceTreeDigest: "b".repeat(64),
     sourceDirty: false,
+    ...change.identity,
   });
   const declared = async (name) => {
     const bytes = await read(name);
@@ -171,15 +183,26 @@ var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
     "tunnel-client": tunnel.sha256,
     "update-archive.py": archive.sha256,
   };
+  const artifactSha256 = await treeDigest(app);
+  candidate = { artifactSha256, buildId: identity.buildId };
+  checkout = {
+    commit: identity.sourceCommit,
+    treeDigest: identity.sourceTreeDigest,
+    dirty: false,
+  };
   await fs.writeFile(
     path.join(source, "artifact.json"),
     json({
       schema: 7,
+      sourceCommit: identity.sourceCommit,
+      sourceTreeDigest: identity.sourceTreeDigest,
+      electronSourceSha256: vendor.runtimeTree,
+      runtime: runtimeClosure(ELECTRON_RUNTIME, RUNTIME),
       buildId: identity.buildId,
       version: identity.version,
       buildVersion: identity.buildVersion,
       artifactPath: app,
-      artifactSha256: await treeDigest(app),
+      artifactSha256,
       sourceDirty: false,
       signing: { kind: "unsigned", runtimeBytes: "unmodified-vendor-bundle" },
       notarized: false,
@@ -200,6 +223,8 @@ const stage = (signer, options = {}) =>
     notaryProfile: "farol-notary",
     team: TEAM,
     vendor,
+    candidate,
+    checkout: async () => checkout,
     run: signer.run,
     ...options,
   });
@@ -288,7 +313,19 @@ describe("the signing stage", () => {
       expect(host).not.toContain(sha256(raw));
     }
     // The launcher's signature covers this manifest, so it keeps the raw digest.
-    expect(manifest.launcher.sha256).toBe(sha256(program(LAUNCHER)));
+    expect(manifest.launcher).toBeUndefined();
+    expect(manifest.rawLauncher.sha256).toBe(sha256(program(LAUNCHER)));
+    // What came from the vendor is called raw, and the rest is called signed.
+    expect(artifact).toMatchObject({
+      rawArtifactSha256: candidate.artifactSha256,
+      rawElectronTreeSha256: vendor.runtimeTree,
+      runtime: {
+        layout: "nested-signed-vendor-derivative",
+        rawDistribution: ELECTRON_RUNTIME.distribution,
+      },
+    });
+    expect(artifact).not.toHaveProperty("electronSourceSha256");
+    expect(artifact.runtime).not.toHaveProperty("distribution");
 
     const declaration = JSON.parse(derivative);
     const rights = Object.fromEntries(
@@ -420,6 +457,10 @@ describe("the signing stage", () => {
       const first = scriptedSigner({ submit });
       await refused(first, "NOTARY_SUBMISSION_UNKNOWN");
       expect(first.count("notarytool", "submit")).toBe(1);
+      expect(await readJSON(path.join(work, "notary.json"))).toMatchObject({
+        state: "submitting",
+        submissionId: null,
+      });
       const second = scriptedSigner();
       await refused(second, "NOTARY_SUBMISSION_UNKNOWN");
       expect(second.calls).toEqual([]);
@@ -429,10 +470,10 @@ describe("the signing stage", () => {
   it("goes on with a pending submission, and sends it once", async () => {
     await refused(
       scriptedSigner({ notary: ["In Progress"] }),
-      "NOTARY_PENDING",
+      `NOTARY_PENDING:${SUBMISSION}`,
     );
     const offline = scriptedSigner({ notary: [null] });
-    await refused(offline, "NOTARY_STATUS_UNKNOWN");
+    await refused(offline, `NOTARY_STATUS_UNKNOWN:${SUBMISSION}`);
     const later = scriptedSigner();
     const artifact = await stage(later);
     expect(artifact.signing.notarySubmissionId).toBe(SUBMISSION);
@@ -483,6 +524,208 @@ describe("the signing stage", () => {
     expect(signer.count("notarytool", "submit")).toBe(0);
   });
 
+  it("is done by one caller at a time, so nothing is sent twice", async () => {
+    let arrived;
+    let go;
+    const admitted = new Promise((resolve) => (arrived = resolve));
+    const paused = new Promise((resolve) => (go = resolve));
+    const lost = { status: 1, stdout: "", stderr: "connection lost" };
+    const second = scriptedSigner({ submit: lost });
+    const slow = stage(second, {
+      checkout: async () => {
+        arrived();
+        await paused;
+        return checkout;
+      },
+    });
+    const ended = expect(slow).rejects.toThrow("NOTARY_SUBMISSION_UNKNOWN");
+    await admitted;
+    const first = scriptedSigner({ submit: lost });
+    await refused(first, "SIGNING_BUSY");
+    expect(first.calls).toEqual([]);
+    go();
+    await ended;
+    expect(second.count("notarytool", "submit")).toBe(1);
+    const later = scriptedSigner();
+    await refused(later, "NOTARY_SUBMISSION_UNKNOWN");
+    expect(later.calls).toEqual([]);
+    expect(await readJSON(path.join(work, "notary.json"))).toMatchObject({
+      state: "submitting",
+    });
+  });
+
+  it("refuses beside a live or an unknown owner, before it looks", async () => {
+    const owner = await holdFileLock(`${work}.lock`);
+    expect(owner.state).toBe("locked");
+    await fs.mkdir(output);
+    await expect(stage(scriptedSigner())).rejects.toThrow("SIGNING_BUSY");
+    await fs.rmdir(output);
+    await owner.release();
+    await fs.rm(`${work}.lock`);
+    await fs.mkdir(`${work}.lock`);
+    await refused(scriptedSigner(), "SIGNING_LOCK_UNAVAILABLE");
+  });
+
+  it("writes over no submission record that appears meanwhile", async () => {
+    const rival = '{"state":"submitted"}';
+    const signer = scriptedSigner({
+      after: (tool) => {
+        if (tool === "ditto")
+          writeFileSync(path.join(work, "notary.json"), rival);
+      },
+    });
+    await refused(signer, "NOTARY_RECORD_EXISTS");
+    expect(signer.count("notarytool", "submit")).toBe(0);
+    expect(readFileSync(path.join(work, "notary.json"), "utf8")).toBe(rival);
+  });
+
+  it("signs only the candidate of the selected checkout", async () => {
+    const other = { ...checkout, commit: "d".repeat(40) };
+    for (const [code, options] of [
+      ["CANDIDATE_SOURCE_NOT_EXACT", { checkout: async () => other }],
+      [
+        "CANDIDATE_SOURCE_NOT_EXACT",
+        { checkout: async () => ({ ...checkout, dirty: true }) },
+      ],
+      [
+        "SIGNING_SOURCE_NOT_THE_CANDIDATE",
+        { candidate: { ...candidate, artifactSha256: "0".repeat(64) } },
+      ],
+      [
+        "SIGNING_SOURCE_NOT_THE_CANDIDATE",
+        { candidate: { ...candidate, buildId: "0".repeat(64) } },
+      ],
+    ]) {
+      const signer = scriptedSigner();
+      await refused(signer, code, options);
+      expect(signer.calls).toEqual([]);
+    }
+    // The checkout moves while the package is being signed.
+    const answers = [checkout, other];
+    const signer = scriptedSigner();
+    await refused(signer, "CANDIDATE_SOURCE_NOT_EXACT", {
+      checkout: async () => answers.shift(),
+    });
+    expect(signer.count("notarytool", "submit")).toBe(0);
+  });
+
+  it("blesses no change that a signing call made to another file", async () => {
+    for (const name of [
+      `${RESOURCES}/main.cjs`,
+      `${RESOURCES}/build-manifest.json`,
+      `${RESOURCES}/farol-backend`,
+      `${RESOURCES}/THIRD_PARTY_NOTICES.txt`,
+      `${RUNTIME}/Contents/Info.plist`,
+      "Contents/Info.plist",
+      "Contents/added",
+    ])
+      for (const signing of ["libffmpeg.dylib", "Farol.app"]) {
+        await fs.rm(work, { recursive: true, force: true });
+        const signer = scriptedSigner({
+          before: (tool, arguments_) => {
+            if (
+              tool !== "codesign" ||
+              arguments_[0] !== "--force" ||
+              !arguments_.at(-1).endsWith(`/${signing}`)
+            )
+              return;
+            const file = path.join(work, "Farol.app", name);
+            let text = "";
+            try {
+              text = readFileSync(file, "latin1");
+            } catch {
+              // The one that is added.
+            }
+            writeFileSync(file, `${text}\n// changed`, "latin1");
+          },
+        });
+        await refused(signer, "SIGNING_CHANGED_ANOTHER_FILE");
+        expect(signer.count("notarytool", "submit")).toBe(0);
+      }
+  });
+
+  it("publishes no app that changed during the last look", async () => {
+    for (const name of [
+      `${RESOURCES}/shell.html`,
+      `${RESOURCES}/THIRD_PARTY_NOTICES.txt`,
+      "Contents/CodeResources",
+    ]) {
+      await fs.rm(work, { recursive: true, force: true });
+      let done = false;
+      const signer = scriptedSigner({
+        after: (tool, arguments_) => {
+          const target = arguments_.at(-1);
+          // An inner signature is read after the outer one was verified.
+          if (
+            done ||
+            tool !== "codesign" ||
+            !target.includes("/result/Farol.app/") ||
+            !target.endsWith("/tunnel-client")
+          )
+            return;
+          done = true;
+          writeFileSync(path.join(work, "result/Farol.app", name), "changed");
+        },
+      });
+      await refused(signer, "SIGNED_APP_CHANGED");
+      expect(done).toBe(true);
+    }
+  });
+
+  it("publishes the declaration that was bound, not what replaced it", async () => {
+    const file = path.join(work, "signed-derivative.json");
+    let bound;
+    const signer = scriptedSigner({
+      after: (tool, [verb]) => {
+        if (tool !== "stapler" || verb !== "staple") return;
+        bound = readFileSync(file, "utf8");
+        writeFileSync(file, "{}");
+      },
+    });
+    const artifact = await stage(signer);
+    expect(
+      await fs.readFile(path.join(output, "signed-derivative.json"), "utf8"),
+    ).toBe(bound);
+    expect(artifact.signing.derivativeSha256).toBe(sha256(bound));
+  });
+
+  it("tells a call without an answer from a refusal", async () => {
+    const when = (tool, verb) => (called, arguments_) =>
+      called === tool && arguments_[0] === verb ? "timeout" : null;
+    await refused(
+      scriptedSigner({ unanswered: when("codesign", "--force") }),
+      "TOOL_UNANSWERED:codesign --force:timeout",
+    );
+    await refused(
+      scriptedSigner({ unanswered: when("codesign", "-d") }),
+      "TOOL_UNANSWERED:codesign -d:timeout",
+    );
+    await refused(
+      scriptedSigner({ unanswered: when("notarytool", "submit") }),
+      "NOTARY_SUBMISSION_UNKNOWN",
+    );
+    await fs.rm(work, { recursive: true });
+    // A wait without an answer is no answer about the package.
+    await refused(
+      scriptedSigner({
+        unanswered: when("notarytool", "wait"),
+        notary: ["In Progress"],
+      }),
+      `NOTARY_PENDING:${SUBMISSION}`,
+    );
+    await refused(
+      scriptedSigner({ unanswered: when("notarytool", "info") }),
+      `NOTARY_STATUS_UNKNOWN:${SUBMISSION}`,
+    );
+    await refused(
+      scriptedSigner({ unanswered: when("stapler", "staple") }),
+      "TOOL_UNANSWERED:stapler staple:timeout",
+    );
+    const last = scriptedSigner();
+    await stage(last);
+    expect(last.count("notarytool", "submit")).toBe(0);
+  });
+
   it("replaces no earlier result", async () => {
     await fs.mkdir(output);
     const signer = scriptedSigner();
@@ -511,7 +754,7 @@ describe("the unsigned package that is to be signed", () => {
     ],
     [
       "SIGNED_VERSION_NOT_ABOVE_UNSIGNED",
-      () => ({ identity: { version: "0.5.34" } }),
+      () => ({ identity: { version: LAST_UNSIGNED_RELEASE.version } }),
     ],
     ["SIGNING_HOST_DECLARATION_MISSING", () => ({ host: "nothing" })],
     [
@@ -535,6 +778,8 @@ describe("the unsigned package that is to be signed", () => {
 });
 
 describe("the first signed version", () => {
+  // The numbers are about the rule, so they do not move with the releases.
+  const floor = { version: "0.5.34", buildVersion: "89" };
   it.each([
     ["equal version", "0.5.34", "90"],
     ["equal build", "0.5.35", "89"],
@@ -543,9 +788,9 @@ describe("the first signed version", () => {
     ["beta", "0.6.0-owner.beta.1", "90"],
     ["no build", "0.6.0", undefined],
   ])("is refused with an %s", (_name, version, buildVersion) => {
-    expect(() => assertAboveLastUnsigned({ version, buildVersion })).toThrow(
-      "SIGNED_VERSION_NOT_ABOVE_UNSIGNED",
-    );
+    expect(() =>
+      assertAboveLastUnsigned({ version, buildVersion }, floor),
+    ).toThrow("SIGNED_VERSION_NOT_ABOVE_UNSIGNED");
   });
   it.each([
     ["0.5.35", "90"],
@@ -554,7 +799,7 @@ describe("the first signed version", () => {
     ["1.0.0", "90"],
   ])("is taken above both: %s, build %s", (version, buildVersion) => {
     expect(() =>
-      assertAboveLastUnsigned({ version, buildVersion }),
+      assertAboveLastUnsigned({ version, buildVersion }, floor),
     ).not.toThrow();
   });
   // Until a team is pinned, every release is unsigned and moves the pin.
@@ -565,6 +810,34 @@ describe("the first signed version", () => {
       version,
       buildVersion: farolRelease.buildVersion,
     });
+  });
+});
+
+describe("a call of an external tool", () => {
+  const shell = (script, deadline = 10_000) =>
+    toolRunner({
+      shell: { command: "/bin/sh", prefix: ["-c", script], deadline },
+    })("shell", []);
+  it("has a status only when the tool gave one", () => {
+    expect(shell("echo yes; echo no >&2; exit 3")).toEqual({
+      status: 3,
+      failure: null,
+      stdout: "yes\n",
+      stderr: "no\n",
+    });
+    expect(shell("exec sleep 30", 200)).toMatchObject({
+      status: null,
+      failure: "timeout",
+    });
+    expect(shell("kill -TERM $$")).toMatchObject({
+      status: null,
+      failure: "signal:SIGTERM",
+    });
+    expect(
+      toolRunner({
+        none: { command: "/nonexistent/tool", prefix: [], deadline: 1000 },
+      })("none", []),
+    ).toMatchObject({ status: null, failure: "not-run:ENOENT" });
   });
 });
 

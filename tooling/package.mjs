@@ -20,6 +20,7 @@ import { packageInfoPlist } from "./package-platform.mjs";
 import {
   SCRIPT_LAUNCHER,
   launcherChoice,
+  packagedManifest,
   readLauncher,
 } from "./native-launcher.mjs";
 import { normalizePackagedFileModes } from "./package-file-modes.mjs";
@@ -175,9 +176,10 @@ await normalizePackagedFileModes(appResources, {
 // Schema-6 retains this transport name for older embedded verifiers. The
 // payload is the pinned Go executable and is never passed to Python.
 await fs.chmod(path.join(appResources, "update-archive.py"), 0o700);
-await fs.copyFile(
-  path.join(builtRoot, "build-manifest.json"),
+await fs.writeFile(
   path.join(appResources, "build-manifest.json"),
+  `${JSON.stringify(packagedManifest(manifest, nativeLauncher), null, 2)}\n`,
+  { mode: 0o600 },
 );
 await fs.writeFile(
   path.join(appResources, "package.json"),

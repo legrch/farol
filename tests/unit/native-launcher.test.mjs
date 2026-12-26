@@ -10,6 +10,7 @@ import {
   embedLauncher,
   isDeclaredLauncher,
   launcherChoice,
+  packagedManifest,
   readLauncher,
 } from "../../tooling/native-launcher.mjs";
 
@@ -70,6 +71,15 @@ describe("the packaged app's launcher", () => {
     await expect(readLauncher(root, declaration)).rejects.toThrow(
       "NATIVE_LAUNCHER_INVALID",
     );
+  });
+
+  it("is named by a package only when the package has it", () => {
+    const manifest = { schema: 4, launcher: declared(), entries: [] };
+    expect(packagedManifest(manifest, false)).toEqual({
+      schema: 4,
+      entries: [],
+    });
+    expect(packagedManifest(manifest, true)).toEqual(manifest);
   });
 
   it("is only an arm64 program with exactly the declared bytes", () => {

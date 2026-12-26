@@ -1,16 +1,11 @@
 import { createHash } from "node:crypto";
+import { answered, requireTool } from "./apple-tools.mjs";
 
 // What `codesign` says of a signature. `run(tool, arguments)` answers
-// { status, stdout, stderr }; only the caller knows where the tools are.
+// { status, failure, stdout, stderr } as in apple-tools.mjs; only the caller knows where the tools are.
 
 function fail(code, detail) {
   throw new Error(detail ? `${code}:${detail}` : code);
-}
-
-export function requireTool(run, tool, arguments_, code) {
-  const answer = run(tool, arguments_);
-  if (answer?.status !== 0) fail(code, answer?.stderr?.trim().slice(0, 400));
-  return answer;
 }
 
 // codesign prints a requirement in its own spelling: comments for `exists`, and
@@ -55,9 +50,13 @@ const line = (text, name) =>
  * besides, so that a missing hardened runtime or another right is named.
  */
 export function verifiedSignature(run, target, expected) {
-  const shown = run("codesign", ["-d", "--verbose=4", target]);
-  const facts = `${shown?.stderr ?? ""}`;
-  if (shown?.status !== 0) fail("SIGNATURE_MISSING", target);
+  const shown = answered(
+    run("codesign", ["-d", "--verbose=4", target]),
+    "codesign",
+    "-d",
+  );
+  const facts = shown.stderr;
+  if (shown.status !== 0) fail("SIGNATURE_MISSING", target);
   if (line(facts, "Signature") === "adhoc") fail("SIGNATURE_AD_HOC", target);
   if (line(facts, "TeamIdentifier") !== expected.teamId)
     fail("SIGNATURE_TEAM_REFUSED", target);
