@@ -77,7 +77,7 @@ signature in extended attributes, and a ZIP loses them.
 | `core-artifact.json`                                               | backend                                        | step 6       |
 | `main.cjs`, the host's compiled declarations                       | every other built entry, all three Go programs | step 6       |
 | `build-manifest.json` `core`, `entrySha256`                        | the same, and `main.cjs`                       | step 6, last |
-| `build-manifest.json` `launcher`                                   | the launcher **before** signing                | by the build |
+| `build-manifest.json` `rawLauncher`                                | the launcher **before** signing                | step 6, last |
 | `_CodeSignature/CodeResources`, sealed by the launcher's signature | every file of the bundle                       | step 7       |
 | `signed-derivative.json` (beside the app)                          | raw and signed bytes, before the ticket        | step 9       |
 | `artifact.json` (beside the app)                                   | the final tree                                 | step 13      |
@@ -87,7 +87,8 @@ Two holders decide the order:
 
 - `build-manifest.json` can never hold the signed launcher. That signature covers the
   seal, and the seal covers the manifest. The manifest keeps the raw digest as the
-  record of the build; the signed launcher is proven by the outer signature.
+  record of the build, under the name `rawLauncher`; the signed launcher is proven by
+  the outer signature.
 - `main.cjs` holds compiled digests **[today]** (`tooling/build.mjs`,
   `__FAROL_GO_CORE__`, `__FAROL_GO_RESOURCES__`, and the pins of the tunnel client and
   the extractor). Signing changes those programs, so step 6 replaces exactly the raw
@@ -116,6 +117,20 @@ digest is taken after it, and never before. Nothing changes the app after step 1
 `tooling/sign-package.mjs` does steps 1 to 13. Step 14 stays with
 `prepare-release-archive.py` **[part 2]**.
 
+**One owner.** The tool holds a lock beside its work folder from before the first look
+until the end; a second call gets `SIGNING_BUSY`. The folder and the lock belong to
+one user account. The raw bytes are read once, and everything that is written comes
+from that reading. The package has to be the one of the clean selected checkout, which
+is asked again right before the submission. Before and after the outer signature the
+whole app is compared with the raw one: only the listed programs, their seals and the
+three rewritten manifests may differ. The last comparison is right before the result
+gets its name. A program of the same user that writes between that comparison and the
+rename, against the lock, is outside this contract.
+
+Every call of a tool has a deadline. A call that ran out of time or never ran is no
+refusal: it is called `TOOL_UNANSWERED`, and for the notary the submission stays
+unknown or keeps its ID. `NOTARY_PENDING` and `NOTARY_STATUS_UNKNOWN` name the ID.
+
 The notary gets one submission. The tool writes that it is about to submit before it
 submits. An answer that was lost is unknown: the tool never sends again, and only asks
 about a submission whose ID it has. The result has its final name only after step 13,
@@ -128,7 +143,10 @@ tunnel client and the extractor against their pins, the backend and the launcher
 against the build manifest. The signed bytes are a declared derivative in the form of
 [the signed-derivative declaration](../../../signed-derivative-provenance.md): the raw
 digest, the signed digest and the observed signature of each component. The words
-`unmodified-vendor-bundle` are only for an unsigned package.
+`unmodified-vendor-bundle` are only for an unsigned package. In schema 8 whatever
+describes the bytes before signing is called raw: `rawArtifactSha256`,
+`rawElectronTreeSha256` and `runtime.rawDistribution`, with the layout
+`nested-signed-vendor-derivative`.
 
 ## Words of a signed release
 
@@ -162,7 +180,14 @@ be refused on the owner's Mac, after publication, instead of before it.
 
 "Policy check" is `codesign --verify --strict` with the explicit requirement for the
 pinned team and `io.github.legrch.farol`, the hardened runtime, and the same for the
-backend and the Electron runtime. Everything in the last two columns is **[part 2]**.
+backend and the Electron runtime.
+
+`--strict` alone looks at the nested code only as sealed files. Before a digest of a
+package or of a copy becomes a baseline, the check therefore goes to all nested code:
+`codesign --verify --deep --strict` for the app, and the explicit requirement of every
+component in the table above. `--deep` is only for checking.
+
+Everything in the last two columns is **[part 2]**.
 
 | Consumer                                                                                       | Checks today                                                    | Must check for a signed release                                                                           | Answers otherwise                                                                 |
 | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -180,28 +205,51 @@ backend and the Electron runtime. Everything in the last two columns is **[part 
 
 ## No unsigned package after a signed one
 
+**The rule.** An unsigned package, or one of another signer, is refused when any of
+these is true: the running or installed copy is signed, `adopted-baseline/2` exists,
+or `publisher.json` exists. A record that cannot be read counts as existing. It makes
+no difference whether there is an installed copy.
+
 - **In the app.** A signed build is compiled with the team. Its updater accepts only
-  format 2 and a package that passes the policy check. The deciding fact is the
-  signature of the running copy, so no file in the profile can weaken it.
-- **By the installer.** The deciding fact is the signature of the installed copy. If
-  there is no copy, it is one of the two records of the next section; either one alone
-  is enough to refuse an unsigned package.
-- **By hand, in Finder.** Farol cannot stop a copy from being replaced, and an old
-  unsigned build does not know `publisher.json`. A signed build therefore writes its
-  baseline as `farol.adopted-baseline/2`. Build 0.5.34 accepts only `/1`
-  (`adoption.ts`, `AdoptedBaseline`), so where it reads the baseline it refuses to
-  start with `UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` and leaves the record alone. This
-  stops an accidental downgrade. It does not stop someone who can write the profile.
+  format 2 and a package that passes the policy check, whatever the profile says.
+- **By the installer.** It asks for the signature of the installed copy, if there is
+  one, and for both records, always.
+- **By hand, in Finder.** Farol cannot stop a copy from being replaced, and the unsigned
+  copy judges itself. Unsigned builds that have the readers of part 2 refuse to start.
+
+**Accepted limit: 0.5.34 put back by hand.** It may start over a signed copy's profile.
+It takes its own settled `last-update.json` first and then never reads the baseline
+(`startup.ts:523-658`). Without that file it reads the baseline, does not know `/2`,
+and refuses with `UPDATE_ACCEPTED_SOURCE_UNCONFIRMED`. The signed version does not
+change `last-update.json` to prevent this: it is the evidence of another update.
 
 ## The two records of a signed profile
 
-| File                               | Content                                                                                  |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `adopted-baseline.json`            | `farol.adopted-baseline/2`: the fields of `/1`, and `publisher` with team and bundle ID  |
-| `installed-updates/publisher.json` | `farol.publisher/1`: slot, profile path, team, bundle ID, first signed version and build |
+`installed-updates/adopted-baseline.json`, form `farol.adopted-baseline/2`, says what
+was measured in the running copy:
+
+| Field                                | Source                                                |
+| ------------------------------------ | ----------------------------------------------------- |
+| `slot`, `userData`, `adoptedAt`      | as in `/1`                                            |
+| `version`, `buildVersion`, `buildId` | the sealed build identity, equal to the running build |
+| `sourceCommit`, `sourceTreeDigest`   | the same                                              |
+| `artifactSha256`                     | the tree digest, measured after the policy check      |
+| `publisher`: `teamId`, `bundleId`    | what macOS confirmed                                  |
+
+It has no release manifest. The ZIP, its digest and its size are unknown to a copy that
+was placed by hand, so nothing here may need them.
+
+`installed-updates/publisher.json`, form `farol.publisher/1`, has slot, profile path,
+team, bundle ID, and the version and build of the first signed copy.
 
 Go owns both forms and the decision; the desktop gives it the measured facts and shows
 the answer. All of this is **[part 2]**.
+
+**How Go compares `/2` with the next candidate.** Slot, profile, team and bundle ID have
+to be equal, whatever the versions are. Then the rule of `/1` (`profile.go:165-193`)
+with the fields of `/2`: an equal version is admitted only with equal `buildVersion`,
+`buildId` and `artifactSha256`; a higher version only with a higher `buildVersion`;
+everything else is refused.
 
 **Readers first.** Every reader of `/2` and of `publisher.json`, in Go and in the
 desktop, lands before the first writer. `/1` stays readable. A `/2` that is refused is
@@ -209,26 +257,30 @@ never answered by falling back to `/1` or to an unsigned package.
 
 **Order of writing: the baseline first, then `publisher.json`.** Both only after the
 policy check of the running copy, and after every check for a pending or unknown
-update. The baseline goes first because a build up to 0.5.34 knows only that file: from
-then on it refuses too. In the other order a stop would leave a valid `/1`, with which
-an old unsigned copy still starts.
+update. The baseline goes first because it is the only one of the two that 0.5.34 can
+meet at all.
 
-What a start does after a stop between the two:
+What a signed copy does that passes the policy check, when team, bundle ID, slot and
+profile of every record on disk agree with it:
 
-| Left on disk                                  | Signed copy that passes the policy check                                        | Unsigned copy or package                                                                |
-| --------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `/2` alone                                    | team, bundle ID, slot and profile agree: writes `publisher.json`, nothing else  | refused, also by 0.5.34 where it reads the baseline                                     |
-| `publisher.json` alone, or beside an old `/1` | the same agreement: adopts as in a first start, and replaces the unchanged `/1` | refused by every build that knows the file; 0.5.34 does not know it and may still start |
-| both                                          | writes nothing                                                                  | refused                                                                                 |
+| On disk                                                     | At start                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| neither, or a valid `/1` of any build                       | writes `/2`, over the unchanged `/1` if there is one, then `publisher.json`                                |
+| `/2` of the same build with the same digest                 | keeps `/2`; writes `publisher.json` only if it is missing                                                  |
+| `/2` of another signed build, which the copy may follow     | replaces `/2` first, only while its old bytes are unchanged; then writes `publisher.json` if it is missing |
+| `/2` of the same build with another digest                  | refuses, writes nothing                                                                                    |
+| `/2` of another signed build that is newer                  | refuses, writes nothing                                                                                    |
+| `publisher.json` without `/2`, alone or beside a valid `/1` | as in the first row, and keeps `publisher.json`                                                            |
 
-The second row does not come from Farol's own order; it is a profile from which
-somebody removed the baseline. No row leads back to an unsigned package in a build that
-has the readers.
+So a stop between the two writes leaves `/2` alone, and the next start of the same or of
+a newer signed copy completes it. `publisher.json` alone does not come from this order;
+it is a profile from which somebody removed the baseline. An unsigned package is refused
+in every row but the first; there it is refused as soon as the installed copy is signed.
 
-In every row a record with another team, bundle ID, slot or profile path, and one that
-cannot be read, stops the start. It is kept as it is, and neither file is written. A
-missing file is created only where no file is, so a record that appeared meanwhile is
-read again, not written over.
+A record with another team, bundle ID, slot or profile path, and one that cannot be
+read, stops the start. It is kept as it is, and neither file is written. A missing file
+is created only where no file is, so a record that appeared meanwhile is read again,
+not written over.
 
 **Open: one lock over compare and write.** `publishAdoptedRecord`
 (`apps/desktop/update/adoption.ts:343`) compares the old bytes and then writes, in two
@@ -283,6 +335,7 @@ build before publishing it.
 With A, an old record is read first and is never taken for the new build. A valid one
 of another build is replaced only if its bytes are unchanged; an unreadable one stops
 the start and is kept. A pending or unknown update stops the start before any of this.
+The records of a signed profile are compared as in the section above.
 
 A copy that was changed can also change its own check. A protects against accidents, a
 wrong package and a foreign signer in the updater and the installer; on the first
@@ -315,9 +368,15 @@ sets `ELECTRON_FORCE_IS_PACKAGED` and becomes
 `Resources/app/farol-backend run-desktop-launcher`, with the same process ID,
 arguments and exit code.
 
-The build always compiles it and records it in `build-manifest.json` as `launcher`.
-`task package -- --launcher=native` puts it into the package; without the switch the
-package is the same as before. The switch exists because installed copies up to 0.5.34
+Every build that has authenticated Go inputs compiles it. This puts it into the package,
+whose `build-manifest.json` then names it as `launcher`:
+
+```sh
+task package -- --launcher=native --go-inputs=<absolute path of the inputs file>
+```
+
+Without `--launcher=native` the package is the same as before, and its manifest does not
+speak of a program that it does not have. The switch exists because installed copies up to 0.5.34
 verify the next package with their own verifier, which knows only the exact script:
 they answer `PACKAGE_LAUNCHER_INVALID` to a native launcher. A signed package always
 has the native one.
@@ -330,12 +389,26 @@ only that one: ad hoc, linker-signed, no team, no sealed resources.
 
 `release.yml` stays unchanged. When the owner decides, the D16 placeholder becomes:
 
-1. `task package -- --launcher=native --go-inputs=…`;
+1. `task package -- --launcher=native --go-inputs=<absolute path>`;
 2. import the certificate into a temporary keychain, in a protected environment that
    only the owner approves;
 3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`;
 4. delete the temporary keychain, also after a failure;
 5. `prepare-release-archive.py` and `verify-release-assets.mjs` for format 2.
 
-A lost or pending notary answer ends the job. The job is not started again with a new
-submission until the owner has looked up the first one.
+A lost or pending notary answer ends the job. No job makes a new submission until the
+owner has looked up the first one.
+
+A hosted machine is deleted with its job. `_output/signing`, with the signed bytes and
+`notary.json`, and the unsigned package in `_output/package` have to outlive it:
+otherwise a pending submission can never be stapled, and a second job knows nothing of
+the first. There are two routes, and **the owner chooses**:
+
+| Route                                          | How it goes on after a stop                                                                                                             | What it exposes                                                                                                                                                                                                                                                    |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. Hosted job, folders kept outside            | Both folders are saved after every end of step 3, also a failed one, and put back before the next. Only one such job may run at a time. | The certificate and the notary password are secrets of the repository's environment. Artifacts of a public repository can be downloaded by others: they would get a signed app before it is notarized and released. The folders need private or encrypted storage. |
+| B. The owner's Mac, or another disk that stays | The folders simply stay; the same command goes on.                                                                                      | The certificate is in a keychain of that Mac, and nothing of the package leaves it but the submission. The release then depends on that Mac, and hosted checks have to verify the result that it uploads.                                                          |
+
+In route A a machine that is lost in the middle of a submission, before anything is
+saved, leaves no record. So the job also has to save outside that a submission is about
+to start, and a later job that finds this mark without the folder stops for the owner.
