@@ -95,6 +95,8 @@ func (w *world) CleanUp(context.Context, string) lease.Report {
 
 type unpacked struct{ client.PackageExtraction }
 
+func (unpacked) SameBundle() bool { return true }
+
 func (unpacked) Remove() error { return nil }
 
 // machine is a disk and a process table that say yes. No record is there.

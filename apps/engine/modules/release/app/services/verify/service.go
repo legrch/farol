@@ -63,6 +63,9 @@ func judge(ctx context.Context, extraction client.PackageExtraction, m selection
 	if !verification.Extracted(output, root+"/"+verification.App, root+"/"+verification.Artifact) {
 		return mismatch
 	}
+	if err := extraction.PinBundle(); err != nil {
+		return err
+	}
 	artifact, err := extraction.Document(verification.Artifact, verification.MaxDocumentBytes, "")
 	if err != nil {
 		return err
@@ -92,7 +95,7 @@ func judge(ctx context.Context, extraction client.PackageExtraction, m selection
 	if err != nil {
 		return err
 	}
-	if !verification.Measured(measured, m) {
+	if !verification.Measured(measured, m) || !extraction.SameBundle() {
 		return mismatch
 	}
 	return nil

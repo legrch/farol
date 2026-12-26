@@ -260,9 +260,10 @@ func newSettleFolder(t *testing.T, table settleTable, row settleRow) settleFolde
 // settleMachine is what a start asks of the Mac beside its files. Each package and
 // each archive is only named, and never opened.
 type settleMachine struct {
-	row    settleRow
-	folder settleFolder
-	runs   string
+	swapped bool
+	row     settleRow
+	folder  settleFolder
+	runs    string
 	client.PackageExtraction
 }
 
@@ -292,6 +293,8 @@ func (m *settleMachine) Open(context.Context, string, string, selection.Manifest
 	}
 	return "", nil, transfer.Refuse(selection.PackageMismatch, transfer.Reason(m.row.Verify))
 }
+
+func (m *settleMachine) SameBundle() bool { return !m.swapped }
 
 func (m *settleMachine) Remove() error {
 	if m.row.Discard != "" {
@@ -871,7 +874,7 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 
 // Start with an admitted archive and only its immutable binding on disk.
 func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
-	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root"} {
+	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root", "changed bundle"} {
 		t.Run(scenario, func(t *testing.T) {
 			m, disk, undo := liveCopy(t)
 			kept, _, err := disk.Ready(undo.Root)
@@ -943,6 +946,8 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				}
 			}
 			switch scenario {
+			case "changed bundle":
+				m.swapped = true
 			case "other slot":
 				cmd.Slot = "/Applications/Farol.app"
 			case "wrong source":

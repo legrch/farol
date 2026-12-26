@@ -399,7 +399,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	}
 	names, err := s.Updates.Entries(at.Root, op)
 	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
-		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || !held.extraction.SameBundle() {
 		return nil, unknown
 	}
 	// Consume the authority before publication. Keep the extraction alive

@@ -129,6 +129,7 @@ type extraction struct {
 	*Extractions
 	path   string
 	folder *folder
+	bundle *os.File
 	parent *folder
 	held   *stage.Held
 	tools  Tools

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 )
 
 func TestOpenFolder(t *testing.T) {
@@ -65,5 +67,69 @@ func TestRemoveLeavesAFolderThatTookTheName(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(x.path, "foreign")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestTheBundleStaysHeldUntilRemoval(t *testing.T) {
+	for _, change := range []string{"same", "new directory", "link back", "writable", "extraction moved", "linked at entry"} {
+		t.Run(change, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), wrote, "")
+			x := b.begin(t)
+			entry := filepath.Join(x.path, verification.App)
+			if err := os.Mkdir(entry, 0755); err != nil {
+				t.Fatal(err)
+			}
+			replace := func() {
+				if err := os.Rename(entry, entry+".first"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(entry+".first", entry); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if change == "linked at entry" {
+				replace()
+				if x.PinBundle() == nil {
+					t.Fatal("pinned through a link")
+				}
+			} else {
+				if err := x.PinBundle(); err != nil {
+					t.Fatal(err)
+				}
+				switch change {
+				case "new directory":
+					if err := os.Rename(entry, entry+".first"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(entry, 0755); err != nil {
+						t.Fatal(err)
+					}
+				case "link back":
+					replace()
+				case "writable":
+					if err := os.Chmod(entry, 0777); err != nil {
+						t.Fatal(err)
+					}
+				case "extraction moved":
+					old := x.path + "-left"
+					if err := os.Rename(x.path, old); err != nil {
+						t.Fatal(err)
+					}
+					if x.SameBundle() {
+						t.Fatal("followed a moved extraction")
+					}
+					if err := os.Rename(old, x.path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if x.SameBundle() != (change == "same" || change == "extraction moved") {
+					t.Fatal("wrong bundle verdict")
+				}
+			}
+			x.Close()
+			if err := x.Remove(); err != nil || x.SameBundle() {
+				t.Fatal("the folder stayed held", err)
+			}
+		})
 	}
 }

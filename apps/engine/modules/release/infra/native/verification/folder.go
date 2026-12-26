@@ -12,6 +12,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"github.com/legrch/farol/pkg/trace"
 )
 
@@ -152,7 +154,42 @@ func (e *Extractions) empty(f *folder, above ...*folder) error {
 	return e.system.rmdir(above[len(above)-1].root, filepath.Base(f.path))
 }
 
+// PinBundle opens only the application under the extraction we just made.
+// Holding its descriptor prevents inode reuse across verification and restart.
+func (x *extraction) PinBundle() error {
+	mismatch := download.Refuse(selection.PackageMismatch, download.ReasonVerify)
+	if x.bundle != nil || x.loose || unchanged(x.parent, x.folder) != nil {
+		return mismatch
+	}
+	fd, err := unix.Openat(int(x.folder.file.Fd()), verification.App, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return rejection(err)
+	}
+	x.bundle = os.NewFile(uintptr(fd), verification.App)
+	if !x.SameBundle() {
+		return mismatch
+	}
+	return nil
+}
+
+// SameBundle rejects a link even when it points back to the held directory.
+func (x *extraction) SameBundle() bool {
+	if x.bundle == nil || x.loose || unchanged(x.parent, x.folder) != nil {
+		return false
+	}
+	pinned, err := x.bundle.Stat()
+	if err != nil || !pinned.IsDir() || pinned.Mode().Perm()&0022 != 0 {
+		return false
+	}
+	named, err := x.folder.root.Lstat(verification.App)
+	return err == nil && named.IsDir() && os.SameFile(pinned, named)
+}
+
 func (x *extraction) Remove() error {
+	if x.bundle != nil {
+		_ = x.bundle.Close()
+		x.bundle = nil
+	}
 	if x.loose || x.empty(x.folder, x.parent) != nil {
 		return download.Uncertain(download.ReasonCleanup)
 	}

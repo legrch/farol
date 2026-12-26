@@ -24,6 +24,10 @@ type PackageStage interface {
 type PackageExtraction interface {
 	// Root is the folder.
 	Root() string
+	// PinBundle holds the extracted application until Remove. SameBundle
+	// checks directory identity only. Contents are measured separately.
+	PinBundle() error
+	SameBundle() bool
 	// Extract unpacks the held archive and returns what the extractor printed.
 	Extract(context.Context) ([]byte, error)
 	// Document reads a file of the package, of at most limit bytes. digest, when

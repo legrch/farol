@@ -132,6 +132,8 @@ type unpacked struct {
 	machine *machine
 }
 
+func (unpacked) SameBundle() bool { return true }
+
 func (u unpacked) Remove() error { return u.machine.step("remove package") }
 
 // Pending has its own failure while there is no record yet.
