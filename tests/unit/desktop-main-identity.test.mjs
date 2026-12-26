@@ -192,57 +192,41 @@ describe("packaged desktop lifetime admission", () => {
 });
 
 describe("one original desktop binding for every update predecessor", () => {
-  it.each(["apply", "rollback"])(
-    "carries the desktop PID and its birth through %s publication and staging",
-    async (action) => {
-      const { owner, start, native } = original(
-        action === "apply" ? 100 : 200,
-        action === "apply" ? 101 : 201,
-      );
-      const candidate = (buildId, digest) => ({
-        buildId,
-        artifactSha256: digest,
-        build: { version: "0.5.22" },
-        appPath: "/fixture/target.app",
-      });
-      const pair = {
-        source: candidate("source", "old"),
-        target: candidate("target", "new"),
-      };
-      const request = createUpdateRequest(
-        {
-          pair,
-          home: { home: "/fixture/home" },
-          operationId: "operation",
-          action,
-          predecessor: owner,
-        },
-        start,
-        native,
-      );
-      expect(request.pid).toBe(owner.desktopIdentity.desktopPid);
-      expect(request.pid).not.toBe(owner.child.pid);
-      expect(request.processStart).toBe("desktop-birth");
-      const seen = [];
-      await publishAndStage(
-        pair.target,
-        "/fixture/operation",
-        request,
-        {},
-        [],
-        {
-          publish: async (_target, _operation, input) => {
-            seen.push(input.pid);
-            expect(input).toMatchObject(
-              predecessorIdentity(owner, start, native),
-            );
-          },
-          copy: async () => seen.push("copy"),
-        },
-      );
-      expect(seen).toEqual([owner.desktopIdentity.desktopPid, "copy"]);
-    },
-  );
+  it("carries the desktop PID and its birth through publication and staging", async () => {
+    const { owner, start, native } = original(100, 101);
+    const candidate = (buildId, digest) => ({
+      buildId,
+      artifactSha256: digest,
+      build: { version: "0.5.22" },
+      appPath: "/fixture/target.app",
+    });
+    const pair = {
+      source: candidate("source", "old"),
+      target: candidate("target", "new"),
+    };
+    const request = createUpdateRequest(
+      {
+        pair,
+        home: { home: "/fixture/home" },
+        operationId: "operation",
+        predecessor: owner,
+      },
+      start,
+      native,
+    );
+    expect(request.pid).toBe(owner.desktopIdentity.desktopPid);
+    expect(request.pid).not.toBe(owner.child.pid);
+    expect(request.processStart).toBe("desktop-birth");
+    const seen = [];
+    await publishAndStage(pair.target, "/fixture/operation", request, {}, [], {
+      publish: async (_target, _operation, input) => {
+        seen.push(input.pid);
+        expect(input).toMatchObject(predecessorIdentity(owner, start, native));
+      },
+      copy: async () => seen.push("copy"),
+    });
+    expect(seen).toEqual([owner.desktopIdentity.desktopPid, "copy"]);
+  });
   it.each([
     (owner) => ({
       ...owner,

@@ -60,7 +60,7 @@ func TestCrashVectors(t *testing.T) {
 				o.Journal = &Journal{Operation: op, Phase: v.Phase}
 			}
 			got := Assess(o)
-			names := []string{"unresolved", "reconcile_preparation", "explicit_recovery", "rollback_available", "settled_source"}
+			names := []string{"unresolved", "reconcile_preparation", "explicit_recovery", "settled_target", "settled_source"}
 			if names[got.Kind] != v.Want {
 				t.Fatalf("got %+v, want %s", got, v.Want)
 			}
@@ -128,7 +128,7 @@ func TestRecoveryRefusesBindingAndLabelOnlyMatches(t *testing.T) {
 	op := Operation{ID: strings.Repeat("e", 32), Source: source, Target: target}
 	journal := Journal{Operation: op, Phase: "verified"}
 	o := Observation{Operation: op, Journal: &journal, Complete: true, Slot: &target, Previous: &source}
-	if Assess(o).Kind != RollbackAvailable {
+	if Assess(o).Kind != SettledTarget {
 		t.Fatal("fixture baseline")
 	}
 	changed := journal
@@ -164,7 +164,7 @@ func TestSettledObservationDoesNotProveHelperExit(t *testing.T) {
 	}
 	journal := Journal{Operation: op, Phase: "launch_requested"}
 	o := Observation{Operation: op, Journal: &journal, Complete: true, Slot: &target, Previous: &source, HelperExited: ended}
-	if got := Assess(o); got.Kind != RollbackAvailable || got.Launch != LaunchUnknown {
+	if got := Assess(o); got.Kind != SettledTarget || got.Launch != LaunchUnknown {
 		t.Fatalf("settled observation lost measured predecessor or launch uncertainty: %+v", got)
 	}
 	journal.Phase = "new_installed"

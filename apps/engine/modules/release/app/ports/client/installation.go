@@ -9,8 +9,8 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
-// HelperInstallationRuntime extends the recovery port for admitted apply and
-// rollback. Construction, parsed input and these values grant no authority:
+// HelperInstallationRuntime extends the recovery port for an admitted
+// apply. Construction, parsed input and these values grant no authority:
 // trusted composition retains the same real route/lease/slot/admission owner.
 type HelperInstallationRuntime interface {
 	HelperRecoveryRuntime

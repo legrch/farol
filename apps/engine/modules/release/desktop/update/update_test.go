@@ -334,7 +334,7 @@ func (f *fixture) retained() {
 // initialize.
 var names = []string{
 	"acknowledge", "answer", "automatic", "check", "close", "confirm", "download", "later", "manual", "next", "onquit",
-	"open", "prepare", "progress", "quit", "restart", "restore", "scheduled", "skip", "status",
+	"open", "prepare", "progress", "quit", "restart", "scheduled", "skip", "status",
 }
 
 // bodies is one well-formed request body of every method.
@@ -347,7 +347,6 @@ func bodies() map[string]map[string]any {
 	out["status"] = map[string]any{}
 	out["check"]["manual"] = true
 	out["confirm"]["version"] = "2.0.0"
-	out["restore"]["action"] = "recover"
 	out["acknowledge"]["key"] = "noticed"
 	out["automatic"]["enabled"] = true
 	out["onquit"]["enabled"] = true
@@ -373,7 +372,7 @@ func TestOneMethodForEachOfTheService(t *testing.T) {
 	// Only these leave the pipe reader free: they wait.
 	concurrent := []string{
 		"acknowledge", "automatic", "check", "close", "confirm", "download", "later", "manual", "next", "onquit", "open",
-		"prepare", "quit", "restart", "restore", "scheduled", "skip",
+		"prepare", "quit", "restart", "scheduled", "skip",
 	}
 	for _, name := range names {
 		method := methods["release.update."+name]
@@ -502,19 +501,7 @@ func TestAReadyPackageAndItsHandOffsRoundTrip(t *testing.T) {
 	})
 }
 
-func TestARestoreAndASkipRoundTrip(t *testing.T) {
-	bubble(t, func(f *fixture) {
-		open := f.start("release.update.open", deadlined(map[string]any{"ports": ported()}))
-		f.answer(rules.RecoverRetained, map[string]any{"result": "restored", "restored": map[string]any{"recoveryVersion": "1.0.0"}})
-		f.answer(rules.Publish, doneBody)
-		is(t, result(t, open), "ok", "")
-		restore := f.start("release.update.restore", deadlined(map[string]any{"action": "recover"}))
-		f.answer(rules.Publish, doneBody)
-		if effect := f.answer(rules.RestorePrevious, map[string]any{"result": "accepted"}); value(effect.Action) != "recover" {
-			t.Fatalf("restore %+v", effect)
-		}
-		is(t, result(t, restore), "ok", "")
-	})
+func TestASkipRoundTrips(t *testing.T) {
 	bubble(t, func(f *fixture) {
 		f.opened(ported())
 		f.offered()

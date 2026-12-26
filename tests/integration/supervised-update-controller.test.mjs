@@ -867,9 +867,6 @@ describe("supervisor reporting with the real updater lifecycle", () => {
         download: async () => {
           throw new Error("UNEXPECTED_DOWNLOAD");
         },
-        restore: async () => {
-          throw new Error("UNEXPECTED_RESTORE");
-        },
         publish: options.publish,
         ...effects,
       });

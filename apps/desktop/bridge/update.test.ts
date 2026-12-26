@@ -41,7 +41,6 @@ type Command = Readonly<{
   do: string;
   manual: boolean;
   version: string;
-  action: "recover" | "rollback";
   expectedBuildId?: string;
   request: unknown;
   key: string;
@@ -134,7 +133,6 @@ const ordered = [
   "later",
   "restart",
   "confirm",
-  "restore",
   "automatic",
   "onquit",
 ];
@@ -242,7 +240,6 @@ const required = [
   "defer",
   "retain",
   "restart",
-  "restore",
 ];
 
 type Held = {
@@ -322,7 +319,6 @@ function harness(present: readonly string[], steps: Event[][] | undefined) {
     later: () => updater.later(),
     restart: () => updater.restart(),
     restartConfirmed: (step) => updater.restartConfirmed(step.version),
-    restore: (step) => updater.restore(step.action),
     prepareLocal: (step) => updater.prepareLocal(step.expectedBuildId),
     close: () => updater.close(),
     applyOnNormalQuit: (step) =>
@@ -534,7 +530,6 @@ describe("release updater scenario table through the driver", () => {
       "failed",
       "idle",
       "ready",
-      "recovery",
     ]);
     expect(seen(nested("progress", "stage"))).toStrictEqual([
       "transferring",
@@ -760,7 +755,6 @@ describe("release update driver over a pipe", () => {
     skip: { ok: true },
     defer: { ok: true },
     restart: { status: "accepted" },
-    restore: { status: "accepted" },
     applyOnQuit: { status: "accepted" },
     notice: { key: "version:2.0.0", seen: false, blockedBy: null },
     noticeSeen: { ok: true },
@@ -825,7 +819,6 @@ describe("release update driver over a pipe", () => {
       failed("UPDATE_LATER_OUTCOME_UNKNOWN"),
     ],
     ["restart", "restart", { package: named }, unknownHandoff],
-    ["restore", "restore", { action: "recover" }, unknownHandoff],
     [
       "applyOnQuit",
       "applyOnQuit",
@@ -902,7 +895,6 @@ describe("release update driver over a pipe", () => {
     prepareLocal: { phase: "downloading" },
     retain: { phase: "downloading" },
     restart: { phase: "applying", version: "2.0.0" },
-    restore: { phase: "applying", version: "2.0.0" },
     notice: offered,
     noticeSeen: offered,
     noticeFailureResolved: offered,
@@ -919,7 +911,6 @@ describe("release update driver over a pipe", () => {
       prepareLocal: () => driver.prepareLocal(),
       restart: () => driver.restart(),
       restartConfirmed: () => driver.restartConfirmed("2.0.0"),
-      restore: () => driver.restore("recover"),
       acknowledgeNotice: () => driver.acknowledgeNotice("version:2.0.0"),
     };
     for (const [name, command] of Object.entries(commands))
@@ -1152,7 +1143,6 @@ describe("release update driver over a pipe", () => {
   const handoffs: [string, Fields, Fields][] = [
     ["restart", { package: named }, applying],
     ["applyOnQuit", { package: named, deadlineAt: "5000" }, retained],
-    ["restore", { action: "recover" }, applying],
   ];
 
   async function accepting(kind: string, fields: Fields, shown: Fields) {
@@ -2042,7 +2032,6 @@ const excluded: Readonly<Record<string, string>> = {
     "adoption stages no archive; no port returns it",
   UPDATE_ADOPTION_DOWNLOAD_TIMED_OUT:
     "adoption downloads no archive; no port returns it",
-  UPDATE_FORWARD_ONLY: "host.ts shows it where no updater exists",
   UPDATE_INITIALIZATION_FAILED: "host.ts shows it where no updater exists",
   UPDATE_NOT_INSTALLED: "host.ts shows it where no updater exists",
 };

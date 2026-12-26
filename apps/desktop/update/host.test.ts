@@ -11,7 +11,6 @@ import { createUpdateIntents } from "../renderer/updates/intents";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
 import {
-  InstalledUpdateCommandSchema,
   type InstalledUpdateView,
   type NormalQuitUpdateRequest,
   type NormalQuitUpdateReceipt,
@@ -559,7 +558,7 @@ describe("installed update host", () => {
   });
 
   it.each(["rollback", "recover"])(
-    "refuses retired %s without changing retained state",
+    "takes no %s command and keeps its state",
     async (kind) => {
       const retained = Object.freeze({
         phase: "failed" as const,
@@ -569,13 +568,7 @@ describe("installed update host", () => {
       const f = fixture(retained);
       await f.host.initialize();
       for (const value of [{ kind }, { kind, staleField: true }]) {
-        expect(InstalledUpdateCommandSchema.safeParse(value).success).toBe(
-          false,
-        );
-        expect(await f.host.command(value)).toEqual({
-          phase: "unavailable",
-          code: "UPDATE_FORWARD_ONLY",
-        });
+        expect(await f.host.command(value)).toBe(retained);
         expect(f.host.view).toBe(retained);
       }
       expect(f.updater.manualCheck).not.toHaveBeenCalled();
@@ -813,54 +806,6 @@ describe("installed update host", () => {
     expect(f.admission.installedUpdateAdmission).toBe(false);
   });
 
-  // Go refuses an open desktop over a running command. The earlier version is
-  // given back over one, so the desktop closes and says so first.
-  it.each([
-    ["refused", "UPDATE_WORK_PENDING"],
-    ["unreadable settings", "UPDATE_STATE_UNREADABLE"],
-  ])(
-    "closes before it asks for a restore, and opens again: %s",
-    async (what, code) => {
-      const f = fixture();
-      const order: string[] = [];
-      let readable = true;
-      const release = vi.fn(async () => undefined);
-      vi.spyOn(f.admission, "told").mockImplementation(async () => {
-        order.push(`told:${f.admission.installedUpdateAdmission}`);
-        return true;
-      });
-      vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
-        order.push(`hold:${f.admission.installedUpdateAdmission}`);
-        if (what === "refused")
-          return {
-            held: false,
-            status: "refused",
-            code: "UPDATE_WORK_PENDING",
-          };
-        readable = false;
-        return { held: true, release };
-      });
-      const configuration = f.ports.configuration;
-      const host = createInstalledUpdateHost({
-        ...f.ports,
-        configuration: () => (readable ? configuration() : null),
-      });
-      hosts.push(host);
-      await host.initialize();
-      await expect(
-        f
-          .runtime()
-          .acquireAdmission(async () => true, undefined, undefined, true),
-      ).resolves.toEqual({ ok: false, code });
-      expect(order).toEqual(["told:true", "hold:true"]);
-      expect(release).toHaveBeenCalledTimes(what === "refused" ? 0 : 1);
-      expect(f.admission.installedUpdateAdmission).toBe(false);
-      const claim = f.tasks.tryEnter();
-      expect(claim).not.toBeNull();
-      claim!.release();
-    },
-  );
-
   it("holds the update when a save cannot be shown to be kept", async () => {
     const h = await atTheSaveWait(async () => false);
     await expect(h.admit()).resolves.toEqual({
@@ -877,7 +822,6 @@ describe("installed update host", () => {
       stopped: object,
       resumed: object = { status: "done", answer: { outcome: "started" } },
       quit?: { deadlineAt: number },
-      restoring?: true,
     ) {
       const root = await fs.realpath(
         await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
@@ -920,8 +864,6 @@ describe("installed update host", () => {
             relaunch: false,
             requestQuit: false,
           },
-          undefined,
-          restoring,
         );
       return { ...f, host, order, acquire };
     }
@@ -957,16 +899,6 @@ describe("installed update host", () => {
         expect(h.admission.installedUpdateAdmission).toBe(false);
       },
     );
-
-    it("is stopped for a restore as for an update", async () => {
-      const h = await admitted(done, undefined, undefined, true);
-      const result = await h.acquire();
-      if (!result.ok) throw new Error(result.code);
-      expect(h.order).toEqual(["fence", "stop:update:true", "unfence"]);
-      expect(h.admission.installedUpdateAdmission).toBe(true);
-      await result.release();
-      expect(h.order.at(-1)).toBe("resume:false:false");
-    });
 
     // Go answers so where a command that Quit ends is not confirmed to be over.
     it("puts the update of a Quit off where its stop is not confirmed", async () => {

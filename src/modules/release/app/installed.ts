@@ -39,7 +39,6 @@ import {
   preparationFailureView,
   readyPreservedByRefusal,
   recoveredView,
-  restoreTargetVersion,
 } from "./view";
 
 export type ConfirmedUpdateRestart = Readonly<{
@@ -112,8 +111,6 @@ export type InstalledUpdaterPorts = Readonly<{
     | Readonly<{
         ok: true;
         update: ReadyUpdate | null;
-        rollbackVersion?: string;
-        recoveryVersion?: string;
       }>
     | KnownFailure
   >;
@@ -159,7 +156,6 @@ export type InstalledUpdaterPorts = Readonly<{
     update: ReadyUpdate,
     context: NormalQuitApplyContext,
   ): Promise<UpdateHandoff>;
-  restore(action: "recover" | "rollback"): Promise<UpdateHandoff>;
   publish(view: UpdateView): void;
 }>;
 
@@ -199,7 +195,6 @@ export class InstalledUpdater {
   // GitHub's limit: nothing is asked of it before this time.
   private limitedUntil = 0;
   private closed = false;
-  private rollbackVersion: string | undefined;
   private drained: Promise<void> = Promise.resolve();
   private finishDrain: () => void = () => undefined;
   private closing: Promise<void> | null = null;
@@ -423,7 +418,7 @@ export class InstalledUpdater {
       if (!Number.isFinite(now) || now >= request.deadlineAt)
         return { status: "skipped", code: "UPDATE_QUIT_DEADLINE_EXPIRED" };
       // No download, retained-record rewrite or renderer ACK belongs here.
-      // Later/restore's deferred flag postpones an explicit restart; the new
+      // Later's deferred flag postpones an explicit restart; the new
       // confirmed Quit consent still selects this retained, verified candidate.
       dispatched = true;
       const outcome = await this.ports.applyOnQuit(this.ready, {
@@ -649,7 +644,6 @@ export class InstalledUpdater {
       !this.isClosing() &&
       !this.ready &&
       this.view.phase !== "applying" &&
-      this.view.phase !== "recovery" &&
       !(this.view.phase === "failed" && this.view.recoveryRequired)
     );
   }
@@ -665,9 +659,7 @@ export class InstalledUpdater {
         await this.publish({ ...knownReady, blockedBy: prepared.code });
         return;
       }
-      await this.publish(
-        preparationFailureView(prepared, !!knownReady, this.rollbackVersion),
-      );
+      await this.publish(preparationFailureView(prepared, !!knownReady));
       return;
     }
     // Quit still settles the durable staging intent. A completed, verified
@@ -676,9 +668,7 @@ export class InstalledUpdater {
     if (retention) {
       // A replacement retain was dispatched: even a known failure cannot
       // prove the original retained record is still authoritative.
-      await this.publish(
-        preparationFailureView(retention, !!knownReady, this.rollbackVersion),
-      );
+      await this.publish(preparationFailureView(retention, !!knownReady));
       return;
     }
     this.ready = prepared.update;
@@ -736,11 +726,7 @@ export class InstalledUpdater {
         }
       }
       const restored = await this.ports.recover();
-      if (restored.ok && !restored.recoveryVersion) {
-        if (restored.update) this.ready = restored.update;
-        else if (restored.rollbackVersion)
-          this.rollbackVersion = restored.rollbackVersion;
-      }
+      if (restored.ok && restored.update) this.ready = restored.update;
       const recovered = recoveredView(restored);
       if (recovered) await this.publishInitializationState(recovered);
     } catch {
@@ -909,22 +895,11 @@ export class InstalledUpdater {
           code: found.code,
           recoveryRequired: found.recoveryRequired ?? false,
           ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
-          // Discovery has not staged or dispatched anything. Its known failure
-          // cannot revoke the independently reconciled local predecessor.
-          ...(!found.recoveryRequired && this.rollbackVersion
-            ? { rollbackVersion: this.rollbackVersion }
-            : {}),
         });
         return;
       }
       if (!found.available) {
-        await this.publish({
-          phase: "idle",
-          checkedAt: now,
-          ...(this.rollbackVersion
-            ? { rollbackVersion: this.rollbackVersion }
-            : {}),
-        });
+        await this.publish({ phase: "idle", checkedAt: now });
         return;
       }
       this.available = { version: found.version, buildId: found.buildId };
@@ -1101,9 +1076,6 @@ export class InstalledUpdater {
                 phase: "failed",
                 code: "UPDATE_LOCAL_IMPORT_UNAVAILABLE",
                 recoveryRequired: false,
-                ...(this.rollbackVersion
-                  ? { rollbackVersion: this.rollbackVersion }
-                  : {}),
               },
         );
       } finally {
@@ -1241,44 +1213,6 @@ export class InstalledUpdater {
         return;
       }
       // The helper may already have accepted its handoff. Never launch another.
-      await this.publish({
-        phase: "failed",
-        code: "UPDATE_HANDOFF_UNKNOWN",
-        recoveryRequired: true,
-      });
-    } finally {
-      this.finish();
-    }
-  }
-
-  async restore(action: "recover" | "rollback"): Promise<void> {
-    const previous = this.view;
-    const version = restoreTargetVersion(previous, action);
-    if (this.isClosing() || this.busy || !version) return;
-    this.begin();
-    let restoreStarted = false;
-    try {
-      await this.publish({ phase: "applying", version });
-      if (this.isClosing()) return;
-      restoreStarted = true;
-      const outcome = await this.ports.restore(action);
-      if (outcome.status === "blocked") {
-        if (previous.phase === "recovery" || previous.phase === "idle")
-          await this.publish({ ...previous, blockedBy: outcome.code });
-        else if (previous.phase === "failed" && !previous.recoveryRequired)
-          await this.publish({ ...previous, code: outcome.code });
-      } else if (outcome.status === "unknown") {
-        await this.publish({
-          phase: "failed",
-          code: outcome.code,
-          recoveryRequired: true,
-        });
-      }
-    } catch {
-      if (!restoreStarted) {
-        await this.publish(previous);
-        return;
-      }
       await this.publish({
         phase: "failed",
         code: "UPDATE_HANDOFF_UNKNOWN",

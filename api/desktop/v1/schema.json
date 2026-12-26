@@ -141,7 +141,6 @@
     "release.update.prepare": "effect",
     "release.update.restart": "effect",
     "release.update.confirm": "effect",
-    "release.update.restore": "effect",
     "release.update.acknowledge": "effect",
     "release.update.automatic": "effect",
     "release.update.onquit": "effect",
@@ -6764,16 +6763,6 @@
         "version": { "type": "string", "minBytes": 1, "maxBytes": 128 }
       }
     },
-    "ReleaseUpdateRestore": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal",
-          "description": "How long this request may wait. It never cancels the command."
-        },
-        "action": { "type": "string", "values": ["recover", "rollback"] }
-      }
-    },
     "ReleaseUpdateAcknowledge": {
       "type": "object",
       "fields": {
@@ -6866,7 +6855,6 @@
           "type": "string",
           "values": [
             "idle",
-            "recovery",
             "checking",
             "downloading",
             "available",
@@ -6883,11 +6871,6 @@
         "code": { "type": "string", "maxBytes": 1024, "optional": true },
         "recoveryRequired": { "type": "boolean", "optional": true },
         "retryAt": { "type": "decimal", "optional": true },
-        "rollbackVersion": {
-          "type": "string",
-          "maxBytes": 128,
-          "optional": true
-        },
         "notes": { "type": "string", "maxBytes": 16384, "optional": true },
         "notice": { "type": "ReleaseUpdateNotice", "optional": true },
         "progress": { "type": "ReleaseUpdateTransfer", "optional": true },
@@ -6979,7 +6962,6 @@
             "defer",
             "restart",
             "applyOnQuit",
-            "restore",
             "notice",
             "noticeSeen",
             "noticeFailureResolved",
@@ -6992,11 +6974,6 @@
         "view": { "type": "ReleaseUpdateView", "optional": true },
         "package": { "type": "ReleaseUpdatePackage", "optional": true },
         "buildId": { "type": "string", "maxBytes": 128, "optional": true },
-        "action": {
-          "type": "string",
-          "values": ["recover", "rollback"],
-          "optional": true
-        },
         "key": { "type": "string", "maxBytes": 768, "optional": true },
         "version": { "type": "string", "maxBytes": 128, "optional": true },
         "reuse": { "type": "boolean", "optional": true },
@@ -7043,7 +7020,6 @@
             "defer",
             "restart",
             "applyOnQuit",
-            "restore",
             "notice",
             "noticeSeen",
             "noticeFailureResolved",
@@ -7089,19 +7065,7 @@
     "ReleaseUpdateRestored": {
       "type": "object",
       "fields": {
-        "package": { "type": "ReleaseUpdatePackage", "optional": true },
-        "rollbackVersion": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "optional": true
-        },
-        "recoveryVersion": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "optional": true
-        }
+        "package": { "type": "ReleaseUpdatePackage", "optional": true }
       }
     },
     "ReleaseUpdateRecoverAnswer": {

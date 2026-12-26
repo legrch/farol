@@ -210,11 +210,10 @@ func (c chaos) code() string {
 func (c chaos) command() Command {
 	command := Command{
 		Kind: pick(c, Initialize, Check, ManualCheck, ScheduledCheck, Download, Skip, Later, Restart, ConfirmRestart,
-			Restore, PrepareLocal, Close, ApplyOnQuit, Acknowledge, SetAutomatic, SetOnQuit,
+			PrepareLocal, Close, ApplyOnQuit, Acknowledge, SetAutomatic, SetOnQuit,
 			Check, ManualCheck, ScheduledCheck, Download, Restart, Acknowledge, SetAutomatic),
 		Manual:      c.rng.IntN(2) == 0,
 		Version:     pick(c, "2.0.0", "3.0.0", ""),
-		Action:      pick(c, Recover, Rollback, ""),
 		Replacing:   c.rng.IntN(2) == 0,
 		BuildID:     pick(c, "build-a", "build-b"),
 		Key:         pick(c, "key", "other"),
@@ -243,8 +242,7 @@ func (c chaos) answer(effect Effect) Answer {
 		if rarely {
 			return refused
 		}
-		return pick(c, Restored{}, Restored{Retained: true, Package: packageA}, Restored{RollbackVersion: "1.0.0"},
-			Restored{RecoveryVersion: "2.0.0"}, Restored{})
+		return pick(c, Restored{}, Restored{Retained: true, Package: packageA}, Restored{})
 	case Discover:
 		if rarely {
 			return refused
@@ -261,7 +259,7 @@ func (c chaos) answer(effect Effect) Answer {
 			return refused
 		}
 		return Done{}
-	case Apply, ApplyQuitting, RestorePrevious:
+	case Apply, ApplyQuitting:
 		return pick(c, Handoff{Status: Accepted}, Handoff{Blocked, c.code()}, Handoff{Blocked, "UPDATE_WORK_PENDING"},
 			Handoff{Unknown, c.code()}, Handoff{Status: "lost"})
 	case DescribeNotice:
@@ -292,7 +290,7 @@ func (c chaos) answer(effect Effect) Answer {
 // work is the effect kinds that stage, choose or dispatch an update. None may
 // follow one of them whose outcome is unknown.
 var work = []EffectKind{
-	Discover, Transfer, Import, Retain, SkipBuild, DeferBuild, Apply, ApplyQuitting, RestorePrevious,
+	Discover, Transfer, Import, Retain, SkipBuild, DeferBuild, Apply, ApplyQuitting,
 }
 
 // leavesUnknown is whether this answer leaves a possible effect unresolved.
@@ -490,7 +488,7 @@ func (w *world) step() {
 		command = Command{Kind: ApplyOnQuit, Request: QuitRequest{OrdinaryQuit, 1 << 40}, Eligibility: Eligible}
 	}
 	// So is a choice written while an unasked effect is being announced.
-	if w.state.lane.after == announced && w.state.lane.ticket.call == 0 && w.chaos.rng.IntN(3) == 0 {
+	if w.state.lane.after == announced && w.state.lane.ticket.call == 0 && w.chaos.rng.IntN(3) != 0 {
 		command = Command{Kind: pick(w.chaos, SetAutomatic, SetOnQuit), Enabled: w.chaos.rng.IntN(2) == 0}
 	}
 	command.Call = uint64(len(w.calls) + 1)

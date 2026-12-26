@@ -227,7 +227,7 @@ func TestCompositionRealInputHandoffACKAndContinuation(t *testing.T) {
 }
 
 func TestCompositionOrdinaryProcessHandoffStillRequiresLiveMode(t *testing.T) {
-	for _, action := range []string{"apply", "recover", "rollback"} {
+	for _, action := range []string{"apply", "recover"} {
 		for _, relaunch := range []bool{false, true} {
 			t.Run(action+"/"+map[bool]string{false: "closed", true: "relaunch"}[relaunch], func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

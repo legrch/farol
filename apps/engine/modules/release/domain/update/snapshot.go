@@ -4,7 +4,6 @@ type Phase string
 
 const (
 	Idle        Phase = "idle"
-	Recovery    Phase = "recovery"
 	Checking    Phase = "checking"
 	Downloading Phase = "downloading"
 	Available   Phase = "available"
@@ -26,7 +25,6 @@ type View struct {
 	Code             string
 	RecoveryRequired bool
 	RetryAt          int64 // Failed: the end of the limit it met, zero for none
-	RollbackVersion  string
 	Notes            string
 	Noticed          bool
 	Notice           Notice

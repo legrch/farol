@@ -9,12 +9,9 @@ import (
 
 // Readiness retains observations, never an effect/admission capability. Its
 // private values cannot be synthesized from matching public journal fields.
-// Closed rollback additionally binds the exact original revision and pair.
 type Readiness struct {
-	request         release.HelperRequest
-	entries         client.HelperRecoveryEntries
-	revision, phase string
-	recovery        capability.HelperRecoveryPolicies
+	request  release.HelperRequest
+	recovery capability.HelperRecoveryPolicies
 }
 
 func expectedOperation(r release.HelperRequest) release.Operation {
@@ -87,44 +84,6 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 		if e.App.Identity.Device != e.Staged.Identity.Device {
 			return nil, o.refuse("exchange_unsupported")
 		}
-	case "rollback":
-		if release.PredecessorStateUnqualified(r.Source.Version, r.Target.Version) {
-			return nil, o.refuse("predecessor_state_unqualified")
-		}
-		if first.Value == nil {
-			return nil, o.refuse("journal_invalid")
-		}
-		o.phase = first.Value.Phase
-		switch o.phase {
-		case "verified", "completed":
-		case "launch_requested":
-			// Original closed rollback refuses a launch whose outcome is unsettled.
-			if r.Predecessor != nil {
-				return nil, o.refuse("rollback_phase")
-			}
-		default:
-			if r.Predecessor == nil {
-				o.phase = "refused"
-			}
-			return nil, o.refuse("rollback_phase")
-		}
-		// Python closed_rollback_pair reports the observed phase ONLY for the
-		// phase refusal above. Later pre-ACK pair/tree/journal refusals retain
-		// their default refused phase; an observed verified journal is no success.
-		o.phase = "refused"
-		if !owned(e.App) || !owned(e.Previous) || e.Staged.Present || e.Failed.Present || e.RejectedTarget.Present {
-			code := "rollback_pair"
-			if r.Predecessor != nil {
-				code = "closed_rollback_pair"
-			}
-			return nil, o.refuse(code)
-		}
-		if err := o.verify(client.EntryApp, r.Target); err != nil {
-			return nil, err
-		}
-		if err := o.verify(client.EntryPrevious, r.Source); err != nil {
-			return nil, err
-		}
 	case "recover":
 		if first.Value == nil {
 			return nil, o.refuse("journal_invalid")
@@ -157,45 +116,25 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 		return nil, err
 	}
 	if after != e {
-		code := "readiness_pair_changed"
-		if r.Action == "rollback" && r.Predecessor != nil {
-			code = "closed_rollback_pair_changed"
-		}
-		return nil, o.refuse(code)
+		return nil, o.refuse("readiness_pair_changed")
 	}
 	if first.Revision != last.Revision || !sameJournalValue(first.Value, last.Value) {
-		code := "readiness_journal_changed"
-		if r.Action == "rollback" && r.Predecessor != nil {
-			code = "closed_rollback_journal_changed"
-		}
-		return nil, o.refuse(code)
+		return nil, o.refuse("readiness_journal_changed")
 	}
 	if err := o.check(); err != nil {
 		return nil, err
 	}
-	phase := ""
-	if last.Value != nil {
-		phase = last.Value.Phase
-	}
-	return &Readiness{request: r, entries: e, revision: last.Revision, phase: phase, recovery: policy}, nil
+	return &Readiness{request: r, recovery: policy}, nil
 }
 
 // Recheck repeats the actual observations after continuation/Quit under the
-// real admission. Only closed rollback requires an identical pre-ACK journal
-// revision and inode pair; a successful comparison grants no native authority.
+// real admission; a successful comparison grants no native authority.
 func (r *Readiness) Recheck(ctx context.Context, observation client.HelperInstallationObservation) error {
 	if r == nil {
 		return &Failure{Code: "readiness_required", Phase: "refused"}
 	}
-	current, err := InspectInstallation(ctx, r.request, observation, r.recovery)
-	if err != nil {
-		return err
-	}
-	if r.request.Action == "rollback" && r.request.Predecessor != nil &&
-		(r.entries != current.entries || r.revision != current.revision || r.phase != current.phase) {
-		return &Failure{Code: "closed_rollback_pair_changed", Phase: "refused"}
-	}
-	return nil
+	_, err := InspectInstallation(ctx, r.request, observation, r.recovery)
+	return err
 }
 
 func sameJournalValue(a, b *release.Journal) bool {

@@ -1,4 +1,4 @@
-// Package execution owns admitted helper apply and rollback decisions. Ports
+// Package execution owns admitted helper apply decisions. Ports
 // own native custody and effects; this service opens no route or lease and
 // publishes no readiness, continuation, process or relaunch authority.
 package execution
@@ -64,7 +64,7 @@ type Service struct {
 
 // Bind independently parses the captured request. Composition supplies trusted
 // non-panicking/non-typed-nil ports bound to that same immutable request and the
-// existing admitted native owner. Only apply/rollback belong to this service;
+// existing admitted native owner. Only apply belongs to this service;
 // recovery remains the existing recovery application owner.
 func Bind(ctx context.Context, input []byte, parser capability.HelperRequestParser, runtime client.HelperInstallationRuntime) (*Service, error) {
 	bad := func(code string, internal bool, cause error) (*Service, error) {
@@ -112,7 +112,7 @@ func NewCaptured(ctx context.Context, r release.HelperRequest, runtime client.He
 	if err := ctx.Err(); err != nil {
 		return nil, &Failure{Code: "canceled", Phase: "refused", Cause: err}
 	}
-	if r.Action != "apply" && r.Action != "rollback" {
+	if r.Action != "apply" {
 		return nil, &Failure{Code: "input", Phase: "refused"}
 	}
 	return &Service{request: captureRequest(r), runtime: runtime, attempt: make(chan struct{}, 1)}, nil

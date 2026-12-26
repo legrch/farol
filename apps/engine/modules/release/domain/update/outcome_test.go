@@ -17,21 +17,17 @@ func TestALostAnswerIsUnknownAndNeverSentAgain(t *testing.T) {
 		"later":    {func() *harness { return available(t, off) }, Command{Kind: Later}, DeferBuild, "UPDATE_LATER_OUTCOME_UNKNOWN"},
 		"import":   {func() *harness { return initialized(t, off, Restored{}) }, Command{Kind: PrepareLocal}, Import, "UPDATE_LOCAL_IMPORT_UNKNOWN"},
 		"restart":  {func() *harness { return ready(t, off) }, Command{Kind: Restart}, Apply, handoffUnknown},
-		"restore": {
-			func() *harness { return initialized(t, off, Restored{RecoveryVersion: "2.0.0"}) },
-			Command{Kind: Restore, Action: Recover}, RestorePrevious, handoffUnknown,
-		},
 	}
 	for name, test := range cases {
 		h := test.machine()
 		h.do(test.command)
 		h.answer(test.effect, Lost{})
-		if view := h.state.View(); view.Phase != Failed || view.Code != test.code || !view.RecoveryRequired || view.RollbackVersion != "" {
+		if view := h.state.View(); view.Phase != Failed || view.Code != test.code || !view.RecoveryRequired {
 			t.Errorf("%s: %+v", name, view)
 		}
 		for _, again := range []Command{
 			test.command, {Kind: Check, Manual: true}, {Kind: ScheduledCheck}, {Kind: Download}, {Kind: Restart},
-			{Kind: ConfirmRestart, Version: "2.0.0"}, {Kind: PrepareLocal}, {Kind: Restore, Action: Rollback},
+			{Kind: ConfirmRestart, Version: "2.0.0"}, {Kind: PrepareLocal},
 		} {
 			h.do(again)
 			h.sent()
@@ -41,10 +37,10 @@ func TestALostAnswerIsUnknownAndNeverSentAgain(t *testing.T) {
 
 // A lost discovery staged nothing: a later check is allowed.
 func TestALostDiscoveryFencesNothing(t *testing.T) {
-	h := initialized(t, off, Restored{RollbackVersion: "1.0.0"})
+	h := initialized(t, off, Restored{})
 	h.do(Command{Kind: Check, Manual: true})
 	h.answer(Discover, Lost{})
-	if view := h.state.View(); view.Code != "UPDATE_CHECK_FAILED" || view.RecoveryRequired || view.RollbackVersion != "" {
+	if view := h.state.View(); view.Code != "UPDATE_CHECK_FAILED" || view.RecoveryRequired {
 		t.Fatalf("%+v", view)
 	}
 	h.do(Command{Kind: Check, Manual: true})
@@ -78,7 +74,7 @@ func (h *harness) sendsNothingAgain() {
 	for _, command := range []Command{
 		{Kind: Check, Manual: true}, {Kind: ManualCheck}, {Kind: ScheduledCheck}, {Kind: Download}, {Kind: Skip},
 		{Kind: Later}, {Kind: PrepareLocal}, {Kind: PrepareLocal, Replacing: true, BuildID: "build-a"}, {Kind: Restart},
-		{Kind: ConfirmRestart, Version: "2.0.0"}, {Kind: Restore, Action: Recover}, {Kind: Restore, Action: Rollback},
+		{Kind: ConfirmRestart, Version: "2.0.0"},
 	} {
 		h.do(command)
 		h.sent()
@@ -130,13 +126,6 @@ func TestALostPublicationKeepsAFencedResult(t *testing.T) {
 		"restart": {
 			func() *harness { return commanded(ready(t, off), Command{Kind: Restart}) },
 			Apply, Handoff{Unknown, "UPDATE_HELPER_GONE"}, "UPDATE_HELPER_GONE",
-		},
-		"restore": {
-			func() *harness {
-				h := initialized(t, off, Restored{RecoveryVersion: "2.0.0"})
-				return commanded(h, Command{Kind: Restore, Action: Recover})
-			},
-			RestorePrevious, Handoff{Unknown, "UPDATE_HELPER_GONE"}, "UPDATE_HELPER_GONE",
 		},
 	}
 	for name, test := range cases {
@@ -208,7 +197,7 @@ func TestAnUnknownCodeFencesWhateverTheFlagSays(t *testing.T) {
 		}
 		for name, machine := range machines {
 			h := machine()
-			if view := h.state.View(); view.Phase != Failed || view.Code != code || !view.RecoveryRequired || view.RollbackVersion != "" {
+			if view := h.state.View(); view.Phase != Failed || view.Code != code || !view.RecoveryRequired {
 				t.Fatalf("%s, flag %d: %+v", name, recovery, view)
 			}
 			h.sendsNothingAgain()

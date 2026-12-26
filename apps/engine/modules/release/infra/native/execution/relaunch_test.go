@@ -308,9 +308,8 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 		fresh, unsigned bool
 	}{
 		{name: "apply", action: "apply", phase: "rollback_completed"},
-		{name: "rollback", action: "rollback", phase: "completed"},
 		{name: "changed app", action: "apply", changed: true},
-		{name: "changed target", action: "rollback", changed: true},
+		{name: "changed target", action: "apply", changed: true, fresh: true},
 		{name: "the target just installed", action: "apply", phase: "completed", fresh: true},
 		{name: "the target just installed, badly signed", action: "apply", fresh: true, unsigned: true},
 	} {
@@ -322,7 +321,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 			request := f.config.Request
 			request.Schema, request.Action, request.Home = "farol.installed-update/1", c.action, f.root
 			other := request.Target
-			if c.action == "apply" && !c.fresh {
+			if !c.fresh {
 				request.Source, request.Target = installed, other
 			} else {
 				request.Target = installed
@@ -354,7 +353,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				return fence(ctx)
 			}
 			err = reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
-			if c.fresh && len(signed) != 1 || !c.fresh && len(signed) != 0 {
+			if checked := c.fresh && !c.changed; checked && len(signed) != 1 || !checked && len(signed) != 0 {
 				t.Fatal("executable signatures", signed)
 			}
 			if c.changed || c.unsigned {

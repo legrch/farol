@@ -35,7 +35,6 @@ import type {
   RetainedReleaseManifest,
 } from "../../../src/modules/release/domain/github";
 import { compareReleaseVersions } from "../../../src/modules/release/domain/version";
-import { legacyPredecessorRequiresStateRecovery } from "../../../src/modules/release/domain/predecessor";
 import {
   AutomaticUpdatePreferenceResultSchema,
   InstallOnQuitPreferenceResultSchema,
@@ -164,11 +163,9 @@ import {
   quitTimerDelayMs,
   readinessTimeoutMs,
   restoreExitWitnessApplies,
-  restoreFailureHandoff,
   restoreNotStartedMismatch,
   retainedBuildRelation,
   retainedReadyReclaimable,
-  rollbackVersionFor,
   settledReceiptUnchanged,
   startupSettlement,
   unadmittedHandoff,
@@ -185,16 +182,12 @@ import {
   newDownloadStage,
   preparedEntryAllowed,
   restoreExitRecord,
-  restoreIntentFor,
-  restoreIntentWithHelper,
-  restoreNotStartedRecord,
-  restoreRefusalRecord,
   retainedFromReceipt,
   settledJournal,
   settledReceiptRecord,
   stageIdentityOf,
 } from "./intent";
-import { applyRequest, restoreRequest } from "./request";
+import { applyRequest } from "./request";
 import {
   parseRelaunchHint,
   relaunchExpected,
@@ -218,7 +211,6 @@ import {
   stagingUnknown,
   transportUnknown,
 } from "./outcome";
-import { restoreEntryRefusal, restoreSourceMismatch } from "./restore";
 import {
   readyMatches,
   resourcesOriginRefused,
@@ -821,9 +813,6 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
     desktopWorkSettled: () => Promise<boolean>,
     quit?: NormalQuitApplyContext,
     confirmation?: ConfirmedUpdateRestart,
-    // The earlier version is given back: a running command does not keep the
-    // owner on this one, and ends with the stop of the connector.
-    restoring?: true,
   ): Promise<InstalledUpdateAdmission>;
   // Bound to the current normal-Quit hook lifetime, never wire/request data.
   // The host closes this fence before destructive collection or hook settlement.
@@ -1468,8 +1457,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const receiptFile = path.join(root, "last-update.json");
   const adoptedFile = path.join(root, ADOPTED_BASELINE_FILE);
   const restoreFile = path.join(root, "restore-pending.json");
-  let restorable: z.infer<typeof Retained> | null = null;
-  let restoreKind: "recover" | "rollback" | null = null;
   let declinedBuildId: string | null = null;
 
   const runTrusted = async (
@@ -1777,17 +1764,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   };
   const readJournal = (op: z.infer<typeof Operation>) =>
     readOperationJournal(root, op, installLocation);
-  const optionalBuild = async (op: z.infer<typeof Operation>, name: string) => {
-    await verifyBinding(op);
-    const file = path.join(root, op.operationId, name);
-    try {
-      await fs.lstat(file);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-    return readBuild(file);
-  };
   const originalHelperEnded = async (
     record: Pick<z.infer<typeof Retained>, "helper">,
   ) => {
@@ -2044,7 +2020,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     const intent = downloadIntentFor(manifest, download);
     const directory = downloadDirectory(download.id);
     // Bind allocation and the original process before any request or extraction.
-    // A crash can reconcile this exact directory without touching older rollback.
+    // A crash can reconcile this exact directory without touching an older one.
     try {
       await writeRecord(pendingDownloadFile, intent);
       await fs.mkdir(directory, { mode: 0o700 });
@@ -2357,24 +2333,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           journalFile,
           settledJournal(journal, op, settledPhase),
         );
-      let predecessor: z.infer<typeof AcceptedBuild> | null = null;
-      if (settledPhase === "completed") {
-        try {
-          predecessor = await optionalBuild(op, "previous.app");
-        } catch {
-          /* Preserved evidence is not installed content, on any restart. */
-        }
-      } else {
-        declinedBuildId = op.target.buildId;
-      }
-      const rollbackVersion = rollbackVersionFor({
-        phase: settledPhase,
-        predecessor,
-        operation: op,
-        requiresStateRecovery: legacyPredecessorRequiresStateRecovery,
-      });
-      restorable = retained;
-      restoreKind = rollbackVersion ? "rollback" : null;
+      if (settledPhase !== "completed") declinedBuildId = op.target.buildId;
       // The settled journal and installed content establish that this
       // operation no longer needs its archive. Reconcile a prior truncation
       // through the same private handle before acknowledging reclamation.
@@ -2382,7 +2341,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const reclaimed = await reclaimKept(retained.handle, parsed.value);
         if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
         retained = { ...retained, archiveReleased: true };
-        restorable = retained;
       }
       // A settled receipt is historical evidence. Re-observing the same
       // operation must not replace its timestamp or bytes on every launch.
@@ -2430,11 +2388,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           code: "UPDATE_ROLLED_BACK",
           recoveryRequired: false,
         };
-      return {
-        ok: true,
-        update: null,
-        ...(rollbackVersion ? { rollbackVersion } : {}),
-      };
+      return { ok: true, update: null };
     }
     if (pending) return known("UPDATE_RESTORE_OUTCOME_UNKNOWN");
     let current: z.infer<typeof AcceptedBuild>;
@@ -3137,156 +3091,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
       await fs.unlink(pendingDownloadFile);
       return undefined;
-    },
-    restore: async (action) => {
-      const op = restorable?.operation;
-      const entryRefusal = restoreEntryRefusal({
-        supervised: !!supervised,
-        goCoreMissing: options.goCoreArtifact === undefined,
-        releaseUnconfirmed: admissions.releaseUnconfirmed(),
-        admissionHeld: admissions.held(),
-        action,
-        operation: op,
-        requiresStateRecovery: legacyPredecessorRequiresStateRecovery,
-      });
-      if (entryRefusal) return entryRefusal;
-      if (
-        !op ||
-        restoreKind !== action ||
-        operation ||
-        !(await recordAbsent(restoreFile))
-      )
-        return { status: "blocked", code: "UPDATE_RESTORE_NOT_READY" };
-      if (action === "recover" && !(await originalHelperEnded(restorable!)))
-        return { status: "blocked", code: "UPDATE_HELPER_EXIT_UNCONFIRMED" };
-      const helperLifetime = options.helperLifetime;
-      if (!helperLifetime?.available())
-        return {
-          status: "blocked",
-          code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
-        };
-      const admission = await admissions.acquire(
-        undefined,
-        undefined,
-        undefined,
-        true,
-      );
-      if (!admission.ok) return { status: "blocked", code: admission.code };
-      let keepAdmission = false;
-      const attempt = async (): Promise<UpdateHandoff> => {
-        try {
-          if (!(await drained()))
-            return { status: "blocked", code: "UPDATE_WORK_PENDING" };
-          const journal = await readJournal(op);
-          const current = await readBuild(slot);
-          if (restoreSourceMismatch(current, op, options.build))
-            return {
-              status: "blocked",
-              code: "UPDATE_SOURCE_IDENTITY_MISMATCH",
-            };
-          const processStart = await captureInstalledProcessStart(process.pid);
-          let restoreIntent: z.infer<typeof RestoreIntent> = restoreIntentFor({
-            action,
-            operation: op,
-            priorPhase: journal.phase,
-            installedBefore: current,
-          });
-          const currentAdmission = await recheckAdmission(admission);
-          if (!currentAdmission.ok)
-            return { status: "blocked", code: currentAdmission.code };
-          await writeRecord(restoreFile, restoreIntent);
-          keepAdmission = true;
-          const handoff = await startInstalledUpdateHelper(
-            await selectUpdateHelper(current, () => undefined),
-            restoreRequest({
-              action,
-              operation: op,
-              installLocation,
-              pid: process.pid,
-              processStart,
-              ...(options.relaunchPresentation
-                ? { presentation: options.relaunchPresentation }
-                : {}),
-            }),
-            {
-              lifetime: helperLifetime,
-              recordSpawn: async (spawned) => {
-                operation = spawned;
-                if (spawned.pid === null)
-                  throw new Error("UPDATE_HELPER_IDENTITY_UNKNOWN");
-                restoreIntent = restoreIntentWithHelper(
-                  restoreIntent,
-                  spawned.pid,
-                  null,
-                );
-                await writeRecord(restoreFile, restoreIntent);
-                restoreIntent = restoreIntentWithHelper(
-                  restoreIntent,
-                  spawned.pid,
-                  await captureInstalledProcessStart(spawned.pid),
-                );
-                await writeRecord(restoreFile, restoreIntent);
-              },
-            },
-          );
-          operation = handoff.operation;
-          if (
-            (handoff.status === "refused" ||
-              handoff.status === "not_started") &&
-            (await confirmedNoEffect(handoff))
-          ) {
-            if (
-              (await readJournal(op)).phase !== journal.phase ||
-              !sameBuild(await readBuild(slot), current)
-            )
-              return {
-                status: "unknown",
-                code: "UPDATE_RESTORE_OUTCOME_UNKNOWN",
-              };
-            if (handoff.status === "not_started")
-              await writeRecord(
-                restoreFile,
-                restoreNotStartedRecord({
-                  action,
-                  operation: op,
-                  priorPhase: journal.phase,
-                  notStartedAt: current,
-                }),
-              );
-            await writeRecord(
-              path.join(root, op.operationId, "refusal.json"),
-              restoreRefusalRecord({
-                action,
-                operation: op,
-                code: handoff.reason,
-                priorPhase: journal.phase,
-              }),
-            );
-            await clearRestoreIntent();
-            operation = null;
-            keepAdmission = false;
-            return {
-              status: "blocked",
-              code: helperNoEffectCode(handoff.status),
-            };
-          }
-          if (handoff.status !== "ready")
-            return {
-              status: "unknown",
-              code: "UPDATE_RESTORE_OUTCOME_UNKNOWN",
-            };
-          options.quit();
-          return { status: "accepted" };
-        } catch {
-          return restoreFailureHandoff(keepAdmission);
-        }
-      };
-      return admissions.settle(
-        admission,
-        () => keepAdmission,
-        attempt,
-        () => "UPDATE_RESTORE_OUTCOME_UNKNOWN",
-      );
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),
     canInstallOnNormalQuit: () => origin?.kind !== "private-launch",

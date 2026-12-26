@@ -484,26 +484,6 @@ describe("installed helper bounded readiness protocol", () => {
     expect([fenced, measured]).toEqual([1, 1]);
   });
 
-  it("keeps ordinary live rollback on its correlated Quit handoff", async () => {
-    const selected: InstalledUpdateRequest = {
-      ...request,
-      action: "rollback",
-      relaunch: true,
-    };
-    const { child, pending } = await launch(1000, selected);
-    await tick();
-    child.ack.end(JSON.stringify(event(selected)));
-    const result = await pending;
-    expect(result.status).toBe("ready");
-    expect(JSON.parse(Buffer.concat(child.requests).toString())).toMatchObject({
-      action: "rollback",
-      relaunch: true,
-    });
-    expect(child.continues).toEqual([]);
-    child.finish(0, "rolled_back");
-    await result.operation.completion;
-    expect(spawn).toHaveBeenCalledOnce();
-  });
   it("persists the spawned identity before sending program/request bytes or awaiting readiness", async () => {
     let persist!: () => void;
     const recordSpawn = vi.fn(
@@ -1259,13 +1239,12 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
   });
 });
 
-function closedTransferProtocol(action: "apply" | "rollback") {
+describe("closed predecessor apply transfer protocol (Node pipe doubles only)", () => {
   const closedRequest = {
     ...closedApplyRequest,
-    action,
+    action: "apply" as const,
     relaunch: false as const,
   } satisfies InstalledUpdateRequest;
-  const terminalPhase = action === "rollback" ? "rolled_back" : "verified";
 
   it("pins the actual action and current-process proof before asynchronous dispatch", async () => {
     const selected: InstalledUpdateRequest = {
@@ -1284,7 +1263,7 @@ function closedTransferProtocol(action: "apply" | "rollback") {
       lease,
     );
     Object.assign(selected, {
-      action: action === "apply" ? "rollback" : "apply",
+      action: "recover",
       relaunch: true,
     });
     Object.assign(selected.source, { buildId: "0".repeat(64) });
@@ -1297,21 +1276,21 @@ function closedTransferProtocol(action: "apply" | "rollback") {
     const continued = JSON.parse(Buffer.concat(child.continues).toString());
     for (const value of [sent, continued])
       expect(value).toMatchObject({
-        action,
+        action: "apply",
         source: closedRequest.source,
         predecessor: closedRequest.predecessor,
       });
     expect(sent.relaunch).toBe(false);
-    child.finish(0, terminalPhase);
+    child.finish(0, "verified");
     await result.operation.completion;
   });
 
-  it("keeps a possibly effective dispatch unknown when its terminal belongs to the other action", async () => {
+  it("keeps a possibly effective dispatch unknown when its terminal is a compensation", async () => {
     const lease = leaseFixture();
     const child = new Transport();
     child.stdio[6] = new Writable({
       write: (_chunk, _encoding, done) => {
-        child.finish(0, action === "rollback" ? "verified" : "rolled_back");
+        child.finish(0, "rolled_back");
         done();
       },
     });
@@ -1327,13 +1306,13 @@ function closedTransferProtocol(action: "apply" | "rollback") {
     const result = await pending;
     expect(result).toMatchObject({
       status: "outcome_unknown",
-      reason: `closed_${action}_terminal_unconfirmed`,
+      reason: "closed_apply_terminal_unconfirmed",
     });
     expect(result.operation.observe().protocolError).toBe(
-      `closed_${action}_terminal_unconfirmed`,
+      "closed_apply_terminal_unconfirmed",
     );
     expect((await result.operation.completion).terminal?.phase).toBe(
-      action === "rollback" ? "verified" : "rolled_back",
+      "rolled_back",
     );
     expect(result.status).toBe("outcome_unknown");
     expect(lease.release).toHaveBeenCalledOnce();
@@ -1386,7 +1365,7 @@ function closedTransferProtocol(action: "apply" | "rollback") {
     expect(record).toHaveBeenCalledOnce();
     expect(child.requestPipe.writableEnded).toBe(true);
     expect(JSON.parse(Buffer.concat(child.requests).toString())).toMatchObject({
-      action,
+      action: "apply",
       relaunch: false,
       predecessor: closedRequest.predecessor,
     });
@@ -1407,9 +1386,9 @@ function closedTransferProtocol(action: "apply" | "rollback") {
     });
     expect(child.continuation.writableEnded).toBe(true);
     expect(lease.verify).toHaveBeenCalledTimes(3);
-    child.finish(0, terminalPhase);
+    child.finish(0, "verified");
     expect((await result.operation.completion).terminal?.phase).toBe(
-      terminalPhase,
+      "verified",
     );
   });
 
@@ -1436,8 +1415,7 @@ function closedTransferProtocol(action: "apply" | "rollback") {
     );
     await tick();
     const frame = closedEvent(lease, closedRequest);
-    if (kind === "wrong-action")
-      frame.action = action === "apply" ? "rollback" : "apply";
+    if (kind === "wrong-action") frame.action = "recover";
     if (kind === "wrong-source")
       frame.source = { ...frame.source, digest: "0".repeat(64) };
     if (kind === "wrong-target")
@@ -1533,7 +1511,7 @@ function closedTransferProtocol(action: "apply" | "rollback") {
             done(new Error("lost write"));
             return;
           }
-          child.finish(0, terminalPhase);
+          child.finish(0, "verified");
           done();
         },
       });
@@ -1547,7 +1525,7 @@ function closedTransferProtocol(action: "apply" | "rollback") {
       await tick();
       if (kind === "exit-before-continue") {
         child.ack.end();
-        child.finish(0, terminalPhase);
+        child.finish(0, "verified");
       } else child.ack.end(JSON.stringify(closedEvent(lease, closedRequest)));
       const result = await pending;
       expect(result.status).toBe(
@@ -1563,9 +1541,4 @@ function closedTransferProtocol(action: "apply" | "rollback") {
       expect(spawn).toHaveBeenCalledOnce();
     },
   );
-}
-
-describe.each(["apply", "rollback"] as const)(
-  "closed predecessor %s transfer protocol (Node pipe doubles only)",
-  closedTransferProtocol,
-);
+});

@@ -138,7 +138,7 @@ export type InstalledUpdateLaunch =
     }>
   | Readonly<{ status: "ready"; operation: InstalledUpdateOperation }>
   // The transfer was released and one continue frame was written. Completion,
-  // not this result, reports whether the closed apply/rollback actually finished.
+  // not this result, reports whether the closed apply actually finished.
   | Readonly<{ status: "continued"; operation: InstalledUpdateOperation }>
   | Readonly<{
       status: "refused";
@@ -159,9 +159,9 @@ export type InstalledUpdateLaunch =
 /**
  * Spawns the attested Go release helper: `run-closed-release-helper` when a
  * promotion lease is transferred, otherwise `run-live-release-helper`.
- * Only `ready` authorizes normal Quit for apply/rollback or live recover. Every post-spawn
+ * Only `ready` authorizes normal Quit for apply or live recover. Every post-spawn
  * outcome retains the same child via its observation/completion handle.
- * Closed apply/rollback use their explicit transfer barrier and never grant live-app Quit.
+ * A closed apply uses its explicit transfer barrier and never grants live-app Quit.
  * The Go live helper relaunches after a recover and has no offline recover mode,
  * so an offline recover is refused by the helper, not simulated here.
  */
@@ -250,24 +250,14 @@ export async function startInstalledUpdateHelper(
     relaunch: input.relaunch,
   };
   const pinned: InstalledUpdateRequest = input.predecessor
-    ? input.action === "rollback"
-      ? {
-          ...fields,
-          action: "rollback",
-          relaunch: false,
-          predecessor: {
-            ...input.predecessor,
-            stateIdentity: { ...input.predecessor.stateIdentity },
-          },
-        }
-      : {
-          ...fields,
-          action: "apply",
-          predecessor: {
-            ...input.predecessor,
-            stateIdentity: { ...input.predecessor.stateIdentity },
-          },
-        }
+    ? {
+        ...fields,
+        action: "apply",
+        predecessor: {
+          ...input.predecessor,
+          stateIdentity: { ...input.predecessor.stateIdentity },
+        },
+      }
     : { ...fields, action: input.action };
   const selectedLease = options.promotionLease;
   const lease = selectedLease
@@ -468,17 +458,10 @@ export async function startInstalledUpdateHelper(
         !exit.protocolError &&
         exit.terminal &&
         exit.terminal.error === null &&
-        (pinned.action === "rollback"
-          ? exit.terminal.phase === "rolled_back"
-          : ["verified", "completed"].includes(exit.terminal.phase))
+        ["verified", "completed"].includes(exit.terminal.phase)
       )
         finish({ status: "terminal", operation, result: exit });
-      else
-        unknown(
-          pinned.action === "rollback"
-            ? "closed_rollback_terminal_unconfirmed"
-            : "closed_apply_terminal_unconfirmed",
-        );
+      else unknown("closed_apply_terminal_unconfirmed");
     } else finish({ status: "continued", operation });
   };
   const transfer = async (): Promise<void> => {

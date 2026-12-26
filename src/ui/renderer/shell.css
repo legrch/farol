@@ -1291,22 +1291,6 @@ kbd {
 .update-issue p {
   margin: 6px 0;
 }
-.update-block {
-  border-left: 3px solid var(--warn);
-  background: var(--bg);
-  border-radius: 7px;
-  padding: 15px 17px;
-  margin: 20px 0;
-}
-.update-block p {
-  color: var(--muted);
-  font-size: 0.75rem;
-  margin: 7px 0;
-}
-.update-block summary {
-  cursor: pointer;
-  font-size: 0.75rem;
-}
 .update-actions {
   display: flex;
   flex-wrap: wrap;

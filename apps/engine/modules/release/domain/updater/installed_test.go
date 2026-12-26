@@ -18,8 +18,7 @@ func TestSlotNamesTheInstalledBuildOfTheAction(t *testing.T) {
 		{"apply", 0, source, true},
 		{"apply", 1, target, true},
 		{"apply", 2, source, true},
-		{"rollback", 0, target, true},
-		{"rollback", 1, source, true},
+		{"rollback", 1, release.HelperBuild{}, false},
 		{"recover", 1, release.HelperBuild{}, false},
 		{"", 0, release.HelperBuild{}, false},
 	} {

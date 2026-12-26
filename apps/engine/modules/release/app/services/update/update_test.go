@@ -68,13 +68,12 @@ func plausible(random *rand.Rand, effect rules.Effect) rules.Answer {
 		rules.Handoff{Status: rules.Unknown, Code: "UPDATE_HANDOFF_UNKNOWN"})
 	switch effect.Kind {
 	case rules.RecoverRetained:
-		return pick[rules.Answer](random, rules.Restored{}, rules.Restored{Retained: true, Package: staged},
-			rules.Restored{RollbackVersion: "1.0.0"}, rules.Restored{RecoveryVersion: "1.0.0"})
+		return pick[rules.Answer](random, rules.Restored{}, rules.Restored{Retained: true, Package: staged})
 	case rules.Discover:
 		return pick[rules.Answer](random, found, found, rules.Found{}, refused)
 	case rules.Transfer, rules.Import:
 		return pick[rules.Answer](random, rules.Staged{Package: staged}, rules.Staged{Package: staged}, refused)
-	case rules.Apply, rules.ApplyQuitting, rules.RestorePrevious:
+	case rules.Apply, rules.ApplyQuitting:
 		return handoff
 	case rules.DescribeNotice:
 		return rules.Notice{Key: "noticed"}
@@ -103,7 +102,7 @@ type coverage struct {
 
 var counted = []rules.EffectKind{
 	rules.Publish, rules.RecoverRetained, rules.Discover, rules.Transfer, rules.Import, rules.Retain, rules.SkipBuild,
-	rules.DeferBuild, rules.Apply, rules.ApplyQuitting, rules.RestorePrevious, rules.DescribeNotice, rules.MarkSeen,
+	rules.DeferBuild, rules.Apply, rules.ApplyQuitting, rules.DescribeNotice, rules.MarkSeen,
 	rules.ResolveFailure, rules.ReadAutomatic, rules.WriteAutomatic, rules.ReadQuitPreference, rules.WriteQuitPreference,
 	rules.CancelPending,
 }
@@ -187,7 +186,7 @@ func (f *fixture) command(random *rand.Rand) {
 	}
 	s := f.service
 	var err error
-	switch random.IntN(16) {
+	switch random.IntN(15) {
 	case 0:
 		_, err = s.Initialize(ctx, InitializeCommand{})
 	case 1:
@@ -207,16 +206,14 @@ func (f *fixture) command(random *rand.Rand) {
 	case 8:
 		_, err = s.ConfirmRestart(ctx, ConfirmRestartCommand{Version: "2.0.0"})
 	case 9:
-		_, err = s.Restore(ctx, RestoreCommand{Action: pick(random, rules.Recover, rules.Rollback)})
-	case 10:
 		_, err = s.PrepareLocal(ctx, PrepareLocalCommand{})
-	case 11:
+	case 10:
 		_, err = s.Acknowledge(ctx, AcknowledgeCommand{Key: "noticed"})
-	case 12:
+	case 11:
 		_, err = s.SetAutomatic(ctx, SetAutomaticCommand{Enabled: random.IntN(2) == 0, Scope: pick(random, "", rules.DownloadAndInstall)})
-	case 13:
+	case 12:
 		_, err = s.SetOnQuit(ctx, SetOnQuitCommand{Enabled: random.IntN(2) == 0})
-	case 14:
+	case 13:
 		if random.IntN(4) == 0 {
 			_, err = s.ApplyOnQuit(ctx, ApplyOnQuitCommand{
 				Request: rules.QuitRequest{Kind: rules.OrdinaryQuit, DeadlineAt: 1 << 40}, Eligibility: rules.Eligible,

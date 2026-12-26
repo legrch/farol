@@ -45,7 +45,7 @@ func (d shared) state(s state) *state { return newState(d.gates, d.clock, s) }
 // CLOSED. Everything else is refused before any IO or frame, so no later step
 // can reach a launch effect.
 func closedValid(r release.HelperRequest) bool {
-	return r.Predecessor != nil && r.LeaseIdentity != nil && r.InstallLocation != nil && r.Predecessor.Kind == "confirmed_closed" && (r.Action == "apply" || r.Action == "rollback") && !r.Relaunch
+	return r.Predecessor != nil && r.LeaseIdentity != nil && r.InstallLocation != nil && r.Predecessor.Kind == "confirmed_closed" && r.Action == "apply" && !r.Relaunch
 }
 
 // withClosed composes closed custody, pre-ACK application readiness and

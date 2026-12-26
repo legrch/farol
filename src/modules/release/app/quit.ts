@@ -52,8 +52,6 @@ export function quitViewReceipt(
       status: updateOutcomeUnresolved(view.code) ? "unknown" : "blocked",
       code: view.code,
     };
-  if (view.phase === "recovery")
-    return { status: "blocked", code: "UPDATE_RECOVERY_REQUIRED" };
   if (view.phase !== "ready" || !hasReady)
     return { status: "skipped", code: "UPDATE_PACKAGE_NOT_READY" };
   if (view.blockedBy !== null)

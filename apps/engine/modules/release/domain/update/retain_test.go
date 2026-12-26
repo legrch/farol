@@ -23,7 +23,7 @@ func TestAnUnresolvedStagingRefusalIsFencedWithoutTheFlag(t *testing.T) {
 	for _, code := range codes {
 		for _, requirement := range []Requirement{Unstated, NotRequired} {
 			for _, at := range []EffectKind{Transfer, Retain} {
-				h := initialized(t, off, Restored{RollbackVersion: "1.0.0"})
+				h := initialized(t, off, Restored{})
 				h.do(Command{Kind: Check, Manual: true})
 				h.answer(Discover, foundA())
 				h.do(Command{Kind: Download})
@@ -31,7 +31,7 @@ func TestAnUnresolvedStagingRefusalIsFencedWithoutTheFlag(t *testing.T) {
 					h.answer(Transfer, Staged{packageA})
 				}
 				h.answer(at, Refused{Code: code, Recovery: requirement})
-				if view := h.state.View(); !view.RecoveryRequired || view.RollbackVersion != "" {
+				if view := h.state.View(); !view.RecoveryRequired {
 					t.Errorf("%s %s: %+v", at, code, view)
 				}
 			}
@@ -39,13 +39,13 @@ func TestAnUnresolvedStagingRefusalIsFencedWithoutTheFlag(t *testing.T) {
 	}
 }
 
-func TestAKnownRefusalOfAFirstDownloadKeepsTheRollback(t *testing.T) {
-	h := initialized(t, off, Restored{RollbackVersion: "1.0.0"})
+func TestAKnownRefusalOfAFirstDownloadIsNotFenced(t *testing.T) {
+	h := initialized(t, off, Restored{})
 	h.do(Command{Kind: Check, Manual: true})
 	h.answer(Discover, foundA())
 	h.do(Command{Kind: Download})
 	h.answer(Transfer, Refused{Code: "UPDATE_CHECKSUM_MISMATCH"})
-	if view := h.state.View(); view.RecoveryRequired || view.RollbackVersion != "1.0.0" {
+	if view := h.state.View(); view.Phase != Failed || view.Code != "UPDATE_CHECKSUM_MISMATCH" || view.RecoveryRequired {
 		t.Fatalf("%+v", view)
 	}
 }

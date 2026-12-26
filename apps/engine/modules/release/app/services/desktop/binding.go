@@ -19,7 +19,7 @@ func validBuild(b client.DesktopLifetimeBuild) bool {
 // The desktop retains the original helper readiness deadline across this hop.
 func Valid(b client.DesktopLifetimeBinding, desktop int, now int64) bool {
 	return b.Schema == "farol.desktop-helper-lifetime/1" && operation.MatchString(b.OperationID) &&
-		(b.Action == "apply" || b.Action == "recover" || b.Action == "rollback") &&
+		(b.Action == "apply" || b.Action == "recover") &&
 		(b.Location == "shared" || b.Location == "legacy") && validBuild(b.Source) && validBuild(b.Target) &&
 		b.Source.Digest != b.Target.Digest && b.Predecessor.PID == desktop && desktop > 1 &&
 		b.Helper.PID > 1 && b.Helper.PID != desktop &&

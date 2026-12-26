@@ -4,7 +4,6 @@ import (
 	"context"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
-	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -71,13 +70,6 @@ func (a *Adapter) restart() envelope.Method {
 func (a *Adapter) confirm() envelope.Method {
 	return command(a, "ReleaseUpdateConfirm", func(ctx context.Context, s *owner.Service, body wire.ReleaseUpdateConfirm) (*envelope.Outcome, error) {
 		_, err := s.ConfirmRestart(ctx, owner.ConfirmRestartCommand{Version: body.Version})
-		return completed(err)
-	})
-}
-
-func (a *Adapter) restore() envelope.Method {
-	return command(a, "ReleaseUpdateRestore", func(ctx context.Context, s *owner.Service, body wire.ReleaseUpdateRestore) (*envelope.Outcome, error) {
-		_, err := s.Restore(ctx, owner.RestoreCommand{Action: rules.Action(body.Action)})
 		return completed(err)
 	})
 }

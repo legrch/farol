@@ -41,7 +41,7 @@ func TestClosedHelperTerminalMapping(t *testing.T) {
 		{"verified", id, &capability.UpdaterResult{Phase: "verified"}, nil, want("verified", "", true), 0},
 		{"rolled-back", id, &capability.UpdaterResult{Phase: "rolled_back"}, nil, want("rolled_back", "", true), 0},
 		{"result-code", id, &capability.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, nil, want("rolled_back", "target_verification", true), 70},
-		{"failure-refusal", id, nil, failure(executionapp.Failure{Code: "closed_rollback_pair", Phase: "refused"}), want("refused", "closed_rollback_pair", true), 70},
+		{"failure-refusal", id, nil, failure(executionapp.Failure{Code: "operation_exists", Phase: "refused"}), want("refused", "operation_exists", true), 70},
 		{"failure-with-clean-cause", id, nil, failure(executionapp.Failure{Code: "journal_invalid", Phase: "refused", Cause: context.Canceled}), want("refused", "journal_invalid", true), 70},
 		{"failure-beats-result", id, &capability.UpdaterResult{Phase: "verified"}, failure(executionapp.Failure{Code: "x", Phase: "refused"}), want("refused", "x", true), 70},
 		{"error-beats-clean-result", id, &capability.UpdaterResult{Phase: "verified"}, errors.New("late"), want("unknown", "internal", true), 79},

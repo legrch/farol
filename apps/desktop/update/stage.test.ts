@@ -26,11 +26,9 @@ import {
   quitTimerDelayMs,
   readinessTimeoutMs,
   restoreExitWitnessApplies,
-  restoreFailureHandoff,
   restoreNotStartedMismatch,
   retainedBuildRelation,
   retainedReadyReclaimable,
-  rollbackVersionFor,
   settledReceiptUnchanged,
   startupSettlement,
   unadmittedHandoff,
@@ -545,69 +543,6 @@ describe("restore exit witness", () => {
   });
 });
 
-describe("rollback availability", () => {
-  const requires = (_source: string, _target: string) => false;
-  it("is offered for a completed operation with its preserved source", () => {
-    expect(
-      rollbackVersionFor({
-        phase: "completed",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: requires,
-      }),
-    ).toBe(source.version);
-  });
-  it("is never offered after a rollback", () => {
-    expect(
-      rollbackVersionFor({
-        phase: "rolled_back",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: requires,
-      }),
-    ).toBeUndefined();
-  });
-  it("is not offered without a matching preserved predecessor", () => {
-    for (const predecessor of [null, other, target])
-      expect(
-        rollbackVersionFor({
-          phase: "completed",
-          predecessor,
-          operation,
-          requiresStateRecovery: requires,
-        }),
-      ).toBeUndefined();
-  });
-  it("is not offered when the predecessor needs state recovery", () => {
-    const seen: string[][] = [];
-    expect(
-      rollbackVersionFor({
-        phase: "completed",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: (from, to) => {
-          seen.push([from, to]);
-          return true;
-        },
-      }),
-    ).toBeUndefined();
-    expect(seen).toEqual([[source.version, target.version]]);
-  });
-  it("asks about state recovery only for a matching predecessor", () => {
-    let asked = 0;
-    rollbackVersionFor({
-      phase: "completed",
-      predecessor: other,
-      operation,
-      requiresStateRecovery: () => {
-        asked += 1;
-        return false;
-      },
-    });
-    expect(asked).toBe(0);
-  });
-});
-
 describe("settled receipt", () => {
   const retained = {
     schema: "farol.ready-update/1" as const,
@@ -1074,14 +1009,6 @@ describe("helper launch outcomes", () => {
       status: "blocked",
       code: "UPDATE_PREPARE_FAILED",
     });
-    expect(restoreFailureHandoff(true)).toEqual({
-      status: "unknown",
-      code: "UPDATE_RESTORE_OUTCOME_UNKNOWN",
-    });
-    expect(restoreFailureHandoff(false)).toEqual({
-      status: "blocked",
-      code: "UPDATE_RESTORE_PREPARE_FAILED",
-    });
     expect(applyUnsettledCode(true)).toBe("UPDATE_HANDOFF_UNKNOWN");
     expect(applyUnsettledCode(false)).toBe("UPDATE_STAGING_OUTCOME_UNKNOWN");
   });
@@ -1090,7 +1017,6 @@ describe("helper launch outcomes", () => {
     for (const refusal of [
       quitFailureHandoff(true),
       prepareFailureHandoff(true),
-      restoreFailureHandoff(true),
       unadmittedHandoff("outcome_unknown"),
       verificationHandoff("outcome_unknown"),
     ])

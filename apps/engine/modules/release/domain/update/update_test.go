@@ -114,8 +114,6 @@ var differences = map[string]difference{
 		 {"do":"restartConfirmed","version":"2.0.0","calls":[],"done":[["restartConfirmed"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"},
 		 {"do":"check","manual":true,"calls":[],"done":[["check"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"},
 		 {"do":"scheduledCheck","at":90000000,"calls":[],"done":[["scheduledCheck"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"},
-		 {"do":"restore","action":"recover","calls":[],"done":[["restore"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"},
-		 {"do":"restore","action":"rollback","calls":[],"done":[["restore"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"},
 		 {"do":"download","calls":[],"done":[["download"]],"view":"$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"}]`,
 	},
 }
@@ -247,7 +245,7 @@ func decodeAnswer(port EffectKind, value any) (Answer, error) {
 			return Done{}, nil
 		}
 		return nil, fmt.Errorf("publish answer %v", value)
-	case Apply, ApplyQuitting, RestorePrevious:
+	case Apply, ApplyQuitting:
 		if value == nil {
 			return Handoff{}, nil
 		}
@@ -289,7 +287,7 @@ func decodeAnswer(port EffectKind, value any) (Answer, error) {
 	}
 	switch port {
 	case RecoverRetained:
-		out := Restored{RollbackVersion: field[string](r, "rollbackVersion"), RecoveryVersion: field[string](r, "recoveryVersion")}
+		out := Restored{}
 		if update := field[map[string]any](r, "update"); update != nil {
 			staged, err := decodePackage(update)
 			if err != nil {
@@ -321,7 +319,6 @@ func decodeCommand(value map[string]any) (Command, error) {
 	command := Command{Kind: CommandKind(field[string](r, "do"))}
 	command.Manual = field[bool](r, "manual")
 	command.Version = field[string](r, "version")
-	command.Action = Action(field[string](r, "action"))
 	command.Key = field[string](r, "key")
 	command.Enabled = field[bool](r, "enabled")
 	command.Scope = Scope(field[string](r, "scope"))
@@ -382,10 +379,7 @@ func renderView(view View) map[string]any {
 		if view.Checked {
 			out["checkedAt"] = view.CheckedAt
 		}
-		optional("rollbackVersion", view.RollbackVersion)
 		optional("blockedBy", view.BlockedBy)
-	case Recovery:
-		out["version"], out["blockedBy"] = view.Version, orNull(view.BlockedBy)
 	case Downloading:
 		switch view.Progress.Stage {
 		case Transferring:
@@ -409,7 +403,6 @@ func renderView(view View) map[string]any {
 		if view.RetryAt != 0 {
 			out["retryAt"] = view.RetryAt
 		}
-		optional("rollbackVersion", view.RollbackVersion)
 	}
 	if view.Noticed {
 		out["notice"] = map[string]any{"key": view.Notice.Key, "seen": view.Notice.Seen, "blockedBy": orNull(view.Notice.BlockedBy)}
@@ -451,8 +444,6 @@ func renderCall(effect Effect) []any {
 		return append(call, renderPackage(effect.Package), map[string]any{
 			"kind": OrdinaryQuit, "deadlineAt": effect.DeadlineAt, "relaunch": false, "requestQuit": false,
 		})
-	case RestorePrevious:
-		return append(call, string(effect.Action))
 	case SkipBuild, DeferBuild:
 		return append(call, effect.BuildID)
 	case MarkSeen:
@@ -1153,8 +1144,6 @@ func (m *serviceMachine) call(ctx context.Context, command Command) Completion {
 		_, err = s.Restart(ctx, service.RestartCommand{})
 	case ConfirmRestart:
 		_, err = s.ConfirmRestart(ctx, service.ConfirmRestartCommand{Version: command.Version})
-	case Restore:
-		_, err = s.Restore(ctx, service.RestoreCommand{Action: command.Action})
 	case PrepareLocal:
 		_, err = s.PrepareLocal(ctx, service.PrepareLocalCommand{Replacing: command.Replacing, BuildID: command.BuildID})
 	case Close:

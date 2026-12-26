@@ -1174,7 +1174,7 @@ func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 	return
 }
 
-func TestLifecycleCompositionApplyRecoverRollback(t *testing.T) {
+func TestLifecycleCompositionApplyRecover(t *testing.T) {
 	for _, start := range []string{"apply", "observed-exchange"} {
 		t.Run(start, func(t *testing.T) {
 			f := newLifecycleFixture(t)
@@ -1218,34 +1218,6 @@ func TestLifecycleCompositionApplyRecoverRollback(t *testing.T) {
 			f.physical(t, f.repo, "verified")
 			lifecycleRequireTree(t, filepath.Join(f.config.Files.Applications.Name(), "Farol.app"), f.target)
 			lifecycleRequireTree(t, filepath.Join(f.path, "previous.app"), f.source)
-			wire := f.input(t, "rollback")
-			must(t, installScope(f.compositionFixture, context.Background(), func(native client.HelperInstallationRuntime) error {
-				s, err := executionapp.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
-				if err != nil {
-					return err
-				}
-				result, err := s.Rollback(context.Background(), executionapp.RollbackCommand{})
-				if err == nil && (result == nil || result.Result != (executionapp.Result{Phase: "rolled_back"})) {
-					t.Fatal("rollback did not settle original source", result)
-				}
-				return err
-			}))
-			f.physical(t, f.repo, "rolled_back")
-			lifecycleRequireTree(t, filepath.Join(f.config.Files.Applications.Name(), "Farol.app"), f.source)
-			lifecycleRequireTree(t, filepath.Join(f.path, "failed.app"), f.target)
-			for _, name := range []string{"staged.app", "previous.app", "rejected-target.json"} {
-				_, err := os.Lstat(filepath.Join(f.path, name))
-				if !errors.Is(err, os.ErrNotExist) {
-					t.Fatal("explicit rollback left unexpected entry", name, err)
-				}
-			}
-			before = compositionSnapshot(t, f.root)
-			phase, err = f.recover(t)
-			must(t, err)
-			if phase != "rolled_back" || f.owner.retained() != nil {
-				t.Fatal("terminal recovery changed rollback disposition", phase)
-			}
-			f.unchanged(t, before)
 		})
 	}
 }
@@ -1448,8 +1420,7 @@ func TestLifecycleCompositionFailureRetainsOwner(t *testing.T) {
 
 func milestoneRoutes(ctx context.Context) error { return ctx.Err() }
 
-// closed marks the request as a confirmed-closed predecessor request, which
-// binds rollback to the exact pre-ACK journal revision and entry pair.
+// closed marks the request as a confirmed-closed predecessor request.
 func (f *lifecycleFixture) milestoneRequest(action string, closed bool) release.HelperRequest {
 	request := f.config.Request
 	request.Action = action
@@ -1507,7 +1478,7 @@ func (f *lifecycleFixture) milestone(t *testing.T, action string, closed bool) (
 	return m, ready
 }
 
-func TestMilestoneCompositionApplyThenClosedRollback(t *testing.T) {
+func TestMilestoneCompositionAppliesOnce(t *testing.T) {
 	f := newLifecycleFixture(t)
 	before := compositionSnapshot(t, f.root)
 	m, ready := f.milestone(t, "apply", true)
@@ -1531,17 +1502,6 @@ func TestMilestoneCompositionApplyThenClosedRollback(t *testing.T) {
 	if repeated != nil || !errors.As(err, &consumed) || consumed.Code != "execution_attempt_unknown" || !consumed.Uncertain {
 		t.Fatal("a Milestone executed twice", repeated, err)
 	}
-
-	// Closed rollback binds to its own fresh pre-ACK observation.
-	m, ready = f.milestone(t, "rollback", true)
-	result, err = f.execute(t, m, ready)
-	must(t, err)
-	if result == nil || *result != (executionapp.Result{Phase: "rolled_back"}) {
-		t.Fatal("closed rollback did not settle rolled_back", result)
-	}
-	f.physical(t, f.repo, "rolled_back")
-	lifecycleRequireTree(t, filepath.Join(f.config.Files.Applications.Name(), "Farol.app"), f.source)
-	lifecycleRequireTree(t, filepath.Join(f.path, "failed.app"), f.target)
 }
 
 func TestMilestoneCompositionTargetVerificationCompensates(t *testing.T) {
@@ -2233,45 +2193,6 @@ func TestMilestoneRelaunchUnknownOpenOutcomeNeverCompletes(t *testing.T) {
 	}
 }
 
-// Rollback launches the accepted source from its restored absolute slot.
-func TestMilestoneRelaunchRollbackLaunchesRestoredSource(t *testing.T) {
-	f := newFakeRelaunchLifecycle(t)
-	m, ready := f.prepare(t, "apply", false)
-	result, err := f.run(t, m, ready)
-	must(t, err)
-	if result == nil || *result != (executionapp.Result{Phase: "verified"}) {
-		t.Fatal("setup apply", result)
-	}
-	if f.measures != 0 || f.fake.opens != 0 {
-		t.Fatal("a non-relaunch apply launched", f.measures, f.fake.opens)
-	}
-	// An unclean manual rollback restores the old app. Its first journal read
-	// occurs at launch, before the helper publishes rollback_completed.
-	f.config.QuitNote = "predecessor_drain_unconfirmed"
-	f.config.open = func(ctx context.Context, until time.Time, args []string, fence func(context.Context) error) error {
-		requirePredecessorCompatibleJournal(t, f.path, "rollback_launch_requested")
-		return f.fake.open(ctx, until, args, fence)
-	}
-	m, ready = f.prepare(t, "rollback", true)
-	result, err = f.run(t, m, ready)
-	if err != nil {
-		t.Fatal(describe(err))
-	}
-	if result == nil || *result != (executionapp.Result{Phase: "rollback_completed"}) {
-		t.Fatal("rollback with relaunch did not complete", result)
-	}
-	f.physical(t, f.repo, "rollback_completed")
-	requirePredecessorCompatibleJournal(t, f.path, "rollback_completed")
-	if f.measures != 1 || f.builds != 0 || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
-		t.Fatal("restored source did not launch once", f.measures, f.builds, f.fake.opens)
-	}
-	hint := relaunchHintOf(t, f.fake.arguments[0][5])
-	if hint.BuildID != f.config.Request.Source.BuildID || hint.Phase != "rollback_completed" {
-		t.Fatal("wrong source launch hint", hint)
-	}
-	lifecycleRequireTree(t, f.app, f.source)
-}
-
 // A missing capability refuses with nothing opened. The journal has already
 // moved to launch_requested, so the stage is retained for reconciliation rather
 // than reported complete.
@@ -2405,6 +2326,10 @@ func TestPostSwapContentMismatchRollsBackAndRelaunchesPrevious(t *testing.T) {
 	}
 	if !changed || result == nil || result.Phase != "rollback_completed" || result.Code != "target_verification" || f.fake.opens != 1 || f.fake.arguments[0][1] != "-n" || f.fake.arguments[0][3] != f.app {
 		t.Fatal(result, f.fake.arguments)
+	}
+	hint := relaunchHintOf(t, f.fake.arguments[0][5])
+	if hint.BuildID != f.config.Request.Source.BuildID || hint.Phase != "rollback_completed" {
+		t.Fatal("wrong source launch hint", hint)
 	}
 	lifecycleRequireTree(t, f.app, f.source)
 	f.physical(t, f.repo, "rollback_completed")

@@ -217,22 +217,16 @@ func TestHelperMilestoneCompensatesAndRelaunchesPrevious(t *testing.T) {
 	}
 }
 
-func TestHelperMilestoneRecoverRollbackAndHistoricalLaunch(t *testing.T) {
-	for _, state := range []string{"prepared", "verified", "launch_requested", "completed", "rollback"} {
+func TestHelperMilestoneRecoverAndHistoricalLaunch(t *testing.T) {
+	for _, state := range []string{"prepared", "verified", "launch_requested", "completed"} {
 		t.Run(state, func(t *testing.T) {
-			action := "recover"
-			if state == "rollback" {
-				action = "rollback"
-			}
-			request, r := milestoneFixture(action, false)
+			request, r := milestoneFixture("recover", false)
 			request.Relaunch = true
-			if state != "rollback" {
-				r.phase = state
-				if state != "prepared" {
-					r.trees[client.EntryPrevious] = r.trees[client.EntryApp]
-					r.trees[client.EntryApp] = r.trees[client.EntryStaged]
-					delete(r.trees, client.EntryStaged)
-				}
+			r.phase = state
+			if state != "prepared" {
+				r.trees[client.EntryPrevious] = r.trees[client.EntryApp]
+				r.trees[client.EntryApp] = r.trees[client.EntryStaged]
+				delete(r.trees, client.EntryStaged)
 			}
 			r.request = captureRequest(request)
 			m, _ := testMilestone(context.Background(), request)
@@ -241,7 +235,7 @@ func TestHelperMilestoneRecoverRollbackAndHistoricalLaunch(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, err := m.Execute(context.Background(), r, ready, newMilestoneLaunch(request, r))
-			want := map[string]string{"prepared": "cancelled", "verified": "completed", "launch_requested": "launch_requested", "completed": "completed", "rollback": "rollback_completed"}[state]
+			want := map[string]string{"prepared": "cancelled", "verified": "completed", "launch_requested": "launch_requested", "completed": "completed"}[state]
 			if err != nil || result == nil || result.Phase != want {
 				t.Fatal(result, err)
 			}
@@ -394,12 +388,14 @@ func TestHelperMilestoneInterruptedApplyJournalWrites(t *testing.T) {
 	}
 }
 
-func TestHelperMilestoneInterruptedRollbackJournalWrites(t *testing.T) {
+// The compensation of a target that does not verify, stopped at each of its
+// journal writes.
+func TestHelperMilestoneInterruptedCompensationJournalWrites(t *testing.T) {
 	for _, tc := range []struct {
 		phase, when, want string
 		launch            bool
 	}{
-		{"rollback_started", "before", "verified", false},
+		{"rollback_started", "before", "new_installed", false},
 		{"rollback_started", "after", "rollback_started", false},
 		{"rolled_back", "before", "rollback_started", false},
 		{"rolled_back", "after", "rolled_back", false},
@@ -409,8 +405,9 @@ func TestHelperMilestoneInterruptedRollbackJournalWrites(t *testing.T) {
 		{"rollback_completed", "after", "rollback_completed", true},
 	} {
 		t.Run(tc.phase+"/"+tc.when, func(t *testing.T) {
-			request, r := milestoneFixture("rollback", false)
+			request, r := milestoneFixture("apply", false)
 			request.Relaunch = tc.launch
+			r.match = false
 			r.request = captureRequest(request)
 			m, err := testMilestone(context.Background(), request)
 			if err != nil {
@@ -445,7 +442,7 @@ func TestHelperMilestoneInterruptedRollbackJournalWrites(t *testing.T) {
 			app, hasApp := r.trees[client.EntryApp]
 			previous, hasPrevious := r.trees[client.EntryPrevious]
 			failed, hasFailed := r.trees[client.EntryFailed]
-			if (tc.want == "verified" || tc.want == "rollback_started") && tc.phase != "rolled_back" {
+			if (tc.want == "new_installed" || tc.want == "rollback_started") && tc.phase != "rolled_back" {
 				if !hasApp || app.build != request.Target || !hasPrevious || previous.build != request.Source || hasFailed {
 					t.Fatalf("rollback had not yet restored source: trees=%+v", r.trees)
 				}
@@ -598,90 +595,6 @@ func TestHelperMilestoneMissingRecoveryPoliciesRefuse(t *testing.T) {
 				t.Fatal("missing inspection policy returned readiness")
 			}
 			requireNoEffect(t, native)
-		})
-	}
-}
-
-// Symbolic late-boundary substitution, after the pre-ACK readiness and its
-// admitted recheck. Native CAS and namespace custody remain separate gates.
-func TestHelperMilestoneClosedRollbackKeepsOriginalBinding(t *testing.T) {
-	for _, fault := range []string{"app", "previous", "revision", "phase"} {
-		t.Run(fault, func(t *testing.T) {
-			request, r := milestoneFixture("rollback", true)
-			milestone, err := testMilestone(context.Background(), request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ready, err := milestone.Inspect(context.Background(), r)
-			if err != nil {
-				t.Fatal(err)
-			}
-			changed := false
-			r.after = func(point string) {
-				if point != "fence" || changed {
-					return
-				}
-				changed = true
-				switch fault {
-				case "app", "previous":
-					entry := client.EntryApp
-					if fault == "previous" {
-						entry = client.EntryPrevious
-					}
-					tree := r.trees[entry]
-					tree.identity.Inode = "999"
-					r.trees[entry] = tree
-				case "revision":
-					r.revision++
-				case "phase":
-					r.phase = "launch_requested"
-					r.revision++
-				}
-			}
-			result, err := milestone.Execute(context.Background(), r, ready, nil)
-			if !changed || result != nil || err == nil {
-				t.Fatalf("late %s substitution accepted: result=%v error=%v", fault, result, err)
-			}
-			requireNoEffect(t, r)
-		})
-	}
-}
-
-func TestHelperMilestoneClosedRollbackNeverAdoptsLatePair(t *testing.T) {
-	for _, entry := range []client.HelperRecoveryEntry{client.EntryApp, client.EntryPrevious} {
-		t.Run(fmt.Sprint(entry), func(t *testing.T) {
-			request, r := milestoneFixture("rollback", true)
-			milestone, err := testMilestone(context.Background(), request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ready, err := milestone.Inspect(context.Background(), r)
-			if err != nil {
-				t.Fatal(err)
-			}
-			replaced := false
-			r.before = func(point string) error {
-				if point == "write:rollback_started" && !replaced {
-					replaced = true
-					tree := r.trees[entry]
-					tree.identity.Inode = "999"
-					r.trees[entry] = tree
-				}
-				return nil
-			}
-			result, err := milestone.Execute(context.Background(), r, ready, nil)
-			if result != nil || !replaced {
-				t.Fatal("late substitution was not exercised", result, err)
-			}
-			requireExecutionCode(t, err, "exchange_identity", true)
-			if r.trees[entry].identity.Inode != "999" || r.phase != "rollback_started" {
-				t.Fatal("replacement displaced or falsely completed", r.trace)
-			}
-			for _, point := range r.trace {
-				if strings.HasPrefix(point, "rename:") || point == "write:rolled_back" {
-					t.Fatal("execution continued after changed identity", r.trace)
-				}
-			}
 		})
 	}
 }

@@ -21,20 +21,12 @@ const (
 	Later          CommandKind = "later"
 	Restart        CommandKind = "restart"
 	ConfirmRestart CommandKind = "restartConfirmed"
-	Restore        CommandKind = "restore"
 	PrepareLocal   CommandKind = "prepareLocal"
 	Close          CommandKind = "close"
 	ApplyOnQuit    CommandKind = "applyOnNormalQuit"
 	Acknowledge    CommandKind = "acknowledgeNotice"
 	SetAutomatic   CommandKind = "setAutomaticUpdatePreference"
 	SetOnQuit      CommandKind = "setInstallOnQuitPreference"
-)
-
-type Action string
-
-const (
-	Recover  Action = "recover"
-	Rollback Action = "rollback"
 )
 
 type Scope string
@@ -69,7 +61,6 @@ type Command struct {
 	Kind        CommandKind
 	Manual      bool        // Check
 	Version     string      // ConfirmRestart
-	Action      Action      // Restore
 	Replacing   bool        // PrepareLocal
 	BuildID     string      // PrepareLocal when Replacing
 	Key         string      // Acknowledge
@@ -159,10 +150,8 @@ type Package struct {
 
 // Restored is what startup recovery found.
 type Restored struct {
-	Retained        bool
-	Package         Package
-	RollbackVersion string
-	RecoveryVersion string
+	Retained bool
+	Package  Package
 }
 
 // Found is what discovery found.
@@ -185,7 +174,7 @@ const (
 	Unknown  HandoffStatus = "unknown"
 )
 
-// Handoff answers restart, restore and apply on Quit. Any other status, and a
+// Handoff answers restart and apply on Quit. Any other status, and a
 // refusal without a code, is not understood. Apply on Quit also refuses a
 // malformed code, and an accepted answer that carries one.
 type Handoff struct {
@@ -250,7 +239,7 @@ func accepts(kind EffectKind, answer Answer) bool {
 	case Staged:
 		return kind == Transfer || kind == Import
 	case Handoff:
-		return kind == Apply || kind == ApplyQuitting || kind == RestorePrevious
+		return kind == Apply || kind == ApplyQuitting
 	case Notice:
 		return kind == DescribeNotice
 	case Preference:

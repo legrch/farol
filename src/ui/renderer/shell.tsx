@@ -170,7 +170,7 @@ export function Shell() {
         ? state.update.deferred
           ? "Update downloaded, saved for later"
           : "Update ready"
-        : state.update.phase === "failed" || state.update.phase === "recovery"
+        : state.update.phase === "failed"
           ? "Update needs attention"
           : state.update.phase === "downloading" ||
               state.update.phase === "applying"
@@ -443,10 +443,7 @@ export function Shell() {
             >
               <Icon
                 name={
-                  state.update.phase === "failed" ||
-                  state.update.phase === "recovery"
-                    ? "attention"
-                    : "download"
+                  state.update.phase === "failed" ? "attention" : "download"
                 }
               />
               <span className="rail-label">

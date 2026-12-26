@@ -144,15 +144,13 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
                 ? "Downloading update"
                 : update.phase === "applying"
                   ? "Restarting to update"
-                  : update.phase === "recovery"
-                    ? "Update needs recovery"
-                    : update.phase === "failed"
-                      ? "The update did not finish"
-                      : update.phase === "unavailable"
-                        ? "Updates unavailable"
-                        : update.phase === "idle" && update.checkedAt !== null
-                          ? "You’re up to date"
-                          : "Farol Updates";
+                  : update.phase === "failed"
+                    ? "The update did not finish"
+                    : update.phase === "unavailable"
+                      ? "Updates unavailable"
+                      : update.phase === "idle" && update.checkedAt !== null
+                        ? "You’re up to date"
+                        : "Farol Updates";
   return (
     <main
       ref={frame}
@@ -196,10 +194,6 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
             <p>{updateDownloadMessage(update)}</p>
             <UpdateDownloadProgress update={update} />
           </>
-        ) : update.phase === "recovery" ? (
-          <p>
-            Review the existing recovery operation in Farol before continuing.
-          </p>
         ) : update.phase === "idle" && update.checkedAt === null ? (
           <p>Update availability has not been checked.</p>
         ) : null}
@@ -231,15 +225,11 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
         </details>
       )}
       {/* Install and Relaunch closes tabs and drafts itself, nothing else. */}
-      {update &&
-        "blockedBy" in update &&
+      {update?.phase === "ready" &&
         update.blockedBy &&
         !installClearsHold(update) && (
           <p role="status">
-            {updateHoldMessage(
-              update.blockedBy,
-              update.phase === "ready" && update.installsByItself,
-            )}
+            {updateHoldMessage(update.blockedBy, update.installsByItself)}
           </p>
         )}
       {projection && (
@@ -324,19 +314,17 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
               Check for Updates
             </button>
           )}
-        {update &&
-          (update.phase === "recovery" ||
-            (update.phase === "failed" && update.recoveryRequired)) && (
-            <button
-              disabled={disabled("recovery")}
-              onClick={() => {
-                api.intent({ kind: "recovery" });
-                api.close();
-              }}
-            >
-              Review Recovery in Farol
-            </button>
-          )}
+        {update && update.phase === "failed" && update.recoveryRequired && (
+          <button
+            disabled={disabled("recovery")}
+            onClick={() => {
+              api.intent({ kind: "recovery" });
+              api.close();
+            }}
+          >
+            Review Recovery in Farol
+          </button>
+        )}
       </div>
       <div
         style={{

@@ -29,7 +29,6 @@ function fixture(overrides: Partial<InstalledUpdaterPorts> = {}) {
     defer: vi.fn<InstalledUpdaterPorts["defer"]>(),
     retain: vi.fn<InstalledUpdaterPorts["retain"]>().mockResolvedValue(),
     restart: vi.fn<InstalledUpdaterPorts["restart"]>(),
-    restore: vi.fn().mockResolvedValue({ status: "accepted" }),
     publish: vi.fn<InstalledUpdaterPorts["publish"]>((view) => {
       published.push(view);
     }),

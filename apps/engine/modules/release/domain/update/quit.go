@@ -140,8 +140,6 @@ func (t *turn) quitView() Receipt {
 	switch {
 	case view.Phase == Failed && view.RecoveryRequired:
 		return blocked(view.Code)
-	case view.Phase == Recovery:
-		return Receipt{ReceiptBlocked, "UPDATE_RECOVERY_REQUIRED"}
 	case view.Phase != Ready || !t.retained:
 		return Receipt{ReceiptSkipped, "UPDATE_PACKAGE_NOT_READY"}
 	case view.BlockedBy != "":

@@ -156,14 +156,6 @@ func TestWhatLosingTheChannelAnswers(t *testing.T) {
 			o.command = o.f.call(o.f.restart)
 			o.f.reply(rules.Publish, rules.Done{})
 		}, "ready UPDATE_HELPER_NOT_STARTED", "failed UPDATE_HANDOFF_UNKNOWN recovery"},
-		{rules.RestorePrevious, rules.Ports{}, func(o *outcome) {
-			o.f.started(rules.Restored{RollbackVersion: "1.0.0"})
-			o.command = o.f.call(func(ctx context.Context) error {
-				_, err := o.f.service.Restore(ctx, RestoreCommand{Action: rules.Rollback})
-				return err
-			})
-			o.f.reply(rules.Publish, rules.Done{})
-		}, "idle UPDATE_HELPER_NOT_STARTED", "failed UPDATE_HANDOFF_UNKNOWN recovery"},
 		{rules.ApplyQuitting, rules.Ports{ReadOnQuit: true, ApplyOnQuit: true}, func(o *outcome) {
 			o.f.retained()
 			o.command = o.f.quit(&o.receipt, 9_000)
@@ -285,16 +277,6 @@ func TestLosingTheChannelAtEveryPoint(t *testing.T) {
 		}, []step{
 			{rules.Publish, rules.Done{}, "ready UPDATE_HELPER_NOT_STARTED", "ready"},
 			{rules.Apply, accepted, "ready UPDATE_HELPER_NOT_STARTED", handoff},
-		}, "applying"},
-		{"restore", func(o *outcome) {
-			o.f.started(rules.Restored{RecoveryVersion: "1.0.0"})
-			o.command = o.f.call(func(ctx context.Context) error {
-				_, err := o.f.service.Restore(ctx, RestoreCommand{Action: rules.Recover})
-				return err
-			})
-		}, []step{
-			{rules.Publish, rules.Done{}, "recovery UPDATE_HELPER_NOT_STARTED", "recovery"},
-			{rules.RestorePrevious, accepted, "recovery UPDATE_HELPER_NOT_STARTED", handoff},
 		}, "applying"},
 		{"quit", func(o *outcome) {
 			o.f.retained()
@@ -420,8 +402,7 @@ func TestLosingTheChannelDuringAReplacement(t *testing.T) {
 }
 
 // A queued retention means staging left an intent and files that nothing else
-// cleans up. Nothing may start over them, and the rollback kept from earlier is
-// not offered before they are reconciled.
+// cleans up. Nothing may start over them before they are reconciled.
 func TestAQueuedRetentionLeavesRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -451,22 +432,17 @@ func TestAQueuedRetentionLeavesRecovery(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t, tc.ports)
-			f.started(rules.Restored{RollbackVersion: "1.0.0"})
-			if f.status().View.RollbackVersion != "1.0.0" {
-				t.Fatal("no rollback to keep")
-			}
+			f.started(rules.Restored{})
 			p := tc.reach(f)
 			f.lose()
 			p.succeeds()
-			view := f.status().View
-			if got := summary(view); got != "failed UPDATE_INTERRUPTED recovery" || view.RollbackVersion != "" {
-				t.Fatalf("view %q, rollback %q", got, view.RollbackVersion)
+			if got := summary(f.status().View); got != "failed UPDATE_INTERRUPTED recovery" {
+				t.Fatalf("view %q", got)
 			}
 			for _, command := range []rules.Command{
 				{Kind: rules.Initialize}, {Kind: rules.Check, Manual: true}, {Kind: rules.ManualCheck},
 				{Kind: rules.ScheduledCheck}, {Kind: rules.Download}, {Kind: rules.Skip}, {Kind: rules.Later},
 				{Kind: rules.Restart}, {Kind: rules.ConfirmRestart, Version: "2.0.0"},
-				{Kind: rules.Restore, Action: rules.Recover}, {Kind: rules.Restore, Action: rules.Rollback},
 				{Kind: rules.PrepareLocal}, {Kind: rules.PrepareLocal, Replacing: true, BuildID: build},
 			} {
 				command.Call = 1_000

@@ -104,7 +104,7 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 
 func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 	for _, closed := range []bool{false, true} {
-		for _, action := range []string{"apply", "recover", "rollback"} {
+		for _, action := range []string{"apply", "recover"} {
 			for _, relaunch := range []bool{false, true} {
 				r := requestFixture()
 				r.Action = action

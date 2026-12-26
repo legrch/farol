@@ -245,17 +245,14 @@ export function unresolvedActions(
             : "An existing workspace edit is waiting for observation. Read its result without submitting another edit.",
     });
   const update = snapshot.update;
-  if (
-    update.phase === "recovery" ||
-    (update.phase === "failed" && update.recoveryRequired)
-  )
+  if (update.phase === "failed" && update.recoveryRequired)
     rows.push({
       id: "update-recovery",
       label: "Update recovery",
       state: "unknown",
       cause:
         "An earlier update has no confirmed completion. Inspect the existing recovery options before taking another update action.",
-      code: "code" in update ? update.code : null,
+      code: update.code,
     });
   else if (
     update.phase === "checking" ||

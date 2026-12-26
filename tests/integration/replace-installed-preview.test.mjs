@@ -1758,26 +1758,39 @@ async function completedUpdateFixture() {
 }
 
 describe("closed replacement after ordinary OTA", () => {
-  it("retains the original promotion receipt and completed update chain", async () => {
-    const f = await completedUpdateFixture();
-    const result = await replaceInstalledPreview(f.selection, true, f.deps);
-    expect(result.operation).toBe("completed");
-    expect(
-      await fs.readFile(path.join(f.custody, "previous.receipt.json"), "utf8"),
-    ).toBe(f.oldReceipt);
-    expect(
-      JSON.parse(
+  it.each([
+    ["kept", false],
+    ["deleted by Farol", true],
+  ])(
+    "retains the original promotion receipt and completed update chain, its predecessor %s",
+    async (_name, deleted) => {
+      const f = await completedUpdateFixture();
+      if (deleted) {
+        await fs.rm(f.previous, { recursive: true });
+        f.selection.snapshot = await snapshotInstalledReplacement(f.home);
+      }
+      const result = await replaceInstalledPreview(f.selection, true, f.deps);
+      expect(result.operation).toBe("completed");
+      expect(
         await fs.readFile(
-          path.join(f.custody, "installed-updates/last-update.json"),
+          path.join(f.custody, "previous.receipt.json"),
           "utf8",
         ),
-      ),
-    ).toEqual(f.saved);
-    expect(await treeDigest(path.join(f.custody, "previous.app"))).toBe(
-      f.selection.snapshot.appSha256,
-    );
-    expect(await treeDigest(f.oldApp)).toBe(f.artifact.artifactSha256);
-  });
+      ).toBe(f.oldReceipt);
+      expect(
+        JSON.parse(
+          await fs.readFile(
+            path.join(f.custody, "installed-updates/last-update.json"),
+            "utf8",
+          ),
+        ),
+      ).toEqual(f.saved);
+      expect(await treeDigest(path.join(f.custody, "previous.app"))).toBe(
+        f.selection.snapshot.appSha256,
+      );
+      expect(await treeDigest(f.oldApp)).toBe(f.artifact.artifactSha256);
+    },
+  );
   it.each([
     "receipt-phase",
     "receipt-extra",

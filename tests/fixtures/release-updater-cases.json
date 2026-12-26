@@ -3,9 +3,9 @@
   "about": [
     "Decisions of the installed updater, replayed against InstalledUpdater (TypeScript) and later against the Go controller.",
     "Each case has its own updater, not initialized, at clock 1000. A case names either `given` (its optional ports, and its steps, replayed and checked first exactly like case steps) or `ports`; with neither it has no optional port.",
-    "Ports always present: now, publish, cancelPending, recover, discover, download, skip, defer, retain, restart, restore. Every other port exists only when listed; an unlisted one is missing from the updater, not silent. Without a read port the view carries no such preference.",
+    "Ports always present: now, publish, cancelPending, recover, discover, download, skip, defer, retain, restart. Every other port exists only when listed; an unlisted one is missing from the updater, not silent. Without a read port the view carries no such preference.",
     "A step has at most one of `do`, `answer` and `progress`; one with none only observes. After acting it runs until every scripted answer is delivered and nothing can go on without another one, and only then is anything checked. An unknown field, port or command fails.",
-    "`do` issues the named command: check takes `manual`; restartConfirmed `version`; restore `action`; prepareLocal `expectedBuildId`; applyOnNormalQuit `request`, any JSON, passed as written; acknowledgeNotice `key`; setAutomaticUpdatePreference `enabled` and `scope`; setInstallOnQuitPreference `enabled`, which need not be a boolean. A field the step does not have is an argument not given.",
+    "`do` issues the named command: check takes `manual`; restartConfirmed `version`; prepareLocal `expectedBuildId`; applyOnNormalQuit `request`, any JSON, passed as written; acknowledgeNotice `key`; setAutomaticUpdatePreference `enabled` and `scope`; setInstallOnQuitPreference `enabled`, which need not be a boolean. A field the step does not have is an argument not given.",
     "`reply` answers the port calls made during this step only, per port in call order; a reply left unused fails the case. An asynchronous call with no reply left stays unanswered, also into later steps; the sync ports publish and cancelPending return at once, and canInstallOnNormalQuit answers true.",
     "`answer` settles the oldest unanswered call of the named port with `with`, and fails the case when there is none; the same step may carry `reply` for the calls that follow. A case may end with calls unanswered and commands incomplete.",
     "A reply or `with` is the value the port returns, with three exceptions. {throws: lost} fails the call without a classified result. {throws: notice-timeout} fails it with the notice owner's bound-expired error, which the updater tells apart. A null for retain is success without a value; a null elsewhere is the value null. No port value has a `throws` or `during` field.",
@@ -13,7 +13,7 @@
     "`progress` is handed to the progress callback of the latest download call, even one already answered, and fails the case when there was none.",
     "`at` sets the clock in milliseconds before the step acts, wherever it is written in the step, and it stays; nothing else moves it. `clock: unreadable` makes reading the clock fail for this step only.",
     "`calls` is every port call of the step in order, and no other, including those of a command issued by `during`. Each is the port name and its arguments, trailing absent arguments left out. Reading the clock, the view and the two queries below are not calls.",
-    "Arguments: publish [view]; retain [update]; restart [update, confirmation?]; applyOnQuit [update, context]; restore [action]; skip and defer [buildId]; writeAutomaticUpdatePreference [enabled, scope?]; writeInstallOnQuitPreference [enabled]; notice [view without preferences, version or null, reusePreviousFailure]; noticeSeen [key]; every other port none, the download callback included.",
+    "Arguments: publish [view]; retain [update]; restart [update, confirmation?]; applyOnQuit [update, context]; skip and defer [buildId]; writeAutomaticUpdatePreference [enabled, scope?]; writeInstallOnQuitPreference [enabled]; notice [view without preferences, version or null, reusePreviousFailure]; noticeSeen [key]; every other port none, the download callback included.",
     "Values are compared as JSON: object key order is free, array order is not, no field may be missing or extra, and an absent field differs from a null one.",
     "`view` is the public view after the step, and every one must be a valid view of the release contract. publish carries the view as it was when the call was made.",
     "`done` lists every command that completed during the step, whenever it was issued, as [name], [name, result] or [name, {rejects: code}]; an absent `done` means none did. Order is free, repeats count. Only applyOnNormalQuit and the two preference writes have a result. A refused command completes too.",
@@ -34,8 +34,8 @@
     "unresolved": ["UPDATE_STAGING_OUTCOME_UNKNOWN", "UPDATE_READY_COMMIT_UNKNOWN", "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED", "UPDATE_DOWNLOAD_STAGE_CHANGED", "UPDATE_DOWNLOAD_STAGE_DISPLACED"]
   },
   "matrix": {
-    "commands": {"check-manual": ["check", {"manual": true}], "check-timer": ["check", {"manual": false}], "manualCheck": ["manualCheck", {}], "scheduledCheck": ["scheduledCheck", {}], "download": ["download", {}], "skip": ["skip", {}], "later": ["later", {}], "restart": ["restart", {}], "restartConfirmed": ["restartConfirmed", {"version": "2.0.0"}], "restore-recover": ["restore", {"action": "recover"}], "restore-rollback": ["restore", {"action": "rollback"}], "prepareLocal": ["prepareLocal", {}], "prepareLocal-replace": ["prepareLocal", {"expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}], "initialize": ["initialize", {}], "acknowledgeNotice": ["acknowledgeNotice", {"key": "version:2.0.0"}]},
-    "admits": {"fresh": ["initialize"], "idle": ["check-manual", "check-timer", "manualCheck", "scheduledCheck", "prepareLocal"], "idleChecked": ["check-manual", "manualCheck", "prepareLocal"], "idleRollback": ["check-manual", "check-timer", "manualCheck", "scheduledCheck", "restore-rollback", "prepareLocal"], "recovery": ["restore-recover"], "checking": [], "available": ["check-manual", "manualCheck", "download", "skip", "later"], "availableDeferred": ["check-manual", "manualCheck", "download", "skip"], "downloading": [], "ready": ["later", "restart", "restartConfirmed", "prepareLocal-replace"], "readyRecheckable": ["check-manual", "manualCheck", "later", "restartConfirmed"], "readyConfirmable": ["later", "restartConfirmed"], "readyFinal": ["later"], "applying": [], "failedKnown": ["check-manual", "manualCheck"], "failedKnownRollback": ["check-manual", "manualCheck", "restore-rollback"], "failedFenced": [], "failedHandoff": [], "closed": [], "quit": []}
+    "commands": {"check-manual": ["check", {"manual": true}], "check-timer": ["check", {"manual": false}], "manualCheck": ["manualCheck", {}], "scheduledCheck": ["scheduledCheck", {}], "download": ["download", {}], "skip": ["skip", {}], "later": ["later", {}], "restart": ["restart", {}], "restartConfirmed": ["restartConfirmed", {"version": "2.0.0"}], "prepareLocal": ["prepareLocal", {}], "prepareLocal-replace": ["prepareLocal", {"expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}], "initialize": ["initialize", {}], "acknowledgeNotice": ["acknowledgeNotice", {"key": "version:2.0.0"}]},
+    "admits": {"fresh": ["initialize"], "idle": ["check-manual", "check-timer", "manualCheck", "scheduledCheck", "prepareLocal"], "idleChecked": ["check-manual", "manualCheck", "prepareLocal"], "checking": [], "available": ["check-manual", "manualCheck", "download", "skip", "later"], "availableDeferred": ["check-manual", "manualCheck", "download", "skip"], "downloading": [], "ready": ["later", "restart", "restartConfirmed", "prepareLocal-replace"], "readyRecheckable": ["check-manual", "manualCheck", "later", "restartConfirmed"], "readyConfirmable": ["later", "restartConfirmed"], "readyFinal": ["later"], "applying": [], "failedKnown": ["check-manual", "manualCheck"], "failedFenced": [], "failedHandoff": [], "closed": [], "quit": []}
   },
   "values": {
     "discover.a": {"ok": true, "available": true, "version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deferred": false},
@@ -47,12 +47,9 @@
     "download.a": {"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}},
     "recover.none": {"ok": true, "update": null},
     "recover.ready": {"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}},
-    "recover.recovery": {"ok": true, "update": null, "recoveryVersion": "2.0.0"},
-    "recover.rollback": {"ok": true, "update": null, "rollbackVersion": "1.0.0"},
     "update.a": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}},
     "update.a.notes": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, "notes": "Release notes"},
     "update.b": {"handle": "stage-b", "manifest": {"version": "3.0.0", "buildId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "archiveSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "artifactSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}},
-    "view.applying/1.0.0": {"phase": "applying", "version": "1.0.0"},
     "view.applying/2.0.0": {"phase": "applying", "version": "2.0.0"},
     "view.applying/2.0.0+auto=off+quit=on:install-on-normal-quit": {"phase": "applying", "version": "2.0.0", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.applying/2.0.0+auto=on:download-and-install": {"phase": "applying", "version": "2.0.0", "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
@@ -109,7 +106,6 @@
     "view.failed/UPDATE_CANDIDATE_CHANGED": {"phase": "failed", "code": "UPDATE_CANDIDATE_CHANGED", "recoveryRequired": false},
     "view.failed/UPDATE_CANDIDATE_CHANGED/fenced": {"phase": "failed", "code": "UPDATE_CANDIDATE_CHANGED", "recoveryRequired": true},
     "view.failed/UPDATE_CHECKSUM_MISMATCH": {"phase": "failed", "code": "UPDATE_CHECKSUM_MISMATCH", "recoveryRequired": false},
-    "view.failed/UPDATE_CHECKSUM_MISMATCH/rollback": {"phase": "failed", "code": "UPDATE_CHECKSUM_MISMATCH", "recoveryRequired": false, "rollbackVersion": "1.0.0"},
     "view.failed/UPDATE_CHECK_FAILED": {"phase": "failed", "code": "UPDATE_CHECK_FAILED", "recoveryRequired": false},
     "view.failed/UPDATE_DISCOVERY_OUTCOME_UNKNOWN": {"phase": "failed", "code": "UPDATE_DISCOVERY_OUTCOME_UNKNOWN", "recoveryRequired": false},
     "view.failed/UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED/fenced": {"phase": "failed", "code": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED", "recoveryRequired": true},
@@ -130,14 +126,11 @@
     "view.failed/UPDATE_LATER_OUTCOME_UNKNOWN/fenced": {"phase": "failed", "code": "UPDATE_LATER_OUTCOME_UNKNOWN", "recoveryRequired": true},
     "view.failed/UPDATE_LOCAL_CANDIDATE_NOT_NEW/fenced": {"phase": "failed", "code": "UPDATE_LOCAL_CANDIDATE_NOT_NEW", "recoveryRequired": true},
     "view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE": {"phase": "failed", "code": "UPDATE_LOCAL_IMPORT_UNAVAILABLE", "recoveryRequired": false},
-    "view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE/rollback": {"phase": "failed", "code": "UPDATE_LOCAL_IMPORT_UNAVAILABLE", "recoveryRequired": false, "rollbackVersion": "1.0.0"},
     "view.failed/UPDATE_LOCAL_IMPORT_UNKNOWN/fenced": {"phase": "failed", "code": "UPDATE_LOCAL_IMPORT_UNKNOWN", "recoveryRequired": true},
     "view.failed/UPDATE_LOCAL_MANIFEST_INVALID": {"phase": "failed", "code": "UPDATE_LOCAL_MANIFEST_INVALID", "recoveryRequired": false},
     "view.failed/UPDATE_OFFLINE": {"phase": "failed", "code": "UPDATE_OFFLINE", "recoveryRequired": false},
     "view.failed/UPDATE_OFFLINE/notice:failure:1": {"phase": "failed", "code": "UPDATE_OFFLINE", "recoveryRequired": false, "notice": {"key": "failure:1", "seen": false, "blockedBy": null}},
     "view.failed/UPDATE_OFFLINE/notice:failure:1:seen": {"phase": "failed", "code": "UPDATE_OFFLINE", "recoveryRequired": false, "notice": {"key": "failure:1", "seen": true, "blockedBy": null}},
-    "view.failed/UPDATE_OFFLINE/rollback": {"phase": "failed", "code": "UPDATE_OFFLINE", "recoveryRequired": false, "rollbackVersion": "1.0.0"},
-    "view.failed/UPDATE_OUTCOME_UNKNOWN/fenced": {"phase": "failed", "code": "UPDATE_OUTCOME_UNKNOWN", "recoveryRequired": true},
     "view.failed/UPDATE_PREFERENCES_UNREADABLE/fenced": {"phase": "failed", "code": "UPDATE_PREFERENCES_UNREADABLE", "recoveryRequired": true},
     "view.failed/UPDATE_RATE_LIMITED/until": {"phase": "failed", "code": "UPDATE_RATE_LIMITED", "recoveryRequired": false, "retryAt": 30000000},
     "view.failed/UPDATE_READY_COMMIT_UNKNOWN": {"phase": "failed", "code": "UPDATE_READY_COMMIT_UNKNOWN", "recoveryRequired": false},
@@ -146,13 +139,11 @@
     "view.failed/UPDATE_READY_COMMIT_UNKNOWN/fenced/notice:failure:1": {"phase": "failed", "code": "UPDATE_READY_COMMIT_UNKNOWN", "recoveryRequired": true, "notice": {"key": "failure:1", "seen": false, "blockedBy": null}},
     "view.failed/UPDATE_READY_PERSIST_FAILED": {"phase": "failed", "code": "UPDATE_READY_PERSIST_FAILED", "recoveryRequired": false},
     "view.failed/UPDATE_READY_PERSIST_FAILED/fenced": {"phase": "failed", "code": "UPDATE_READY_PERSIST_FAILED", "recoveryRequired": true},
-    "view.failed/UPDATE_READY_PERSIST_FAILED/rollback": {"phase": "failed", "code": "UPDATE_READY_PERSIST_FAILED", "recoveryRequired": false, "rollbackVersion": "1.0.0"},
     "view.failed/UPDATE_RECEIPT_INVALID/fenced": {"phase": "failed", "code": "UPDATE_RECEIPT_INVALID", "recoveryRequired": true},
     "view.failed/UPDATE_RECEIPT_INVALID/fenced+auto=off+quit=on:install-on-normal-quit": {"phase": "failed", "code": "UPDATE_RECEIPT_INVALID", "recoveryRequired": true, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.failed/UPDATE_RECEIPT_INVALID/fenced/notice:failure:1": {"phase": "failed", "code": "UPDATE_RECEIPT_INVALID", "recoveryRequired": true, "notice": {"key": "failure:1", "seen": false, "blockedBy": null}},
     "view.failed/UPDATE_RECEIPT_INVALID/fenced/notice:failure:1:seen": {"phase": "failed", "code": "UPDATE_RECEIPT_INVALID", "recoveryRequired": true, "notice": {"key": "failure:1", "seen": true, "blockedBy": null}},
     "view.failed/UPDATE_RECOVERY_UNAVAILABLE/fenced": {"phase": "failed", "code": "UPDATE_RECOVERY_UNAVAILABLE", "recoveryRequired": true},
-    "view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced": {"phase": "failed", "code": "UPDATE_RESTORE_OUTCOME_UNKNOWN", "recoveryRequired": true},
     "view.failed/UPDATE_RETAINED_MANIFEST_INVALID/fenced": {"phase": "failed", "code": "UPDATE_RETAINED_MANIFEST_INVALID", "recoveryRequired": true},
     "view.failed/UPDATE_SKIP_OUTCOME_UNKNOWN/fenced": {"phase": "failed", "code": "UPDATE_SKIP_OUTCOME_UNKNOWN", "recoveryRequired": true},
     "view.failed/UPDATE_STAGING_FAILED/fenced": {"phase": "failed", "code": "UPDATE_STAGING_FAILED", "recoveryRequired": true},
@@ -164,9 +155,7 @@
     "view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced/notice:failure:1": {"phase": "failed", "code": "UPDATE_STAGING_OUTCOME_UNKNOWN", "recoveryRequired": true, "notice": {"key": "failure:1", "seen": false, "blockedBy": null}},
     "view.failed/UPDATE_STATE_UNREADABLE/fenced": {"phase": "failed", "code": "UPDATE_STATE_UNREADABLE", "recoveryRequired": true},
     "view.failed/UPDATE_WORK_PENDING/fenced": {"phase": "failed", "code": "UPDATE_WORK_PENDING", "recoveryRequired": true},
-    "view.failed/UPDATE_WORK_PENDING/rollback": {"phase": "failed", "code": "UPDATE_WORK_PENDING", "recoveryRequired": false, "rollbackVersion": "1.0.0"},
     "view.idle/1000": {"phase": "idle", "checkedAt": 1000},
-    "view.idle/1000/rollback": {"phase": "idle", "checkedAt": 1000, "rollbackVersion": "1.0.0"},
     "view.idle/21601000": {"phase": "idle", "checkedAt": 21601000},
     "view.idle/21601001": {"phase": "idle", "checkedAt": 21601001},
     "view.idle/30000000": {"phase": "idle", "checkedAt": 30000000},
@@ -192,8 +181,6 @@
     "view.idle/null+quit=on:install-on-normal-quit": {"phase": "idle", "checkedAt": null, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.idle/null+quit=unknown:UPDATE_QUIT_PREFERENCE_ACK_MISMATCH": {"phase": "idle", "checkedAt": null, "installOnQuitPreference": {"status": "unknown", "enabled": false, "code": "UPDATE_QUIT_PREFERENCE_ACK_MISMATCH"}},
     "view.idle/null+quit=unknown:UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN": {"phase": "idle", "checkedAt": null, "installOnQuitPreference": {"status": "unknown", "enabled": false, "code": "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN"}},
-    "view.idle/null/UPDATE_WORK_PENDING/rollback": {"phase": "idle", "checkedAt": null, "rollbackVersion": "1.0.0", "blockedBy": "UPDATE_WORK_PENDING"},
-    "view.idle/null/rollback": {"phase": "idle", "checkedAt": null, "rollbackVersion": "1.0.0"},
     "view.ready/2.0.0": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null},
     "view.ready/2.0.0+auto=off": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
     "view.ready/2.0.0+auto=on": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
@@ -250,12 +237,7 @@
     "view.ready/2.0.0/notes": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "notes": "Release notes"},
     "view.ready/2.0.0/notice:unconfirmed:UPDATE_NOTICE_CHANGED": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "notice": {"key": "unconfirmed", "seen": false, "blockedBy": "UPDATE_NOTICE_CHANGED"}},
     "view.ready/2.0.0/notice:unconfirmed:UPDATE_NOTICE_OUTCOME_UNKNOWN": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "notice": {"key": "unconfirmed", "seen": false, "blockedBy": "UPDATE_NOTICE_OUTCOME_UNKNOWN"}},
-    "view.ready/3.0.0": {"phase": "ready", "version": "3.0.0", "deferred": false, "blockedBy": null},
-    "view.recovery/2.0.0": {"phase": "recovery", "version": "2.0.0", "blockedBy": null},
-    "view.recovery/2.0.0+auto=off": {"phase": "recovery", "version": "2.0.0", "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
-    "view.recovery/2.0.0+auto=off+quit=on:install-on-normal-quit": {"phase": "recovery", "version": "2.0.0", "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
-    "view.recovery/2.0.0+auto=on:download-and-install": {"phase": "recovery", "version": "2.0.0", "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
-    "view.recovery/2.0.0/UPDATE_WORK_PENDING": {"phase": "recovery", "version": "2.0.0", "blockedBy": "UPDATE_WORK_PENDING"}
+    "view.ready/3.0.0": {"phase": "ready", "version": "3.0.0", "deferred": false, "blockedBy": null}
   },
   "givens": {
     "fresh": {"ports": ["prepareLocal"], "steps": [
@@ -267,12 +249,6 @@
     "idleChecked": {"ports": ["prepareLocal"], "steps": [
       {"do": "initialize", "reply": {"recover": ["$recover.none"]}, "calls": [["recover"]], "view": "$view.idle/null", "done": [["initialize"]]},
       {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000"]], "view": "$view.idle/1000", "done": [["check"]]}
-    ]},
-    "idleRollback": {"ports": ["prepareLocal"], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.rollback"]}, "calls": [["recover"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["initialize"]]}
-    ]},
-    "recovery": {"ports": ["prepareLocal"], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.recovery"]}, "calls": [["recover"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["initialize"]]}
     ]},
     "checking": {"ports": ["prepareLocal"], "steps": [
       {"do": "initialize", "reply": {"recover": ["$recover.none"]}, "calls": [["recover"]], "view": "$view.idle/null", "done": [["initialize"]]},
@@ -323,10 +299,6 @@
     "failedKnown": {"ports": ["prepareLocal"], "steps": [
       {"do": "initialize", "reply": {"recover": ["$recover.none"]}, "calls": [["recover"]], "view": "$view.idle/null", "done": [["initialize"]]},
       {"do": "check", "manual": true, "reply": {"discover": [{"ok": false, "code": "UPDATE_OFFLINE"}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_OFFLINE"]], "view": "$view.failed/UPDATE_OFFLINE", "done": [["check"]]}
-    ]},
-    "failedKnownRollback": {"ports": ["prepareLocal"], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.rollback"]}, "calls": [["recover"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["initialize"]]},
-      {"do": "check", "manual": true, "reply": {"discover": [{"ok": false, "code": "UPDATE_OFFLINE"}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_OFFLINE/rollback"]], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["check"]]}
     ]},
     "failedFenced": {"ports": ["prepareLocal"], "steps": [
       {"do": "initialize", "reply": {"recover": [{"ok": false, "code": "UPDATE_STAGING_OUTCOME_UNKNOWN"}]}, "calls": [["recover"], ["publish", "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["initialize"]]}
@@ -383,8 +355,6 @@
       {"do": "later", "calls": [], "view": "$view.idle/null", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.idle/null", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.idle/null", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.idle/null", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.idle/null", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.idle/null", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.idle/null", "done": [["prepareLocal"]]},
       {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.idle/null", "done": [["acknowledgeNotice"]]}
@@ -395,8 +365,6 @@
       {"do": "later", "calls": [], "view": "$view.idle/null", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.idle/null", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.idle/null", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.idle/null", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.idle/null", "done": [["restore"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.idle/null", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.idle/null", "done": [["initialize"]]},
       {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.idle/null", "done": [["acknowledgeNotice"]]}
@@ -409,38 +377,9 @@
       {"do": "later", "calls": [], "view": "$view.idle/1000", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.idle/1000", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.idle/1000", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.idle/1000", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.idle/1000", "done": [["restore"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.idle/1000", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.idle/1000", "done": [["initialize"]]},
       {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.idle/1000", "done": [["acknowledgeNotice"]]}
-    ]},
-    {"name": "refused: every command that idleRollback does not admit", "given": "idleRollback", "steps": [
-      {"do": "download", "calls": [], "view": "$view.idle/null/rollback", "done": [["download"]]},
-      {"do": "skip", "calls": [], "view": "$view.idle/null/rollback", "done": [["skip"]]},
-      {"do": "later", "calls": [], "view": "$view.idle/null/rollback", "done": [["later"]]},
-      {"do": "restart", "calls": [], "view": "$view.idle/null/rollback", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.idle/null/rollback", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.idle/null/rollback", "done": [["restore"]]},
-      {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.idle/null/rollback", "done": [["prepareLocal"]]},
-      {"do": "initialize", "calls": [], "view": "$view.idle/null/rollback", "done": [["initialize"]]},
-      {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.idle/null/rollback", "done": [["acknowledgeNotice"]]}
-    ]},
-    {"name": "refused: every command that recovery does not admit", "given": "recovery", "steps": [
-      {"do": "check", "manual": true, "calls": [], "view": "$view.recovery/2.0.0", "done": [["check"]]},
-      {"do": "check", "manual": false, "calls": [], "view": "$view.recovery/2.0.0", "done": [["check"]]},
-      {"do": "manualCheck", "calls": [], "view": "$view.recovery/2.0.0", "done": [["manualCheck"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.recovery/2.0.0", "done": [["scheduledCheck"]]},
-      {"do": "download", "calls": [], "view": "$view.recovery/2.0.0", "done": [["download"]]},
-      {"do": "skip", "calls": [], "view": "$view.recovery/2.0.0", "done": [["skip"]]},
-      {"do": "later", "calls": [], "view": "$view.recovery/2.0.0", "done": [["later"]]},
-      {"do": "restart", "calls": [], "view": "$view.recovery/2.0.0", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.recovery/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.recovery/2.0.0", "done": [["restore"]]},
-      {"do": "prepareLocal", "calls": [], "view": "$view.recovery/2.0.0", "done": [["prepareLocal"]]},
-      {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.recovery/2.0.0", "done": [["prepareLocal"]]},
-      {"do": "initialize", "calls": [], "view": "$view.recovery/2.0.0", "done": [["initialize"]]},
-      {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.recovery/2.0.0", "done": [["acknowledgeNotice"]]}
     ]},
     {"name": "refused: every command that checking does not admit", "given": "checking", "steps": [
       {"do": "check", "manual": true, "calls": [], "view": "$view.checking", "done": [["check"]]},
@@ -452,8 +391,6 @@
       {"do": "later", "calls": [], "view": "$view.checking", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.checking", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.checking", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.checking", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.checking", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.checking", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.checking", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.checking", "done": [["initialize"]]},
@@ -464,8 +401,6 @@
       {"do": "scheduledCheck", "calls": [], "view": "$view.available/2.0.0", "done": [["scheduledCheck"]]},
       {"do": "restart", "calls": [], "view": "$view.available/2.0.0", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.available/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.available/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.available/2.0.0", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.available/2.0.0", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.available/2.0.0", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.available/2.0.0", "done": [["initialize"]]},
@@ -477,8 +412,6 @@
       {"do": "later", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.available/2.0.0/deferred", "done": [["initialize"]]},
@@ -494,8 +427,6 @@
       {"do": "later", "calls": [], "view": "$view.downloading", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.downloading", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.downloading", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.downloading", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.downloading", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.downloading", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.downloading", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.downloading", "done": [["initialize"]]},
@@ -508,8 +439,6 @@
       {"do": "scheduledCheck", "calls": [], "view": "$view.ready/2.0.0", "done": [["scheduledCheck"]]},
       {"do": "download", "calls": [], "view": "$view.ready/2.0.0", "done": [["download"]]},
       {"do": "skip", "calls": [], "view": "$view.ready/2.0.0", "done": [["skip"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0", "done": [["initialize"]]},
       {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.ready/2.0.0", "done": [["acknowledgeNotice"]]}
@@ -520,8 +449,6 @@
       {"do": "download", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["download"]]},
       {"do": "skip", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["skip"]]},
       {"do": "restart", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["restart"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_PENDING", "done": [["initialize"]]},
@@ -535,8 +462,6 @@
       {"do": "download", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["download"]]},
       {"do": "skip", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["skip"]]},
       {"do": "restart", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["restart"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_BROWSER_STATE_UNKNOWN", "done": [["initialize"]]},
@@ -551,8 +476,6 @@
       {"do": "skip", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["skip"]]},
       {"do": "restart", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0/deferred/UPDATE_WORK_DRAIN_UNCONFIRMED", "done": [["initialize"]]},
@@ -568,8 +491,6 @@
       {"do": "later", "calls": [], "view": "$view.applying/2.0.0", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.applying/2.0.0", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.applying/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.applying/2.0.0", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.applying/2.0.0", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.applying/2.0.0", "done": [["initialize"]]},
@@ -583,26 +504,10 @@
       {"do": "later", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["initialize"]]},
       {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["acknowledgeNotice"]]}
-    ]},
-    {"name": "refused: every command that failedKnownRollback does not admit", "given": "failedKnownRollback", "steps": [
-      {"do": "check", "manual": false, "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["scheduledCheck"]]},
-      {"do": "download", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["download"]]},
-      {"do": "skip", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["skip"]]},
-      {"do": "later", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["later"]]},
-      {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["restore"]]},
-      {"do": "prepareLocal", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["prepareLocal"]]},
-      {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["prepareLocal"]]},
-      {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["initialize"]]},
-      {"do": "acknowledgeNotice", "key": "version:2.0.0", "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["acknowledgeNotice"]]}
     ]},
     {"name": "refused: every command that failedFenced does not admit", "given": "failedFenced", "steps": [
       {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["check"]]},
@@ -614,8 +519,6 @@
       {"do": "later", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["initialize"]]},
@@ -631,8 +534,6 @@
       {"do": "later", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["initialize"]]},
@@ -648,8 +549,6 @@
       {"do": "later", "calls": [], "view": "$view.ready/2.0.0", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.ready/2.0.0", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.ready/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0", "done": [["initialize"]]},
@@ -665,8 +564,6 @@
       {"do": "later", "calls": [], "view": "$view.ready/2.0.0", "done": [["later"]]},
       {"do": "restart", "calls": [], "view": "$view.ready/2.0.0", "done": [["restart"]]},
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.ready/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0", "done": [["restore"]]},
       {"do": "prepareLocal", "calls": [], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]},
       {"do": "prepareLocal", "expectedBuildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "calls": [], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0", "done": [["initialize"]]},
@@ -689,18 +586,6 @@
     ]},
     {"name": "quit: from idleChecked without quit consent ports", "given": "idleChecked", "steps": [
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [], "view": "$view.idle/1000", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_QUIT_NOT_OPTED_IN"}]]}
-    ]},
-    {"name": "close: from idleRollback", "given": "idleRollback", "steps": [
-      {"do": "close", "calls": [["cancelPending"]], "view": "$view.idle/null/rollback", "done": [["close"]]}
-    ]},
-    {"name": "quit: from idleRollback without quit consent ports", "given": "idleRollback", "steps": [
-      {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [], "view": "$view.idle/null/rollback", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_QUIT_NOT_OPTED_IN"}]]}
-    ]},
-    {"name": "close: from recovery", "given": "recovery", "steps": [
-      {"do": "close", "calls": [["cancelPending"]], "view": "$view.recovery/2.0.0", "done": [["close"]]}
-    ]},
-    {"name": "quit: from recovery without quit consent ports", "given": "recovery", "steps": [
-      {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [], "view": "$view.recovery/2.0.0", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_QUIT_NOT_OPTED_IN"}]]}
     ]},
     {"name": "close: from checking", "given": "checking", "steps": [
       {"do": "close", "calls": [["cancelPending"]], "view": "$view.checking"}
@@ -762,12 +647,6 @@
     {"name": "quit: from failedKnown without quit consent ports", "given": "failedKnown", "steps": [
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [], "view": "$view.failed/UPDATE_OFFLINE", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_QUIT_NOT_OPTED_IN"}]]}
     ]},
-    {"name": "close: from failedKnownRollback", "given": "failedKnownRollback", "steps": [
-      {"do": "close", "calls": [["cancelPending"]], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["close"]]}
-    ]},
-    {"name": "quit: from failedKnownRollback without quit consent ports", "given": "failedKnownRollback", "steps": [
-      {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_QUIT_NOT_OPTED_IN"}]]}
-    ]},
     {"name": "close: from failedFenced", "given": "failedFenced", "steps": [
       {"do": "close", "calls": [["cancelPending"]], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["close"]]}
     ]},
@@ -807,9 +686,6 @@
     {"name": "admitted: failedKnown: check", "given": "failedKnown", "steps": [
       {"do": "check", "manual": true, "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["check"]]}
     ]},
-    {"name": "admitted: failedKnownRollback: check", "given": "failedKnownRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["check"]]}
-    ]},
     {"name": "admitted: idleChecked: manualCheck", "given": "idleChecked", "steps": [
       {"do": "manualCheck", "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["manualCheck"]]}
     ]},
@@ -819,20 +695,8 @@
     {"name": "admitted: failedKnown: manualCheck", "given": "failedKnown", "steps": [
       {"do": "manualCheck", "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["manualCheck"]]}
     ]},
-    {"name": "admitted: failedKnownRollback: manualCheck", "given": "failedKnownRollback", "steps": [
-      {"do": "manualCheck", "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["manualCheck"]]}
-    ]},
     {"name": "admitted: idleChecked: local preparation", "given": "idleChecked", "steps": [
       {"do": "prepareLocal", "reply": {"prepareLocal": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}], "retain": [null]}, "calls": [["publish", "$view.downloading"], ["prepareLocal"], ["retain", "$update.a"], ["publish", "$view.ready/2.0.0"]], "view": "$view.ready/2.0.0", "done": [["prepareLocal"]]}
-    ]},
-    {"name": "admitted: idleRollback: timer check", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": false, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["check"]]}
-    ]},
-    {"name": "admitted: idleRollback: scheduled check", "given": "idleRollback", "steps": [
-      {"do": "scheduledCheck", "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["scheduledCheck"]]}
-    ]},
-    {"name": "admitted: idleRollback: manual check", "given": "idleRollback", "steps": [
-      {"do": "manualCheck", "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["manualCheck"]]}
     ]},
     {"name": "admitted: available: manual check", "given": "available", "steps": [
       {"do": "manualCheck", "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000"]], "view": "$view.idle/1000", "done": [["manualCheck"]]}
@@ -865,12 +729,6 @@
     {"name": "golden: idleChecked and its owner handoff answer", "given": "idleChecked", "steps": [
       {"calls": [], "view": "$view.idle/1000", "handoffSafe": true}
     ]},
-    {"name": "golden: idleRollback and its owner handoff answer", "given": "idleRollback", "steps": [
-      {"calls": [], "view": "$view.idle/null/rollback", "handoffSafe": true}
-    ]},
-    {"name": "golden: recovery and its owner handoff answer", "given": "recovery", "steps": [
-      {"calls": [], "view": "$view.recovery/2.0.0", "handoffSafe": false}
-    ]},
     {"name": "golden: checking and its owner handoff answer", "given": "checking", "steps": [
       {"calls": [], "view": "$view.checking", "handoffSafe": false}
     ]},
@@ -901,9 +759,6 @@
     {"name": "golden: failedKnown and its owner handoff answer", "given": "failedKnown", "steps": [
       {"calls": [], "view": "$view.failed/UPDATE_OFFLINE", "handoffSafe": false}
     ]},
-    {"name": "golden: failedKnownRollback and its owner handoff answer", "given": "failedKnownRollback", "steps": [
-      {"calls": [], "view": "$view.failed/UPDATE_OFFLINE/rollback", "handoffSafe": false}
-    ]},
     {"name": "golden: failedFenced and its owner handoff answer", "given": "failedFenced", "steps": [
       {"calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "handoffSafe": false}
     ]},
@@ -928,24 +783,6 @@
       {"do": "initialize", "reply": {"recover": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, "notes": "Release notes"}}]}, "calls": [["recover"], ["publish", "$view.ready/2.0.0/deferred/notes"]], "view": "$view.ready/2.0.0/deferred/notes", "done": [["initialize"]]},
       {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0/deferred/notes", "done": [["initialize"]]}
     ]},
-    {"name": "initialize: a measured predecessor offers rollback", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.rollback"]}, "calls": [["recover"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["initialize"]]},
-      {"do": "initialize", "calls": [], "view": "$view.idle/null/rollback", "done": [["initialize"]]}
-    ]},
-    {"name": "initialize: an interrupted operation asks for recovery and never restores by itself", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.recovery"]}, "calls": [["recover"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["initialize"]]},
-      {"do": "initialize", "calls": [], "view": "$view.recovery/2.0.0", "done": [["initialize"]]}
-    ]},
-    {"name": "initialize: recovery outranks a retained package", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}, "recoveryVersion": "2.0.0"}]}, "calls": [["recover"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["initialize"]]},
-      {"do": "initialize", "calls": [], "view": "$view.recovery/2.0.0", "done": [["initialize"]]},
-      {"do": "restart", "calls": [], "view": "$view.recovery/2.0.0", "done": [["restart"]]}
-    ]},
-    {"name": "initialize: a retained package outranks a rollback offer", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}, "rollbackVersion": "1.0.0"}]}, "calls": [["recover"], ["publish", "$view.ready/2.0.0/deferred"]], "view": "$view.ready/2.0.0/deferred", "done": [["initialize"]]},
-      {"do": "initialize", "calls": [], "view": "$view.ready/2.0.0/deferred", "done": [["initialize"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.ready/2.0.0/deferred", "done": [["restore"]]}
-    ]},
     {"name": "initialize: a failure without a flag is fenced", "ports": [], "steps": [
       {"do": "initialize", "reply": {"recover": [{"ok": false, "code": "UPDATE_RETAINED_MANIFEST_INVALID"}]}, "calls": [["recover"], ["publish", "$view.failed/UPDATE_RETAINED_MANIFEST_INVALID/fenced"]], "view": "$view.failed/UPDATE_RETAINED_MANIFEST_INVALID/fenced", "done": [["initialize"]]},
       {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_RETAINED_MANIFEST_INVALID/fenced", "done": [["initialize"]]}
@@ -959,7 +796,7 @@
       {"do": "initialize", "calls": [], "view": "$view.failed/UPDATE_RECOVERY_UNAVAILABLE/fenced", "done": [["initialize"]]}
     ]},
     {"name": "initialize: a failed publication keeps the recovered truth", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.recovery"], "publish": [{"throws": "lost"}]}, "calls": [["recover"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["initialize"]]}
+      {"do": "initialize", "reply": {"recover": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}], "publish": [{"throws": "lost"}]}, "calls": [["recover"], ["publish", "$view.ready/2.0.0/deferred"]], "view": "$view.ready/2.0.0/deferred", "done": [["initialize"]]}
     ]},
     {"name": "initialize: commands wait for recovery", "ports": ["prepareLocal"], "steps": [
       {"do": "initialize", "calls": [["recover"]], "view": "$view.idle/null", "handoffSafe": false},
@@ -1023,21 +860,6 @@
     {"name": "check: pinned: an UNKNOWN discovery code without the flag is not fenced", "given": "idle", "steps": [
       {"do": "check", "manual": true, "reply": {"discover": [{"ok": false, "code": "UPDATE_DISCOVERY_OUTCOME_UNKNOWN"}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_DISCOVERY_OUTCOME_UNKNOWN"]], "view": "$view.failed/UPDATE_DISCOVERY_OUTCOME_UNKNOWN", "done": [["check"]]},
       {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000"]], "view": "$view.idle/1000", "done": [["check"]]}
-    ]},
-    {"name": "check: none keeps the rollback offer", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["check"]]}
-    ]},
-    {"name": "check: a known refusal keeps the rollback offer", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": [{"ok": false, "code": "UPDATE_OFFLINE"}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_OFFLINE/rollback"]], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["check"]]}
-    ]},
-    {"name": "check: a refusal that requires recovery hides the rollback offer", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": [{"ok": false, "code": "UPDATE_OUTCOME_UNKNOWN", "recoveryRequired": true}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_OUTCOME_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_OUTCOME_UNKNOWN/fenced", "done": [["check"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]}
-    ]},
-    {"name": "check: pinned: a thrown discovery drops the rollback offer until the next check", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": [{"throws": "lost"}]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.failed/UPDATE_CHECK_FAILED"]], "view": "$view.failed/UPDATE_CHECK_FAILED", "done": [["check"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_CHECK_FAILED", "done": [["restore"]]},
-      {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000/rollback"]], "view": "$view.idle/1000/rollback", "done": [["check"]]}
     ]},
     {"name": "check: a recheck that finds nothing drops the candidate", "given": "available", "steps": [
       {"do": "check", "manual": true, "reply": {"discover": ["$discover.none"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.idle/1000"]], "view": "$view.idle/1000", "done": [["check"]]},
@@ -1154,10 +976,6 @@
       {"do": "download", "calls": [], "view": "$view.failed/UPDATE_CHECKSUM_MISMATCH", "done": [["download"]]},
       {"do": "check", "manual": true, "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["check"]]},
       {"do": "download", "reply": {"download": ["$download.a"], "retain": [null]}, "calls": [["publish", "$view.downloading"], ["download"], ["retain", "$update.a"], ["publish", "$view.ready/2.0.0"]], "view": "$view.ready/2.0.0", "done": [["download"]]}
-    ]},
-    {"name": "download: a known refusal keeps the rollback offer", "given": "idleRollback", "steps": [
-      {"do": "check", "manual": true, "reply": {"discover": ["$discover.a"]}, "calls": [["publish", "$view.checking"], ["discover"], ["publish", "$view.available/2.0.0"]], "view": "$view.available/2.0.0", "done": [["check"]]},
-      {"do": "download", "reply": {"download": [{"ok": false, "code": "UPDATE_CHECKSUM_MISMATCH", "recoveryRequired": false}]}, "calls": [["publish", "$view.downloading"], ["download"], ["publish", "$view.failed/UPDATE_CHECKSUM_MISMATCH/rollback"]], "view": "$view.failed/UPDATE_CHECKSUM_MISMATCH/rollback", "done": [["download"]]}
     ]},
     {"name": "download: nothing is asked before the end of a limit a download met", "given": "available", "steps": [
       {"do": "download", "reply": {"download": ["$refused.limited"]}, "calls": [["publish", "$view.downloading"], ["download"], ["publish", "$view.failed/UPDATE_RATE_LIMITED/until"]], "view": "$view.failed/UPDATE_RATE_LIMITED/until", "done": [["download"]]},
@@ -1532,8 +1350,6 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["download"]]}
     ]},
     {"name": "handoff: restart: an unknown status with a recheckable code is fenced and never sent again", "given": "ready", "steps": [
@@ -1542,8 +1358,6 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.failed/UPDATE_WORK_PENDING/fenced", "done": [["download"]]}
     ]},
     {"name": "handoff: restart: a lost answer is fenced and never sent again", "given": "ready", "steps": [
@@ -1552,8 +1366,6 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["download"]]}
     ]},
     {"name": "handoff: restart: an accepted handoff is never sent again", "given": "applying", "steps": [
@@ -1561,8 +1373,6 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.applying/2.0.0", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.applying/2.0.0", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.applying/2.0.0", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.applying/2.0.0", "done": [["download"]]},
       {"do": "later", "calls": [], "view": "$view.applying/2.0.0", "done": [["later"]]}
     ]},
@@ -1572,8 +1382,6 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.applying/2.0.0", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.applying/2.0.0", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.applying/2.0.0", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.applying/2.0.0", "done": [["download"]]}
     ]},
     {"name": "handoff: restart: a failed applying publication sends nothing", "given": "ready", "steps": [
@@ -1590,110 +1398,9 @@
       {"answer": "restart", "with": {"throws": "lost"}, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restart"], ["close"]]},
       {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restart"]]}
     ]},
-    {"name": "restore: recover accepted stays applying and is not sent again", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"restore": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"]], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.applying/2.0.0", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.applying/2.0.0", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.applying/2.0.0", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.applying/2.0.0", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.applying/2.0.0", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.applying/2.0.0", "done": [["download"]]}
-    ]},
-    {"name": "restore: recover blocked keeps the offer and may be asked again", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"restore": [{"status": "blocked", "code": "UPDATE_WORK_PENDING"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"], ["publish", "$view.recovery/2.0.0/UPDATE_WORK_PENDING"]], "view": "$view.recovery/2.0.0/UPDATE_WORK_PENDING", "done": [["restore"]]},
-      {"do": "restore", "action": "recover", "reply": {"restore": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"]], "view": "$view.applying/2.0.0", "done": [["restore"]]}
-    ]},
-    {"name": "restore: recover unknown is fenced and never sent again", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"restore": [{"status": "unknown", "code": "UPDATE_RESTORE_OUTCOME_UNKNOWN"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"], ["publish", "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["download"]]}
-    ]},
-    {"name": "restore: recover lost is fenced and never sent again", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"restore": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"], ["publish", "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["download"]]}
-    ]},
-    {"name": "restore: recover: a failed applying publication sends nothing", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["restore"]]}
-    ]},
-    {"name": "restore: recover: quit during the applying publication sends nothing", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.applying/2.0.0"], ["cancelPending"]], "view": "$view.applying/2.0.0", "done": [["restore"], ["close"]]}
-    ]},
-    {"name": "restore: recover: close waits for a lost answer", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"]], "view": "$view.applying/2.0.0"},
-      {"do": "close", "calls": [["cancelPending"]], "view": "$view.applying/2.0.0"},
-      {"answer": "restore", "with": {"throws": "lost"}, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"], ["close"]]}
-    ]},
-    {"name": "restore: rollback accepted stays applying and is not sent again", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"]], "view": "$view.applying/1.0.0", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.applying/1.0.0", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.applying/1.0.0", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.applying/1.0.0", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.applying/1.0.0", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.applying/1.0.0", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.applying/1.0.0", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.applying/1.0.0", "done": [["download"]]}
-    ]},
-    {"name": "restore: rollback blocked keeps the offer and may be asked again", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "blocked", "code": "UPDATE_WORK_PENDING"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"], ["publish", "$view.idle/null/UPDATE_WORK_PENDING/rollback"]], "view": "$view.idle/null/UPDATE_WORK_PENDING/rollback", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"]], "view": "$view.applying/1.0.0", "done": [["restore"]]}
-    ]},
-    {"name": "restore: rollback unknown is fenced and never sent again", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "unknown", "code": "UPDATE_RESTORE_OUTCOME_UNKNOWN"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"], ["publish", "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.failed/UPDATE_RESTORE_OUTCOME_UNKNOWN/fenced", "done": [["download"]]}
-    ]},
-    {"name": "restore: rollback lost is fenced and never sent again", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"], ["publish", "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restart"]]},
-      {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
-      {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["check"]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "download", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["download"]]}
-    ]},
-    {"name": "restore: rollback: a failed applying publication sends nothing", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["restore"]]}
-    ]},
-    {"name": "restore: rollback: quit during the applying publication sends nothing", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.applying/1.0.0"], ["cancelPending"]], "view": "$view.applying/1.0.0", "done": [["restore"], ["close"]]}
-    ]},
-    {"name": "restore: rollback: close waits for a lost answer", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"]], "view": "$view.applying/1.0.0"},
-      {"do": "close", "calls": [["cancelPending"]], "view": "$view.applying/1.0.0"},
-      {"answer": "restore", "with": {"throws": "lost"}, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"], ["close"]]}
-    ]},
-    {"name": "restore: rollback after a known failure keeps the offer when blocked", "given": "failedKnownRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "blocked", "code": "UPDATE_WORK_PENDING"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"], ["publish", "$view.failed/UPDATE_WORK_PENDING/rollback"]], "view": "$view.failed/UPDATE_WORK_PENDING/rollback", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "reply": {"restore": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"]], "view": "$view.applying/1.0.0", "done": [["restore"]]}
-    ]},
-    {"name": "restore: rollback after a known failure restores the failure when unpublished", "given": "failedKnownRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["publish", "$view.failed/UPDATE_OFFLINE/rollback"]], "view": "$view.failed/UPDATE_OFFLINE/rollback", "done": [["restore"]]}
-    ]},
     {"name": "local: without an importer reports it and never discovers", "ports": [], "steps": [
       {"do": "initialize", "reply": {"recover": ["$recover.none"]}, "calls": [["recover"]], "view": "$view.idle/null", "done": [["initialize"]]},
       {"do": "prepareLocal", "calls": [["publish", "$view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE"]], "view": "$view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE", "done": [["prepareLocal"]]}
-    ]},
-    {"name": "local: without an importer keeps the rollback offer", "ports": [], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.rollback"]}, "calls": [["recover"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["initialize"]]},
-      {"do": "prepareLocal", "calls": [["publish", "$view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE/rollback"]], "view": "$view.failed/UPDATE_LOCAL_IMPORT_UNAVAILABLE/rollback", "done": [["prepareLocal"]]}
     ]},
     {"name": "local: without an importer keeps the admitted ready package", "ports": [], "steps": [
       {"do": "initialize", "reply": {"recover": ["$recover.none"]}, "calls": [["recover"]], "view": "$view.idle/null", "done": [["initialize"]]},
@@ -1708,8 +1415,8 @@
     {"name": "local: a known refusal stays known", "given": "idle", "steps": [
       {"do": "prepareLocal", "reply": {"prepareLocal": [{"ok": false, "code": "UPDATE_LOCAL_MANIFEST_INVALID"}]}, "calls": [["publish", "$view.downloading"], ["prepareLocal"], ["publish", "$view.failed/UPDATE_LOCAL_MANIFEST_INVALID"]], "view": "$view.failed/UPDATE_LOCAL_MANIFEST_INVALID", "done": [["prepareLocal"]]}
     ]},
-    {"name": "local: a known retention refusal stays known and keeps rollback", "given": "idleRollback", "steps": [
-      {"do": "prepareLocal", "reply": {"prepareLocal": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}], "retain": [{"ok": false, "code": "UPDATE_READY_PERSIST_FAILED"}]}, "calls": [["publish", "$view.downloading"], ["prepareLocal"], ["retain", "$update.a"], ["publish", "$view.failed/UPDATE_READY_PERSIST_FAILED/rollback"]], "view": "$view.failed/UPDATE_READY_PERSIST_FAILED/rollback", "done": [["prepareLocal"]]}
+    {"name": "local: a known retention refusal stays known", "given": "idle", "steps": [
+      {"do": "prepareLocal", "reply": {"prepareLocal": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}], "retain": [{"ok": false, "code": "UPDATE_READY_PERSIST_FAILED"}]}, "calls": [["publish", "$view.downloading"], ["prepareLocal"], ["retain", "$update.a"], ["publish", "$view.failed/UPDATE_READY_PERSIST_FAILED"]], "view": "$view.failed/UPDATE_READY_PERSIST_FAILED", "done": [["prepareLocal"]]}
     ]},
     {"name": "local: a lost import answer is unknown and never repeated", "given": "idle", "steps": [
       {"do": "prepareLocal", "reply": {"prepareLocal": [{"throws": "lost"}]}, "calls": [["publish", "$view.downloading"], ["prepareLocal"], ["publish", "$view.failed/UPDATE_LOCAL_IMPORT_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_LOCAL_IMPORT_UNKNOWN/fenced", "done": [["prepareLocal"]]},
@@ -2022,11 +1729,6 @@
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=on:download-and-install", "done": [["scheduledCheck"]], "at": 90000000},
       {"do": "manualCheck", "calls": [], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=on:download-and-install", "done": [["manualCheck"]]}
     ]},
-    {"name": "automatic: may be written while recovery is pending and downloads nothing", "ports": ["readAutomaticUpdatePreference", "writeAutomaticUpdatePreference", "prepareLocal"], "steps": [
-      {"do": "initialize", "reply": {"readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": ["$recover.recovery"]}, "calls": [["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.recovery/2.0.0+auto=off"], ["publish", "$view.recovery/2.0.0+auto=off"]], "view": "$view.recovery/2.0.0+auto=off", "done": [["initialize"]]},
-      {"do": "setAutomaticUpdatePreference", "enabled": true, "scope": "download-and-install", "reply": {"writeAutomaticUpdatePreference": [{"status": "confirmed", "enabled": true, "scope": "download-and-install"}]}, "calls": [["writeAutomaticUpdatePreference", true, "download-and-install"], ["publish", "$view.recovery/2.0.0+auto=on:download-and-install"]], "view": "$view.recovery/2.0.0+auto=on:download-and-install", "done": [["setAutomaticUpdatePreference", {"status": "confirmed", "enabled": true, "scope": "download-and-install"}]]},
-      {"do": "scheduledCheck", "calls": [], "view": "$view.recovery/2.0.0+auto=on:download-and-install", "done": [["scheduledCheck"]]}
-    ]},
     {"name": "automatic: may be written while an outcome is unknown and downloads nothing", "ports": ["readAutomaticUpdatePreference", "writeAutomaticUpdatePreference", "prepareLocal"], "steps": [
       {"do": "initialize", "reply": {"readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": [{"ok": false, "code": "UPDATE_STAGING_OUTCOME_UNKNOWN"}]}, "calls": [["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=off"], ["publish", "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=off"]], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=off", "done": [["initialize"]]},
       {"do": "setAutomaticUpdatePreference", "enabled": true, "scope": "download-and-install", "reply": {"writeAutomaticUpdatePreference": [{"status": "confirmed", "enabled": true, "scope": "download-and-install"}]}, "calls": [["writeAutomaticUpdatePreference", true, "download-and-install"], ["publish", "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=on:download-and-install"]], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced+auto=on:download-and-install", "done": [["setAutomaticUpdatePreference", {"status": "confirmed", "enabled": true, "scope": "download-and-install"}]]},
@@ -2270,10 +1972,6 @@
       {"do": "initialize", "reply": {"readInstallOnQuitPreference": [{"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}], "readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": ["$recover.none"]}, "calls": [["readInstallOnQuitPreference"], ["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.idle/null+auto=off+quit=on:install-on-normal-quit"]], "view": "$view.idle/null+auto=off+quit=on:install-on-normal-quit", "done": [["initialize"]]},
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [["canInstallOnNormalQuit"]], "view": "$view.idle/null+auto=off+quit=on:install-on-normal-quit", "done": [["applyOnNormalQuit", {"status": "skipped", "code": "UPDATE_PACKAGE_NOT_READY"}]], "quit": {"status": "settled", "deadlineAt": 2000, "receipt": {"status": "skipped", "code": "UPDATE_PACKAGE_NOT_READY"}}}
     ]},
-    {"name": "quit: a recovery prompt sends nothing", "ports": ["readAutomaticUpdatePreference", "writeAutomaticUpdatePreference", "readInstallOnQuitPreference", "writeInstallOnQuitPreference", "applyOnQuit", "canInstallOnNormalQuit"], "steps": [
-      {"do": "initialize", "reply": {"readInstallOnQuitPreference": [{"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}], "readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": ["$recover.recovery"]}, "calls": [["readInstallOnQuitPreference"], ["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.recovery/2.0.0+auto=off+quit=on:install-on-normal-quit"], ["publish", "$view.recovery/2.0.0+auto=off+quit=on:install-on-normal-quit"]], "view": "$view.recovery/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["initialize"]]},
-      {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [["canInstallOnNormalQuit"]], "view": "$view.recovery/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["applyOnNormalQuit", {"status": "blocked", "code": "UPDATE_RECOVERY_REQUIRED"}]], "quit": {"status": "settled", "deadlineAt": 2000, "receipt": {"status": "blocked", "code": "UPDATE_RECOVERY_REQUIRED"}}}
-    ]},
     {"name": "quit: a known recovery-required failure sends nothing", "ports": ["readAutomaticUpdatePreference", "writeAutomaticUpdatePreference", "readInstallOnQuitPreference", "writeInstallOnQuitPreference", "applyOnQuit", "canInstallOnNormalQuit"], "steps": [
       {"do": "initialize", "reply": {"readInstallOnQuitPreference": [{"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}], "readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": [{"ok": false, "code": "UPDATE_RECEIPT_INVALID"}]}, "calls": [["readInstallOnQuitPreference"], ["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.failed/UPDATE_RECEIPT_INVALID/fenced+auto=off+quit=on:install-on-normal-quit"], ["publish", "$view.failed/UPDATE_RECEIPT_INVALID/fenced+auto=off+quit=on:install-on-normal-quit"]], "view": "$view.failed/UPDATE_RECEIPT_INVALID/fenced+auto=off+quit=on:install-on-normal-quit", "done": [["initialize"]]},
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [["canInstallOnNormalQuit"]], "view": "$view.failed/UPDATE_RECEIPT_INVALID/fenced+auto=off+quit=on:install-on-normal-quit", "done": [["applyOnNormalQuit", {"status": "blocked", "code": "UPDATE_RECEIPT_INVALID"}]], "quit": {"status": "settled", "deadlineAt": 2000, "receipt": {"status": "blocked", "code": "UPDATE_RECEIPT_INVALID"}}}
@@ -2434,17 +2132,12 @@
       {"do": "restartConfirmed", "version": "2.0.0", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restartConfirmed"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["check"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["scheduledCheck"]], "at": 90000000},
-      {"do": "restore", "action": "recover", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
-      {"do": "restore", "action": "rollback", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["restore"]]},
       {"do": "download", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced", "done": [["download"]]}
     ]},
     {"name": "automatic: idle install never repeats a lost answer", "given": "autoFull", "steps": [
       {"do": "scheduledCheck", "reply": {"discover": ["$discover.a"], "download": ["$download.a"], "retain": [null], "restart": [{"throws": "lost"}]}, "calls": [["publish", "$view.checking+auto=on:download-and-install"], ["discover"], ["publish", "$view.available/2.0.0+auto=on:download-and-install"], ["publish", "$view.downloading+auto=on:download-and-install"], ["download"], ["retain", "$update.a"], ["publish", "$view.ready/2.0.0+auto=on:download-and-install"], ["publish", "$view.applying/2.0.0+auto=on:download-and-install"], ["restart", "$update.a"], ["publish", "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced+auto=on:download-and-install"]], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced+auto=on:download-and-install", "done": [["scheduledCheck"]]},
       {"do": "scheduledCheck", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced+auto=on:download-and-install", "done": [["scheduledCheck"]], "at": 90000000},
       {"do": "restart", "calls": [], "view": "$view.failed/UPDATE_HANDOFF_UNKNOWN/fenced+auto=on:download-and-install", "done": [["restart"]]}
-    ]},
-    {"name": "notice: an idle view that was never checked resolves no failure notice", "ports": ["notice", "noticeSeen", "noticeFailureResolved"], "steps": [
-      {"do": "initialize", "reply": {"recover": ["$recover.rollback"]}, "calls": [["recover"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["initialize"]]}
     ]},
     {"name": "notice: close stops acknowledgement", "given": "noticeAvailable", "steps": [
       {"do": "close", "calls": [["cancelPending"]], "view": "$view.available/2.0.0/notice:version:2.0.0", "done": [["close"]]},

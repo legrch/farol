@@ -44,8 +44,7 @@ type State struct {
 	checked        bool
 	lastCheck      int64
 	// limited is the end of the producer's limit: nothing is asked of it before.
-	limited  int64
-	rollback string
+	limited int64
 
 	lane lane
 	// write and seen run beside the lane.
@@ -86,7 +85,6 @@ const (
 	skipping
 	postponing
 	restarting
-	restoring
 	importing
 	quitting
 	// showing only publishes; a failure is the caller's.
@@ -126,7 +124,6 @@ type lane struct {
 	replacing bool
 	original  Package
 	staged    Package
-	action    Action
 	confirmed string
 	// blocked is the block an install when idle passed, restored if its consent
 	// is withdrawn.
@@ -215,8 +212,6 @@ func (t *turn) command(command Command) Rejection {
 		t.restart(ticket, false, "")
 	case ConfirmRestart:
 		t.restart(ticket, true, command.Version)
-	case Restore:
-		t.restore(ticket, command.Action)
 	case PrepareLocal:
 		t.prepareLocal(ticket, command.Replacing, command.BuildID)
 	case Close:
@@ -290,8 +285,6 @@ func (t *turn) resume(kind EffectKind, answer Answer) {
 		t.postponed(answer)
 	case Apply:
 		t.restarted(answer)
-	case RestorePrevious:
-		t.restored(answer)
 	case ApplyQuitting:
 		t.quitAnswered(answer)
 	}

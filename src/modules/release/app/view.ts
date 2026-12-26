@@ -14,8 +14,6 @@ type Recovered =
         manifest: Readonly<{ version: string }>;
         notes?: string;
       }> | null;
-      rollbackVersion?: string;
-      recoveryVersion?: string;
     }>
   | (Failure & Readonly<{ ok: false }>);
 
@@ -35,16 +33,12 @@ export function readyPreservedByRefusal(
 export function preparationFailureView(
   failure: Failure,
   knownReady: boolean,
-  rollbackVersion: string | undefined,
 ): InstalledUpdateView {
   return {
     phase: "failed",
     code: failure.code,
     recoveryRequired: knownReady ? true : (failure.recoveryRequired ?? false),
     ...(failure.retryAt === undefined ? {} : { retryAt: failure.retryAt }),
-    ...(!knownReady && !failure.recoveryRequired && rollbackVersion
-      ? { rollbackVersion }
-      : {}),
   };
 }
 
@@ -56,12 +50,6 @@ export function recoveredView(restored: Recovered): InstalledUpdateView | null {
       code: restored.code,
       recoveryRequired: restored.recoveryRequired ?? true,
     };
-  if (restored.recoveryVersion)
-    return {
-      phase: "recovery",
-      version: restored.recoveryVersion,
-      blockedBy: null,
-    };
   if (restored.update)
     return {
       phase: "ready",
@@ -70,25 +58,5 @@ export function recoveredView(restored: Recovered): InstalledUpdateView | null {
       blockedBy: null,
       ...(restored.update.notes ? { notes: restored.update.notes } : {}),
     };
-  if (restored.rollbackVersion)
-    return {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: restored.rollbackVersion,
-    };
   return null;
-}
-
-/** The version a restore action targets, or undefined when it is not offered. */
-export function restoreTargetVersion(
-  previous: InstalledUpdateView,
-  action: "recover" | "rollback",
-): string | undefined {
-  return action === "recover" && previous.phase === "recovery"
-    ? previous.version
-    : action === "rollback" &&
-        (previous.phase === "idle" ||
-          (previous.phase === "failed" && !previous.recoveryRequired))
-      ? previous.rollbackVersion
-      : undefined;
 }

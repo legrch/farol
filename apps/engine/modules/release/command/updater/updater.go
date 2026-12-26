@@ -16,9 +16,8 @@ import (
 
 // The exact first arguments that select the commands. They are flat,
 // kebab-case and verb-first like their siblings; the desktop selects the
-// closed one, with the promotion lease on fd5, for every closed apply and
-// rollback, and the live one for every live apply, rollback and relaunching
-// recover. Neither has an interpreter alternative.
+// closed one, with the promotion lease on fd5, for every closed apply, and
+// the live one for every live apply; it would do a relaunching recover too. Neither has an interpreter alternative.
 const (
 	ClosedName = "run-closed-release-helper"
 	LiveName   = "run-live-release-helper"

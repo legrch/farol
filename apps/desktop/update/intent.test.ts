@@ -8,10 +8,6 @@ import {
   newDownloadStage,
   preparedEntryAllowed,
   restoreExitRecord,
-  restoreIntentFor,
-  restoreIntentWithHelper,
-  restoreNotStartedRecord,
-  restoreRefusalRecord,
   retainedFromReceipt,
   settledJournal,
   settledReceiptRecord,
@@ -94,48 +90,15 @@ describe("download records", () => {
 });
 
 describe("restore records", () => {
-  const start = restoreIntentFor({
-    action: "rollback",
-    operation,
-    priorPhase: "completed",
-    installedBefore: target,
-  });
-  it("starts without a helper and stays a valid intent as the helper is learned", () => {
-    expect(start.helper).toBeNull();
-    expect(RestoreIntent.safeParse(start).success).toBe(true);
-    const spawned = restoreIntentWithHelper(start, 4242, null);
-    expect(spawned.helper).toEqual({ pid: 4242, processStart: null });
-    const started = restoreIntentWithHelper(spawned, 4242, "t0");
-    expect(started.helper).toEqual({ pid: 4242, processStart: "t0" });
-    expect(RestoreIntent.safeParse(started).success).toBe(true);
-    expect(start.helper).toBeNull();
-  });
-  it("records a launch that never started and the refusal beside it", () => {
-    const notStarted = restoreNotStartedRecord({
-      action: "recover",
-      operation,
-      priorPhase: "verified",
-      notStartedAt: source,
-    });
-    expect(RestoreIntent.safeParse(notStarted).success).toBe(true);
-    expect(notStarted).not.toHaveProperty("helper");
-    expect(
-      restoreRefusalRecord({
-        action: "recover",
-        operation,
-        code: "helper_refused",
-        priorPhase: "verified",
-      }),
-    ).toEqual({
-      schema: "farol.update-refusal/1",
-      action: "recover",
-      operation,
-      code: "helper_refused",
-      priorPhase: "verified",
-    });
-  });
   it("witnesses a helper that exited without a journal change", () => {
-    const pending = { ...start, helper: { pid: 9, processStart: "t0" } };
+    const pending = RestoreIntent.parse({
+      schema: "farol.update-restore-intent/1",
+      action: "rollback",
+      operation,
+      priorPhase: "completed",
+      installedBefore: target,
+      helper: { pid: 9, processStart: "t0" },
+    });
     expect(restoreExitRecord(pending, operation)).toEqual({
       schema: "farol.update-refusal/1",
       action: "rollback",

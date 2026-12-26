@@ -691,9 +691,9 @@ describe("unresolved operation boundaries", () => {
     vi.mocked(h.f.api.installedUpdate).mockClear();
     await act(async () =>
       h.f.emit("update", {
-        phase: "recovery",
-        version: "0.2.7",
-        blockedBy: null,
+        phase: "failed",
+        code: "UPDATE_HANDOFF_UNKNOWN",
+        recoveryRequired: true,
       }),
     );
     await act(async () => h.c.overlay("unresolved-actions"));

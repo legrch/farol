@@ -3,9 +3,11 @@ package execution
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
 func TestApplyMovesOnlyTheCapturedPairAndWritesVerified(t *testing.T) {
@@ -93,6 +95,46 @@ func TestApplyPreflightRefusesWithoutEffects(t *testing.T) {
 			failureFixture(t, err, code, "refused", false, false)
 			if !reflect.DeepEqual(r.trees, before) || kind != "journal" && r.phase != "" {
 				t.Fatal("preflight changed policy state")
+			}
+		})
+	}
+}
+
+func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *testing.T) {
+	for _, kind := range []string{"replacement", "record-unknown"} {
+		t.Run(kind, func(t *testing.T) {
+			s, r := bindFixture(t, "apply")
+			r.match = false
+			if kind == "replacement" {
+				r.after = func(name string) {
+					if name == "matches" {
+						tree := r.trees[client.EntryApp]
+						tree.identity.Inode = "303"
+						r.trees[client.EntryApp] = tree
+					}
+				}
+			} else {
+				r.before = func(name string) error {
+					if name == "reject" {
+						return &release.HelperRecoveryFailure{Code: "record_unknown", Phase: "refused", Uncertain: true}
+					}
+					return nil
+				}
+			}
+			result, err := s.Apply(context.Background(), ApplyCommand{})
+			if result != nil || r.reject || r.phase == "rolled_back" {
+				t.Fatal("unsettled automatic rollback returned terminal result")
+			}
+			if kind == "replacement" {
+				failureFixture(t, err, "target_uncertain", "new_installed", false, true)
+				if r.trees[client.EntryApp].identity.Inode != "303" || r.trees[client.EntryPrevious].build != r.request.Source {
+					t.Fatal("replacement displaced")
+				}
+			} else {
+				failureFixture(t, err, "record_unknown", "rollback_started", false, true)
+				if r.trees[client.EntryApp].build != r.request.Source || r.trees[client.EntryFailed].build != r.request.Target {
+					t.Fatal("failed target custody lost")
+				}
 			}
 		})
 	}

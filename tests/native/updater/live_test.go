@@ -383,7 +383,7 @@ func (f *liveNativeFixture) noEffect(t *testing.T) {
 	}
 }
 
-func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
+func TestLiveHelperNativeApply(t *testing.T) {
 	liveNativeRequire(t)
 	f := newLiveNativeFixture(t, true)
 	id := strings.Repeat("1", 32)
@@ -412,23 +412,6 @@ func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
 	}
 	liveStarted := []string{"starting:", "waiting_for_exit:", "predecessor_exited:"}
 	execNativeRequireLog(t, f.operation, liveStarted, execNativeApplyLog)
-
-	// Rollback: a fresh scratch "live app" (the target now running).
-	f.arm(t, "")
-	rollback := f.request("rollback", false)
-	o = f.run(t, rollback, true)
-	f.wantWaitingFrame(t, rollback, o.ack)
-	f.requireTerminal(t, o.execNativeOutcome, `{"phase": "rolled_back", "operationId": "`+id+`"}`+"\n", 0)
-	if got := f.phase(t); got != "rolled_back" {
-		t.Fatal("journal phase", got)
-	}
-	if execNativeRead(t, filepath.Join(apps, "Contents/Info.plist")) != execNativeTestdata(t, "oracle.xml") {
-		t.Fatal("installed app is not the source after rollback")
-	}
-	if execNativeRead(t, filepath.Join(f.operation, "failed.app/Contents/Info.plist")) != execNativeTestdata(t, "oracle.bplist") {
-		t.Fatal("rolled-back target not retained")
-	}
-	execNativeRequireLog(t, f.operation, liveStarted, execNativeApplyLog, liveStarted, execNativeRollbackLog)
 }
 
 // There is deliberately no successful relaunch witness on the compiled

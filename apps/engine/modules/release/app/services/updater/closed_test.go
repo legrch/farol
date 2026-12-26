@@ -264,43 +264,38 @@ func closedHelperClosedOnce(t *testing.T, f *closedHelperFixture) {
 }
 
 func TestClosedHelperDeterministicOrderAndCorrelation(t *testing.T) {
-	for _, action := range []string{"apply", "rollback"} {
-		t.Run(action, func(t *testing.T) {
-			f := newClosedHelperFixture(t)
-			r := closedHelperRequestFixture()
-			r["action"] = action
-			f.input = closedHelperJSON(t, r)
-			f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
-			if e := f.run(context.Background(), nil); e != nil {
-				t.Fatal(e)
-			}
-			want := []string{"take", "read", "borrow", "open", "with-files", "admission", "check", "ready", "check", "emit", "check", "continue", "check", "acquire", "check", "callback", "check", "admission-close", "routes-close", "borrow-return", "channels-close", "input-close"}
-			if !reflect.DeepEqual(f.events, want) {
-				t.Fatalf("order:\n%v\n%v", f.events, want)
-			}
-			if len(f.frames) != 1 {
-				t.Fatal("ACK attempt count")
-			}
-			var got map[string]any
-			if json.Unmarshal(f.frames[0], &got) != nil {
-				t.Fatal("ACK JSON")
-			}
-			ready := closedHelperContinuation(r)
-			ready["schema"] = "farol.installed-update-handoff/1"
-			ready["phase"] = "closed_predecessor_ready"
-			var expected map[string]any
-			_ = json.Unmarshal(closedHelperJSON(t, ready), &expected)
-			if !reflect.DeepEqual(got, expected) {
-				t.Fatal("ACK did not preserve every correlated value")
-			}
-			for _, s := range []string{"legacy", r["operationId"].(string), "source-version", "target-version", strings.Repeat("2", 64), strings.Repeat("3", 64), strings.Repeat("4", 64), strings.Repeat("5", 64)} {
-				if !bytes.Contains(f.slot, []byte(s)) {
-					t.Fatal("slot binding omitted value")
-				}
-			}
-			closedHelperClosedOnce(t, f)
-		})
+	f := newClosedHelperFixture(t)
+	r := closedHelperRequestFixture()
+	f.input = closedHelperJSON(t, r)
+	f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
+	if e := f.run(context.Background(), nil); e != nil {
+		t.Fatal(e)
 	}
+	want := []string{"take", "read", "borrow", "open", "with-files", "admission", "check", "ready", "check", "emit", "check", "continue", "check", "acquire", "check", "callback", "check", "admission-close", "routes-close", "borrow-return", "channels-close", "input-close"}
+	if !reflect.DeepEqual(f.events, want) {
+		t.Fatalf("order:\n%v\n%v", f.events, want)
+	}
+	if len(f.frames) != 1 {
+		t.Fatal("ACK attempt count")
+	}
+	var got map[string]any
+	if json.Unmarshal(f.frames[0], &got) != nil {
+		t.Fatal("ACK JSON")
+	}
+	ready := closedHelperContinuation(r)
+	ready["schema"] = "farol.installed-update-handoff/1"
+	ready["phase"] = "closed_predecessor_ready"
+	var expected map[string]any
+	_ = json.Unmarshal(closedHelperJSON(t, ready), &expected)
+	if !reflect.DeepEqual(got, expected) {
+		t.Fatal("ACK did not preserve every correlated value")
+	}
+	for _, s := range []string{"legacy", r["operationId"].(string), "source-version", "target-version", strings.Repeat("2", 64), strings.Repeat("3", 64), strings.Repeat("4", 64), strings.Repeat("5", 64)} {
+		if !bytes.Contains(f.slot, []byte(s)) {
+			t.Fatal("slot binding omitted value")
+		}
+	}
+	closedHelperClosedOnce(t, f)
 }
 func TestClosedHelperDeterministicUnsupportedBeforeNative(t *testing.T) {
 	for _, mode := range []string{"no-predecessor", "no-location", "recover", "malformed", "overflow", "partial"} {
@@ -751,68 +746,62 @@ func closedHelperReadyFailure(t *testing.T, err error) *updaterdomain.Failure {
 }
 
 func TestClosedHelperReadinessPrecedesFrameAndIsRetained(t *testing.T) {
-	for _, action := range []string{"apply", "rollback"} {
-		t.Run(action, func(t *testing.T) {
-			f := newClosedHelperFixture(t)
-			r := closedHelperRequestFixture()
-			r["action"] = action
-			f.input = closedHelperJSON(t, r)
-			f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
-			f.readyResult = &executionapp.Readiness{}
-			if e := f.run(context.Background(), func(s helper) error {
-				if s.state.readiness != f.readyResult || s.state.milestone == nil || s.state.milestone != f.readyMilestone {
-					t.Fatal("readiness or milestone not retained for a later execution step")
-				}
-				return nil
-			}); e != nil {
-				t.Fatal(e)
-			}
-			if f.readyCalls != 1 || f.framesAtReady != 0 {
-				t.Fatal("readiness did not precede the only ACK attempt", f.readyCalls, f.framesAtReady)
-			}
-			// Exactly the first custody proof precedes readiness; a fresh proof follows it.
-			if f.readyChecks != 1 || f.events[len(f.events)-1] == "ready" {
-				t.Fatal("readiness did not follow the first custody proof", f.readyChecks, f.events)
-			}
-			first, ready, emit := -1, -1, -1
-			for i, e := range f.events {
-				switch {
-				case e == "check" && first < 0:
-					first = i
-				case e == "ready":
-					ready = i
-				case e == "emit":
-					emit = i
-				}
-			}
-			if !(first < ready && ready < emit) {
-				t.Fatal("order", f.events)
-			}
-			if f.checks < 2 || f.events[emit-1] != "check" {
-				t.Fatal("no custody fence between readiness and ACK", f.events)
-			}
-			closedHelperClosedOnce(t, f)
-		})
+	f := newClosedHelperFixture(t)
+	r := closedHelperRequestFixture()
+	f.input = closedHelperJSON(t, r)
+	f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
+	f.readyResult = &executionapp.Readiness{}
+	if e := f.run(context.Background(), func(s helper) error {
+		if s.state.readiness != f.readyResult || s.state.milestone == nil || s.state.milestone != f.readyMilestone {
+			t.Fatal("readiness or milestone not retained for a later execution step")
+		}
+		return nil
+	}); e != nil {
+		t.Fatal(e)
 	}
+	if f.readyCalls != 1 || f.framesAtReady != 0 {
+		t.Fatal("readiness did not precede the only ACK attempt", f.readyCalls, f.framesAtReady)
+	}
+	// Exactly the first custody proof precedes readiness; a fresh proof follows it.
+	if f.readyChecks != 1 || f.events[len(f.events)-1] == "ready" {
+		t.Fatal("readiness did not follow the first custody proof", f.readyChecks, f.events)
+	}
+	first, ready, emit := -1, -1, -1
+	for i, e := range f.events {
+		switch {
+		case e == "check" && first < 0:
+			first = i
+		case e == "ready":
+			ready = i
+		case e == "emit":
+			emit = i
+		}
+	}
+	if !(first < ready && ready < emit) {
+		t.Fatal("order", f.events)
+	}
+	if f.checks < 2 || f.events[emit-1] != "check" {
+		t.Fatal("no custody fence between readiness and ACK", f.events)
+	}
+	closedHelperClosedOnce(t, f)
 }
 
 // A clean readiness refusal sends exactly one refused frame and nothing else:
 // no ready frame, continuation, update lock or callback.
 func TestClosedHelperReadinessRefusalSendsOnlyTheRefusedFrame(t *testing.T) {
-	for _, tc := range []struct{ action, code string }{{"apply", "operation_exists"}, {"apply", "staged_missing"}, {"rollback", "closed_rollback_pair"}, {"rollback", "closed_rollback_journal_changed"}} {
-		t.Run(tc.action+"-"+tc.code, func(t *testing.T) {
+	for _, code := range []string{"operation_exists", "staged_missing", "readiness_journal_changed"} {
+		t.Run(code, func(t *testing.T) {
 			f := newClosedHelperFixture(t)
 			r := closedHelperRequestFixture()
-			r["action"] = tc.action
 			f.input = closedHelperJSON(t, r)
 			f.continuation = closedHelperJSON(t, closedHelperContinuation(r))
-			f.readyErr = &executionapp.Failure{Code: tc.code, Phase: "refused"}
+			f.readyErr = &executionapp.Failure{Code: code, Phase: "refused"}
 			err := f.run(context.Background(), nil)
 			refused, ok := err.(*refused)
-			if !ok || refused.code != tc.code || refused.phase != "refused" || refused.operationID != closedHelperEntryTestID {
+			if !ok || refused.code != code || refused.phase != "refused" || refused.operationID != closedHelperEntryTestID {
 				t.Fatalf("clean readiness refusal was not reported as refused: %#v", err)
 			}
-			if len(f.frames) != 1 || !bytes.Contains(f.frames[0], []byte(`"phase":"refused"`)) || !bytes.Contains(f.frames[0], []byte(`"error":"`+tc.code+`"`)) {
+			if len(f.frames) != 1 || !bytes.Contains(f.frames[0], []byte(`"phase":"refused"`)) || !bytes.Contains(f.frames[0], []byte(`"error":"`+code+`"`)) {
 				t.Fatalf("frames %q", f.frames)
 			}
 			if closedHelperHas(f.events, "continue") || f.acquired != 0 || f.callback != 0 || f.execCalls != 0 {
@@ -977,7 +966,7 @@ func closedHelperClosedInputs(t *testing.T, f *closedHelperFixture) {
 }
 
 // The closed entry admits exactly a confirmed-closed predecessor with its lease
-// identity and an explicit location, for apply or rollback without relaunch.
+// identity and an explicit location, for apply without relaunch.
 // Every other shape is unknown before custody, without a frame or an ID.
 func TestClosedHelperAdmitsOnlyTheClosedSubset(t *testing.T) {
 	for _, tc := range []struct {
@@ -986,12 +975,11 @@ func TestClosedHelperAdmitsOnlyTheClosedSubset(t *testing.T) {
 		admit  bool
 	}{
 		{"apply", func(map[string]any) {}, true},
-		{"rollback", func(r map[string]any) { r["action"] = "rollback" }, true},
+		{"rollback", func(r map[string]any) { r["action"] = "rollback" }, false},
 		{"shared-location", func(r map[string]any) { r["installLocation"] = "shared" }, true},
 		{"recover", func(r map[string]any) { r["action"] = "recover" }, false},
 		{"recover-relaunch", func(r map[string]any) { r["action"], r["relaunch"] = "recover", true }, false},
 		{"apply-relaunch", func(r map[string]any) { r["relaunch"] = true }, false},
-		{"rollback-relaunch", func(r map[string]any) { r["action"], r["relaunch"] = "rollback", true }, false},
 		{"no-predecessor", func(r map[string]any) { delete(r, "predecessor"); delete(r, "leaseIdentity") }, false},
 		{"no-lease-identity", func(r map[string]any) { delete(r, "leaseIdentity") }, false},
 		{"no-location", func(r map[string]any) { delete(r, "installLocation") }, false},

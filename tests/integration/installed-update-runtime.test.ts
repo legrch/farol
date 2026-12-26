@@ -1504,7 +1504,6 @@ describe("installed updater composition (disposable filesystem and mocked native
     await updated.initialize();
     expect(updated.snapshot()).toMatchObject({
       phase: "idle",
-      rollbackVersion: source.version,
     });
     await updated.close();
     const receiptFile = path.join(updateRoot, "last-update.json");
@@ -1724,7 +1723,6 @@ describe("installed updater composition (disposable filesystem and mocked native
       () => controller.check(true),
       () => controller.download(),
       () => controller.restart(),
-      () => controller.restore("recover"),
     ])
       await expect(command()).rejects.toThrow("UPDATE_RESTART_REQUIRED");
     for (let turn = 0; turn < 10; turn++) await nextTurn();
@@ -2081,7 +2079,6 @@ describe("installed updater composition (disposable filesystem and mocked native
       } else {
         expect(next.snapshot()).toMatchObject({
           phase: "idle",
-          rollbackVersion: source.version,
         });
       }
       expect(await fs.readFile(history.journalFile)).toEqual(history.journal);
@@ -2260,7 +2257,6 @@ describe("installed updater composition (disposable filesystem and mocked native
         );
       expect(successor.snapshot()).toMatchObject({
         phase: "idle",
-        rollbackVersion: target.version,
       });
       await successor.close();
 
@@ -3015,34 +3011,13 @@ describe("installed updater composition (disposable filesystem and mocked native
     await controller!.close();
   });
   it.each([
-    ["restart", "obligationCount", false],
-    ["rollback", "unreadableCount", false],
-    ["restart", "obligationCount", true],
-    ["rollback", "unreadableCount", true],
+    ["obligationCount", false],
+    ["unreadableCount", false],
+    ["obligationCount", true],
+    ["unreadableCount", true],
   ] as const)(
-    "checks durable Desktop %s obligations, release failure=%s",
-    async (action, blocker, releaseUnconfirmed) => {
-      let current = source;
-      if (action !== "restart") {
-        const first = await prepared();
-        await first.restart();
-        await first.close();
-        const { operation: op } = JSON.parse(await fs.readFile(ready, "utf8"));
-        const opRoot = path.join(userData, "installed-updates", op.operationId);
-        if (action === "rollback") {
-          current = target;
-          await fs.mkdir(path.join(opRoot, "previous.app"));
-        }
-        await fs.writeFile(
-          path.join(opRoot, "journal.json"),
-          JSON.stringify({
-            schema: "farol.installed-update-journal/1",
-            ...op,
-            phase: action === "rollback" ? "completed" : "prepared",
-          }),
-          { mode: 0o600 },
-        );
-      }
+    "checks durable Desktop work by %s, release failure=%s",
+    async (blocker, releaseUnconfirmed) => {
       mocks.exec.mockImplementation(async (file: string, args: string[]) => {
         if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
         return {
@@ -3055,18 +3030,15 @@ describe("installed updater composition (disposable filesystem and mocked native
                   changedCount: 0,
                   [blocker]: 1,
                 }
-              : args[1]!.endsWith("previous.app")
-                ? source
-                : args[1]!.endsWith("staged.app")
-                  ? target
-                  : current,
+              : args[1]!.endsWith("staged.app")
+                ? target
+                : source,
           ),
         };
       });
       const stopOwnedClients = vi.fn(async () => undefined);
       const controller = await createClassRuntime({
         ...options(),
-        build: { ...build, version: current.version, buildId: current.buildId },
         acquireAdmission: async (desktopWorkSettled) => {
           // The runtime must settle even an injected successful admission when
           // its independent durable-work check refuses the operation.
@@ -3086,10 +3058,8 @@ describe("installed updater composition (disposable filesystem and mocked native
         },
       });
       await controller!.initialize();
-      if (action === "restart") {
-        await controller!.check();
-        await controller!.download();
-      }
+      await controller!.check();
+      await controller!.download();
       mocks.helper.mockClear();
       quit.mockClear();
       release.mockClear();
@@ -3097,11 +3067,10 @@ describe("installed updater composition (disposable filesystem and mocked native
         release.mockRejectedValue(
           new Error("fixture browser resume unconfirmed"),
         );
-      if (action === "restart") await controller!.restart();
-      else await controller!.restore(action);
+      await controller!.restart();
       expect(stopOwnedClients).not.toHaveBeenCalled();
       expect(controller!.snapshot()).toMatchObject({
-        phase: action === "restart" ? "ready" : "idle",
+        phase: "ready",
         blockedBy: releaseUnconfirmed
           ? "UPDATE_BROWSER_RELEASE_UNCONFIRMED"
           : "UPDATE_WORK_PENDING",
@@ -3110,70 +3079,23 @@ describe("installed updater composition (disposable filesystem and mocked native
       expect(quit).not.toHaveBeenCalled();
       expect(release).toHaveBeenCalledOnce();
       if (releaseUnconfirmed) {
-        if (action === "restart") await controller!.restart();
-        else await controller!.restore(action);
+        await controller!.restart();
         expect(release).toHaveBeenCalledOnce();
         expect(mocks.helper).not.toHaveBeenCalled();
       }
       await controller!.close();
     },
   );
-  it.each(["apply-unknown", "apply-ready", "rollback"] as const)(
+  it.each(["apply-unknown", "apply-ready"] as const)(
     "keeps the real promotion lease through GC after %s returns and closes",
     async (scenario) => {
-      let current = source;
-      if (scenario === "rollback") {
-        const first = await prepared();
-        await first.restart();
-        await first.close();
-        const { operation: op } = JSON.parse(await fs.readFile(ready, "utf8"));
-        const opRoot = path.join(userData, "installed-updates", op.operationId);
-        const companion =
-          scenario === "rollback" ? "previous.app" : "staged.app";
-        current = scenario === "rollback" ? target : source;
-        if (scenario === "rollback")
-          await fs.mkdir(path.join(opRoot, companion));
-        await fs.writeFile(
-          path.join(opRoot, "journal.json"),
-          JSON.stringify({
-            schema: "farol.installed-update-journal/1",
-            ...op,
-            phase: scenario === "rollback" ? "completed" : "prepared",
-          }),
-          { mode: 0o600 },
-        );
-        mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-          if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-          return {
-            stdout: JSON.stringify(
-              args[0]!.endsWith("update-obligations.mjs")
-                ? {
-                    drained: true,
-                    obligationCount: 0,
-                    unreadableCount: 0,
-                    changedCount: 0,
-                  }
-                : args[1]!.endsWith(companion)
-                  ? scenario === "rollback"
-                    ? source
-                    : target
-                  : current,
-            ),
-          };
-        });
-        mocks.helper.mockResolvedValueOnce({
-          status: "outcome_unknown",
-          operation: { pid: 234, completion: new Promise(() => undefined) },
-        });
-      }
       let leaseWitness: WeakRef<PromotionLeaseHandle> | undefined;
       const controller = await createClassRuntime({
         ...options(),
-        build: { ...build, version: current.version, buildId: current.buildId },
         acquireAdmission: async () => {
           const lease = await acquirePromotionLease(
             userData,
-            current.buildId,
+            build.buildId,
             "promotion",
           );
           if (!lease) return { ok: false as const, code: "FIXTURE_LEASE_HELD" };
@@ -3186,10 +3108,8 @@ describe("installed updater composition (disposable filesystem and mocked native
         },
       });
       await controller!.initialize();
-      if (scenario.startsWith("apply")) {
-        await controller!.check();
-        await controller!.download();
-      }
+      await controller!.check();
+      await controller!.download();
       if (scenario === "apply-unknown") {
         const rename = fs.rename.bind(fs);
         vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
@@ -3217,8 +3137,7 @@ describe("installed updater composition (disposable filesystem and mocked native
           { encoding: "utf8", timeout: 5000, maxBuffer: 65536 },
         );
       try {
-        if (scenario === "rollback") await controller!.restore(scenario);
-        else await controller!.restart();
+        await controller!.restart();
         expect(controller!.snapshot()).toMatchObject(
           scenario === "apply-ready"
             ? { phase: "applying" }
@@ -5486,210 +5405,40 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       ).not.toBeNull();
     });
   }
-  it.each([
-    "refused",
-    "not_started",
-    "not_started_interrupted",
-    "not_started_changed",
-    "not_started_damaged_null",
-    "not_started_damaged_bom",
-    "not_started_damaged_repeat",
-  ])(
-    "clears only a confirmed %s restore intent and preserves its original journal",
-    async (scenario) => {
-      const status = scenario === "refused" ? "refused" : "not_started";
-      const damaged = scenario.includes("_damaged_");
-      const interrupted =
-        scenario.endsWith("interrupted") ||
-        scenario.endsWith("changed") ||
-        damaged;
-      const first = await prepared();
-      await first.restart();
-      const record = JSON.parse(await fs.readFile(ready, "utf8"));
-      const op = record.operation;
-      const opRoot = path.join(userData, "installed-updates", op.operationId);
-      const journal = {
-        schema: "farol.installed-update-journal/1",
-        ...op,
-        phase: "completed",
-      };
-      await fs.writeFile(
-        path.join(opRoot, "journal.json"),
-        JSON.stringify(journal),
-        { mode: 0o600 },
-      );
-      await fs.mkdir(path.join(opRoot, "previous.app"));
-      mocks.exec.mockImplementation(async (_file: unknown, args: string[]) => {
-        if (_file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify(
-            args[0]!.endsWith("update-obligations.mjs")
-              ? {
-                  drained: true,
-                  obligationCount: 0,
-                  unreadableCount: 0,
-                  changedCount: 0,
-                }
-              : args[1]!.endsWith("previous.app")
-                ? source
-                : target,
-          ),
-        };
-      });
-      const updatedOptions = {
-        ...options(),
-        build: { ...build, version: target.version, buildId: target.buildId },
-      };
-      const next = await createClassRuntime(updatedOptions);
-      await next!.initialize();
-      mocks.helper.mockResolvedValueOnce({
-        status,
-        reason:
-          status === "refused" ? "process_identity" : "helper_spawn_failed",
-        operation: {
-          pid: status === "refused" ? 234 : null,
-          completion: Promise.resolve({
-            code: status === "refused" ? 70 : -2,
-            signal: null,
-            protocolError: status === "refused" ? null : "helper_spawn_failed",
-            terminal:
-              status === "refused"
-                ? { phase: "refused", error: "process_identity" }
-                : null,
-          }),
-        },
-      });
-      quit.mockClear();
-      const intentPath = path.join(
-        userData,
-        "installed-updates/restore-pending.json",
-      );
-      const unlink = fs.unlink.bind(fs);
-      if (interrupted)
-        vi.spyOn(fs, "unlink").mockImplementation(async (file) => {
-          if (file === intentPath)
-            throw new Error("fixture interrupted intent cleanup");
-          return unlink(file);
-        });
-      await next!.restore("rollback");
-      if (interrupted) {
-        expect(next!.snapshot()).toMatchObject({
-          phase: "failed",
-          recoveryRequired: true,
-        });
-        expect(JSON.parse(await fs.readFile(intentPath, "utf8"))).toMatchObject(
-          { notStartedAt: target, operation: op, priorPhase: journal.phase },
-        );
-        expect(release).not.toHaveBeenCalled();
-        expect(quit).not.toHaveBeenCalled();
-        next!.close();
-        vi.mocked(fs.unlink).mockImplementation(unlink);
-        if (scenario.endsWith("changed"))
-          await fs.writeFile(
-            path.join(opRoot, "journal.json"),
-            JSON.stringify({ ...journal, phase: "rollback_started" }),
-          );
-        // A journal the strict reader refuses is invalid evidence, reported as
-        // such by the not-started reconciliation instead of the generic code.
-        if (damaged)
-          await fs.writeFile(
-            path.join(opRoot, "journal.json"),
-            scenario.endsWith("null")
-              ? "null\n"
-              : scenario.endsWith("bom")
-                ? `\ufeff${JSON.stringify(journal)}\n`
-                : JSON.stringify(journal).replace("{", '{"schema":"x",'),
-          );
-        const recovered = await createClassRuntime(updatedOptions);
-        await recovered!.initialize();
-        expect(mocks.helper).toHaveBeenCalledTimes(2);
-        if (damaged) {
-          expect(recovered!.snapshot()).toMatchObject({
-            phase: "failed",
-            recoveryRequired: true,
-            code: "UPDATE_OPERATION_JOURNAL_INVALID",
-          });
-          expect(
-            JSON.parse(await fs.readFile(intentPath, "utf8")).notStartedAt,
-          ).toEqual(target);
-        } else if (scenario.endsWith("changed")) {
-          expect(recovered!.snapshot()).toMatchObject({
-            phase: "failed",
-            recoveryRequired: true,
-            code: "UPDATE_RECOVERY_IDENTITY_MISMATCH",
-          });
-          expect(
-            JSON.parse(await fs.readFile(intentPath, "utf8")).notStartedAt,
-          ).toEqual(target);
-        } else {
-          expect(recovered!.snapshot()).toMatchObject({
-            phase: "idle",
-            rollbackVersion: source.version,
-          });
-          await expect(fs.stat(intentPath)).rejects.toMatchObject({
-            code: "ENOENT",
-          });
-        }
-        recovered!.close();
-        return;
-      }
-      expect(next!.snapshot()).toMatchObject({
-        phase: "idle",
-        rollbackVersion: source.version,
-        blockedBy:
-          status === "refused"
-            ? "UPDATE_HELPER_REFUSED"
-            : "UPDATE_HELPER_NOT_STARTED",
-      });
-      expect(release).toHaveBeenCalledTimes(1);
-      expect(quit).not.toHaveBeenCalled();
-      await expect(
-        fs.stat(path.join(userData, "installed-updates/restore-pending.json")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
-      expect(
-        JSON.parse(
-          await fs.readFile(path.join(opRoot, "journal.json"), "utf8"),
-        ),
-      ).toEqual(journal);
-      const restarted = await createClassRuntime(updatedOptions);
-      await restarted!.initialize();
-      expect(restarted!.snapshot()).toMatchObject({
-        phase: "idle",
-        rollbackVersion: source.version,
-      });
-      expect(mocks.helper).toHaveBeenCalledTimes(2);
-      await restarted!.restore("rollback");
-      expect(mocks.helper).toHaveBeenCalledTimes(3);
-      expect(mocks.helper.mock.calls[2]![1].operationId).toBe(op.operationId);
-    },
-  );
-  for (const action of ["rollback"] as readonly ("rollback" | "recover")[]) {
+  // Versions up to 0.5.34 could go back to the earlier version, and could ask
+  // their helper to finish an update. Nothing starts either any more, but the
+  // record of one that was cut short may still be here. The helper it names,
+  // the journal and the installed content settle it; nothing is launched.
+  for (const action of ["recover", "rollback"] as const) {
     it.each([
-      "absent",
-      "capture-failed",
-      "present",
-      "unreadable",
-      "capture-failed-present",
-      "changed-journal",
-      "changed-companion",
-      "changed-installed",
-      "legacy",
-      "cleanup-interrupted",
-    ])(
-      `reconciles only an ended unchanged ${action} helper (%s)`,
-      async (scenario) => {
+      ["ended", "settled"],
+      ["ended-start-unread", "settled"],
+      ["ended-journal-moved", "settled"],
+      ["never-started", "settled"],
+      ["running", "fenced"],
+      ["running-start-unread", "fenced"],
+      ["unreadable", "fenced"],
+      ["installed-changed", "fenced"],
+      ["helper-unnamed", "fenced"],
+      ["never-started-journal-moved", "fenced"],
+      ["never-started-journal-null", "fenced"],
+      ["never-started-journal-bom", "fenced"],
+      ["never-started-journal-repeat", "fenced"],
+      ["cleanup-interrupted", "fenced"],
+    ] as const)(
+      `reads an old ${action} record: %s is %s`,
+      async (scenario, result) => {
         const first = await prepared();
         await first.restart();
+        await first.close();
         const { operation: op } = JSON.parse(await fs.readFile(ready, "utf8"));
-        const opRoot = path.join(userData, "installed-updates", op.operationId);
+        const updateRoot = path.join(userData, "installed-updates");
+        const opRoot = path.join(updateRoot, op.operationId);
         const journalFile = path.join(opRoot, "journal.json");
-        const intentFile = path.join(
-          userData,
-          "installed-updates/restore-pending.json",
-        );
+        const intentFile = path.join(updateRoot, "restore-pending.json");
+        // A recovery was asked over an unfinished update, a rollback over a
+        // settled one.
         const current = action === "rollback" ? target : source;
-        const companion = action === "rollback" ? "previous.app" : "staged.app";
-        const other = action === "rollback" ? source : target;
         const journal = {
           schema: "farol.installed-update-journal/1",
           ...op,
@@ -5698,38 +5447,15 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         await fs.writeFile(journalFile, JSON.stringify(journal), {
           mode: 0o600,
         });
-        if (action === "rollback") await fs.mkdir(path.join(opRoot, companion));
-        let restoring = false;
-        let brokenCompanion = false;
         const helperStart = "Wed Sep 30 04:00:00 2026";
+        let installed = current;
         mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-          if (file === "/bin/ps") {
-            if (args[1] === "123" || !restoring)
-              throw { code: 1, stdout: "", stderr: "" };
-            if (scenario === "unreadable")
-              throw { code: "EPERM", stdout: "", stderr: "" };
-            if (scenario === "present" || scenario === "capture-failed-present")
-              return { stdout: helperStart, stderr: "" };
-            throw { code: 1, stdout: "", stderr: "" };
-          }
-          return {
-            stdout: JSON.stringify(
-              args[0]!.endsWith("update-obligations.mjs")
-                ? {
-                    drained: true,
-                    obligationCount: 0,
-                    unreadableCount: 0,
-                    changedCount: 0,
-                  }
-                : args[1]!.endsWith(companion)
-                  ? brokenCompanion
-                    ? { ...other, digest: "0".repeat(64) }
-                    : other
-                  : restoring && scenario === "changed-installed"
-                    ? { ...current, digest: "0".repeat(64) }
-                    : current,
-            ),
-          };
+          if (file !== "/bin/ps") return { stdout: JSON.stringify(installed) };
+          if (args[1] === "234" && scenario.startsWith("running"))
+            return { stdout: helperStart, stderr: "" };
+          if (args[1] === "234" && scenario === "unreadable")
+            throw { code: "EPERM", stdout: "", stderr: "" };
+          throw { code: 1, stdout: "", stderr: "" };
         });
         const currentOptions = {
           ...options(),
@@ -5739,55 +5465,53 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
             buildId: current.buildId,
           },
         };
-        const second = await createClassRuntime(currentOptions);
-        await second!.initialize();
-        expect(second!.snapshot().phase).toBe(
-          action === "rollback" ? "idle" : "recovery",
+        if (action === "rollback") {
+          const settled = await createClassRuntime(currentOptions);
+          await settled!.initialize();
+          expect(settled!.snapshot()).toMatchObject({ phase: "idle" });
+          await settled!.close();
+        }
+        await fs.writeFile(
+          intentFile,
+          JSON.stringify({
+            schema: "farol.update-restore-intent/1",
+            action,
+            operation: op,
+            priorPhase: journal.phase,
+            ...(scenario.startsWith("never-started")
+              ? { notStartedAt: current, helper: null }
+              : scenario === "helper-unnamed"
+                ? { helper: null }
+                : {
+                    installedBefore: current,
+                    helper: {
+                      pid: 234,
+                      processStart: scenario.endsWith("start-unread")
+                        ? null
+                        : helperStart,
+                    },
+                  }),
+          }),
+          { mode: 0o600 },
         );
-        mocks.helper.mockImplementationOnce(
-          async (_path, _input, launchOptions) => {
-            const operation = {
-              pid: 234,
-              operationId: op.operationId,
-              completion: new Promise(() => undefined),
-              observe: () => ({}),
-            };
-            await launchOptions?.recordSpawn?.(operation);
-            return {
-              status: "outcome_unknown",
-              reason: "fixture_interrupted_ack",
-              operation,
-            };
-          },
-        );
-        mocks.captureStart.mockImplementation(async (pid: number) => {
-          if (pid === 234 && scenario.startsWith("capture-failed"))
-            throw new Error("fixture readback failed");
-          return pid === 234 ? helperStart : "fixture-start";
-        });
-        quit.mockClear();
-        await second!.restore(action);
-        expect(second!.snapshot()).toMatchObject({
-          phase: "failed",
-          recoveryRequired: true,
-        });
-        expect(quit).not.toHaveBeenCalled();
-        await second!.close();
-        restoring = true;
-        if (scenario === "changed-journal")
+        if (scenario.endsWith("journal-moved"))
           await fs.writeFile(
             journalFile,
             JSON.stringify({ ...journal, phase: "rollback_started" }),
           );
-        brokenCompanion = scenario === "changed-companion";
-        if (scenario === "legacy") {
-          const {
-            helper: _helper,
-            installedBefore: _before,
-            ...old
-          } = JSON.parse(await fs.readFile(intentFile, "utf8"));
-          await fs.writeFile(intentFile, JSON.stringify(old));
-        }
+        if (scenario.endsWith("journal-null"))
+          await fs.writeFile(journalFile, "null\n");
+        if (scenario.endsWith("journal-bom"))
+          await fs.writeFile(journalFile, `\ufeff${JSON.stringify(journal)}\n`);
+        if (scenario.endsWith("journal-repeat"))
+          await fs.writeFile(
+            journalFile,
+            JSON.stringify(journal).replace("{", '{"schema":"x",'),
+          );
+        if (scenario === "installed-changed")
+          installed = { ...current, digest: "0".repeat(64) };
+        const intent = await fs.readFile(intentFile);
+        const journalBytes = await fs.readFile(journalFile);
         const unlink = fs.unlink.bind(fs);
         if (scenario === "cleanup-interrupted")
           vi.spyOn(fs, "unlink").mockImplementation(async (file) => {
@@ -5795,71 +5519,76 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
               throw new Error("fixture interrupted cleanup");
             return unlink(file);
           });
+        quit.mockClear();
         const next = await createClassRuntime(currentOptions);
         await next!.initialize();
-        if (scenario === "absent" || scenario === "capture-failed") {
+        const exitFile = path.join(opRoot, "restore-exit.json");
+        if (result === "settled") {
+          // Without a helper of its own, a recovery leaves the update it was
+          // asked for, which this start settles like any other.
           expect(next!.snapshot()).toMatchObject(
-            action === "rollback"
-              ? { phase: "idle", rollbackVersion: source.version }
-              : { phase: "recovery", version: source.version },
+            scenario === "never-started" && action === "recover"
+              ? {
+                  phase: "failed",
+                  code: "UPDATE_ROLLED_BACK",
+                  recoveryRequired: false,
+                }
+              : { phase: "idle" },
           );
           await expect(fs.stat(intentFile)).rejects.toMatchObject({
             code: "ENOENT",
           });
-          const receipt = JSON.parse(
-            await fs.readFile(path.join(opRoot, "restore-exit.json"), "utf8"),
-          );
-          expect(receipt).toMatchObject({
-            action,
-            operation: op,
-            code: "helper_exited_without_journal_change",
-            helper: {
-              pid: 234,
-              processStart: scenario === "capture-failed" ? null : helperStart,
-            },
-          });
-        } else if (
-          scenario === "changed-journal" ||
-          scenario === "changed-companion"
-        ) {
-          expect(next!.snapshot()).toMatchObject({ phase: "idle" });
-          await expect(fs.stat(intentFile)).rejects.toMatchObject({
+          await expect(fs.stat(ready)).rejects.toMatchObject({
             code: "ENOENT",
           });
-          if (scenario === "changed-companion")
-            expect(next!.snapshot()).not.toHaveProperty("rollbackVersion");
+          expect(JSON.parse(await fs.readFile(journalFile, "utf8")).phase).toBe(
+            action === "rollback" ? "completed" : "rolled_back",
+          );
+          if (scenario === "ended" || scenario === "ended-start-unread")
+            expect(
+              JSON.parse(await fs.readFile(exitFile, "utf8")),
+            ).toMatchObject({
+              action,
+              operation: op,
+              code: "helper_exited_without_journal_change",
+              helper: {
+                pid: 234,
+                processStart: scenario === "ended" ? helperStart : null,
+              },
+            });
+          else
+            await expect(fs.stat(exitFile)).rejects.toMatchObject({
+              code: "ENOENT",
+            });
         } else {
           expect(next!.snapshot()).toMatchObject({
             phase: "failed",
             recoveryRequired: true,
+            ...(scenario === "never-started-journal-moved"
+              ? { code: "UPDATE_RECOVERY_IDENTITY_MISMATCH" }
+              : scenario.startsWith("never-started")
+                ? { code: "UPDATE_OPERATION_JOURNAL_INVALID" }
+                : {}),
           });
-          await fs.access(intentFile);
-          await next!.restore(action);
-        }
-        expect(mocks.helper).toHaveBeenCalledTimes(2);
-        expect(mocks.download).toHaveBeenCalledTimes(1);
-        expect(mocks.copyApp).toHaveBeenCalledTimes(1);
-        if (scenario === "absent" || scenario === "capture-failed") {
-          // Readback itself launches nothing; one explicit action may now use
-          // the reconciled operation, and another click cannot dispatch twice.
-          await next!.restore(action);
-          await next!.restore(action);
-          expect(mocks.helper).toHaveBeenCalledTimes(3);
-          expect(mocks.helper.mock.calls[2]![1].operationId).toBe(
-            op.operationId,
-          );
+          expect(await fs.readFile(intentFile)).toEqual(intent);
+          if (scenario !== "cleanup-interrupted")
+            expect(await fs.readFile(journalFile)).toEqual(journalBytes);
+          await next!.restart();
         }
         await next!.close();
         if (scenario === "cleanup-interrupted") {
           vi.mocked(fs.unlink).mockImplementation(unlink);
-          const retryReadback = await createClassRuntime(currentOptions);
-          await retryReadback!.initialize();
-          expect(retryReadback!.snapshot().phase).toBe(
-            action === "rollback" ? "idle" : "recovery",
-          );
-          expect(mocks.helper).toHaveBeenCalledTimes(2);
-          await retryReadback!.close();
+          const retry = await createClassRuntime(currentOptions);
+          await retry!.initialize();
+          expect(retry!.snapshot()).toMatchObject({ phase: "idle" });
+          await expect(fs.stat(intentFile)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+          await retry!.close();
         }
+        expect(mocks.helper).toHaveBeenCalledTimes(1);
+        expect(mocks.download).toHaveBeenCalledTimes(1);
+        expect(quit).not.toHaveBeenCalled();
       },
     );
   }
@@ -6092,7 +5821,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         expect(mocks.reclaimArchive).not.toHaveBeenCalled();
       }
       await next!.check(true);
-      await next!.restore("recover");
       expect(mocks.download).toHaveBeenCalledTimes(1);
       expect(mocks.helper).toHaveBeenCalledTimes(1);
       expect(
@@ -6197,7 +5925,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           await expect(fs.stat(ready)).rejects.toMatchObject({
             code: "ENOENT",
           });
-          await next!.restore("recover");
           expect(mocks.helper).toHaveBeenCalledTimes(1);
         }
         await next!.close();
@@ -6353,97 +6080,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   describe("a restore intent holding JSON null", () => {
     // `restore-pending.json` present with `null` is a present, invalid record,
     // never the absence of a restore. Only ENOENT means no restore is pending.
-    async function rolledBackReady() {
-      const first = await prepared();
-      await first.restart();
-      const record = JSON.parse(await fs.readFile(ready, "utf8"));
-      const op = record.operation;
-      const opRoot = path.join(userData, "installed-updates", op.operationId);
-      const journal = {
-        schema: "farol.installed-update-journal/1",
-        ...op,
-        phase: "completed",
-      };
-      await fs.writeFile(
-        path.join(opRoot, "journal.json"),
-        JSON.stringify(journal),
-        { mode: 0o600 },
-      );
-      await fs.mkdir(path.join(opRoot, "previous.app"));
-      mocks.exec.mockImplementation(async (_file: unknown, args: string[]) => {
-        if (_file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify(
-            args[0]!.endsWith("update-obligations.mjs")
-              ? {
-                  drained: true,
-                  obligationCount: 0,
-                  unreadableCount: 0,
-                  changedCount: 0,
-                }
-              : args[1]!.endsWith("previous.app")
-                ? source
-                : target,
-          ),
-        };
-      });
-      const updatedBuild = {
-        ...build,
-        version: target.version,
-        buildId: target.buildId,
-      };
-      const next = await createClassRuntime({
-        ...options(),
-        build: updatedBuild,
-        // The running target's own declaration selects its Go helper.
-        goCoreArtifact: compiledFor(updatedBuild),
-      });
-      await next!.initialize();
-      return { next: next!, op, opRoot };
-    }
-
-    it("does not dispatch a rollback over it or replace it", async () => {
-      const { next } = await rolledBackReady();
-      const intentPath = path.join(
-        userData,
-        "installed-updates/restore-pending.json",
-      );
-      await fs.writeFile(intentPath, "null\n", { mode: 0o600 });
-      const before = mocks.helper.mock.calls.length;
-      quit.mockClear();
-      await next.restore("rollback");
-      expect(mocks.helper).toHaveBeenCalledTimes(before);
-      expect(quit).not.toHaveBeenCalled();
-      expect(await fs.readFile(intentPath, "utf8")).toBe("null\n");
-      await next.close();
-    });
-
-    it("keeps the rollback dispatch working when the file is truly absent", async () => {
-      const { next, op } = await rolledBackReady();
-      const intentPath = path.join(
-        userData,
-        "installed-updates/restore-pending.json",
-      );
-      await expect(fs.stat(intentPath)).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-      const before = mocks.helper.mock.calls.length;
-      await next.restore("rollback");
-      // The default helper double accepts the spawn: a real selection and
-      // dispatch, with the restore intent written before the helper starts.
-      expect(mocks.helper).toHaveBeenCalledTimes(before + 1);
-      const call = mocks.helper.mock.calls[before]!;
-      expect(call[1]).toMatchObject({
-        action: "rollback",
-        operationId: op.operationId,
-      });
-      expect(JSON.parse(await fs.readFile(intentPath, "utf8"))).toMatchObject({
-        action: "rollback",
-        operation: op,
-      });
-      await next.close();
-    });
-
     it.each([
       ["JSON null", "null\n"],
       ["a malformed object", "{}\n"],
@@ -6668,9 +6304,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         const next = await createClassRuntime(currentOptions);
         await next!.initialize();
         expect(next!.snapshot()).toMatchObject({ phase: "idle" });
-        expect(next!.snapshot()).not.toHaveProperty("rollbackVersion");
-        await next!.restore("recover");
-        await next!.restore("rollback");
         expect(JSON.parse(await fs.readFile(journalFile, "utf8")).phase).toBe(
           "completed",
         );
@@ -6795,7 +6428,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     const updatedOptions = {
       ...options(),
       build: updatedBuild,
-      // The running target's own declaration selects its Go helper on rollback.
+      // The running target's own declaration selects its Go helper.
       goCoreArtifact: compiledFor(updatedBuild),
     };
     mocks.reclaimArchive.mockResolvedValueOnce({
@@ -6817,7 +6450,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "idle",
-      rollbackVersion: source.version,
     });
     await expect(fs.stat(ready)).rejects.toMatchObject({ code: "ENOENT" });
     const receipt = JSON.parse(
@@ -6839,203 +6471,11 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     // N+1 uses the settled update receipt, not N's original promotion digest.
     mocks.discover.mockResolvedValueOnce({ ok: true, value: null });
     await next!.check(true);
-    expect(next!.snapshot()).toMatchObject({
-      phase: "idle",
-      rollbackVersion: source.version,
-    });
+    expect(next!.snapshot()).toMatchObject({ phase: "idle" });
     expect(mocks.discover).toHaveBeenCalledTimes(2);
-    mocks.exec.mockImplementation(async (_file: unknown, args: string[]) => {
-      if (_file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-      return {
-        stdout: JSON.stringify(
-          args[0]!.endsWith("update-obligations.mjs")
-            ? {
-                drained: true,
-                obligationCount: 0,
-                unreadableCount: 0,
-                changedCount: 0,
-              }
-            : args[1]!.endsWith("previous.app")
-              ? source
-              : target,
-        ),
-      };
-    });
-    await next!.restore("rollback");
-    expect(mocks.helper).toHaveBeenCalledTimes(2);
-    expect(mocks.helper.mock.calls[1]![1]).toMatchObject({
-      action: "rollback",
-      operationId: op.operationId,
-      source,
-      target,
-      relaunch: true,
-    });
-    // Restore runs the attested Go helper of the build that is running now, over
-    // that build's private execution image; no interpreter path is passed.
-    expect(mocks.helper.mock.calls[1]![0]).toMatchObject({
-      kind: "go",
-      helper: { buildId: manifest.buildId, qualify: expect.any(Function) },
-    });
-    expect(mocks.goAdapter).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        build: expect.objectContaining({ buildId: manifest.buildId }),
-        directory: path.join(
-          userData,
-          "private-execution/Farol.app/Contents/Resources/app",
-        ),
-      }),
-    );
-    await next!.restore("rollback");
-    expect(mocks.helper).toHaveBeenCalledTimes(2);
-    const opRoot = path.join(userData, "installed-updates", op.operationId);
-    await fs.mkdir(path.join(opRoot, "failed.app"));
-    await fs.writeFile(
-      path.join(opRoot, "journal.json"),
-      JSON.stringify({
-        schema: "farol.installed-update-journal/1",
-        ...op,
-        phase: "rollback_completed",
-      }),
-      { mode: 0o600 },
-    );
-    mocks.exec.mockImplementation(async (file: unknown, args: string[]) => {
-      if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-      return {
-        stdout: JSON.stringify(
-          args[1]!.endsWith("failed.app") ? target : source,
-        ),
-      };
-    });
-    const rolledBack = await createClassRuntime(options());
-    await rolledBack!.initialize();
-    expect(rolledBack!.snapshot()).toMatchObject({ phase: "idle" });
-    expect(rolledBack!.snapshot()).not.toHaveProperty("rollbackVersion");
-    await rolledBack!.check(true);
     expect(mocks.download).toHaveBeenCalledTimes(1);
-    expect(mocks.helper).toHaveBeenCalledTimes(2);
-    expect(mocks.reclaimArchive).toHaveBeenCalledTimes(2);
-    await expect(
-      fs.stat(path.join(userData, "installed-updates/restore-pending.json")),
-    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(mocks.helper).toHaveBeenCalledTimes(1);
   });
-  it.each([
-    ["0.1.0-owner.beta.1", "0.2.0-owner.beta.2", "16"],
-    ["0.2.0-owner.beta.3", "0.2.0-owner.beta.5", "19"],
-    ["0.2.0-owner.beta.9", "0.2.0-owner.beta.10", "24"],
-  ])(
-    "B06 offers no app-only rollback to %s and does not dispatch a restore",
-    async (sourceVersion, targetVersion, targetBuild) => {
-      // Real retained records with mocked native/app ports; no installed witness.
-      const selected = {
-        ...manifest,
-        version: targetVersion,
-        buildVersion: targetBuild,
-        archiveName: `Farol-${targetVersion}-darwin-arm64.zip`,
-      };
-      const identity = { ...selected, updateChannel: "github-owner-beta" };
-      mocks.discover.mockResolvedValue({
-        ok: true,
-        value: { manifest: selected },
-      });
-      mocks.download.mockResolvedValue({
-        ok: true,
-        value: {
-          handle: path.join(root, "archive.zip"),
-          manifest: selected,
-          identity,
-          stagedAppPath: staging,
-          stagingRoot: path.dirname(staging),
-        },
-      });
-      mocks.verify.mockResolvedValue({
-        ok: true,
-        value: {
-          identity,
-          stagedAppPath: staging,
-          stagingRoot: path.dirname(staging),
-        },
-      });
-      const selectedSource = { ...build, version: sourceVersion };
-      const promotion = JSON.parse(
-        await fs.readFile(slot + ".receipt.json", "utf8"),
-      );
-      promotion.version = sourceVersion;
-      await fs.writeFile(slot + ".receipt.json", JSON.stringify(promotion), {
-        mode: 0o600,
-      });
-      mocks.exec.mockImplementation(async (_file: unknown, args: string[]) => {
-        if (_file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify(
-            args[0]!.endsWith("update-obligations.mjs")
-              ? {
-                  drained: true,
-                  obligationCount: 0,
-                  unreadableCount: 0,
-                  changedCount: 0,
-                }
-              : { ...source, version: sourceVersion },
-          ),
-        };
-      });
-      const original = await prepared(selectedSource);
-      await original.restart();
-      const retained = JSON.parse(await fs.readFile(ready, "utf8"));
-      const op = retained.operation;
-      const opRoot = path.join(userData, "installed-updates", op.operationId);
-      await fs.writeFile(
-        path.join(opRoot, "journal.json"),
-        JSON.stringify({
-          schema: "farol.installed-update-journal/1",
-          ...op,
-          phase: "completed",
-        }),
-        { mode: 0o600 },
-      );
-      await fs.mkdir(path.join(opRoot, "previous.app"));
-      const journal = await fs.readFile(path.join(opRoot, "journal.json"));
-      mocks.exec.mockImplementation(async (_file: unknown, args: string[]) => {
-        if (_file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify(
-            args[1]!.endsWith("previous.app") ? op.source : op.target,
-          ),
-        };
-      });
-      const current = await createClassRuntime({
-        ...options(),
-        build: {
-          ...build,
-          version: selected.version,
-          buildVersion: selected.buildVersion,
-          buildId: selected.buildId,
-        },
-      });
-      await current!.initialize();
-      expect(
-        current!.snapshot(),
-        JSON.stringify(current!.snapshot()),
-      ).toMatchObject({ phase: "idle" });
-      expect(current!.snapshot()).not.toHaveProperty("rollbackVersion");
-      const receipt = await fs.readFile(
-        path.join(userData, "installed-updates/last-update.json"),
-      );
-      await current!.restore("rollback");
-      expect(mocks.helper).toHaveBeenCalledTimes(1);
-      expect(quit).toHaveBeenCalledTimes(1);
-      expect(await fs.readFile(path.join(opRoot, "journal.json"))).toEqual(
-        journal,
-      );
-      expect(
-        await fs.readFile(
-          path.join(userData, "installed-updates/last-update.json"),
-        ),
-      ).toEqual(receipt);
-      await expect(
-        fs.lstat(path.join(userData, "installed-updates/restore-pending.json")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
-    },
-  );
 });
 
 describe("selected local update composition (disposable state, native ports doubled)", () => {
@@ -8942,7 +8382,6 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
     await updated!.initialize();
     expect(updated!.snapshot()).toMatchObject({
       phase: "idle",
-      rollbackVersion: source.version,
     });
     const receipt = JSON.parse(
       await fs.readFile(
@@ -10112,8 +9551,6 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
         code: "UPDATE_SLOT_BINDING_UNCONFIRMED",
         recoveryRequired: true,
       });
-      await next!.restore("recover");
-      await next!.restore("rollback");
       expect(mocks.helper).toHaveBeenCalledTimes(1);
       expect(mocks.publishBinding).toHaveBeenCalledTimes(1);
       expect(await fs.readFile(ready)).toEqual(retainedBytes);
@@ -10341,8 +9778,6 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
       recoveryRequired: false,
     });
     const dispatched = mocks.helper.mock.calls.length;
-    await next!.restore("recover");
-    await next!.restore("rollback");
     expect(mocks.helper).toHaveBeenCalledTimes(dispatched);
     expect(next!.snapshot()).toMatchObject({
       phase: "failed",

@@ -36,16 +36,3 @@ func TestConfirmRestartCarriesTheConfirmedVersion(t *testing.T) {
 		t.Fatalf("confirmed %q", effect.Confirmed)
 	}
 }
-
-func TestRestoreNamesTheAction(t *testing.T) {
-	f := setup(t, rules.Ports{})
-	f.started(rules.Restored{RollbackVersion: "1.0.0"})
-	f.call(func(ctx context.Context) error {
-		_, err := f.service.Restore(ctx, RestoreCommand{Action: rules.Rollback})
-		return err
-	})
-	f.reply(rules.Publish, rules.Done{})
-	if effect := f.take(rules.RestorePrevious); effect.Action != rules.Rollback {
-		t.Fatalf("action %q", effect.Action)
-	}
-}

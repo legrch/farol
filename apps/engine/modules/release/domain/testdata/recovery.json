@@ -137,7 +137,7 @@
     "staged": "absent",
     "previous": "source",
     "failed": "absent",
-    "want": "rollback_available",
+    "want": "settled_target",
     "launch": ""
   },
   {
@@ -147,7 +147,7 @@
     "staged": "absent",
     "previous": "source",
     "failed": "absent",
-    "want": "rollback_available",
+    "want": "settled_target",
     "launch": "unknown"
   },
   {
@@ -157,7 +157,7 @@
     "staged": "absent",
     "previous": "source",
     "failed": "absent",
-    "want": "rollback_available",
+    "want": "settled_target",
     "launch": "returned"
   },
   {

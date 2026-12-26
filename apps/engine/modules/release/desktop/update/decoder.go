@@ -29,7 +29,7 @@ func decodeAnswer(kind rules.EffectKind, raw json.RawMessage) (rules.Answer, boo
 		return discovery(raw)
 	case rules.Transfer, rules.Import:
 		return staging(raw)
-	case rules.Apply, rules.ApplyQuitting, rules.RestorePrevious:
+	case rules.Apply, rules.ApplyQuitting:
 		return handoff(raw)
 	case rules.DescribeNotice:
 		return notice(raw)
@@ -104,9 +104,7 @@ func recovery(raw json.RawMessage) (rules.Answer, bool) {
 	case body.Result == "refused":
 		return refusal(body.Code, body.Recovery, nil, body.Restored != nil)
 	case body.Result == "restored" && body.Restored != nil && !said:
-		out := rules.Restored{
-			RollbackVersion: value(body.Restored.RollbackVersion), RecoveryVersion: value(body.Restored.RecoveryVersion),
-		}
+		out := rules.Restored{}
 		if body.Restored.Package != nil {
 			out.Retained, out.Package = true, admitted(*body.Restored.Package)
 		}

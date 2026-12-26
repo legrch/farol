@@ -74,6 +74,10 @@ it.each([
   ["computer_stop_refused", "refused"],
   ["computer_stop_pending", "refused"],
   ["computer_stop_capacity", "refused"],
+  // The way back to an earlier version answered these; saved rows still do.
+  ["UPDATE_PREDECESSOR_STATE_UNQUALIFIED", "refused"],
+  ["UPDATE_SUPERVISED_RESTORE_UNQUALIFIED", "refused"],
+  ["UPDATE_RESTORE_PREPARE_FAILED", "failed"],
   ["WORKSPACE_BOOT_IDENTITY_UNAVAILABLE", "unknown"],
   ["WORKSPACE_IDENTITY_INVALID", "refused"],
   ["WORKSPACE_IDENTITY_UNSUPPORTED", "refused"],

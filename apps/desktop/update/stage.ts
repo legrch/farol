@@ -310,27 +310,6 @@ export function restoreExitWitnessApplies(
   );
 }
 
-/** Rollback is offered only for a completed operation with a preserved source. */
-export function rollbackVersionFor(
-  input: Readonly<{
-    phase: "completed" | "rolled_back";
-    predecessor: Build | null;
-    operation: Pick<OperationRecord, "source" | "target">;
-    requiresStateRecovery(source: string, target: string): boolean;
-  }>,
-): string | undefined {
-  if (input.phase !== "completed") return undefined;
-  const { predecessor, operation } = input;
-  return predecessor &&
-    sameBuild(predecessor, operation.source) &&
-    !input.requiresStateRecovery(
-      operation.source.version,
-      operation.target.version,
-    )
-    ? operation.source.version
-    : undefined;
-}
-
 /** A settled receipt that re-observation would only rewrite byte for byte. */
 export function settledReceiptUnchanged(
   input: Readonly<{
@@ -468,7 +447,7 @@ export function candidateDeferred(
 }
 
 // ---------------------------------------------------------------------------
-// Restore and apply gates
+// Apply gates
 
 /**
  * The first refusal that applies before an apply takes admission, in the
@@ -616,11 +595,4 @@ export function applyUnsettledCode(keepAdmission: boolean): string {
   return keepAdmission
     ? "UPDATE_HANDOFF_UNKNOWN"
     : "UPDATE_STAGING_OUTCOME_UNKNOWN";
-}
-
-/** A thrown restore: unknown once the restore intent has been kept. */
-export function restoreFailureHandoff(keepAdmission: boolean): HandoffRefusal {
-  return keepAdmission
-    ? { status: "unknown", code: "UPDATE_RESTORE_OUTCOME_UNKNOWN" }
-    : { status: "blocked", code: "UPDATE_RESTORE_PREPARE_FAILED" };
 }

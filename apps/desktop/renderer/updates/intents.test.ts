@@ -108,19 +108,6 @@ const refused = (id: string, code: string): Intent => ({
 });
 
 describe("update intent", () => {
-  it.each(["rollback", "recover"] as const)(
-    "refuses the retired %s command locally without any effect",
-    async (action) => {
-      const { world, api, intents } = harness(snapshotWith(idle));
-      expect(await intents.update(action)).toEqual(
-        refused("update", "UPDATE_FORWARD_ONLY"),
-      );
-      expect(api.installedUpdate).not.toHaveBeenCalled();
-      expect(world.dispatched).toEqual([]);
-      expect(world.settled).toEqual([]);
-    },
-  );
-
   it.each([
     ["download", idle, "UPDATE_NOT_AVAILABLE"],
     ["skip", ready, "UPDATE_NOT_AVAILABLE"],

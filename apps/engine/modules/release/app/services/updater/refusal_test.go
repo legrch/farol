@@ -454,7 +454,7 @@ func TestHelperCleanRefusalAtEveryPreACKSite(t *testing.T) {
 		{name: "admission", in: refusalInput{site: siteAdmission, err: handoff.ErrLeaseIdentity}, phase: "refused", code: string(handoff.ErrLeaseIdentity)},
 		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &lock.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
 		{name: "readiness-recovery-owner", in: refusalInput{site: siteReady, err: &recovery.Failure{Phase: "prepared", Code: "recovery_pair"}}, phase: "prepared", code: "recovery_pair", readied: true},
-		{name: "readiness-record", in: refusalInput{site: siteReady, err: &refusalRecord{phase: "refused", code: "closed_rollback_pair"}}, phase: "refused", code: "closed_rollback_pair", readied: true},
+		{name: "readiness-record", in: refusalInput{site: siteReady, err: &refusalRecord{phase: "refused", code: "operation_exists"}}, phase: "refused", code: "operation_exists", readied: true},
 		{name: "fence-after-readiness", in: refusalInput{site: siteCheck, boundary: 2, err: &slot.VerificationFailure{Code: "slot_binding_missing"}}, phase: "refused", code: "slot_binding_missing", readied: true},
 	}
 	live := []tc{

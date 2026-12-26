@@ -80,7 +80,7 @@ func unsent(kind rules.EffectKind) rules.Answer {
 		refused.Recovery = rules.Required
 	case rules.Import:
 		refused.Code = importUnavailable
-	case rules.Apply, rules.RestorePrevious:
+	case rules.Apply:
 		return rules.Handoff{Status: rules.Blocked, Code: helperNotStarted}
 	case rules.ApplyQuitting:
 		return rules.Handoff{Status: rules.Blocked, Code: quitOwnerUnavailable}

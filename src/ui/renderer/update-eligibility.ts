@@ -91,7 +91,6 @@ export function automaticUpdateAvailable(snapshot: WindowSnapshot): boolean {
     update.phase !== "checking" &&
     update.phase !== "downloading" &&
     update.phase !== "applying" &&
-    update.phase !== "recovery" &&
     !(update.phase === "failed" && updateOutcomeUnresolved(update.code)) &&
     !(
       update.phase === "ready" &&

@@ -1,13 +1,12 @@
 import type { ClosedInstalledPredecessor } from "./predecessor";
 import type { z } from "zod";
-import type { AcceptedBuild, Operation } from "./record";
+import type { AcceptedBuild } from "./record";
 
-// The request the installed-update runtime hands the helper for one apply or
-// one restore. Each is a value built from what the caller holds: it starts no
-// helper, reads no clock and keeps the caller's own admission and record order.
+// The request the installed-update runtime hands the helper for one
+// apply. It is a value built from what the caller holds: it starts no helper,
+// reads no clock and keeps the caller's own admission and record order.
 
 type Build = z.infer<typeof AcceptedBuild>;
-type OperationRecord = z.infer<typeof Operation>;
 
 /** The helper is told the drain was reconciled against exactly this pair. */
 function reconciled(source: Build, target: Build) {
@@ -15,29 +14,6 @@ function reconciled(source: Build, target: Build) {
     status: "reconciled" as const,
     acceptedSource: source.buildId,
     acceptedTarget: target.buildId,
-  };
-}
-
-/** The request that restores or rolls back one retained operation. */
-export function restoreRequest(input: {
-  action: "recover" | "rollback";
-  operation: OperationRecord;
-  installLocation: "shared" | "legacy";
-  pid: number;
-  processStart: string;
-  presentation?: "sidecar-only";
-}) {
-  const { action, operation: op } = input;
-  return {
-    action,
-    ...op,
-    installLocation: input.installLocation,
-    drain: reconciled(op.source, op.target),
-    pid: input.pid,
-    processStart: input.processStart,
-    waitSeconds: 120,
-    relaunch: true,
-    ...(input.presentation ? { relaunchPresentation: input.presentation } : {}),
   };
 }
 

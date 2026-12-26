@@ -15,13 +15,7 @@ export type UpdateDownloadProgress =
 
 type UpdatePhaseView =
   | Readonly<{ phase: "unavailable"; code: string }>
-  | Readonly<{
-      phase: "idle";
-      checkedAt: number | null;
-      rollbackVersion?: string;
-      blockedBy?: string;
-    }>
-  | Readonly<{ phase: "recovery"; version: string; blockedBy: string | null }>
+  | Readonly<{ phase: "idle"; checkedAt: number | null }>
   | Readonly<{ phase: "checking" }>
   | Readonly<{ phase: "downloading"; progress?: UpdateDownloadProgress }>
   | Readonly<{
@@ -49,7 +43,6 @@ type UpdatePhaseView =
       // When GitHub's limit ends; nothing is asked of it before then.
       retryAt?: number;
       notice?: UpdateNotice;
-      rollbackVersion?: string;
     }>;
 
 // This is a persisted choice, not proof that any automatic release effect ran.

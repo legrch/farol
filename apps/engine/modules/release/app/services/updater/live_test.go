@@ -233,44 +233,39 @@ const liveHelperUnknownLine = `{"phase": "unknown", "error": "internal", "operat
 // confirmed_quit) is the contract. No custody check may sit between the frame and
 // the exit: the desktop quits on the frame and its marker is meant to vanish.
 func TestLiveHelperDeterministicOrder(t *testing.T) {
-	for _, action := range []string{"apply", "rollback"} {
-		t.Run(action, func(t *testing.T) {
-			f := newLiveHelperFixture(t, func(r map[string]any) { r["action"] = action })
-			phase := map[string]string{"apply": "verified", "rollback": "rolled_back"}[action]
-			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
-				return &capability.UpdaterResult{Phase: phase}, nil
-			}
-			line, exit := f.entry()
-			if want := `{"phase": "` + phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
-				t.Fatalf("exit %d line %q", exit, line)
-			}
-			liveHelperSequence(t, f.events,
-				"take", "read", "open", "with-files", "admission", "check", "acquire", "check", "capture", "check",
-				"ready", "confirm", "check", "emit", "wait", "quit", "check", "execute", "check")
-			// emit -> wait -> quit: nothing observes custody in between.
-			var between []string
-			in := false
-			for _, e := range f.events {
-				if e == "emit" {
-					in = true
-					continue
-				}
-				if e == "quit" {
-					in = false
-				}
-				if in {
-					between = append(between, e)
-				}
-			}
-			if !reflect.DeepEqual(between, []string{"wait"}) {
-				t.Fatalf("events between the frame and Quit proof: %v", between)
-			}
-			if f.framesAtReady != 0 || f.readyCalls != 1 || f.execCalls != 1 || len(f.frames) != 1 || f.acquired != 1 {
-				t.Fatalf("ready frames %d ready %d exec %d frames %d acquired %d", f.framesAtReady, f.readyCalls, f.execCalls, len(f.frames), f.acquired)
-			}
-			f.closedOnce(t)
-		})
+	f := newLiveHelperFixture(t)
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
+	line, exit := f.entry()
+	if want := `{"phase": "verified", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
+		t.Fatalf("exit %d line %q", exit, line)
+	}
+	liveHelperSequence(t, f.events,
+		"take", "read", "open", "with-files", "admission", "check", "acquire", "check", "capture", "check",
+		"ready", "confirm", "check", "emit", "wait", "quit", "check", "execute", "check")
+	// emit -> wait -> quit: nothing observes custody in between.
+	var between []string
+	in := false
+	for _, e := range f.events {
+		if e == "emit" {
+			in = true
+			continue
+		}
+		if e == "quit" {
+			in = false
+		}
+		if in {
+			between = append(between, e)
+		}
+	}
+	if !reflect.DeepEqual(between, []string{"wait"}) {
+		t.Fatalf("events between the frame and Quit proof: %v", between)
+	}
+	if f.framesAtReady != 0 || f.readyCalls != 1 || f.execCalls != 1 || len(f.frames) != 1 || f.acquired != 1 {
+		t.Fatalf("ready frames %d ready %d exec %d frames %d acquired %d", f.framesAtReady, f.readyCalls, f.execCalls, len(f.frames), f.acquired)
+	}
+	f.closedOnce(t)
 }
 
 func TestLiveHelperFrameIsWaitingForExitForThisRequest(t *testing.T) {
@@ -294,9 +289,9 @@ func TestLiveHelperFrameIsWaitingForExitForThisRequest(t *testing.T) {
 }
 
 // Offline recover, a closed predecessor and a legacy-optional location are all
-// refused before ANY routes, lock, frame or effect. Relaunch apply and rollback
-// are accepted (the relaunch tests in this file), as is recover WITH relaunch
-// (the recover tests in this file).
+// refused before ANY routes, lock, frame or effect. Apply with
+// relaunch (the relaunch tests in this file) and recover with it (the recover
+// tests in this file) are accepted.
 func TestLiveHelperRefusalsBeforeAnyEffect(t *testing.T) {
 	for name, m := range map[string]func(map[string]any){
 		"recover": func(r map[string]any) { r["action"] = "recover" },
@@ -489,7 +484,7 @@ func TestLiveHelperScopeConsumesOneExecution(t *testing.T) {
 }
 
 // The live entry admits a live predecessor (no closed proof, no lease identity)
-// with an explicit location, for apply or rollback with or without relaunch, or
+// with an explicit location, for apply with or without relaunch, or
 // recover with relaunch only.
 func TestLiveHelperValidAdmitsOnlyTheLiveSubset(t *testing.T) {
 	location := "legacy"
@@ -507,7 +502,7 @@ func TestLiveHelperValidAdmitsOnlyTheLiveSubset(t *testing.T) {
 				case "no-location":
 					r.InstallLocation = nil
 				}
-				want := shape == "live" && (action == "apply" || action == "rollback" || action == "recover" && relaunch)
+				want := shape == "live" && (action == "apply" || action == "recover" && relaunch)
 				if got := liveValid(r); got != want {
 					t.Fatalf("%s relaunch=%t %s: admitted %t, want %t", action, relaunch, shape, got, want)
 				}
@@ -751,8 +746,8 @@ func TestLiveHelperRecoverUncertainReconcileFailureStaysUnknown(t *testing.T) {
 	}
 }
 
-// The recovery policy owner is attached to a recover Milestone ONLY; apply and
-// rollback keep the policy-free Milestone.
+// The recovery policy owner is attached to a recover Milestone ONLY; an
+// apply keeps the policy-free Milestone.
 func TestLiveHelperAttachesTheRecoveryPolicyOnlyForRecover(t *testing.T) {
 	sentinel := recovery.Policies{}
 	for _, tc := range []struct {
@@ -763,8 +758,6 @@ func TestLiveHelperAttachesTheRecoveryPolicyOnlyForRecover(t *testing.T) {
 		{"recover", true, 1},
 		{"apply", false, 0},
 		{"apply", true, 0},
-		{"rollback", false, 0},
-		{"rollback", true, 0},
 	} {
 		t.Run(tc.action+map[bool]string{false: "", true: "-relaunch"}[tc.relaunch], func(t *testing.T) {
 			var seen []capability.HelperRecoveryPolicies
@@ -849,18 +842,16 @@ func TestHelperRecoveryPoliciesAdaptTheOriginalOwner(t *testing.T) {
 
 const liveRelaunchHome = "/disposable-fixture-home" // closedHelperRequestFixture's home
 
-func TestLiveHelperAcceptsRelaunchForApplyAndRollback(t *testing.T) {
-	for _, tc := range []struct{ action, phase string }{
-		{"apply", "completed"},
-		{"rollback", "rolled_back"},
-	} {
-		t.Run(tc.action, func(t *testing.T) {
-			f := newLiveHelperFixture(t, func(r map[string]any) { r["action"], r["relaunch"] = tc.action, true })
+func TestLiveHelperAcceptsRelaunchForApply(t *testing.T) {
+	// A target that did not verify is compensated, and its source relaunched.
+	for _, phase := range []string{"completed", "rollback_completed"} {
+		t.Run(phase, func(t *testing.T) {
+			f := newLiveHelperFixture(t, func(r map[string]any) { r["relaunch"] = true })
 			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
-				return &capability.UpdaterResult{Phase: tc.phase}, nil
+				return &capability.UpdaterResult{Phase: phase}, nil
 			}
 			line, exit := f.entry()
-			if want := `{"phase": "` + tc.phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
+			if want := `{"phase": "` + phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
 				t.Fatalf("exit %d line %q events %v", exit, line, f.events)
 			}
 			liveHelperSequence(t, f.events,

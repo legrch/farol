@@ -341,7 +341,6 @@ it("rejects a stale or missing confirmed version without invoking the backend", 
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
 it.each<InstalledUpdateView>([
-  { phase: "recovery", version: "0.2.1", blockedBy: null },
   { phase: "failed", code: "UPDATE_HANDOFF_UNKNOWN", recoveryRequired: true },
   { phase: "applying", version: "0.2.1" },
   { phase: "available", version: "0.2.1", deferred: false },

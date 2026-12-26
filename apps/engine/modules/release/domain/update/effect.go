@@ -15,7 +15,6 @@ const (
 	DeferBuild          EffectKind = "defer"
 	Apply               EffectKind = "restart"
 	ApplyQuitting       EffectKind = "applyOnQuit"
-	RestorePrevious     EffectKind = "restore"
 	DescribeNotice      EffectKind = "notice"
 	MarkSeen            EffectKind = "noticeSeen"
 	ResolveFailure      EffectKind = "noticeFailureResolved"
@@ -33,7 +32,6 @@ type Effect struct {
 	View       View    // Publish, DescribeNotice
 	Package    Package // Retain, Apply, ApplyQuitting
 	BuildID    string  // SkipBuild, DeferBuild
-	Action     Action  // RestorePrevious
 	Key        string  // MarkSeen
 	Versioned  bool    // DescribeNotice: a version was shown before
 	Version    string  // DescribeNotice
