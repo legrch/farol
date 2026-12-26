@@ -3614,6 +3614,7 @@ describe("installed updater composition (disposable filesystem and mocked native
               code: "UPDATE_RECOVERY_UNAVAILABLE",
               unknown: true,
             };
+          return undefined;
         },
       );
       mocks.helper.mockImplementationOnce(async (_path, input, launch) => {
@@ -5726,57 +5727,132 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       recoveryRequired: true,
     });
     expect(mocks.helper).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
   });
-  it.each([
-    ["ENOSPC", "UPDATE_DISK_FULL"],
-    ["EIO", "UPDATE_PREPARE_FAILED"],
-  ])(
-    "classifies a local staging copy refused with %s as a blocked prepare without a helper",
-    async (errno, code) => {
+  it.each(["ENOSPC", "EIO"])(
+    "keeps a local staging copy failure with %s unknown for recovery",
+    async (errno) => {
       const controller = (await createClassRuntime(localOptions()))!;
       await controller.initialize();
       await controller.prepareLocal();
-      expect(controller.snapshot().phase).toBe("ready");
       mocks.copyApp.mockRejectedValueOnce(
         Object.assign(new Error(`fixture staging ${errno}`), { code: errno }),
       );
       await controller.restart();
       expect(controller.snapshot()).toMatchObject({
-        phase: "ready",
-        version: manifest.version,
-        deferred: true,
-        blockedBy: code,
+        phase: "failed",
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        recoveryRequired: true,
       });
-      // The refused attempt dispatched no helper and reclaimed its staged copy;
-      // the retained archive stays bound for a later explicit attempt.
-      expect(mocks.helper).not.toHaveBeenCalled();
-      expect(quit).not.toHaveBeenCalled();
-      expect(release).toHaveBeenCalledOnce();
-      const retainedRecord = JSON.parse(await fs.readFile(ready, "utf8"));
-      expect(retainedRecord).toMatchObject({ operation: null });
-      expect(retainedRecord.preparation).toBeUndefined();
-      const operations = (
-        await fs.readdir(path.join(userData, "installed-updates"))
-      ).filter((name) => /^[0-9a-f]{32}$/.test(name));
-      expect(operations).toHaveLength(1);
-      expect(
-        await fs.readdir(
-          path.join(userData, "installed-updates", operations[0]!),
-        ),
-      ).toEqual(["slot-binding.json"]);
-      // The same lifetime stays fenced after a known prepare refusal; a fresh
-      // lifetime re-adopts the retained archive and may attempt installation.
+      const bytes = await fs.readFile(ready, "utf8");
+      const record = JSON.parse(bytes);
+      expect(record.operation).toBeNull();
+      expect(record.preparation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+      expect(record.stagedIdentity).toBeDefined();
       await controller.restart();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "ready",
-        blockedBy: code,
-      });
-      expect(mocks.copyApp).toHaveBeenCalledTimes(1);
+      expect(await fs.readFile(ready, "utf8")).toBe(bytes);
+      expect(mocks.copyApp).toHaveBeenCalledOnce();
       expect(mocks.helper).not.toHaveBeenCalled();
-      expect(release).toHaveBeenCalledOnce();
+      expect(release).not.toHaveBeenCalled();
       expect(quit).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+  it.each(["copy failure", "final denial", "confirmed refusal"] as const)(
+    "preserves a foreign staged directory after local %s and no-engine startup",
+    async (boundary) => {
+      let staged = "";
+      const replaceStage = async () => {
+        const record = JSON.parse(await fs.readFile(ready, "utf8"));
+        const operation = record.preparation ?? record.operation;
+        expect(record.stagedIdentity).toBeDefined();
+        staged = path.join(
+          path.dirname(ready),
+          operation.operationId,
+          "staged.app",
+        );
+        await fs.rename(staged, `${staged}.original`);
+        await fs.mkdir(staged, { mode: 0o700 });
+        await fs.writeFile(path.join(staged, "sentinel"), "foreign");
+      };
+      const recheck = vi.fn().mockResolvedValue({ ok: true });
+      if (boundary === "copy failure") {
+        mocks.copyApp.mockImplementationOnce(async () => {
+          await replaceStage();
+          throw new Error("fixture copy failure");
+        });
+      } else if (boundary === "final denial") {
+        recheck
+          .mockImplementationOnce(async () => ({ ok: true }))
+          .mockImplementationOnce(async () => {
+            await replaceStage();
+            return { ok: false, code: "UPDATE_BROWSER_DRAFT" };
+          });
+      } else {
+        mocks.helper.mockImplementationOnce(
+          async (_path, _request, options) => {
+            const operation = {
+              pid: 123,
+              completion: Promise.resolve({
+                code: 70,
+                signal: null,
+                protocolError: null,
+                terminal: {
+                  phase: "refused" as const,
+                  error: "process_identity",
+                },
+              }),
+            };
+            await options?.recordSpawn?.(operation);
+            await replaceStage();
+            return { status: "refused", reason: "process_identity", operation };
+          },
+        );
+      }
+      const first = (await createClassRuntime({
+        ...localOptions(),
+        acquireAdmission: async () => ({ ok: true, release, recheck }),
+      }))!;
+      await first.initialize();
+      await first.prepareLocal();
+      await first.restart();
+      expect(first.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      expect(staged).not.toBe("");
+      const bytes = await fs.readFile(ready, "utf8");
+      expect(JSON.parse(bytes).stagedIdentity).toBeDefined();
+      await first.restart();
+      expect(await fs.readFile(ready, "utf8")).toBe(bytes);
+      expect(await fs.readFile(path.join(staged, "sentinel"), "utf8")).toBe(
+        "foreign",
+      );
+      expect(mocks.copyApp).toHaveBeenCalledOnce();
+      expect(mocks.helper).toHaveBeenCalledTimes(
+        boundary === "confirmed refusal" ? 1 : 0,
+      );
+      expect(release).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      await first.close();
+      const next = (await createClassRuntime(localOptions()))!;
+      await next.initialize();
+      expect(next.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      await next.restart();
+      expect(await fs.readFile(ready, "utf8")).toBe(bytes);
+      expect(await fs.readFile(path.join(staged, "sentinel"), "utf8")).toBe(
+        "foreign",
+      );
+      expect(mocks.copyApp).toHaveBeenCalledOnce();
+      expect(mocks.helper).toHaveBeenCalledTimes(
+        boundary === "confirmed refusal" ? 1 : 0,
+      );
+      expect(release).not.toHaveBeenCalled();
+      await next.close();
     },
   );
   it("classifies an admission exception before helper dispatch and retains the refusal", async () => {
@@ -10787,7 +10863,7 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
         await fs.readFile(path.join(`${stage}.removing`, "sentinel"), "utf8"),
       ).toBe("keep");
     });
-    it("calls the recursive remove for a stage only behind those comparisons", async () => {
+    it("removes only import tombstones and never removes staged applications", async () => {
       const source = await fs.readFile(
         path.resolve("apps/desktop/update/runtime.ts"),
         "utf8",
@@ -10796,13 +10872,7 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
         [...source.matchAll(/options\.removeDirectory\(([^,]+),/gu)].map(
           (match) => match[1],
         ),
-      ).toEqual(["tombstone", "staged"]);
-      expect(source).toContain(
-        'const staged = path.join(directory, "staged.app")',
-      );
-      expect(source).toMatch(
-        /downloadStageIdentityChanged\(current, retained\.stagedIdentity\)[^]*?throw new Error\("UPDATE_PREPARATION_UNRECONCILED"\);[^]*?await options\.removeDirectory\(staged, true\)/u,
-      );
+      ).toEqual(["tombstone"]);
     });
   });
 

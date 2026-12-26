@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
@@ -167,6 +168,64 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     const record = async (name: string) =>
       JSON.parse(await fs.readFile(file(name), "utf8").catch(() => "null"));
     cleaned ??= await cleanup();
+    const kept = await record("ready.json");
+    if (kept?.preparation && !body.source) return { outcome: "source" };
+    // Model only the engine's witnessed preparation cleanup. Never infer ownership
+    // from a directory name or ask the engine-less route to remove the bundle.
+    if (kept?.operation === null && kept.preparation) {
+      const op = kept.preparation;
+      if (
+        typeof op.operationId !== "string" ||
+        !/^[a-f0-9]{32}$/u.test(op.operationId)
+      )
+        throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+      const directory = file(op.operationId);
+      const staged = path.join(directory, "staged.app");
+      if (await present(staged)) {
+        const source = body.source as Fields | undefined;
+        const expected = op.source;
+        const tmp = await fs.realpath(os.tmpdir());
+        const realRoot = await fs.realpath(root);
+        const relative = path.relative(tmp, realRoot);
+        if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        const parentStat = await fs.lstat(directory);
+        const stageStat = await fs.lstat(staged, { bigint: true });
+        const binding = path.join(directory, "slot-binding.json");
+        const bindingStat = await fs.lstat(binding);
+        const names = await fs.readdir(directory);
+        const image =
+          body.slot === "/Applications/Farol.app" ? "shared" : "legacy";
+        const target = manifestTarget(kept.manifest);
+        if (
+          !parentStat.isDirectory() ||
+          !stageStat.isDirectory() ||
+          !bindingStat.isFile() ||
+          names.length !== 2 ||
+          !names.includes("staged.app") ||
+          !names.includes("slot-binding.json") ||
+          (await present(file("restore-pending.json"))) ||
+          !kept.stagedIdentity ||
+          JSON.stringify(stageIdentityOf(stageStat)) !==
+            JSON.stringify(kept.stagedIdentity) ||
+          !source?.digest ||
+          expected?.digest !== source.digest ||
+          expected?.version !== body.version ||
+          expected?.buildId !== body.buildId ||
+          op.target?.digest !== target.digest ||
+          op.target?.version !== target.version ||
+          op.target?.buildId !== target.buildId ||
+          !(await fs.readFile(binding)).equals(
+            installedSlotBindingBytes(op, image),
+          )
+        )
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        // A changed record is no authority to remove the previously inspected copy.
+        if (JSON.stringify(await record("ready.json")) !== JSON.stringify(kept))
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        await fs.rm(staged, { recursive: true, force: false });
+      }
+    }
     const marker = file("package-cleanup-pending.json");
     if (await present(marker)) {
       // An unfinished copy goes behind the marker too.
@@ -183,7 +242,6 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         throw uncertain();
       await fs.unlink(marker);
     }
-    const kept = await record("ready.json");
     const interrupted = !kept && (await present(pending));
     if (interrupted) await reconcile();
     if (kept?.operation === null) {

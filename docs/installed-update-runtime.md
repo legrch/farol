@@ -544,6 +544,12 @@ log. A no-process refusal requires an untouched directory. The engine records
 preparation before reclaiming the witnessed copy. Losing the response keeps
 the operation blocked until recovery.
 
+The separate supervised importer creates a private staged directory and
+records its identity before copying the verified contents. The standalone
+controller cannot reclaim an existing staged directory by name. A failed
+copy, refusal after staging or changed directory retains evidence for the
+next engine owner. An interrupted attempt stays blocked pending recovery.
+
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
 helper's operation directory. Explicit Restart re-verifies that same archive.
