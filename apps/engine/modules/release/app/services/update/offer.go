@@ -8,31 +8,31 @@ import (
 
 // The commands that act on what is offered.
 
-type DownloadCommand struct{}
+type DownloadCommand struct{ Offer string }
 type DownloadResult struct{}
 
-func (s *Service) Download(ctx context.Context, _ DownloadCommand) (*DownloadResult, error) {
-	if _, err := s.run(ctx, rules.Command{Kind: rules.Download}); err != nil {
+func (s *Service) Download(ctx context.Context, choice DownloadCommand) (*DownloadResult, error) {
+	if _, err := s.run(ctx, rules.Command{Kind: rules.Download, Offer: choice.Offer}); err != nil {
 		return nil, err
 	}
 	return &DownloadResult{}, nil
 }
 
-type SkipCommand struct{}
+type SkipCommand struct{ Offer string }
 type SkipResult struct{}
 
-func (s *Service) Skip(ctx context.Context, _ SkipCommand) (*SkipResult, error) {
-	if _, err := s.run(ctx, rules.Command{Kind: rules.Skip}); err != nil {
+func (s *Service) Skip(ctx context.Context, choice SkipCommand) (*SkipResult, error) {
+	if _, err := s.run(ctx, rules.Command{Kind: rules.Skip, Offer: choice.Offer}); err != nil {
 		return nil, err
 	}
 	return &SkipResult{}, nil
 }
 
-type LaterCommand struct{}
+type LaterCommand struct{ Offer string }
 type LaterResult struct{}
 
-func (s *Service) Later(ctx context.Context, _ LaterCommand) (*LaterResult, error) {
-	if _, err := s.run(ctx, rules.Command{Kind: rules.Later}); err != nil {
+func (s *Service) Later(ctx context.Context, choice LaterCommand) (*LaterResult, error) {
+	if _, err := s.run(ctx, rules.Command{Kind: rules.Later, Offer: choice.Offer}); err != nil {
 		return nil, err
 	}
 	return &LaterResult{}, nil
