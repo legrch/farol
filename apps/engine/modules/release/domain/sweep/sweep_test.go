@@ -98,9 +98,17 @@ func TestAConfigurationNamesAnImageByItsOperationOrDigest(t *testing.T) {
 }
 
 func TestEachImageHasTheDigestOfTheBuildItIs(t *testing.T) {
-	for name, want := range map[string]string{"previous.app": "source", "failed.app": "target", "staged.app": "target", "launch-Farol.app": "target"} {
-		if got := (Image{Folder: operation, Name: name}).Recorded("source", "target"); got != want {
-			t.Error(name, got)
+	for phase, wants := range map[string]map[string]string{
+		// staged.app is the old one if the helper ended right after the exchange.
+		"completed": {"previous.app": "source", "staged.app": "source", "launch-Farol.app": "target"},
+		"cancelled": {"staged.app": "target"},
+		// previous.app is the new one if it ended right after the exchange back.
+		"rolled_back": {"previous.app": "target", "failed.app": "target", "staged.app": "target", "launch-Farol.app": "target"},
+	} {
+		for name, want := range wants {
+			if got := (Image{Folder: operation, Name: name, Phase: phase}).Recorded("source", "target"); got != want {
+				t.Error(phase, name, got)
+			}
 		}
 	}
 	if got := (Image{Folder: Captures, Name: digest}).Recorded("source", "target"); got != digest {

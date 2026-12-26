@@ -37,6 +37,9 @@ func TestAnImageWithAnotherContentStays(t *testing.T) {
 				app := h.at(image)
 				if filepath.Dir(image) == one {
 					h.operation(one, filepath.Base(image))
+					if image != one+"/previous.app" {
+						h.journal(one, "rolled_back")
+					}
 				} else {
 					h.capture(earlier, "old")
 					app = filepath.Join(app, application)
@@ -69,11 +72,28 @@ func TestABundleIsMeasuredAgainstItsOwnSide(t *testing.T) {
 	h := newHome(t)
 	h.operation(one)
 	h.bundle(one+"/previous.app", "new")
-	h.bundle(one+"/staged.app", "old")
+	h.operation(two)
+	h.journal(two, "cancelled")
+	h.bundle(two+"/staged.app", "old")
 	if kept := h.start(running); len(kept) != 2 {
 		t.Error(kept)
 	}
-	h.wantImages(one+"/previous.app", one+"/staged.app")
+	h.wantImages(one+"/previous.app", two+"/staged.app")
+}
+
+// The helper ended between the exchange and the rename, and the next start settled
+// the operation by what is installed.
+func TestWhatAnInterruptedExchangeLeftGoes(t *testing.T) {
+	h := newHome(t)
+	h.operation(one)
+	h.bundle(one+"/staged.app", "old")
+	h.operation(two)
+	h.journal(two, "rolled_back")
+	h.bundle(two+"/previous.app", "new")
+	if kept := h.start(running); len(kept) != 0 {
+		t.Error(kept)
+	}
+	h.wantImages()
 }
 
 // The Finder writes it into every folder that somebody opens.

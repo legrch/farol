@@ -21,19 +21,22 @@ const (
 	Prefix = ".spent-"
 
 	previous = "previous.app"
+	staged   = "staged.app"
+
+	completed = "completed"
 )
 
 // Bundles are the images an operation may leave. launch-Farol.app is the one
 // earlier versions relaunched from.
 func Bundles() []string {
-	return []string{previous, "failed.app", "staged.app", "launch-Farol.app"}
+	return []string{previous, "failed.app", staged, "launch-Farol.app"}
 }
 
 // Finished is whether the operation is over. A journal in any other phase may
 // still be resumed.
 func Finished(phase string) bool {
 	switch phase {
-	case "completed", "cancelled", "cancel_completed", "rolled_back", "rollback_completed":
+	case completed, "cancelled", "cancel_completed", "rolled_back", "rollback_completed":
 		return true
 	}
 	return false
@@ -58,13 +61,15 @@ type Image struct {
 }
 
 // Recorded is the digest that Farol recorded for the content of the image, given
-// those of the operation: a capture is named by its own, previous.app is what the
-// operation came from, and every other bundle is, or should have become, its target.
+// those of the operation. A capture is named by its own. The exchange leaves in the
+// operation what is not installed: the application the update came from if it
+// completed, else the one it was to bring, whichever name that had when the helper
+// ended. launch-Farol.app was only ever a copy of the new one.
 func (i Image) Recorded(source, target string) string {
 	switch {
 	case i.Folder == Captures:
 		return i.Name
-	case i.Name == previous:
+	case i.Phase == completed && (i.Name == previous || i.Name == staged):
 		return source
 	}
 	return target

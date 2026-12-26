@@ -583,13 +583,18 @@ A name is no permission, and neither is a layout. An image goes only if its whol
 content, read again right before, has the digest that Farol recorded for it
 (`farol.tree-digest/v2`):
 
-| Image                                           | Its digest is          | Since                                                        |
-| ----------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
-| `installed-execution/<digest>`, its `Farol.app` | the name of the folder | every version; the desktop publishes it only after measuring |
-| `<operation>/previous.app`                      | the journal's `source` | every version; the exchange puts the old application there   |
-| `<operation>/failed.app`                        | the journal's `target` | every version; the new application that was put back         |
-| `<operation>/staged.app`                        | the journal's `target` | every version; measured before a journal is written          |
-| `<operation>/launch-Farol.app`                  | the journal's `target` | up to the Python helper; a copy of the new application       |
+| Image                                           | Its digest is                                                   |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| `installed-execution/<digest>`, its `Farol.app` | the name of the folder                                          |
+| `<operation>/previous.app`                      | the journal's `source`; its `target` if the update was put back |
+| `<operation>/staged.app`                        | the journal's `target`; its `source` if the update completed    |
+| `<operation>/failed.app`                        | the journal's `target`                                          |
+| `<operation>/launch-Farol.app`                  | the journal's `target`                                          |
+
+This is so in every version since 0.5.24. The second case of `previous.app` and
+`staged.app` is a helper that ended between an exchange and the rename after it: the
+next start settled the operation by what is installed, and the other application is
+still under the name it had. `launch-Farol.app` is from the Python helper only.
 
 Anything else stays, with one line in the log: another file, a missing one, one that
 cannot be read. Such an image is measured again at every start. A `.DS_Store` file is
