@@ -172,7 +172,7 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		}
 	}
 	if at.kept.Preparation != nil {
-		if err := s.unprepare(ctx, at, false); err != nil {
+		if err := s.unprepare(ctx, at, settled.AtStartup); err != nil {
 			return nil, err
 		}
 	}
@@ -337,7 +337,7 @@ func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*Unp
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
-	if err := s.unprepare(ctx, at, true); err != nil {
+	if err := s.unprepare(ctx, at, settled.BeforeDispatch); err != nil {
 		return nil, err
 	}
 	return &UnprepareResult{Record: at.record.Digest}, nil
@@ -345,7 +345,7 @@ func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*Unp
 
 // unprepare gives up the copy of a restart that did not begin. The binding stays,
 // for a start behind a lost last write to check this very slot again.
-func (s *Service) unprepare(ctx context.Context, at *start, live bool) error {
+func (s *Service) unprepare(ctx context.Context, at *start, how settled.Removal) error {
 	op := *at.kept.Preparation
 	installed, err := s.installed(ctx, at, op)
 	if err != nil {
@@ -357,7 +357,7 @@ func (s *Service) unprepare(ctx context.Context, at *start, live bool) error {
 	}
 	// Measuring the installation can take time. A live cancellation is
 	// narrower than recovery: the helper must never have reached its log.
-	if live {
+	if how == settled.BeforeDispatch {
 		entries, err := s.Updates.Entries(at.Root, op)
 		if err != nil || !settled.Untouched(entries) || ctx.Err() != nil {
 			return delivery.Uncertain(settled.PreparationUnknown)
@@ -367,7 +367,7 @@ func (s *Service) unprepare(ctx context.Context, at *start, live bool) error {
 			return delivery.Uncertain(settled.PreparationUnknown)
 		}
 	}
-	return s.withdraw(at, op)
+	return s.withdraw(at, op, how)
 }
 
 // journaled is whether there may be a journal of the operation, in any state.
@@ -377,9 +377,9 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 }
 
 // withdraw removes the copy, and then the word that one was being made.
-func (s *Service) withdraw(at *start, op release.Operation) error {
+func (s *Service) withdraw(at *start, op release.Operation, how settled.Removal) error {
 	unknown := delivery.Uncertain(settled.Unavailable)
-	if s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot) != nil {
+	if s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how) != nil {
 		return unknown
 	}
 	at.kept.Preparation = nil
@@ -391,7 +391,7 @@ func (s *Service) withdraw(at *start, op release.Operation) error {
 
 // keep writes the record of the ready update, which is then the one that counts.
 func (s *Service) keep(at *start) (err error) {
-	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept)
+	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept, at.record.Digest)
 	return err
 }
 
@@ -468,7 +468,7 @@ func (s *Service) refuse(at *start, op release.Operation) error {
 	if s.Updates.KeepRefusal(at.Root, op, settled.NotStarted) != nil || s.keep(at) != nil {
 		return delivery.Uncertain(settled.Unavailable)
 	}
-	return s.withdraw(at, op)
+	return s.withdraw(at, op, settled.AtStartup)
 }
 
 // close writes how a restart ended. The record it began with goes last.

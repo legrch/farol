@@ -63,6 +63,13 @@ func (*Repo) NoRoom(err error) bool {
 // write gives name a new content whole: a reader sees the old record or the new
 // one. An error after the rename says nothing about which it is.
 func (r *Repo) write(root, name string, data []byte) error {
+	return r.writeOver(root, name, data, "")
+}
+
+// writeOver checks the expected bytes through the held directory just before
+// publication. The caller must still own the profile and serialize updates:
+// the check and the rename are two separate system calls.
+func (r *Repo) writeOver(root, name string, data []byte, expected string) error {
 	if len(data) > codec.MaxRecordBytes {
 		return codec.Oversized
 	}
@@ -80,8 +87,16 @@ func (r *Repo) write(root, name string, data []byte) error {
 		return err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		trace.Step("rename " + name)
-		err = r.system.rename(at, temporary, at, name)
+		if expected != "" {
+			current, _, readErr := Read(at, name)
+			if readErr != nil || current == nil || digestOf(current) != expected {
+				err = errors.Join(errChanged, readErr)
+			}
+		}
+		if err == nil {
+			trace.Step("rename " + name)
+			err = r.system.rename(at, temporary, at, name)
+		}
 	}
 	if err != nil {
 		// The name is this call's own, and on a full disk it holds room that the

@@ -316,13 +316,21 @@ func (r *Repo) keep(root, name string, value any, read func([]byte) error) error
 }
 
 // Keep writes the update that waits for the owner.
-func (r *Repo) Keep(root string, kept settled.Kept) (digest string, err error) {
-	err = r.keep(root, readyFile, keptFields(kept), func(data []byte) error {
-		digest = digestOf(data)
-		_, err := codec.DecodeRetained(data)
-		return err
-	})
-	return digest, err
+func (r *Repo) Keep(root string, kept settled.Kept, expected string) (string, error) {
+	if expected == "" {
+		return "", errChanged
+	}
+	data, err := encode(keptFields(kept))
+	if err != nil {
+		return "", err
+	}
+	if _, err := codec.DecodeRetained(data); err != nil {
+		return "", err
+	}
+	if err := r.writeOver(root, readyFile, data, expected); err != nil {
+		return "", err
+	}
+	return digestOf(data), nil
 }
 
 // KeepReceipt writes that of a settled update over the last one.
@@ -405,7 +413,7 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 
 // DropCopy checks the folder and removes the copy through one handle on it, so what
 // takes its place meanwhile keeps its own.
-func (r *Repo) DropCopy(root string, op release.Operation, shared bool) error {
+func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how settled.Removal) error {
 	held, err := hold(root, op.ID)
 	if err != nil {
 		return err
@@ -416,7 +424,7 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool) error {
 		return err
 	}
 	binding, _, err := Read(int(held.itself.Fd()), settled.Binding)
-	if err != nil || !binds(binding, op, shared) || !settled.Removable(names) {
+	if err != nil || !binds(binding, op, shared) || !how.Allows(names) {
 		return errors.Join(errChanged, err)
 	}
 	trace.Step("rm " + settled.Copy)

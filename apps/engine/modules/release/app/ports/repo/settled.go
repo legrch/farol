@@ -33,9 +33,9 @@ type SettlementRecords interface {
 	// restart into this very build. One that says nothing legible counts as well.
 	Refused(root string, target release.Build, code string) (bool, error)
 
-	// Keep writes the record of the ready update and gives the digest of its content,
-	// KeepReceipt writes that of a settled one.
-	Keep(root string, kept settled.Kept) (digest string, err error)
+	// Keep replaces the ready record only if its digest is still expected and
+	// returns the new digest. KeepReceipt writes the record of a settled update.
+	Keep(root string, kept settled.Kept, expected string) (digest string, err error)
 	KeepReceipt(root string, receipt settled.Receipt, at int64) error
 	// KeepRefusal says that the helper of the operation did nothing, KeepExit the
 	// same of the helper of a way back.
@@ -51,7 +51,7 @@ type SettlementRecords interface {
 	// to the slot and holds only what may be there while a copy is made. DropReady and
 	// DropRestore remove a record, DropMarker one whose content is still that, in the
 	// very root that a cleanup saw.
-	DropCopy(root string, op release.Operation, shared bool) error
+	DropCopy(root string, op release.Operation, shared bool, how settled.Removal) error
 	DropReady(root string) error
 	DropRestore(root string) error
 	DropMarker(root string, marker settled.Marker, is lease.Place) error

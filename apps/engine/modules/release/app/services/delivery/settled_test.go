@@ -75,7 +75,7 @@ func (s *settling) Ready(string) (*settled.Kept, settled.Record, error) {
 func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { return s.journal, nil }
 func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool     { return shared == s.shared }
 func (s *settling) Entries(string, farol.Operation) ([]string, error)       { return s.entries, nil }
-func (s *settling) Keep(_ string, is settled.Kept) (string, error) {
+func (s *settling) Keep(_ string, is settled.Kept, _ string) (string, error) {
 	step := "ready"
 	if is.Operation != nil {
 		step += " operation"
@@ -102,8 +102,10 @@ func (s *settling) Refused(_ string, target farol.Build, code string) (bool, err
 func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, phase string) error {
 	return s.step("journal " + phase)
 }
-func (s *settling) DropCopy(string, farol.Operation, bool) error { return s.step("drop copy") }
-func (s *settling) DropReady(string) error                       { s.ready = nil; return s.step("drop ready") }
+func (s *settling) DropCopy(string, farol.Operation, bool, settled.Removal) error {
+	return s.step("drop copy")
+}
+func (s *settling) DropReady(string) error { s.ready = nil; return s.step("drop ready") }
 
 func (s *settling) Holds(_ context.Context, _ string, build farol.Build) (bool, error) {
 	held := s.slot == build

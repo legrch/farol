@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -601,7 +602,7 @@ func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
 			fill(root)
 			return clear(held, name)
 		}
-		if err := r.DropCopy(root, op, false); !errors.Is(err, errChanged) {
+		if err := r.DropCopy(root, op, false, settled.AtStartup); !errors.Is(err, errChanged) {
 			t.Errorf("it is said to be done: %v", err)
 		}
 		if !there(filepath.Join(at, settled.Copy, "Contents")) || there(filepath.Join(aside, settled.Copy)) {
@@ -653,7 +654,7 @@ func TestACopyStaysInAFolderThatIsNotWhatARestartMade(t *testing.T) {
 			if err := errors.Join(os.MkdirAll(filepath.Join(at, settled.Copy), 0o700), os.WriteFile(filepath.Join(at, settled.Binding), binding, 0o600), change(at)); err != nil {
 				t.Fatal(err)
 			}
-			if r.DropCopy(root, op, false) == nil {
+			if r.DropCopy(root, op, false, settled.AtStartup) == nil {
 				t.Error("it is said to be done")
 			}
 			if _, err := os.Stat(filepath.Join(at, settled.Copy)); err != nil {
@@ -730,12 +731,17 @@ func TestTextIsWrittenAsTheDesktopWritesIt(t *testing.T) {
 }
 
 func (m *settleMachine) service(disk *Repo) *service.Service {
+	return m.withUpdates(disk, disk)
+}
+
+func (m *settleMachine) withUpdates(disk *Repo, updates repo.SettlementRecords) *service.Service {
 	return service.New(service.Dependencies{
-		Search: m, Archives: m, Packages: m, Records: disk, Updates: disk, Folders: disk, Processes: m, Image: m, Slot: m, Clock: m, ID: disk.ID,
+		Search: m, Archives: m, Packages: m, Records: disk, Updates: updates, Folders: disk, Processes: m, Image: m, Slot: m, Clock: m, ID: disk.ID,
 	})
 }
 
-func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
+func liveCopy(t *testing.T) (*settleMachine, *Repo, service.UnprepareCommand) {
+	t.Helper()
 	table := readSettleTable(t)
 	for _, row := range table.rows {
 		if row.Name != "steps 5 and 6, a preparation with a copy" {
@@ -750,21 +756,113 @@ func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := service.UnprepareCommand{Root: folder.root, Slot: settleSlot, Version: running.Version, BuildID: running.BuildID, OperationID: operationID, Record: record.Digest}
-		before := folder.seen(t)
-		s := m.service(disk)
-		result, err := s.Unprepare(t.Context(), cmd)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sameFolder(t, folder.seen(t), folder.left(t, row, before))
-		kept, after, err := disk.Ready(folder.root)
-		if err != nil || kept == nil || kept.Preparation != nil || result.Record != after.Digest || result.Record == record.Digest {
-			t.Fatalf("%+v %+v %v", kept, result, err)
-		}
-		if _, err := s.Unprepare(t.Context(), cmd); err == nil {
-			t.Error("a repeated request succeeded")
-		}
-		return
+
+		return m, disk, cmd
 	}
 	t.Fatal("missing preparation fixture")
+	return nil, nil, service.UnprepareCommand{}
+}
+
+func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	folder, row := m.folder, m.row
+	before := folder.seen(t)
+	s := m.service(disk)
+	result, err := s.Unprepare(t.Context(), cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameFolder(t, folder.seen(t), folder.left(t, row, before))
+	kept, after, err := disk.Ready(folder.root)
+	if err != nil || kept == nil || kept.Preparation != nil || result.Record != after.Digest || result.Record == cmd.Record {
+		t.Fatalf("%+v %+v %v", kept, result, err)
+	}
+	if _, err := s.Unprepare(t.Context(), cmd); err == nil {
+		t.Error("a repeated request succeeded")
+	}
+}
+
+func TestALiveRefusalKeepsACopyWhenTheHelperLogAppears(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	folder := m.folder
+	log := folder.path("operation/" + settled.Log)
+	reads := 0
+	updates := &afterListing{Repo: disk, listed: func() {
+		reads++
+		if err := os.WriteFile(log, []byte("started"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	original := folder.seen(t)
+	original[log] = "started"
+	var failure *delivery.Failure
+	if _, err := m.withUpdates(disk, updates).Unprepare(t.Context(), cmd); !errors.As(err, &failure) || !failure.Unknown || reads != 1 {
+		t.Fatalf("reads %d, err %v", reads, err)
+	}
+	sameFolder(t, folder.seen(t), original)
+}
+
+// afterListing changes the directory between the service's observation and
+// the removal through its own open descriptor.
+type afterListing struct {
+	*Repo
+	listed func()
+}
+
+func (r *afterListing) Entries(root string, op release.Operation) ([]string, error) {
+	names, err := r.Repo.Entries(root, op)
+	r.listed()
+	return names, err
+}
+
+func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
+	for _, step := range []string{"after removal", "after sync"} {
+		t.Run(step, func(t *testing.T) {
+			m, disk, cmd := liveCopy(t)
+			folder := m.folder
+			replacement := folder.text(t, "ready", "")
+			changed := false
+			replace := func() error {
+				changed = true
+				return os.WriteFile(folder.path("ready.json"), replacement, 0600)
+			}
+			if step == "after removal" {
+				clearCopy := disk.system.clear
+				disk.system.clear = func(held *os.Root, name string) error {
+					if err := clearCopy(held, name); err != nil {
+						return err
+					}
+					return replace()
+				}
+			} else {
+				syncFile := disk.system.sync
+				disk.system.sync = func(file *os.File) error {
+					if err := syncFile(file); err != nil {
+						return err
+					}
+					if strings.HasPrefix(filepath.Base(file.Name()), readyFile+".") {
+						return replace()
+					}
+					return nil
+				}
+			}
+			got, err := m.service(disk).Unprepare(t.Context(), cmd)
+			var failure *delivery.Failure
+			if !changed || got != nil || !errors.As(err, &failure) || !failure.Unknown {
+				t.Fatalf("%v %+v %v", changed, got, err)
+			}
+			if data, err := os.ReadFile(folder.path("ready.json")); err != nil || !bytes.Equal(data, replacement) {
+				t.Errorf("replaced record changed: %v", err)
+			}
+			names, err := os.ReadDir(folder.root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range names {
+				if strings.HasPrefix(item.Name(), readyFile+".") {
+					t.Errorf("kept temporary record %q", item.Name())
+				}
+			}
+		})
+	}
 }

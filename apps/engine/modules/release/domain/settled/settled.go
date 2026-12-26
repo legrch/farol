@@ -195,6 +195,26 @@ func (r Receipt) Precedes(next release.Operation) bool {
 		left != nil && r.Running == left.BuildID && later(next.Source.Version, r.Operation.Target.Version)
 }
 
+// Removal distinguishes a live refusal from recovery after an earlier start.
+type Removal uint8
+
+const (
+	AtStartup Removal = iota
+	BeforeDispatch
+)
+
+// Allows says whether this owner may remove a copy with these neighbors.
+func (how Removal) Allows(entries []string) bool {
+	switch how {
+	case BeforeDispatch:
+		return Untouched(entries)
+	case AtStartup:
+		return Removable(entries)
+	default:
+		return false
+	}
+}
+
 // Untouched is whether a folder holds only what a restart makes before its helper
 // works. The helper writes its log first and its journal behind it.
 func Untouched(entries []string) bool {
