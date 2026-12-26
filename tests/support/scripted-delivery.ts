@@ -65,6 +65,8 @@ export type DeliveryScript = Readonly<{
   cancel(): void;
   /** What the cleanup of a start says; undefined is a whole one that kept nothing. */
   cleanup?(): Promise<Fields | undefined>;
+  /** What a sweep of the images says; undefined is that nothing is there. */
+  sweep?(asked: Fields): Promise<Fields | undefined>;
   /** The code of a download that stays with its record. */
   reconcile?(): Promise<string | undefined>;
 }>;
@@ -220,6 +222,8 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
           : {}),
       };
     },
+    sweep: async (body) =>
+      (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
     reconcile: async () => {
       const stays = await script.reconcile?.();
       if (stays) throw uncertain(stays);
@@ -239,25 +243,26 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     },
   };
 
-  // Go runs one work after another, and a wait answers with the next news of it.
-  let news: Fields[] = [];
-  let arrived = () => {};
-  const tell: Tell = (state) => {
-    news.push({ state: "running", ...state });
-    arrived();
-  };
+  // Go runs one work after another, and a sweep beside them. A wait answers with
+  // the next news of its own work.
+  type Line = { news: Fields[]; arrived: () => void };
+  const lines = new Map<string, Line>();
   const begin = ({ kind, body }: Fields) => {
     works.push({ kind: kind as string, body: body as Fields });
-    news = [];
-    const end = (state: Fields) => {
-      news.push(state);
-      arrived();
+    const work = kind === "sweep" ? "sweep" : "work";
+    const line: Line = { news: [], arrived: () => {} };
+    lines.set(work, line);
+    const tell = (state: Fields) => {
+      line.news.push(state);
+      line.arrived();
     };
-    void does[kind as string]!(body as Fields, tell).then(
-      (result) => end({ state: "done", result: result as Fields }),
+    void does[kind as string]!(body as Fields, (state) =>
+      tell({ state: "running", ...state }),
+    ).then(
+      (result) => tell({ state: "done", result: result as Fields }),
       (error: unknown) => {
         const failed = error instanceof Failed ? error : uncertain();
-        end({
+        tell({
           state: "failed",
           code: failed.message,
           unknown: failed.unknown,
@@ -265,21 +270,22 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         });
       },
     );
-    return { work: "work" };
+    return { work };
   };
-  const wait = async () => {
-    while (!news.length)
+  const wait = async ({ work }: Fields) => {
+    const line = lines.get(work as string)!;
+    while (!line.news.length)
       await new Promise<void>((resolve) => {
-        arrived = resolve;
+        line.arrived = resolve;
       });
-    return news.shift()!;
+    return line.news.shift()!;
   };
   const request: Client["request"] = async (method, body) => {
     const data =
       method === "release.delivery.begin"
         ? begin(body as Fields)
         : method === "release.delivery.wait"
-          ? await wait()
+          ? await wait(body as Fields)
           : method === "release.delivery.cancel"
             ? (script.cancel(), {})
             : null;

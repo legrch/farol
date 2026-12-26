@@ -55,11 +55,7 @@ export function instrument(): void {
       (one) => target === one || target.startsWith(one + path.sep),
     );
     // What a copy of the app writes inside itself is one step, not thousands.
-    if (
-      !base ||
-      /\.app\/|\/installed-execution\/(?!\.spent-[0-9a-f]+$)/u.test(target)
-    )
-      return null;
+    if (!base || /\.app\/|\/installed-execution\//u.test(target)) return null;
     return (
       path
         .relative(profile, target)

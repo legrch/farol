@@ -65,7 +65,20 @@ type Journal struct {
 	Phase string `json:"phase"`
 }
 
+// DecodeJournal reads the journal of the expected operation.
 func DecodeJournal(data []byte, expected Operation) (*Journal, error) {
+	journal, err := ReadJournal(data)
+	if err != nil {
+		return nil, err
+	}
+	if journal.Operation != expected {
+		return nil, BindingMismatch
+	}
+	return journal, nil
+}
+
+// ReadJournal reads the journal of whichever operation it names.
+func ReadJournal(data []byte) (*Journal, error) {
 	m, err := decode(data)
 	if err != nil {
 		return nil, err
@@ -78,9 +91,6 @@ func DecodeJournal(data []byte, expected Operation) (*Journal, error) {
 	p, b := phase(m["phase"])
 	if !a || !b {
 		return nil, Invalid
-	}
-	if op != expected {
-		return nil, BindingMismatch
 	}
 	return &Journal{Schema: "farol.installed-update-journal/1", Operation: op, Phase: p}, nil
 }

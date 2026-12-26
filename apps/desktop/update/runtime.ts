@@ -122,7 +122,6 @@ import {
   writeRecord,
 } from "./records";
 import { settleCleanupMarker } from "./cleanup";
-import { installedProcessPaths, releaseSpentImages } from "./spent";
 import { installedUpdateStartupDecision, startupHelperState } from "./decision";
 import { createPreferences } from "./preference";
 import { observeHelper } from "./process";
@@ -804,9 +803,6 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   // The Codex configuration this build uses. Saved configuration can name an
   // app image, so without it no image is removed.
   codexConfig?: string;
-  // Test seam for the removal of spent images: what live processes hold.
-  // Production passes nothing.
-  processPaths?(): Promise<readonly string[] | null>;
   // Evaluate this existing durable report while admission is held, before
   // stopping clients. The runtime also rechecks it after the drain.
   acquireAdmission(
@@ -2551,36 +2547,33 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   };
 
   // Once a start has settled, the images of every earlier version go, behind
-  // the window. An update ends this: it waits for the removal under way and
-  // none begins after it. A supervised runtime is a repair tool, and a private
-  // launch runs from an operation directory itself; neither removes anything.
+  // the window. Go decides and removes, one image a call. An update ends this: it
+  // waits for the call under way and none begins after it. A supervised runtime
+  // is a repair tool, and a private launch runs from an operation directory
+  // itself; neither removes anything.
   let imagesAsked = false;
   let imagesFenced = false;
   let imageRemoval: Promise<unknown> = Promise.resolve();
-  const releaseImages = async (codexConfig: string) => {
-    const kept = await releaseSpentImages({
-      userData: options.userData,
-      codexConfig,
-      files: options.physicalFiles ?? fs,
-      runningDigest: async () => {
-        const accepted = await readAcceptedSource();
-        if (!runsAsBuild(accepted, options.build))
-          throw new Error("the running build is not the accepted one");
-        return accepted.digest;
-      },
-      readRecord: (file) => readRecord(file),
-      recordAbsent,
-      processPaths: options.processPaths ?? (() => installedProcessPaths()),
-      removeDirectory: options.removeDirectory,
-      exclusive: async (remove) => {
-        if (imagesFenced) return false;
-        const removal = remove();
-        imageRemoval = removal.catch(() => undefined);
-        await removal;
-        return true;
-      },
-    });
-    if (kept.length) console.warn(`App images kept: ${kept.join("; ")}`);
+  const releaseImages = async (owner: UpdateDelivery, codexConfig: string) => {
+    let digest: string | undefined;
+    for (let more = true; more && !imagesFenced;) {
+      const call = owner.sweep({
+        codexConfig,
+        buildId: options.build.buildId,
+        ...(digest === undefined ? {} : { digest }),
+      });
+      imageRemoval = call.catch(() => undefined);
+      const swept = await call;
+      if (!swept.ok) throw new Error(swept.code);
+      const { kept } = swept.value;
+      if (kept.length) console.warn(`App images kept: ${kept.join("; ")}`);
+      more = swept.value.more;
+      if (!swept.value.digest || !more) continue;
+      const accepted = await readAcceptedSource();
+      if (!runsAsBuild(accepted, options.build))
+        throw new Error("the running build is not the accepted one");
+      digest = accepted.digest;
+    }
   };
   const recoverAndRelease: InstalledUpdaterPorts["recover"] = async () => {
     const recovered = await recoverAtStartup();
@@ -2589,12 +2582,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       !imagesAsked &&
       !supervised &&
       origin?.kind !== "private-launch" &&
+      delivery &&
       options.codexConfig !== undefined
     ) {
       imagesAsked = true;
       // Nothing waits for it, and a failure is left for the next start.
-      void releaseImages(options.codexConfig).catch((error: unknown) =>
-        console.warn(`App images kept: ${String(error)}`),
+      void releaseImages(delivery, options.codexConfig).catch(
+        (error: unknown) => console.warn(`App images kept: ${String(error)}`),
       );
     }
     return recovered;

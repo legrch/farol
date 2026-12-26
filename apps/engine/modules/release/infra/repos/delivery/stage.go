@@ -49,7 +49,7 @@ func (r *Repo) Look(root, name string) (*repo.DeliveryFound, error) {
 }
 
 func look(at int, name string) (*repo.DeliveryFound, error) {
-	is, mode, uid, err := metadata(at, name)
+	is, mode, uid, err := Metadata(at, name)
 	if errors.Is(err, unix.ENOENT) {
 		return nil, nil
 	} else if err != nil {

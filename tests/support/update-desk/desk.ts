@@ -115,18 +115,6 @@ function seams(): Plugin {
         if (!source.includes(tool)) throw new Error("PlistBuddy not found");
         return { contents: source.replace(tool, "deskPlistBuddy") };
       });
-      build.onLoad({ filter: /update\/spent\.ts$/ }, async (file) => {
-        const source = await fs.promises.readFile(file.path, "utf8");
-        let contents = source;
-        for (const tool of ["/usr/sbin/lsof", "/bin/ps"]) {
-          if (!source.includes(`"${tool}"`)) throw new Error(`no ${tool}`);
-          contents = contents.replace(
-            `"${tool}"`,
-            `path.join(process.env["HOME"]!, "../bin/${path.basename(tool)}.cjs")`,
-          );
-        }
-        return { contents, loader: "ts" };
-      });
     },
   };
 }

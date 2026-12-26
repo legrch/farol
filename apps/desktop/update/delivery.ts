@@ -15,6 +15,8 @@ import {
   type ReleaseDeliveryOpened,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
+  type ReleaseDeliverySweep,
+  type ReleaseDeliverySwept,
 } from "../bridge/wire.ts";
 
 // How long Go may hold one wait, and how much longer the client waits for it.
@@ -141,6 +143,12 @@ export class UpdateDelivery {
     return this.run("reconcile", {});
   }
 
+  /** Removes at most one application image that nothing needs any more. It runs
+   * beside the other work. */
+  sweep(asked: ReleaseDeliverySweep): Promise<Delivered<ReleaseDeliverySwept>> {
+    return this.run("sweep", { ...asked });
+  }
+
   /** Without the tools that judge a package nothing is asked of Go. */
   private async captured(): Promise<Delivered<Json>> {
     try {
@@ -232,6 +240,7 @@ const results = {
   reclaim: "Empty",
   cleanup: "ReleaseDeliveryCleaned",
   reconcile: "Empty",
+  sweep: "ReleaseDeliverySwept",
 } as const;
 
 const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({

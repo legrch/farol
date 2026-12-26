@@ -8,9 +8,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 )
 
-// metadata is which entry the name leads to, its mode and its owner. Only statx
+// Metadata is which entry the name leads to, its mode and its owner. Only statx
 // says here when an entry was made.
-func metadata(at int, name string) (delivery.Identity, uint32, uint32, error) {
+func Metadata(at int, name string) (delivery.Identity, uint32, uint32, error) {
 	var info unix.Statx_t
 	if err := unix.Statx(at, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_BASIC_STATS|unix.STATX_BTIME, &info); err != nil {
 		return delivery.Identity{}, 0, 0, err

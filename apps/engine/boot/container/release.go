@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/search"
+	sweepsvc "github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/verify"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
@@ -37,6 +38,7 @@ import (
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 	stagenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
+	sweepnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/sweep"
 	treenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
@@ -95,7 +97,8 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 	})
 }
 
-// delivery is the owner of an update from its release to the offer to restart.
+// delivery is the owner of an update from its release to the offer to restart, and
+// the one that removes the images of earlier versions.
 // Its extractions are cleaned only when the desktop asks, by this one core: serve
 // holds the claim of the profile.
 func (a *releaseArea) delivery() *deliverydesktop.Adapter {
@@ -108,7 +111,7 @@ func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 			Archives: download.Archives{Service: download.New(github, archives)},
 			Packages: verify.Packages{Service: verify.New(packages)},
 			Records:  disk, Folders: disk, Processes: packages, Image: image, Clock: updaternative.Clock{}, ID: disk.ID,
-		}))
+		}), sweepsvc.New(sweepnative.New()))
 	})
 }
 

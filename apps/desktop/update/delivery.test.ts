@@ -63,6 +63,7 @@ describe("the update that Go brings in", () => {
       reclaim: "ReleaseDeliveryPackage",
       cleanup: "Empty",
       reconcile: "Empty",
+      sweep: "ReleaseDeliverySweep",
     };
     const served = core([
       done({ complete: true, incomplete: false, kept: 0 }),
@@ -73,6 +74,7 @@ describe("the update that Go brings in", () => {
       done({ app: "/a" }),
       done({}),
       done({}),
+      done({ more: true, digest: false, kept: ["why"] }),
     ]);
     const delivery = over(served);
     expect(await delivery.cleanup()).toEqual({
@@ -95,6 +97,12 @@ describe("the update that Go brings in", () => {
     });
     await delivery.discard("/h");
     await delivery.reclaim({ handle: "/h", manifest });
+    expect(
+      await delivery.sweep({ codexConfig: "/c", buildId: digest, digest }),
+    ).toEqual({
+      ok: true,
+      value: { more: true, digest: false, kept: ["why"] },
+    });
     expect(served.begun().map(({ body }) => (body as { kind: string }).kind))
       // Each kind once, in the order asked for.
       .toEqual([
@@ -106,6 +114,7 @@ describe("the update that Go brings in", () => {
         "verify",
         "discard",
         "reclaim",
+        "sweep",
       ]);
     for (const { body, operationId } of served.begun()) {
       const { kind, body: inner } = body as { kind: string; body: unknown };

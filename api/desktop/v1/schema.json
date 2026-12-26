@@ -7177,7 +7177,8 @@
             "discard",
             "reclaim",
             "cleanup",
-            "reconcile"
+            "reconcile",
+            "sweep"
           ]
         },
         "root": {
@@ -7303,6 +7304,43 @@
         "kept": { "type": "uint32" },
         "device": { "type": "decimal", "optional": true },
         "inode": { "type": "decimal", "optional": true }
+      }
+    },
+    "ReleaseDeliverySweep": {
+      "type": "object",
+      "fields": {
+        "codexConfig": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 16384,
+          "description": "The configuration of Codex that the running build uses."
+        },
+        "buildId": { "type": "string", "minBytes": 64, "maxBytes": 64 },
+        "digest": {
+          "type": "string",
+          "minBytes": 64,
+          "maxBytes": 64,
+          "optional": true,
+          "description": "That of the running build as its accepted source. It is measured only when a sweep asked for it."
+        }
+      }
+    },
+    "ReleaseDeliverySwept": {
+      "type": "object",
+      "fields": {
+        "more": {
+          "type": "boolean",
+          "description": "Another sweep may remove another image."
+        },
+        "digest": {
+          "type": "boolean",
+          "description": "That sweep needs the digest of the running build."
+        },
+        "kept": {
+          "type": "text[]",
+          "maxItems": 32,
+          "description": "Why images stay, for the log alone."
+        }
       }
     },
     "OperationLogItem": {

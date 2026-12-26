@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -33,11 +35,15 @@ func (a *Adapter) begin(_ context.Context, r envelope.Request) (*envelope.Outcom
 	next := &work{id: id, online: online, stop: stop, changed: make(chan struct{}), done: make(chan struct{})}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.shut || a.last != nil && !a.last.over {
+	line := &a.last
+	if body.Kind == "sweep" {
+		line = &a.aside
+	}
+	if a.shut || *line != nil && !(*line).over {
 		stop()
 		return refused("update_delivery_busy")
 	}
-	a.last = next
+	*line = next
 	if online && a.cancelled {
 		do = func(context.Context, *work) (any, error) { return nil, delivery.Refuse(delivery.Cancelled) }
 	}
@@ -79,6 +85,8 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.byPackage(b), false
 	case "cleanup", "reconcile":
 		return a.byFolder(b), false
+	case "sweep":
+		return a.sweep(b), false
 	}
 	return nil, false
 }
@@ -183,5 +191,20 @@ func (a *Adapter) byFolder(b wire.ReleaseDeliveryBegin) run {
 			return nil, err
 		}
 		return cleanedOf(cleaned.Report), nil
+	}
+}
+
+func (a *Adapter) sweep(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliverySweep
+	if !decode("ReleaseDeliverySweep", b.Body, &body) || !path.IsAbs(body.CodexConfig) {
+		return nil
+	}
+	command := sweep.NextCommand{Root: b.Root, Codex: body.CodexConfig, Build: body.BuildId, Digest: text(body.Digest)}
+	return func(ctx context.Context, _ *work) (any, error) {
+		swept, err := a.sweeper.Next(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return sweptOf(swept), nil
 	}
 }

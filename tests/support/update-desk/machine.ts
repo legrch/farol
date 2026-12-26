@@ -28,34 +28,6 @@ const found = new RegExp("<key>" + print.slice(7) + "</key>\\\\s*<string>([^<]*)
 if (!found) process.exit(1);
 console.log(found[1]);
 `,
-  // The open files of the processes of this machine, as lsof prints them. Other
-  // machines run beside it with images of the same names.
-  "lsof.cjs": `${node}const fs = require("node:fs");
-for (const pid of fs.readdirSync("/proc").filter((name) => /^[0-9]+$/.test(name)))
-  try {
-    const mine = (name) => name.includes(require("node:path").dirname(__dirname) + "/");
-    const open = fs.readdirSync("/proc/" + pid + "/fd").flatMap((fd) => {
-      try {
-        return ["n" + fs.readlinkSync("/proc/" + pid + "/fd/" + fd)];
-      } catch {
-        return [];
-      }
-    });
-    const names = ["n" + fs.readlinkSync("/proc/" + pid + "/exe"), ...open].filter(mine);
-    console.log(["p" + pid, ...names].join("\\n"));
-  } catch {
-    // another user's, or ended meanwhile
-  }
-`,
-  "ps.cjs": `${node}const fs = require("node:fs");
-for (const pid of fs.readdirSync("/proc").filter((name) => /^[0-9]+$/.test(name)))
-  try {
-    const command = fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").replaceAll("\\0", " ");
-    if (command.includes(require("node:path").dirname(__dirname) + "/")) console.log(command);
-  } catch {
-    // ended meanwhile
-  }
-`,
 };
 
 export type View = Readonly<{

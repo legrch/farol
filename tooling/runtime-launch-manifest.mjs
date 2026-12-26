@@ -190,6 +190,22 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
+      "release.sweep-open-files",
+      "apps/engine/modules/release/infra/native/sweep/usage_darwin.go",
+      "listOpen",
+      "go.CommandContext",
+      '"/usr/sbin/lsof"',
+      "legacy-system-tool",
+    ),
+    launch(
+      "release.sweep-commands",
+      "apps/engine/modules/release/infra/native/sweep/usage_darwin.go",
+      "listCommands",
+      "go.CommandContext",
+      '"/bin/ps"',
+      "legacy-system-tool",
+    ),
+    launch(
       "release.desktop-lifetime-runtime",
       "apps/engine/modules/release/infra/native/desktop/lifetime_darwin.go",
       "Run",

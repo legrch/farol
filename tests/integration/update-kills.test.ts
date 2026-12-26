@@ -65,10 +65,10 @@ const MUST = [
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
   /^serve2 request releases/u,
-  /^app2 rename installed-updates\/\*\/\.spent-previous\.app/u,
-  /^app2 rm installed-updates\/\*\/\.spent-previous\.app/u,
-  /^app2 rename installed-updates\/installed-execution\/\.spent-/u,
-  /^app2 rm installed-updates\/installed-execution\/\.spent-/u,
+  /^serve2 write image removal/u,
+  /^serve2 rename image/u,
+  /^serve2 rm image/u,
+  /^serve2 unlink image removal/u,
 ];
 
 /**

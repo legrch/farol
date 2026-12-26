@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
   cleanup: vi.fn(),
   reconcile: vi.fn(),
+  sweep: vi.fn(),
   giveUp: vi.fn(),
   importLocal: vi.fn(),
   cancelPending: vi.fn(),
@@ -125,6 +126,7 @@ const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
           cancel: mocks.giveUp,
           cleanup: mocks.cleanup,
           reconcile: mocks.reconcile,
+          sweep: mocks.sweep,
         }).core,
   );
 
@@ -1523,124 +1525,143 @@ describe("installed updater composition (disposable filesystem and mocked native
     };
   }
 
-  /** An app image under the update root, by its operation or its digest. */
-  const image = async (...name: string[]) => {
-    const at = path.join(userData, "installed-updates", ...name);
-    await fs.mkdir(path.dirname(at), { recursive: true, mode: 0o700 });
-    await fs.mkdir(at, { recursive: true, mode: 0o700 });
-    return at;
-  };
-  const gone = (file: string) =>
-    fs.lstat(file).then(
-      () => false,
-      () => true,
-    );
-  /** The images may go: nothing names them and no process holds them. */
-  const releasing = async <T extends object>(from: T) => {
-    const state = path.join(userData, "farol-state");
-    await fs.mkdir(state, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(state, "config.json"), "{}", { mode: 0o600 });
-    return {
-      ...from,
-      codexConfig: path.join(root, ".codex/config.toml"),
-      processPaths: vi.fn(async (): Promise<readonly string[] | null> => []),
-    };
-  };
-
-  it("keeps nothing of an earlier version once an update has settled", async () => {
-    const { updatedOptions, receipt, receiptFile } =
-      await completedOtaHistory();
-    const { operation: op } = JSON.parse(receipt.toString());
-    const previous = await image(op.operationId, "previous.app");
-    const old = await image("installed-execution", source.digest, "Farol.app");
-    const own = await image("installed-execution", target.digest, "Farol.app");
-    const updated = (await createClassRuntime(
-      await releasing(updatedOptions),
-    ))!;
-    await updated.initialize();
-    await vi.waitFor(async () => {
-      expect(await gone(path.dirname(old))).toBe(true);
-      expect(await gone(previous)).toBe(true);
+  // Which images go, and their removal, are Go's: apps/engine/modules/release,
+  // infra/native/sweep. The desktop asks once for each, and only after a start.
+  describe("the images of earlier versions", () => {
+    const codexConfig = "/home/.codex/config.toml";
+    const swept = (more: boolean, digest = false, kept: string[] = []) => ({
+      more,
+      digest,
+      kept,
     });
-    expect(await gone(own)).toBe(false);
-    expect(await gone(slot)).toBe(false);
-    expect(await fs.readFile(receiptFile)).toEqual(receipt);
-    expect(
-      (await fs.readdir(path.dirname(previous))).filter((name) =>
-        /app/u.test(name),
-      ),
-    ).toEqual([]);
-    await updated.close();
-  });
+    const asked = () =>
+      mocks.sweep.mock.calls.map(([body]) => body as Record<string, unknown>);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
-  it("keeps every image while a start is not settled", async () => {
-    const { updatedOptions, receipt } = await completedOtaHistory();
-    const { operation: op } = JSON.parse(receipt.toString());
-    const previous = await image(op.operationId, "previous.app");
-    await fs.writeFile(
-      path.join(userData, "installed-updates/restore-pending.json"),
-      validRestoreIntentText,
-      { mode: 0o600 },
-    );
-    const asked = await releasing(updatedOptions);
-    const updated = (await createClassRuntime(asked))!;
-    await updated.initialize();
-    expect(updated.snapshot()).toMatchObject({
-      phase: "failed",
-      recoveryRequired: true,
+    it("go one call after another, with the digest once it is asked for", async () => {
+      const { updatedOptions } = await completedOtaHistory();
+      const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+      mocks.sweep
+        .mockResolvedValueOnce(swept(true, true))
+        .mockResolvedValueOnce(swept(true))
+        .mockResolvedValueOnce(swept(true, false, ["one: in use"]))
+        .mockResolvedValueOnce(swept(false));
+      const updated = (await createClassRuntime({
+        ...updatedOptions,
+        codexConfig,
+      }))!;
+      await updated.initialize();
+      await vi.waitFor(() => expect(mocks.sweep).toHaveBeenCalledTimes(4));
+      await settle();
+      const first = { codexConfig, buildId: manifest.buildId };
+      const known = { ...first, digest: target.digest };
+      expect(asked()).toEqual([first, known, known, known]);
+      expect(said.mock.calls).toEqual([["App images kept: one: in use"]]);
+      expect(updated.snapshot()).toMatchObject({ phase: "idle" });
+      await updated.close();
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(asked.processPaths).not.toHaveBeenCalled();
-    expect(await gone(previous)).toBe(false);
-    await updated.close();
-  });
 
-  it("waits for a removal under way before an update, and begins none after it", async () => {
-    const previous: string[] = [];
-    for (const operationId of ["7".repeat(32), "8".repeat(32)]) {
-      previous.push(await image(operationId, "previous.app"));
+    it("measure nothing when nothing is there", async () => {
+      const { updatedOptions } = await completedOtaHistory();
+      let measured = -1;
+      mocks.sweep.mockImplementation(async () => {
+        measured = mocks.exec.mock.calls.length;
+        return undefined;
+      });
+      const updated = (await createClassRuntime({
+        ...updatedOptions,
+        codexConfig,
+      }))!;
+      await updated.initialize();
+      await vi.waitFor(() => expect(mocks.sweep).toHaveBeenCalledOnce());
+      await settle();
+      expect(mocks.exec).toHaveBeenCalledTimes(measured);
+      expect(mocks.sweep).toHaveBeenCalledOnce();
+      await updated.close();
+    });
+
+    it("stay while a start is not settled, and without a known configuration", async () => {
+      const { updatedOptions } = await completedOtaHistory();
+      const unknown = (await createClassRuntime(updatedOptions))!;
+      await unknown.initialize();
+      await settle();
+      await unknown.close();
       await fs.writeFile(
-        path.join(userData, "installed-updates", operationId, "journal.json"),
-        JSON.stringify({
-          schema: "farol.installed-update-journal/1",
-          operationId,
-          source: target,
-          target: source,
-          phase: "completed",
-        }),
+        path.join(userData, "installed-updates/restore-pending.json"),
+        validRestoreIntentText,
         { mode: 0o600 },
       );
-    }
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const removing = vi.fn();
-    const asked = await releasing(options());
-    const controller = (await createClassRuntime({
-      ...asked,
-      removeDirectory: async (directory, force) => {
-        if (directory.includes(".spent-")) {
-          removing();
-          await held;
-        }
-        await fs.rm(directory, { recursive: true, force });
-      },
-    }))!;
-    await controller.initialize();
-    await vi.waitFor(() => expect(removing).toHaveBeenCalledOnce());
-    await controller.check();
-    await controller.download();
-    const restart = controller.restart();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(mocks.helper).not.toHaveBeenCalled();
-    release();
-    await restart;
-    expect(mocks.helper).toHaveBeenCalledOnce();
-    expect(removing).toHaveBeenCalledOnce();
-    expect((await Promise.all(previous.map(gone))).sort()).toEqual([
-      false,
-      true,
-    ]);
-    await controller.close();
+      const updated = (await createClassRuntime({
+        ...updatedOptions,
+        codexConfig,
+      }))!;
+      await updated.initialize();
+      expect(updated.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      await settle();
+      expect(mocks.sweep).not.toHaveBeenCalled();
+      await updated.close();
+    });
+
+    it("stay when the running build is in doubt", async () => {
+      const { updatedOptions, receiptFile } = await completedOtaHistory();
+      const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+      mocks.sweep.mockImplementation(async () => {
+        await fs.writeFile(receiptFile, "{}", { mode: 0o600 });
+        return swept(true, true);
+      });
+      const updated = (await createClassRuntime({
+        ...updatedOptions,
+        codexConfig,
+      }))!;
+      await updated.initialize();
+      await vi.waitFor(() => expect(said).toHaveBeenCalledOnce());
+      expect(mocks.sweep).toHaveBeenCalledOnce();
+      await updated.close();
+    });
+
+    it("wait for no update: it waits for the call under way and ends the others", async () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      mocks.sweep.mockImplementation(async () => {
+        await held;
+        return swept(true);
+      });
+      const controller = (await createClassRuntime({
+        ...options(),
+        codexConfig,
+      }))!;
+      await controller.initialize();
+      await vi.waitFor(() => expect(mocks.sweep).toHaveBeenCalledOnce());
+      await controller.check();
+      await controller.download();
+      const restart = controller.restart();
+      await settle();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      release();
+      await restart;
+      expect(mocks.helper).toHaveBeenCalledOnce();
+      expect(mocks.sweep).toHaveBeenCalledOnce();
+      await controller.close();
+    });
+
+    it("stay with an engine that is lost or does not know the question", async () => {
+      const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+      mocks.sweep.mockRejectedValue(new Error("unknown"));
+      const controller = (await createClassRuntime({
+        ...options(),
+        codexConfig,
+      }))!;
+      await controller.initialize();
+      await vi.waitFor(() => expect(said).toHaveBeenCalledOnce());
+      expect(mocks.sweep).toHaveBeenCalledOnce();
+      expect(controller.snapshot()).toMatchObject({ phase: "idle" });
+      await controller.check();
+      expect(controller.snapshot()).toMatchObject({ phase: "available" });
+      await controller.close();
+    });
   });
 
   // Go plays only its part of the exchange here: it asks for one effect, and does

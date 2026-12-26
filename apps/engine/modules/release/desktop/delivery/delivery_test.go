@@ -13,10 +13,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -43,6 +45,26 @@ type world struct {
 	giveUp error
 	// opened is the folder of the last package.
 	opened string
+	// look finds the images that a sweep handles.
+	look  func() (*client.SweepFound, error)
+	whole func(context.Context) error
+}
+
+// images is an update root in which no update is open.
+type images struct {
+	client.SweepRoot
+	w *world
+}
+
+func (i images) Open(string) (client.SweepRoot, error)              { return i, nil }
+func (images) Close()                                               {}
+func (images) Resting() (bool, error)                               { return true, nil }
+func (i images) Settle() (*client.SweepFound, error)                { return i.w.look() }
+func (i images) Whole(ctx context.Context, _ sweeprule.Image) error { return i.w.whole(ctx) }
+
+// begun is an image whose removal has begun, so it goes without any digest.
+func begun() (*client.SweepFound, error) {
+	return &client.SweepFound{Images: []sweeprule.Image{{Folder: sweeprule.Captures, Name: digest, Retired: ".spent-a"}}}, nil
 }
 
 func (w *world) Newer(context.Context, selection.Installed, selection.Channel) selection.Result {
@@ -98,6 +120,7 @@ func newWorld() *world {
 	return &world{
 		search: selection.Result{Candidate: &selection.Candidate{Manifest: manifest, Notes: "notes"}},
 		bring:  func(context.Context, func(int64)) error { return nil },
+		look:   func() (*client.SweepFound, error) { return &client.SweepFound{}, nil },
 	}
 }
 
@@ -114,7 +137,7 @@ func (w *world) desktop(t *testing.T) *desktop {
 	return &desktop{t: t, Adapter: New(owner.New(owner.Dependencies{
 		Search: w, Archives: w, Packages: w, Records: m, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
-	}))}
+	}), sweep.New(images{w: w}))}
 }
 
 func (d *desktop) call(method string, body any) *envelope.Outcome {
@@ -177,6 +200,7 @@ func (d *desktop) found() {
 var (
 	installed = map[string]any{"version": "0.5.34", "buildVersion": "89", "channel": "stable"}
 	chosen    = map[string]any{"buildId": digest, "image": image}
+	sweeping  = map[string]any{"codexConfig": "/home/.codex/config.toml", "buildId": digest}
 )
 
 func failed(t *testing.T, state wire.ReleaseDeliveryState, code delivery.Code, unknown bool) {
@@ -218,6 +242,23 @@ func TestShutdownStopsTheWorkAndJoinsIt(t *testing.T) {
 		if out := d.call("begin", map[string]any{"kind": "find", "root": root, "body": installed}); out.Status != "refused" {
 			t.Errorf("work after the end: %+v", out)
 		}
+	})
+}
+
+func TestShutdownStopsASweepBesideTheWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		w.look = begun
+		ended := false
+		w.whole = func(ctx context.Context) error { <-ctx.Done(); ended = true; return ctx.Err() }
+		d := w.desktop(t)
+		d.found()
+		id := d.start("sweep", sweeping)
+		synctest.Wait()
+		if err := d.Shutdown(); err != nil || !ended {
+			t.Error(err, ended)
+		}
+		failed(t, d.next(id), delivery.StagingUnknown, true)
 	})
 }
 

@@ -14,7 +14,7 @@ func TestTheBirthIsThatOfTheEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = directory.Close() }()
-	is, _, uid, err := metadata(int(directory.Fd()), ".")
+	is, _, uid, err := Metadata(int(directory.Fd()), ".")
 	birth, parsed := strconv.ParseInt(is.Birth, 10, 64)
 	if err != nil || parsed != nil || int(uid) != os.Getuid() || time.Since(time.Unix(0, birth)).Abs() > time.Hour {
 		t.Fatal(is, uid, err)
