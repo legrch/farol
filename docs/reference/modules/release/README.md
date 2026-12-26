@@ -160,7 +160,8 @@ accepted source of the running build, which only the desktop reads; the desktop 
 asks again with it. The desktop shows the answer and judges no record.
 [Its table of folders](../../../../tests/fixtures/update-settle-table.json) is played
 by Go and, for the route whose app is closed, by the desktop's own recovery:
-`recoverFromRecords` with `decision.ts` and `startupSettlement` serves nothing else.
+`recoverFromRecords` with `startupSettlement` serves nothing else. `decision.ts`
+also tells the startup guard, before there is an engine, whether to wait for a helper.
 
 The records and folders keep their form, so an older Farol reads what this one
 left and the other way round. The producer in `download-pending.json` is the
