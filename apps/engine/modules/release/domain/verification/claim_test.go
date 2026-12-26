@@ -3,6 +3,7 @@ package verification
 import (
 	"encoding/json"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 
@@ -49,12 +50,20 @@ func TestChannel(t *testing.T) {
 
 func TestWhatASignedPackageClaims(t *testing.T) {
 	const team = "TESTTEAM00"
+	data, err := os.ReadFile("../../../../../../tests/fixtures/release-signed-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written struct{ Submission string }
+	if err := json.Unmarshal(data, &written); err != nil {
+		t.Fatal(err)
+	}
 	m := selection.Manifest{Product: "Farol", BundleID: signature.BundleID, Version: "1.0.1", Channel: selection.Stable, Signing: "developer-id", Notarized: true, TeamID: team}
 	unsigned := m
 	unsigned.Signing, unsigned.Notarized, unsigned.TeamID = "unsigned", false, ""
 	signing := map[string]any{
 		"kind": "developer-id", "teamId": team, "identifier": signature.BundleID, "runtimeBytes": "signed-vendor-derivative",
-		"derivativeSha256": strings.Repeat("a", 64), "notarySubmissionId": "01234567-89ab-cdef-0123-456789abcdef",
+		"derivativeSha256": strings.Repeat("a", 64), "notarySubmissionId": written.Submission,
 	}
 	claims := func(m selection.Manifest, schema int, signing map[string]any) bool {
 		data, err := json.Marshal(map[string]any{

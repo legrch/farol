@@ -11,7 +11,10 @@ import { measureFile } from "./signing-tree.mjs";
 const NOTARY_SCHEMA = "farol.notary-submission/1";
 /** The scratch folder of one run, by the process that made it. */
 export const SCRATCH = /^run-(\d+)-[0-9a-f-]{36}$/u;
-const SUBMISSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+const SUBMISSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+// Whatever case the notary answers in, a submission is named in lower case here
+// and in the package; Go reads no other (domain/verification/claim.go).
+const submissionOf = (id) => (typeof id === "string" ? id.toLowerCase() : "");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 /** Writes the whole file and its name to the disk. `first` finds no other. */
@@ -113,7 +116,7 @@ export async function submit({
     if (error.code !== "EEXIST") throw error;
     throw new Error("NOTARY_RECORD_EXISTS", { cause: error });
   }
-  const { id } = parsed(
+  const answer = parsed(
     run("notarytool", [
       "submit",
       archive,
@@ -124,8 +127,8 @@ export async function submit({
       "--no-wait",
     ]),
   );
-  if (!SUBMISSION_ID.test(id ?? ""))
-    throw new Error("NOTARY_SUBMISSION_UNKNOWN");
+  const id = submissionOf(answer.id);
+  if (!SUBMISSION_ID.test(id)) throw new Error("NOTARY_SUBMISSION_UNKNOWN");
   const submitted = { ...record, state: "submitted", submissionId: id };
   await writeDurably(file, json(submitted));
   // Only a wait: whatever it says, `settle` asks again.
@@ -144,7 +147,7 @@ export async function submit({
 export function settle({ run, profile }, { state, submissionId }) {
   if (state !== "submitted" || !SUBMISSION_ID.test(submissionId ?? ""))
     throw new Error("NOTARY_SUBMISSION_UNKNOWN");
-  const { id, status } = parsed(
+  const { id: answered, status } = parsed(
     run("notarytool", [
       "info",
       submissionId,
@@ -154,6 +157,7 @@ export function settle({ run, profile }, { state, submissionId }) {
       "json",
     ]),
   );
+  const id = submissionOf(answered);
   if (id === submissionId && status === "Accepted") return;
   if (id === submissionId && status === "In Progress")
     throw new Error(`NOTARY_PENDING:${submissionId}`);
