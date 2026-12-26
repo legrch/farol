@@ -502,8 +502,45 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 		if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
 			return errChanged
 		}
-	}
-	if err := r.system.clear(held.below, settled.Copy); err != nil {
+		// Open the bundle itself. A replacement under the old name must
+		// never become the root of a recursive deletion.
+		bundle, err := held.below.OpenRoot(settled.Copy)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = bundle.Close() }()
+		opened, err := bundle.Open(".")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = opened.Close() }()
+		var pinned unix.Stat_t
+		if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, *staged) {
+			return errChanged
+		}
+		current := func() bool {
+			actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
+			return err == nil && actual == *staged && mode&unix.S_IFMT == unix.S_IFDIR && mode&0722 == 0700 && int(uid) == unix.Geteuid() && held.placed() == nil
+		}
+		entries, err := opened.Readdirnames(-1)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if !current() {
+				return errChanged
+			}
+			if err := r.system.clear(bundle, entry); err != nil {
+				return err
+			}
+		}
+		if !current() {
+			return errChanged
+		}
+		if err := r.system.unlink(int(held.itself.Fd()), settled.Copy, unix.AT_REMOVEDIR); err != nil {
+			return err
+		}
+	} else if err := r.system.clear(held.below, settled.Copy); err != nil {
 		return err
 	}
 	if err := r.system.sync(held.itself); err != nil {

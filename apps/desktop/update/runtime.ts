@@ -1253,7 +1253,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     return execution;
   };
   let bindingExecution: Promise<InstalledExecutionSnapshot> | undefined;
-  const selectGoHelper = async (
+  const captureHelperImage = async (
     expected: z.infer<typeof AcceptedBuild>,
     beforeEffect: () => void,
   ) => {
@@ -1276,7 +1276,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     if (captured && captured.digest !== expected.digest)
       throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
-    const image = captured;
+    beforeEffect();
+    return captured;
+  };
+  const selectGoHelper = async (
+    expected: z.infer<typeof AcceptedBuild>,
+    beforeEffect: () => void,
+  ) => {
+    const image = await captureHelperImage(expected, beforeEffect);
     return installedGoSlotBindingHelper({
       compiledArtifact: options.goCoreArtifact,
       build: options.goCoreBuild ?? options.build,
@@ -3314,9 +3321,12 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const operationRoot = path.join(root, operationId);
         const preparing = { operationId, source, target };
         const priorAdmission = keepAdmission;
-        // Engine preparation owns both the new directory and its binding.
-        // Only the standalone local archive still needs a separate publisher.
-        if (!delivery) {
+        // Capture before committing intent. A crash while creating the private
+        // image must not leave an operation waiting for a nonexistent helper.
+        if (delivery) {
+          await wait(() => captureHelperImage(source, ensureActive));
+        } else {
+          // Only the standalone local archive needs a separate publisher.
           ensureActive();
           await wait(() => fs.mkdir(operationRoot, { mode: 0o700 }));
           keepAdmission = true;

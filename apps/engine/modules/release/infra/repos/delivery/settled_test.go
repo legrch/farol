@@ -1406,3 +1406,53 @@ func TestAllocatePublishesOnlyInANewOwnedDirectory(t *testing.T) {
 		})
 	}
 }
+
+func TestReplacedStagedNameKeepsItsContentsDuringRemoval(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	parent := filepath.Join(cmd.Root, cmd.OperationID)
+	path := filepath.Join(parent, settled.Copy)
+	found, err := disk.Look(parent, settled.Copy)
+	if err != nil || found == nil {
+		t.Fatal(err)
+	}
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil {
+		t.Fatal(err)
+	}
+	kept.Staged = &found.Identity
+	cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "owned"), []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	clear := disk.system.clear
+	replaced := false
+	disk.system.clear = func(held *os.Root, name string) error {
+		if !replaced {
+			replaced = true
+			if err := os.Rename(path, path+".old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(path, "owned"), []byte("foreign"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return clear(held, name)
+	}
+	got, err := m.service(disk).Unprepare(t.Context(), cmd)
+	var failure *delivery.Failure
+	if !replaced || got != nil || !errors.As(err, &failure) || !failure.Unknown {
+		t.Errorf("replacement not fenced: %+v %v", got, err)
+	}
+	if content(t, path, "owned") != "foreign" {
+		t.Fatal("removed foreign data")
+	}
+	if _, after, err := disk.Ready(cmd.Root); err != nil || after.Digest != cmd.Record {
+		t.Fatal("lost preparation", err)
+	}
+}

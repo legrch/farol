@@ -5495,16 +5495,10 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("settles admission when native cleanup and its durable failure record both reject", async () => {
     const controller = await prepared();
-    const mkdir = fs.mkdir.bind(fs);
-    vi.spyOn(fs, "mkdir").mockImplementation(async (directory, options) => {
-      const value = String(directory);
-      if (
-        path.dirname(value) === path.join(userData, "installed-updates") &&
-        /^[a-f0-9]{32}$/u.test(path.basename(value))
-      )
-        throw new Error("fixture operation directory failed");
-      return mkdir(directory, options);
-    });
+    mocks.discardPackage.mockClear();
+    mocks.captureExecution.mockRejectedValueOnce(
+      new Error("fixture private image failed before preparation"),
+    );
     mocks.discardPackage.mockRejectedValue(
       new Error("fixture native cleanup failed"),
     );
@@ -5520,6 +5514,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
       recoveryRequired: true,
     });
+    expect(mocks.discardPackage).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
@@ -9977,6 +9972,20 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
       await next!.close();
     },
   );
+  it("captures the private execution image before publishing dispatch intent", async () => {
+    const controller = await prepared();
+    const capture = mocks.captureExecution.getMockImplementation()!;
+    const seen: unknown[] = [];
+    mocks.captureExecution.mockImplementation(async (...args) => {
+      seen.push(JSON.parse(await fs.readFile(ready, "utf8")).operation);
+      return capture(...args);
+    });
+    await controller.restart();
+    expect(seen).toEqual([null]);
+    expect(mocks.helper).toHaveBeenCalledOnce();
+    await controller.close();
+  });
+
   it("publishes canonical binding before copy and helper dispatch", async () => {
     const controller = await prepared();
     const copy = mocks.copyApp.getMockImplementation()!;
