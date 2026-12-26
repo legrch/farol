@@ -142,8 +142,8 @@ unknown or keeps its ID. `NOTARY_PENDING` and `NOTARY_STATUS_UNKNOWN` name the I
 The notary gets one submission. The tool writes that it is about to submit before it
 submits. A submission is named in lower case, in the record and in the package, whatever
 case the notary answers in; Go reads no other. An answer that was lost is unknown: the
-tool never sends again, and only asks about a submission whose ID it has. The result has its final name only after step 13,
-so a half-done package cannot be taken for a signed one.
+tool never sends again, and only asks about a submission whose ID it has. The result
+has its final name only after step 13, so a half-done package cannot be taken for a signed one.
 
 ## Vendor bytes
 
