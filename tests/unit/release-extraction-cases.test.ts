@@ -8,17 +8,16 @@ import type { RetainedReleaseManifest } from "../../src/modules/release/domain/g
 import {
   createLeaseWriter,
   LEASE_FILE,
-  type ProcessRead,
 } from "../../src/modules/release/infra/native/lease";
-import { reclaimExtractions } from "../../src/modules/release/infra/native/reclaim";
 import {
   createUpdatePackageVerifier,
   UPDATE_ARCHIVE_HELPER_SHA256,
 } from "../../src/modules/release/infra/native/verifier";
 
-// Replays the language-neutral table of extractions on real folders. ps and the
-// two tools a package is judged with are scripted: no extractor and no content
-// verifier runs here.
+// Replays the language-neutral table of extractions on real folders. Go replays
+// the whole file; only it cleans up, so the rows of `cleanups` are not read here.
+// ps and the two tools a package is judged with are scripted: no extractor and no
+// content verifier runs here.
 const tools = vi.hoisted(() => ({
   bytes: "scripted extractor",
   digest: "",
@@ -65,26 +64,6 @@ const Step = z.strictObject({
   start: z.string().optional(),
   startedAt: z.number().optional(),
 });
-const Cleanup = z.strictObject({
-  name: z.string(),
-  processes: z.record(z.string(), z.string()),
-  entries: z.array(
-    z.strictObject({
-      at: z.string(),
-      lease: z.string().nullable(),
-      hours: z.number().optional(),
-      mode: z.string().optional(),
-      link: z.boolean().optional(),
-    }),
-  ),
-  folders: z.record(z.string(), z.string()).default({}),
-  absent: z.boolean().default(false),
-  reclaimed: z.array(z.string()),
-  kept: z.array(z.tuple([z.string(), z.string()])),
-  unscanned: z.array(z.string()),
-  complete: z.boolean(),
-  incomplete: z.boolean(),
-});
 const Json = z.record(z.string(), z.unknown());
 const Cases = z.strictObject({
   about: z.array(z.string()),
@@ -104,7 +83,7 @@ const Cases = z.strictObject({
       text: z.string(),
     }),
   ),
-  cleanups: z.array(Cleanup),
+  cleanups: z.array(z.unknown()),
   package: z.strictObject({
     manifest: Json,
     artifact: Json,
@@ -183,71 +162,6 @@ describe("the lease of an extraction", () => {
     expect(await fs.readFile(path.join(root, LEASE_FILE), "utf8")).toBe(
       here(text),
     );
-  });
-});
-
-describe("the cleanup of extractions", () => {
-  it.each(cases.cleanups)("$name", async (row) => {
-    for (const entry of row.entries) {
-      const directory = path.join(root, entry.at);
-      const real = entry.link ? path.join(home, "elsewhere") : directory;
-      await fs.mkdir(real, { recursive: true, mode: 0o700 });
-      await fs.mkdir(path.join(real, "Farol.app/Contents"), {
-        recursive: true,
-      });
-      await fs.writeFile(path.join(real, "Farol.app/Contents/part"), "part");
-      if (entry.lease !== null)
-        await fs.writeFile(path.join(real, LEASE_FILE), here(entry.lease), {
-          mode: 0o600,
-        });
-      const at = new Date(cases.now - (entry.hours ?? 0) * 3_600_000);
-      await fs.utimes(real, at, at);
-      await fs.chmod(real, Number.parseInt(entry.mode ?? "700", 8));
-      if (entry.link) await fs.symlink(real, directory);
-    }
-    for (const [name, mode] of Object.entries(row.folders))
-      await fs.chmod(path.join(root, name), Number.parseInt(mode, 8));
-    if (row.absent) await fs.rmdir(root);
-    const read: ProcessRead = async (pid) => {
-      const start = row.processes[String(pid)];
-      if (start === "failed") throw new Error("ps unavailable");
-      if (start === undefined)
-        throw Object.assign(new Error("exit 1"), {
-          code: 1,
-          stdout: "",
-          stderr: "",
-        });
-      return { stdout: `${start}\n`, stderr: "" };
-    };
-    const report = await reclaimExtractions({
-      root,
-      uid: process.getuid?.(),
-      read,
-      removeDirectory: (directory, force) =>
-        fs.rm(directory, { recursive: true, force }),
-      now: () => cases.now,
-      log: () => undefined,
-      zone: null,
-    });
-    const named = (file: string) => path.relative(root, file) || ".";
-    expect({
-      reclaimed: report.reclaimed.map(named).sort(),
-      kept: report.kept.map((kept) => [named(kept.entry), kept.reason]).sort(),
-      unscanned: report.unscanned.map(named),
-      complete: report.complete,
-      incomplete: report.incomplete,
-    }).toEqual({
-      reclaimed: row.reclaimed,
-      kept: row.kept,
-      unscanned: row.unscanned,
-      complete: row.complete,
-      incomplete: row.incomplete,
-    });
-    for (const entry of row.entries) {
-      const part = path.join(root, entry.at, "Farol.app/Contents/part");
-      const left = await fs.readFile(part, "utf8").catch(() => null);
-      expect(left).toBe(row.reclaimed.includes(entry.at) ? null : "part");
-    }
   });
 });
 

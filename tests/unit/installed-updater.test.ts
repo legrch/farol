@@ -65,7 +65,6 @@ function fixture() {
     restart: vi
       .fn<InstalledUpdaterPorts["restart"]>()
       .mockResolvedValue({ status: "accepted" }),
-    restore: vi.fn().mockResolvedValue({ status: "accepted" }),
     publish: vi.fn<InstalledUpdaterPorts["publish"]>(),
   } satisfies InstalledUpdaterPorts;
   return {
@@ -246,18 +245,6 @@ describe("installed update orchestration (port fixture, no native or GitHub acce
     const restartClose = restart.updater.close();
     await Promise.all([restarting, restartClose]);
     expect(restart.ports.restart).not.toHaveBeenCalled();
-
-    const restore = fixture();
-    restore.ports.recover.mockResolvedValue({
-      ok: true,
-      update: null,
-      rollbackVersion: "0.1.0-owner.beta.1",
-    });
-    await restore.updater.initialize();
-    const restoring = restore.updater.restore("rollback");
-    const restoreClose = restore.updater.close();
-    await Promise.all([restoring, restoreClose]);
-    expect(restore.ports.restore).not.toHaveBeenCalled();
   });
 
   it("drains a failed status publication without inventing a staging or helper outcome", async () => {
@@ -300,56 +287,25 @@ describe("installed update orchestration (port fixture, no native or GitHub acce
     });
   });
 
-  it.each(["ready", "recovery", "rollback"] as const)(
-    "preserves reconciled %s truth when the restored renderer publication throws",
-    async (restoredState) => {
-      const { updater, ports } = fixture();
-      const recovered =
-        restoredState === "ready"
-          ? { ok: true as const, update: staged }
-          : restoredState === "recovery"
-            ? {
-                ok: true as const,
-                update: null,
-                recoveryVersion: staged.manifest.version,
-              }
-            : {
-                ok: true as const,
-                update: null,
-                rollbackVersion: "0.1.0-owner.beta.1",
-              };
-      ports.recover.mockResolvedValue(recovered);
-      ports.publish.mockImplementationOnce(() => {
-        throw new Error("renderer destroyed after recovery completed");
-      });
+  it("preserves a reconciled package when the restored renderer publication throws", async () => {
+    const { updater, ports } = fixture();
+    ports.recover.mockResolvedValue({ ok: true, update: staged });
+    ports.publish.mockImplementationOnce(() => {
+      throw new Error("renderer destroyed after recovery completed");
+    });
 
-      await updater.initialize();
-      expect(updater.snapshot()).toMatchObject(
-        restoredState === "ready"
-          ? {
-              phase: "ready",
-              version: staged.manifest.version,
-              deferred: true,
-              blockedBy: null,
-            }
-          : restoredState === "recovery"
-            ? {
-                phase: "recovery",
-                version: staged.manifest.version,
-                blockedBy: null,
-              }
-            : {
-                phase: "idle",
-                rollbackVersion: "0.1.0-owner.beta.1",
-              },
-      );
-      expect(ports.recover).toHaveBeenCalledTimes(1);
-      expect(ports.retain).not.toHaveBeenCalled();
-      expect(ports.restart).not.toHaveBeenCalled();
-      expect(ports.restore).not.toHaveBeenCalled();
-      await updater.close();
-    },
-  );
+    await updater.initialize();
+    expect(updater.snapshot()).toMatchObject({
+      phase: "ready",
+      version: staged.manifest.version,
+      deferred: true,
+      blockedBy: null,
+    });
+    expect(ports.recover).toHaveBeenCalledTimes(1);
+    expect(ports.retain).not.toHaveBeenCalled();
+    expect(ports.restart).not.toHaveBeenCalled();
+    await updater.close();
+  });
 
   it("settles loaded preferences when their final initialization publication throws", async () => {
     const { ports } = fixture();
@@ -705,111 +661,9 @@ describe("installed update orchestration (port fixture, no native or GitHub acce
     expect(ports.retain).not.toHaveBeenCalled();
   });
 
-  it("offers explicit recovery after boot without replaying download or apply", async () => {
-    const { updater, ports } = fixture();
-    ports.recover.mockResolvedValue({
-      ok: true,
-      update: null,
-      recoveryVersion: "0.1.1-owner.beta.1",
-    });
-    await updater.initialize();
-    await updater.check(true);
-    expect(updater.snapshot()).toMatchObject({
-      phase: "recovery",
-      version: "0.1.1-owner.beta.1",
-    });
-    expect(ports.restore).not.toHaveBeenCalled();
-    expect(ports.discover).not.toHaveBeenCalled();
-    await updater.restore("recover");
-    await updater.restore("recover");
-    expect(ports.restore).toHaveBeenCalledExactlyOnceWith("recover");
-    expect(ports.restart).not.toHaveBeenCalled();
-  });
-  it("offers measured predecessor rollback and fences an unknown rollback outcome", async () => {
-    const { updater, ports } = fixture();
-    ports.recover.mockResolvedValue({
-      ok: true,
-      update: null,
-      rollbackVersion: "0.1.0-owner.beta.1",
-    });
-    ports.restore.mockResolvedValue({
-      status: "unknown",
-      code: "UPDATE_HANDOFF_UNKNOWN",
-    });
-    await updater.initialize();
-    expect(updater.snapshot()).toMatchObject({
-      phase: "idle",
-      rollbackVersion: "0.1.0-owner.beta.1",
-    });
-    await updater.restore("rollback");
-    await updater.restore("rollback");
-    await updater.check(true);
-    expect(ports.restore).toHaveBeenCalledExactlyOnceWith("rollback");
-    expect(updater.snapshot()).toMatchObject({
-      phase: "failed",
-      recoveryRequired: true,
-    });
-  });
-  for (const outcome of ["accepted", "blocked", "unknown"] as const) {
-    it(`keeps verified local rollback after a known offline check (${outcome})`, async () => {
-      const { updater, ports } = fixture();
-      ports.recover.mockResolvedValue({
-        ok: true,
-        update: null,
-        rollbackVersion: "0.1.0-owner.beta.1",
-      });
-      ports.discover.mockResolvedValue({
-        ok: false,
-        code: "UPDATE_NETWORK_FAILURE",
-      });
-      ports.restore.mockResolvedValue({
-        status: outcome,
-        code: "UPDATE_WORK_PENDING",
-      });
-      await updater.initialize();
-      await updater.check();
-      expect(updater.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: false,
-        code: "UPDATE_NETWORK_FAILURE",
-        rollbackVersion: "0.1.0-owner.beta.1",
-      });
-      expect(ports.download).not.toHaveBeenCalled();
-      await updater.restore("rollback");
-      expect(ports.restore).toHaveBeenCalledExactlyOnceWith("rollback");
-      if (outcome === "blocked") {
-        expect(updater.snapshot()).toMatchObject({
-          phase: "failed",
-          recoveryRequired: false,
-          code: "UPDATE_WORK_PENDING",
-          rollbackVersion: "0.1.0-owner.beta.1",
-        });
-        ports.restore.mockResolvedValue({ status: "accepted" });
-        await updater.restore("rollback");
-        expect(ports.restore).toHaveBeenCalledTimes(2);
-      } else {
-        await updater.restore("rollback");
-        await updater.check(true);
-        expect(ports.restore).toHaveBeenCalledTimes(1);
-        expect(ports.discover).toHaveBeenCalledTimes(1);
-        if (outcome === "unknown")
-          expect(updater.snapshot()).toEqual({
-            phase: "failed",
-            recoveryRequired: true,
-            code: "UPDATE_WORK_PENDING",
-          });
-      }
-    });
-  }
-
-  it("does not expose rollback after uncertain discovery or download", async () => {
+  it("keeps an uncertain discovery or download as it is", async () => {
     for (const failureStage of ["discover", "download"] as const) {
       const { updater, ports } = fixture();
-      ports.recover.mockResolvedValue({
-        ok: true,
-        update: null,
-        rollbackVersion: "0.1.0-owner.beta.1",
-      });
       ports[failureStage].mockResolvedValue({
         ok: false,
         code: "UPDATE_OUTCOME_UNKNOWN",
@@ -818,8 +672,6 @@ describe("installed update orchestration (port fixture, no native or GitHub acce
       await updater.initialize();
       await updater.check();
       if (failureStage === "download") await updater.download();
-      await updater.restore("rollback");
-      expect(ports.restore).not.toHaveBeenCalled();
       expect(updater.snapshot()).toEqual({
         phase: "failed",
         code: "UPDATE_OUTCOME_UNKNOWN",
@@ -1147,7 +999,6 @@ describe("explicit local preparation (ports only, no archive or installed accept
     "wrong-build",
     "no-argument",
     "missing-ready",
-    "recovery",
     "unknown",
     "uninitialized",
     "busy",
@@ -1160,12 +1011,6 @@ describe("explicit local preparation (ports only, no archive or installed accept
     const { updater, ports } = replacementFixture();
     if (state === "missing-ready")
       ports.recover.mockResolvedValue({ ok: true, update: null });
-    if (state === "recovery")
-      ports.recover.mockResolvedValue({
-        ok: true,
-        update: staged,
-        recoveryVersion: staged.manifest.version,
-      });
     if (state === "unknown")
       ports.recover.mockResolvedValue({
         ok: false,
@@ -1381,7 +1226,6 @@ describe("explicit local preparation (ports only, no archive or installed accept
       await updater.check(true);
       await updater.download();
       await updater.restart();
-      await updater.restore("rollback");
       await updater.initialize();
       expect(updater.snapshot()).toEqual(failed);
       expect(ports.prepareLocal).toHaveBeenCalledTimes(1);
@@ -1391,7 +1235,6 @@ describe("explicit local preparation (ports only, no archive or installed accept
       expect(ports.discover).not.toHaveBeenCalled();
       expect(ports.download).not.toHaveBeenCalled();
       expect(ports.restart).not.toHaveBeenCalled();
-      expect(ports.restore).not.toHaveBeenCalled();
     },
   );
 
@@ -1488,18 +1331,12 @@ describe("explicit local preparation (ports only, no archive or installed accept
     await updater.close();
   });
 
-  it.each(["retained", "recovery", "unknown", "closed"])(
+  it.each(["retained", "unknown", "closed"])(
     "does not import over %s ownership",
     async (state) => {
       const { updater, ports } = localFixture();
       if (state === "retained")
         ports.recover.mockResolvedValue({ ok: true, update: staged });
-      if (state === "recovery")
-        ports.recover.mockResolvedValue({
-          ok: true,
-          update: null,
-          recoveryVersion: staged.manifest.version,
-        });
       if (state === "unknown")
         ports.recover.mockResolvedValue({
           ok: false,
@@ -1564,11 +1401,6 @@ describe("explicit local preparation (ports only, no archive or installed accept
     "keeps an unknown %s result fenced across both preparation routes",
     async (boundary) => {
       const { updater, ports } = localFixture();
-      ports.recover.mockResolvedValue({
-        ok: true,
-        update: null,
-        rollbackVersion: "0.1.0-owner.beta.1",
-      });
       if (boundary === "import")
         ports.prepareLocal.mockRejectedValue(new Error("lost import reply"));
       else ports.retain.mockRejectedValue(new Error("lost retention reply"));
@@ -1582,26 +1414,19 @@ describe("explicit local preparation (ports only, no archive or installed accept
       await updater.prepareLocal();
       await updater.check(true);
       await updater.restart();
-      await updater.restore("rollback");
       expect(ports.prepareLocal).toHaveBeenCalledTimes(1);
       expect(ports.discover).not.toHaveBeenCalled();
       expect(ports.download).not.toHaveBeenCalled();
       expect(ports.restart).not.toHaveBeenCalled();
-      expect(ports.restore).not.toHaveBeenCalled();
       await updater.close();
     },
   );
 
   it.each(["unavailable", "refused", "retention"])(
-    "preserves a reconciled rollback after known local %s",
+    "needs no recovery after known local %s",
     async (boundary) => {
       const fixture = localFixture();
       const { ports } = fixture;
-      ports.recover.mockResolvedValue({
-        ok: true,
-        update: null,
-        rollbackVersion: "0.1.0-owner.beta.1",
-      });
       const updater =
         boundary === "unavailable"
           ? new InstalledUpdater(
@@ -1623,10 +1448,7 @@ describe("explicit local preparation (ports only, no archive or installed accept
       expect(updater.snapshot()).toMatchObject({
         phase: "failed",
         recoveryRequired: false,
-        rollbackVersion: "0.1.0-owner.beta.1",
       });
-      await updater.restore("rollback");
-      expect(ports.restore).toHaveBeenCalledExactlyOnceWith("rollback");
       expect(ports.discover).not.toHaveBeenCalled();
       expect(ports.download).not.toHaveBeenCalled();
       await updater.close();
@@ -1714,7 +1536,6 @@ describe("release-owned notice acknowledgement", () => {
     });
     await f.updater.check(true);
     expect(f.ports.discover).not.toHaveBeenCalled();
-    expect(f.ports.restore).not.toHaveBeenCalled();
   });
   // Every code whose outcome is unresolved, spelled with UNKNOWN or not, is
   // treated alike at each place the updater tells it from a known failure.
@@ -1873,7 +1694,6 @@ describe("release-owned notice acknowledgement", () => {
       expect(acknowledgement.status).toBe("resolved");
       expect(f.ports.cancelPending).toHaveBeenCalledTimes(1);
       expect(f.ports.restart).not.toHaveBeenCalled();
-      expect(f.ports.restore).not.toHaveBeenCalled();
       expect(f.ports.download).not.toHaveBeenCalled();
     },
   );
@@ -1960,7 +1780,6 @@ describe("automatic update preference (ports only; no automatic release acceptan
       expect(ports.discover).toHaveBeenCalledTimes(enabled ? 1 : 2);
       expect(ports.download).toHaveBeenCalledTimes(enabled ? 1 : 0);
       expect(ports.restart).not.toHaveBeenCalled();
-      expect(ports.restore).not.toHaveBeenCalled();
     },
   );
 
@@ -2721,7 +2540,6 @@ describe("automatic update preference (ports only; no automatic release acceptan
       automaticUpdatePreference: { status: "confirmed", enabled: false },
     });
     expect(ports.restart).not.toHaveBeenCalled();
-    expect(ports.restore).not.toHaveBeenCalled();
     expect(ports.skip).not.toHaveBeenCalled();
     expect(ports.defer).not.toHaveBeenCalled();
   });

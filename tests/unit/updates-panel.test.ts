@@ -285,8 +285,9 @@ describe("Updates panel native fixture (no Electron process or installed updater
     { phase: "failed", code: "UPDATE_OUTCOME_UNKNOWN", recoveryRequired: true },
     { phase: "unavailable", code: "UPDATE_OUTCOME_UNKNOWN" },
     {
-      phase: "idle",
-      checkedAt: null,
+      phase: "ready",
+      version: "1.0",
+      deferred: false,
       blockedBy: "UPDATE_QUIT_ELIGIBILITY_UNCONFIRMED",
     },
     {
@@ -307,7 +308,12 @@ describe("Updates panel native fixture (no Electron process or installed updater
         code: "UPDATE_OUTCOME_UNKNOWN",
       },
     },
-    { phase: "idle", checkedAt: null, blockedBy: "UPDATE_OUTCOME_UNKNOWN" },
+    {
+      phase: "ready",
+      version: "1.0",
+      deferred: false,
+      blockedBy: "UPDATE_OUTCOME_UNKNOWN",
+    },
     { phase: "unexpected" },
   ])(
     "keeps an uncertain host result fenced despite a refusal acknowledgement: %j",

@@ -129,7 +129,7 @@ func TestLiveHelperProductionDependenciesCarryTheRecoveryOwner(t *testing.T) {
 	if _, ok := deps.recovery.(recovery.Policies); !ok || deps.milestone == nil {
 		t.Fatal("production composition lost the recovery owner", deps.recovery, deps.milestone == nil)
 	}
-	for _, action := range []string{"recover", "apply", "rollback"} {
+	for _, action := range []string{"recover", "apply"} {
 		request := release.HelperRequest{Action: action, Relaunch: true}
 		if m, err := liveMilestone(context.Background(), request, deps); err != nil || m == nil {
 			t.Fatalf("%s: milestone %v err %v", action, m, err)
@@ -162,21 +162,16 @@ func closedHelperEntryRun(t *testing.T, f *closedHelperFixture) ([]byte, int) {
 }
 
 func TestClosedHelperEntrySuccessWritesVerifiedLine(t *testing.T) {
-	for _, action := range []string{"apply", "rollback"} {
-		t.Run(action, func(t *testing.T) {
-			f := newClosedHelperFixture(t)
-			phase := map[string]string{"apply": "verified", "rollback": "rolled_back"}[action]
-			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
-				return &capability.UpdaterResult{Phase: phase}, nil
-			}
-			line, exit := closedHelperEntryRun(t, f)
-			want := `{"phase": "` + phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
-			if exit != 0 || string(line) != want || f.execCalls != 1 || len(f.frames) != 1 {
-				t.Fatalf("exit %d line %q exec %d frames %d", exit, line, f.execCalls, len(f.frames))
-			}
-			closedHelperClosedOnce(t, f)
-		})
+	f := newClosedHelperFixture(t)
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
+	line, exit := closedHelperEntryRun(t, f)
+	want := `{"phase": "verified", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"
+	if exit != 0 || string(line) != want || f.execCalls != 1 || len(f.frames) != 1 {
+		t.Fatalf("exit %d line %q exec %d frames %d", exit, line, f.execCalls, len(f.frames))
+	}
+	closedHelperClosedOnce(t, f)
 }
 
 func TestClosedHelperEntryCleanRefusalIsSeventy(t *testing.T) {
@@ -496,7 +491,7 @@ func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 		outcomes = append(outcomes, outcome{result: &capability.UpdaterResult{Phase: r.Phase, Code: r.Code}, phase: r.Phase, code: r.Code, exit: 70})
 	}
 	for _, phase := range []string{"refused", "prepared", "new_installed", "verified", "rolled_back", "launch_requested"} {
-		for _, code := range []string{"app_missing", "canceled", "closed_rollback_journal_changed", "closed_rollback_pair", "closed_rollback_pair_changed", "digest", "effect", "exchange_identity", "exchange_unsupported", "failed_type", "failed_unexpected", "failure", "input", "journal_invalid", "journal_mismatch", "launch_failed", "launch_helper_identity", "launch_phase", "launch_unavailable", "lease_changed", "move_uncertain", "operation_exists", "predecessor_missing", "predecessor_state_unqualified", "readiness_required", "record_unknown", "recovery_pair", "recovery_policy_required", "rename_identity", "rollback_pair", "rollback_phase", "rollback_uncertain", "source_replaced", "staged_changed", "staged_missing", "staged_unexpected", "target_uncertain", "target_verification", "tree"} {
+		for _, code := range []string{"app_missing", "canceled", "digest", "effect", "exchange_identity", "exchange_unsupported", "failed_type", "failed_unexpected", "failure", "input", "journal_invalid", "journal_mismatch", "launch_failed", "launch_helper_identity", "launch_phase", "launch_unavailable", "lease_changed", "move_uncertain", "operation_exists", "predecessor_missing", "predecessor_state_unqualified", "readiness_required", "record_unknown", "recovery_pair", "recovery_policy_required", "rename_identity", "rollback_pair", "rollback_uncertain", "source_replaced", "staged_changed", "staged_missing", "staged_unexpected", "target_uncertain", "target_verification", "tree"} {
 			outcomes = append(outcomes, outcome{err: &executionapp.Failure{Phase: phase, Code: code}, phase: phase, code: code, exit: 70})
 		}
 	}

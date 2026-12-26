@@ -2,10 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { treeDigest } from "../../../tooling/artifact-digest.mjs";
 import {
+  applicationsLeft,
   archivesOnDisk,
   desktopIn,
   farolIn,
+  imageLeft,
   requireDisposableMac,
 } from "./mac.mjs";
 
@@ -48,6 +51,67 @@ describe("the hosted Mac of the real update", () => {
         "download-a/github-updates/one.zip": 0,
         "download-b/github-updates/two.zip": 7,
       });
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("finds every application that an update left", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "real-update-"));
+    try {
+      expect(applicationsLeft(path.join(folder, "absent"))).toEqual([]);
+      const images = [
+        "installed-execution/one/Farol.app",
+        "operation-a/.spent-previous.app-1",
+        "operation-b/staged.app",
+      ];
+      for (const name of [...images, "download-a/github-updates"])
+        fs.mkdirSync(path.join(folder, name, "Contents/Inner.app"), {
+          recursive: true,
+        });
+      fs.rmSync(path.join(folder, "download-a/github-updates/Contents"), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(folder, "operation-a/journal.json"), "{}");
+      expect(applicationsLeft(folder)).toEqual(images);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("is content only with the one image that holds the running build", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "real-update-"));
+    try {
+      const make = (name, text) => {
+        fs.mkdirSync(path.join(folder, name), { recursive: true });
+        fs.writeFileSync(path.join(folder, name, "file"), text);
+      };
+      make("build/Farol.app", "the accepted build");
+      const digest = await treeDigest(path.join(folder, "build/Farol.app"));
+      const root = path.join(folder, "updates");
+      const own = `installed-execution/${digest}/Farol.app`;
+      fs.mkdirSync(path.dirname(path.join(root, own)), { recursive: true });
+      expect(await imageLeft(digest, path.join(folder, "absent"))).toMatch(
+        /none/u,
+      );
+      expect(await imageLeft(digest, root)).toBe("left: none");
+      fs.symlinkSync(
+        path.join(folder, "build/Farol.app"),
+        path.join(root, own),
+      );
+      expect(await imageLeft(digest, root)).toBe("left: none");
+      fs.unlinkSync(path.join(root, own));
+      fs.cpSync(path.join(folder, "build/Farol.app"), path.join(root, own), {
+        recursive: true,
+      });
+      expect(await imageLeft(digest, root)).toBeNull();
+      fs.mkdirSync(path.join(root, "operation/previous.app"), {
+        recursive: true,
+      });
+      expect(await imageLeft(digest, root)).toContain("previous.app");
+      fs.rmSync(path.join(root, "operation"), { recursive: true });
+      fs.writeFileSync(path.join(root, own, "file"), "another build");
+      expect(await imageLeft(digest, root)).toMatch(/ holds /u);
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
     }

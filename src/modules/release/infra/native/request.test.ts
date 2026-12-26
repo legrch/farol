@@ -53,6 +53,7 @@ describe("assertInput", () => {
 
   it.each([
     ["bad action", { action: "other" }],
+    ["the retired way back", { action: "rollback" }],
     ["short operation id", { operationId: "1" }],
     ["same digest", { target: build("a", "1.1.0") }],
     ["bad version", { source: build("a", "1.0") }],
@@ -82,17 +83,5 @@ describe("assertInput", () => {
     expect(() =>
       assertInput(request({ action: "recover", predecessor: closed })),
     ).toThrow("INSTALLED_UPDATE_INPUT_INVALID");
-    expect(() =>
-      assertInput(request({ action: "rollback", predecessor: closed })),
-    ).toThrow("INSTALLED_UPDATE_INPUT_INVALID");
-    expect(() =>
-      assertInput(
-        request({
-          action: "rollback",
-          relaunch: false,
-          predecessor: closed,
-        }),
-      ),
-    ).not.toThrow();
   });
 });

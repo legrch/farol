@@ -23,7 +23,6 @@ import {
 const argumentFields = {
   manual: z.boolean().optional(),
   version: z.string().optional(),
-  action: z.enum(["recover", "rollback"]).optional(),
   key: z.string().optional(),
   enabled: z.unknown().optional(),
   scope: z.string().optional(),
@@ -143,7 +142,6 @@ const requiredPorts = [
   "defer",
   "retain",
   "restart",
-  "restore",
 ];
 const optionalPorts = [
   "readAutomaticUpdatePreference",
@@ -230,7 +228,6 @@ function harness(present: readonly string[]) {
     later: () => updater.later(),
     restart: () => updater.restart(),
     restartConfirmed: (step) => updater.restartConfirmed(step.version!),
-    restore: (step) => updater.restore(step.action!),
     prepareLocal: (step) => updater.prepareLocal(step.expectedBuildId),
     close: () => updater.close(),
     applyOnNormalQuit: (step) =>

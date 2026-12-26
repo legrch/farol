@@ -3,7 +3,6 @@ package execution
 import (
 	"context"
 	"errors"
-	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"strings"
@@ -74,89 +73,6 @@ func TestInstallationReadinessRejectsBeforeAnyEffect(t *testing.T) {
 			requireExecutionCode(t, err, tc.code, false)
 			requireNoEffect(t, r)
 		})
-	}
-}
-
-func TestInstallationReadinessPinsClosedRollbackPhaseAndRevision(t *testing.T) {
-	for _, closed := range []bool{false, true} {
-		for _, phase := range []string{"verified", "completed", "launch_requested", "prepared", "rollback_started"} {
-			t.Run(fmt.Sprint(closed, "-", phase), func(t *testing.T) {
-				request, r := milestoneFixture("rollback", closed)
-				r.phase = phase
-				ready, err := InspectInstallation(context.Background(), request, r)
-				accepted := phase == "verified" || phase == "completed" || phase == "launch_requested" && !closed
-				if accepted != (err == nil) || accepted != (ready != nil) {
-					t.Fatal("phase admission changed", err)
-				}
-				requireNoEffect(t, r)
-				if ready != nil {
-					r.revision++
-					err = ready.Recheck(context.Background(), r)
-					if closed {
-						requireExecutionCode(t, err, "closed_rollback_pair_changed", false)
-					} else if err != nil {
-						t.Fatal(err)
-					}
-					requireNoEffect(t, r)
-				}
-			})
-		}
-	}
-}
-
-func TestInstallationReadinessRollbackRefusalPhaseParity(t *testing.T) {
-	for _, closed := range []bool{false, true} {
-		for _, fault := range []string{"phase", "pair", "tree", "pair-change", "journal-change"} {
-			t.Run(fmt.Sprint(closed, "/", fault), func(t *testing.T) {
-				request, r := milestoneFixture("rollback", closed)
-				phase, code := "refused", ""
-				switch fault {
-				case "phase":
-					r.phase, code = "rollback_started", "rollback_phase"
-					if closed {
-						phase = r.phase
-					}
-				case "pair":
-					r.reject, code = true, "rollback_pair"
-					if closed {
-						code = "closed_rollback_pair"
-					}
-				case "tree":
-					v := r.trees[client.EntryApp]
-					v.build.Version = "changed"
-					r.trees[client.EntryApp] = v
-					code = "tree"
-				case "pair-change":
-					code = "readiness_pair_changed"
-					if closed {
-						code = "closed_rollback_pair_changed"
-					}
-					r.after = func(s string) {
-						if strings.HasPrefix(s, "verify:2:") {
-							v := r.trees[client.EntryPrevious]
-							v.identity.Inode = "303"
-							r.trees[client.EntryPrevious] = v
-						}
-					}
-				case "journal-change":
-					code = "readiness_journal_changed"
-					if closed {
-						code = "closed_rollback_journal_changed"
-					}
-					r.after = func(s string) {
-						if strings.HasPrefix(s, "verify:2:") {
-							r.revision++
-						}
-					}
-				}
-				ready, err := InspectInstallation(context.Background(), request, r)
-				failure, ok := err.(*Failure)
-				if ready != nil || !ok || failure.Code != code || failure.Phase != phase || failure.Internal || failure.Uncertain {
-					t.Fatalf("want %s/%s refusal, got %#v ready=%v", phase, code, err, ready)
-				}
-				requireNoEffect(t, r)
-			})
-		}
 	}
 }
 

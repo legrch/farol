@@ -630,8 +630,11 @@ After each of them it goes on with what the window offers. It installs with
 `scripts/install-release.sh`, presses the buttons a person presses, through the
 accessibility interface, and prints the time of each step with the windows,
 processes, records and requests. An update passes when the new version runs from
-`/Applications` with its own window, the version before it is kept, the records
-are settled, and a second start says that it is up to date.
+`/Applications` with its own window, the records are settled, no application is
+left below `installed-updates` but the image that the new version runs from, and
+a second start says that it is up to date. Farol removes the others behind its
+start, so the journey waits up to three minutes for it. In C this includes the
+`staged.app` of an operation that a kill ended.
 
 GitHub itself is not asked: the three hosts resolve to
 `tests/e2e/real-update/server.mjs` on the same runner, which answers in the shape

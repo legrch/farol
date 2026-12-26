@@ -21,7 +21,6 @@ func TestEachEffectAcceptsItsOwnAnswersOnly(t *testing.T) {
 		DeferBuild:          {"done", "refused"},
 		Apply:               {"handoff"},
 		ApplyQuitting:       {"handoff"},
-		RestorePrevious:     {"handoff"},
 		DescribeNotice:      {"expired", "notice"},
 		MarkSeen:            {"done", "expired", "refused"},
 		ResolveFailure:      {"done", "expired", "refused"},

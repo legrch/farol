@@ -238,22 +238,36 @@ export function createStartup(ports: StartupPorts) {
   ): Promise<z.infer<typeof Journal> | null> {
     await readOperationBinding(root, op, location, read, purpose);
     const file = path.join(root, op.operationId, "journal.json");
+    const journalOnce = async (): Promise<unknown> => {
+      try {
+        return await read(file);
+      } catch (error) {
+        // A present journal the strict reader refuses (JSON null, a repeated key,
+        // invalid UTF-8) is malformed journal evidence, as it always was.
+        if (error instanceof Error && error.message === "UPDATE_RECORD_INVALID")
+          throw new Error("UPDATE_OPERATION_JOURNAL_INVALID");
+        throw error;
+      }
+    };
     let raw: unknown;
     try {
-      raw = await read(file);
+      raw = await journalOnce();
     } catch (error) {
-      // A present journal the strict reader refuses (JSON null, a repeated key,
-      // invalid UTF-8) is malformed journal evidence, as it always was.
-      if (error instanceof Error && error.message === "UPDATE_RECORD_INVALID")
-        throw new Error("UPDATE_OPERATION_JOURNAL_INVALID");
-      throw error;
+      // The helper replaces its journal by a rename, which may fall into the read.
+      if (
+        !(error instanceof Error) ||
+        error.message !== "UPDATE_RECORD_CHANGED"
+      )
+        throw error;
+      raw = await journalOnce();
     }
     if (raw === null) {
       // JSON null is malformed journal evidence, not the pre-journal crash window.
       // Preserve it; only a separate ENOENT observation permits the none row.
-      if (!(await absent(file)))
-        throw new Error("UPDATE_OPERATION_JOURNAL_INVALID");
-      return null;
+      if (await absent(file)) return null;
+      // The helper may have published its first journal between the two looks.
+      raw = await journalOnce();
+      if (raw === null) throw new Error("UPDATE_OPERATION_JOURNAL_INVALID");
     }
     // A journal that parses as JSON but is not a journal is as invalid as one
     // the reader refused, and is reported under the same name.

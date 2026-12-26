@@ -26,7 +26,7 @@ import {
   MAX_ARCHIVE_BYTES,
   MAX_MANIFEST_BYTES,
   MAX_RELEASES_JSON_BYTES,
-  type DownloadedArchive,
+  type ImportedArchive,
   type FetchedJson,
   type GithubReleasePorts,
   type RetainedReleaseManifest,
@@ -35,7 +35,7 @@ import {
 
 const STAGING_NAME = "github-updates";
 const JSON_TIMEOUT_MS = 30_000;
-const ARCHIVE_TIMEOUT_MS = 15 * 60_000;
+const IMPORT_TIMEOUT_MS = 15 * 60_000;
 const HEADERS = Object.freeze({
   "User-Agent": "Farol-Update/1",
   Accept: "application/vnd.github+json",
@@ -57,19 +57,12 @@ export type GithubUpdateTransport = GithubReleasePorts &
       url: string,
       maxBytes: number,
     ): Promise<TransportResult<FetchedJson>>;
-    download(
-      url: string,
-      maxBytes: number,
-      onProgress?: (receivedBytes: number) => void,
-    ): Promise<TransportResult<DownloadedArchive>>;
     // Local selection is not a GitHub download or package acceptance. The
     // returned handle uses this transport's normal verification/cleanup owner.
     importLocal(
       sourcePath: string,
       manifest: unknown,
-    ): Promise<
-      TransportResult<Pick<DownloadedArchive, "handle" | "size" | "sha256">>
-    >;
+    ): Promise<TransportResult<ImportedArchive>>;
     verifyPackage(
       handle: string,
       manifest: RetainedReleaseManifest,
@@ -326,155 +319,6 @@ export function createGithubUpdateTransport(
         response.destroy();
       }
     },
-    async download(url, maxBytes, onProgress) {
-      if (
-        initialKind(url) !== "asset" ||
-        !validLimit(maxBytes, MAX_ARCHIVE_BYTES)
-      )
-        return fail("network_failure", "invalid_url");
-      const started = Date.now();
-      const overran = () => Date.now() - started >= ARCHIVE_TIMEOUT_MS;
-      const opened = await openPinned(url, client, ARCHIVE_TIMEOUT_MS, signal);
-      if (!opened.ok)
-        return opened.reason === "network" && overran()
-          ? fail("download_timed_out", "timeout")
-          : opened;
-      const { response, finalUrl, redirects } = opened.value;
-      const invalidLength = lengthFailure(response, maxBytes);
-      if (invalidLength) {
-        response.destroy();
-        return invalidLength;
-      }
-      const staged = await stageDirectory(options.privateStateDirectory);
-      if (!staged.ok) {
-        response.destroy();
-        return staged;
-      }
-      const directory = staged.value;
-      const reusable = emptySlot;
-      emptySlot = null;
-      const handle =
-        reusable?.handle ?? path.join(directory, `${randomUUID()}.zip`);
-      let file;
-      try {
-        const closeOnExec =
-          (Reflect.get(constants, "O_CLOEXEC") as number | undefined) ?? 0;
-        file = await open(
-          handle,
-          constants.O_WRONLY |
-            (reusable ? 0 : constants.O_CREAT | constants.O_EXCL) |
-            constants.O_NOFOLLOW |
-            constants.O_NONBLOCK |
-            closeOnExec,
-          0o600,
-        );
-        if (
-          reusable &&
-          !sameOwnedFile(await file.stat({ bigint: true }), reusable.identity)
-        )
-          throw new Error("UPDATE_STAGE_CHANGED");
-      } catch (error) {
-        response.destroy();
-        if (file) await file.close().catch(() => undefined);
-        if (reusable) return fail("interrupted", "stage_cleanup", "unknown");
-        return diskFull(error)
-          ? fail("disk_full", "disk_full")
-          : fail("stage_unavailable", "private_state");
-      }
-      let bytes = 0;
-      let issuedIdentity: BigIntStats | null = null;
-      const digest = createHash("sha256");
-      let result: TransportResult<DownloadedArchive> | null = null;
-      try {
-        for await (const raw of response.body) {
-          signal.throwIfAborted();
-          const chunk = Buffer.from(raw);
-          bytes += chunk.length;
-          if (bytes > maxBytes) {
-            response.destroy();
-            result = fail("oversize", "limit");
-            break;
-          }
-          let offset = 0;
-          while (offset < chunk.length) {
-            const written = await file.write(
-              chunk,
-              offset,
-              chunk.length - offset,
-            );
-            if (written.bytesWritten < 1)
-              throw new Error("stage write stopped");
-            offset += written.bytesWritten;
-          }
-          digest.update(chunk);
-          // Renderer/observer failure cannot change the original transfer outcome.
-          try {
-            onProgress?.(bytes);
-          } catch {
-            /* Progress is best effort. */
-          }
-        }
-        if (result === null) {
-          signal.throwIfAborted();
-          if (!response.complete()) result = fail("interrupted", "stream");
-          else if (
-            header(response.headers["content-length"]) !== null &&
-            BigInt(header(response.headers["content-length"])!) !==
-              BigInt(bytes)
-          )
-            result = fail("interrupted", "content_length");
-          else {
-            await file.sync();
-            issuedIdentity = await file.stat({ bigint: true });
-            result = {
-              ok: true,
-              value: {
-                handle,
-                size: bytes,
-                sha256: digest.digest("hex"),
-                finalUrl,
-                redirects,
-              },
-            };
-          }
-        }
-      } catch (error) {
-        result = diskFull(error)
-          ? fail("disk_full", "disk_full")
-          : overran()
-            ? fail("download_timed_out", "timeout")
-            : fail(bytes > 0 ? "interrupted" : "network_failure", "stream");
-      } finally {
-        response.destroy();
-        if (result && !result.ok) {
-          try {
-            emptySlot = await emptyOpenedArchive(file, handle);
-          } catch {
-            result = fail("interrupted", "stage_cleanup", "unknown");
-          }
-        }
-        try {
-          await file.close();
-        } catch {
-          emptySlot = null;
-          result = fail("interrupted", "stage_cleanup", "unknown");
-        }
-      }
-      if (!result.ok) return result;
-      if (!issuedIdentity)
-        return fail("interrupted", "stage_cleanup", "unknown");
-      try {
-        if (
-          !(await privateDirectory(directory)) ||
-          !sameOwnedFile(await lstat(handle, { bigint: true }), issuedIdentity)
-        )
-          return fail("interrupted", "private_state", "unknown");
-      } catch {
-        return fail("interrupted", "private_state", "unknown");
-      }
-      issuedArchives.set(handle, issuedIdentity);
-      return result;
-    },
     async importLocal(sourcePath, manifest) {
       const parsed = parseGithubReleaseManifest(manifest);
       if (!parsed.ok) return fail("package_mismatch", "verification");
@@ -486,7 +330,7 @@ export function createGithubUpdateTransport(
         path.normalize(sourcePath) !== sourcePath
       )
         return fail("package_mismatch", "invalid_handle");
-      const deadline = Date.now() + ARCHIVE_TIMEOUT_MS;
+      const deadline = Date.now() + IMPORT_TIMEOUT_MS;
       const interruption = () =>
         signal.aborted
           ? fail("interrupted", "cancelled")
@@ -502,9 +346,7 @@ export function createGithubUpdateTransport(
       let ownsStage = false;
       let issuedIdentity: BigIntStats | null = null;
       let stageCurrent: (() => Promise<boolean>) | undefined;
-      let result: TransportResult<
-        Pick<DownloadedArchive, "handle" | "size" | "sha256">
-      >;
+      let result: TransportResult<ImportedArchive>;
       try {
         result = await (async () => {
           const before = await lstat(sourcePath, { bigint: true });

@@ -249,11 +249,7 @@ function validateSelection(selection) {
 const ENGINE_FOLDER = "apps/engine";
 // The live helper's protocol capability, per source layout. The tokens are
 // the live request subset and the waiting_for_exit frame.
-const LIVE_HELPER_TOKENS = [
-  "r.Predecessor == nil",
-  "r.InstallLocation != nil",
-  'r.Action == "rollback"',
-];
+const LIVE_HELPER_TOKENS = ["r.Predecessor == nil", "r.InstallLocation != nil"];
 const LIVE_HELPER_LAYOUTS = [
   {
     file: "boot/releasehelperlive.go",
@@ -612,8 +608,7 @@ export function classifyTerminal(
       ack.phase === "waiting_for_exit" &&
       exit.code === 0 &&
       terminal.error === undefined &&
-      terminal.phase ===
-        (request.action === "apply" ? "verified" : "rolled_back")
+      terminal.phase === "verified"
     )
       status = "passed";
   }
@@ -716,7 +711,7 @@ function validateRequest(request) {
       "relaunch",
     ]) &&
       request.schema === "farol.installed-update/1" &&
-      ["apply", "rollback"].includes(request.action) &&
+      request.action === "apply" &&
       request.relaunch === false &&
       request.installLocation === "legacy" &&
       OPERATION.test(request.operationId) &&
@@ -1388,11 +1383,10 @@ export function predecessorIdentity(
   return { pid: identity.desktopPid, processStart: marker.processStart };
 }
 export function createUpdateRequest(
-  { pair, home, operationId, action, predecessor },
+  { pair, home, operationId, predecessor },
   observeStart = readProcessStart,
   observeNative = nativeExecutableWitness,
 ) {
-  check(action === "apply" || action === "rollback", "ACTION_INVALID");
   const original = predecessorIdentity(
     predecessor,
     observeStart,
@@ -1405,7 +1399,7 @@ export function createUpdateRequest(
   });
   return {
     schema: "farol.installed-update/1",
-    action,
+    action: "apply",
     home: home.home,
     installLocation: "legacy",
     operationId,
@@ -1492,7 +1486,7 @@ export async function runNativePair(pair) {
       "FIXTURE_UNKNOWN",
     );
     fixture.url = `http://127.0.0.1:${server.address().port}/`;
-    let source = await startApp(
+    const source = await startApp(
       pair.source,
       home,
       fixture,
@@ -1500,9 +1494,12 @@ export async function runNativePair(pair) {
       owners,
       spawnNativeElectron,
     );
-    const request = (action, predecessor) =>
-      createUpdateRequest({ pair, home, operationId, action, predecessor });
-    const apply = request("apply", source);
+    const apply = createUpdateRequest({
+      pair,
+      home,
+      operationId,
+      predecessor: source,
+    });
     const publication = {};
     report.publications.push(publication);
     await publishAndStage(pair.target, operation, apply, publication, owners);
@@ -1528,10 +1525,9 @@ export async function runNativePair(pair) {
         await quitApp(predecessor);
       });
       await remeasure(pair.target);
-      const expected = input.action === "apply" ? pair.target : pair.source;
       const digest = await treeDigest(installed);
       report.installed.push({ action: input.action, digest });
-      check(digest === expected.artifactSha256, "INSTALLED_TREE_MISMATCH");
+      check(digest === pair.target.artifactSha256, "INSTALLED_TREE_MISMATCH");
     }
     await updateAndQuit(apply, source);
     const targetFirst = await startApp(
@@ -1551,16 +1547,7 @@ export async function runNativePair(pair) {
       owners,
       spawnNativeElectron,
     );
-    await updateAndQuit(request("rollback", targetReopen), targetReopen);
-    source = await startApp(
-      pair.source,
-      home,
-      fixture,
-      report,
-      owners,
-      spawnNativeElectron,
-    );
-    await quitApp(source);
+    await quitApp(targetReopen);
     await recheckHome(home);
     report.status = "passed";
   } catch (error) {

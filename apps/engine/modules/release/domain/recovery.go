@@ -54,9 +54,9 @@ const (
 	Unresolved RecoveryKind = iota
 	ReconcilePreparation
 	ExplicitRecovery
-	// RollbackAvailable observes a settled target and measured predecessor.
-	// It does not prove helper exit or authorize restoration dispatch.
-	RollbackAvailable
+	// SettledTarget observes a settled target and measured predecessor.
+	// It does not prove helper exit.
+	SettledTarget
 	SettledSource
 )
 
@@ -164,7 +164,7 @@ func Assess(o Observation) Assessment {
 		// of original-helper exit. Interrupted pairs below require exit proof.
 		// Neither assessment bypasses native restoration admission.
 		if targetPrevious {
-			return result(RollbackAvailable)
+			return result(SettledTarget)
 		}
 	case "cancelled", "cancel_launch_requested", "cancel_completed":
 		if sourceStaged {

@@ -1,6 +1,6 @@
 # Installed-helper verification preparation
 
-The desktop selects the Go apply/recovery/rollback helper entries
+The desktop selects the Go apply and recovery helper entries
 (`run-closed-release-helper`, `run-live-release-helper`) with no Python fallback;
 `resources/native/update_helper.py` stays in the tree as the behavioural
 reference and in the package under the

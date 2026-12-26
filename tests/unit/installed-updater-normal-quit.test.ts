@@ -104,9 +104,6 @@ function fixture(choice: unknown = consent) {
     applyOnQuit: vi
       .fn<NonNullable<InstalledUpdaterPorts["applyOnQuit"]>>()
       .mockResolvedValue({ status: "accepted" }),
-    restore: vi
-      .fn<InstalledUpdaterPorts["restore"]>()
-      .mockResolvedValue({ status: "accepted" }),
     publish: vi.fn<InstalledUpdaterPorts["publish"]>(),
   } satisfies InstalledUpdaterPorts;
   const updater = new InstalledUpdater(ports);
@@ -260,27 +257,18 @@ describe("normal-Quit application owner (hermetic ports, no native/installed acc
   it.each([
     { ok: false, code: "UPDATE_HANDOFF_UNKNOWN", recoveryRequired: true },
     { ok: false, code: "UPDATE_JOURNAL_UNRECONCILED", recoveryRequired: true },
-    { ok: true, update: null, recoveryVersion: staged.manifest.version },
-  ] satisfies Awaited<ReturnType<InstalledUpdaterPorts["recover"]>>[])(
-    "preserves startup recovery fences, never calling restore implicitly: %j",
-    async (recovery) => {
-      const f = fixture();
-      f.ports.recover.mockResolvedValue(recovery);
-      await f.updater.initialize();
-      const previous = f.updater.snapshot();
-      expect(await f.updater.applyOnNormalQuit(request)).toEqual(
-        !recovery.ok
-          ? {
-              status: recovery.code.includes("UNKNOWN") ? "unknown" : "blocked",
-              code: recovery.code,
-            }
-          : { status: "blocked", code: "UPDATE_RECOVERY_REQUIRED" },
-      );
-      expect(f.updater.snapshot()).toEqual(previous);
-      expect(f.ports.applyOnQuit).not.toHaveBeenCalled();
-      expect(f.ports.restore).not.toHaveBeenCalled();
-    },
-  );
+  ] as const)("preserves startup recovery fences: %j", async (recovery) => {
+    const f = fixture();
+    f.ports.recover.mockResolvedValue(recovery);
+    await f.updater.initialize();
+    const previous = f.updater.snapshot();
+    expect(await f.updater.applyOnNormalQuit(request)).toEqual({
+      status: recovery.code.includes("UNKNOWN") ? "unknown" : "blocked",
+      code: recovery.code,
+    });
+    expect(f.updater.snapshot()).toEqual(previous);
+    expect(f.ports.applyOnQuit).not.toHaveBeenCalled();
+  });
 
   it("publishes one attempt before even a synchronous host re-entry", async () => {
     const f = fixture();
@@ -396,7 +384,6 @@ describe("normal-Quit application owner (hermetic ports, no native/installed acc
       requestQuit: false,
     });
     expect(f.ports.restart).not.toHaveBeenCalled();
-    expect(f.ports.restore).not.toHaveBeenCalled();
     expect(f.ports.discover).not.toHaveBeenCalled();
     expect(f.ports.download).not.toHaveBeenCalled();
     expect(f.ports.retain).not.toHaveBeenCalled();
@@ -740,7 +727,6 @@ describe("normal-Quit application owner (hermetic ports, no native/installed acc
     });
     await Promise.all([
       f.updater.restart(),
-      f.updater.restore("rollback"),
       f.updater.check(true),
       f.updater.download(),
       f.updater.prepareLocal(),
@@ -768,7 +754,6 @@ describe("normal-Quit application owner (hermetic ports, no native/installed acc
     });
     expect(f.ports.cancelPending).toHaveBeenCalledTimes(1);
     expect(f.ports.restart).not.toHaveBeenCalled();
-    expect(f.ports.restore).not.toHaveBeenCalled();
     expect(f.ports.writeInstallOnQuitPreference).not.toHaveBeenCalled();
     expect(f.updater.applyOnNormalQuit(request)).toBe(first);
   });

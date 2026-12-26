@@ -78,7 +78,6 @@ func (a *Adapter) Methods() map[string]envelope.Method {
 		"release.update.prepare":     a.prepare(),
 		"release.update.restart":     a.restart(),
 		"release.update.confirm":     a.confirm(),
-		"release.update.restore":     a.restore(),
 		"release.update.acknowledge": a.acknowledge(),
 		"release.update.automatic":   a.automatic(),
 		"release.update.onquit":      a.onQuit(),

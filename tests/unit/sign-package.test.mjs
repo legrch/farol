@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { treeDigest } from "../../src/pkg/artifact-tree-digest/digest.ts";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import { toolRunner } from "../../tooling/apple-tools.mjs";
@@ -214,6 +214,13 @@ afterEach(() => {
   vendor = undefined;
 });
 
+// The record lies beside the folder that has a scratch folder for each run.
+const recordFile = () => `${work}.notary.json`;
+const scratch = () => path.join(work, readdirSync(work)[0]);
+const startOver = async () => {
+  await fs.rm(work, { recursive: true, force: true });
+  await fs.rm(recordFile(), { force: true });
+};
 const stage = (signer, options = {}) =>
   signPackage({
     source,
@@ -239,11 +246,13 @@ describe("the signing stage", () => {
     const signer = scriptedSigner();
     const artifact = await stage(signer);
 
+    const copy = signer.signed().at(-1);
+    expect(path.relative(work, copy)).toMatch(
+      /^run-\d+-[0-9a-f-]+\/Farol\.app$/u,
+    );
     expect(signer.signed()).toEqual([
-      ...INNER_COMPONENTS.map(({ path: name }) =>
-        path.join(work, "Farol.app", name),
-      ),
-      path.join(work, "Farol.app"),
+      ...INNER_COMPONENTS.map(({ path: name }) => path.join(copy, name)),
+      copy,
     ]);
     const outside = signer.calls
       .filter(([tool]) => tool !== "codesign")
@@ -353,7 +362,8 @@ describe("the signing stage", () => {
     ).toBe(true);
     // The unsigned package stays as it was, and nothing unfinished stays.
     expect(await treeDigest(source)).toBe(before);
-    await expect(fs.lstat(work)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const gone of [work, recordFile()])
+      await expect(fs.lstat(gone)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("does nothing without the pinned team and its Developer ID", async () => {
@@ -422,7 +432,7 @@ describe("the signing stage", () => {
     "refuses a file that changed after %s",
     async (_name, tool, what, sent) => {
       for (const name of ["shell.html", "farol-backend"]) {
-        await fs.rm(work, { recursive: true, force: true });
+        await startOver();
         let done = false;
         const signer = scriptedSigner({
           after: (called, arguments_) => {
@@ -433,7 +443,7 @@ describe("the signing stage", () => {
                 : arguments_[0] === what;
             if (done || called !== tool || !signedNow) return;
             done = true;
-            const file = path.join(work, "Farol.app", RESOURCES, name);
+            const file = path.join(scratch(), "Farol.app", RESOURCES, name);
             const bytes = readFileSync(file);
             bytes[4] ^= 1;
             writeFileSync(file, bytes);
@@ -453,11 +463,11 @@ describe("the signing stage", () => {
       { status: null, stdout: null, stderr: null },
       { status: 0, stdout: "not json", stderr: "" },
     ]) {
-      await fs.rm(work, { recursive: true, force: true });
+      await startOver();
       const first = scriptedSigner({ submit });
       await refused(first, "NOTARY_SUBMISSION_UNKNOWN");
       expect(first.count("notarytool", "submit")).toBe(1);
-      expect(await readJSON(path.join(work, "notary.json"))).toMatchObject({
+      expect(await readJSON(recordFile())).toMatchObject({
         state: "submitting",
         submissionId: null,
       });
@@ -549,7 +559,7 @@ describe("the signing stage", () => {
     const later = scriptedSigner();
     await refused(later, "NOTARY_SUBMISSION_UNKNOWN");
     expect(later.calls).toEqual([]);
-    expect(await readJSON(path.join(work, "notary.json"))).toMatchObject({
+    expect(await readJSON(recordFile())).toMatchObject({
       state: "submitting",
     });
   });
@@ -570,13 +580,79 @@ describe("the signing stage", () => {
     const rival = '{"state":"submitted"}';
     const signer = scriptedSigner({
       after: (tool) => {
-        if (tool === "ditto")
-          writeFileSync(path.join(work, "notary.json"), rival);
+        if (tool === "ditto") writeFileSync(recordFile(), rival);
       },
     });
     await refused(signer, "NOTARY_RECORD_EXISTS");
     expect(signer.count("notarytool", "submit")).toBe(0);
-    expect(readFileSync(path.join(work, "notary.json"), "utf8")).toBe(rival);
+    expect(readFileSync(recordFile(), "utf8")).toBe(rival);
+  });
+
+  // Its lock is gone without its knowledge, right after it read that there is no
+  // record. The other run is through by the time it goes on.
+  it("keeps the record of another run, and sends nothing after it", async () => {
+    const lost = { status: 1, stdout: "", stderr: "connection lost" };
+    let arrived;
+    let go;
+    const looked = new Promise((resolve) => (arrived = resolve));
+    const paused = new Promise((resolve) => (go = resolve));
+    const readFile = fs.readFile.bind(fs);
+    let looks = 0;
+    const read = vi.spyOn(fs, "readFile").mockImplementation(async (...all) => {
+      const mine = String(all[0]).endsWith("notary.json") && ++looks === 1;
+      try {
+        return await readFile(...all);
+      } finally {
+        if (mine) {
+          arrived();
+          await paused;
+        }
+      }
+    });
+    try {
+      const slow = scriptedSigner({ submit: lost });
+      const ended = expect(stage(slow)).rejects.toThrow("NOTARY_RECORD_EXISTS");
+      await looked;
+      await fs.rm(`${work}.lock`);
+      const quick = scriptedSigner({ submit: lost });
+      await refused(quick, "NOTARY_SUBMISSION_UNKNOWN");
+      expect(quick.count("notarytool", "submit")).toBe(1);
+      const record = await readJSON(recordFile());
+      go();
+      await ended;
+      expect(slow.count("notarytool", "submit")).toBe(0);
+      expect(await readJSON(recordFile())).toEqual(record);
+      // The bytes that were sent stay too, and nothing of the run that lost.
+      expect(await fs.readdir(work)).toEqual([record.scratch]);
+      const later = scriptedSigner();
+      await refused(later, "NOTARY_SUBMISSION_UNKNOWN");
+      expect(later.calls).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("removes what an ended run left, unless its bytes were sent", async () => {
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    const of = (owner) => `run-${owner}-00000000-0000-4000-8000-000000000000`;
+    for (const name of [of(pid), of(process.pid), "other"])
+      await fs.mkdir(path.join(work, name), { recursive: true });
+    await refused(
+      scriptedSigner({ notary: ["In Progress"] }),
+      `NOTARY_PENDING:${SUBMISSION}`,
+    );
+    const { scratch: sent } = await readJSON(recordFile());
+    expect((await fs.readdir(work)).sort()).toEqual(
+      [of(process.pid), "other", sent].sort(),
+    );
+    // The run that sent them is ended too by now.
+    await fs.rename(path.join(work, sent), path.join(work, of(pid)));
+    const record = await readJSON(recordFile());
+    await fs.writeFile(recordFile(), json({ ...record, scratch: of(pid) }));
+    await stage(scriptedSigner());
+    expect((await fs.readdir(work)).sort()).toEqual(
+      [of(process.pid), "other"].sort(),
+    );
   });
 
   it("signs only the candidate of the selected checkout", async () => {
@@ -620,7 +696,7 @@ describe("the signing stage", () => {
       "Contents/added",
     ])
       for (const signing of ["libffmpeg.dylib", "Farol.app"]) {
-        await fs.rm(work, { recursive: true, force: true });
+        await startOver();
         const signer = scriptedSigner({
           before: (tool, arguments_) => {
             if (
@@ -629,7 +705,7 @@ describe("the signing stage", () => {
               !arguments_.at(-1).endsWith(`/${signing}`)
             )
               return;
-            const file = path.join(work, "Farol.app", name);
+            const file = path.join(scratch(), "Farol.app", name);
             let text = "";
             try {
               text = readFileSync(file, "latin1");
@@ -650,7 +726,7 @@ describe("the signing stage", () => {
       `${RESOURCES}/THIRD_PARTY_NOTICES.txt`,
       "Contents/CodeResources",
     ]) {
-      await fs.rm(work, { recursive: true, force: true });
+      await startOver();
       let done = false;
       const signer = scriptedSigner({
         after: (tool, arguments_) => {
@@ -664,7 +740,10 @@ describe("the signing stage", () => {
           )
             return;
           done = true;
-          writeFileSync(path.join(work, "result/Farol.app", name), "changed");
+          writeFileSync(
+            path.join(scratch(), "result/Farol.app", name),
+            "changed",
+          );
         },
       });
       await refused(signer, "SIGNED_APP_CHANGED");
@@ -673,11 +752,11 @@ describe("the signing stage", () => {
   });
 
   it("publishes the declaration that was bound, not what replaced it", async () => {
-    const file = path.join(work, "signed-derivative.json");
     let bound;
     const signer = scriptedSigner({
       after: (tool, [verb]) => {
         if (tool !== "stapler" || verb !== "staple") return;
+        const file = path.join(scratch(), "signed-derivative.json");
         bound = readFileSync(file, "utf8");
         writeFileSync(file, "{}");
       },
@@ -704,7 +783,7 @@ describe("the signing stage", () => {
       scriptedSigner({ unanswered: when("notarytool", "submit") }),
       "NOTARY_SUBMISSION_UNKNOWN",
     );
-    await fs.rm(work, { recursive: true });
+    await startOver();
     // A wait without an answer is no answer about the package.
     await refused(
       scriptedSigner({

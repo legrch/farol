@@ -36,13 +36,12 @@ appropriate. `task test:affected` only explains a test selection; it runs no
 tests. Once the source range is committed and stable, run the applicable full
 `task ci` gate (`task ci:fast` is an alias), aggregate checks and risk-based
 review. Build the exact clean commit with `task package`, then qualify the
-package, installation, rollback and live connection separately before public
+package, installation and live connection separately before public
 release. Keep failed and unknown receipts alongside later successful runs.
 
 The historical `tests/e2e/owner-beta-update-pair.e2e.mjs` entrypoint also accepts
 two exact stable candidates, including `0.4.0` and `0.4.1`. Both candidates must
-use the same release channel. Its native scenario measures direct helper apply,
-rollback, clean Quit and explicitly driven reopen in disposable signed-out state.
+use the same release channel. Its native scenario measures direct helper apply, clean Quit and explicitly driven reopen in disposable signed-out state.
 It retains `relaunch:false` and reports the normal installed updater, automatic
 relaunch, live profile and recovery as NOT RUN. This local test does not publish
 assets or substitute for the pinned GitHub feed and installed baseline checks.

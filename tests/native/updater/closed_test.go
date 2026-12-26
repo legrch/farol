@@ -112,12 +112,9 @@ func execNativeLog(t *testing.T, operation string) []string {
 	return records
 }
 
-// execNativeApplyLog and execNativeRollbackLog are the execution records of one
-// compiled apply and rollback, after the composition's own records.
-var (
-	execNativeApplyLog    = []string{"execution_recheck_started:", "execution_recheck_completed:", "execution_started:", "journal_opened:", "rejection_opened:", "prepared:", "new_installed:", "verified:", "verified:"}
-	execNativeRollbackLog = []string{"execution_recheck_started:", "execution_recheck_completed:", "execution_started:", "journal_opened:", "rejection_opened:", "rollback_started:", "rolled_back:", "rolled_back:"}
-)
+// execNativeApplyLog is the execution record of one compiled apply, after the
+// composition's own records.
+var execNativeApplyLog = []string{"execution_recheck_started:", "execution_recheck_completed:", "execution_started:", "journal_opened:", "rejection_opened:", "prepared:", "new_installed:", "verified:", "verified:"}
 
 func execNativeRequireLog(t *testing.T, operation string, want ...[]string) {
 	t.Helper()
@@ -414,7 +411,7 @@ func execNativeRequire(t *testing.T) {
 	}
 }
 
-func TestClosedHelperNativeExecApplyThenRollback(t *testing.T) {
+func TestClosedHelperNativeExecApply(t *testing.T) {
 	execNativeRequire(t)
 	f := newExecNativeFixture(t, true)
 	id := strings.Repeat("1", 32)
@@ -435,22 +432,6 @@ func TestClosedHelperNativeExecApplyThenRollback(t *testing.T) {
 	}
 	f.requireLeaseAndLock(t, true)
 	execNativeRequireLog(t, f.operation, execNativeApplyLog)
-
-	rollback := f.request("rollback", false)
-	o = f.run(t, "rollback", rollback)
-	f.wantACK(t, rollback, o.ack)
-	f.requireTerminal(t, o, `{"phase": "rolled_back", "operationId": "`+id+`"}`+"\n", 0)
-	if got := f.phase(t); got != "rolled_back" {
-		t.Fatal("journal phase", got)
-	}
-	if execNativeRead(t, filepath.Join(apps, "Contents/Info.plist")) != execNativeTestdata(t, "oracle.xml") {
-		t.Fatal("installed app is not the source after rollback")
-	}
-	if execNativeRead(t, filepath.Join(f.operation, "failed.app/Contents/Info.plist")) != execNativeTestdata(t, "oracle.bplist") {
-		t.Fatal("rolled-back target not retained")
-	}
-	f.requireLeaseAndLock(t, true)
-	execNativeRequireLog(t, f.operation, execNativeApplyLog, execNativeRollbackLog)
 }
 
 // A pre-ACK refusal: custody passes, then the production readiness finds no

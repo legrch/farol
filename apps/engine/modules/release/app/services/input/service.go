@@ -93,7 +93,7 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 	}
 	if r.Predecessor != nil {
 		p := r.Predecessor
-		if (r.Action != "apply" && r.Action != "rollback") || (r.Action == "rollback" && r.Relaunch) ||
+		if r.Action != "apply" ||
 			p.Kind != "confirmed_closed" || !text(p.StartedAt, 64) || !hex(p.LastQuitSHA256, 64) ||
 			!identity(p.StateIdentity) || r.LeaseIdentity == nil || !identity(*r.LeaseIdentity) {
 			return refuse("input")
@@ -101,7 +101,7 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 	} else if r.LeaseIdentity != nil {
 		return refuse("input")
 	}
-	if r.Schema != "farol.installed-update/1" || (r.Action != "apply" && r.Action != "recover" && r.Action != "rollback") ||
+	if r.Schema != "farol.installed-update/1" || (r.Action != "apply" && r.Action != "recover") ||
 		!hex(r.OperationID, 32) || !build(r.Source) || !build(r.Target) {
 		return refuse("input")
 	}

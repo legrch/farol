@@ -17,7 +17,6 @@ import type {
 } from "./runtime";
 import {
   InstalledUpdateCommandSchema,
-  isRetiredInstalledUpdateCommand,
   type InstalledUpdateView,
   type NormalQuitApplyContext,
   type NormalQuitUpdateRequest,
@@ -86,6 +85,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   >;
   operations(): OperationsRecorder;
   userData(): string;
+  /** The Codex configuration file the running build uses. */
+  codexConfig(): string;
   quit(): void;
   publish(view: InstalledUpdateView): void;
   /** Optional: a background cue for a newly available or ready update. */
@@ -150,8 +151,6 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
   async function installedUpdateCommand(
     value: unknown,
   ): Promise<InstalledUpdateView> {
-    if (isRetiredInstalledUpdateCommand(value))
-      return { phase: "unavailable", code: "UPDATE_FORWARD_ONLY" };
     const command = InstalledUpdateCommandSchema.safeParse(value);
     const updater = installedUpdater;
     if (!command.success || !updater || host.admission.quitInProgress)
@@ -225,6 +224,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
         operations: host.operations(),
         directory: host.directory,
         userData: host.userData(),
+        codexConfig: host.codexConfig(),
         build: host.build,
         ...(host.goCoreArtifact === null
           ? {}
@@ -254,7 +254,6 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           confirmation?: Parameters<
             InstalledUpdateRuntimeOptions["acquireAdmission"]
           >[2],
-          restoring?: true,
         ) => {
           // Only the host's original preparation may borrow the Quit admission.
           // New IPC work remains fenced by quitInProgress throughout preparation.
@@ -286,56 +285,41 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             host.applyLayout();
             return { taskClaim, updateAdmission };
           };
-          const reopen = (from: ReturnType<typeof close>) => {
-            if (!from) return;
-            from.taskClaim.release();
-            from.updateAdmission.release();
-            host.applyLayout();
-          };
           const told = () => host.admission.told().catch(() => false);
           // Go is asked before the desktop closes, so that an update that has to
           // wait disturbs no work. It refuses over a task, an edit, a command or a
           // settings request under way, and admits none from its answer on. A
           // question that is lost proves nothing, so the update waits.
-          //
-          // It does not refuse a closed desktop over a command: Quit ends it, and
-          // so does the way back to the earlier version, which closes first.
-          const early = restoring ? close() : null;
-          if (restoring && !early)
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
           const transition = await host.admission
             .settled()
             .then(told)
             .then((heard) => (heard ? host.authority.hold("update") : null))
             .catch(() => null);
-          if (!transition?.held) {
-            reopen(early);
+          if (!transition?.held)
             return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
           const refuse = async (
             code: string,
-            from: ReturnType<typeof close> = early,
+            from: ReturnType<typeof close> = null,
           ) => {
             await transition.release().catch(() => undefined);
-            reopen(from);
+            if (from) {
+              from.taskClaim.release();
+              from.updateAdmission.release();
+              host.applyLayout();
+            }
             return { ok: false as const, code };
           };
-          // What only the desktop knows may have changed while Go was asked, unless
-          // it was closed meanwhile. From here to the closing nothing is awaited.
-          const meanwhile = early
-            ? admissionCurrent()
-              ? null
-              : "UPDATE_WORK_PENDING"
-            : blocked();
+          // What only the desktop knows may have changed while Go was asked. From
+          // here to the closing nothing is awaited.
+          const meanwhile = blocked();
           if (meanwhile) return refuse(meanwhile);
           const approved = settings();
           if (!approved) return refuse("UPDATE_STATE_UNREADABLE");
-          const closed = early ?? close();
+          const closed = close();
           if (!closed) return refuse("UPDATE_WORK_PENDING");
           const { taskClaim, updateAdmission } = closed;
           // A lost answer is no reason for this desktop to stay closed.
-          if (!early && !(await told()))
-            return refuse("UPDATE_WORK_PENDING", closed);
+          if (!(await told())) return refuse("UPDATE_WORK_PENDING", closed);
           const handedOff = handedOffBlocker(transition.handedOff);
           const browserAdmissions: Array<
             Extract<

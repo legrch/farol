@@ -1,7 +1,8 @@
-// Package delivery is the desktop adapter of the owner that brings updates in:
-// the release.delivery.* methods. Its work can last longer than a request may, so
-// begin starts one piece of it, wait follows that piece to its end, and cancel
-// gives up what is still on the network.
+// Package delivery is the desktop adapter of the owner that brings updates in, and
+// of the one that removes the images they leave: the release.delivery.* methods.
+// The work can last longer than a request may, so begin starts one piece of it,
+// wait follows that piece to its end, and cancel gives up what is still on the
+// network.
 package delivery
 
 import (
@@ -12,12 +13,14 @@ import (
 	"time"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
-	// closeBound is how long the core's close waits for work that was stopped.
+	// closeBound is how long the core's close, or an update, waits for work that was
+	// stopped.
 	closeBound = 5 * time.Second
 	// progressEvery is how often a wait ends only to tell how much has arrived.
 	progressEvery = 250 * time.Millisecond
@@ -28,31 +31,36 @@ const (
 
 var errStillWorking = errors.New("update_delivery_still_working")
 
-// Adapter runs one piece of work at a time. The last one keeps its outcome until
-// the next begins, so a wait whose answer was lost can ask again.
+// Adapter runs one piece of work at a time, and beside it one sweep: images are
+// removed behind the window, where nothing the owner asks for waits for them. The
+// last one keeps its outcome until the next begins, so a wait whose answer was lost
+// can ask again.
 type Adapter struct {
 	service *owner.Service
+	sweeper *sweep.Service
 	every   time.Duration
 	bound   time.Duration
 
 	// mu guards what is below it.
-	mu   sync.Mutex
-	last *work
-	// cancelled refuses every further search and download, shut every work.
-	cancelled, shut bool
+	mu          sync.Mutex
+	last, aside *work
+	// cancelled refuses every further search and download, swept every sweep, shut
+	// every work.
+	cancelled, swept, shut bool
 }
 
 // New builds the adapter. It starts nothing.
-func New(service *owner.Service) *Adapter {
-	return &Adapter{service: service, every: progressEvery, bound: closeBound}
+func New(service *owner.Service, sweeper *sweep.Service) *Adapter {
+	return &Adapter{service: service, sweeper: sweeper, every: progressEvery, bound: closeBound}
 }
 
-// Methods exposes the owner. begin and cancel run in the order they were sent.
+// Methods exposes the owner. cancel may wait, and one that overtakes a begin refuses
+// what that would have begun.
 func (a *Adapter) Methods() map[string]envelope.Method {
 	return map[string]envelope.Method{
 		"release.delivery.begin":  {Handle: a.begin},
 		"release.delivery.wait":   {Concurrent: true, Handle: a.wait},
-		"release.delivery.cancel": {Handle: a.cancel},
+		"release.delivery.cancel": {Concurrent: true, Handle: a.cancel},
 	}
 }
 
@@ -84,16 +92,23 @@ func (w *work) step() {
 func (a *Adapter) Shutdown() error {
 	a.mu.Lock()
 	a.shut = true
-	last := a.last
+	works := []*work{a.last, a.aside}
 	a.mu.Unlock()
-	if last == nil {
-		return nil
+	for _, one := range works {
+		if one != nil {
+			one.stop()
+		}
 	}
-	last.stop()
-	select {
-	case <-last.done:
-		return nil
-	case <-time.After(a.bound):
-		return errStillWorking
+	late := time.After(a.bound)
+	for _, one := range works {
+		if one == nil {
+			continue
+		}
+		select {
+		case <-one.done:
+		case <-late:
+			return errStillWorking
+		}
 	}
+	return nil
 }

@@ -25,9 +25,6 @@ func (t *turn) refuseStaging(refusal Refused) {
 func (t *turn) stagingFailure(refusal Refused, recoveryRequired bool) View {
 	view := failedView(refusal.Code, t.lane.replacing || recoveryRequired)
 	view.RetryAt = refusal.RetryAt
-	if !view.RecoveryRequired {
-		view.RollbackVersion = t.rollback
-	}
 	return view
 }
 

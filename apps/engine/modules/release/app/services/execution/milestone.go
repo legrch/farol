@@ -17,7 +17,7 @@ type AdmittedRuntime interface {
 // Milestone composes existing policy owners for one immutable parsed request.
 // It does not own transport, authenticate a launcher, acquire locks, infer Quit,
 // create a journal admission, or turn a terminal value into startup proof.
-// Copies share the single consumed execution attempt across all three actions.
+// Copies share the single consumed execution attempt across both actions.
 type Milestone struct {
 	request  release.HelperRequest
 	attempt  chan struct{}
@@ -31,7 +31,7 @@ func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...capa
 	if err := ctx.Err(); err != nil {
 		return nil, &Failure{Code: "canceled", Phase: "refused", Cause: err}
 	}
-	if r.Action != "apply" && r.Action != "recover" && r.Action != "rollback" {
+	if r.Action != "apply" && r.Action != "recover" {
 		return nil, &Failure{Code: "input", Phase: "refused"}
 	}
 	if len(recovery) > 1 {
@@ -51,7 +51,7 @@ func (s *Milestone) Inspect(ctx context.Context, observation client.HelperInstal
 	return InspectInstallation(ctx, s.request, observation, s.recovery)
 }
 
-// Execute is called only AFTER actual native admission. Apply/rollback and live
+// Execute is called only AFTER actual native admission. Apply and live
 // recovery require the pre-ACK observation, then repeat it before the first
 // effect. Offline recovery keeps the original crash-gap reconciliation path.
 // Unknown native effects remain fenced. Apply compensates a confirmed swap
@@ -85,34 +85,19 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 	}
 	var result Result
 	switch s.request.Action {
-	case "apply", "rollback":
+	case "apply":
 		service, err := NewCaptured(ctx, s.request, native)
 		if err != nil {
 			return nil, err
 		}
-		if s.request.Action == "apply" {
-			applied, err := service.Apply(ctx, ApplyCommand{})
-			if err != nil {
-				return nil, err
-			}
-			if applied == nil {
-				return nil, &Failure{Code: "internal", Phase: "refused", Internal: true, Uncertain: true}
-			}
-			result = applied.Result
-		} else {
-			var bound *Readiness
-			if s.request.Predecessor != nil {
-				bound = ready
-			}
-			rolled, err := service.rollback(ctx, bound, native)
-			if err != nil {
-				return nil, err
-			}
-			if rolled == nil {
-				return nil, &Failure{Code: "internal", Phase: "refused", Internal: true, Uncertain: true}
-			}
-			result = rolled.Result
+		applied, err := service.Apply(ctx, ApplyCommand{})
+		if err != nil {
+			return nil, err
 		}
+		if applied == nil {
+			return nil, &Failure{Code: "internal", Phase: "refused", Internal: true, Uncertain: true}
+		}
+		result = applied.Result
 	case "recover":
 		if s.recovery == nil {
 			return nil, &Failure{Code: "recovery_policy_required", Phase: "refused", Internal: true}

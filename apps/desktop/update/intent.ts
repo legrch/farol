@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type {
-  AcceptedBuild,
   DownloadIntent,
   DownloadStage,
   Journal,
@@ -15,7 +14,6 @@ import type {
 // caller picks the moment, the path and the write order, and every schema,
 // field name and key order is the one the strict readers expect.
 
-type Build = z.infer<typeof AcceptedBuild>;
 type OperationRecord = z.infer<typeof Operation>;
 type RetainedRecord = z.infer<typeof Retained>;
 type SavedRecord = z.infer<typeof SavedReceipt>;
@@ -91,64 +89,6 @@ export function preparedEntryAllowed(
   return (
     name === "staged.app" || name === bindingFile || name === "helper.log.jsonl"
   );
-}
-
-/** A restore intent recorded before the helper is launched. */
-export function restoreIntentFor(input: {
-  action: Restore["action"];
-  operation: OperationRecord;
-  priorPhase: JournalRecord["phase"];
-  installedBefore: Build;
-}): Restore {
-  return {
-    schema: "farol.update-restore-intent/1",
-    action: input.action,
-    operation: input.operation,
-    priorPhase: input.priorPhase,
-    installedBefore: input.installedBefore,
-    helper: null,
-  };
-}
-
-/** The same intent once the spawned helper is known. */
-export function restoreIntentWithHelper(
-  intent: Restore,
-  pid: number,
-  processStart: string | null,
-): Restore {
-  return { ...intent, helper: { pid, processStart } };
-}
-
-/** The intent that records a restore launch which never started. */
-export function restoreNotStartedRecord(input: {
-  action: Restore["action"];
-  operation: OperationRecord;
-  priorPhase: JournalRecord["phase"];
-  notStartedAt: Build;
-}) {
-  return {
-    schema: "farol.update-restore-intent/1",
-    action: input.action,
-    operation: input.operation,
-    priorPhase: input.priorPhase,
-    notStartedAt: input.notStartedAt,
-  };
-}
-
-/** The refusal a restore leaves in its operation directory. */
-export function restoreRefusalRecord(input: {
-  action: string;
-  operation: OperationRecord;
-  code: string;
-  priorPhase: JournalRecord["phase"];
-}) {
-  return {
-    schema: "farol.update-refusal/1",
-    action: input.action,
-    operation: input.operation,
-    code: input.code,
-    priorPhase: input.priorPhase,
-  };
 }
 
 /** The refusal an apply leaves beside its operation directory. */

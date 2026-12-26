@@ -6,7 +6,7 @@ const RecheckMilliseconds int64 = 6 * 60 * 60 * 1_000
 // canPrepare is whether a new package may be discovered or staged.
 func (t *turn) canPrepare() bool {
 	return t.initialized && !t.lane.busy && !t.closing() && !t.retained &&
-		t.view.Phase != Applying && t.view.Phase != Recovery &&
+		t.view.Phase != Applying &&
 		!(t.view.Phase == Failed && t.view.RecoveryRequired)
 }
 
@@ -61,16 +61,11 @@ func (t *turn) discovered(answer Answer) {
 		t.available, t.limited = candidate{}, value.RetryAt
 		view := failedView(value.Code, fenced(value))
 		view.RetryAt = value.RetryAt
-		// Discovery staged nothing, so a known failure cannot revoke the
-		// reconciled local predecessor.
-		if !view.RecoveryRequired {
-			view.RollbackVersion = t.rollback
-		}
 		t.present(view, published)
 	case Found:
 		if !value.Available {
 			t.available = candidate{}
-			t.present(View{Phase: Idle, Checked: true, CheckedAt: t.lane.checkedAt, RollbackVersion: t.rollback}, published)
+			t.present(View{Phase: Idle, Checked: true, CheckedAt: t.lane.checkedAt}, published)
 			return
 		}
 		t.issued++

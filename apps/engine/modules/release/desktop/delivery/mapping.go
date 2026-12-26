@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"path"
 	"strconv"
+	"strings"
+	"unicode"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -61,6 +64,24 @@ func cleanedOf(report lease.Report) wire.ReleaseDeliveryCleaned {
 	if report.Root != nil {
 		device, inode := strconv.FormatUint(report.Root.Device, 10), strconv.FormatUint(report.Root.Inode, 10)
 		out.Device, out.Inode = &device, &inode
+	}
+	return out
+}
+
+// What a sweep kept is for the log alone, so a long list or line is cut
+// to what the wire takes, and a control character in a name is left out.
+const keptLines, keptBytes = 32, 256
+
+func sweptOf(swept *sweep.NextResult) wire.ReleaseDeliverySwept {
+	out := wire.ReleaseDeliverySwept{More: swept.More, Digest: swept.Digest, Kept: []string{}}
+	for _, line := range swept.Kept[:min(len(swept.Kept), keptLines)] {
+		line = strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, line)
+		out.Kept = append(out.Kept, strings.ToValidUTF8(line[:min(len(line), keptBytes)], ""))
 	}
 	return out
 }

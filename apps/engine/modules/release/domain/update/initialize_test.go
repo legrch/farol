@@ -5,10 +5,10 @@ import "testing"
 func TestNothingRunsBeforeInitialize(t *testing.T) {
 	h := start(t, allPorts())
 	for _, kind := range []CommandKind{
-		Check, ManualCheck, ScheduledCheck, Download, Skip, Later, Restart, Restore, PrepareLocal, Acknowledge,
+		Check, ManualCheck, ScheduledCheck, Download, Skip, Later, Restart, PrepareLocal, Acknowledge,
 		SetAutomatic, SetOnQuit,
 	} {
-		h.do(Command{Kind: kind, Manual: true, Action: Rollback})
+		h.do(Command{Kind: kind, Manual: true})
 		h.sent()
 		if len(h.done) != 1 {
 			t.Errorf("%s did not complete: %v", kind, h.done)

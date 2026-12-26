@@ -761,25 +761,6 @@ it("R16 R23 R24 distinct update controls preserve exact operations and pending f
   await act(async () => button(host, "Remind Me Later").click());
   expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "later" });
   expect(c.getSnapshot().overlay).toBe("none");
-  await act(async () => {
-    f.emit("update", { phase: "recovery", version: "1.0", blockedBy: null });
-    c.overlay("update-recovery");
-  });
-  expect(host.querySelector("dialog")?.textContent).not.toContain("Recover");
-  expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "recover" });
-  await act(async () => {
-    f.emit("update", {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: "0.9",
-    });
-    c.overlay("update-recovery");
-  });
-  expect(host.querySelector("dialog")?.textContent).toContain(
-    "Previous version 0.9 is retained for update safety.",
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain("Roll Back");
-  expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "rollback" });
 });
 it("offers Download only for a current available release", async () => {
   const { host, c, f } = await mount();
@@ -924,12 +905,6 @@ it.each([
     ["Dismiss", "Unresolved actions"],
   ],
   [
-    { phase: "recovery", version: "1.0", blockedBy: null },
-    "Update needs attention",
-    "The update didn’t finish. Farol checks it again the next time it starts.",
-    ["Dismiss", "Unresolved actions"],
-  ],
-  [
     {
       phase: "failed",
       code: "UPDATE_VERIFICATION_RECOVERY_REQUIRED",
@@ -1071,29 +1046,6 @@ it("describes an uncertain update as requiring recovery without claiming the ins
   ).toBe("UPDATE_HANDOFF_UNKNOWN");
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
-it("keeps real recovery refusals visible and fenced", async () => {
-  const { host, c, f } = await mount();
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => {
-    f.emit("update", {
-      phase: "recovery",
-      version: "1.0",
-      blockedBy: "WORK_PENDING",
-    });
-    c.overlay("update-recovery");
-  });
-  const block = host.querySelector("dialog .update-block")!;
-  expect(block.getAttribute("role")).toBe("alert");
-  expect(block.querySelector("strong")?.textContent).toBe(
-    "Recovery is blocked",
-  );
-  expect(block.querySelector("details code")?.textContent).toBe("WORK_PENDING");
-  expect(
-    [...host.querySelectorAll("dialog button")].map((node) => node.textContent),
-  ).not.toContain("Recover");
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
-
 it.each([
   "UPDATE_BROWSER_OPEN",
   "UPDATE_BROWSER_BUSY",
@@ -1119,7 +1071,6 @@ it.each([
     );
     expect(dialog.textContent).not.toContain("Restart is blocked");
     expect(dialog.textContent).not.toContain(blockedBy);
-    expect(dialog.querySelector(".update-block")).toBeNull();
     // Install and Relaunch closes tabs and drafts itself, nothing else.
     const held = {
       UPDATE_BROWSER_BUSY: "Wait for the active ChatGPT response",
@@ -1173,7 +1124,6 @@ it.each(["UPDATE_BROWSER_RELEASE_UNCONFIRMED", "UPDATE_STATE_UNREADABLE"])(
       c.overlay("update");
     });
     const dialog = host.querySelector("dialog")!;
-    expect(dialog.querySelector(".update-block")).toBeNull();
     expect(dialog.querySelector(".update-issue p")?.textContent).toContain(
       updateBlockMessage(blockedBy),
     );
@@ -1705,18 +1655,6 @@ it("R24 checking follows recovery eligibility without offering a downgrade", asy
     });
     expect(host.querySelector(".update-check")).toBeNull();
   }
-  expect(host.textContent).not.toContain("Roll Back");
-  await act(async () => {
-    f.emit("update", {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: "0.9",
-      blockedBy: "WORK_PENDING",
-    });
-    c.overlay("update-recovery");
-  });
-  expect(host.querySelector("dialog")?.textContent).not.toContain("Roll Back");
-  expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "rollback" });
 });
 
 it.each([
@@ -1844,7 +1782,7 @@ it("keeps unknown task work discoverable after its options are dismissed and Hom
 });
 
 it.each([null, Date.UTC(2026, 9, 12, 10, 30)])(
-  "normal idle Updates reports checkedAt %s without rollback content",
+  "normal idle Updates reports checkedAt %s",
   async (checkedAt) => {
     const { host, c, f } = await mount();
     vi.mocked(f.api.installedUpdate).mockClear();
@@ -1852,8 +1790,6 @@ it.each([null, Date.UTC(2026, 9, 12, 10, 30)])(
       f.emit("update", {
         phase: "idle",
         checkedAt,
-        rollbackVersion: "0.9",
-        blockedBy: "WORK_PENDING",
       });
       c.overlay("update");
     });
@@ -1869,10 +1805,6 @@ it.each([null, Date.UTC(2026, 9, 12, 10, 30)])(
     if (checkedAt !== null)
       expect(dialog.querySelector(".update-state")).toBeNull();
     expect(dialog.textContent).not.toContain("Last checked:");
-    expect(dialog.textContent).not.toMatch(
-      /Roll Back|roll back|restore|0\.9|WORK_PENDING/i,
-    );
-    expect(dialog.querySelector(".update-block")).toBeNull();
     expect(dialog.querySelector(".update-check")).toBeNull();
     expect(f.api.installedUpdate).not.toHaveBeenCalled();
   },
@@ -1912,65 +1844,6 @@ it("does not show the previous no-update result during a new pending or unknown 
   await act(async () => openUpdates(f));
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
-it("normal failed Updates omits optional rollback and keeps update checking", async () => {
-  const { host, c, f } = await mount();
-  await act(async () => {
-    f.emit("update", {
-      phase: "failed",
-      code: "UPDATE_FAILED",
-      recoveryRequired: false,
-      rollbackVersion: "0.9",
-    });
-    c.overlay("update");
-  });
-  const dialog = host.querySelector("dialog")!;
-  expect(dialog.textContent).not.toMatch(/Roll Back|roll back|0\.9/);
-  expect(dialog.querySelector(".update-block")).toBeNull();
-  expect(dialog.querySelector(".update-check")).toBeNull();
-});
-it.each(["WORK_PENDING", "UPDATE_BROWSER_STATE_UNKNOWN"])(
-  "Diagnostics retains predecessor evidence without a downgrade command: %s",
-  async (blockedBy) => {
-    const { host, c, f } = await mount();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    await act(async () => {
-      f.emit("update", {
-        phase: "idle",
-        checkedAt: null,
-        rollbackVersion: "0.9",
-        blockedBy,
-      });
-      c.overlay("update-recovery");
-    });
-    const dialog = host.querySelector("dialog")!;
-    expect(dialog.textContent).toContain(
-      "Previous version 0.9 is retained for update safety.",
-    );
-    expect(dialog.textContent).toContain("Farol installs newer releases only.");
-    expect(dialog.textContent).not.toContain("Roll Back");
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  },
-);
-it("Diagnostics keeps predecessor evidence read-only when the snapshot becomes stale", async () => {
-  const { host, c, f } = await mount();
-  vi.mocked(f.api.installedUpdate).mockClear();
-  await act(async () => {
-    f.emit("update", {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: "0.9",
-    });
-    c.overlay("update-recovery");
-    f.emit("tasks", {});
-  });
-  expect(c.getSnapshot().status).toBe("stale");
-  const dialog = host.querySelector("dialog")!;
-  expect(dialog.textContent).toContain(
-    "Previous version 0.9 is retained for update safety.",
-  );
-  expect(dialog.textContent).not.toContain("Roll Back");
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
-});
 it.each(["available", "ready"] as const)(
   "Diagnostics recovery does not acknowledge an unrelated %s update notice",
   async (phase) => {
@@ -2006,11 +1879,7 @@ it("Recovery overlay stays isolated from Updates and closes without dispatch", a
   await act(async () => c.navigate({ area: "settings", page: "general" }));
   vi.mocked(f.api.installedUpdate).mockClear();
   await act(async () => {
-    f.emit("update", {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: "0.9",
-    });
+    f.emit("update", { phase: "idle", checkedAt: null });
     c.overlay("unresolved-actions");
   });
   expect(c.getSnapshot().overlay).toBe("unresolved-actions");
@@ -2020,14 +1889,11 @@ it("Recovery overlay stays isolated from Updates and closes without dispatch", a
   expect(c.getSnapshot().overlay).toBe("update-recovery");
   const dialog = host.querySelector("dialog")!;
   expect(dialog.getAttribute("aria-label")).toBe("Update recovery");
-  expect(dialog.textContent).toContain(
-    "Previous version 0.9 is retained for update safety.",
-  );
-  expect(dialog.textContent).not.toContain("Roll Back");
+  expect(dialog.textContent).toContain("No interrupted update needs recovery.");
   expect(dialog.textContent).not.toContain("No updates available");
   expect(dialog.querySelector(".update-check")).toBeNull();
   expect(host.querySelector("main")?.hasAttribute("inert")).toBe(true);
-  await act(async () => button(dialog, "Cancel").click());
+  await act(async () => button(dialog, "Done").click());
   expect(c.getSnapshot().overlay).toBe("none");
   expect(c.getSnapshot().destination).toMatchObject({
     area: "settings",
@@ -2037,7 +1903,6 @@ it("Recovery overlay stays isolated from Updates and closes without dispatch", a
   expect(host.querySelector("main")?.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(trigger);
   await act(async () => c.overlay("update"));
-  expect(host.querySelector("dialog")?.textContent).not.toContain("Roll Back");
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
 it.each([
@@ -2070,7 +1935,7 @@ it.each([
       "No interrupted update needs recovery.",
     );
     expect(dialog.textContent).not.toMatch(
-      /Roll Back|Check for Updates|Download Update|Install and Relaunch|Skip This Version|Remind Me Later|Update settings|What’s new|WORK_PENDING/,
+      /Check for Updates|Download Update|Install and Relaunch|Skip This Version|Remind Me Later|Update settings|What’s new|WORK_PENDING/,
     );
     expect(dialog.querySelector(".update-check")).toBeNull();
     await act(async () => button(dialog, "Done").click());
@@ -2080,40 +1945,27 @@ it.each([
 );
 
 // B04 DOM fixtures: presentation and dispatch fences, not native recovery proof.
-it.each([
-  { phase: "recovery", version: "1.0", blockedBy: null },
-  { phase: "failed", code: "RECOVERY_REQUIRED", recoveryRequired: true },
-] satisfies WindowSnapshot["update"][])(
-  "B04 %j keeps unfinished update diagnostics read-only",
-  async (update) => {
-    const { host, c, f } = await mount();
-    await act(async () => {
-      f.emit("update", update);
-      c.overlay("update-recovery");
+it("B04 keeps unfinished update diagnostics read-only", async () => {
+  const { host, c, f } = await mount();
+  vi.mocked(f.api.installedUpdate).mockClear();
+  await act(async () => {
+    f.emit("update", {
+      phase: "failed",
+      code: "RECOVERY_REQUIRED",
+      recoveryRequired: true,
     });
-    const copy = host
-      .querySelector("dialog")!
-      .textContent!.replace(/\s+/gu, " ");
-    expect(copy).toContain(
-      "Viewing it does not resume the helper or repeat the update.",
-    );
-    expect(copy).toContain("Farol installs newer releases only.");
-    expect(copy).not.toContain("Farol will quit");
-    if (update.phase === "recovery") {
-      expect(host.querySelector("dialog .update-state")?.textContent).toBe(
-        "The update didn’t finish. Farol checks it again the next time it starts.",
-      );
-      expect(copy).not.toContain("still installed and works");
-    }
-    expect(copy).not.toContain("Recover");
-    expect(copy).not.toContain("Roll Back");
-    expect(copy).not.toContain("restart into the new version");
-    expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "recover" });
-    expect(f.api.installedUpdate).not.toHaveBeenCalledWith({
-      kind: "rollback",
-    });
-  },
-);
+    c.overlay("update-recovery");
+  });
+  const copy = host.querySelector("dialog")!.textContent!.replace(/\s+/gu, " ");
+  expect(copy).toContain(
+    "Viewing it does not resume the helper or repeat the update.",
+  );
+  expect(copy).toContain("Farol installs newer releases only.");
+  expect(copy).not.toContain("Farol will quit");
+  expect(copy).not.toContain("Recover");
+  expect(copy).not.toContain("restart into the new version");
+  expect(f.api.installedUpdate).not.toHaveBeenCalled();
+});
 it("B04 an ordinary successful target update explains restart with its available version", async () => {
   const { host, c, f } = await mount();
   await act(async () => {
@@ -2962,7 +2814,11 @@ it("dialog retains an unknown automatic preference without permitting another sa
 it("normal update recovery stays separate from Unresolved actions", async () => {
   const { host, c, f } = await mount();
   await act(async () => {
-    f.emit("update", { phase: "recovery", version: "0.2.2", blockedBy: null });
+    f.emit("update", {
+      phase: "failed",
+      code: "UPDATE_HANDOFF_UNKNOWN",
+      recoveryRequired: true,
+    });
     c.overlay("update");
   });
   expect(

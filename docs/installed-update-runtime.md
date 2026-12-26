@@ -3,11 +3,11 @@
 The 2026-10-22 unsigned beta update contract automatically settles an interrupted
 journal from the installed tree digest and build identity once the original
 helper is confirmed ended. Target content completes the update; source content
-records rollback and permits a later update attempt. The existing rollback
+records `rolled_back` and permits a later update attempt. That
 receipt keeps that target deferred for scheduled automatic installation across
 restarts; an explicit Download/Restart can retry it. A newer target is unaffected.
-Only content matching neither accepted build requires an error. Companion bundles are retained as
-recovery evidence; a matching `previous.app` enables manual rollback. A helper
+Only content matching neither accepted build requires an error. Companion bundles are
+evidence until the operation is settled, and are deleted after it. A helper
 exit before journal creation clears the pending operation and unfinished copy,
 including when `helper.log.jsonl` exists. No recovery view is shown for these
 known outcomes. Unknown helper/process or native-effect outcomes remain fenced.
@@ -127,7 +127,8 @@ rechecks the held and named slot identity, and issues one LaunchServices open of
 that same permanent path. The outer bundle remains unsigned; these executable
 checks do not prove publisher identity. The existing correlated startup hint and
 operation journal remain in use. Historical private launch images are retained
-under their original operation owners; no background cleanup or replay is added.
+under their original operation owners and never replayed; they go with the other
+images [once an update has settled](#what-a-settled-update-leaves).
 
 The reopened app waits for the helper that opened it and then measures the app
 itself, under separate bounds. A helper still running is polled for at most its
@@ -482,9 +483,7 @@ A confirmed `not_started` launcher result is separate from an unknown no-PID
 outcome. Only the launcher's pre-spawn preflight result or confirmed terminal
 native exec failure can establish that no helper existed. Apply rechecks the source and absent journal, records the refusal,
 then durably transitions to preparation cleanup before reclaiming its copy. An
-interrupted cleanup is reconciled on startup without dispatch. Rollback/recovery
-records the same no-spawn proof in its exact restore intent and rechecks unchanged
-journal and installed identity before clearing it. A lost proof or unknown close
+interrupted cleanup is reconciled on startup without dispatch. A lost proof or unknown close
 remains blocked; no-PID alone never permits another attempt.
 
 Normal Quit cancels this updater lifetime's HTTPS requests and waits through the
@@ -530,63 +529,132 @@ request, task or helper is repeated during that reconciliation.
 After the running package and predecessor are reconciled with a settled operation,
 the archive is reclaimed through its bounded, checksum-verified descriptor. A
 zero-length archive reconciles a completed truncation after interruption. Only
-then is archive release recorded in the durable receipt. The previous installed
-app remains retained; rollback still requires a compatible state reader. No
+then is archive release recorded in the durable receipt. No
 workspace or settings are reclaimed.
 
-At startup the updater reads the same operation journal and measures the current
-slot and predecessor/staged/failed pair. It does not launch a helper while
-rendering or silently download a replacement. A settled target offers the measured
-predecessor through **Quit & Restore Previous Version** only when the known
-state-reader boundary allows restoration. From beta.12, completed supervised
-Shell results use format v6, which beta.11 and earlier readers reject. Restoring
-those predecessors is blocked before app exchange, including recovery paths;
-records are never rewritten or downgraded to make an old reader accept them.
-The predecessor bundle and current records remain retained. An interrupted
-`rollback_started` journal cannot prove whether the target wrote newer state.
-For an incompatible predecessor, **Finish Recovery** can therefore retain the
-exact verified current target and its exact `previous.app`, settling forward to
-`verified` without exchanging either app. Both identities are rechecked after
-Quit under the owner lease. Other incompatible pairs refuse before the helper
-authorizes Quit. No journal history or state downgrade is inferred from a missing
-launch record. This guard does not qualify rollback compatibility for later
-versions. Known interrupted source/target content now settles automatically after
-confirmed helper exit, as described above. No helper or Quit is dispatched for
-that readback; profile data and companion bundles remain preserved. Explicit
-manual rollback still acquires work admission, records dispatch intent and uses
-the normal Quit protocol. Requested relaunch follows either verified target or
-restored source content; source launch uses `rollback_launch_requested` and
-`rollback_completed`. The startup guard observes the original helper's completion
-before acquiring the startup lease, including an apply that rolled back. Unknown
-launch outcomes remain fenced and are never replayed.
+At startup the updater reads the same operation journal and measures the
+installed application. It does not launch a helper while rendering or silently
+download a replacement. Known source or target content settles automatically after
+confirmed helper exit, as described above, without a helper or a Quit; profile
+data is preserved. The startup guard observes the original helper's completion
+before acquiring the startup lease, including an apply that put the source back.
+Unknown launch outcomes remain fenced and are never replayed.
 
 Once dispatch intent requires admission to remain held, the runtime retains the
 admission handle itself, including its kernel lease, until the process exits.
 Returning an unknown result or closing the updater during Quit does not release
 that fence. Confirmed pre-mutation refusals still explicitly release admission.
 Disposable host tests force garbage collection and verify that a separate process
-cannot acquire the real lease after apply, rollback or recovery returns or closes.
+cannot acquire the real lease after an apply returns or closes.
 
-Restore dispatch records its own helper PID before request bytes and enriches it
-with the observed start time, using the same launch callback as apply. If that
-helper is confirmed ended, the journal is unchanged, and the installed build and
-accepted companion still match, startup records that interrupted outcome and
-clears only that restore intent. It offers the existing explicit rollback/recovery
-action without launching another helper. Missing legacy identity, a live or
-unobservable PID, changed journal/build/companion, or uncertain cleanup remains
-blocked. A null start time permits reconciliation only when the recorded PID is
-confirmed absent; it never proves a present process is a replacement.
+A rolled-back or cancelled build is not automatically offered again. This
+lifecycle never modifies workspaces/settings to make an update admissible.
 
-A restore intent whose result is still unknown stays blocked. A matching changed
-terminal journal plus measured running build reconciles it on the next launch.
-A rolled-back or cancelled build is not automatically offered again. All prior
-payloads and journals remain available; this lifecycle never deletes the
-predecessor or modifies workspaces/settings to make an update admissible.
+### What a settled update leaves
+
+Farol keeps no earlier version. The old application stays for as long as an
+update can still need it: the helper puts it back when the new one does not match
+(`rolled_back`), and an interrupted exchange is settled from what is there. When
+the new version has started and its operation is settled, the Go core deletes what
+is left, in the background of that start. The desktop asks for it
+(`release.delivery.begin`, kind `sweep`) and says only what it alone knows: where the
+Codex configuration is, its own build and, if the core asks, the measured digest of
+that build. A call handles at most one image. A Restart, or a Quit that installs, ends
+the call under way (`release.delivery.cancel`, kind `sweep`), waits for its end and
+lets none begin after it: a listing or a reading ends at once, a removal after the
+present entry, and the next start does the rest. This comes before anything of the
+desktop is let go for the update. The core answers only when no sweep runs, and is not
+asked when the last call has already said so. Without an answer the update is refused
+(`UPDATE_WORK_PENDING`), the window stays as it is and no helper starts. What goes:
+
+- `previous.app`, `staged.app` and `failed.app` of every operation with a
+  finished journal, which includes those that 0.5.24 to 0.5.34 kept;
+- captured execution images other than the one this process runs from.
+
+Journals, receipts and logs stay; they are small and say what happened.
+
+Nothing goes while an update, a download, a cleanup or a restore of an earlier
+version is open, nor from an operation whose journal is missing, unreadable or
+unfinished. An image stays when it is a link, another user's, wholly or partly on
+another volume, in use by a process, named by the saved configuration, or on a disk
+that does not say when an entry was made.
+
+A name is no permission, and neither is a layout. An image goes only if its whole
+content, read again right before, has the digest that Farol recorded for it
+(`farol.tree-digest/v2`):
+
+| Image                                           | Its digest is                                                   |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| `installed-execution/<digest>`, its `Farol.app` | the name of the folder                                          |
+| `<operation>/previous.app`                      | the journal's `source`; its `target` if the update was put back |
+| `<operation>/staged.app`                        | the journal's `target`; its `source` if the update completed    |
+| `<operation>/failed.app`                        | the journal's `target`                                          |
+| `<operation>/launch-Farol.app`                  | the journal's `target`                                          |
+
+This is so in every version since 0.5.24. The second case of `previous.app` and
+`staged.app` is a helper that ended between an exchange and the rename after it: the
+next start settled the operation by what is installed, and the other application is
+still under the name it had. `launch-Farol.app` is from the Python helper only.
+
+Anything else stays, with one line in the log: another file, a missing one, one that
+cannot be read. Such an image is measured again at every start. A `.DS_Store` file is
+allowed beside `Farol.app` in a capture, where the digest does not reach, and nowhere
+else. That keeps for good what the updater itself refused after the exchange: its
+`failed.app` does not have the target's content. A copy into `staged.app` that was stopped has no journal,
+so it was never removed here: the desktop removes it with the preparation that it
+belongs to. An image with more
+than 10,000 entries stays too. All of this is asked for each image again, right before
+it is taken away. A start that finds nothing to remove lists no processes and measures
+nothing.
+
+The core opens the folder of updates once and reaches everything from there, by
+descriptors and without following a link, and enters nothing that is mounted there: on
+Linux the kernel refuses that (`openat2`), on macOS the number of the volume tells.
+While the content is measured, every entry is listed by path, kind, inode and birth.
+Before the image is renamed to `.spent-<32 hex digits>`, a record of the same name with
+`.json` is written beside it, synced and only then given that name
+(`farol.image-removal/1`: which folder, which object, both names, and the list). The
+rename replaces nothing, and the renamed object is compared with the record: another one
+gets its name back.
+
+The removal, fresh or after a crash, takes an entry only if the list has that very one.
+A missing entry is fine. An added or exchanged one ends the removal, and all that is
+left stays with its record. Before each entry, each rename and the end of the record,
+every folder above, up to the folder of updates at its own path, is still where it was
+found; one that was moved away takes the rest and the record along. The record itself is
+one object: it is published, read, and taken away only while the same file has the same
+bytes. An entry that cannot be removed does not keep the others. A whole record of this
+folder without a retired image has nothing left to allow and goes; any other doubt, such
+as a torn record or a `.spent-` name without one, stays. Something that has the first
+name again takes the references to that name only if it is a folder of its own; through a
+link they still mean the retired image.
+
+Not defended is a change between the last look at one entry and its `unlink`, and one
+that writes into a listed file after it was measured.
+
+A failed deletion shows no error, blocks neither another image nor an update, and is
+tried again at the next start.
+
+### Restore records of earlier versions
+
+Versions up to 0.5.34 could go back to the predecessor or ask the helper to
+finish an update, and wrote `restore-pending.json` first. Nothing writes that
+record any more, but one that was cut short is still read, and settled only by
+evidence. If its helper is confirmed ended, the installed content decides as for
+any other operation, `restore-exit.json` says when the helper had changed
+nothing, and the record is removed. A record that says its helper never started
+is removed when journal and installed build are as it recorded them. A helper
+that is not named, is alive or cannot be observed, another installed build, or a
+record that cannot be read keeps recovery fenced: the update shows as unfinished,
+and no new update starts. Nothing is launched to resolve it. A null start time
+permits settlement only when the recorded PID is confirmed absent.
+
+### What these tests show
 
 These source tests exercise ports and disposable filesystem state. They are not
 proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
-configuration preservation or rollback on the owner's live installation. Those
-require separate release/update receipts from the accepted packaged candidate.
+or configuration preservation on the owner's live installation. Those require
+separate release/update receipts from the accepted packaged candidate.
 
 `tests/integration/update-kills.test.ts` runs a whole update on Linux: the
 desktop's own startup, updater and Quit as a process of its own, the real Go
@@ -761,8 +829,7 @@ An entry that holds nothing at all is what a kill leaves between the `mkdir` and
 the first lease, or between the removal of the lease and that of the directory.
 The engine takes it with one `rmdir`, whatever its age, once it is checked like
 any other: private, ours and unchanged. Only the one owner of the profile
-reclaims, so no process is about to write a lease there; the desktop's own
-reclaim leaves it to the rule below.
+reclaims, so no process is about to write a lease there.
 
 Any other entry with no lease (an older build left it, or a kill before the first
 lease had its name) is removed only when it is older than 24 hours and no entry in the same parent is live, unknown,
@@ -958,20 +1025,14 @@ stage or did not cover it), `UPDATE_DOWNLOAD_STAGE_CHANGED` and
 `UPDATE_DOWNLOAD_STAGE_DISPLACED`. A live or unobservable producer still reports
 `UPDATE_STAGING_OUTCOME_UNKNOWN`.
 
-Every recursive removal of a stage or its tombstone goes through one function
-(`removeDownloadStage`), and a test guards that no other path calls the
-recursive remove for one. That function takes exactly one of two authorizations.
-The default is the extraction reclaim, which it runs first for either phase: it
-deletes only a directory that pass scanned and cleared, and that is required for
-recovery, startup and any leftover tombstone. The other is an in-process
-settlement proof, passed only by the call that created the stage (this lifetime
-allocated it) on its own known-failure cleanup: the producer returned a result
-and its extraction was discarded, so no child of that call can still be writing.
-It is what lets the supervised controller, which never runs the reclaim, clean up
-a known import or verification failure and a failed Ready write whose absence is
-confirmed. It still does the tombstone rename and the identity comparison, and a
-call that cannot prove settlement (an unknown verifier outcome) never passes it. The
-one window left is between the tombstone's last identity comparison and the
+The engine does all this (`services/delivery`, `Reconcile`). The supervised
+controller runs without one and never judges an extraction, so its own
+`removeDownloadStage` removes less: a stage that this very lifetime allocated,
+after its own known import or verification failure or a failed Ready write whose
+absence is confirmed, when no child of that call can still be writing; and an
+empty stage whose identity was never recorded. It does the same tombstone rename
+and identity comparison. Any other stage, and every leftover tombstone, stays
+with its intent for the next ordinary start. The one window left is between the tombstone's last identity comparison and the
 removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.
@@ -1099,6 +1160,6 @@ Diagnostics; they do not add technical warnings to the ordinary update dialog.
 Starting with 0.2.1 the public release version uses ordinary semantic versions
 and the stable GitHub channel. Build numbers still increase, while existing
 bundle IDs, product identity, process names and profile paths remain compatible.
-The old beta readers stay available for predecessor/recovery evidence. The beta
+The old beta readers stay available for the records of earlier versions. The beta
 to stable transition requires a qualified closed replacement because older
 installed builds discover only the beta feed; subsequent stable updates use OTA.

@@ -39,7 +39,6 @@ export type AdmissionPorts<Quit, Confirmation> = Readonly<{
     settled: () => Promise<boolean>,
     quit?: Quit,
     confirmation?: Confirmation,
-    restoring?: true,
   ): Promise<Admission>;
   // Whether the desktop's outstanding work has drained.
   drained(beforeEffect: () => void): Promise<boolean>;
@@ -62,20 +61,17 @@ export function createAdmissionGate<Quit, Confirmation>(
       beforeEffect: () => void = () => undefined,
       quit?: Quit,
       confirmation?: Confirmation,
-      restoring = false,
     ): Promise<Admission> {
       if (releaseUnconfirmed)
         return { ok: false, code: "UPDATE_BROWSER_RELEASE_UNCONFIRMED" };
       try {
         beforeEffect();
         const settled = () => ports.drained(beforeEffect);
-        const admission = restoring
-          ? await ports.acquire(settled, quit, confirmation, true)
-          : confirmation
-            ? await ports.acquire(settled, quit, confirmation)
-            : quit
-              ? await ports.acquire(settled, quit)
-              : await ports.acquire(settled);
+        const admission = confirmation
+          ? await ports.acquire(settled, quit, confirmation)
+          : quit
+            ? await ports.acquire(settled, quit)
+            : await ports.acquire(settled);
         if (
           !admission.ok &&
           admission.code === "UPDATE_BROWSER_RELEASE_UNCONFIRMED"

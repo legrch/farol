@@ -1,8 +1,8 @@
 {
   "about": [
-    "The folders that a package is unpacked in, as the desktop's src/modules/release/infra/native and the engine's infra/native/verification must both treat them. Clocks and ps read UTC, and <root> is the update root.",
+    "The folders that a package is unpacked in, as the engine's infra/native/verification must treat them. The desktop's src/modules/release/infra/native replays the leases and the packages. Clocks and ps read UTC, and <root> is the update root.",
     "extractor: the digest of the one extractor both start.",
-    "leases: after these steps the lease is exactly this text. An extraction below holds such a text, so each side cleans up what either wrote.",
+    "leases: after these steps the lease is exactly this text. An extraction below holds such a text, so the engine cleans up what either side wrote.",
     "cleanups: entries in the update root, with a lease text or none, an age by the hour and a mode; what ps says of a process id, absent when it is not named; and what one cleanup does.",
     "packages: the documents of a package and what the content verifier measured, each edited; and whether the package is taken. A core digest or a repeated declaration that no edit names follows the declaration."
   ],

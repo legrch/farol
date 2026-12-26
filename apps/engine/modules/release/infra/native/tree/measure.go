@@ -42,3 +42,18 @@ func (Measurer) Measure(ctx context.Context, path, treeSHA256 string) (failure e
 	_, err = v.Verify(ctx)
 	return err
 }
+
+// Seen is told of an entry before it is measured: the open folder that has it, its
+// path in the tree and its inode.
+type Seen func(folder int, path string, inode uint64) error
+
+// Held measures, as Measure does, the tree that app holds open and that has the name
+// in parent. It tells seen of every entry, and the first error of seen ends it.
+func Held(ctx context.Context, parent, app *os.File, name, treeSHA256 string, seen Seen) error {
+	if parent == nil || app == nil || seen == nil || !component(name) || !hex64(treeSHA256) {
+		return refuse(CodeInput)
+	}
+	v := &Verifier{parent: parent, app: app, leaf: name, expected: Expected{TreeSHA256: treeSHA256}, measured: true, seen: seen}
+	_, err := v.Verify(ctx)
+	return err
+}

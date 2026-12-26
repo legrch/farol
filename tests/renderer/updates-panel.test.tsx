@@ -193,9 +193,9 @@ it("rechecks version and applying admission at the existing owner", async () => 
 });
 it("preserves the existing shell recovery route without dispatching recovery automatically", async () => {
   const f = await owner({
-    phase: "recovery",
-    version: "0.4.1",
-    blockedBy: null,
+    phase: "failed",
+    code: "UPDATE_HANDOFF_UNKNOWN",
+    recoveryRequired: true,
   });
   f.receive({ sequence: 1, intent: { kind: "recovery" } });
   expect(f.c.getSnapshot().overlay).toBe("update-recovery");
@@ -346,12 +346,8 @@ it("explains why the updater is unavailable in an uninstalled Dev", async () => 
   await act(async () => root.unmount());
 });
 
-it("offers recovery only for an interrupted update, not a retained predecessor", async () => {
-  const f = await owner({
-    phase: "idle",
-    checkedAt: null,
-    rollbackVersion: "0.3.0",
-  });
+it("offers recovery only for an interrupted update", async () => {
+  const f = await owner({ phase: "idle", checkedAt: null });
   let emit!: (state: unknown) => void;
   const api: UpdatesAPI = {
     state: async () => ({
@@ -372,9 +368,9 @@ it("offers recovery only for an interrupted update, not a retained predecessor",
   await act(async () => root.render(<UpdatesWindow api={api} />));
   expect(host.textContent).not.toContain("Review Recovery in Farol");
   const recovery = await owner({
-    phase: "recovery",
-    version: "0.4.1",
-    blockedBy: null,
+    phase: "failed",
+    code: "UPDATE_HANDOFF_UNKNOWN",
+    recoveryRequired: true,
   });
   await act(async () =>
     emit({
@@ -439,10 +435,6 @@ it.each([
   [
     { ...ready, blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN" },
     "could not confirm that ChatGPT is idle",
-  ],
-  [
-    { phase: "recovery", version: "0.4.1", blockedBy: "UPDATE_BROWSER_DRAFT" },
-    "unsent ChatGPT draft",
   ],
   [
     { ...ready, blockedBy: "UPDATE_CONNECTOR_ACTIVE" },

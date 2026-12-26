@@ -103,11 +103,6 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/domain/predecessor.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/domain/version.ts"
     },
     {

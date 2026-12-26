@@ -144,7 +144,7 @@ func launchBound(request release.HelperRequest, shared bool, arguments []string)
 	return expected != "" && arguments[2] == expected
 }
 
-// LaunchPrevious never opens previous.app: rollback has restored the accepted
+// LaunchPrevious never opens previous.app: compensation has restored the accepted
 // source into the canonical absolute slot before this method is reachable.
 func (r *runtime) LaunchPrevious(ctx context.Context) error {
 	self, err := r.SelfIdentity(ctx)
@@ -188,7 +188,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 }
 
 // previousArguments launches the accepted source from the permanent slot with
-// the hint of a completed rollback.
+// the hint of a completed compensation.
 func (r *runtime) previousArguments(self release.HelperSelfIdentity) ([]string, error) {
 	hint, err := (protocol.JSONCodec{}).Relaunch(client.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
 	if err != nil {
@@ -248,9 +248,8 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 			if err := verify(c, r.config.Request.Action == "apply" && build == r.config.Request.Target); err != nil {
 				return err
 			}
-			// The source runs where a rollback would have put it back; a target,
-			// installed by an apply or left by a rollback that never began, runs
-			// as a completed update.
+			// The source runs where a compensation would have put it back; a target
+			// that an apply installed runs as a completed update.
 			var arguments []string
 			if build == r.config.Request.Source {
 				arguments, err = r.previousArguments(self)

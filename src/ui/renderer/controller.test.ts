@@ -809,15 +809,9 @@ describe("normal Quit preference command provenance", () => {
 
   it.each<WindowSnapshot["update"]>([
     { phase: "unavailable", code: "UPDATE_NOT_INSTALLED" },
-    {
-      phase: "idle",
-      checkedAt: null,
-      blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
-    },
     { phase: "checking" },
     { phase: "downloading" },
     { phase: "applying", version: "0.2.1" },
-    { phase: "recovery", version: "0.2.1", blockedBy: null },
     {
       phase: "ready",
       version: "0.2.1",
@@ -859,7 +853,13 @@ describe("normal Quit preference command provenance", () => {
         enabled: false,
       },
     },
-    { ...off, blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN" },
+    {
+      phase: "ready",
+      version: "0.2.1",
+      deferred: false,
+      blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
+      installOnQuitPreference: off.installOnQuitPreference,
+    },
     {
       ...off,
       installOnQuitPreference: {
@@ -2790,32 +2790,6 @@ it("R30 repeated native actions and background completion do not navigate", asyn
   expect(c.getSnapshot().sidebar).toBe("full");
   c.dispose();
 });
-it.each(["rollback", "recover"] as const)(
-  "refuses retired %s intent without changing an unknown update or dispatching",
-  async (action) => {
-    const f = fixture();
-    const c = new WindowController(f.api);
-    await c.start();
-    f.emit("update", {
-      phase: "idle",
-      checkedAt: null,
-      rollbackVersion: "0.9",
-    });
-    vi.mocked(f.api.installedUpdate).mockRejectedValueOnce(
-      new Error("reply lost"),
-    );
-    expect((await c.update("check")).state).toBe("unknown");
-    const before = c.getSnapshot();
-    vi.mocked(f.api.installedUpdate).mockClear();
-    expect(await c.update(action)).toMatchObject({
-      state: "refused",
-      code: "UPDATE_FORWARD_ONLY",
-    });
-    expect(c.getSnapshot()).toBe(before);
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-    c.dispose();
-  },
-);
 it("R20 observes exact pending edit without sending an acknowledgement or new effect", async () => {
   const f = fixture();
   const c = new WindowController(f.api);
@@ -2958,7 +2932,6 @@ it("R24 unavailable/unknown release responses never imply applied completion", a
     phase: "failed",
     code: "UPDATE_OUTCOME_UNKNOWN",
     recoveryRequired: false,
-    rollbackVersion: null,
   });
   expect((await c.update("check")).state).toBe("unknown");
   c.dispose();

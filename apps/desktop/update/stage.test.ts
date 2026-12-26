@@ -13,7 +13,6 @@ import {
   downloadIntentConflicts,
   downloadRecoveryAtStartup,
   downloadStageIdentityChanged,
-  downloadStageScan,
   emptyRecoveryOutcome,
   handoffAdmitted,
   helperNoEffectCode,
@@ -27,11 +26,9 @@ import {
   quitTimerDelayMs,
   readinessTimeoutMs,
   restoreExitWitnessApplies,
-  restoreFailureHandoff,
   restoreNotStartedMismatch,
   retainedBuildRelation,
   retainedReadyReclaimable,
-  rollbackVersionFor,
   settledReceiptUnchanged,
   startupSettlement,
   unadmittedHandoff,
@@ -193,80 +190,6 @@ describe("download staging", () => {
     expect(claimableInterruptedDownload(stage())).toBe(false);
     expect(claimableInterruptedDownload(stage("verifying"))).toBe(true);
     expect(claimableInterruptedDownload(stage("downloading"))).toBe(true);
-  });
-
-  describe("a download stage that may hold verifier extractions", () => {
-    const root = "/u/installed-updates";
-    const stage = `${root}/download-${"a".repeat(32)}`;
-    const other = `${root}/download-${"b".repeat(32)}`;
-    const at = (path: string, ino = 1n) => ({ path, dev: 7n, ino });
-    const scan = (
-      over: Partial<{
-        kept: { entry: string }[];
-        unscanned: string[];
-        scanned: { path: string; dev: bigint; ino: bigint }[];
-        root: object | null;
-        incomplete: boolean;
-      }> = {},
-    ) => ({
-      kept: [],
-      unscanned: [],
-      scanned: [at(root, 5n), at(stage, 9n)],
-      root: {},
-      incomplete: false,
-      ...over,
-    });
-
-    it("yields the identity the pass scanned when it kept nothing inside", () => {
-      expect(downloadStageScan(scan(), root, stage)).toEqual({
-        dev: 7n,
-        ino: 9n,
-      });
-    });
-    it("ignores what the scan kept in another staging parent", () => {
-      expect(
-        downloadStageScan(
-          scan({
-            kept: [
-              { entry: `${root}/farol-update-verify-x` },
-              { entry: `${other}/farol-update-verify-y` },
-            ],
-          }),
-          root,
-          stage,
-        ),
-      ).toEqual({ dev: 7n, ino: 9n });
-    });
-    it("is unknown while any extraction inside it was kept", () => {
-      expect(
-        downloadStageScan(
-          scan({ kept: [{ entry: `${stage}/farol-update-verify-z` }] }),
-          root,
-          stage,
-        ),
-      ).toBeNull();
-    });
-    it("reports a stage the pass never listed as absent, not as clear", () => {
-      expect(
-        downloadStageScan(
-          scan({ scanned: [at(root, 5n), at(other, 3n)] }),
-          root,
-          stage,
-        ),
-      ).toBe("absent");
-    });
-    it.each([
-      ["the stage was skipped", { unscanned: [stage] }],
-      ["the update root was skipped", { unscanned: [root] }],
-      ["the update root was never scanned", { scanned: [at(stage, 9n)] }],
-      ["the update root could not be captured", { root: null }],
-      ["an error cut the pass short", { incomplete: true }],
-    ])("is unknown when %s", (_name, over) => {
-      expect(downloadStageScan(scan(over), root, stage)).toBeNull();
-    });
-    it("is unknown when no scan ran", () => {
-      expect(downloadStageScan(null, root, stage)).toBeNull();
-    });
   });
 
   describe("keptExtractionFencesVerification", () => {
@@ -617,69 +540,6 @@ describe("restore exit witness", () => {
     expect(
       restoreExitWitnessApplies({ pending: p, journalPhase, current }),
     ).toBe(false);
-  });
-});
-
-describe("rollback availability", () => {
-  const requires = (_source: string, _target: string) => false;
-  it("is offered for a completed operation with its preserved source", () => {
-    expect(
-      rollbackVersionFor({
-        phase: "completed",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: requires,
-      }),
-    ).toBe(source.version);
-  });
-  it("is never offered after a rollback", () => {
-    expect(
-      rollbackVersionFor({
-        phase: "rolled_back",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: requires,
-      }),
-    ).toBeUndefined();
-  });
-  it("is not offered without a matching preserved predecessor", () => {
-    for (const predecessor of [null, other, target])
-      expect(
-        rollbackVersionFor({
-          phase: "completed",
-          predecessor,
-          operation,
-          requiresStateRecovery: requires,
-        }),
-      ).toBeUndefined();
-  });
-  it("is not offered when the predecessor needs state recovery", () => {
-    const seen: string[][] = [];
-    expect(
-      rollbackVersionFor({
-        phase: "completed",
-        predecessor: source,
-        operation,
-        requiresStateRecovery: (from, to) => {
-          seen.push([from, to]);
-          return true;
-        },
-      }),
-    ).toBeUndefined();
-    expect(seen).toEqual([[source.version, target.version]]);
-  });
-  it("asks about state recovery only for a matching predecessor", () => {
-    let asked = 0;
-    rollbackVersionFor({
-      phase: "completed",
-      predecessor: other,
-      operation,
-      requiresStateRecovery: () => {
-        asked += 1;
-        return false;
-      },
-    });
-    expect(asked).toBe(0);
   });
 });
 
@@ -1149,14 +1009,6 @@ describe("helper launch outcomes", () => {
       status: "blocked",
       code: "UPDATE_PREPARE_FAILED",
     });
-    expect(restoreFailureHandoff(true)).toEqual({
-      status: "unknown",
-      code: "UPDATE_RESTORE_OUTCOME_UNKNOWN",
-    });
-    expect(restoreFailureHandoff(false)).toEqual({
-      status: "blocked",
-      code: "UPDATE_RESTORE_PREPARE_FAILED",
-    });
     expect(applyUnsettledCode(true)).toBe("UPDATE_HANDOFF_UNKNOWN");
     expect(applyUnsettledCode(false)).toBe("UPDATE_STAGING_OUTCOME_UNKNOWN");
   });
@@ -1165,7 +1017,6 @@ describe("helper launch outcomes", () => {
     for (const refusal of [
       quitFailureHandoff(true),
       prepareFailureHandoff(true),
-      restoreFailureHandoff(true),
       unadmittedHandoff("outcome_unknown"),
       verificationHandoff("outcome_unknown"),
     ])

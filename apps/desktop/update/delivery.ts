@@ -15,6 +15,8 @@ import {
   type ReleaseDeliveryOpened,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
+  type ReleaseDeliverySweep,
+  type ReleaseDeliverySwept,
 } from "../bridge/wire.ts";
 
 // How long Go may hold one wait, and how much longer the client waits for it.
@@ -78,6 +80,19 @@ export class UpdateDelivery {
     void cancelled(this.core).catch(() => undefined);
   }
 
+  /** Ends the sweep under way and every later one. True only when the core says
+   * that none runs: one that does not answer may still be removing. */
+  async endSweep(): Promise<boolean> {
+    try {
+      const outcome = await once(this.core, "release.delivery.cancel", {
+        kind: "sweep",
+      });
+      return outcome?.status === "ok";
+    } catch {
+      return false;
+    }
+  }
+
   async find(
     installed: Readonly<{ version: string; buildVersion: string }>,
     channel: "stable" | "owner-beta",
@@ -139,6 +154,12 @@ export class UpdateDelivery {
   /** Ends a download that an ended process left behind. */
   reconcile(): Promise<Delivered<unknown>> {
     return this.run("reconcile", {});
+  }
+
+  /** Removes at most one application image that nothing needs any more. It runs
+   * beside the other work. */
+  sweep(asked: ReleaseDeliverySweep): Promise<Delivered<ReleaseDeliverySwept>> {
+    return this.run("sweep", { ...asked });
   }
 
   /** Without the tools that judge a package nothing is asked of Go. */
@@ -232,6 +253,7 @@ const results = {
   reclaim: "Empty",
   cleanup: "ReleaseDeliveryCleaned",
   reconcile: "Empty",
+  sweep: "ReleaseDeliverySwept",
 } as const;
 
 const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({

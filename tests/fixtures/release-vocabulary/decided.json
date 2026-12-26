@@ -1790,6 +1790,10 @@
         "installedDigest",
         "lock"
       ]
+    },
+    {
+      "why": "The name of a parameter: it took the record of a restore, which this version does not start. The record itself is still read, with every member it had.",
+      "gone": ["intent"]
     }
   ]
 }

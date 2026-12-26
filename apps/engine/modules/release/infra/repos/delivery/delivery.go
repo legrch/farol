@@ -97,7 +97,17 @@ func (r *Repo) read(root, name string) ([]byte, time.Time, error) {
 		return nil, time.Time{}, err
 	}
 	defer func() { _ = directory.Close() }()
-	at := int(directory.Fd())
+	return Read(int(directory.Fd()), name)
+}
+
+// Read is the private file of that name in the directory that at holds open, read
+// as a record is; nil without an error only when there is none.
+func Read(at int, name string) ([]byte, time.Time, error) {
+	return ReadUpTo(at, name, codec.MaxRecordBytes)
+}
+
+// ReadUpTo is Read for a record that may have so many bytes.
+func ReadUpTo(at int, name string, most int64) ([]byte, time.Time, error) {
 	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
 		return nil, time.Time{}, nil
@@ -112,7 +122,7 @@ func (r *Repo) read(root, name string) ([]byte, time.Time, error) {
 		return nil, time.Time{}, err
 	}
 	if before.Mode&unix.S_IFMT != unix.S_IFREG || before.Mode&0o077 != 0 || before.Nlink != 1 ||
-		int(before.Uid) != os.Getuid() || before.Size > codec.MaxRecordBytes {
+		int(before.Uid) != os.Getuid() || before.Size > most {
 		return nil, time.Time{}, codec.Invalid
 	}
 	// One byte more shows a file that grew.

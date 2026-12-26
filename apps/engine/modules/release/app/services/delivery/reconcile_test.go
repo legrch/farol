@@ -70,10 +70,32 @@ func TestWhatIsNotProvenStays(t *testing.T) {
 		report.Faults = make([]lease.Fault, 1)
 		return report
 	}
+	// tombstone is the very folder under the name it has while it is removed, and
+	// cleanups that say something else of it.
+	tombstone := func(say func(*lease.Report)) func(*machine) {
+		return func(m *machine) {
+			m.folders[removing] = m.folders[folderName]
+			delete(m.folders, folderName)
+			m.report = func(int) lease.Report {
+				report := m.whole()
+				say(&report)
+				return report
+			}
+		}
+	}
 	for name, test := range map[string]struct {
 		change func(*machine)
 		code   delivery.Code
 	}{
+		"an extraction that may work in a folder that was being removed": {tombstone(func(report *lease.Report) {
+			report.Kept = []lease.Kept{{Entry: root + "/" + removing + "/verified-x"}}
+		}), delivery.ExtractionUnconfirmed},
+		"a folder that was being removed and is not read": {tombstone(func(report *lease.Report) {
+			report.Skip(root + "/" + removing)
+		}), delivery.ExtractionUnconfirmed},
+		"a folder that was being removed and is not seen": {tombstone(func(report *lease.Report) {
+			report.Scanned = report.Scanned[:1]
+		}), delivery.ExtractionUnconfirmed},
 		"a producer at work":        {func(m *machine) { m.alive = true }, delivery.ProducerUnconfirmed},
 		"an old record":             {func(m *machine) { m.pending.Folder = nil }, delivery.ProducerUnconfirmed},
 		"no record":                 {func(m *machine) { m.pending = nil }, delivery.StagingUnknown},
@@ -136,9 +158,16 @@ func TestWhatIsNotProvenStays(t *testing.T) {
 			m := abandoned()
 			test.change(m)
 			pending := m.pending
+			_, removed := m.folders[removing]
 			fails(t, m.reconcile(t), test.code, true)
 			if m.pending != pending {
 				t.Error("the record is gone")
+			}
+			if removed {
+				m.took(t)
+				if _, stays := m.folders[removing]; !stays {
+					t.Error("the folder is gone")
+				}
 			}
 		})
 	}

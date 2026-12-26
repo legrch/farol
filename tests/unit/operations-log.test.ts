@@ -423,51 +423,44 @@ it("retains an unmatched start across process replacement and appends its observ
   expect((await store.snapshot(5000)).entries[0]?.outcome).toBe("unknown");
 });
 
-it.each([
-  "check",
-  "download",
-  "apply",
-  "apply-on-quit",
-  "recover",
-  "rollback",
-  "recovery-check",
-])("records updater %s at its actual port once", async (kind) => {
-  const { recordedUpdaterPorts } =
-    await import("../../apps/desktop/operations/updater");
-  const { store, log } = setup();
-  const effect = vi.fn(async () => ({
-    ok: false,
-    code: "UPDATE_RECOVERY_REQUIRED",
-  }));
-  const ports = recordedUpdaterPorts(store, {
-    discover: effect,
-    download: effect,
-    restart: effect,
-    applyOnQuit: effect,
-    restore: effect,
-    recover: effect,
-  } as unknown as import("../../src/modules/release/app/installed").InstalledUpdaterPorts);
-  const update = {} as Parameters<typeof ports.restart>[0];
-  if (kind === "check") await ports.discover();
-  else if (kind === "download") await ports.download();
-  else if (kind === "apply") await ports.restart(update);
-  else if (kind === "apply-on-quit")
-    await ports.applyOnQuit!(
-      update,
-      {} as Parameters<NonNullable<typeof ports.applyOnQuit>>[1],
-    );
-  else if (kind === "recovery-check") await ports.recover();
-  else await ports.restore(kind as "recover" | "rollback");
-  expect(effect).toHaveBeenCalledOnce();
-  await store.flush(5000);
-  expect(reports(log)).toEqual([
-    {
-      source: "Updater",
-      kind: `update.${kind}`,
-      answered: { value: { ok: false, code: "UPDATE_RECOVERY_REQUIRED" } },
-    },
-  ]);
-});
+it.each(["check", "download", "apply", "apply-on-quit", "recovery-check"])(
+  "records updater %s at its actual port once",
+  async (kind) => {
+    const { recordedUpdaterPorts } =
+      await import("../../apps/desktop/operations/updater");
+    const { store, log } = setup();
+    const effect = vi.fn(async () => ({
+      ok: false,
+      code: "UPDATE_RECOVERY_UNAVAILABLE",
+    }));
+    const ports = recordedUpdaterPorts(store, {
+      discover: effect,
+      download: effect,
+      restart: effect,
+      applyOnQuit: effect,
+      recover: effect,
+    } as unknown as import("../../src/modules/release/app/installed").InstalledUpdaterPorts);
+    const update = {} as Parameters<typeof ports.restart>[0];
+    if (kind === "check") await ports.discover();
+    else if (kind === "download") await ports.download();
+    else if (kind === "apply") await ports.restart(update);
+    else if (kind === "apply-on-quit")
+      await ports.applyOnQuit!(
+        update,
+        {} as Parameters<NonNullable<typeof ports.applyOnQuit>>[1],
+      );
+    else await ports.recover();
+    expect(effect).toHaveBeenCalledOnce();
+    await store.flush(5000);
+    expect(reports(log)).toEqual([
+      {
+        source: "Updater",
+        kind: `update.${kind}`,
+        answered: { value: { ok: false, code: "UPDATE_RECOVERY_UNAVAILABLE" } },
+      },
+    ]);
+  },
+);
 
 it("extracts target-only metadata from a sealed workspace receipt", () => {
   const result = {

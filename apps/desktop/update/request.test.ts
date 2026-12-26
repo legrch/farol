@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRequest, restoreRequest } from "./request";
+import { applyRequest } from "./request";
 
 const d = (c: string) => c.repeat(64);
 const source = { digest: d("a"), version: "1.2.3", buildId: d("b") };
@@ -11,46 +11,6 @@ const predecessor = {
   quitDigest: d("e"),
   stateIdentity: { dev: "1", ino: "2" },
 } as never;
-
-describe("restoreRequest", () => {
-  it("relaunches and names the operation, slot and drain pair", () => {
-    expect(
-      restoreRequest({
-        action: "rollback",
-        operation,
-        installLocation: "shared",
-        pid: 4242,
-        processStart: "t0",
-      }),
-    ).toEqual({
-      action: "rollback",
-      ...operation,
-      installLocation: "shared",
-      drain: {
-        status: "reconciled",
-        acceptedSource: source.buildId,
-        acceptedTarget: target.buildId,
-      },
-      pid: 4242,
-      processStart: "t0",
-      waitSeconds: 120,
-      relaunch: true,
-    });
-  });
-  it("adds the presentation only when one is given", () => {
-    const input = {
-      action: "recover" as const,
-      operation,
-      installLocation: "legacy" as const,
-      pid: 1,
-      processStart: "t0",
-    };
-    expect(restoreRequest(input)).not.toHaveProperty("relaunchPresentation");
-    expect(
-      restoreRequest({ ...input, presentation: "sidecar-only" }),
-    ).toHaveProperty("relaunchPresentation", "sidecar-only");
-  });
-});
 
 describe("applyRequest", () => {
   const input = {

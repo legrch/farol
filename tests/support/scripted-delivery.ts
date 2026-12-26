@@ -1,0 +1,325 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Client } from "../../apps/desktop/bridge/client";
+import type { Outcome } from "../../apps/desktop/bridge/wire";
+import {
+  cleanupMarkerFor,
+  downloadIntentFor,
+  interruptedDownloadRecord,
+  newDownloadStage,
+  stageIdentityOf,
+} from "../../apps/desktop/update/intent";
+import { downloadFailureCode } from "../../apps/desktop/update/stage";
+import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
+import type {
+  PackageIdentity,
+  ReleaseManifest,
+  RetainedReleaseManifest,
+} from "../../src/modules/release/domain/github";
+
+type Fields = Readonly<Record<string, unknown>>;
+type Refused = Readonly<{ ok: false; code: string; retryAt?: number }>;
+type Lost = Readonly<{
+  ok: false;
+  kind: string;
+  certainty: "known" | "unknown";
+  reason?: string;
+}>;
+
+/** How the network and the packages of one test behave. A throw is an outcome that nobody knows. */
+export type DeliveryScript = Readonly<{
+  find(): Promise<
+    | Readonly<{
+        ok: true;
+        value: Readonly<{ manifest: ReleaseManifest; notes?: string }> | null;
+      }>
+    | Refused
+  >;
+  /** From the request to the judged package. */
+  download(
+    manifest: ReleaseManifest,
+    progress: Readonly<{
+      received(bytes: number): void;
+      /** Resolves once the record says that a package is judged. A success
+       * says so by itself; only a lost verifier needs this. */
+      verifying(): Promise<void>;
+    }>,
+  ): Promise<Readonly<{ ok: true; value: { handle: string } }> | Refused>;
+  verify(
+    handle: string,
+    manifest: RetainedReleaseManifest,
+  ): Promise<
+    | Readonly<{
+        ok: true;
+        value: { identity: PackageIdentity; stagedAppPath: string };
+      }>
+    | Lost
+  >;
+  /** Removes the unpacked package; a throw leaves it there. */
+  discard(handle: string): Promise<unknown>;
+  reclaim(
+    handle: string,
+    manifest: RetainedReleaseManifest,
+  ): Promise<Readonly<{ ok: true }> | Lost>;
+  cancel(): void;
+  /** The sweep under way has to end; false is that it still runs. */
+  endSweep?(): Promise<boolean | undefined>;
+  /** Whether the answer that a sweep began is lost. */
+  loseSweep?(): boolean | undefined;
+  /** What the cleanup of a start says; undefined is a whole one that kept nothing. */
+  cleanup?(): Promise<Fields | undefined>;
+  /** What a sweep of the images says; undefined is that nothing is there. */
+  sweep?(asked: Fields): Promise<Fields | undefined>;
+  /** The code of a download that stays with its record. */
+  reconcile?(): Promise<string | undefined>;
+}>;
+
+class Failed extends Error {
+  constructor(
+    code: string,
+    readonly unknown: boolean,
+    readonly more: Fields = {},
+  ) {
+    super(code);
+  }
+}
+const uncertain = (code = "UPDATE_STAGING_OUTCOME_UNKNOWN") =>
+  new Failed(code, true);
+
+/**
+ * The engine's side of `release.delivery.*` for one lifetime, in the order and
+ * with the records of apps/engine/modules/release/app/services/delivery. What is
+ * asked of the network, of a package or of a leftover is the script's. It proves
+ * nothing about Go: the rules themselves are tested there.
+ */
+export function scriptedDelivery(root: string, script: DeliveryScript) {
+  const works: { kind: string; body: Fields }[] = [];
+  let found: Readonly<{ manifest: ReleaseManifest; notes?: string }> | null;
+  found = null;
+  let opened: { handle: string; downloadId?: string } | null = null;
+  const file = (name: string) => path.join(root, name);
+  const pending = file("download-pending.json");
+  const write = (name: string, value: unknown) =>
+    fs.writeFile(name, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+  const present = (name: string) =>
+    fs.lstat(name).then(
+      () => true,
+      () => false,
+    );
+
+  const discard = async () => {
+    const { handle } = opened!;
+    opened = null;
+    try {
+      await script.discard(handle);
+    } catch {
+      await write(
+        file("package-cleanup-pending.json"),
+        cleanupMarkerFor(handle),
+      );
+      throw uncertain();
+    }
+  };
+  const does: Record<string, (body: Fields, tell: Tell) => Promise<unknown>> = {
+    find: async () => {
+      found = null;
+      const answer = await script.find();
+      if (!answer.ok) throw refusal(answer);
+      found = answer.value;
+      return found ?? {};
+    },
+    download: async (body, tell) => {
+      if (!found || found.manifest.buildId !== body.buildId)
+        throw new Failed("UPDATE_CANDIDATE_MISSING", false);
+      if (opened) throw new Failed("UPDATE_PACKAGE_MISMATCH", false);
+      if (await present(pending)) throw uncertain();
+      const { manifest } = found;
+      const downloadId = randomBytes(16).toString("hex");
+      const folder = file(`download-${downloadId}`);
+      const stage = newDownloadStage(downloadId, {
+        pid: process.pid,
+        processStart: "fixture-start",
+      });
+      const intent = downloadIntentFor(manifest, stage);
+      await fs.mkdir(root, { recursive: true, mode: 0o700 });
+      await write(pending, intent);
+      await fs.mkdir(folder, { mode: 0o700 });
+      stage.identity = stageIdentityOf(
+        await fs.lstat(folder, { bigint: true }),
+      );
+      await write(pending, intent);
+      // Go says so in the record before it judges a package, and once.
+      const verifying = async () => {
+        if (stage.phase === "verifying") return;
+        stage.phase = "verifying";
+        await write(pending, intent);
+        tell({ stage: "verifying" });
+      };
+      let answer: Awaited<ReturnType<DeliveryScript["download"]>>;
+      try {
+        answer = await script.download(manifest, {
+          received: (bytes) =>
+            tell({ stage: "transferring", receivedBytes: String(bytes) }),
+          verifying,
+        });
+        if (answer.ok) await verifying();
+      } catch {
+        throw uncertain();
+      }
+      if (!answer.ok) {
+        await fs.rm(folder, { recursive: true });
+        await fs.unlink(pending);
+        throw refusal(answer);
+      }
+      opened = { handle: answer.value.handle, downloadId };
+      return opened;
+    },
+    retain: async (body) => {
+      if (!found || !opened?.downloadId || opened.handle !== body.handle)
+        throw uncertain();
+      const { handle, downloadId } = opened;
+      await write(file("ready.json"), {
+        schema: "farol.ready-update/1",
+        handle,
+        ...found,
+        operation: null,
+        downloadId,
+      });
+      await discard();
+      await fs.unlink(pending);
+      return {};
+    },
+    verify: async (body) => {
+      if (opened) throw new Failed("UPDATE_PACKAGE_MISMATCH", false);
+      const handle = body.handle as string;
+      const manifest = body.manifest as unknown as RetainedReleaseManifest;
+      const judged = await script.verify(handle, manifest);
+      if (!judged.ok) throw lost(judged);
+      if (!packageMatchesRelease(judged.value.identity, manifest))
+        throw new Failed("UPDATE_PACKAGE_MISMATCH", false);
+      opened = { handle };
+      return { app: judged.value.stagedAppPath };
+    },
+    discard: async (body) => {
+      if (opened?.handle === body.handle) await discard();
+      return {};
+    },
+    reclaim: async (body) => {
+      const given = await script.reclaim(
+        body.handle as string,
+        body.manifest as unknown as RetainedReleaseManifest,
+      );
+      if (!given.ok) throw lost(given);
+      return {};
+    },
+    cleanup: async () => {
+      const said = await script.cleanup?.();
+      if (said) return said;
+      const place = await fs.lstat(root, { bigint: true }).catch(() => null);
+      return {
+        complete: place !== null,
+        incomplete: false,
+        kept: 0,
+        ...(place
+          ? { device: String(place.dev), inode: String(place.ino) }
+          : {}),
+      };
+    },
+    sweep: async (body) =>
+      (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
+    reconcile: async () => {
+      const stays = await script.reconcile?.();
+      if (stays) throw uncertain(stays);
+      const intent = JSON.parse(
+        await fs.readFile(pending, "utf8"),
+      ) as Parameters<typeof interruptedDownloadRecord>[0];
+      await fs.rm(file(`download-${intent.download!.id}`), {
+        recursive: true,
+        force: true,
+      });
+      await write(
+        file("last-interrupted-download.json"),
+        interruptedDownloadRecord(intent, new Date().toISOString()),
+      );
+      await fs.unlink(pending);
+      return {};
+    },
+  };
+
+  // Go runs one work after another, and a sweep beside them. A wait answers with
+  // the next news of its own work.
+  type Line = { news: Fields[]; arrived: () => void };
+  const lines = new Map<string, Line>();
+  const begin = ({ kind, body }: Fields) => {
+    works.push({ kind: kind as string, body: body as Fields });
+    const work = kind === "sweep" ? "sweep" : "work";
+    const line: Line = { news: [], arrived: () => {} };
+    lines.set(work, line);
+    const tell = (state: Fields) => {
+      line.news.push(state);
+      line.arrived();
+    };
+    void does[kind as string]!(body as Fields, (state) =>
+      tell({ state: "running", ...state }),
+    ).then(
+      (result) => tell({ state: "done", result: result as Fields }),
+      (error: unknown) => {
+        const failed = error instanceof Failed ? error : uncertain();
+        tell({
+          state: "failed",
+          code: failed.message,
+          unknown: failed.unknown,
+          ...failed.more,
+        });
+      },
+    );
+    return { work };
+  };
+  const wait = async ({ work }: Fields) => {
+    const line = lines.get(work as string)!;
+    while (!line.news.length)
+      await new Promise<void>((resolve) => {
+        line.arrived = resolve;
+      });
+    return line.news.shift()!;
+  };
+  const request: Client["request"] = async (method, body) => {
+    const { kind } = body as Fields;
+    let data: Fields | null = null;
+    let status = "ok";
+    if (method === "release.delivery.begin") {
+      data = begin(body as Fields);
+      if (kind === "sweep" && script.loseSweep?.())
+        throw new Error("the answer is lost");
+    } else if (method === "release.delivery.wait")
+      data = await wait(body as Fields);
+    else if (method === "release.delivery.cancel") {
+      data = {};
+      if (kind !== "sweep") script.cancel();
+      else if ((await script.endSweep?.()) === false) status = "refused";
+    }
+    if (!data) throw new Error(`not asked of the delivery: ${method}`);
+    return {
+      requestId: "request",
+      context: { profileId: "profile", backendGeneration: "1" },
+      status,
+      data,
+    } as unknown as Outcome;
+  };
+  return { core: { request }, works };
+}
+type Tell = (state: Fields) => void;
+
+const refusal = ({ code, retryAt }: Refused) =>
+  new Failed(
+    downloadFailureCode(code),
+    false,
+    retryAt === undefined ? {} : { retryAt: String(retryAt) },
+  );
+const lost = ({ kind, certainty, reason }: Lost) =>
+  new Failed(
+    downloadFailureCode(kind),
+    certainty === "unknown",
+    reason === undefined ? {} : { reason },
+  );

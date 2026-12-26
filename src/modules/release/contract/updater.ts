@@ -94,13 +94,7 @@ export type NormalQuitApplyContext = Readonly<{
 
 type UpdatePhaseView =
   | Readonly<{ phase: "unavailable"; code: string }>
-  | Readonly<{
-      phase: "idle";
-      checkedAt: number | null;
-      rollbackVersion?: string;
-      blockedBy?: string;
-    }>
-  | Readonly<{ phase: "recovery"; version: string; blockedBy: string | null }>
+  | Readonly<{ phase: "idle"; checkedAt: number | null }>
   | Readonly<{ phase: "checking" }>
   | Readonly<{ phase: "downloading"; progress?: UpdateDownloadProgress }>
   | Readonly<{
@@ -126,7 +120,6 @@ type UpdatePhaseView =
       code: string;
       recoveryRequired: boolean;
       notice?: UpdateNotice;
-      rollbackVersion?: string;
       // When GitHub's limit ends; nothing is asked of it before then.
       retryAt?: number;
     }>;
@@ -178,8 +171,6 @@ export type InstalledUpdaterPorts = Readonly<{
     | Readonly<{
         ok: true;
         update: ReadyUpdate | null;
-        rollbackVersion?: string;
-        recoveryVersion?: string;
       }>
     | KnownFailure
   >;
@@ -225,6 +216,5 @@ export type InstalledUpdaterPorts = Readonly<{
     update: ReadyUpdate,
     context: NormalQuitApplyContext,
   ): Promise<UpdateHandoff>;
-  restore(action: "recover" | "rollback"): Promise<UpdateHandoff>;
   publish(view: UpdateView): void;
 }>;

@@ -7,10 +7,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { treeDigest } from "../../../tooling/artifact-digest.mjs";
 import { HOSTS, recordedHeaders } from "./github.mjs";
 
 export const APP = "/Applications/Farol.app";
-export const PREVIOUS = "previous.app";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
 const profile = path.join(
@@ -500,6 +500,42 @@ export function archivesOnDisk(folder = updates) {
       ])
       .filter(([, size]) => size !== undefined),
   );
+}
+
+/** Every application that is still below the folder of updates, by its path. */
+export function applicationsLeft(folder = updates) {
+  const left = [];
+  const visit = (name) => {
+    const entries = unlessGone(
+      () => fs.readdirSync(path.join(folder, name), { withFileTypes: true }),
+      [],
+    );
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const below = path.join(name, entry.name);
+      // An image that is being removed has a name of its own.
+      if (/\.app$|^\.spent-/u.test(entry.name)) left.push(below);
+      else visit(below);
+    }
+  };
+  visit("");
+  return left.sort();
+}
+
+/** Why the images below the folder of updates are not the one image of the
+ * running build, a real folder that holds that build; null when they are. */
+export async function imageLeft(
+  digest,
+  folder = updates,
+  measure = treeDigest,
+) {
+  const left = applicationsLeft(folder);
+  const own = `installed-execution/${digest}/Farol.app`;
+  if (left.length !== 1 || left[0] !== own)
+    return `left: ${left.join(", ") || "none"}`;
+  // applicationsLeft follows no link: this is a folder.
+  const found = await measure(path.join(folder, own));
+  return found === digest ? null : `${own} holds ${found}`;
 }
 
 export function readRecord(name) {

@@ -108,13 +108,13 @@ const LIVE_HELPER = {
     file: "boot/releasehelperlive.go",
     environment: "src/apps/desktop/desktop-environment.ts",
     source:
-      'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; protocolapp.WaitingForExit',
+      "r.Predecessor == nil; r.InstallLocation != nil; protocolapp.WaitingForExit",
   },
   updater: {
     file: "modules/release/app/services/updater/live.go",
     environment: "apps/desktop/host/settings.ts",
     source:
-      'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; updaterdomain.WaitingForExit',
+      "r.Predecessor == nil; r.InstallLocation != nil; updaterdomain.WaitingForExit",
   },
 };
 async function writeLiveHelper(
@@ -673,10 +673,10 @@ describe("preflight has no native/allocation capability", () => {
   });
 });
 
-function request(action = "apply") {
+function request() {
   return {
     schema: "farol.installed-update/1",
-    action,
+    action: "apply",
     home: "/private/var/folders/aa/bb/T/farol-e2e-home-ABC123/home",
     installLocation: "legacy",
     operationId: "a".repeat(32),
@@ -761,14 +761,10 @@ it.each(["0.4.00", "0.4.1-beta.1", "0.4.1-owner.beta.1"])(
   },
 );
 
-it.each(
-  ["apply", "rollback"].flatMap((action) =>
-    ["github-owner-beta", "github-stable"].map((channel) => [action, channel]),
-  ),
-)(
-  "uses strict fd3 request/fd4 ACK and one exact terminal for %s in %s",
-  async (action, channel) => {
-    const r = request(action),
+it.each(["github-owner-beta", "github-stable"])(
+  "uses strict fd3 request/fd4 ACK and one exact terminal in %s",
+  async (channel) => {
+    const r = request(),
       calls = [],
       receipt = {};
     if (channel === "github-stable") {
@@ -786,7 +782,7 @@ it.each(
           child,
           frame({
             operationId: r.operationId,
-            phase: action === "apply" ? "verified" : "rolled_back",
+            phase: "verified",
           }),
         );
       }, calls),
@@ -975,7 +971,7 @@ it("validates all correlation fields and no alternate ACK phase", () => {
   for (const change of [
     { processStart: "other" },
     { operationId: "b".repeat(32) },
-    { action: "rollback" },
+    { action: "recover" },
     { source: r.target },
     { target: { ...r.target, version: "0.2.7-owner.beta.3" } },
   ])
@@ -988,6 +984,7 @@ it("refuses recovery, relaunch and forged closed proof before even injected spaw
   const calls = [];
   for (const change of [
     { action: "recover" },
+    { action: "rollback" },
     { relaunch: true },
     { predecessor: { kind: "confirmed_closed" } },
     { installLocation: "shared" },

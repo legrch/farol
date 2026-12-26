@@ -33,7 +33,7 @@ func bearing(phase Phase) bool {
 // present makes view current, lets the notice owner label it and publishes it.
 func (t *turn) present(view View, after phaseAfter) {
 	switch view.Phase {
-	case Available, Ready, Recovery, Applying:
+	case Available, Ready, Applying:
 		t.versioned, t.noticeVersion = true, view.Version
 	}
 	t.view = view

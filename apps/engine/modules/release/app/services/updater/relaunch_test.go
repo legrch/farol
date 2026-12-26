@@ -55,7 +55,6 @@ func TestLiveHelperReopensTheUntouchedApp(t *testing.T) {
 		gone         bool
 	}{
 		{name: "apply failed before the exchange", action: "apply", set: func(f *liveHelperFixture) { f.execFn = failing }},
-		{name: "rollback failed before the exchange", action: "rollback", set: func(f *liveHelperFixture) { f.execFn = failing }},
 		{name: "execution panicked before the exchange", action: "apply", set: func(f *liveHelperFixture) {
 			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { panic("boom") }
 		}},
@@ -65,11 +64,7 @@ func TestLiveHelperReopensTheUntouchedApp(t *testing.T) {
 			f, out := liveRelaunch(t, c.action), &reopened{}
 			c.set(f)
 			code := f.run(relaunching(f, out))
-			want := f.captured.Source
-			if c.action == "rollback" {
-				want = f.captured.Target
-			}
-			if code != 79 || len(out.builds) != 1 || out.builds[0] != want || (f.count("gone") == 1) != c.gone || f.count("quit") != 1 {
+			if code != 79 || len(out.builds) != 1 || out.builds[0] != f.captured.Source || (f.count("gone") == 1) != c.gone || f.count("quit") != 1 {
 				t.Fatal(code, out.builds, f.events)
 			}
 		})
@@ -299,7 +294,6 @@ func TestLiveHelperOpensTheSlotWhenAPhaseCannotBeWritten(t *testing.T) {
 		{"an apply stopped after the swap", "apply", swapping{exchanges: []error{nil}}, []step{exchange, write}, "target"},
 		{"an apply stopped after the target was verified", "apply", swapping{exchanges: []error{nil}}, []step{exchange, verify, match, write}, "target"},
 		{"a compensated apply", "apply", swapping{exchanges: []error{nil, nil}}, []step{exchange, exchange, write}, "source"},
-		{"a rollback stopped after the swap", "rollback", swapping{exchanges: []error{nil}}, []step{exchange, write}, "source"},
 		{"the target did not match", "apply", swapping{exchanges: []error{nil}, differs: true}, []step{exchange, match, write}, ""},
 		{"a target that did not match was swapped back", "apply", swapping{exchanges: []error{nil, nil}, differs: true}, []step{exchange, match, exchange, verify, write}, "source"},
 		{"what was swapped back did not verify", "apply", swapping{exchanges: []error{nil, nil}, differs: true, blind: true}, []step{exchange, match, exchange, verify, write}, ""},
@@ -444,7 +438,6 @@ func TestMilestoneThroughWatchedNamesTheSlotAfterARefusedPhase(t *testing.T) {
 		{"new_installed", "apply", "new_installed", false, target},
 		{"verified", "apply", "verified", false, target},
 		{"launch_requested", "apply", "launch_requested", false, target},
-		{"a rollback's rolled_back", "rollback", "rolled_back", false, source},
 		{"rolled_back of a compensated apply", "apply", "rolled_back", true, source},
 		{"the rejected target's record", "apply", "rejected-target", true, source},
 	} {
@@ -453,11 +446,6 @@ func TestMilestoneThroughWatchedNamesTheSlotAfterARefusedPhase(t *testing.T) {
 			j := &journaled{request: request, refuses: c.refuses, differs: c.differs,
 				slots: map[client.HelperRecoveryEntry]release.HelperBuild{client.EntryApp: source, client.EntryStaged: target},
 				ids:   map[client.HelperRecoveryEntry]release.HelperIdentity{client.EntryApp: {Device: "1", Inode: "10"}, client.EntryStaged: {Device: "1", Inode: "20"}},
-			}
-			if c.action == "rollback" {
-				j.phase = "verified"
-				j.slots = map[client.HelperRecoveryEntry]release.HelperBuild{client.EntryApp: target, client.EntryPrevious: source}
-				j.ids = map[client.HelperRecoveryEntry]release.HelperIdentity{client.EntryApp: {Device: "1", Inode: "20"}, client.EntryPrevious: {Device: "1", Inode: "10"}}
 			}
 			milestone, err := executionapp.Milestones{}.New(context.Background(), request)
 			if err != nil {

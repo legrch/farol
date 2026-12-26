@@ -63,8 +63,6 @@ func (t *turn) dispatch() {
 		t.send(Effect{Kind: Import})
 	case restarting:
 		t.send(Effect{Kind: Apply, Package: t.ready, Confirmed: t.lane.confirmed})
-	case restoring:
-		t.send(Effect{Kind: RestorePrevious, Action: t.lane.action})
 	}
 }
 

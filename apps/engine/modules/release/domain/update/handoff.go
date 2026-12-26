@@ -50,58 +50,6 @@ func (t *turn) restarted(answer Answer) {
 	}
 }
 
-// restoreTarget is the version a restore action would apply, empty when the
-// view does not offer it.
-func restoreTarget(view View, action Action) string {
-	switch {
-	case action == Recover && view.Phase == Recovery:
-		return view.Version
-	case action == Rollback && (view.Phase == Idle || view.Phase == Failed && !view.RecoveryRequired):
-		return view.RollbackVersion
-	default:
-		return ""
-	}
-}
-
-func (t *turn) restore(ticket ticket, action Action) {
-	previous := t.view
-	version := restoreTarget(previous, action)
-	if t.closing() || t.lane.busy || version == "" {
-		t.done(ticket)
-		return
-	}
-	t.begin(restoring, ticket)
-	t.lane.previous, t.lane.action = previous, action
-	t.present(View{Phase: Applying, Version: version}, announced)
-}
-
-func (t *turn) restored(answer Answer) {
-	handoff, ok := answer.(Handoff)
-	if !ok {
-		t.thrown()
-		return
-	}
-	switch understood(handoff) {
-	case Blocked:
-		// Only a view that offered the action can have started it.
-		view := t.lane.previous
-		if view.Phase == Failed {
-			view.Code = handoff.Code
-		} else {
-			view.BlockedBy = handoff.Code
-		}
-		t.present(view, published)
-	case Accepted:
-		// The view stays applying until the application quits.
-		t.finish(false)
-	case Unknown:
-		t.present(failedView(handoff.Code, true), published)
-	default:
-		// The helper may already have accepted the handoff.
-		t.present(failedView(handoffUnknown, true), published)
-	}
-}
-
 // installsByItself is what installWhenIdle will do with this package, for the
 // view to say.
 func (s State) installsByItself() bool {

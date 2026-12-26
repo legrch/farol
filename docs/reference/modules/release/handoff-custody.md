@@ -30,7 +30,7 @@ those entries, and native/packaged/installed/recovery/OTA gates remain separate.
 `infra/native/handoff` prepares the Go replacement for the existing installed
 helper's inherited-lease and closed-predecessor observations. The selected Go
 helper entries compose it through the Release updater
-(`apps/engine/modules/release/infra/native/updater`). Normal apply/recover/rollback no longer uses
+(`apps/engine/modules/release/infra/native/updater`). An update no longer uses
 `resources/native/update_helper.py`, which stays shipped under the
 [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule); this source foundation introduces no new journal, admission
 owner or install engine.

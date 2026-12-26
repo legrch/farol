@@ -15,16 +15,20 @@ These labels are verified against the audited source. Older builds can have diff
 
 ## When an update is blocked
 
-Pending or unknown file changes, commands, tasks, an active browser session or inconsistent installation evidence can block an update. Follow the visible reason and settle the original work through its own status. Deleting settings, journals, the app or a predecessor copy is not a remedy for an unresolved update.
+Pending or unknown file changes, commands, tasks, an active browser session or inconsistent installation evidence can block an update. Follow the visible reason and settle the original work through its own status. Deleting settings, journals or the app is not a remedy for an unresolved update.
 
 If a check finished with a known pre-installation blocker, a later manual check can reassess current conditions. A pending or unknown helper/apply result must remain attached to its original operation; do not click install again or copy a different app over the slot.
 
-## Recovery and rollback
+## Recovery
 
-Open **Settings → General → Update recovery…** when recovery is needed. Use only the action offered for the recorded operation. Optional rollback is separate from an ordinary update; it is not a general downgrade procedure. Preserve the retained predecessor until recovery is confirmed.
+Open **Settings → General → Update recovery…** to see what is known about an update that did not finish. Farol settles it at its next start from what is installed: either the new version is there, or the earlier one is and the update can be tried again. Keep the files of an unfinished update until then.
 
-A restored previous version can remain closed until recovery completion is confirmed. Start it separately afterward and verify its version and connection before resuming work. See [Recovery](recovery.md) and the developer [installed updater contract](../installed-update-runtime.md).
+## Going back to an earlier version
 
-The current internal installation was restored and verified through a controlled replacement, including Quit/relaunch and connector reconnection. That is separate from an OTA successor update or rollback. The retained older OTA observations establish their specific transitions only; a separate native Updates window is still planned. See [current status](../reference/status.md) for exact identities and coverage.
+Farol keeps no copy of an earlier version. After the new version has started, the old application is deleted. To use an earlier version, install [its release](https://github.com/legrch/farol/releases) yourself. The install command refuses a release older than the one your profile was last updated to; see [installation status](../start/installation.md).
+
+See [Recovery](recovery.md) and the developer [installed updater contract](../installed-update-runtime.md).
+
+The current internal installation was restored and verified through a controlled replacement, including Quit/relaunch and connector reconnection. That is separate from an OTA successor update. The retained older OTA observations establish their specific transitions only; a separate native Updates window is still planned. See [current status](../reference/status.md) for exact identities and coverage.
 
 [User guides](README.md) · [Current status](../reference/status.md)

@@ -38,7 +38,7 @@ func TestEveryKindHasItsOwnClosedAnswer(t *testing.T) {
 		rules.Publish: {0, 1}, rules.Retain: {0, 1, 2}, rules.SkipBuild: {0, 1, 2}, rules.DeferBuild: {0, 1, 2},
 		rules.MarkSeen: {0, 1, 2}, rules.ResolveFailure: {0, 1, 2},
 		rules.RecoverRetained: {1, 2, 3}, rules.Discover: {1, 2, 4}, rules.Transfer: {1, 2, 5}, rules.Import: {1, 2, 5},
-		rules.Apply: {1, 6}, rules.ApplyQuitting: {1, 6}, rules.RestorePrevious: {1, 6},
+		rules.Apply: {1, 6}, rules.ApplyQuitting: {1, 6},
 		rules.DescribeNotice: {1, 7}, rules.ReadAutomatic: {1, 8}, rules.ReadQuitPreference: {1, 8},
 		rules.WriteAutomatic: {1, 8}, rules.WriteQuitPreference: {1, 8},
 	}
@@ -86,14 +86,13 @@ func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 			`{"result":"found","found":{"available":false},"retryAt":"1900000600000"}`, `{"result":"lost","retryAt":"1900000600000"}`,
 			`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":1900000600000}`,
 		},
-		rules.Transfer:        {`{"result":"staged"}`, `{"result":"staged","package":{"handle":"h"}}`, `{"result":"lost","code":"X"}`, `{"result":"lost","retryAt":"1900000600000"}`},
-		rules.Apply:           {`{"result":"accepted","code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"unknown"}`, `{"result":"lost","code":"UPDATE_OFFLINE"}`},
-		rules.DescribeNotice:  {`{"result":"notice"}`, `{"result":"lost","notice":{"key":"k","seen":true}}`},
-		rules.ReadAutomatic:   {`{"result":"confirmed"}`, `{"result":"confirmed","enabled":true,"code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"refused","code":"UPDATE_WRITE_REFUSED"}`},
-		rules.WriteAutomatic:  {`{"result":"blocked","code":"UPDATE_PREFERENCES_UNREADABLE"}`, `{"result":"unknown"}`, `{"result":"lost","enabled":false}`},
-		rules.SkipBuild:       {`{"result":"restored"}`},
-		rules.ResolveFailure:  {`{"result":"accepted"}`},
-		rules.RestorePrevious: {`{"result":"done"}`},
+		rules.Transfer:       {`{"result":"staged"}`, `{"result":"staged","package":{"handle":"h"}}`, `{"result":"lost","code":"X"}`, `{"result":"lost","retryAt":"1900000600000"}`},
+		rules.Apply:          {`{"result":"accepted","code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"unknown"}`, `{"result":"lost","code":"UPDATE_OFFLINE"}`},
+		rules.DescribeNotice: {`{"result":"notice"}`, `{"result":"lost","notice":{"key":"k","seen":true}}`},
+		rules.ReadAutomatic:  {`{"result":"confirmed"}`, `{"result":"confirmed","enabled":true,"code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"refused","code":"UPDATE_WRITE_REFUSED"}`},
+		rules.WriteAutomatic: {`{"result":"blocked","code":"UPDATE_PREFERENCES_UNREADABLE"}`, `{"result":"unknown"}`, `{"result":"lost","enabled":false}`},
+		rules.SkipBuild:      {`{"result":"restored"}`},
+		rules.ResolveFailure: {`{"result":"accepted"}`},
 	}
 	for kind, bodies := range refused {
 		for _, body := range bodies {
@@ -262,7 +261,7 @@ const eligibilityQuery = "canInstallOnNormalQuit"
 var methodNames = map[string]string{
 	"initialize": "open", "check": "check", "manualCheck": "manual", "scheduledCheck": "scheduled",
 	"download": "download", "skip": "skip", "later": "later", "restart": "restart", "restartConfirmed": "confirm",
-	"restore": "restore", "prepareLocal": "prepare", "close": "close", "acknowledgeNotice": "acknowledge",
+	"prepareLocal": "prepare", "close": "close", "acknowledgeNotice": "acknowledge",
 	"setAutomaticUpdatePreference": "automatic", "setInstallOnQuitPreference": "onquit", "applyOnNormalQuit": "quit",
 }
 
@@ -386,7 +385,7 @@ func body(kind string, scripted any) map[string]any {
 	switch rules.EffectKind(kind) {
 	case rules.Publish:
 		return map[string]any{"result": "done"}
-	case rules.Apply, rules.ApplyQuitting, rules.RestorePrevious, rules.ReadAutomatic, rules.WriteAutomatic,
+	case rules.Apply, rules.ApplyQuitting, rules.ReadAutomatic, rules.WriteAutomatic,
 		rules.ReadQuitPreference, rules.WriteQuitPreference:
 		if fields == nil {
 			return map[string]any{"result": "lost"}
@@ -525,7 +524,7 @@ func shown(t *testing.T, view wire.ReleaseUpdateView) map[string]any {
 			out["checkedAt"] = number(*view.CheckedAt)
 		}
 		null(out, "checkedAt")
-	case "recovery", "ready":
+	case "ready":
 		null(out, "blockedBy")
 	}
 	if view.RetryAt != nil {
@@ -572,8 +571,6 @@ func call(t *testing.T, e wire.ReleaseUpdateEffect) []any {
 		return append(out, update(t, e.Package), map[string]any{
 			"kind": rules.OrdinaryQuit, "deadlineAt": number(*e.DeadlineAt), "relaunch": false, "requestQuit": false,
 		})
-	case rules.RestorePrevious:
-		return append(out, *e.Action)
 	case rules.SkipBuild, rules.DeferBuild:
 		return append(out, *e.BuildId)
 	case rules.MarkSeen:
@@ -760,8 +757,6 @@ func requestShape(method string) string {
 		return "ReleaseUpdatePrepare"
 	case "confirm":
 		return "ReleaseUpdateConfirm"
-	case "restore":
-		return "ReleaseUpdateRestore"
 	case "acknowledge":
 		return "ReleaseUpdateAcknowledge"
 	case "automatic":
@@ -903,7 +898,7 @@ func (p *tape) unasked(r *replay) bool {
 	busy := r.f.adapter.current() == nil || r.f.state().Initializing
 	for _, kind := range []rules.EffectKind{
 		rules.WriteAutomatic, rules.WriteQuitPreference, rules.RecoverRetained, rules.Discover, rules.Transfer,
-		rules.Import, rules.Retain, rules.SkipBuild, rules.DeferBuild, rules.Apply, rules.RestorePrevious,
+		rules.Import, rules.Retain, rules.SkipBuild, rules.DeferBuild, rules.Apply,
 	} {
 		busy = busy || len(r.held[string(kind)]) != 0
 	}

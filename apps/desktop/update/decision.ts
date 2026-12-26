@@ -36,7 +36,6 @@ export function startupHelperState(
  * A missing journal means none only inside an authenticated operation; no
  * operation uses the ordinary install/adoption baseline. Historical phases are
  * evidence, never a reason to replay an effect or reopen a settled operation.
- * Companions only determine rollback availability, identically on every restart.
  * This pure decision grants no write, launch, or retry authority.
  */
 export function installedUpdateStartupDecision(input: {

@@ -3,7 +3,6 @@ import {
   canRecheckUpdateAdmission,
   InstalledUpdateCommandSchema,
   InstalledUpdateViewSchema,
-  isRetiredInstalledUpdateCommand,
   unresolvedStageCodes,
   UpdateDownloadProgressSchema,
   updateOutcomeUnresolved,
@@ -23,17 +22,14 @@ describe("installed update contract", () => {
     expect(canRecheckUpdateAdmission("SOMETHING_NEW")).toBe(false);
   });
 
-  it("classifies retired commands without admitting them", () => {
-    for (const kind of ["recover", "rollback"]) {
-      expect(isRetiredInstalledUpdateCommand({ kind, extra: 1 })).toBe(true);
+  it("knows no command that goes back to an earlier version", () => {
+    for (const kind of ["recover", "rollback"])
       expect(InstalledUpdateCommandSchema.safeParse({ kind }).success).toBe(
         false,
       );
-    }
-    expect(isRetiredInstalledUpdateCommand({ kind: "restart" })).toBe(false);
   });
 
-  it("refuses impossible progress and a rollback beside recovery", () => {
+  it("refuses impossible progress and a member that is no more", () => {
     expect(
       UpdateDownloadProgressSchema.safeParse({
         stage: "transferring",

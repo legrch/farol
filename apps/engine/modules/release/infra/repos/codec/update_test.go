@@ -25,7 +25,7 @@ func TestJournalRoundTripRetainsUnknownLaunch(t *testing.T) {
 	domain := decoded.Domain()
 	source, target := domain.Operation.Source, domain.Operation.Target
 	got := release.Assess(release.Observation{Operation: domain.Operation, Journal: &domain, Complete: true, Slot: &target, Previous: &source})
-	if got.Kind != release.RollbackAvailable || got.Launch != release.LaunchUnknown {
+	if got.Kind != release.SettledTarget || got.Launch != release.LaunchUnknown {
 		t.Fatalf("parsing inferred launch/process success: %+v", got)
 	}
 	crossed := j.Operation

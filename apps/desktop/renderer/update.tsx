@@ -28,7 +28,6 @@ const updateSheetTitles: Record<WindowSnapshot["update"]["phase"], string> = {
   available: "Update available",
   ready: "Ready to install",
   failed: "The update did not finish",
-  recovery: "Update needs attention",
   checking: "Checking for updates",
   downloading: "Downloading update",
   applying: "Restarting to update",
@@ -56,30 +55,17 @@ export function Update({
     snapshot.status !== "current" ||
     intent?.state === "pending" ||
     intent?.state === "unknown";
-  const recovery =
-    update.phase === "recovery" ||
-    (update.phase === "failed" && update.recoveryRequired);
-  const rollbackVersion =
-    recoveryMode &&
-    (update.phase === "idle" ||
-      (update.phase === "failed" && !update.recoveryRequired))
-      ? update.rollbackVersion
-      : undefined;
+  const recovery = update.phase === "failed" && update.recoveryRequired;
   const release =
     !recoveryMode && (update.phase === "available" || update.phase === "ready");
   const blockedBy =
-    (recovery || (!recoveryMode && update.phase === "ready")) &&
-    "blockedBy" in update
-      ? update.blockedBy
-      : undefined;
+    !recoveryMode && update.phase === "ready" ? update.blockedBy : undefined;
   const localDismiss = !release || disabled || update.deferred;
   const stateCopy =
     !recoveryMode && snapshot.status !== "current"
       ? "Update status could not be confirmed."
       : recoveryMode && !recovery
-        ? rollbackVersion
-          ? `Previous version ${rollbackVersion} is retained for update safety.`
-          : "No interrupted update needs recovery."
+        ? "No interrupted update needs recovery."
         : update.phase === "ready"
           ? `Version ${updateVersionLabel(update.version)} is ready to install.${
               update.installsByItself && !update.blockedBy
@@ -101,21 +87,19 @@ export function Update({
                   )
               : update.phase === "unavailable"
                 ? updateResultMessage("unavailable", false, update.code)
-                : update.phase === "recovery"
-                  ? "The update didn’t finish. Farol checks it again the next time it starts."
-                  : update.phase === "applying"
-                    ? `Applying version ${update.version}…`
-                    : update.phase === "checking"
-                      ? "Checking for updates…"
-                      : update.phase === "downloading"
-                        ? updateDownloadMessage(update)
-                        : intent?.state === "unknown"
-                          ? "Update status could not be confirmed."
-                          : intent?.state === "pending"
-                            ? "Checking update status…"
-                            : update.checkedAt === null
-                              ? "Update availability has not been checked."
-                              : null;
+                : update.phase === "applying"
+                  ? `Applying version ${update.version}…`
+                  : update.phase === "checking"
+                    ? "Checking for updates…"
+                    : update.phase === "downloading"
+                      ? updateDownloadMessage(update)
+                      : intent?.state === "unknown"
+                        ? "Update status could not be confirmed."
+                        : intent?.state === "pending"
+                          ? "Checking update status…"
+                          : update.checkedAt === null
+                            ? "Update availability has not been checked."
+                            : null;
   // The safe answer takes over from a button the sheet removed or dimmed.
   useLayoutEffect(() => {
     const active = document.activeElement;
@@ -160,7 +144,6 @@ export function Update({
       headingIcon={
         recoveryMode ||
         update.phase === "failed" ||
-        update.phase === "recovery" ||
         update.phase === "unavailable"
           ? "warning"
           : "download"
@@ -215,69 +198,49 @@ export function Update({
           does not resume the helper or repeat the update. Farol installs newer
           releases only.
         </p>
-      ) : rollbackVersion ? (
-        <p className="description">
-          Farol installs newer releases only. The retained image belongs to the
-          existing update transaction and cannot be selected for a downgrade.
-        </p>
       ) : !recoveryMode && update.phase === "available" ? (
         <p className="description">
           Download the update, then confirm installation and restart.
         </p>
       ) : null}
-      {blockedBy &&
-        (recoveryMode || recovery || !installClearsHold(update)) && (
-          <div
-            className={
-              recoveryMode || recovery ? "update-block" : "update-issue"
-            }
-            role={confirmedRestartAllowed(update) ? "status" : "alert"}
-          >
-            <strong>
-              {recovery
-                ? "Recovery is blocked"
-                : confirmedRestartAllowed(update)
-                  ? "Restart postponed"
-                  : "Update needs attention"}
-            </strong>
-            <p>
-              {!recoveryMode &&
-              !recovery &&
-              confirmedRestartAllowed(update) &&
-              !isConfirmedBrowserBlock(blockedBy)
-                ? `The last restart did not begin. ${updateHoldMessage(
-                    blockedBy,
-                    update.phase === "ready" && update.installsByItself,
-                  )} You can try again.`
-                : updateHoldMessage(
-                    blockedBy,
-                    update.phase === "ready" && update.installsByItself,
-                  )}
-            </p>
-            {recoveryMode && (
-              <details>
-                <summary>Technical code</summary>
-                <code>{blockedBy}</code>
-              </details>
-            )}
-          </div>
-        )}
+      {blockedBy && !installClearsHold(update) && (
+        <div
+          className="update-issue"
+          role={confirmedRestartAllowed(update) ? "status" : "alert"}
+        >
+          <strong>
+            {confirmedRestartAllowed(update)
+              ? "Restart postponed"
+              : "Update needs attention"}
+          </strong>
+          <p>
+            {confirmedRestartAllowed(update) &&
+            !isConfirmedBrowserBlock(blockedBy)
+              ? `The last restart did not begin. ${updateHoldMessage(
+                  blockedBy,
+                  update.phase === "ready" && update.installsByItself,
+                )} You can try again.`
+              : updateHoldMessage(
+                  blockedBy,
+                  update.phase === "ready" && update.installsByItself,
+                )}
+          </p>
+        </div>
+      )}
       <div
         className={`update-actions${update.phase === "available" ? "" : " two"}`}
       >
         {localDismiss && update.phase !== "applying" && (
           <button ref={safeAction} onClick={() => facade.overlay("none")}>
             {recoveryMode
-              ? rollbackVersion || recovery
+              ? recovery
                 ? "Cancel"
                 : "Done"
               : update.phase === "idle"
                 ? "Done"
-                : recovery || rollbackVersion
+                : update.phase === "failed" || update.phase === "unavailable"
                   ? "Dismiss"
-                  : update.phase === "failed" || update.phase === "unavailable"
-                    ? "Dismiss"
-                    : "Continue working"}
+                  : "Continue working"}
           </button>
         )}
         {!recoveryMode && update.phase === "available" && (

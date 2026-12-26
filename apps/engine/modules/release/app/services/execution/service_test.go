@@ -50,11 +50,7 @@ func newRuntime(request release.HelperRequest) *runtimeFixture {
 	r := &runtimeFixture{request: request, trees: make(map[client.HelperRecoveryEntry]treeFixture), match: true}
 	source := treeFixture{release.HelperIdentity{Device: "1", Inode: "101"}, request.Source}
 	target := treeFixture{release.HelperIdentity{Device: "1", Inode: "202"}, request.Target}
-	if request.Action == "rollback" {
-		r.trees[client.EntryApp], r.trees[client.EntryPrevious], r.phase = target, source, "verified"
-	} else {
-		r.trees[client.EntryApp], r.trees[client.EntryStaged] = source, target
-	}
+	r.trees[client.EntryApp], r.trees[client.EntryStaged] = source, target
 	return r
 }
 func (r *runtimeFixture) call(name string, fn func() error) error {

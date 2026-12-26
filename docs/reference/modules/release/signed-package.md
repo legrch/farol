@@ -118,8 +118,14 @@ digest is taken after it, and never before. Nothing changes the app after step 1
 `prepare-release-archive.py` **[part 2]**.
 
 **One owner.** The tool holds a lock beside its work folder from before the first look
-until the end; a second call gets `SIGNING_BUSY`. The folder and the lock belong to
-one user account. The raw bytes are read once, and everything that is written comes
+until the end; a second call gets `SIGNING_BUSY`. Each run works in a scratch folder of
+its own below `_output/signing`. The record of the submission lies beside it,
+`_output/signing.notary.json`, names the scratch folder whose bytes were sent, and only
+the first one is ever written, right before the submission leaves. So a run whose lock
+was lost removes neither the record nor the bytes of another one, and sends nothing
+after it. The record goes only when its signed package has its name. For anything else,
+a refused package for example, the owner removes `_output/signing` and the record. The
+folder, the record and the lock belong to one user account. The raw bytes are read once, and everything that is written comes
 from that reading. The package has to be the one of the clean selected checkout, which
 is asked again right before the submission. Before and after the outer signature the
 whole app is compared with the raw one: only the listed programs, their seals and the
@@ -399,15 +405,15 @@ only that one: ad hoc, linker-signed, no team, no sealed resources.
 A lost or pending notary answer ends the job. No job makes a new submission until the
 owner has looked up the first one.
 
-A hosted machine is deleted with its job. `_output/signing`, with the signed bytes and
-`notary.json`, and the unsigned package in `_output/package` have to outlive it:
+A hosted machine is deleted with its job. `_output/signing`, with the signed bytes,
+`_output/signing.notary.json` and the unsigned package in `_output/package` have to outlive it:
 otherwise a pending submission can never be stapled, and a second job knows nothing of
 the first. There are two routes, and **the owner chooses**:
 
-| Route                                          | How it goes on after a stop                                                                                                             | What it exposes                                                                                                                                                                                                                                                    |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A. Hosted job, folders kept outside            | Both folders are saved after every end of step 3, also a failed one, and put back before the next. Only one such job may run at a time. | The certificate and the notary password are secrets of the repository's environment. Artifacts of a public repository can be downloaded by others: they would get a signed app before it is notarized and released. The folders need private or encrypted storage. |
-| B. The owner's Mac, or another disk that stays | The folders simply stay; the same command goes on.                                                                                      | The certificate is in a keychain of that Mac, and nothing of the package leaves it but the submission. The release then depends on that Mac, and hosted checks have to verify the result that it uploads.                                                          |
+| Route                                          | How it goes on after a stop                                                                                                                            | What it exposes                                                                                                                                                                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. Hosted job, folders kept outside            | Both folders and the record are saved after every end of step 3, also a failed one, and put back before the next. Only one such job may run at a time. | The certificate and the notary password are secrets of the repository's environment. Artifacts of a public repository can be downloaded by others: they would get a signed app before it is notarized and released. The folders need private or encrypted storage. |
+| B. The owner's Mac, or another disk that stays | They simply stay; the same command goes on.                                                                                                            | The certificate is in a keychain of that Mac, and nothing of the package leaves it but the submission. The release then depends on that Mac, and hosted checks have to verify the result that it uploads.                                                          |
 
 In route A a machine that is lost in the middle of a submission, before anything is
 saved, leaves no record. So the job also has to save outside that a submission is about

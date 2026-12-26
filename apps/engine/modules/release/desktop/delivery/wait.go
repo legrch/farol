@@ -24,6 +24,9 @@ func (a *Adapter) wait(ctx context.Context, r envelope.Request) (*envelope.Outco
 	defer cancel()
 	a.mu.Lock()
 	w := a.last
+	if w == nil || w.id != body.Work {
+		w = a.aside
+	}
 	a.mu.Unlock()
 	if w == nil || w.id != body.Work {
 		return refused("update_delivery_other_work")

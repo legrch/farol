@@ -149,14 +149,6 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
     ...PreferenceProjection,
     phase: z.literal("idle"),
     checkedAt: z.number().nonnegative().nullable(),
-    rollbackVersion: z.string().max(128).optional(),
-    blockedBy: Code.optional(),
-  }),
-  z.strictObject({
-    ...PreferenceProjection,
-    phase: z.literal("recovery"),
-    version: z.string().max(128),
-    blockedBy: Code.nullable(),
   }),
   z.strictObject({
     ...PreferenceProjection,
@@ -190,19 +182,14 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
     phase: z.literal("applying"),
     version: z.string().max(128),
   }),
-  z
-    .strictObject({
-      ...PreferenceProjection,
-      phase: z.literal("failed"),
-      code: Code,
-      recoveryRequired: z.boolean(),
-      retryAt: z.number().int().nonnegative().optional(),
-      notice: UpdateNoticeSchema.optional(),
-      rollbackVersion: z.string().max(128).optional(),
-    })
-    .refine(
-      (view) => !view.recoveryRequired || view.rollbackVersion === undefined,
-    ),
+  z.strictObject({
+    ...PreferenceProjection,
+    phase: z.literal("failed"),
+    code: Code,
+    recoveryRequired: z.boolean(),
+    retryAt: z.number().int().nonnegative().optional(),
+    notice: UpdateNoticeSchema.optional(),
+  }),
 ]);
 export type InstalledUpdateView = z.infer<typeof InstalledUpdateViewSchema>;
 
@@ -233,15 +220,6 @@ export function updateBlockRepeats(code: string): boolean {
   return (
     canRecheckUpdateAdmission(code) || code === UPDATE_BROWSER_STATE_UNKNOWN
   );
-}
-
-const retiredInstalledUpdateCommand = z.object({
-  kind: z.enum(["recover", "rollback"]),
-});
-// Classification only. Retired commands never grant an update effect, even if
-// an older renderer includes fields that the current command schema rejects.
-export function isRetiredInstalledUpdateCommand(value: unknown): boolean {
-  return retiredInstalledUpdateCommand.safeParse(value).success;
 }
 
 export const InstalledUpdateCommandSchema = z.discriminatedUnion("kind", [

@@ -15,19 +15,19 @@ import (
 func TestEveryEffectKindCarriesOnlyItsArguments(t *testing.T) {
 	pkg := rules.Package{Handle: "stage-a", Version: "2.0.0", BuildID: buildA, ArchiveSHA256: digest, ArtifactSHA256: digest, Notes: "notes"}
 	full := rules.Effect{
-		ID: 1 << 60, View: rules.View{Phase: rules.Idle}, Package: pkg, BuildID: buildA, Action: rules.Rollback, Key: "key",
+		ID: 1 << 60, View: rules.View{Phase: rules.Idle}, Package: pkg, BuildID: buildA, Key: "key",
 		Versioned: true, Version: "2.0.0", Reuse: true, Enabled: true, Scope: "download-and-install", Confirmed: "2.0.0", DeadlineAt: 5,
 	}
 	arguments := map[rules.EffectKind][]string{
 		rules.Publish: {"view"}, rules.CancelPending: {}, rules.RecoverRetained: {}, rules.Discover: {}, rules.Transfer: {},
 		rules.Import: {}, rules.Retain: {"package"}, rules.SkipBuild: {"buildId"}, rules.DeferBuild: {"buildId"},
 		rules.Apply: {"package", "confirmedVersion"}, rules.ApplyQuitting: {"package", "deadlineAt"},
-		rules.RestorePrevious: {"action"}, rules.DescribeNotice: {"view", "version", "reuse"}, rules.MarkSeen: {"key"},
+		rules.DescribeNotice: {"view", "version", "reuse"}, rules.MarkSeen: {"key"},
 		rules.ResolveFailure: {}, rules.ReadAutomatic: {}, rules.WriteAutomatic: {"enabled", "scope"},
 		rules.ReadQuitPreference: {}, rules.WriteQuitPreference: {"enabled"},
 	}
-	// The nineteen kinds of the schema's closed list.
-	if len(arguments) != 19 {
+	// The eighteen kinds of the schema's closed list.
+	if len(arguments) != 18 {
 		t.Fatal("kinds", len(arguments))
 	}
 	for _, kind := range slices.Sorted(maps.Keys(arguments)) {

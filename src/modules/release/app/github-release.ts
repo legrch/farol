@@ -4,7 +4,6 @@ import {
   GITHUB_RELEASE_REPOSITORY,
   MAX_ARCHIVE_BYTES,
   MAX_MANIFEST_BYTES,
-  MAX_NEWER_FORMAT_SKIPS,
   MAX_RELEASES_JSON_BYTES,
   RELEASE_MANIFEST_ASSET,
   RELEASE_PAGE_SIZE,
@@ -18,8 +17,6 @@ import {
   type ReleaseManifest,
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
-  type UpdateCandidate,
-  type VerifiedGithubUpdate,
 } from "../domain/github.ts";
 import {
   compareReleaseVersions,
@@ -35,10 +32,8 @@ const RELEASE_MANIFEST_SCHEMA = /^farol\.github-release\/([1-9][0-9]{0,3})$/u;
 
 type RecordValue = Record<string, unknown>;
 type Release = Readonly<{
-  tag: string;
   version: string;
   assets: readonly ReleaseAsset[];
-  notes?: string;
 }>;
 
 function object(value: unknown): RecordValue | null {
@@ -119,19 +114,11 @@ function parseRelease(value: unknown): Outcome<Release | null> {
       return failure("wrong_provenance");
     assets.push(asset);
   }
-  // The public release body is untrusted presentation text, never HTML or an
-  // installation authority. Ignore oversized bodies instead of truncating.
-  const notes =
-    typeof data.body === "string" && data.body.length <= 4096
-      ? data.body.trim()
-      : "";
   return {
     ok: true,
     value: {
-      tag: data.tag_name,
       version,
       assets,
-      ...(notes ? { notes } : {}),
     },
   };
 }
@@ -210,7 +197,7 @@ function declaresNewerReleaseFormat(value: unknown): boolean {
   return match !== null && Number(match[1]) > 1;
 }
 
-/** Producer and live discovery validation: only the selected new release feed. */
+/** Producer and live feed validation: only the selected new release feed. */
 export function parseGithubReleaseManifest(
   value: unknown,
 ): Outcome<ReleaseManifest> {
@@ -356,10 +343,7 @@ async function confirmCatalogue(
   return { ok: true, value: releases };
 }
 
-/**
- * Fetch the whole bounded release catalogue. Shared by discovery and adoption so
- * both apply identical size, provenance and completeness checks.
- */
+/** Fetch the whole bounded release catalogue. */
 async function fetchReleaseCatalogue(
   ports: Pick<GithubReleasePorts, "fetchJson">,
 ): Promise<Outcome<readonly unknown[]>> {
@@ -372,7 +356,7 @@ async function fetchReleaseCatalogue(
       return confirmCatalogue(pages, ports);
   }
   // A full last page does not establish that the catalogue is complete. Never
-  // report "up to date" or choose a partial maximum from truncated metadata.
+  // say that a release is not published from truncated metadata.
   return failure("release_catalogue_incomplete");
 }
 
@@ -380,7 +364,7 @@ async function fetchReleaseCatalogue(
 async function fetchReleaseManifest(
   chosen: Release,
   ports: Pick<GithubReleasePorts, "fetchJson">,
-): Promise<Outcome<{ manifest: ReleaseManifest; asset: ReleaseAsset }>> {
+): Promise<Outcome<ReleaseManifest>> {
   const manifestAsset = chosen.assets.find(
     (asset) => asset.name === RELEASE_MANIFEST_ASSET,
   );
@@ -406,100 +390,13 @@ async function fetchReleaseManifest(
     )
   )
     return failure("wrong_provenance");
-  const manifest = parseGithubReleaseManifest(manifestResponse.value.value);
-  if (!manifest.ok) return manifest;
-  return {
-    ok: true,
-    value: { manifest: manifest.value, asset: manifestAsset },
-  };
-}
-
-export async function discoverGithubUpdate(
-  installed: InstalledReleaseIdentity,
-  channel: ReleaseChannel,
-  ports: Pick<GithubReleasePorts, "fetchJson">,
-): Promise<Outcome<UpdateCandidate | null>> {
-  if (
-    !parseReleaseVersion(installed.version) ||
-    !BUILD_VERSION.test(installed.buildVersion)
-  )
-    return failure("invalid_installed_version");
-  const catalogue = await fetchReleaseCatalogue(ports);
-  if (!catalogue.ok) return catalogue;
-  const eligible: Release[] = [];
-  for (const raw of catalogue.value) {
-    const parsed = parseRelease(raw);
-    if (!parsed.ok) return parsed;
-    const release = parsed.value;
-    if (!release || !versionBelongsToChannel(release.version, channel))
-      continue;
-    const comparison = compareReleaseVersions(
-      release.version,
-      installed.version,
-    );
-    if (comparison === null) return failure("invalid_release_metadata");
-    if (comparison <= 0) continue;
-    eligible.push(release);
-  }
-  // Strictly descending by version. Every version already parsed, so a null
-  // comparison cannot occur; an equal pair is an ambiguous duplicate that must
-  // abort instead of letting catalogue order pick a release.
-  eligible.sort(
-    (left, right) => compareReleaseVersions(right.version, left.version) ?? 0,
-  );
-  for (let index = 1; index < eligible.length; index += 1)
-    if (
-      compareReleaseVersions(
-        eligible[index - 1]!.version,
-        eligible[index]!.version,
-      ) !== 1
-    )
-      return failure("invalid_release_metadata");
-  // A release in a manifest format this client cannot read is skipped so an
-  // older bridge release stays reachable. Any other failure fails closed, and
-  // the walk is bounded.
-  let skipped = 0;
-  for (const chosen of eligible) {
-    if (skipped >= MAX_NEWER_FORMAT_SKIPS)
-      return failure("release_format_newer");
-    const fetchedManifest = await fetchReleaseManifest(chosen, ports);
-    if (!fetchedManifest.ok) {
-      if (fetchedManifest.code !== "release_format_newer")
-        return fetchedManifest;
-      skipped += 1;
-      continue;
-    }
-    const { manifest, asset: manifestAsset } = fetchedManifest.value;
-    if (manifest.version !== chosen.version || manifest.channel !== channel)
-      return failure("release_mismatch");
-    if (BigInt(manifest.buildVersion) <= BigInt(installed.buildVersion))
-      return failure("release_mismatch");
-    const archiveAsset = chosen.assets.find(
-      (asset) => asset.name === manifest.archiveName,
-    );
-    if (!archiveAsset) return failure("missing_asset");
-    if (archiveAsset.size !== manifest.archiveSize)
-      return failure("release_mismatch");
-    return {
-      ok: true,
-      value: {
-        manifest,
-        manifestAsset,
-        archiveAsset,
-        tag: chosen.tag,
-        ...(chosen.notes ? { notes: chosen.notes } : {}),
-      },
-    };
-  }
-  return skipped > 0
-    ? failure("release_format_newer")
-    : { ok: true, value: null };
+  return parseGithubReleaseManifest(manifestResponse.value.value);
 }
 
 /**
  * Find the published manifest of the exact installed release, for first-launch
- * adoption. It applies the same catalogue and manifest checks as discovery but
- * selects the one non-draft release whose version equals the installed one.
+ * adoption: the one non-draft release whose version equals the installed one.
+ * The search for an update is Go's; both replay one table of cases.
  * A match is a statement about what was published, not proof of the installed
  * bytes: the caller must still measure the installed tree against the manifest.
  */
@@ -534,7 +431,7 @@ export async function findGithubReleaseManifest(
   if (!chosen) return failure("release_not_found");
   const fetchedManifest = await fetchReleaseManifest(chosen, ports);
   if (!fetchedManifest.ok) return fetchedManifest;
-  const manifest = fetchedManifest.value.manifest;
+  const manifest = fetchedManifest.value;
   if (
     manifest.version !== installed.version ||
     manifest.version !== chosen.version ||
@@ -565,69 +462,4 @@ export function packageMatchesRelease(
     actual.signing === expected.signing &&
     actual.notarized === expected.notarized
   );
-}
-
-export async function downloadAndVerifyGithubUpdate(
-  candidate: UpdateCandidate,
-  ports: Pick<GithubReleasePorts, "download" | "verifyPackage">,
-): Promise<Outcome<VerifiedGithubUpdate>> {
-  const checked = parseGithubReleaseManifest(candidate.manifest);
-  if (!checked.ok) return checked;
-  if (
-    candidate.tag !== `v${candidate.manifest.version}` ||
-    candidate.manifestAsset.name !== RELEASE_MANIFEST_ASSET ||
-    !Number.isSafeInteger(candidate.manifestAsset.size) ||
-    candidate.manifestAsset.size < 1 ||
-    candidate.manifestAsset.size > MAX_MANIFEST_BYTES ||
-    candidate.manifestAsset.url !==
-      assetUrl(candidate.tag, RELEASE_MANIFEST_ASSET) ||
-    candidate.archiveAsset.name !== candidate.manifest.archiveName ||
-    candidate.archiveAsset.size !== candidate.manifest.archiveSize ||
-    candidate.archiveAsset.url !==
-      assetUrl(candidate.tag, candidate.archiveAsset.name)
-  )
-    return failure("release_mismatch");
-  let downloaded;
-  try {
-    downloaded = await ports.download(
-      candidate.archiveAsset.url,
-      candidate.manifest.archiveSize,
-    );
-  } catch {
-    return failure("network_failure");
-  }
-  if (!downloaded.ok) return failure(downloaded.kind, downloaded.retryAt);
-  const archive = downloaded.value;
-  if (
-    !validResponseUrl(
-      candidate.archiveAsset.url,
-      archive.finalUrl,
-      archive.redirects,
-      true,
-    )
-  )
-    return failure("wrong_provenance");
-  if (archive.size !== candidate.manifest.archiveSize)
-    return failure("release_mismatch");
-  if (archive.sha256 !== candidate.manifest.archiveSha256)
-    return failure("checksum_mismatch");
-  let verified;
-  try {
-    verified = await ports.verifyPackage(archive.handle, candidate.manifest);
-  } catch {
-    return failure("package_mismatch");
-  }
-  if (!verified.ok) return failure(verified.kind);
-  if (!packageMatchesRelease(verified.value.identity, candidate.manifest))
-    return failure("package_mismatch");
-  return {
-    ok: true,
-    value: {
-      handle: archive.handle,
-      manifest: candidate.manifest,
-      identity: verified.value.identity,
-      stagedAppPath: verified.value.stagedAppPath,
-      stagingRoot: verified.value.stagingRoot,
-    },
-  };
 }

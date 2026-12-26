@@ -69,7 +69,7 @@ func TestSemanticPolicy(t *testing.T) {
 	}{
 		{"live apply", func(*release.HelperRequest) {}, ""},
 		{"live recover", func(r *release.HelperRequest) { r.Action = "recover" }, ""},
-		{"live rollback", func(r *release.HelperRequest) { r.Action = "rollback" }, ""},
+		{"live rollback", func(r *release.HelperRequest) { r.Action = "rollback" }, "input"},
 		{"legacy location", func(r *release.HelperRequest) { s := "legacy"; r.InstallLocation = &s }, ""},
 		{"location invalid", func(r *release.HelperRequest) { s := "other"; r.InstallLocation = &s }, "input"},
 		{"schema", func(r *release.HelperRequest) { r.Schema += "/2" }, "input"},
@@ -143,9 +143,8 @@ func TestClosedPredecessor(t *testing.T) {
 		code string
 	}{
 		{"closed apply", func(*release.HelperRequest) {}, ""},
-		{"closed rollback", func(r *release.HelperRequest) { r.Action = "rollback"; r.Relaunch = false }, ""},
+		{"closed rollback", func(r *release.HelperRequest) { r.Action = "rollback" }, "input"},
 		{"closed recover", func(r *release.HelperRequest) { r.Action = "recover" }, "input"},
-		{"rollback relaunch", func(r *release.HelperRequest) { r.Action = "rollback" }, "input"},
 		{"missing lease", func(r *release.HelperRequest) { r.LeaseIdentity = nil }, "input"},
 		{"kind", func(r *release.HelperRequest) { r.Predecessor.Kind = "closed" }, "input"},
 		{"started empty", func(r *release.HelperRequest) { r.Predecessor.StartedAt = "" }, "input"},

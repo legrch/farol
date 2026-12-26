@@ -6,46 +6,46 @@ import { z } from "zod";
 // in a staging parent. Its path lives only in memory, so a process that dies
 // first leaves it behind. The lease is the durable proof of who owns it: the
 // owner process, every extractor child it spawned, and whether a spawn was in
-// flight. A later launch reclaims the directory only on that proof.
+// flight. The engine of a later launch reclaims the directory only on that proof.
 export const EXTRACTION_PREFIX = "farol-update-verify-";
 export const LEASE_FILE = "lease.json";
 export const LEASE_SCHEMA = "farol.update-extraction-lease/1";
-export const LEASE_MAX_BYTES = 16384;
 export const ProcessStartText = z
   .string()
   .max(128)
   .regex(
     /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/u,
   );
-const Pid = z.number().int().min(2).max(Number.MAX_SAFE_INTEGER);
-const StartedAt = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 // What `ps` printed for a process, and the same instant as epoch milliseconds
 // when the lease was written. The text depends on the timezone in force when it
 // was read; the instant does not, so a timezone change never renames a process.
-const LeaseChild = z.strictObject({
-  pid: Pid,
-  processStart: ProcessStartText.nullable(),
-  startedAtMs: StartedAt.nullable(),
-});
-export const ExtractionLease = z.strictObject({
-  schema: z.literal(LEASE_SCHEMA),
-  ownerPid: Pid,
-  ownerProcessStart: ProcessStartText,
-  ownerStartedAtMs: StartedAt.nullable(),
-  handle: z.string().min(1).max(4096),
+type LeaseChild = Readonly<{
+  pid: number;
+  processStart: string | null;
+  startedAtMs: number | null;
+}>;
+/**
+ * How far the owner is with its children; no outcome of an operation.
+ * `spawning` is written before a child exists; `spawned` once its pid is
+ * recorded, which happens right after the spawn, before its start is read.
+ * Only `spawning` can have a child the lease does not list.
+ */
+type LeasePhase = "created" | "spawning" | "spawned";
+export type ExtractionLease = Readonly<{
+  schema: typeof LEASE_SCHEMA;
+  ownerPid: number;
+  ownerProcessStart: string;
+  ownerStartedAtMs: number | null;
+  handle: string;
   // The `TZ` of the writing process. `ps` prints in the system zone, which a
   // `TZ` override does not change but does change how this process parses that
   // text, so a reader under another `TZ` cannot trust an ordering of starts.
-  zone: z.string().max(128).nullable(),
-  // `spawning` is written before a child exists; `spawned` once its pid is
-  // recorded, which happens right after the spawn, before its start is read.
-  // Only `spawning` can have a child the lease does not list.
-  phase: z.enum(["created", "spawning", "spawned"]),
-  createdAt: StartedAt,
-  updatedAt: StartedAt,
-  children: z.array(LeaseChild).max(16),
-});
-export type ExtractionLease = z.infer<typeof ExtractionLease>;
+  zone: string | null;
+  phase: LeasePhase;
+  createdAt: number;
+  updatedAt: number;
+  children: readonly LeaseChild[];
+}>;
 
 /**
  * One `ps -p <pid> -o lstart=` answer. The reader is a port: the launches of
@@ -143,44 +143,6 @@ export async function readProcessIdentity(
     if (cleanAbsence(error)) return null;
     throw error;
   }
-}
-
-/**
- * Whether the process a lease recorded is still running.
- *
- * Instants are compared, never text: the text moves with the timezone.
- * `live`: the pid's start is the recorded instant.
- * `ended`: no such pid, or the pid now names a process that started later than
- *   the recorded one (the pid was reused).
- * `unknown`: a failed probe, a running pid whose recorded or observed start is
- *   not one unambiguous instant, or a start that is not later than the
- *   recorded one. A later start counts as `ended` only when `sameZone`: under
- *   another `TZ` the same process can parse as later, so it stays `unknown`.
- *   Only `ended` permits removal.
- */
-export async function observeLeaseProcess(
-  recorded: Readonly<{
-    pid: number;
-    processStart: string | null;
-    startedAtMs: number | null;
-  }>,
-  read: ProcessRead,
-  parse: ParseStart = parseLocalStart,
-  sameZone = true,
-): Promise<"live" | "ended" | "unknown"> {
-  let current: ProcessIdentity | null;
-  try {
-    current = await readProcessIdentity(recorded.pid, read, parse);
-  } catch {
-    return "unknown";
-  }
-  if (current === null) return "ended";
-  if (recorded.startedAtMs === null || current.startedAtMs === null)
-    return "unknown";
-  if (current.startedAtMs === recorded.startedAtMs) return "live";
-  return sameZone && current.startedAtMs > recorded.startedAtMs
-    ? "ended"
-    : "unknown";
 }
 
 /**

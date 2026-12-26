@@ -63,6 +63,7 @@ describe("the update that Go brings in", () => {
       reclaim: "ReleaseDeliveryPackage",
       cleanup: "Empty",
       reconcile: "Empty",
+      sweep: "ReleaseDeliverySweep",
     };
     const served = core([
       done({ complete: true, incomplete: false, kept: 0 }),
@@ -73,6 +74,7 @@ describe("the update that Go brings in", () => {
       done({ app: "/a" }),
       done({}),
       done({}),
+      done({ more: true, digest: false, kept: ["why"] }),
     ]);
     const delivery = over(served);
     expect(await delivery.cleanup()).toEqual({
@@ -95,6 +97,12 @@ describe("the update that Go brings in", () => {
     });
     await delivery.discard("/h");
     await delivery.reclaim({ handle: "/h", manifest });
+    expect(
+      await delivery.sweep({ codexConfig: "/c", buildId: digest, digest }),
+    ).toEqual({
+      ok: true,
+      value: { more: true, digest: false, kept: ["why"] },
+    });
     expect(served.begun().map(({ body }) => (body as { kind: string }).kind))
       // Each kind once, in the order asked for.
       .toEqual([
@@ -106,6 +114,7 @@ describe("the update that Go brings in", () => {
         "verify",
         "discard",
         "reclaim",
+        "sweep",
       ]);
     for (const { body, operationId } of served.begun()) {
       const { kind, body: inner } = body as { kind: string; body: unknown };
@@ -263,6 +272,28 @@ describe("the update that Go brings in", () => {
     over(served).cancel();
     await vi.advanceTimersByTimeAsync(100);
     expect(served.requests).toHaveLength(2);
+  });
+
+  it("ends a sweep only where the core says that it did", async () => {
+    const served = core([]);
+    expect(await over(served).endSweep()).toBe(true);
+    expect(served.request).toHaveBeenCalledWith(
+      "release.delivery.cancel",
+      { kind: "sweep" },
+      expect.anything(),
+    );
+    expect(validate("ReleaseDeliveryCancel", { kind: "sweep" })).toBe(true);
+    expect(validate("ReleaseDeliveryCancel", { kind: "find" })).toBe(false);
+    served.request.mockResolvedValueOnce({
+      status: "refused",
+      code: "update_delivery_busy",
+    } as Outcome);
+    expect(await over(served).endSweep()).toBe(false);
+    served.request.mockRejectedValueOnce(
+      new BridgeError("unknown", "response_timeout"),
+    );
+    expect(await over(served).endSweep()).toBe(false);
+    expect(served.request).toHaveBeenCalledTimes(3);
   });
 
   it("cancels until a core without room for it hears it", async () => {

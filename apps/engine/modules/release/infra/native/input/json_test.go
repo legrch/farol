@@ -75,7 +75,7 @@ func TestProducerShapedRequests(t *testing.T) {
 							r["installLocation"] = location
 						}
 						want := ""
-						if closed && (action == "recover" || (action == "rollback" && relaunch)) {
+						if action == "rollback" || closed && action == "recover" {
 							want = "input"
 						}
 						got := parse(t, append(marshal(t, r), '\n'), want)

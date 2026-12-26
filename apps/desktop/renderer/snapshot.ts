@@ -138,7 +138,7 @@ export function installOnQuitPreferenceEligible(
     snapshot.intents["update-install-on-quit"]?.state !== "unknown" &&
     snapshot.intents["update-automatic-downloads"]?.state !== "pending" &&
     !unsettled("update") &&
-    !("blockedBy" in update && updateOutcomeUnresolved(update.blockedBy)) &&
+    !(update.phase === "ready" && updateOutcomeUnresolved(update.blockedBy)) &&
     (update.phase === "idle" ||
       update.phase === "available" ||
       update.phase === "ready" ||

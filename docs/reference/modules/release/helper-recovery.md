@@ -45,7 +45,7 @@ process readers. A false result makes no general state-compatibility claim.
 Forward recovery of an incompatible predecessor is limited to `recover` at
 `rollback_started`, with an intact exact target and predecessor and no staged,
 failed or rejected-target entry. The pair is checked again after the owner
-fence. Settled rollback retains the original distinction between an authenticated
+fence. A settled source retains the original distinction between an authenticated
 source app and merely owned failed directory bytes.
 
 Dependency failures retain their exact causes behind closed outer text.
@@ -74,11 +74,9 @@ separate observational subset; it is unchanged by this preparation.
 
 ## Admitted installation policy
 
-The `app/services/execution` service, which the desktop reaches through the selected Go helper entries, owns apply and explicit rollback policy over consumer-owned `HelperInstallationRuntime`. Its independent captured-request parser has no effects or admission authority. The same trusted operation owner supplies the runtime only after its actual route, slot, lease, stopped-writer and continuation gates; this application opens no path, process, route or journal. Copies share a one-shot attempt consumed before cancellation or port I/O. Native ports independently retain original absolute deadlines and actual-return custody.
+The `app/services/execution` service, which the desktop reaches through the selected Go helper entries, owns apply policy over consumer-owned `HelperInstallationRuntime`. Its independent captured-request parser has no effects or admission authority. The same trusted operation owner supplies the runtime only after its actual route, slot, lease, stopped-writer and continuation gates; this application opens no path, process, route or journal. Copies share a one-shot attempt consumed before cancellation or port I/O. Native ports independently retain original absolute deadlines and actual-return custody.
 
 Apply requires the exact owned source/staged pair, no previous/failed/rejected entry, accepted tree observations and the same device before preparing the original journal from confirmed absence. It exchanges only the measured pair, verifies the displaced source, fences the move to previous, writes new_installed and checks the installed target. An opaque target-verification error remains an error. Only a confirmed negative tree match may restore the same predecessor, quarantine the measured failed target, durably record its rejection and write rolled_back. That settled negative update returns the existing target_verification code with no incomplete-scope error; it is not a successful update, helper exit, relaunch or startup proof.
-
-Explicit rollback accepts only verified/completed/launch_requested with an exact owned app/predecessor pair and no staged, failed or rejected entry. The existing predecessor-state predicate refuses the known incompatible historical versions. It fences each destructive namespace transition, preserves the failed target and verifies the restored source before rolled_back. It does not manufacture rejected-target evidence for an otherwise accepted target. Every later failure after a confirmed effect remains uncertain, including a known refusal; joined or opaque errors retain their causes behind closed text and cannot inherit a nested refusal classification. Symbolic policy tests assert ordering, pair custody, refused phases/versions, no-effect preflight, copied/concurrent one-shot behavior and late-result suppression. These are not native installation, process, lease, package or OTA evidence.
 
 ## Inherited-role process fixture
 
@@ -114,7 +112,7 @@ product Quit.
 These are real process/descriptor transport witnesses only. Request predecessor,
 build, process-start and acceptance values remain synthetic. They do not prove
 production inherited-role authentication, original application quiescence or
-admission, full helper CLI composition, relaunch, install/apply/recover/rollback,
+admission, full helper CLI composition, relaunch, install/apply/recover,
 package, OTA or Python retirement. Existing source/native evidence is unchanged.
 
 ## Closed-predecessor updater scope
@@ -123,11 +121,11 @@ The Release updater (`apps/engine/modules/release/app/services/updater/closed.go
 native custody in `apps/engine/modules/release/infra/native/updater`) composes the existing
 request parser, protocol and JSON codecs, byte-channel owners, physical routes, slot verifier, handoff verifier,
 bound native process observer and update lock. The scope itself has no CLI selection; the two entries described below wrap it. Only
-closed `apply` and `rollback` requests with explicit `legacy` or `shared`
+closed `apply` requests with explicit `legacy` or `shared`
 `installLocation` and their physical slot binding are supported. Missing closed
 proof or the optional-location legacy branch refuses before native admission.
 Pre-ACK application readiness joins closed custody here. Execution is composed
-and is selected by the desktop's closed apply/rollback (see the end of this
+and is selected by the desktop's closed apply (see the end of this
 section); relaunch is refused.
 
 The trusted launch supplies actual, distinct `os.File` owners for request fd3,
@@ -155,9 +153,8 @@ Files. Before and around the ACK/continuation boundaries, the same native owner
 rechecks those routes, the slot, inherited lease custody, actual process absence
 and the exact confirmed quit receipt. Live PIDs refuse even with a different
 birth token; unknown/error observations never establish absence. After the first
-custody proof, still inside the borrow, it runs application readiness (apply:
-journal absent, no previous/failed/rejected entry, verified app and staged trees
-on one device; rollback: the `closed_rollback_pair`) through the existing
+custody proof, still inside the borrow, it runs application readiness (journal absent, no previous/failed/rejected entry, verified app and staged trees
+on one device) through the existing
 `journal.WithObservation`, `execution.WithObservation` and `Milestone.Inspect`
 owners over the borrowed Files and the original bound. A single updater-local
 observation admission (not a writer admission) supplies the private gate, the
@@ -249,14 +246,14 @@ A refusal before the request is parsed also stays 79 with no frame (Python exits
 70 there without a frame; this divergence remains). The terminal line names the
 refusal's own operation ID. The lane `tests/native/updater/closed_test.go` runs
 the compiled entry under the same gate with real digest-matching trees: apply to
-`verified`, closed rollback to `rolled_back`, the pre-ACK refusals (missing and
+`verified`, the pre-ACK refusals (missing and
 changed staged trees send the refused frame and exit 70) and the relaunch and
 extra-argv refusals.
 
 `apps/engine/modules/release/app/services/updater/live.go` and the same command package add the
-live-predecessor sibling `farol run-live-release-helper` for apply and rollback, each
+live-predecessor sibling `farol run-live-release-helper` for apply,
 with or without `relaunch` (Quit-and-install and "Install update now"), and for
-`recover` with `relaunch: true` (the desktop's Recover button): fd3 request and
+`recover` with `relaunch: true` (nothing in this version starts it): fd3 request and
 fd4 ACK, no fd5 lease or fd6 continuation. In the Python order it takes the update lock, captures the original
 running marker, completes pre-ACK readiness, positively confirms the exact pid and
 process start, emits `waiting_for_exit`, waits for that process to exit (counted from
@@ -271,13 +268,13 @@ back where the helper knows from its own calls which build the slot holds. An
 attempt that asked for neither an exchange nor a launch (a journal write on a
 full disk, a `ps` that timed out, a preflight that changed its mind), or only for
 an exchange that was certainly refused, such as `exchange_unsupported`, opens the
-installed app once: the source of an apply with the hint phase
-`rollback_completed`, the target of a rollback with `completed`. An attempt that
+installed app once: the source of an apply, with the hint phase
+`rollback_completed`. An attempt that
 could not write a journal phase, or the rejected-target record of a
 compensation, after a swap opens the slot's build once as well, when every
 exchange it asked for returned success: the target after an apply's exchange
 (`completed`, after its executable signatures are checked), the source after a
-compensated apply or a rollback's exchange (`rollback_completed`). A write that
+compensated apply (`rollback_completed`). A write that
 was attempted and failed leaves the runtime unable to do anything further; where
 only a check before the write failed, the compensation may still run. Either way
 startup settles by the installed content, whatever phase the journal kept; it
@@ -309,8 +306,8 @@ the desktop still runs while the helper does, from the bundle in the slot or the
 one swapped out of it, because it waits for this helper; without `-n` `open` may
 count it as the running app, only activate it, drop the arguments and return
 zero. That holds for the first launch of a verified target, for the reopenings
-above and for the launch of the restored source after a compensated apply, a
-rollback or a recovery that settled `rolled_back`. The reference helper passes no
+above and for the launch of the restored source after a compensated apply
+or a recovery that settled `rolled_back`. The reference helper passes no
 `-n`. A second start of the root from the same slot neither refuses nor hands
 over: it holds no lock and starts its own Electron, and Electron's
 single-instance lock and the promotion lease keep a second app out. The

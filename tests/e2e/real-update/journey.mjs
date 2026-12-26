@@ -215,18 +215,25 @@ async function download(window) {
   });
 }
 
-/** The version runs, the one before it is kept and nothing is left open. */
-async function settled(window, from, to) {
+/** The version runs, nothing is left open, and no application is left but the
+ * installed one and the image it runs from. */
+async function settled(window, to) {
   await runs(window, to);
   await until("the records are settled", 180, () => {
     const last = mac.readRecord("last-update.json");
     return last?.phase === "completed" && last.operation?.target.version === to;
   });
   const last = mac.readRecord("last-update.json");
-  const kept = path.join(mac.updates, last.operation.operationId, mac.PREVIOUS);
-  const previous = mac.installedVersion(kept);
-  say(`kept: ${previous} at ${last.operation.operationId}/${mac.PREVIOUS}`);
-  if (!previous.startsWith(`${from} `)) throw new Error("PREVIOUS_NOT_KEPT");
+  // Farol removes the others behind its start.
+  let wrong = "not looked at";
+  try {
+    await until("only the running image is left", 180, async () => {
+      wrong = await mac.imageLeft(last.operation.target.digest);
+      return wrong === null;
+    });
+  } finally {
+    say(`applications below the updates: ${wrong ?? "only the running one"}`);
+  }
   if (fs.existsSync(path.join(mac.updates, "download-pending.json")))
     throw new Error("DOWNLOAD_RECORD_LEFT");
 }
@@ -253,7 +260,7 @@ async function update(context, from, to, { killRestart = false } = {}) {
   mac.sayRecords();
   if (killRestart) await restartKilled(context, from, to);
   else await restart(window);
-  await settled(window, from, to);
+  await settled(window, to);
   mac.sayProcesses();
   mac.sayInstalled();
   mac.sayRecords();
@@ -262,7 +269,7 @@ async function update(context, from, to, { killRestart = false } = {}) {
   say("the second start");
   mac.open();
   await runs(window, to);
-  await settled(window, from, to);
+  await settled(window, to);
   context.heard = await clean(window, to, work, context.heard);
   mac.sayRecords();
 }

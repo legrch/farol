@@ -23,7 +23,6 @@ func (t *turn) prepareLocal(ticket ticket, replacing bool, buildID string) {
 			view.BlockedBy = localUnavailable
 		} else {
 			view = failedView(localUnavailable, false)
-			view.RollbackVersion = t.rollback
 		}
 		t.present(view, handled)
 		return

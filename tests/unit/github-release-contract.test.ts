@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  downloadAndVerifyGithubUpdate,
-  discoverGithubUpdate as discoverWithBuild,
   findGithubReleaseManifest,
   packageMatchesRelease,
   parseGithubReleaseManifest,
@@ -26,7 +24,6 @@ const tag = `v${version}`;
 const archiveName = `Farol-${version}-darwin-arm64.zip`;
 const assetUrl = (name: string, releaseTag = tag) =>
   `https://github.com/legrch/farol/releases/download/${releaseTag}/${name}`;
-const cdn = "https://release-assets.githubusercontent.com/asset?token=opaque";
 const manifest: ReleaseManifest = {
   schema: "farol.github-release/1",
   repository: "legrch/farol",
@@ -84,16 +81,6 @@ function ports(
         value: url === GITHUB_RELEASES_API ? releases : document,
         finalUrl: url,
         redirects: [],
-      },
-    })),
-    download: vi.fn(async (url) => ({
-      ok: true as const,
-      value: {
-        handle: "staged-opaque-handle",
-        size: 10,
-        sha256: digest("e"),
-        finalUrl: cdn,
-        redirects: [url, cdn],
       },
     })),
     verifyPackage: vi.fn(async () => ({
@@ -165,18 +152,9 @@ function paged(...served: unknown[][]): GithubReleasePorts {
   };
 }
 
-function discoverGithubUpdate(
-  installedVersion: string,
-  channel: "stable" | "owner-beta",
-  source: GithubReleasePorts,
-  buildVersion = "1",
-) {
-  return discoverWithBuild(
-    { version: installedVersion, buildVersion },
-    channel,
-    source,
-  );
-}
+/** The published manifest of the running release, as adoption asks for it. */
+const lookUp = (source: GithubReleasePorts) =>
+  findGithubReleaseManifest({ version, buildVersion: "2" }, "stable", source);
 
 describe("new release and retained manifest boundaries", () => {
   const historical: RetainedReleaseManifest = {
@@ -316,56 +294,7 @@ describe("GitHub release version policy", () => {
   });
 });
 
-describe("GitHub update discovery", () => {
-  it("carries bounded release notes as inert text and ignores oversized bodies", async () => {
-    const notes = "Navigation is clearer.\n<script>not executable</script>";
-    expect(
-      await discoverGithubUpdate(
-        "0.1.0",
-        "stable",
-        ports([release({ body: notes })]),
-      ),
-    ).toMatchObject({ ok: true, value: { notes } });
-    const oversized = await discoverGithubUpdate(
-      "0.1.0",
-      "stable",
-      ports([release({ body: "x".repeat(4097) })]),
-    );
-    expect(oversized).toMatchObject({ ok: true });
-    if (oversized.ok) expect(oversized.value?.notes).toBeUndefined();
-  });
-
-  it("selects the exact newer release and manifest", async () => {
-    const source = ports();
-    const result = await discoverGithubUpdate("0.1.0", "stable", source);
-    expect(result).toMatchObject({ ok: true, value: { tag, manifest } });
-    expect(source.fetchJson).toHaveBeenNthCalledWith(
-      1,
-      "https://api.github.com/repos/legrch/farol/releases?per_page=100",
-      4_194_304,
-    );
-    expect(source.fetchJson).toHaveBeenNthCalledWith(
-      2,
-      assetUrl("farol-release.json"),
-      16_384,
-    );
-  });
-
-  it("returns no update for empty, same and lower versions", async () => {
-    expect(await discoverGithubUpdate("0.1.0", "stable", ports([]))).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(await discoverGithubUpdate("0.1.1", "stable", ports())).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(await discoverGithubUpdate("0.2.0", "stable", ports())).toEqual({
-      ok: true,
-      value: null,
-    });
-  });
-
+describe("the release catalogue behind the lookup", () => {
   it.each([
     ["the first", [release({ id: 1 }), ...drafts(99)], drafts(1)],
     ["a later", drafts(100), [release({ id: 1 })]],
@@ -373,9 +302,7 @@ describe("GitHub update discovery", () => {
     "reads past a full page before it selects the release on %s page",
     async (_where, first, second) => {
       const source = paged(first, second);
-      expect(
-        await discoverGithubUpdate("0.1.0", "stable", source),
-      ).toMatchObject({ ok: true, value: { tag, manifest } });
+      expect(await lookUp(source)).toEqual({ ok: true, value: manifest });
       expect(
         vi.mocked(source.fetchJson).mock.calls.map(([url]) => url),
       ).toEqual([
@@ -390,7 +317,7 @@ describe("GitHub update discovery", () => {
   it("does not trust pages that moved between two requests", async () => {
     const newer = release({ id: 1 });
     const older = drafts(150);
-    // Entry 100 is the only one to offer; a removal above it moves it onto the
+    // Entry 100 is the only one to find; a removal above it moves it onto the
     // first page after that page was read, so neither page shows it.
     const listed = [...older.slice(0, 100), newer, ...older.slice(100)];
     const published = [...drafts(1), ...older];
@@ -399,7 +326,7 @@ describe("GitHub update discovery", () => {
       // A publication moves the last entry of the first page onto the second.
       moving(older, published),
     ])
-      expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+      expect(await lookUp(source)).toEqual({
         ok: false,
         code: "release_catalogue_incomplete",
       });
@@ -407,7 +334,7 @@ describe("GitHub update discovery", () => {
 
   it("refuses a paged entry that cannot be told apart", async () => {
     const source = paged(drafts(100), [release()]);
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+    expect(await lookUp(source)).toEqual({
       ok: false,
       code: "invalid_release_metadata",
     });
@@ -415,77 +342,11 @@ describe("GitHub update discovery", () => {
 
   it("does not claim a complete catalogue that is still full at the last page", async () => {
     const source = paged(...Array.from({ length: 11 }, () => drafts(100)));
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+    expect(await lookUp(source)).toEqual({
       ok: false,
       code: "release_catalogue_incomplete",
     });
     expect(source.fetchJson).toHaveBeenCalledTimes(10);
-    expect(source.download).not.toHaveBeenCalled();
-  });
-
-  it("rejects non-increasing build numbers and invalid installed identity", async () => {
-    expect(await discoverGithubUpdate("0.1.0", "stable", ports(), "2")).toEqual(
-      {
-        ok: false,
-        code: "release_mismatch",
-      },
-    );
-    expect(await discoverGithubUpdate("0.1.0", "stable", ports(), "3")).toEqual(
-      { ok: false, code: "release_mismatch" },
-    );
-    expect(await discoverGithubUpdate("0.1.0", "stable", ports(), "0")).toEqual(
-      {
-        ok: false,
-        code: "invalid_installed_version",
-      },
-    );
-  });
-
-  it("excludes draft and prerelease from stable, and selects explicit owner beta", async () => {
-    expect(
-      await discoverGithubUpdate(
-        "0.1.0",
-        "stable",
-        ports([release({ draft: true })]),
-      ),
-    ).toEqual({ ok: true, value: null });
-    const betaVersion = "0.1.1-owner.beta.1";
-    const betaTag = `v${betaVersion}`;
-    const betaName = `Farol-${betaVersion}-darwin-arm64.zip`;
-    const beta = release({
-      tag_name: betaTag,
-      html_url: `https://github.com/legrch/farol/releases/tag/${betaTag}`,
-      prerelease: true,
-      assets: [
-        {
-          name: "farol-release.json",
-          browser_download_url: assetUrl("farol-release.json", betaTag),
-          size: 900,
-          state: "uploaded",
-        },
-        {
-          name: betaName,
-          browser_download_url: assetUrl(betaName, betaTag),
-          size: 10,
-          state: "uploaded",
-        },
-      ],
-    });
-    expect(
-      await discoverGithubUpdate("0.1.0", "stable", ports([beta])),
-    ).toEqual({ ok: true, value: null });
-    expect(
-      await discoverGithubUpdate(
-        "0.1.0",
-        "owner-beta",
-        ports([beta], {
-          ...manifest,
-          channel: "owner-beta",
-          version: betaVersion,
-          archiveName: betaName,
-        }),
-      ),
-    ).toMatchObject({ ok: true, value: { tag: betaTag } });
   });
 
   it.each([
@@ -528,7 +389,7 @@ describe("GitHub update discovery", () => {
       "wrong_provenance",
     ],
     [
-      "duplicate newer version",
+      "duplicate version",
       [release(), release()],
       manifest,
       "invalid_release_metadata",
@@ -567,12 +428,6 @@ describe("GitHub update discovery", () => {
       "wrong_provenance",
     ],
     [
-      "missing archive",
-      [release({ assets: [release().assets[0]] })],
-      manifest,
-      "missing_asset",
-    ],
-    [
       "wrong version",
       [release()],
       {
@@ -601,9 +456,10 @@ describe("GitHub update discovery", () => {
       "invalid_manifest",
     ],
   ])("rejects %s", async (_label, releases, document, code) => {
-    expect(
-      await discoverGithubUpdate("0.1.0", "stable", ports(releases, document)),
-    ).toEqual({ ok: false, code });
+    expect(await lookUp(ports(releases, document))).toEqual({
+      ok: false,
+      code,
+    });
   });
 
   it.each(["farol-release.json", archiveName])(
@@ -626,12 +482,11 @@ describe("GitHub update discovery", () => {
             ),
           }),
         ]);
-        expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+        expect(await lookUp(source)).toEqual({
           ok: false,
           code: "wrong_provenance",
         });
         expect(source.fetchJson).toHaveBeenCalledTimes(1);
-        expect(source.download).not.toHaveBeenCalled();
       }
     },
   );
@@ -648,7 +503,7 @@ describe("GitHub update discovery", () => {
         },
       })),
     };
-    expect(await discoverGithubUpdate("0.1.0", "stable", wrong)).toEqual({
+    expect(await lookUp(wrong)).toEqual({
       ok: false,
       code: "wrong_provenance",
     });
@@ -659,7 +514,7 @@ describe("GitHub update discovery", () => {
         kind: "network_failure" as const,
       })),
     };
-    expect(await discoverGithubUpdate("0.1.0", "stable", failed)).toEqual({
+    expect(await lookUp(failed)).toEqual({
       ok: false,
       code: "network_failure",
     });
@@ -686,7 +541,7 @@ describe("GitHub update discovery", () => {
         },
       })),
     };
-    expect(await discoverGithubUpdate("0.1.0", "stable", redirected)).toEqual({
+    expect(await lookUp(redirected)).toEqual({
       ok: false,
       code: "wrong_provenance",
     });
@@ -718,7 +573,6 @@ describe("published manifest lookup for first-launch adoption", () => {
       assetUrl("farol-release.json"),
       16_384,
     );
-    expect(source.download).not.toHaveBeenCalled();
   });
 
   it("skips a draft and reports an unpublished version as not found", async () => {
@@ -892,64 +746,6 @@ describe("published manifest lookup for first-launch adoption", () => {
 
 describe("newer release manifest format", () => {
   const newer = { ...manifest, schema: "farol.github-release/2" };
-  const versionOf = (index: number) => `0.1.${index}`;
-
-  // A catalogue of releases keyed by version; `documents` maps a version to the
-  // exact manifest document that release serves. The source records every
-  // manifest URL it was asked for.
-  function catalogue(documents: Readonly<Record<string, unknown>>) {
-    const releases = Object.keys(documents).map((releaseVersion) => {
-      const releaseTag = `v${releaseVersion}`;
-      const name = `Farol-${releaseVersion}-darwin-arm64.zip`;
-      return release({
-        tag_name: releaseTag,
-        html_url: `https://github.com/legrch/farol/releases/tag/${releaseTag}`,
-        assets: [
-          {
-            name: "farol-release.json",
-            browser_download_url: assetUrl("farol-release.json", releaseTag),
-            size: 900,
-            state: "uploaded",
-          },
-          {
-            name,
-            browser_download_url: assetUrl(name, releaseTag),
-            size: 10,
-            state: "uploaded",
-          },
-        ],
-      });
-    });
-    const manifestUrls: string[] = [];
-    const source: GithubReleasePorts = {
-      ...ports(),
-      fetchJson: vi.fn(async (url: string) => {
-        if (url === GITHUB_RELEASES_API)
-          return {
-            ok: true as const,
-            value: { value: releases, finalUrl: url, redirects: [] },
-          };
-        manifestUrls.push(url);
-        const releaseVersion = /\/download\/v([^/]+)\//u.exec(url)![1]!;
-        return {
-          ok: true as const,
-          value: {
-            value: documents[releaseVersion],
-            finalUrl: url,
-            redirects: [],
-          },
-        };
-      }),
-    };
-    return { source, manifestUrls };
-  }
-  const valid = (releaseVersion: string) => ({
-    ...manifest,
-    version: releaseVersion,
-    archiveName: `Farol-${releaseVersion}-darwin-arm64.zip`,
-  });
-  const tagsOf = (urls: readonly string[]) =>
-    urls.map((url) => /\/download\/(v[^/]+)\//u.exec(url)![1]);
 
   it.each([
     ["a /2 manifest", newer],
@@ -1018,171 +814,9 @@ describe("newer release manifest format", () => {
     ).toEqual({ ok: false, code: "invalid_manifest" });
   });
 
-  it("reaches the lower bridge release when the newest one is a newer format", async () => {
-    const { source, manifestUrls } = catalogue({
-      "0.1.3": newer,
-      "0.1.2": valid("0.1.2"),
-      "0.1.1": valid("0.1.1"),
-    });
-    const result = await discoverGithubUpdate("0.1.0", "stable", source);
-    expect(result).toMatchObject({
-      ok: true,
-      value: { tag: "v0.1.2", manifest: { version: "0.1.2" } },
-    });
-    expect(tagsOf(manifestUrls)).toEqual(["v0.1.3", "v0.1.2"]);
-  });
-
-  it("walks the catalogue in descending version order whatever its order", async () => {
-    const { source, manifestUrls } = catalogue({
-      "0.1.2": newer,
-      "0.1.4": newer,
-      "0.1.1": valid("0.1.1"),
-      "0.1.3": newer,
-    });
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toMatchObject(
-      { ok: true, value: { tag: "v0.1.1" } },
-    );
-    expect(tagsOf(manifestUrls)).toEqual([
-      "v0.1.4",
-      "v0.1.3",
-      "v0.1.2",
-      "v0.1.1",
-    ]);
-  });
-
-  it("reports a newer format when every eligible release is one", async () => {
-    const { source, manifestUrls } = catalogue({
-      "0.1.2": newer,
-      "0.1.1": newer,
-    });
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
-      ok: false,
-      code: "release_format_newer",
-    });
-    expect(manifestUrls).toHaveLength(2);
-    expect(source.download).not.toHaveBeenCalled();
-  });
-
-  it("returns a malformed /1 manifest instead of skipping past it", async () => {
-    const { source, manifestUrls } = catalogue({
-      "0.1.3": newer,
-      "0.1.2": { ...valid("0.1.2"), signing: "developer-id" },
-      "0.1.1": valid("0.1.1"),
-    });
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
-      ok: false,
-      code: "invalid_manifest",
-    });
-    expect(tagsOf(manifestUrls)).toEqual(["v0.1.3", "v0.1.2"]);
-  });
-
-  it("does not skip past a mismatched or non-increasing bridge", async () => {
-    const mismatch = catalogue({
-      "0.1.2": newer,
-      "0.1.1": valid("0.1.9"),
-    });
-    expect(
-      await discoverGithubUpdate("0.1.0", "stable", mismatch.source),
-    ).toEqual({ ok: false, code: "release_mismatch" });
-    const lowBuild = catalogue({
-      "0.1.2": newer,
-      "0.1.1": { ...valid("0.1.1"), buildVersion: "1" },
-    });
-    expect(
-      await discoverGithubUpdate("0.1.0", "stable", lowBuild.source, "1"),
-    ).toEqual({ ok: false, code: "release_mismatch" });
-  });
-
-  it("stops after four consecutive newer formats without a fifth manifest fetch", async () => {
-    const { source, manifestUrls } = catalogue({
-      [versionOf(6)]: newer,
-      [versionOf(5)]: newer,
-      [versionOf(4)]: newer,
-      [versionOf(3)]: newer,
-      [versionOf(2)]: newer,
-      [versionOf(1)]: valid(versionOf(1)),
-    });
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
-      ok: false,
-      code: "release_format_newer",
-    });
-    // The catalogue fetch plus exactly four manifest fetches.
-    expect(source.fetchJson).toHaveBeenCalledTimes(5);
-    expect(tagsOf(manifestUrls)).toEqual([
-      "v0.1.6",
-      "v0.1.5",
-      "v0.1.4",
-      "v0.1.3",
-    ]);
-  });
-
-  it("still reaches a bridge behind three newer formats", async () => {
-    const { source, manifestUrls } = catalogue({
-      [versionOf(4)]: newer,
-      [versionOf(3)]: newer,
-      [versionOf(2)]: newer,
-      [versionOf(1)]: valid(versionOf(1)),
-    });
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toMatchObject(
-      { ok: true, value: { tag: `v${versionOf(1)}` } },
-    );
-    expect(manifestUrls).toHaveLength(4);
-  });
-
-  it("never selects a version at or below the installed one", async () => {
-    const { source, manifestUrls } = catalogue({
-      "0.1.2": newer,
-      "0.1.1": valid("0.1.1"),
-      "0.1.0": valid("0.1.0"),
-    });
-    // Installed is 0.1.1: only 0.1.2 is eligible and it is unreadable.
-    expect(await discoverGithubUpdate("0.1.1", "stable", source)).toEqual({
-      ok: false,
-      code: "release_format_newer",
-    });
-    expect(tagsOf(manifestUrls)).toEqual(["v0.1.2"]);
-  });
-
-  it("returns no update when nothing is newer, even if lower releases exist", async () => {
-    const { source } = catalogue({ "0.1.1": newer, "0.1.0": newer });
-    expect(await discoverGithubUpdate("0.1.1", "stable", source)).toEqual({
-      ok: true,
-      value: null,
-    });
-    expect(source.fetchJson).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["the newest", 0],
-    ["a lower", 1],
-  ])(
-    "aborts on a duplicate eligible version of %s release",
-    async (_name, at) => {
-      const base = catalogue({ "0.1.2": newer, "0.1.1": valid("0.1.1") });
-      const original = base.source.fetchJson;
-      const withDuplicate: GithubReleasePorts = {
-        ...base.source,
-        fetchJson: vi.fn(async (url: string, max: number) => {
-          const answer = await original(url, max);
-          if (url !== GITHUB_RELEASES_API || !answer.ok) return answer;
-          const list = answer.value.value as unknown[];
-          return {
-            ok: true as const,
-            value: { ...answer.value, value: [...list, list[at]] },
-          };
-        }),
-      };
-      expect(
-        await discoverGithubUpdate("0.1.0", "stable", withDuplicate),
-      ).toEqual({ ok: false, code: "invalid_release_metadata" });
-      // Only the catalogue was fetched: no manifest is trusted from an ambiguous list.
-      expect(withDuplicate.fetchJson).toHaveBeenCalledTimes(1);
-    },
-  );
-
   it("aborts on malformed release metadata before any manifest is fetched", async () => {
     const source = ports([release({ tag_name: "not-a-tag" }), release()]);
-    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+    expect(await lookUp(source)).toEqual({
       ok: false,
       code: "invalid_release_metadata",
     });
@@ -1190,18 +824,14 @@ describe("newer release manifest format", () => {
   });
 
   it("does not adopt a release whose manifest is a newer format", async () => {
-    const { source } = catalogue({ [version]: newer });
-    expect(
-      await findGithubReleaseManifest(
-        { version, buildVersion: "2" },
-        "stable",
-        source,
-      ),
-    ).toEqual({ ok: false, code: "release_format_newer" });
+    expect(await lookUp(ports([release()], newer))).toEqual({
+      ok: false,
+      code: "release_format_newer",
+    });
   });
 });
 
-describe("staged archive verification", () => {
+describe("staged package identity", () => {
   it("matches retained staged packages by build version and owner-beta update channel", () => {
     const betaManifest = {
       ...manifest,
@@ -1241,185 +871,5 @@ describe("staged archive verification", () => {
         betaManifest,
       ),
     ).toBe(false);
-  });
-
-  it("requires matching archive and internal package identity", async () => {
-    const source = ports();
-    const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-    if (!candidate.ok || !candidate.value) throw new Error("missing candidate");
-    expect(
-      await downloadAndVerifyGithubUpdate(candidate.value, source),
-    ).toMatchObject({
-      ok: true,
-      value: {
-        handle: "staged-opaque-handle",
-        manifest,
-        stagedAppPath: "/fixture/stage/Farol.app",
-        stagingRoot: "/fixture/stage",
-      },
-    });
-    expect(source.verifyPackage).toHaveBeenCalledWith(
-      "staged-opaque-handle",
-      manifest,
-    );
-  });
-
-  it.each([
-    [
-      "interruption",
-      { ok: false as const, kind: "interrupted" as const },
-      "interrupted",
-    ],
-    [
-      "network failure",
-      { ok: false as const, kind: "network_failure" as const },
-      "network_failure",
-    ],
-    ["oversize", { ok: false as const, kind: "oversize" as const }, "oversize"],
-  ])("does not mark %s ready", async (_label, response, code) => {
-    const source = ports();
-    const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-    if (!candidate.ok || !candidate.value) throw new Error("missing candidate");
-    const failed = { ...source, download: vi.fn(async () => response) };
-    expect(
-      await downloadAndVerifyGithubUpdate(candidate.value, failed),
-    ).toEqual({ ok: false, code });
-    expect(source.verifyPackage).not.toHaveBeenCalled();
-  });
-
-  it("rejects archive checksum, internal digest and foreign redirect", async () => {
-    const source = ports();
-    const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-    if (!candidate.ok || !candidate.value) throw new Error("missing candidate");
-    const badChecksum = {
-      ...source,
-      download: vi.fn(async (url: string) => ({
-        ok: true as const,
-        value: {
-          handle: "staged",
-          size: 10,
-          sha256: digest("0"),
-          finalUrl: url,
-          redirects: [],
-        },
-      })),
-    };
-    expect(
-      await downloadAndVerifyGithubUpdate(candidate.value, badChecksum),
-    ).toEqual({ ok: false, code: "checksum_mismatch" });
-    const foreignRedirect = {
-      ...source,
-      download: vi.fn(async (url: string) => ({
-        ok: true as const,
-        value: {
-          handle: "staged",
-          size: 10,
-          sha256: digest("e"),
-          finalUrl: "https://evil.example/asset",
-          redirects: [url, "https://evil.example/asset"],
-        },
-      })),
-    };
-    expect(
-      await downloadAndVerifyGithubUpdate(candidate.value, foreignRedirect),
-    ).toEqual({ ok: false, code: "wrong_provenance" });
-    const badPackage = {
-      ...source,
-      verifyPackage: vi.fn(async () => ({
-        ok: true as const,
-        value: {
-          identity: {
-            product: "Farol",
-            bundleId: "io.github.legrch.farol",
-            version,
-            buildVersion: "2",
-            updateChannel: "github-stable",
-            buildId: digest("c"),
-            sourceCommit,
-            sourceTreeDigest: digest("b"),
-            artifactSha256: digest("0"),
-            signing: "unsigned",
-            notarized: false,
-          },
-          stagedAppPath: "/fixture/stage/Farol.app",
-          stagingRoot: "/fixture/stage",
-        },
-      })),
-    };
-    expect(
-      await downloadAndVerifyGithubUpdate(candidate.value, badPackage),
-    ).toEqual({ ok: false, code: "package_mismatch" });
-  });
-
-  it("refuses a forged direct-download candidate before using the transport", async () => {
-    const source = ports();
-    const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-    if (!candidate.ok || !candidate.value) throw new Error("missing candidate");
-    const forged = {
-      ...candidate.value,
-      archiveAsset: {
-        ...candidate.value.archiveAsset,
-        url: "https://evil.example/asset",
-      },
-    };
-    expect(await downloadAndVerifyGithubUpdate(forged, source)).toEqual({
-      ok: false,
-      code: "release_mismatch",
-    });
-    expect(source.download).not.toHaveBeenCalled();
-  });
-
-  it.each(["manifestAsset", "archiveAsset"] as const)(
-    "rejects old or wrong-owner %s paths in a direct candidate",
-    async (field) => {
-      const source = ports();
-      const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-      if (!candidate.ok || !candidate.value)
-        throw new Error("missing candidate");
-      for (const repository of [
-        "legrch/farol-releases",
-        "other/farol",
-        "legrch/other",
-      ]) {
-        const asset = candidate.value[field];
-        const forged = {
-          ...candidate.value,
-          [field]: {
-            ...asset,
-            url: `https://github.com/${repository}/releases/download/${tag}/${asset.name}`,
-          },
-        };
-        expect(await downloadAndVerifyGithubUpdate(forged, source)).toEqual({
-          ok: false,
-          code: "release_mismatch",
-        });
-      }
-      expect(source.download).not.toHaveBeenCalled();
-      expect(source.verifyPackage).not.toHaveBeenCalled();
-    },
-  );
-
-  it("refuses a decoded historical manifest as a new download candidate", async () => {
-    const source = ports();
-    const candidate = await discoverGithubUpdate("0.1.0", "stable", source);
-    if (!candidate.ok || !candidate.value) throw new Error("missing candidate");
-    const historical = parseRetainedGithubReleaseManifest({
-      schema: "farol.ready-update/1",
-      handle: "exact-local-archive",
-      operation: null,
-      manifest: { ...manifest, repository: RETAINED_GITHUB_RELEASE_REPOSITORY },
-    });
-    if (!historical.ok) throw new Error("missing historical manifest");
-    expect(
-      await downloadAndVerifyGithubUpdate(
-        {
-          ...candidate.value,
-          manifest: historical.value as ReleaseManifest,
-        },
-        source,
-      ),
-    ).toEqual({ ok: false, code: "invalid_manifest" });
-    expect(source.download).not.toHaveBeenCalled();
-    expect(source.verifyPackage).not.toHaveBeenCalled();
   });
 });

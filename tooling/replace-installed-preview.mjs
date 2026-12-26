@@ -287,7 +287,8 @@ async function updaterSnapshot(updates) {
 // Installed package and updater records only; no browser or auth contents.
 // An ordinary OTA leaves the original promotion receipt untouched. Accept
 // its completed, matching target only through the updater's retained record,
-// exact journal and physically retained predecessor. Never rewrite history.
+// exact journal and, where it is still there, the predecessor: Farol deletes it
+// behind the first settled start. Never rewrite history.
 async function confirmCompletedUpdate(updates, appSha256, build) {
   const raw = await bytes(path.join(updates, "last-update.json"));
   const parsed = SavedReceipt.safeParse(JSON.parse(raw));
@@ -345,6 +346,12 @@ async function confirmCompletedUpdate(updates, appSha256, build) {
   )
     fail("REPLACEMENT_UPDATE_JOURNAL_UNCONFIRMED");
   const previous = path.join(operationRoot, "previous.app");
+  try {
+    await fs.lstat(previous);
+  } catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw error;
+  }
   await safeDirectory(previous);
   const previousBuild = assertBuildIdentity(
     JSON.parse(

@@ -8,8 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 )
 
-// metadata is which entry the name leads to, its mode and its owner.
-func metadata(at int, name string) (delivery.Identity, uint32, uint32, error) {
+// Metadata is which entry the name leads to, its mode and its owner.
+func Metadata(at int, name string) (delivery.Identity, uint32, uint32, error) {
 	var info unix.Stat_t
 	if err := unix.Fstatat(at, name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return delivery.Identity{}, 0, 0, err
@@ -20,6 +20,7 @@ func metadata(at int, name string) (delivery.Identity, uint32, uint32, error) {
 	}, uint32(info.Mode), info.Uid, nil
 }
 
-func leads(info unix.Stat_t, is delivery.Identity) bool {
+// Leads is whether the opened file is the entry.
+func Leads(info unix.Stat_t, is delivery.Identity) bool {
 	return strconv.FormatUint(uint64(info.Dev), 10) == is.Device && strconv.FormatUint(info.Ino, 10) == is.Inode
 }

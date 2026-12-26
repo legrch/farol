@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
@@ -54,4 +55,74 @@ func TestCancelLeavesAPackageThatIsJudged(t *testing.T) {
 			t.Errorf("%+v %s", state, text(state.Code))
 		}
 	})
+}
+
+// An update that begins ends the sweep for good, and nothing else. It is told so only
+// when the sweep has ended.
+func TestCancelOfASweepAnswersWhenItHasEnded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		w.look = begun
+		release := make(chan struct{})
+		w.whole = func(ctx context.Context) error { <-ctx.Done(); <-release; return ctx.Err() }
+		d := w.desktop(t)
+		// The desktop may never learn that this began.
+		id := d.start("sweep", sweeping)
+		synctest.Wait()
+		if out := d.call("cancel", map[string]any{"kind": "find"}); out.Code != "invalid_ingress_request" {
+			t.Errorf("%+v", out)
+		}
+		// None in time, and no later sweep either.
+		if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Code != "update_delivery_busy" {
+			t.Errorf("it still runs: %+v", out)
+		}
+		if out := d.call("begin", map[string]any{"kind": "sweep", "root": root, "body": sweeping}); out.Code != "update_delivery_busy" {
+			t.Errorf("a later sweep: %+v", out)
+		}
+		d.found()
+		answer := make(chan string, 1)
+		go func() { answer <- d.call("cancel", map[string]any{"kind": "sweep"}).Status }()
+		synctest.Wait()
+		if len(answer) != 0 {
+			t.Error("it answers before the end")
+		}
+		close(release)
+		if got := <-answer; got != "ok" {
+			t.Error(got)
+		}
+		failed(t, d.next(id), delivery.StagingUnknown, true)
+		if out := d.call("begin", map[string]any{"kind": "sweep", "root": root, "body": sweeping}); out.Code != "update_delivery_busy" {
+			t.Errorf("a later sweep: %+v", out)
+		}
+	})
+}
+
+func TestCancelOfASweepEndsWithItsRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		w.look = begun
+		release := make(chan struct{})
+		w.whole = func(ctx context.Context) error { <-release; return ctx.Err() }
+		d := w.desktop(t)
+		d.start("sweep", sweeping)
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		began := time.Now()
+		if out, err := d.endSweep(ctx); err != nil || out.Code != "update_delivery_busy" || time.Since(began) != 0 {
+			t.Error(out, err)
+		}
+		close(release)
+		synctest.Wait()
+	})
+}
+
+func TestCancelWithoutASweepAnswersAtOnce(t *testing.T) {
+	d := newWorld().desktop(t)
+	if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Status != "ok" {
+		t.Errorf("%+v", out)
+	}
+	if out := d.call("begin", map[string]any{"kind": "sweep", "root": root, "body": sweeping}); out.Code != "update_delivery_busy" {
+		t.Errorf("a sweep whose request came later: %+v", out)
+	}
 }

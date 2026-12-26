@@ -416,8 +416,8 @@ func (r *runtime) WritePhase(ctx context.Context, phase string) error {
 
 func (r *runtime) persistJournal(ctx context.Context, revision, phase string) error {
 	// A restored predecessor reads the same strict /1 journal at any phase.
-	// Keep diagnostics out of its durable protocol, including compensation,
-	// cancellation and manual rollback; log the bounded drain note instead.
+	// Keep diagnostics out of its durable protocol, including compensation
+	// and cancellation; log the bounded drain note instead.
 	value := release.Journal{Operation: operation(r.config.Request), Phase: phase}
 	if _, err := codec.EncodeJournal(codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{
 		ID:     value.Operation.ID,

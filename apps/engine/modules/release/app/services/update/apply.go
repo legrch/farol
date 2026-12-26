@@ -29,13 +29,3 @@ func (s *Service) ConfirmRestart(ctx context.Context, command ConfirmRestartComm
 	}
 	return &ConfirmRestartResult{}, nil
 }
-
-type RestoreCommand struct{ Action rules.Action }
-type RestoreResult struct{}
-
-func (s *Service) Restore(ctx context.Context, command RestoreCommand) (*RestoreResult, error) {
-	if _, err := s.run(ctx, rules.Command{Kind: rules.Restore, Action: command.Action}); err != nil {
-		return nil, err
-	}
-	return &RestoreResult{}, nil
-}

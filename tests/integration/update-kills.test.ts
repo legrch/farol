@@ -65,6 +65,11 @@ const MUST = [
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
   /^serve2 request releases/u,
+  /^serve2 write image removal/u,
+  /^serve2 publish image removal/u,
+  /^serve2 rename image/u,
+  /^serve2 rm image/u,
+  /^serve2 unlink image removal/u,
 ];
 
 /**
@@ -116,6 +121,21 @@ const killAll = (found: readonly Readonly<{ pid: number }>[]) => {
     } catch {
       // ended meanwhile
     }
+};
+/** Every copy of an app below the update folder, and the record of its removal. One
+ * that was cut short before it had its name stays. */
+const images = (mac: Machine) => {
+  const updates = path.join(mac.profile, "installed-updates");
+  return fs.readdirSync(updates).flatMap((folder) =>
+    /^[0-9a-f]{32}$|^installed-execution$/u.test(folder)
+      ? fs
+          .readdirSync(path.join(updates, folder))
+          .filter((name) =>
+            /\.app$|^[0-9a-f]{64}$|^\.spent-[0-9a-f]{32}(\.json)?$/u.test(name),
+          )
+          .map((name) => `${folder}/${name}`)
+      : [],
+  );
 };
 const read = (file: string) =>
   fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
@@ -189,6 +209,10 @@ async function owner(
     kill
       ? !pending
       : mac.trace().some((line) => /^serve2 request releases/u.test(line));
+  // By then nothing of an earlier version may be left either. What a process
+  // that was killed late still held goes at the next start.
+  let idleSince = 0;
+  let cleared = 0;
   const end = performance.now() + 60_000;
   let installed = "old";
   const press = (to: App, command: object) => {
@@ -205,7 +229,7 @@ async function owner(
   for (;;) {
     if (performance.now() > end) {
       wrong.push(
-        `never at rest: ${JSON.stringify(app?.view() ?? null)}, ${installed}`,
+        `never at rest: ${JSON.stringify(app?.view() ?? null)}, ${installed}, ${images(mac).join(" ")}`,
       );
       break;
     }
@@ -262,7 +286,16 @@ async function owner(
     const view = app.view();
     if (view?.phase === "idle") {
       if (mac.running() === releases.new.version) {
-        if (helpers(mac).length === 0 && settled()) break;
+        if (helpers(mac).length === 0 && settled()) {
+          if (images(mac).length === 0) break;
+          idleSince ||= performance.now();
+          if (performance.now() - idleSince > 8_000 && cleared++ < 1) {
+            idleSince = 0;
+            app.quit();
+            await Promise.race([app.exited, delay(10_000)]);
+            continue;
+          }
+        }
         await delay(20);
       } else if (checks++ < 4) await press(app, { kind: "check" });
       else {
@@ -344,6 +377,7 @@ async function owner(
     wrong.push(`the slot holds ${last} at the end`);
   if (read(sentinel) !== "the owner's\n")
     wrong.push("the owner's file changed");
+  if (!kill && cleared) wrong.push("the images went only at a second start");
   const receipt = read(
     path.join(mac.profile, "installed-updates/last-update.json"),
   );

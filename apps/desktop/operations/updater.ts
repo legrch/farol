@@ -27,6 +27,5 @@ export function recordedUpdaterPorts(
             ),
         }
       : {}),
-    restore: (action) => run(`update.${action}`, () => ports.restore(action)),
   };
 }

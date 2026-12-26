@@ -134,6 +134,7 @@ type inventory struct {
 	digest          hash.Hash
 	buffer          []byte
 	cleanup         cleanup
+	seen            Seen
 }
 
 func (s *inventory) retain(n int) error {
@@ -274,6 +275,11 @@ func (s *inventory) walk(ctx context.Context, fd int, prefix string, depth int, 
 				return refuse(CodeChanged)
 			}
 		} else {
+			if s.seen != nil {
+				if e = s.seen(fd, path, st.inode); e != nil {
+					return e
+				}
+			}
 			if e = s.retain(len(path)); e != nil {
 				return e
 			}
@@ -464,7 +470,7 @@ func (v *Verifier) verify(ctx context.Context, parent, app int) (result Observat
 			result = Observation{}
 		}
 	}()
-	s := inventory{entries: make(map[string]entry), digest: sha256.New(), buffer: make([]byte, 1<<20), cleanup: v.cleanup}
+	s := inventory{entries: make(map[string]entry), digest: sha256.New(), buffer: make([]byte, 1<<20), cleanup: v.cleanup, seen: v.seen}
 	s.digest.Write([]byte("farol.tree-digest/v2\x00"))
 	if e = s.walk(ctx, root, "", 0, false); e != nil {
 		return Observation{}, e

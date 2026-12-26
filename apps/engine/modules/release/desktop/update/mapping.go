@@ -65,9 +65,7 @@ func view(v rules.View) wire.ReleaseUpdateView {
 		if v.Checked {
 			out.CheckedAt = decimal(v.CheckedAt)
 		}
-		out.RollbackVersion, out.BlockedBy = optional(v.RollbackVersion), optional(v.BlockedBy)
-	case rules.Recovery:
-		out.Version, out.BlockedBy = &v.Version, optional(v.BlockedBy)
+		out.BlockedBy = optional(v.BlockedBy)
 	case rules.Downloading:
 		if v.Progress.Stage != "" {
 			progress := wire.ReleaseUpdateTransfer{Stage: string(v.Progress.Stage)}
@@ -87,7 +85,7 @@ func view(v rules.View) wire.ReleaseUpdateView {
 	case rules.Applying:
 		out.Version = &v.Version
 	case rules.Failed:
-		out.Code, out.RecoveryRequired, out.RollbackVersion = &v.Code, &v.RecoveryRequired, optional(v.RollbackVersion)
+		out.Code, out.RecoveryRequired = &v.Code, &v.RecoveryRequired
 		if v.RetryAt != 0 {
 			out.RetryAt = decimal(v.RetryAt)
 		}
@@ -134,9 +132,6 @@ func outgoing(e rules.Effect) wire.ReleaseUpdateEffect {
 		out.Package, out.DeadlineAt = packaged(e.Package), decimal(e.DeadlineAt)
 	case rules.SkipBuild, rules.DeferBuild:
 		out.BuildId = &e.BuildID
-	case rules.RestorePrevious:
-		action := string(e.Action)
-		out.Action = &action
 	case rules.MarkSeen:
 		out.Key = &e.Key
 	case rules.WriteAutomatic:

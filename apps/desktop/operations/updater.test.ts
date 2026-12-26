@@ -10,7 +10,6 @@ function fixture(applyOnQuit = true) {
     discover: port(),
     download: port(),
     restart: port(),
-    restore: port(),
     ...(applyOnQuit ? { applyOnQuit: port() } : {}),
   };
   const ports = {
@@ -34,7 +33,6 @@ it("records each actual port call once under its own kind", async () => {
   await wrapped.download(() => {});
   await wrapped.restart("update" as never, "confirmation" as never);
   await wrapped.applyOnQuit!("update" as never, "context" as never);
-  await wrapped.restore("restore" as never);
   expect(record.mock.calls.map(([metadata]) => metadata)).toEqual(
     [
       "update.recovery-check",
@@ -42,7 +40,6 @@ it("records each actual port call once under its own kind", async () => {
       "update.download",
       "update.apply",
       "update.apply-on-quit",
-      "update.restore",
     ].map((kind) => ({ source: "Updater", kind, target: {} })),
   );
   for (const call of Object.values(calls)) expect(call).toHaveBeenCalledOnce();

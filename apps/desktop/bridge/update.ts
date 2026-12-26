@@ -78,7 +78,6 @@ const answerShapes: Readonly<Record<Answered, string>> = {
   defer: "ReleaseUpdateDoneAnswer",
   restart: "ReleaseUpdateHandoffAnswer",
   applyOnQuit: "ReleaseUpdateHandoffAnswer",
-  restore: "ReleaseUpdateHandoffAnswer",
   notice: "ReleaseUpdateNoticeAnswer",
   noticeSeen: "ReleaseUpdateDoneAnswer",
   noticeFailureResolved: "ReleaseUpdateDoneAnswer",
@@ -98,7 +97,6 @@ type Method =
   | "prepare"
   | "restart"
   | "confirm"
-  | "restore"
   | "acknowledge"
   | "automatic"
   | "onquit";
@@ -113,7 +111,6 @@ const commandShapes: Readonly<Record<Method, string>> = {
   prepare: "ReleaseUpdatePrepare",
   restart: "ReleaseUpdateCommand",
   confirm: "ReleaseUpdateConfirm",
-  restore: "ReleaseUpdateRestore",
   acknowledge: "ReleaseUpdateAcknowledge",
   automatic: "ReleaseUpdateAutomatic",
   onquit: "ReleaseUpdateOnQuit",
@@ -160,11 +157,7 @@ function phaseView(view: ReleaseUpdateView): UpdateView {
       return {
         phase: "idle",
         checkedAt: view.checkedAt === undefined ? null : Number(view.checkedAt),
-        ...text("rollbackVersion", view.rollbackVersion),
-        ...text("blockedBy", view.blockedBy),
       };
-    case "recovery":
-      return { phase: "recovery", version, blockedBy: view.blockedBy ?? null };
     case "checking":
       return { phase: "checking" };
     case "downloading": {
@@ -209,7 +202,6 @@ function phaseView(view: ReleaseUpdateView): UpdateView {
         ...(view.retryAt === undefined
           ? {}
           : { retryAt: Number(view.retryAt) }),
-        ...text("rollbackVersion", view.rollbackVersion),
         ...notice,
       };
   }
@@ -503,10 +495,6 @@ export class UpdateDriver {
     return confirmation
       ? this.run("confirm", { version: confirmation.version }, true)
       : this.run("restart", {}, true);
-  }
-
-  restore(action: "recover" | "rollback"): Promise<void> {
-    return this.run("restore", { action }, true);
   }
 
   acknowledgeNotice(key: string): Promise<void> {
@@ -1248,8 +1236,6 @@ export class UpdateDriver {
           result: "restored",
           restored: {
             ...(found.update ? { package: this.keep(found.update) } : {}),
-            ...text("rollbackVersion", found.rollbackVersion),
-            ...text("recoveryVersion", found.recoveryVersion),
           },
         };
       }
@@ -1303,8 +1289,6 @@ export class UpdateDriver {
           }),
           true,
         );
-      case "restore":
-        return handoff(await ports.restore(effect.action!), false);
       case "notice": {
         const { automaticUpdatePreference, installOnQuitPreference, ...view } =
           effect.view!;
@@ -1601,7 +1585,7 @@ export class UpdateDriver {
 
 /** A view that holds no outcome still to be reconciled. */
 function reconciled(view: UpdateView): boolean {
-  if (view.phase === "applying" || view.phase === "recovery") return false;
+  if (view.phase === "applying") return false;
   if (
     view.phase === "failed" &&
     (view.recoveryRequired || updateOutcomeUnresolved(view.code))
@@ -1629,7 +1613,7 @@ function unfinished(
   const stagingUnknown = unknown("UPDATE_STAGING_OUTCOME_UNKNOWN");
   const recovery = unknown("UPDATE_RECOVERY_UNAVAILABLE");
   const check = { code: "UPDATE_CHECK_FAILED", recoveryRequired: false };
-  if (any("restart", "applyOnQuit", "restore")) return handoffUnknown;
+  if (any("restart", "applyOnQuit")) return handoffUnknown;
   // An import keeps its name through the retention that follows it.
   if (any("prepareLocal")) return unknown("UPDATE_LOCAL_IMPORT_UNKNOWN");
   if (any("download", "retain")) return stagingUnknown;
@@ -1654,7 +1638,6 @@ function works(kind: Kind): boolean {
     "skip",
     "defer",
     "restart",
-    "restore",
   ].includes(kind);
 }
 

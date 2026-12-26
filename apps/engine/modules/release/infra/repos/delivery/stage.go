@@ -49,7 +49,7 @@ func (r *Repo) Look(root, name string) (*repo.DeliveryFound, error) {
 }
 
 func look(at int, name string) (*repo.DeliveryFound, error) {
-	is, mode, uid, err := metadata(at, name)
+	is, mode, uid, err := Metadata(at, name)
 	if errors.Is(err, unix.ENOENT) {
 		return nil, nil
 	} else if err != nil {
@@ -119,7 +119,7 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 	defer func() { _ = directory.Close() }()
 	var opened unix.Stat_t
 	found, err := look(int(directory.Fd()), name)
-	if err != nil || found == nil || !found.Private || found.Identity != is || unix.Fstat(int(itself.Fd()), &opened) != nil || !leads(opened, is) {
+	if err != nil || found == nil || !found.Private || found.Identity != is || unix.Fstat(int(itself.Fd()), &opened) != nil || !Leads(opened, is) {
 		return errors.Join(errChanged, err)
 	}
 	names, err := itself.Readdirnames(-1)

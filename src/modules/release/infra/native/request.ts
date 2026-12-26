@@ -1,5 +1,3 @@
-import { legacyPredecessorRequiresStateRecovery } from "../../domain/predecessor";
-
 export const sha = /^[0-9a-f]{64}$/u;
 
 export interface AcceptedInstalledBuild {
@@ -14,7 +12,7 @@ export interface InstalledUpdateInode {
 }
 
 export interface ConfirmedClosedPredecessor {
-  /** Exact current process closure: source for apply, installed target for rollback. */
+  /** Exact current process closure of the source. */
   readonly kind: "confirmed_closed";
   readonly startedAt: string;
   readonly lastQuitSha256: string;
@@ -54,16 +52,11 @@ export interface InstalledUpdateFields {
 export type InstalledUpdateRequest = InstalledUpdateFields &
   (
     | Readonly<{
-        action: "apply" | "recover" | "rollback";
+        action: "apply" | "recover";
         predecessor?: never;
       }>
     | Readonly<{
         action: "apply";
-        predecessor: ConfirmedClosedPredecessor;
-      }>
-    | Readonly<{
-        action: "rollback";
-        relaunch: false;
         predecessor: ConfirmedClosedPredecessor;
       }>
   );
@@ -92,7 +85,7 @@ export function assertInput(input: InstalledUpdateRequest): void {
         "predecessor" in input)) ||
     ("installLocation" in input &&
       !["shared", "legacy"].includes(input.installLocation as string)) ||
-    !["apply", "recover", "rollback"].includes(input.action) ||
+    !["apply", "recover"].includes(input.action) ||
     !/^[0-9a-f]{32}$/u.test(input.operationId) ||
     !validBuild(input.source) ||
     !validBuild(input.target) ||
@@ -115,8 +108,7 @@ export function assertInput(input: InstalledUpdateRequest): void {
   if (
     "predecessor" in input &&
     (!input.predecessor ||
-      !["apply", "rollback"].includes(input.action) ||
-      (input.action === "rollback" && input.relaunch !== false) ||
+      input.action !== "apply" ||
       input.predecessor.kind !== "confirmed_closed" ||
       !sha.test(input.predecessor.lastQuitSha256) ||
       typeof input.predecessor.startedAt !== "string" ||
@@ -128,12 +120,4 @@ export function assertInput(input: InstalledUpdateRequest): void {
       !validInode(input.predecessor.stateIdentity))
   )
     throw new Error("INSTALLED_UPDATE_INPUT_INVALID");
-  if (
-    input.action === "rollback" &&
-    legacyPredecessorRequiresStateRecovery(
-      input.source.version,
-      input.target.version,
-    )
-  )
-    throw new Error("INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED");
 }

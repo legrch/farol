@@ -9,19 +9,19 @@ import (
 	"time"
 )
 
-// The live updater composes the LIVE-predecessor apply and rollback path of
+// The live updater composes the LIVE-predecessor apply path of
 // resources/native/update_helper.py (run(), the non-closed branches) over the
 // existing Go owners. The desktop selects it (`run-live-release-helper`)
-// whenever no promotion lease is transferred. It accepts apply and rollback,
-// each with or without relaunch, and recover with relaunch only (offline
-// recover refuses before any IO). Requested relaunch follows verified target
-// installation or restoration of the source as rolled_back (Milestone.Execute).
+// whenever no promotion lease is transferred. It accepts apply with or
+// without relaunch and recover with relaunch only (offline recover refuses
+// before any IO). Requested relaunch follows verified target installation or
+// restoration of the source as rolled_back (Milestone.Execute).
 // Cancelled recovery stays closed. Recover alone attaches the recovery policy
 // owner to its Milestone. The closed composition still refuses relaunch and
 // recover; the scope state, readiness, execution and terminal classification
 // are the same owners it uses.
 //
-// Order, mirroring Python (apply 1258-1265, rollback 1331-1348):
+// Order, mirroring Python (apply 1258-1265):
 //
 //	parse -> validate -> routes -> custody check -> update lock -> original
 //	running marker -> pre-ACK readiness -> predecessor identity -> waiting_for_exit
@@ -49,14 +49,14 @@ type liveDependencies struct {
 	// now supplies the wait budget's start.
 	now func() time.Time
 	// recovery is the policy owner attached to the Milestone of a recover
-	// request ONLY (apply and rollback never carry it).
+	// request ONLY (apply never carries it).
 	recovery capability.HelperRecoveryPolicies
 	shared
 }
 
 // liveMilestone constructs the request's Milestone. The recovery policy owner
-// is attached for a recover request alone: apply and rollback keep the
-// policy-free Milestone, exactly as the closed updater does.
+// is attached for a recover request alone: apply keeps the policy-free
+// Milestone, exactly as the closed updater does.
 func liveMilestone(ctx context.Context, request release.HelperRequest, deps liveDependencies) (capability.UpdaterMilestone, error) {
 	if request.Action == "recover" {
 		return deps.milestone(ctx, request, deps.recovery)
@@ -65,13 +65,13 @@ func liveMilestone(ctx context.Context, request release.HelperRequest, deps live
 }
 
 // liveValid is the accepted subset: a live predecessor (no closed proof, no
-// inherited lease), an explicit physical install location, and apply or
-// rollback with relaunch either way, or recover WITH relaunch (the desktop's
-// Recover button; offline recover has no production caller and stays refused).
+// inherited lease), an explicit physical install location, and apply with
+// relaunch either way, or recover WITH relaunch (no program starts either
+// recover today; the offline one stays refused).
 // Everything else is refused before any IO or frame.
 func liveValid(r release.HelperRequest) bool {
 	return r.Predecessor == nil && r.LeaseIdentity == nil && r.InstallLocation != nil &&
-		(r.Action == "apply" || r.Action == "rollback" || r.Action == "recover" && r.Relaunch)
+		(r.Action == "apply" || r.Action == "recover" && r.Relaunch)
 }
 
 func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps liveDependencies) (result error) {

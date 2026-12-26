@@ -3,7 +3,6 @@ const race = vi.hoisted(() => ({
   afterMetadata: null as null | ((file: unknown) => Promise<void>),
   onRead: null as null | ((file: unknown) => Promise<"short" | void>),
   onSync: null as null | ((file: unknown) => Promise<void>),
-  onOpen: null as null | ((file: unknown) => Promise<void>),
   onMkdir: null as null | ((file: unknown) => Promise<void>),
   onWrite: null as null | ((file: unknown) => Promise<void>),
   onClose: null as null | ((file: unknown) => Promise<void>),
@@ -29,7 +28,6 @@ vi.mock("node:fs/promises", async (original) => {
       return actual.mkdir(...args);
     },
     open: async (...args: Parameters<typeof actual.open>) => {
-      await race.onOpen?.(args[0]);
       const file = await actual.open(...args);
       return new Proxy(file, {
         get(target, property) {
@@ -75,7 +73,7 @@ vi.mock("node:fs/promises", async (original) => {
     },
   };
 });
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmod,
   link,
@@ -96,6 +94,7 @@ import { PackageVerificationError } from "../../src/modules/release/infra/native
 import { tmpdir } from "node:os";
 import {
   createGithubUpdateTransport,
+  type GithubUpdateTransport,
   type HttpsResponse,
   type OpenHttps,
 } from "../../src/modules/release/infra/native/transport";
@@ -105,16 +104,31 @@ import {
 } from "../../src/modules/release/domain/github";
 
 // All responses are scripted in memory. No test makes a GitHub or other network request.
-const asset =
-  "https://github.com/legrch/farol/releases/download/v0.1.1/Farol-0.1.1-darwin-arm64.zip";
 const manifestAsset =
   "https://github.com/legrch/farol/releases/download/v0.1.1/farol-release.json";
 const cdn =
   "https://release-assets.githubusercontent.com/opaque?signature=fixture";
-const manifest = {
+const manifest: ReleaseManifest = {
   schema: "farol.github-release/1",
+  repository: "legrch/farol",
+  channel: "stable",
+  product: "Farol",
+  bundleId: "io.github.legrch.farol",
   version: "0.1.1",
-} as ReleaseManifest;
+  buildVersion: "2",
+  sourceCommit: "b".repeat(40),
+  sourceTreeDigest: "c".repeat(64),
+  buildId: "a".repeat(64),
+  artifactSha256: "d".repeat(64),
+  archiveSha256: "e".repeat(64),
+  archiveName: "Farol-0.1.1-darwin-arm64.zip",
+  archiveSize: 3,
+  platform: "darwin",
+  arch: "arm64",
+  signing: "unsigned",
+  notarized: false,
+  sourceDirty: false,
+};
 const roots: string[] = [];
 const archiveManifest = (bytes: Buffer): ReleaseManifest => ({
   ...manifest,
@@ -139,7 +153,6 @@ afterEach(async () => {
   race.afterMetadata = null;
   race.onRead = null;
   race.onSync = null;
-  race.onOpen = null;
   race.onMkdir = null;
   race.onWrite = null;
   race.onClose = null;
@@ -181,7 +194,7 @@ function scripted(...replies: HttpsResponse[]): OpenHttps {
   });
 }
 
-function transport(root: string, openHttps: OpenHttps) {
+function transport(root: string, openHttps: OpenHttps = scripted()) {
   const verifyPackage = vi.fn(async () => ({
     identity: {
       product: "Farol",
@@ -209,42 +222,25 @@ function transport(root: string, openHttps: OpenHttps) {
   };
 }
 
+/** Import `bytes` from a file beside the update folder. */
+async function importing(
+  instance: GithubUpdateTransport,
+  root: string,
+  bytes: Buffer,
+) {
+  const source = path.join(root, `selected-${randomUUID()}`);
+  await writeFile(source, bytes, { mode: 0o600 });
+  return instance.importLocal(source, archiveManifest(bytes));
+}
+
+/** A private archive that `instance` staged, by its handle. */
+async function staged(...given: Parameters<typeof importing>) {
+  const result = await importing(...given);
+  if (!result.ok) throw new Error(JSON.stringify(result));
+  return result.value.handle;
+}
+
 describe("GitHub release feed URL policy (pure scripted responses)", () => {
-  it("reports staged bytes and keeps a throwing observer outside transfer authority", async () => {
-    const root = await privateRoot();
-    const { instance } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ab"), Buffer.from("cde")])),
-    );
-    const observed: number[] = [];
-    const downloaded = await instance.download(asset, 5, (bytes) => {
-      observed.push(bytes);
-      throw new Error("status observer failed");
-    });
-    expect(observed).toEqual([2, 5]);
-    expect(downloaded).toMatchObject({
-      ok: true,
-      value: {
-        size: 5,
-        sha256: createHash("sha256").update("abcde").digest("hex"),
-      },
-    });
-  });
-
-  it("does not report rejected oversized chunks as staged progress", async () => {
-    const root = await privateRoot();
-    const { instance } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ab"), Buffer.from("cdef")])),
-    );
-    const progress = vi.fn();
-    expect(await instance.download(asset, 5, progress)).toMatchObject({
-      ok: false,
-      kind: "oversize",
-    });
-    expect(progress.mock.calls).toEqual([[2]]);
-  });
-
   it("reads only the new catalogue and its pinned manifest redirect", async () => {
     const openHttps = scripted(
       response(200, [Buffer.from("[]")]),
@@ -287,10 +283,6 @@ describe("GitHub release feed URL policy (pure scripted responses)", () => {
       ok: false,
       reason: "invalid_url",
     });
-    expect(await instance.download(url, 1024)).toMatchObject({
-      ok: false,
-      reason: "invalid_url",
-    });
     expect(openHttps).not.toHaveBeenCalled();
   });
 
@@ -310,8 +302,8 @@ describe("GitHub release feed URL policy (pure scripted responses)", () => {
 });
 
 describe("GitHub HTTPS transport", () => {
-  it.each(["opening", "streaming", "uncertain-cleanup"] as const)(
-    "cancels the owned %s request and confirms partial-byte cleanup before returning",
+  it.each(["opening", "streaming"] as const)(
+    "cancels the owned %s request and asks for nothing more",
     async (phase) => {
       const root = await privateRoot();
       let reached!: () => void;
@@ -344,25 +336,19 @@ describe("GitHub HTTPS transport", () => {
           };
         },
       );
-      if (phase === "uncertain-cleanup")
-        race.onClose = async () => {
-          throw new Error("fixture close unknown");
-        };
       const { instance } = transport(root, network);
-      const downloading = instance.download(asset, 100);
+      const reading = instance.fetchJson(GITHUB_RELEASES_API, 100);
       await started;
       instance.cancelPending?.();
       const cancelledByTransport = seenSignal?.aborted === true;
-      // Also settle the scripted response on RED; this test never leaves an open file.
+      // Also settle the scripted response on RED.
       release();
-      const result = await downloading;
+      const result = await reading;
       expect(cancelledByTransport).toBe(true);
       expect(result).toMatchObject({
         ok: false,
-        certainty: phase === "uncertain-cleanup" ? "unknown" : "known",
+        certainty: "known",
       });
-      if (phase !== "opening")
-        await expectEmptySlot(path.join(root, "github-updates"));
       expect(await instance.fetchJson(GITHUB_RELEASES_API, 100)).toMatchObject({
         ok: false,
       });
@@ -373,41 +359,27 @@ describe("GitHub HTTPS transport", () => {
   it("reclaims matching retained bytes in a cold transport and reuses the empty slot", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const first = await transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
-    const network = scripted(response(200, [Buffer.from("NEW")]));
+    const handle = await staged(transport(root).instance, root, bytes);
+    const network = scripted();
     const cold = transport(root, network);
     expect(
-      await cold.instance.reclaimRetained(
-        first.value.handle,
-        archiveManifest(bytes),
-      ),
+      await cold.instance.reclaimRetained(handle, archiveManifest(bytes)),
     ).toMatchObject({
       ok: true,
     });
     expect(network).not.toHaveBeenCalled();
-    await expectEmptySlot(path.dirname(first.value.handle));
+    await expectEmptySlot(path.dirname(handle));
     expect(cold.verifyPackage).not.toHaveBeenCalled();
-    expect(await cold.instance.download(asset, 3)).toMatchObject({
-      ok: true,
-      value: { handle: first.value.handle },
-    });
+    expect(await staged(cold.instance, root, Buffer.from("NEW"))).toBe(handle);
   });
 
   it("rejects absent, malformed, wrong hash, wrong size and oversized manifests without mutation", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const first = await transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
-    const cold = transport(root, scripted()).instance;
+    const handle = await staged(transport(root).instance, root, bytes);
+    const cold = transport(root).instance;
     const good = archiveManifest(bytes);
-    const stage = path.dirname(first.value.handle);
+    const stage = path.dirname(handle);
     expect(
       await cold.reclaimRetained(
         path.join(stage, "00000000-0000-0000-0000-000000000000.zip"),
@@ -418,80 +390,72 @@ describe("GitHub HTTPS transport", () => {
       await cold.reclaimRetained(path.join(stage, "not-a-uuid.zip"), good),
     ).toMatchObject({ ok: false, certainty: "known" });
     expect(
-      await cold.reclaimRetained(first.value.handle, {
+      await cold.reclaimRetained(handle, {
         ...good,
         archiveSha256: "0".repeat(64),
       }),
     ).toMatchObject({ ok: false, certainty: "known" });
     expect(
-      await cold.reclaimRetained(first.value.handle, {
+      await cold.reclaimRetained(handle, {
         ...good,
         archiveSize: bytes.length - 1,
       }),
     ).toMatchObject({ ok: false, certainty: "known" });
     expect(
-      await cold.reclaimRetained(first.value.handle, {
+      await cold.reclaimRetained(handle, {
         ...good,
         archiveSize: 2_147_483_649,
       }),
     ).toMatchObject({ ok: false, certainty: "known" });
-    expect(await readFile(first.value.handle)).toEqual(bytes);
+    expect(await readFile(handle)).toEqual(bytes);
   });
 
   it("rejects special, unowned, public and aliased retained handles", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const first = await transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
+    const handle = await staged(transport(root).instance, root, bytes);
     const good = archiveManifest(bytes);
-    const cold = transport(root, scripted()).instance;
+    const cold = transport(root).instance;
     const outside = path.join(root, "outside.zip");
     await writeFile(outside, bytes, { mode: 0o600 });
-    await rename(first.value.handle, first.value.handle + ".saved");
-    await symlink(outside, first.value.handle);
-    expect(await cold.reclaimRetained(first.value.handle, good)).toMatchObject({
+    await rename(handle, handle + ".saved");
+    await symlink(outside, handle);
+    expect(await cold.reclaimRetained(handle, good)).toMatchObject({
       ok: false,
     });
-    await unlink(first.value.handle);
-    await mkdir(first.value.handle);
-    expect(await cold.reclaimRetained(first.value.handle, good)).toMatchObject({
+    await unlink(handle);
+    await mkdir(handle);
+    expect(await cold.reclaimRetained(handle, good)).toMatchObject({
       ok: false,
     });
-    await rm(first.value.handle, { recursive: true });
-    await link(first.value.handle + ".saved", first.value.handle);
-    expect(await cold.reclaimRetained(first.value.handle, good)).toMatchObject({
+    await rm(handle, { recursive: true });
+    await link(handle + ".saved", handle);
+    expect(await cold.reclaimRetained(handle, good)).toMatchObject({
       ok: false,
     });
-    await unlink(first.value.handle + ".saved");
-    await chmod(first.value.handle, 0o644);
-    expect(await cold.reclaimRetained(first.value.handle, good)).toMatchObject({
+    await unlink(handle + ".saved");
+    await chmod(handle, 0o644);
+    expect(await cold.reclaimRetained(handle, good)).toMatchObject({
       ok: false,
     });
-    await chmod(first.value.handle, 0o600);
+    await chmod(handle, 0o600);
     race.ownerUid = process.getuid!() + 1;
-    expect(await cold.reclaimRetained(first.value.handle, good)).toMatchObject({
+    expect(await cold.reclaimRetained(handle, good)).toMatchObject({
       ok: false,
     });
     race.ownerUid = null;
-    expect(await readFile(first.value.handle)).toEqual(bytes);
+    expect(await readFile(handle)).toEqual(bytes);
   });
 
   it("treats an already empty owned handle as completed reclamation without writing", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const firstTransport = transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance;
-    const first = await firstTransport.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
-    expect(await firstTransport.discard(first.value.handle)).toMatchObject({
+    const first = transport(root).instance;
+    const handle = await staged(first, root, bytes);
+    expect(await first.discard(handle)).toMatchObject({
       ok: true,
     });
-    const cold = transport(root, scripted()).instance;
+    const cold = transport(root).instance;
     race.onRead = async () => {
       throw new Error("unexpected read");
     };
@@ -499,117 +463,93 @@ describe("GitHub HTTPS transport", () => {
       throw new Error("unexpected sync");
     };
     expect(
-      await cold.reclaimRetained(first.value.handle, archiveManifest(bytes)),
+      await cold.reclaimRetained(handle, archiveManifest(bytes)),
     ).toMatchObject({ ok: true });
-    await expectEmptySlot(path.dirname(first.value.handle));
+    await expectEmptySlot(path.dirname(handle));
   });
 
   it("preserves a replacement installed between metadata check and open", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const first = await transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
+    const handle = await staged(transport(root).instance, root, bytes);
     race.afterMetadata = async (file) => {
-      if (file !== first.value.handle) return;
+      if (file !== handle) return;
       race.afterMetadata = null;
-      await rename(first.value.handle, first.value.handle + ".original");
-      await writeFile(first.value.handle, bytes, { mode: 0o600 });
+      await rename(handle, handle + ".original");
+      await writeFile(handle, bytes, { mode: 0o600 });
     };
     expect(
-      await transport(root, scripted()).instance.reclaimRetained(
-        first.value.handle,
+      await transport(root).instance.reclaimRetained(
+        handle,
         archiveManifest(bytes),
       ),
     ).toMatchObject({ ok: false, certainty: "unknown" });
-    expect(await readFile(first.value.handle)).toEqual(bytes);
-    expect(await readFile(first.value.handle + ".original")).toEqual(bytes);
+    expect(await readFile(handle)).toEqual(bytes);
+    expect(await readFile(handle + ".original")).toEqual(bytes);
   });
 
   it("reports unknown for a short read or a replacement during bounded reading", async () => {
     const root = await privateRoot();
     const bytes = Buffer.from("retained archive");
-    const first = await transport(
-      root,
-      scripted(response(200, [bytes])),
-    ).instance.download(asset, bytes.length);
-    if (!first.ok) throw new Error("fixture download failed");
-    const cold = transport(root, scripted()).instance;
+    const handle = await staged(transport(root).instance, root, bytes);
+    const cold = transport(root).instance;
     race.onRead = async () => "short";
     expect(
-      await cold.reclaimRetained(first.value.handle, archiveManifest(bytes)),
+      await cold.reclaimRetained(handle, archiveManifest(bytes)),
     ).toMatchObject({ ok: false, certainty: "unknown" });
     race.onRead = async (file) => {
-      if (file !== first.value.handle) return;
+      if (file !== handle) return;
       race.onRead = null;
-      await rename(first.value.handle, first.value.handle + ".original");
-      await writeFile(first.value.handle, bytes, { mode: 0o600 });
+      await rename(handle, handle + ".original");
+      await writeFile(handle, bytes, { mode: 0o600 });
     };
     expect(
-      await cold.reclaimRetained(first.value.handle, archiveManifest(bytes)),
+      await cold.reclaimRetained(handle, archiveManifest(bytes)),
     ).toMatchObject({ ok: false, certainty: "unknown" });
-    expect(await readFile(first.value.handle)).toEqual(bytes);
-    expect(await readFile(first.value.handle + ".original")).toEqual(bytes);
+    expect(await readFile(handle)).toEqual(bytes);
+    expect(await readFile(handle + ".original")).toEqual(bytes);
   });
 
   it("never reports successful reclamation after sync or close fails", async () => {
     for (const failing of ["sync", "close"] as const) {
       const root = await privateRoot();
       const bytes = Buffer.from("retained archive");
-      const first = await transport(
-        root,
-        scripted(response(200, [bytes])),
-      ).instance.download(asset, bytes.length);
-      if (!first.ok) throw new Error("fixture download failed");
-      const cold = transport(root, scripted()).instance;
+      const handle = await staged(transport(root).instance, root, bytes);
+      const cold = transport(root).instance;
       const fault = async (file: unknown) => {
-        if (file === first.value.handle) throw new Error("injected failure");
+        if (file === handle) throw new Error("injected failure");
       };
       if (failing === "sync") race.onSync = fault;
       else race.onClose = fault;
       expect(
-        await cold.reclaimRetained(first.value.handle, archiveManifest(bytes)),
+        await cold.reclaimRetained(handle, archiveManifest(bytes)),
       ).toMatchObject({ ok: false, certainty: "unknown" });
       race.onSync = null;
       race.onClose = null;
-      await expectEmptySlot(path.dirname(first.value.handle));
+      await expectEmptySlot(path.dirname(handle));
     }
   });
 
   it("never deletes a replacement installed after the cleanup metadata check", async () => {
     const root = await privateRoot();
-    const { instance } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ZIP")])),
-    );
-    const result = await instance.download(asset, 3);
-    if (!result.ok) throw new Error("fixture download failed");
+    const { instance } = transport(root);
+    const handle = await staged(instance, root, Buffer.from("ZIP"));
     race.afterMetadata = async (file) => {
-      if (file !== result.value.handle) return;
+      if (file !== handle) return;
       race.afterMetadata = null;
-      await rename(result.value.handle, result.value.handle + ".original");
-      await writeFile(result.value.handle, "replacement", { mode: 0o600 });
+      await rename(handle, handle + ".original");
+      await writeFile(handle, "replacement", { mode: 0o600 });
     };
-    expect(await instance.discard(result.value.handle)).toMatchObject({
+    expect(await instance.discard(handle)).toMatchObject({
       ok: false,
       certainty: "unknown",
     });
-    expect(await readFile(result.value.handle, "utf8")).toBe("replacement");
+    expect(await readFile(handle, "utf8")).toBe("replacement");
   });
   it("discards only an unchanged archive issued by this transport", async () => {
     const root = await privateRoot();
-    const { instance } = transport(
-      root,
-      scripted(
-        response(200, [Buffer.from("ZIP")]),
-        response(200, [Buffer.from("NEW")]),
-      ),
-    );
-    const result = await instance.download(asset, 3);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
+    const { instance } = transport(root);
+    const handle = await staged(instance, root, Buffer.from("ZIP"));
     const foreign = path.join(root, "outside.zip");
     await writeFile(foreign, "keep");
     expect(await instance.discard(foreign)).toMatchObject({
@@ -617,78 +557,58 @@ describe("GitHub HTTPS transport", () => {
       reason: "invalid_handle",
     });
     expect(await readFile(foreign, "utf8")).toBe("keep");
-    expect(await instance.discard(result.value.handle)).toMatchObject({
+    expect(await instance.discard(handle)).toMatchObject({
       ok: true,
     });
-    await expectEmptySlot(path.dirname(result.value.handle));
-    const again = await instance.download(asset, 3);
-    expect(again).toMatchObject({
-      ok: true,
-      value: { handle: result.value.handle },
-    });
-    expect(await readFile(result.value.handle, "utf8")).toBe("NEW");
-    expect(await instance.discard(result.value.handle)).toMatchObject({
+    await expectEmptySlot(path.dirname(handle));
+    expect(await staged(instance, root, Buffer.from("NEW"))).toBe(handle);
+    expect(await readFile(handle, "utf8")).toBe("NEW");
+    expect(await instance.discard(handle)).toMatchObject({
       ok: true,
     });
-    await expectEmptySlot(path.dirname(result.value.handle));
+    await expectEmptySlot(path.dirname(handle));
   });
   it("preserves a replaced archive and reports unknown cleanup", async () => {
     const root = await privateRoot();
-    const { instance } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ZIP")])),
-    );
-    const result = await instance.download(asset, 3);
-    if (!result.ok) throw new Error("fixture download failed");
-    await unlink(result.value.handle);
-    await writeFile(result.value.handle, "replacement", { mode: 0o600 });
-    expect(await instance.discard(result.value.handle)).toMatchObject({
+    const { instance } = transport(root);
+    const handle = await staged(instance, root, Buffer.from("ZIP"));
+    await unlink(handle);
+    await writeFile(handle, "replacement", { mode: 0o600 });
+    expect(await instance.discard(handle)).toMatchObject({
       ok: false,
       reason: "stage_cleanup",
       certainty: "unknown",
     });
-    expect(await readFile(result.value.handle, "utf8")).toBe("replacement");
+    expect(await readFile(handle, "utf8")).toBe("replacement");
   });
   it("does not downgrade a failed extraction cleanup to a retryable mismatch", async () => {
     const root = await privateRoot();
-    const { instance, verifyPackage } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ZIP")])),
-    );
-    const result = await instance.download(asset, 3);
-    if (!result.ok) throw new Error("fixture download failed");
+    const { instance, verifyPackage } = transport(root);
+    const handle = await staged(instance, root, Buffer.from("ZIP"));
     verifyPackage.mockRejectedValue(
       new PackageVerificationError("cleanup_unknown"),
     );
-    expect(
-      await instance.verifyPackage(result.value.handle, manifest),
-    ).toMatchObject({
+    expect(await instance.verifyPackage(handle, manifest)).toMatchObject({
       ok: false,
       certainty: "unknown",
       reason: "stage_cleanup",
     });
-    expect(await readFile(result.value.handle, "utf8")).toBe("ZIP");
+    expect(await readFile(handle, "utf8")).toBe("ZIP");
   });
   it("reports retained verification capacity without claiming a bad archive", async () => {
     const root = await privateRoot();
-    const { instance, verifyPackage } = transport(
-      root,
-      scripted(response(200, [Buffer.from("ZIP")])),
-    );
-    const result = await instance.download(asset, 3);
-    if (!result.ok) throw new Error("fixture download failed");
+    const { instance, verifyPackage } = transport(root);
+    const handle = await staged(instance, root, Buffer.from("ZIP"));
     verifyPackage.mockRejectedValue(
       new PackageVerificationError("stage_capacity"),
     );
-    expect(await instance.verifyPackage(result.value.handle, manifest)).toEqual(
-      {
-        ok: false,
-        kind: "stage_unavailable",
-        reason: "stage_capacity",
-        certainty: "known",
-      },
-    );
-    expect(await readFile(result.value.handle, "utf8")).toBe("ZIP");
+    expect(await instance.verifyPackage(handle, manifest)).toEqual({
+      ok: false,
+      kind: "stage_unavailable",
+      reason: "stage_capacity",
+      certainty: "known",
+    });
+    expect(await readFile(handle, "utf8")).toBe("ZIP");
     expect(verifyPackage).toHaveBeenCalledTimes(1);
   });
   it("fetches bounded pinned API JSON without credentials", async () => {
@@ -745,7 +665,7 @@ describe("GitHub HTTPS transport", () => {
       root,
       scripted(response(302, [], { location: "https://evil.example/asset" })),
     ).instance;
-    expect(await foreign.download(asset, 1024)).toMatchObject({
+    expect(await foreign.fetchJson(manifestAsset, 1024)).toMatchObject({
       ok: false,
       reason: "redirect",
     });
@@ -756,65 +676,10 @@ describe("GitHub HTTPS transport", () => {
         response(302, [], { location: cdn }),
       ),
     ).instance;
-    expect(await repeated.download(asset, 1024)).toMatchObject({
+    expect(await repeated.fetchJson(manifestAsset, 1024)).toMatchObject({
       ok: false,
       reason: "redirect",
     });
-  });
-
-  it("stages and hashes the measured archive in a private nofollow file", async () => {
-    const root = await privateRoot();
-    const bytes = Buffer.from("fixture ZIP bytes");
-    const { instance, verifyPackage } = transport(
-      root,
-      scripted(
-        response(302, [], { location: cdn }),
-        response(200, [bytes.subarray(0, 4), bytes.subarray(4)], {
-          "content-length": String(bytes.length),
-        }),
-      ),
-    );
-    const result = await instance.download(asset, bytes.length);
-    expect(result).toMatchObject({
-      ok: true,
-      value: {
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-        finalUrl: cdn,
-        redirects: [asset, cdn],
-      },
-    });
-    if (!result.ok) return;
-    expect(path.dirname(result.value.handle)).toBe(
-      path.join(root, "github-updates"),
-    );
-    expect(await readFile(result.value.handle)).toEqual(bytes);
-    expect((await lstat(result.value.handle)).mode & 0o077).toBe(0);
-    expect((await lstat(path.dirname(result.value.handle))).mode & 0o077).toBe(
-      0,
-    );
-    expect(
-      await instance.verifyPackage(result.value.handle, manifest),
-    ).toMatchObject({
-      ok: true,
-    });
-    expect(verifyPackage).toHaveBeenCalledWith(result.value.handle, manifest);
-    const recoveryClient = scripted();
-    const recovered = transport(root, recoveryClient);
-    expect(
-      await recovered.instance.verifyPackage(result.value.handle, manifest),
-    ).toMatchObject({
-      ok: true,
-      value: {
-        stagedAppPath: "/fixture/stage/Farol.app",
-        stagingRoot: "/fixture/stage",
-      },
-    });
-    expect(recovered.verifyPackage).toHaveBeenCalledWith(
-      result.value.handle,
-      manifest,
-    );
-    expect(recoveryClient).not.toHaveBeenCalled();
   });
 
   it("rejects foreign inputs without opening a socket", async () => {
@@ -828,21 +693,21 @@ describe("GitHub HTTPS transport", () => {
       ),
     ).toMatchObject({ ok: false, reason: "invalid_url" });
     expect(
-      await instance.download(
-        "http://github.com/legrch/farol/releases/download/v1/file.zip",
+      await instance.fetchJson(
+        "http://github.com/legrch/farol/releases/download/v1/farol-release.json",
         100,
       ),
     ).toMatchObject({ ok: false, reason: "invalid_url" });
     expect(openHttps).not.toHaveBeenCalled();
   });
 
-  it("bounds content length and measured streaming bytes, removing partial stages", async () => {
+  it("bounds content length and measured streaming bytes", async () => {
     const root = await privateRoot();
     const announced = transport(
       root,
       scripted(response(200, [], { "content-length": "999" })),
     ).instance;
-    expect(await announced.download(asset, 4)).toMatchObject({
+    expect(await announced.fetchJson(GITHUB_RELEASES_API, 4)).toMatchObject({
       ok: false,
       kind: "oversize",
       reason: "limit",
@@ -851,19 +716,10 @@ describe("GitHub HTTPS transport", () => {
       root,
       scripted(response(200, [Buffer.from("ab"), Buffer.from("cde")])),
     ).instance;
-    expect(await streamed.download(asset, 4)).toMatchObject({
+    expect(await streamed.fetchJson(GITHUB_RELEASES_API, 4)).toMatchObject({
       ok: false,
       kind: "oversize",
       reason: "limit",
-    });
-    await expectEmptySlot(path.join(root, "github-updates"));
-    const json = transport(
-      root,
-      scripted(response(200, [Buffer.from("12345")])),
-    ).instance;
-    expect(await json.fetchJson(GITHUB_RELEASES_API, 4)).toMatchObject({
-      ok: false,
-      kind: "oversize",
     });
   });
 
@@ -873,12 +729,11 @@ describe("GitHub HTTPS transport", () => {
       root,
       scripted(response(200, [Buffer.from("partial")], {}, false)),
     ).instance;
-    expect(await incomplete.download(asset, 100)).toMatchObject({
+    expect(await incomplete.fetchJson(GITHUB_RELEASES_API, 100)).toMatchObject({
       ok: false,
       kind: "interrupted",
       certainty: "known",
     });
-    await expectEmptySlot(path.join(root, "github-updates"));
     const openHttps = vi.fn(async () => {
       throw new Error("offline");
     });
@@ -906,59 +761,18 @@ describe("GitHub HTTPS transport", () => {
       kind: "interrupted",
       reason: "content_length",
     });
-    const archive = transport(
-      root,
-      scripted(response(200, [Buffer.from("ab")], { "content-length": "3" })),
-    ).instance;
-    expect(await archive.download(asset, 100)).toMatchObject({
-      ok: false,
-      kind: "interrupted",
-      reason: "content_length",
-    });
-    await expectEmptySlot(path.join(root, "github-updates"));
-  });
-
-  it("reports unknown when the staged path changes before readback", async () => {
-    const root = await privateRoot();
-    const stage = path.join(root, "github-updates");
-    const outside = path.join(root, "outside.zip");
-    await writeFile(outside, "foreign", { mode: 0o600 });
-    const altered: HttpsResponse = {
-      ...response(200),
-      body: {
-        async *[Symbol.asyncIterator]() {
-          yield Buffer.from("archive");
-          const [name] = await readdir(stage);
-          if (!name) throw new Error("missing stage");
-          const handle = path.join(stage, name);
-          await unlink(handle);
-          await symlink(outside, handle);
-        },
-      },
-    };
-    const instance = transport(root, scripted(altered)).instance;
-    expect(await instance.download(asset, 100)).toMatchObject({
-      ok: false,
-      certainty: "unknown",
-      reason: "private_state",
-    });
-    expect(await readdir(stage)).toHaveLength(1);
-    expect(await readFile(outside, "utf8")).toBe("foreign");
   });
 
   it("rejects symlink state and forged or symlink staged handles", async () => {
     const root = await privateRoot();
     const link = path.join(root, "linked-state");
     await symlink(root, link);
-    const blocked = transport(
-      link,
-      scripted(response(200, [Buffer.from("abc")])),
-    ).instance;
-    expect(await blocked.download(asset, 100)).toMatchObject({
+    const blocked = transport(link).instance;
+    expect(await importing(blocked, root, Buffer.from("abc"))).toMatchObject({
       ok: false,
       reason: "private_state",
     });
-    const { instance, verifyPackage } = transport(root, scripted());
+    const { instance, verifyPackage } = transport(root);
     expect(
       await instance.verifyPackage(path.join(root, "outside.zip"), manifest),
     ).toMatchObject({ ok: false, reason: "invalid_handle" });
@@ -976,7 +790,7 @@ describe("GitHub HTTPS transport", () => {
 
 // Each of these has one cause and one thing to do; "check your connection" is
 // neither for any of them.
-describe("why a request or a download stopped", () => {
+describe("why a request or an import stopped", () => {
   afterEach(() => vi.restoreAllMocks());
   const now = Date.UTC(2026, 11, 24, 12);
   const hour = 60 * 60_000;
@@ -1017,7 +831,7 @@ describe("why a request or a download stopped", () => {
       [response(302, [], { location: cdn }), response(404)],
     ]) {
       const instance = transport(root, scripted(...replies)).instance;
-      expect(await instance.download(asset, 100)).toMatchObject({
+      expect(await instance.fetchJson(manifestAsset, 100)).toMatchObject({
         ok: false,
         kind: "release_withdrawn",
       });
@@ -1033,7 +847,7 @@ describe("why a request or a download stopped", () => {
       root,
       scripted(response(302, [], { location: cdn }), response(403)),
     ).instance;
-    expect(await expired.download(asset, 100)).toMatchObject({
+    expect(await expired.fetchJson(manifestAsset, 100)).toMatchObject({
       ok: false,
       kind: "network_failure",
     });
@@ -1050,11 +864,10 @@ describe("why a request or a download stopped", () => {
         full = false;
         throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
       };
-      const instance = transport(
-        root,
-        scripted(response(200, [Buffer.from("archive")])),
-      ).instance;
-      expect(await instance.download(asset, 100)).toMatchObject({
+      const { instance } = transport(root);
+      expect(
+        await importing(instance, root, Buffer.from("archive")),
+      ).toMatchObject({
         ok: false,
         kind: "disk_full",
         certainty: "known",
@@ -1069,63 +882,32 @@ describe("why a request or a download stopped", () => {
       new PackageVerificationError("disk_full"),
       Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }),
     ]) {
-      const { instance, verifyPackage } = transport(
-        root,
-        scripted(response(200, [Buffer.from("archive")])),
-      );
-      const downloaded = await instance.download(asset, 100);
-      if (!downloaded.ok) throw new Error("download failed");
+      const { instance, verifyPackage } = transport(root);
+      const handle = await staged(instance, root, Buffer.from("archive"));
       verifyPackage.mockRejectedValueOnce(error);
-      expect(
-        await instance.verifyPackage(downloaded.value.handle, manifest),
-      ).toMatchObject({ ok: false, kind: "disk_full", reason: "disk_full" });
+      expect(await instance.verifyPackage(handle, manifest)).toMatchObject({
+        ok: false,
+        kind: "disk_full",
+        reason: "disk_full",
+      });
     }
-  });
-
-  it("is the 15 minute limit when the download ran into it", async () => {
-    let clock = now;
-    vi.spyOn(Date, "now").mockImplementation(() => clock);
-    const slow: HttpsResponse = {
-      ...response(200),
-      body: {
-        async *[Symbol.asyncIterator]() {
-          yield Buffer.from("part");
-          clock += 15 * 60_000;
-          throw new Error("HTTPS total timeout");
-        },
-      },
-    };
-    const instance = transport(await privateRoot(), scripted(slow)).instance;
-    expect(await instance.download(asset, 100)).toMatchObject({
-      ok: false,
-      kind: "download_timed_out",
-      reason: "timeout",
-    });
   });
 });
 
 // A fault of this Mac's update folder says nothing about the connection.
 describe("a fault in the update folder", () => {
   it.each([
-    ["the folder cannot be made", "onMkdir", "EACCES", "stage_unavailable"],
-    ["there is no room for the folder", "onMkdir", "ENOSPC", "disk_full"],
-    ["the archive cannot be opened", "onOpen", "EACCES", "stage_unavailable"],
-  ] as const)("is its own cause when %s", async (_name, hook, code, kind) => {
+    ["the folder cannot be made", "EACCES", "stage_unavailable"],
+    ["there is no room for the folder", "ENOSPC", "disk_full"],
+  ] as const)("is its own cause when %s", async (_name, code, kind) => {
     const root = await privateRoot();
-    race[hook] = async (name) => {
-      const file = String(name);
-      if (
-        hook === "onMkdir"
-          ? file.endsWith("github-updates")
-          : file.endsWith(".zip")
-      )
+    race.onMkdir = async (name) => {
+      if (String(name).endsWith("github-updates"))
         throw Object.assign(new Error(code), { code });
     };
-    const instance = transport(
-      root,
-      scripted(response(200, [Buffer.from("archive")])),
-    ).instance;
-    expect(await instance.download(asset, 100)).toMatchObject({
+    expect(
+      await importing(transport(root).instance, root, Buffer.from("archive")),
+    ).toMatchObject({
       ok: false,
       kind,
       certainty: "known",

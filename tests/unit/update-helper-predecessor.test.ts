@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { legacyPredecessorRequiresStateRecovery } from "./predecessor";
 
+// The helper that verifiers of released versions pin by its bytes.
 const pairs = [
   ["0.1.11-owner.beta.1", "0.2.0-owner.beta.2", true],
   ["0.1.0", "0.1.1", false],
@@ -32,12 +32,6 @@ const pairs = [
 ] as const;
 
 describe("predecessor state compatibility refusal", () => {
-  it.each(pairs)("guards %s <- %s", (source, target, refused) => {
-    expect(legacyPredecessorRequiresStateRecovery(source, target)).toBe(
-      refused,
-    );
-  });
-
   it.each([
     "admission",
     "forward",

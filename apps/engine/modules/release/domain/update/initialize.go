@@ -58,19 +58,12 @@ func (t *turn) recovered(answer Answer) {
 	case Refused:
 		view = failedView(value.Code, fencedUnlessCleared(value))
 	case Restored:
-		switch {
-		case value.RecoveryVersion != "":
-			view = View{Phase: Recovery, Version: value.RecoveryVersion}
-		case value.Retained:
-			t.ready, t.retained = value.Package, true
-			view = View{Phase: Ready, Version: value.Package.Version, Deferred: true, Notes: value.Package.Notes}
-		case value.RollbackVersion != "":
-			t.rollback = value.RollbackVersion
-			view = View{Phase: Idle, RollbackVersion: value.RollbackVersion}
-		default:
+		if !value.Retained {
 			t.initializedNow()
 			return
 		}
+		t.ready, t.retained = value.Package, true
+		view = View{Phase: Ready, Version: value.Package.Version, Deferred: true, Notes: value.Package.Notes}
 	}
 	t.present(view, recorded)
 }

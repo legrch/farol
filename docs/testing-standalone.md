@@ -302,7 +302,7 @@ The packaged source app starts hidden and unfocused with the proven E2E home
 and signed-out loopback fixture. Its retained Go guardian launches Electron as
 its child. The controller qualifies Electron's kernel executable, parent PID
 and birth separately from the guardian, and uses that original desktop identity
-for renderer, Quit, helper predecessor and rollback inputs. Native
+for renderer, Quit and helper predecessor inputs. Native
 home/userData/sessionData/app paths, actual desktop PID/process start, boot
 identity, build and the real `running.json` must agree before updating. Empty task state is checked before declaring the test drain
 reconciled. No account setup, provider call, profile copying, settings changes,
@@ -352,14 +352,12 @@ any visible/focused window make the lifetime unconfirmed. A late attached
 listener or a current hidden snapshot alone cannot prove the full lifetime.
 
 The sequence is source startup → direct-Go apply → target startup/clean quit →
-target reopen → direct-Go manual rollback using that actual running target and
-the same operation → source startup/clean quit. Apply and rollback always use
-`relaunch:false`. Neither LaunchServices nor `/usr/bin/open` is invoked. Recovery
+target reopen/clean quit. Apply uses `relaunch:false`. Neither LaunchServices nor `/usr/bin/open` is invoked. Recovery
 is explicitly **NOT RUN**, because the current live recovery contract requires
 `relaunch:true`; there is no forged closed lease, crash/recovery fixture or Go
 policy override. The normal Desktop updater, production installation, live
 authentication and full CP2 acceptance are also **NOT RUN**. A successful native
-report establishes only this two-artifact direct-Go apply/rollback journey.
+report establishes only this two-artifact direct-Go apply journey.
 
 Atomic reports go only into the runner repository's ignored
 `_output/evidence/owner-beta-update-pair/`. They retain pins, attempts, ACKs,
