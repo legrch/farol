@@ -35,11 +35,11 @@ func (a *Adapter) begin(_ context.Context, r envelope.Request) (*envelope.Outcom
 	next := &work{id: id, online: online, stop: stop, changed: make(chan struct{}), done: make(chan struct{})}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	line := &a.last
+	line, ended := &a.last, a.shut
 	if body.Kind == "sweep" {
-		line = &a.aside
+		line, ended = &a.aside, ended || a.swept
 	}
-	if a.shut || *line != nil && !(*line).over {
+	if ended || *line != nil && !(*line).over {
 		stop()
 		return refused("update_delivery_busy")
 	}

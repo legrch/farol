@@ -7306,6 +7306,17 @@
         "inode": { "type": "decimal", "optional": true }
       }
     },
+    "ReleaseDeliveryCancel": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "string",
+          "values": ["sweep"],
+          "optional": true,
+          "description": "Ends the sweep under way and every later one. Without it the search and the transfer end."
+        }
+      }
+    },
     "ReleaseDeliverySweep": {
       "type": "object",
       "fields": {

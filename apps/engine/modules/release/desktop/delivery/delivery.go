@@ -43,8 +43,9 @@ type Adapter struct {
 	// mu guards what is below it.
 	mu          sync.Mutex
 	last, aside *work
-	// cancelled refuses every further search and download, shut every work.
-	cancelled, shut bool
+	// cancelled refuses every further search and download, swept every sweep, shut
+	// every work.
+	cancelled, swept, shut bool
 }
 
 // New builds the adapter. It starts nothing.

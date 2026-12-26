@@ -63,6 +63,8 @@ export type DeliveryScript = Readonly<{
     manifest: RetainedReleaseManifest,
   ): Promise<Readonly<{ ok: true }> | Lost>;
   cancel(): void;
+  /** The sweep under way has to end. */
+  endSweep?(): void;
   /** What the cleanup of a start says; undefined is a whole one that kept nothing. */
   cleanup?(): Promise<Fields | undefined>;
   /** What a sweep of the images says; undefined is that nothing is there. */
@@ -287,7 +289,10 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         : method === "release.delivery.wait"
           ? await wait(body as Fields)
           : method === "release.delivery.cancel"
-            ? (script.cancel(), {})
+            ? ((body as Fields).kind === "sweep"
+                ? script.endSweep?.()
+                : script.cancel(),
+              {})
             : null;
     if (!data) throw new Error(`not asked of the delivery: ${method}`);
     return {

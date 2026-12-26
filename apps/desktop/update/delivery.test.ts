@@ -274,6 +274,18 @@ describe("the update that Go brings in", () => {
     expect(served.requests).toHaveLength(2);
   });
 
+  it("ends a sweep without waiting, and nothing else", () => {
+    const served = core([]);
+    over(served).endSweep();
+    expect(served.request).toHaveBeenCalledWith(
+      "release.delivery.cancel",
+      { kind: "sweep" },
+      expect.anything(),
+    );
+    expect(validate("ReleaseDeliveryCancel", { kind: "sweep" })).toBe(true);
+    expect(validate("ReleaseDeliveryCancel", { kind: "find" })).toBe(false);
+  });
+
   it("cancels until a core without room for it hears it", async () => {
     const served = core([]);
     const busy = {

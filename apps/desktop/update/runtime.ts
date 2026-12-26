@@ -2547,8 +2547,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   };
 
   // Once a start has settled, the images of every earlier version go, behind
-  // the window. Go decides and removes, one image a call. An update ends this: it
-  // waits for the call under way and none begins after it. A supervised runtime
+  // the window. Go decides and removes, one image a call. An update ends the call
+  // under way, waits for its end, and none begins after it. A supervised runtime
   // is a repair tool, and a private launch runs from an operation directory
   // itself; neither removes anything.
   let imagesAsked = false;
@@ -2564,6 +2564,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       });
       imageRemoval = call.catch(() => undefined);
       const swept = await call;
+      if (imagesFenced) return;
       if (!swept.ok) throw new Error(swept.code);
       const { kept } = swept.value;
       if (kept.length) console.warn(`App images kept: ${kept.join("; ")}`);
@@ -3197,6 +3198,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return { status: "blocked", code: "UPDATE_PACKAGE_NOT_READY" };
       try {
         imagesFenced = true;
+        if (imagesAsked) delivery?.endSweep();
         await wait(() => imageRemoval);
         if (!(await wait(() => drained(ensureActive))))
           return { status: "blocked", code: "UPDATE_WORK_PENDING" };
