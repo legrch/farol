@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,12 +20,17 @@ import (
 
 // closedAdmission is the closed custody proof (client.UpdaterAdmission).
 type closedAdmission struct {
-	files     route.Files
-	until     time.Time
-	inherited *handoff.Verifier
-	slot      *slot.Verifier
-	update    *lock.Lease
-	probeJoin func() error // Original observer only; no replacement observation.
+	mu            sync.Mutex
+	slotOwner     *lock.Slot
+	slotAttempted bool
+	slotFailed    bool
+	closed        bool
+	files         route.Files
+	until         time.Time
+	inherited     *handoff.Verifier
+	slot          *slot.Verifier
+	update        *lock.Lease
+	probeJoin     func() error // Original observer only; no replacement observation.
 }
 
 type process struct {
@@ -79,7 +85,51 @@ func newClosedAdmission(files route.Files, lease *os.File, r release.HelperReque
 	return &closedAdmission{files: files, until: until, inherited: verifier, slot: slot, probeJoin: probe.Join}, nil
 }
 
+// takeSlot makes a single nonblocking attempt. The caller serializes access and
+// keeps the lease through every effect and any outstanding observer return.
+func takeSlot(ctx context.Context, files route.Files, until time.Time, attempted, failed *bool, owner **lock.Slot, reverify func(context.Context) error) error {
+	if *failed {
+		return fail(false)
+	}
+	if *owner != nil {
+		if err := (*owner).Verify(ctx); err != nil {
+			*failed = true
+			return err
+		}
+		return nil
+	}
+	if *attempted {
+		return fail(false)
+	}
+	*attempted = true
+	if err := reverify(ctx); err != nil {
+		return err
+	}
+	held, err := lock.AcquireSlot(ctx, lock.Directory{File: files.Applications, Identity: lock.Identity(files.ApplicationsIdentity)}, until)
+	if err != nil {
+		return err
+	}
+	*owner = held
+	if err := reverify(ctx); err != nil {
+		*failed = true
+		return err
+	}
+	if err := held.Verify(ctx); err != nil {
+		*failed = true
+		return err
+	}
+	return nil
+}
+
 func (a *closedAdmission) Check(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
+	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify); err != nil {
+		return err
+	}
 	if err := a.files.Reverify(ctx); err != nil {
 		return err
 	}
@@ -96,6 +146,11 @@ func (a *closedAdmission) Check(ctx context.Context) error {
 }
 
 func (a *closedAdmission) AcquireUpdate(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.update != nil {
 		return fail(false)
 	}
@@ -105,11 +160,21 @@ func (a *closedAdmission) AcquireUpdate(ctx context.Context) error {
 }
 
 func (a *closedAdmission) Close() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
+	a.closed = true
 	var closeUpdate func() error
 	if a.update != nil {
 		closeUpdate = a.update.Close
 	}
-	return closeClosedOwners(a.probeJoin, closeUpdate)
+	err := closeClosedOwners(a.probeJoin, closeUpdate)
+	if a.slotOwner != nil {
+		err = join(false, err, a.slotOwner.Close())
+	}
+	return err
 }
 
 // closeClosedOwners observes the original native return even after its
@@ -147,6 +212,11 @@ type predecessor interface {
 
 // liveAdmission is the live custody proof (client.UpdaterLiveAdmission).
 type liveAdmission struct {
+	mu                sync.Mutex
+	slotOwner         *lock.Slot
+	slotAttempted     bool
+	slotFailed        bool
+	closed            bool
 	quitNote          string
 	files             route.Files
 	until             time.Time
@@ -188,9 +258,21 @@ func ctorFail(err error, probe *probe.Probe) error {
 }
 
 // QuitNote is the diagnostic drain note Quit observed, if any.
-func (a *liveAdmission) QuitNote() string { return a.quitNote }
+func (a *liveAdmission) QuitNote() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.quitNote
+}
 
 func (a *liveAdmission) Check(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
+	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify); err != nil {
+		return err
+	}
 	if err := a.files.Reverify(ctx); err != nil {
 		return err
 	}
@@ -224,6 +306,11 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 }
 
 func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.update != nil {
 		return fail(false)
 	}
@@ -233,6 +320,11 @@ func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 }
 
 func (a *liveAdmission) Capture(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.phase.Load() != phaseNone {
 		return fail(false)
 	}
@@ -244,6 +336,11 @@ func (a *liveAdmission) Capture(ctx context.Context) error {
 }
 
 func (a *liveAdmission) Confirm(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.phase.Load() != phaseMarked {
 		return fail(false)
 	}
@@ -251,6 +348,11 @@ func (a *liveAdmission) Confirm(ctx context.Context) error {
 }
 
 func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.phase.Load() != phaseMarked {
 		return fail(false)
 	}
@@ -258,6 +360,11 @@ func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
 }
 
 func (a *liveAdmission) Gone(ctx context.Context, until time.Time) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.phase.Load() != phaseMarked {
 		return fail(false)
 	}
@@ -265,6 +372,11 @@ func (a *liveAdmission) Gone(ctx context.Context, until time.Time) error {
 }
 
 func (a *liveAdmission) Quit(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
 	if a.phase.Load() != phaseMarked || a.promotion != nil {
 		return fail(false)
 	}
@@ -318,6 +430,12 @@ func leaseHeld(err error) bool {
 }
 
 func (a *liveAdmission) Close() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return fail(false)
+	}
+	a.closed = true
 	var closePromotion, closeUpdate func() error
 	if a.promotion != nil {
 		closePromotion = a.promotion.Close
@@ -325,7 +443,11 @@ func (a *liveAdmission) Close() error {
 	if a.update != nil {
 		closeUpdate = a.update.Close
 	}
-	return closeLiveOwners(a.probeJoin, closePromotion, closeUpdate)
+	err := closeLiveOwners(a.probeJoin, closePromotion, closeUpdate)
+	if a.slotOwner != nil {
+		err = join(false, err, a.slotOwner.Close())
+	}
+	return err
 }
 
 // closeLiveOwners joins the original observation before releasing either

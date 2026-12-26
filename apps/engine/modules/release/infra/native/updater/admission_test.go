@@ -465,3 +465,96 @@ func TestLiveGoneAsksOnlyForTheMarkedPredecessor(t *testing.T) {
 		t.Fatal("an unmarked predecessor was declared gone")
 	}
 }
+
+// The two admissions contend for the same kernel slot independently of profile.
+// Route checks are supplied by a double; physical route qualification is separate.
+func TestAdmissionSlotIsSingleAttemptAndRetainedUntilClose(t *testing.T) {
+	ctx := context.Background()
+	parent, identity := borrowedState(t, t.TempDir())
+	files := route.Files{Applications: parent, ApplicationsIdentity: identity}
+	until := time.Now().Add(time.Minute)
+	rechecks := 0
+	verify := func(context.Context) error { rechecks++; return nil }
+	first := &closedAdmission{}
+	second := &liveAdmission{}
+	if err := takeSlot(ctx, files, until, &first.slotAttempted, &first.slotFailed, &first.slotOwner, verify); err != nil {
+		t.Fatal(err)
+	}
+	if rechecks != 2 {
+		t.Fatalf("route checks = %d", rechecks)
+	}
+	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify); leaseCode(err) != "update_busy" {
+		t.Fatalf("second admission = %v", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify); err == nil {
+		t.Fatal("retried a refused slot claim")
+	}
+	fresh := &liveAdmission{}
+	if err := takeSlot(ctx, files, until, &fresh.slotAttempted, &fresh.slotFailed, &fresh.slotOwner, verify); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAdmissionSlotSurvivesJoinAndCloseSerializes(t *testing.T) {
+	ctx := context.Background()
+	parent, identity := borrowedState(t, t.TempDir())
+	files := route.Files{Applications: parent, ApplicationsIdentity: identity}
+	until := time.Now().Add(time.Minute)
+	verify := func(context.Context) error { return nil }
+	entered, release := make(chan struct{}), make(chan struct{})
+	a := &closedAdmission{probeJoin: func() error { close(entered); <-release; return nil }}
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- a.Close() }()
+	<-entered
+	var attempted, failed bool
+	var other *lock.Slot
+	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, verify); leaseCode(err) != "update_busy" {
+		t.Fatalf("slot released before join: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	certain(t, a.Check(ctx))
+	certain(t, a.AcquireUpdate(ctx))
+}
+
+func TestAdmissionSlotRetainsOwnershipWhenReverifyFails(t *testing.T) {
+	ctx := context.Background()
+	parent, identity := borrowedState(t, t.TempDir())
+	files := route.Files{Applications: parent, ApplicationsIdentity: identity}
+	until := time.Now().Add(time.Minute)
+	calls := 0
+	cause := errors.New("route changed")
+	verify := func(context.Context) error {
+		calls++
+		if calls == 2 {
+			return cause
+		}
+		return nil
+	}
+	a := &liveAdmission{}
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify); !errors.Is(err, cause) || a.slotOwner == nil {
+		t.Fatalf("lost claim: %v", err)
+	}
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, func(context.Context) error { return nil }); err == nil {
+		t.Fatal("resumed after failed route recheck")
+	}
+	var attempted, failed bool
+	var other *lock.Slot
+	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, func(context.Context) error { return nil }); leaseCode(err) != "update_busy" {
+		t.Fatalf("claim not retained: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
