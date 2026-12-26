@@ -7,9 +7,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -37,10 +37,18 @@ func TestAStateIsOneOfTheWire(t *testing.T) {
 	}
 }
 
-func TestACleanupWithoutARootNamesNone(t *testing.T) {
-	got := cleanedOf(lease.Report{Unscanned: []string{root}, Absent: true})
-	if got.Complete || got.Incomplete || got.Device != nil || got.Inode != nil {
-		t.Errorf("%+v", got)
+func TestASettlementSaysOnlyWhatItHas(t *testing.T) {
+	for want, settled := range map[string]*owner.SettleResult{
+		`{"outcome":"idle"}`: {Outcome: owner.Idle},
+		`{"outcome":"settled","phase":"rolled_back","declinedBuildId":"` + digest + `"}`: {Outcome: owner.Ended, Phase: "rolled_back", Declined: digest},
+		`{"outcome":"ready","handle":"/h","manifest":{"a":1},"blockedBy":"UPDATE_HELPER_NOT_STARTED"}`: {
+			Outcome: owner.Offered, Handle: "/h", Manifest: []byte(`{"a":1}`), BlockedBy: "UPDATE_HELPER_NOT_STARTED",
+		},
+	} {
+		got, err := json.Marshal(settledOf(settled))
+		if err != nil || string(got) != want || wire.Validate("ReleaseDeliverySettled", got) != nil {
+			t.Errorf("%s, %v, want %s", got, err, want)
+		}
 	}
 }
 

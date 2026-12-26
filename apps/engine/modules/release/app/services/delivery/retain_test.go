@@ -25,7 +25,7 @@ func TestRetainOffersBeforeItLetsAnythingGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.took(t, "offer", "remove package", "settle")
-	if *m.ready != (delivery.Ready{Handle: at + "/handle", ID: name, Manifest: release, Notes: "notes"}) || len(m.folders) != 1 {
+	if *m.ready != (delivery.Ready{Handle: at + "/handle", ID: name, Manifest: newer, Notes: "notes"}) || len(m.folders) != 1 {
 		t.Errorf("%+v, %v", m.ready, m.folders)
 	}
 	// It is offered once.

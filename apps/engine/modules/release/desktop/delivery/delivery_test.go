@@ -19,6 +19,7 @@ import (
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settlement"
 	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -120,6 +121,17 @@ func (machine) Ended(context.Context, int64, int64) bool         { return true }
 func (machine) Select(delivery.Image)                            {}
 func (machine) Milliseconds() (int64, bool)                      { return 1, true }
 
+func (machine) Gone(context.Context, int64) bool { return true }
+func (machine) Booted() (int64, bool)            { return 0, false }
+
+// restarts are the records of restarts, of which there are none.
+type restarts struct{ repo.SettlementRecords }
+
+func (restarts) Marker(string) (*settlement.Marker, error)           { return nil, nil }
+func (restarts) Restore(string) (*settlement.Restore, error)         { return nil, nil }
+func (restarts) Ready(string) (*settlement.Kept, int64, error)       { return nil, 0, nil }
+func (restarts) Receipt(string) (*settlement.Receipt, []byte, error) { return nil, nil, nil }
+
 func newWorld() *world {
 	return &world{
 		search: selection.Result{Candidate: &selection.Candidate{Manifest: manifest, Notes: "notes"}},
@@ -139,7 +151,7 @@ func (w *world) desktop(t *testing.T) *desktop {
 	t.Helper()
 	m := machine{}
 	return &desktop{t: t, Adapter: New(owner.New(owner.Dependencies{
-		Search: w, Archives: w, Packages: w, Records: m, Folders: m, Processes: m, Image: m, Clock: m,
+		Search: w, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
 	}), sweep.New(images{w: w}))}
 }
@@ -204,7 +216,11 @@ func (d *desktop) found() {
 var (
 	installed = map[string]any{"version": "0.5.34", "buildVersion": "89", "channel": "stable"}
 	chosen    = map[string]any{"buildId": digest, "image": image}
-	sweeping  = map[string]any{"codexConfig": "/home/.codex/config.toml", "buildId": digest}
+	starting  = map[string]any{
+		"slot": "/Applications/Farol.app", "version": "0.5.34", "buildVersion": "89", "buildId": digest,
+		"sourceCommit": digest[:40], "sourceTreeDigest": digest, "channel": "stable",
+	}
+	sweeping = map[string]any{"codexConfig": "/home/.codex/config.toml", "buildId": digest}
 )
 
 func failed(t *testing.T, state wire.ReleaseDeliveryState, code delivery.Code, unknown bool) {

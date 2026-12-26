@@ -111,7 +111,7 @@ func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 			Search:   search.Searches{Service: search.New(github, signature.Pinned())},
 			Archives: download.Archives{Service: download.New(github, archives)},
 			Packages: verify.Packages{Service: verify.New(packages)},
-			Records:  disk, Folders: disk, Processes: packages, Image: image, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
+			Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
 		}), sweepsvc.New(sweepnative.New()))
 	})
 }

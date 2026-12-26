@@ -34,7 +34,8 @@ type Restore struct {
 	HelperPresent   bool
 }
 
-func DecodeRestore(data []byte, expected Operation) (*Restore, error) {
+// DecodeRestore reads the way back of whichever operation it names.
+func DecodeRestore(data []byte) (*Restore, error) {
 	m, err := decode(data)
 	if err != nil {
 		return nil, err
@@ -48,9 +49,6 @@ func DecodeRestore(data []byte, expected Operation) (*Restore, error) {
 	action, c := m["action"].(string)
 	if !a || !b || !c || (action != "recover" && action != "rollback") {
 		return nil, Invalid
-	}
-	if op != expected {
-		return nil, BindingMismatch
 	}
 	notStarted, a := optionalBuild(m, "notStartedAt")
 	before, b := optionalBuild(m, "installedBefore")

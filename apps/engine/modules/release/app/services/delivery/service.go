@@ -30,9 +30,11 @@ type Dependencies struct {
 	Archives  capability.DeliveryArchives
 	Packages  capability.DeliveryPackages
 	Records   repo.DeliveryRecords
+	Updates   repo.SettlementRecords
 	Folders   repo.DeliveryFolders
 	Processes client.DeliveryProcesses
 	Image     client.DeliveryImage
+	Slot      client.DeliverySlot
 	Clock     client.UpdateClock
 	ID        func() string
 	// Pin is the publisher of this build.
@@ -48,6 +50,8 @@ type Service struct {
 	opened *opened
 	// cleanup is what the cleanup of this start said.
 	cleanup *lease.Report
+	// blockedBy is why the update this start found ready was not installed.
+	blockedBy delivery.Code
 }
 
 type opened struct {

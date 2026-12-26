@@ -62,3 +62,16 @@ func TestAnUnintelligibleChoiceIsNotConsent(t *testing.T) {
 		}
 	}
 }
+
+// A restart that did not begin is said with the update that is still ready.
+func TestARestartThatDidNotBeginNeedsTheOwnerToRepeatIt(t *testing.T) {
+	h := initialized(t, full, Restored{Retained: true, Package: packageA, BlockedBy: helperNotStarted})
+	if view := h.state.View(); view.Phase != Ready || view.BlockedBy != helperNotStarted || view.InstallsByItself {
+		t.Fatalf("%+v", view)
+	}
+	h.do(Command{Kind: ScheduledCheck})
+	h.do(Command{Kind: Restart})
+	h.sent()
+	h.do(Command{Kind: ConfirmRestart, Version: packageA.Version})
+	h.sent(Apply)
+}

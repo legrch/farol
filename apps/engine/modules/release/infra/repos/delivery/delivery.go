@@ -150,8 +150,12 @@ func (r *Repo) absent(root, name string) bool {
 		return false
 	}
 	defer func() { _ = directory.Close() }()
+	return r.absentIn(int(directory.Fd()), name)
+}
+
+func (*Repo) absentIn(at int, name string) bool {
 	var info unix.Stat_t
-	return errors.Is(unix.Fstatat(int(directory.Fd()), name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
+	return errors.Is(unix.Fstatat(at, name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
 }
 
 // remove takes a record away, for good once it returns.

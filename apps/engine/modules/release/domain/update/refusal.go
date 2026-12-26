@@ -43,6 +43,13 @@ func retryable(blockedBy string) bool {
 	return Recheckable(blockedBy) || slices.Contains(confirmedOnly, blockedBy)
 }
 
+// helperNotStarted is a restart whose helper certainly did nothing.
+const helperNotStarted = "UPDATE_HELPER_NOT_STARTED"
+
+// confirmable reports a block that the owner's confirmation passes. The timer does
+// not repeat a helper that did not start: whatever kept it is likely still there.
+func confirmable(blockedBy string) bool { return retryable(blockedBy) || blockedBy == helperNotStarted }
+
 // wellFormed is the closed spelling of a code taken from a port.
 func wellFormed(code string) bool {
 	if code == "" || len(code) > 101 || code[0] < 'A' || code[0] > 'Z' {

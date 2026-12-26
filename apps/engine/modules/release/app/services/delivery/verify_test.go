@@ -13,7 +13,7 @@ func TestVerifyOpensAKeptArchiveWhereItLies(t *testing.T) {
 	for id, folder := range map[string]string{name: "/download-" + name, "": ""} {
 		m := newMachine()
 		s := m.service()
-		command := VerifyCommand{Root: root, ID: id, Handle: "handle", Manifest: release}
+		command := VerifyCommand{Root: root, ID: id, Handle: "handle", Manifest: newer}
 		got, err := s.Verify(t.Context(), command)
 		if err != nil || got.App != "/unpacked/Farol.app" {
 			t.Fatal(got, err)
@@ -40,7 +40,7 @@ func TestARefusedPackageKeepsItsWords(t *testing.T) {
 
 func TestReclaimNamesTheArchive(t *testing.T) {
 	m := newMachine()
-	command := ReclaimCommand{Root: root, ID: name, Handle: "handle", Manifest: release}
+	command := ReclaimCommand{Root: root, ID: name, Handle: "handle", Manifest: newer}
 	if _, err := m.service().Reclaim(t.Context(), command); err != nil {
 		t.Fatal(err)
 	}

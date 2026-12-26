@@ -132,7 +132,7 @@ func TestADownloadNeedsACertainAbsenceOfARecord(t *testing.T) {
 func TestADownloadWaitsForTheOpenedPackage(t *testing.T) {
 	m := newMachine()
 	s := m.found(t)
-	if _, err := s.Verify(t.Context(), VerifyCommand{Root: root, Handle: root + "/kept", Manifest: release}); err != nil {
+	if _, err := s.Verify(t.Context(), VerifyCommand{Root: root, Handle: root + "/kept", Manifest: newer}); err != nil {
 		t.Fatal(err)
 	}
 	held := s.opened

@@ -25,7 +25,7 @@ func TestParsingNeverInfersLegacyHelperTermination(t *testing.T) {
 				v["helper"] = map[string]any{"pid": 42, "processStart": "same child"}
 			}
 			data, _ := json.Marshal(v)
-			r, err := DecodeRestore(data, op)
+			r, err := DecodeRestore(data)
 			if err != nil || r.HelperPresent != (mode != "missing") {
 				t.Fatalf("helper presence lost: %+v, %v", r, err)
 			}

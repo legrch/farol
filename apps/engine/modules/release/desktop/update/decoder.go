@@ -108,6 +108,12 @@ func recovery(raw json.RawMessage) (rules.Answer, bool) {
 		if body.Restored.Package != nil {
 			out.Retained, out.Package = true, admitted(*body.Restored.Package)
 		}
+		if by := body.Restored.BlockedBy; by != nil {
+			if !out.Retained || !accepted(*by) {
+				return nil, false
+			}
+			out.BlockedBy = *by
+		}
 		return out, true
 	}
 	return lost(body.Result, said || body.Restored != nil)

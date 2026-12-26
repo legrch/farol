@@ -8,6 +8,8 @@ import (
 	"io"
 	"strconv"
 	"unicode/utf8"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
 const maxRecord = 8192
@@ -201,4 +203,19 @@ func canonical(data []byte) bool {
 	out = append(out, target...)
 	out = append(out, '}', '\n')
 	return bytes.Equal(data, out)
+}
+
+// Bytes is the binding of an operation to the shared slot or to that of its user;
+// ok is false for an operation that no binding can name.
+func Bytes(op release.Operation, shared bool) (data []byte, ok bool) {
+	location := "legacy"
+	if shared {
+		location = "shared"
+	}
+	side := func(b release.Build) string {
+		return `{"buildId":"` + b.BuildID + `","digest":"` + b.Digest + `","version":` + string(quoted([]rune(b.Version))) + `}`
+	}
+	data = []byte(`{"installLocation":"` + location + `","operationId":"` + op.ID + `","schema":"farol.installed-operation-slot/1","source":` +
+		side(op.Source) + `,"target":` + side(op.Target) + "}\n")
+	return data, canonical(data)
 }

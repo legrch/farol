@@ -83,8 +83,8 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.byHandle(b), false
 	case "verify", "reclaim":
 		return a.byPackage(b), false
-	case "cleanup", "reconcile":
-		return a.byFolder(b), false
+	case "settle":
+		return a.settle(b), false
 	case "sweep":
 		return a.sweep(b), false
 	}
@@ -177,20 +177,29 @@ func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
 	}
 }
 
-func (a *Adapter) byFolder(b wire.ReleaseDeliveryBegin) run {
-	if !decode("Empty", b.Body, &struct{}{}) {
+func (a *Adapter) settle(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliverySettle
+	if !decode("ReleaseDeliverySettle", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
 		return nil
 	}
-	return func(ctx context.Context, _ *work) (any, error) {
-		if b.Kind == "reconcile" {
-			_, err := a.service.Reconcile(ctx, owner.ReconcileCommand{Root: b.Root})
-			return struct{}{}, err
+	command := owner.SettleCommand{Root: b.Root, Slot: body.Slot, Running: selection.Running{
+		Version: body.Version, BuildVersion: body.BuildVersion, BuildID: body.BuildId,
+		SourceCommit: body.SourceCommit, SourceTreeDigest: body.SourceTreeDigest, Channel: selection.Channel(body.Channel),
+	}}
+	if body.Source != nil {
+		command.Source = &owner.Source{Digest: text(body.Source.Digest)}
+		if body.Source.Image != nil {
+			command.Source.Image = imageOf(*body.Source.Image)
+		} else {
+			command.Source.Digest = ""
 		}
-		cleaned, err := a.service.Cleanup(ctx, owner.CleanupCommand{Root: b.Root})
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		settled, err := a.service.Settle(ctx, command)
 		if err != nil {
 			return nil, err
 		}
-		return cleanedOf(cleaned.Report), nil
+		return settledOf(settled), nil
 	}
 }
 

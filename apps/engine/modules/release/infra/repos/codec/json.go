@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"unicode/utf8"
 )
 
 const MaxRecordBytes = 65536
@@ -47,6 +48,13 @@ func decode(data []byte) (map[string]any, error) {
 		return nil, Invalid
 	}
 	return m, nil
+}
+
+// Damaged is whether bytes are no record at all. Every other fault is one of its
+// form, and the desktop has always told the two apart.
+func Damaged(data []byte) bool {
+	return len(data) > MaxRecordBytes || !utf8.Valid(data) || !json.Valid(data) ||
+		bytes.Equal(bytes.TrimSpace(data), []byte("null")) || check.RepeatedKey(data)
 }
 
 func object(v any, required, optional []string) (map[string]any, bool) {

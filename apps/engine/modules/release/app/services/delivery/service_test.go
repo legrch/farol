@@ -27,8 +27,8 @@ var (
 	errDisk = errors.New("the disk said no")
 	errFull = errors.New("the disk is full")
 	made    = delivery.Identity{Device: "1", Inode: "2", Birth: "3"}
-	release = selection.Manifest{BuildID: "build", ArchiveSize: 7, ArchiveSha256: "archive"}
-	offered = &selection.Candidate{Manifest: release, ArchiveAsset: selection.Asset{URL: "https://archive"}, Notes: "notes"}
+	newer   = selection.Manifest{BuildID: "build", ArchiveSize: 7, ArchiveSha256: "archive"}
+	offered = &selection.Candidate{Manifest: newer, ArchiveAsset: selection.Asset{URL: "https://archive"}, Notes: "notes"}
 )
 
 // machine stands for everything outside the service. Every step it is asked for
@@ -47,6 +47,8 @@ type machine struct {
 	// records is what is on disk of a publisher.
 	records installdomain.SignedRecords
 	pin     signature.Pin
+	// update is what a start finds of a restart.
+	update settling
 	// during runs while the archive arrives.
 	during func()
 }
@@ -57,7 +59,7 @@ func newMachine() *machine {
 
 func (m *machine) service() *Service {
 	return New(Dependencies{
-		Search: m, Archives: m, Packages: m, Records: m, Folders: m, Processes: m, Image: m, Clock: m, ID: func() string { return name }, Pin: m.pin,
+		Search: m, Archives: m, Packages: m, Records: m, Updates: &m.update, Folders: m, Processes: m, Image: m, Slot: &m.update, Clock: m, ID: func() string { return name }, Pin: m.pin,
 	})
 }
 
@@ -234,6 +236,10 @@ func (m *machine) Ended(_ context.Context, pid, written int64) bool {
 	return !m.alive && pid == m.pending.Folder.Producer.PID && written == m.pending.Written
 }
 
+func (m *machine) Gone(context.Context, int64) bool { return !m.alive }
+
+func (m *machine) Booted() (int64, bool) { return m.update.booted, m.update.booted != 0 }
+
 func (m *machine) Select(delivery.Image) { _ = m.step("select") }
 
 func (m *machine) Milliseconds() (int64, bool) { return 1, true }
@@ -294,7 +300,7 @@ func signedRecords(slot string) installdomain.SignedRecords {
 // the network or started.
 func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 	const slot = "/Applications/Farol.app"
-	signed := release
+	signed := newer
 	signed.TeamID, signed.Version, signed.BuildVersion = "TESTTEAM00", "1.0.1", "101"
 	passed := signed
 	passed.BuildVersion = "100"
@@ -310,16 +316,16 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 		reason   installdomain.SignedRefusal
 	}{
 		"signed, and nobody is pinned":   {manifest: signed, slot: slot, reason: installdomain.PublisherUnpinned},
-		"unsigned after a signed one":    {records: signedRecords(slot), manifest: release, slot: slot, reason: installdomain.PublisherLost},
-		"unsigned in a signed build":     {pin: pin, records: signedRecords(slot), manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"unsigned after a signed one":    {records: signedRecords(slot), manifest: newer, slot: slot, reason: installdomain.PublisherLost},
+		"unsigned in a signed build":     {pin: pin, records: signedRecords(slot), manifest: newer, slot: slot, reason: installdomain.PublisherLost},
 		"no newer one":                   {pin: pin, records: signedRecords(slot), manifest: passed, slot: slot, reason: installdomain.PublisherPassed},
 		"another slot":                   {pin: pin, records: signedRecords("/Applications/Other.app"), manifest: signed, slot: slot, reason: installdomain.PublisherUnconfirmed},
 		"nobody says where the slot is":  {pin: pin, records: signedRecords(slot), manifest: signed, reason: installdomain.PublisherUnconfirmed},
 		"nobody says whose profile":      {pin: pin, manifest: signed, slot: slot, root: "/elsewhere", reason: installdomain.PublisherUnconfirmed},
 		"that, and an older baseline":    {pin: pin, records: installdomain.SignedRecords{Baseline: older}, manifest: signed, slot: slot, root: "/elsewhere", reason: installdomain.PublisherUnconfirmed},
-		"a publisher that is not read":   {records: installdomain.SignedRecords{Publisher: unread}, manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"a publisher that is not read":   {records: installdomain.SignedRecords{Publisher: unread}, manifest: newer, slot: slot, reason: installdomain.PublisherLost},
 		"signed, a baseline not read":    {pin: pin, records: installdomain.SignedRecords{Baseline: unread}, manifest: signed, slot: slot, reason: installdomain.PublisherUnconfirmed},
-		"unsigned, a baseline not read":  {records: installdomain.SignedRecords{Baseline: unread}, manifest: release, slot: slot},
+		"unsigned, a baseline not read":  {records: installdomain.SignedRecords{Baseline: unread}, manifest: newer, slot: slot},
 		"a newer one of the publisher":   {pin: pin, records: signedRecords(slot), manifest: signed, slot: slot},
 		"the first one, with no records": {pin: pin, manifest: signed, slot: slot},
 	} {
@@ -334,7 +340,7 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 			if row.root != "" {
 				in = row.root
 			}
-			_, downloaded := s.Download(t.Context(), DownloadCommand{Root: in, BuildID: release.BuildID, Image: image})
+			_, downloaded := s.Download(t.Context(), DownloadCommand{Root: in, BuildID: newer.BuildID, Image: image})
 			if row.reason == "" {
 				if downloaded != nil {
 					t.Fatal(downloaded)
@@ -367,7 +373,7 @@ func TestThePackageIsNotOpenedAfterTheRecordsChanged(t *testing.T) {
 	m := newMachine()
 	m.during = func() { m.records = signedRecords(slot) }
 	s := m.found(t)
-	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: release.BuildID, Image: delivery.Image{Slot: slot}})
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: newer.BuildID, Image: delivery.Image{Slot: slot}})
 	var failure *delivery.Failure
 	if !errors.As(err, &failure) || *failure != (delivery.Failure{Code: delivery.PackageRefused, Reason: string(installdomain.PublisherLost)}) {
 		t.Errorf("%+v", err)

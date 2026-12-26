@@ -1,0 +1,556 @@
+//go:build darwin || linux
+
+package delivery
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	transfer "github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+)
+
+const fixtures = "../../../../../../../tests/fixtures/"
+
+const (
+	settleSlot  = "/Users/somebody/Applications/Farol.app"
+	operationID = "77777777777777777777777777777777"
+	earlierID   = "55555555555555555555555555555555"
+	downloadID  = "66666666666666666666666666666666"
+	helperPID   = 4343
+	producerPID = 4242
+)
+
+// startedNow is the time of every start.
+var startedNow = time.Date(2026, time.December, 24, 10, 11, 12, 13e6, time.UTC)
+
+// settleRow is one folder of updates, and what a start says of it and leaves of it.
+type settleRow struct {
+	Name     string
+	Files    map[string]json.RawMessage
+	After    map[string]*string
+	Answer   string
+	Runs     string
+	Slot     string
+	Helper   string
+	Producer string
+	Accepted *bool
+	Cleanup  string
+	Verify   string
+	Discard  string
+	Reclaim  string
+	Written  string
+	Each     []string
+	Core     *struct {
+		Answer, BlockedBy string
+		After             map[string]*string
+	}
+	phase, blockedBy string
+}
+
+type settleTable struct {
+	parts, records map[string]json.RawMessage
+	rows           []settleRow
+}
+
+func readSettleTable(t *testing.T) settleTable {
+	t.Helper()
+	table := settleTable{parts: map[string]json.RawMessage{}, records: map[string]json.RawMessage{}}
+	for _, name := range []string{"update-released-records.json", "update-settle-table.json"} {
+		var file struct {
+			Parts, Records map[string]json.RawMessage
+			Rows           []settleRow
+		}
+		data, err := os.ReadFile(fixtures + name)
+		if err == nil {
+			err = json.Unmarshal(data, &file)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		maps.Copy(table.parts, file.Parts)
+		maps.Copy(table.records, file.Records)
+		for _, row := range file.Rows {
+			if row.Core != nil {
+				row.Answer, row.After, row.blockedBy = row.Core.Answer, row.Core.After, row.Core.BlockedBy
+			}
+			if row.Each == nil {
+				row.Each = []string{""}
+			}
+			for _, phase := range row.Each {
+				one := row
+				one.phase, one.Name = phase, strings.ReplaceAll(row.Name, "<phase>", phase)
+				table.rows = append(table.rows, one)
+			}
+		}
+	}
+	if len(table.rows) < 100 {
+		t.Fatalf("only %d rows were read", len(table.rows))
+	}
+	return table
+}
+
+func settleBuild(side string) (release.Build, selection.Running) {
+	is := map[string]struct{ version, number, id, digest, source string }{
+		"source": {"0.5.34", "89", "1", "f", "1"},
+		"target": {"0.5.35", "90", "a", "d", "a"},
+		"other":  {"0.5.36", "91", "b", "c", "b"},
+	}[side]
+	id := strings.Repeat(is.id, 64)
+	return release.Build{Digest: strings.Repeat(is.digest, 64), Version: is.version, BuildID: id}, selection.Running{
+		Version: is.version, BuildVersion: is.number, BuildID: id, SourceCommit: strings.Repeat(is.source, 40),
+		SourceTreeDigest: strings.Repeat(is.source, 64), Channel: "stable",
+	}
+}
+
+// settleFolder is the folder of the updates of one row.
+type settleFolder struct {
+	settleTable
+	root  string
+	words map[string]string
+}
+
+func (f settleFolder) path(name string) string {
+	for from, to := range map[string]string{"operation": operationID, "earlier": earlierID, "download/": "download-" + downloadID + "/"} {
+		if rest, ok := strings.CutPrefix(name, from); ok && (rest == "" || strings.HasSuffix(from, "/") || rest[0] == '/' || rest[0] == '-') {
+			return filepath.Join(f.root, to+rest)
+		}
+	}
+	return filepath.Join(f.root, name)
+}
+
+var settleBlank = regexp.MustCompile(`"<[A-Za-z ]+>"`)
+
+func (f settleFolder) fill(t *testing.T, raw []byte) []byte {
+	return settleBlank.ReplaceAllFunc(raw, func(found []byte) []byte {
+		key := string(found[1 : len(found)-1])
+		if part, ok := f.parts[key]; ok {
+			return f.fill(t, part)
+		}
+		word, ok := f.words[key]
+		if !ok {
+			t.Fatalf("the fixture has a blank nobody fills: %s", key)
+		}
+		return []byte(`"` + word + `"`)
+	})
+}
+
+// text is a record as the desktop writes it.
+func (f settleFolder) text(t *testing.T, name, phase string) []byte {
+	t.Helper()
+	raw, ok := f.records[name]
+	if !ok && phase != "" {
+		raw, ok = f.records[strings.ReplaceAll(name, phase, "<phase>")]
+	}
+	if !ok {
+		t.Fatalf("no record %q", name)
+	}
+	f.words["<phase>"] = phase
+	var line bytes.Buffer
+	if err := json.Compact(&line, f.fill(t, raw)); err != nil {
+		t.Fatal(err)
+	}
+	line.WriteByte('\n')
+	return line.Bytes()
+}
+
+// seen is every file with its text and every folder. Temporary names have the
+// random part that a kill leaves behind.
+func (f settleFolder) seen(t *testing.T) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	err := filepath.WalkDir(f.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == f.root || settleTemporary.MatchString(entry.Name()) {
+			return err
+		}
+		if entry.IsDir() {
+			found[path+"/"] = ""
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		found[path] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+var settleTemporary = regexp.MustCompile(`(?:\.|receipt-)[a-f0-9]{24}$`)
+
+func newSettleFolder(t *testing.T, table settleTable, row settleRow) settleFolder {
+	t.Helper()
+	f := settleFolder{settleTable: table, root: updateRoot(t)}
+	source, _ := settleBuild("source")
+	target, runs := settleBuild("target")
+	stageOf := f.path("download/")
+	if err := os.Mkdir(stageOf, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stageOf, "part"), []byte("bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found, err := New().Look(f.root, "download-"+downloadID)
+	if err != nil || found == nil {
+		t.Fatal(found, err)
+	}
+	f.words = map[string]string{
+		"<product>": "Farol", "<bundleId>": "io.github.legrch.farol", "<archiveName>": "Farol-0.5.35-darwin-arm64.zip",
+		"<targetCommit>": runs.SourceCommit, "<targetTree>": runs.SourceTreeDigest, "<targetBuildId>": target.BuildID, "<targetDigest>": target.Digest,
+		"<sourceBuildId>": source.BuildID, "<sourceDigest>": source.Digest, "<archiveDigest>": strings.Repeat("e", 64),
+		"<earlierId>": earlierID, "<earlierBuildId>": strings.Repeat("4", 64), "<earlierDigest>": strings.Repeat("3", 64),
+		"<operationId>": operationID, "<operationRoot>": filepath.Join(f.root, operationID), "<downloadId>": downloadID,
+		"<handle>": filepath.Join(stageOf, "github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip"),
+		"<dev>":    found.Identity.Device, "<ino>": found.Identity.Inode, "<birthtimeNs>": found.Identity.Birth,
+		"<now>": startedNow.Format(instantForm),
+	}
+	for name, raw := range row.Files {
+		at := f.path(name)
+		if strings.HasSuffix(name, "/") {
+			if err := os.MkdirAll(at, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		var record string
+		var data []byte
+		if json.Unmarshal(raw, &record) == nil {
+			data = f.text(t, record, row.phase)
+		} else {
+			var is struct{ Raw string }
+			if err := json.Unmarshal(raw, &is); err != nil {
+				t.Fatal(err)
+			}
+			data = []byte(is.Raw)
+		}
+		if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, data, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// settleMachine is what a start asks of the Mac beside its files. Each package and
+// each archive is only named, and never opened.
+type settleMachine struct {
+	row    settleRow
+	folder settleFolder
+	runs   string
+	client.PackageExtraction
+}
+
+func (m *settleMachine) Newer(context.Context, selection.Installed, selection.Channel) selection.Result {
+	panic("a start searched for a release")
+}
+
+func (m *settleMachine) Bring(context.Context, string, string, transfer.Archive, func(int64)) (string, error) {
+	panic("a start downloaded a package")
+}
+
+func (m *settleMachine) GiveUp(context.Context, string, string, transfer.Archive) error {
+	if m.row.Reclaim != "" {
+		return transfer.Refuse(selection.PackageMismatch, transfer.ReasonVerify)
+	}
+	return nil
+}
+
+func (m *settleMachine) Open(context.Context, string, string, selection.Manifest) (string, client.PackageExtraction, error) {
+	switch m.row.Verify {
+	case "":
+		return "/verified/Farol.app", m, nil
+	case "unknown":
+		return "", nil, transfer.Uncertain(transfer.ReasonCleanup)
+	case "known":
+		return "", nil, transfer.Refuse(selection.PackageMismatch, transfer.ReasonVerify)
+	}
+	return "", nil, transfer.Refuse(selection.PackageMismatch, transfer.Reason(m.row.Verify))
+}
+
+func (m *settleMachine) Remove() error {
+	if m.row.Discard != "" {
+		return errors.New("it stays")
+	}
+	return nil
+}
+
+func placeOf(path string) lease.Place {
+	is, _, _, _ := Metadata(unix.AT_FDCWD, path)
+	device, _ := strconv.ParseUint(is.Device, 10, 64)
+	inode, _ := strconv.ParseUint(is.Inode, 10, 64)
+	return lease.Place{Path: path, Device: device, Inode: inode}
+}
+
+func (m *settleMachine) CleanUp(_ context.Context, root string) lease.Report {
+	at := placeOf(root)
+	report := lease.Report{Root: &at, Scanned: []lease.Place{at}}
+	entries, _ := os.ReadDir(root)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			report.Scanned = append(report.Scanned, placeOf(filepath.Join(root, entry.Name())))
+		}
+	}
+	switch m.row.Cleanup {
+	case "kept":
+		report.Kept = append(report.Kept, lease.Kept{Entry: "/elsewhere/one"})
+	case "cut short":
+		report.Skip(root)
+	}
+	return report
+}
+
+func (m *settleMachine) Self(context.Context) (delivery.Producer, error) {
+	panic("a start began a download")
+}
+
+func (m *settleMachine) Ended(_ context.Context, pid, _ int64) bool {
+	return pid == producerPID && m.row.Producer == ""
+}
+
+func (m *settleMachine) Gone(_ context.Context, pid int64) bool {
+	return pid == helperPID && m.row.Helper == ""
+}
+
+func (m *settleMachine) Booted() (int64, bool) {
+	written := time.Now()
+	switch m.row.Written {
+	case "before the boot":
+		return written.Add(27 * time.Hour).UnixMilli(), true
+	case "near the boot":
+		return written.Add(25 * time.Hour).UnixMilli(), true
+	}
+	return written.Add(-time.Hour).UnixMilli(), true
+}
+
+func (m *settleMachine) Select(delivery.Image) {}
+
+func (m *settleMachine) Holds(_ context.Context, slot string, build release.Build) (bool, error) {
+	held := m.row.Slot
+	if held == "" {
+		held = m.runs
+	}
+	if held == "nothing" || slot != settleSlot {
+		return false, unix.ENOENT
+	}
+	is, _ := settleBuild(held)
+	return is == build, nil
+}
+
+func (m *settleMachine) Milliseconds() (int64, bool) { return startedNow.UnixMilli(), true }
+
+// start is one start of Farol over the folder: its answer as the window would name
+// it, and why a ready update was not installed.
+func (m *settleMachine) start(t *testing.T, disk *Repo) (answer, blockedBy string) {
+	t.Helper()
+	s := service.New(service.Dependencies{
+		Search: m, Archives: m, Packages: m, Records: disk, Updates: disk, Folders: disk, Processes: m, Image: m, Slot: m, Clock: m, ID: disk.ID,
+	})
+	_, running := settleBuild(m.runs)
+	command := service.SettleCommand{Root: m.folder.root, Slot: settleSlot, Running: running}
+	result, err := s.Settle(t.Context(), command)
+	if err == nil && result.Outcome == service.Asked {
+		command.Source = &service.Source{}
+		if m.row.Accepted == nil {
+			build, _ := settleBuild(m.runs)
+			command.Source.Digest = build.Digest
+		}
+		result, err = s.Settle(t.Context(), command)
+	}
+	var failure *delivery.Failure
+	switch {
+	case errors.As(err, &failure):
+		if !failure.Unknown {
+			t.Errorf("%s does not fence", failure.Code)
+		}
+		return string(failure.Code), ""
+	case err != nil:
+		t.Fatal(err)
+	case result.Outcome == service.Interrupted:
+		return "UPDATE_DOWNLOAD_INTERRUPTED", ""
+	case result.Outcome == service.Ended && result.Phase == "rolled_back":
+		return "UPDATE_ROLLED_BACK", ""
+	case result.Outcome == service.Offered:
+		return "ready", string(result.BlockedBy)
+	case result.Outcome == service.Ended, result.Outcome == service.Idle:
+		return "idle", ""
+	}
+	t.Fatalf("%+v", result)
+	return "", ""
+}
+
+func newSettleMachine(row settleRow, folder settleFolder) *settleMachine {
+	runs := row.Runs
+	if runs == "" {
+		runs = "source"
+	}
+	return &settleMachine{row: row, folder: folder, runs: runs}
+}
+
+// left is what the row says that the start leaves.
+func (f settleFolder) left(t *testing.T, row settleRow, before map[string]string) map[string]string {
+	t.Helper()
+	for name, record := range row.After {
+		at := f.path(name)
+		if strings.HasSuffix(name, "/") {
+			maps.DeleteFunc(before, func(path, _ string) bool { return strings.HasPrefix(path, at+"/") })
+		} else if record == nil {
+			delete(before, at)
+		} else {
+			before[at] = string(f.text(t, *record, row.phase))
+		}
+	}
+	return before
+}
+
+func sameFolder(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	for path := range maps.Keys(want) {
+		if text, ok := got[path]; !ok || text != want[path] {
+			t.Errorf("%s:\n got %q (%v)\nwant %q", path, text, ok, want[path])
+		}
+	}
+	for path, text := range got {
+		if _, ok := want[path]; !ok {
+			t.Errorf("%s was left: %q", path, text)
+		}
+	}
+}
+
+// The desktop's TypeScript plays the same table for the route that has no engine.
+func TestAStartOfTheTable(t *testing.T) {
+	table := readSettleTable(t)
+	for _, row := range table.rows {
+		t.Run(row.Name, func(t *testing.T) {
+			folder := newSettleFolder(t, table, row)
+			want := folder.left(t, row, folder.seen(t))
+			answer, blockedBy := newSettleMachine(row, folder).start(t, New())
+			if answer != row.Answer || blockedBy != row.blockedBy {
+				t.Errorf("answer = %s (%s), want %s (%s)", answer, blockedBy, row.Answer, row.blockedBy)
+			}
+			sameFolder(t, folder.seen(t), want)
+		})
+	}
+}
+
+// killed is a disk that takes so many changes and then no more, as if the process
+// had ended there. The error of the last one says nothing about it.
+func killed(changes int, taken *int) *Repo {
+	r := New()
+	whole := r.system
+	allowed := func() bool { *taken++; return *taken <= changes }
+	r.system.create = func(at int, name string) (*os.File, error) {
+		if !allowed() {
+			return nil, unix.EIO
+		}
+		return whole.create(at, name)
+	}
+	r.system.rename = func(from int, name string, to int, other string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.rename(from, name, to, other)
+	}
+	r.system.sync = func(file *os.File) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.sync(file)
+	}
+	r.system.unlink = func(at int, name string, flags int) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.unlink(at, name, flags)
+	}
+	return r
+}
+
+// A start that was cut off at any change is ended by the next one, which leaves
+// what an undisturbed one leaves. It cannot tell the owner again what the first
+// one did: a restart that ended is then over, and a ready update is only ready.
+func TestAStartThatIsCutOffIsEndedByTheNext(t *testing.T) {
+	table := readSettleTable(t)
+	cuts := 0
+	for _, row := range table.rows {
+		if len(row.After) == 0 || row.Discard != "" {
+			continue
+		}
+		t.Run(row.Name, func(t *testing.T) {
+			for changes := 0; ; changes++ {
+				folder := newSettleFolder(t, table, row)
+				want := folder.left(t, row, folder.seen(t))
+				taken := 0
+				newSettleMachine(row, folder).start(t, killed(changes, &taken))
+				if taken <= changes {
+					return
+				}
+				cuts++
+				answer, _ := newSettleMachine(row, folder).start(t, New())
+				allowed := []string{row.Answer}
+				switch row.Answer {
+				case "UPDATE_ROLLED_BACK", "UPDATE_DOWNLOAD_INTERRUPTED":
+					allowed = append(allowed, "idle")
+				}
+				if !slices.Contains(allowed, answer) {
+					t.Errorf("cut at change %d: %s, want one of %v", changes, answer, allowed)
+				}
+				sameFolder(t, folder.seen(t), want)
+				if t.Failed() {
+					t.Fatalf("cut at change %d", changes)
+				}
+			}
+		})
+	}
+	if cuts < 100 {
+		t.Errorf("only %d cuts were made", cuts)
+	}
+}
+
+func TestTheMarkerStaysInAnotherRootAndOnceItChanged(t *testing.T) {
+	r, root := New(), updateRoot(t)
+	path := filepath.Join(root, fenceFile)
+	if err := os.WriteFile(path, []byte(`{"schema":"farol.update-package-cleanup/1","handle":"/a"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	marker, err := r.Marker(root)
+	if err != nil || marker == nil || !marker.Formed {
+		t.Fatal(marker, err)
+	}
+	is := placeOf(root)
+	other := is
+	other.Inode++
+	changed := *marker
+	changed.Raw = append(slices.Clone(marker.Raw), ' ')
+	if r.DropMarker(root, *marker, other) == nil || r.DropMarker(root, changed, is) == nil {
+		t.Error("it was removed")
+	}
+	if err := r.DropMarker(root, *marker, is); err != nil || names(t, root) != "" {
+		t.Error(names(t, root), err)
+	}
+}
+
+func TestTextIsWrittenAsTheDesktopWritesIt(t *testing.T) {
+	data, err := encode(fields{{"notes", "<&>\u2028\u2029\\u2028\"\x01"}, {"none", nil}})
+	if want := "{\"notes\":\"<&>\u2028\u2029\\\\u2028\\\"\\u0001\",\"none\":null}\n"; err != nil || string(data) != want {
+		t.Errorf("%q, want %q, %v", data, want, err)
+	}
+}

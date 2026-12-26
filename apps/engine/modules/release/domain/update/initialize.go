@@ -63,7 +63,7 @@ func (t *turn) recovered(answer Answer) {
 			return
 		}
 		t.ready, t.retained = value.Package, true
-		view = View{Phase: Ready, Version: value.Package.Version, Deferred: true, Notes: value.Package.Notes}
+		view = View{Phase: Ready, Version: value.Package.Version, Deferred: true, Notes: value.Package.Notes, BlockedBy: value.BlockedBy}
 	}
 	t.present(view, recorded)
 }
