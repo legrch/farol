@@ -7,18 +7,21 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // Manifest is the verified release manifest of the staged bundle. Raw keeps
-// the exact file bytes for the custody record.
+// the exact file bytes for the custody record. TeamID is empty for an unsigned
+// release.
 type Manifest struct {
-	Schema, Repository, Version, BuildVersion, Platform, Arch, ArtifactSha256, BuildID string
-	Raw                                                                                json.RawMessage
+	Schema, Repository, Version, BuildVersion, Platform, Arch, ArtifactSha256, BuildID, TeamID string
+	Raw                                                                                        json.RawMessage
 }
 
 // ParseManifest admits only a stable darwin/arm64 release manifest of this
-// repository. It keeps an independent copy of data.
-func ParseManifest(data []byte) (Manifest, error) {
+// repository, from the publisher that pin takes packages of. It keeps an
+// independent copy of data.
+func ParseManifest(data []byte, pin signature.Pin) (Manifest, error) {
 	var m Manifest
 	var raw struct {
 		Schema         string `json:"schema"`
@@ -30,8 +33,9 @@ func ParseManifest(data []byte) (Manifest, error) {
 		Arch           string `json:"arch"`
 		ArtifactSha256 string `json:"artifactSha256"`
 		BuildID        string `json:"buildId"`
+		TeamID         string `json:"teamId"`
 	}
-	if json.Unmarshal(data, &raw) != nil || raw.Schema != "farol.github-release/1" || raw.Repository != "legrch/farol" || raw.Platform != "darwin" || raw.Arch != "arm64" || raw.Channel != "stable" || len(raw.ArtifactSha256) != 64 || len(raw.BuildID) != 64 || !StableVersion(raw.Version) || !BuildVersion(raw.BuildVersion) {
+	if json.Unmarshal(data, &raw) != nil || !pin.Takes(raw.TeamID) || raw.Schema != formatOf(raw.TeamID) || raw.Repository != "legrch/farol" || raw.Platform != "darwin" || raw.Arch != "arm64" || raw.Channel != "stable" || len(raw.ArtifactSha256) != 64 || len(raw.BuildID) != 64 || !StableVersion(raw.Version) || !BuildVersion(raw.BuildVersion) {
 		return m, New(ManifestInvalid)
 	}
 	for _, h := range []string{raw.ArtifactSha256, raw.BuildID} {
@@ -39,15 +43,24 @@ func ParseManifest(data []byte) (Manifest, error) {
 			return m, New(ManifestInvalid)
 		}
 	}
-	m = Manifest{raw.Schema, raw.Repository, raw.Version, raw.BuildVersion, raw.Platform, raw.Arch, raw.ArtifactSha256, raw.BuildID, append(json.RawMessage(nil), data...)}
+	m = Manifest{raw.Schema, raw.Repository, raw.Version, raw.BuildVersion, raw.Platform, raw.Arch, raw.ArtifactSha256, raw.BuildID, raw.TeamID, append(json.RawMessage(nil), data...)}
 	return m, nil
+}
+
+// formatOf is the format of the manifest of a release by that team: the first
+// one is always unsigned and names none.
+func formatOf(team string) string {
+	if team == "" {
+		return "farol.github-release/1"
+	}
+	return "farol.github-release/2"
 }
 
 // Values is the complete manifest check that runs just before the intent
 // record: every field of a stable release, agreeing with the parsed manifest.
-func Values(m Manifest) (map[string]string, bool) {
-	values, valid := ManifestValues(m.Raw, false)
-	if !valid || values["version"] != m.Version || values["buildVersion"] != m.BuildVersion || values["buildId"] != m.BuildID || values["artifactSha256"] != m.ArtifactSha256 {
+func Values(m Manifest, pin signature.Pin) (map[string]string, bool) {
+	values, valid := ManifestValues(m.Raw, false, pin)
+	if !valid || values["teamId"] != m.TeamID || values["version"] != m.Version || values["buildVersion"] != m.BuildVersion || values["buildId"] != m.BuildID || values["artifactSha256"] != m.ArtifactSha256 {
 		return values, false
 	}
 	return values, true
@@ -55,10 +68,11 @@ func Values(m Manifest) (map[string]string, bool) {
 
 // ManifestValues admits a complete stable release manifest with exactly the
 // published fields and returns its string fields. A retained manifest from the
-// former release repository is admitted only where allowRetainedRepository.
-func ManifestValues(raw []byte, allowRetainedRepository bool) (map[string]string, bool) {
+// former release repository is admitted only where allowRetainedRepository, a
+// signed one only from the pinned team. Only a signed one has a teamId.
+func ManifestValues(raw []byte, allowRetainedRepository bool, pin signature.Pin) (map[string]string, bool) {
 	required := []string{"schema", "repository", "channel", "product", "bundleId", "version", "buildVersion", "sourceCommit", "sourceTreeDigest", "buildId", "artifactSha256", "archiveSha256", "archiveName", "archiveSize", "platform", "arch", "signing", "notarized", "sourceDirty"}
-	fields, ok := object(raw, required, nil)
+	fields, ok := object(raw, required, []string{"teamId"})
 	if !ok {
 		return nil, false
 	}
@@ -73,10 +87,17 @@ func ManifestValues(raw []byte, allowRetainedRepository bool) (map[string]string
 		}
 		values[key] = value
 	}
+	if _, signed := fields["teamId"]; signed {
+		team, valid := text(fields, "teamId")
+		if !valid {
+			return nil, false
+		}
+		values["teamId"] = team
+	}
 	// The published manifest, narrowed to what an installation admits: a stable
 	// release whose numbers the installer can hold, its size a plain integer.
 	var archiveSize int64
-	manifest, valid := selection.ReadManifest(raw)
+	manifest, valid := selection.ReadManifest(raw, pin)
 	valid = valid && json.Unmarshal(fields["archiveSize"], &archiveSize) == nil &&
 		(manifest.Repository == "legrch/farol" || allowRetainedRepository) &&
 		manifest.Channel == selection.Stable && StableVersion(manifest.Version) &&

@@ -96,8 +96,9 @@ type Ready struct {
 }
 
 // Image is the captured application whose tools judge a package. App and Digest
-// are empty when an installation has none.
-type Image struct{ Extractor, Verifier, Node, App, Digest string }
+// are empty when an installation has none. Slot is where that application is
+// installed.
+type Image struct{ Extractor, Verifier, Node, App, Digest, Slot string }
 
 // Cleared is what a cleanup of root says about one folder in it. known is false
 // unless the cleanup read everything and kept nothing in that folder; present is

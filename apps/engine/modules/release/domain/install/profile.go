@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // An empty slot may retain a completed update profile after the app was
@@ -54,6 +55,7 @@ type SavedManifest struct {
 	Platform         string `json:"platform"`
 	Arch             string `json:"arch"`
 	Signing          string `json:"signing"`
+	TeamID           string `json:"teamId,omitempty"`
 	Notarized        bool   `json:"notarized"`
 	SourceDirty      bool   `json:"sourceDirty"`
 }
@@ -94,22 +96,27 @@ func validBuild(value Build) bool {
 
 // ParseSaved admits a completed stable update receipt in the exact shape the
 // installed startup consumer parses. Whether its helper has exited is the
-// caller's observation, made only after this admission.
-func ParseSaved(b []byte) (Saved, bool) {
+// caller's observation, made only after this admission. A signed release has to be
+// of the pinned team.
+func ParseSaved(b []byte, pin signature.Pin) (Saved, bool) {
 	var saved Saved
-	if json.Unmarshal(b, &saved) != nil || !savedReceipt(b, saved) || saved.Schema != "farol.ready-update/1" || saved.Phase != "completed" || saved.Operation.ID == "" || len(saved.Operation.ID) != 32 || !validBuild(saved.Operation.Source) || !validBuild(saved.Operation.Target) || saved.RunningBuildID != saved.Operation.Target.BuildID || saved.Manifest.Schema != "farol.github-release/1" || saved.Manifest.Version != saved.Operation.Target.Version || saved.Manifest.BuildID != saved.Operation.Target.BuildID || saved.Manifest.ArtifactSha256 != saved.Operation.Target.Digest || !BuildVersion(saved.Manifest.BuildVersion) || saved.Helper == nil || saved.Helper.ProcessStart == nil || *saved.Helper.ProcessStart == "" {
+	if json.Unmarshal(b, &saved) != nil || !savedReceipt(b, saved, pin) || saved.Schema != "farol.ready-update/1" || saved.Phase != "completed" || saved.Operation.ID == "" || len(saved.Operation.ID) != 32 || !validBuild(saved.Operation.Source) || !validBuild(saved.Operation.Target) || saved.RunningBuildID != saved.Operation.Target.BuildID || saved.Manifest.Schema != formatOf(saved.Manifest.TeamID) || saved.Manifest.Version != saved.Operation.Target.Version || saved.Manifest.BuildID != saved.Operation.Target.BuildID || saved.Manifest.ArtifactSha256 != saved.Operation.Target.Digest || !BuildVersion(saved.Manifest.BuildVersion) || saved.Helper == nil || saved.Helper.ProcessStart == nil || *saved.Helper.ProcessStart == "" {
 		return saved, false
 	}
 	return saved, true
 }
 
 // CandidateAdmitted admits the candidate over the retained update: the same
-// verified build, or a newer version with a higher build version.
+// verified build, or a newer version with a higher build version. After a signed
+// update only its own team may follow.
 func CandidateAdmitted(saved Saved, candidate Manifest) bool {
 	for _, c := range saved.Operation.ID {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
+	}
+	if saved.Manifest.TeamID != "" && candidate.TeamID != saved.Manifest.TeamID {
+		return false
 	}
 	comparison, valid := CompareVersion(candidate.Version, saved.Operation.Target.Version)
 	if !valid || comparison < 0 {
@@ -161,7 +168,8 @@ func Fingerprint(items ...[]byte) [32]byte {
 }
 
 // AdoptedBaseline admits an adoption record for the shared slot and this
-// profile whose manifest the candidate supersedes or equals exactly.
+// profile whose manifest the candidate supersedes or equals exactly. This form is
+// the one of an unsigned copy; a signed copy has SignedRecords.
 func AdoptedBaseline(raw []byte, profile string, candidate Manifest) bool {
 	fields, ok := object(raw, []string{"schema", "slot", "userData", "manifest", "adoptedAt"}, nil)
 	if !ok {
@@ -177,18 +185,24 @@ func AdoptedBaseline(raw []byte, profile string, candidate Manifest) bool {
 	if !valid || !check.Fits(adoptedAt, 0, 64) {
 		return false
 	}
-	values, valid := ManifestValues(fields["manifest"], false)
+	values, valid := ManifestValues(fields["manifest"], false, signature.Pin{})
 	if !valid {
 		return false
 	}
-	comparison, valid := CompareVersion(candidate.Version, values["version"])
+	return follows(values, candidate)
+}
+
+// follows is whether the candidate may come after the build of a baseline: the
+// same build with the same bytes, or a higher version with a higher build version.
+func follows(baseline map[string]string, candidate Manifest) bool {
+	comparison, valid := CompareVersion(candidate.Version, baseline["version"])
 	if !valid || comparison < 0 {
 		return false
 	}
 	if comparison == 0 {
-		return values["buildVersion"] == candidate.BuildVersion && values["buildId"] == candidate.BuildID && values["artifactSha256"] == candidate.ArtifactSha256
+		return baseline["buildVersion"] == candidate.BuildVersion && baseline["buildId"] == candidate.BuildID && baseline["artifactSha256"] == candidate.ArtifactSha256
 	}
-	adoptedBuild, adoptedErr := strconv.ParseUint(values["buildVersion"], 10, 64)
+	adoptedBuild, adoptedErr := strconv.ParseUint(baseline["buildVersion"], 10, 64)
 	candidateBuild, candidateErr := strconv.ParseUint(candidate.BuildVersion, 10, 64)
 	return adoptedErr == nil && candidateErr == nil && candidateBuild > adoptedBuild
 }
@@ -216,20 +230,21 @@ func savedOperation(raw []byte, operation Operation) bool {
 	return valid && id == operation.ID
 }
 
-func retainedManifest(raw []byte, saved Saved) bool {
-	values, valid := ManifestValues(raw, true)
+func retainedManifest(raw []byte, saved Saved, pin signature.Pin) bool {
+	values, valid := ManifestValues(raw, true, pin)
 	return valid &&
+		values["teamId"] == saved.Manifest.TeamID &&
 		values["version"] == saved.Manifest.Version &&
 		values["buildVersion"] == saved.Manifest.BuildVersion &&
 		values["buildId"] == saved.Manifest.BuildID &&
 		values["artifactSha256"] == saved.Manifest.ArtifactSha256
 }
 
-func savedReceipt(raw []byte, saved Saved) bool {
+func savedReceipt(raw []byte, saved Saved, pin signature.Pin) bool {
 	required := []string{"schema", "handle", "manifest", "operation", "observedAt", "phase", "runningBuildId"}
 	optional := []string{"notes", "downloadId", "archiveReleased", "helper"}
 	fields, ok := object(raw, required, optional)
-	if !ok || !savedOperation(fields["operation"], saved.Operation) || !retainedManifest(fields["manifest"], saved) {
+	if !ok || !savedOperation(fields["operation"], saved.Operation) || !retainedManifest(fields["manifest"], saved, pin) {
 		return false
 	}
 	for key, expected := range map[string]string{"schema": saved.Schema, "phase": saved.Phase, "runningBuildId": saved.RunningBuildID} {

@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
@@ -98,11 +99,14 @@ func (unpacked) Remove() error { return nil }
 // machine is a disk and a process table that say yes. No record is there.
 type machine struct{}
 
-func (machine) Pending(string) (*delivery.Intent, error)         { return nil, nil }
-func (machine) Begin(string, delivery.Intent) error              { return nil }
-func (machine) Settle(string) error                              { return nil }
-func (machine) Interrupt(string, delivery.Intent, int64) error   { return nil }
-func (machine) Offer(string, delivery.Ready) error               { return nil }
+func (machine) Pending(string) (*delivery.Intent, error)       { return nil, nil }
+func (machine) Begin(string, delivery.Intent) error            { return nil }
+func (machine) Settle(string) error                            { return nil }
+func (machine) Interrupt(string, delivery.Intent, int64) error { return nil }
+func (machine) Offer(string, delivery.Ready) error             { return nil }
+func (machine) Publisher(string) installdomain.SignedRecords {
+	return installdomain.SignedRecords{}
+}
 func (machine) Offered(string) bool                              { return false }
 func (machine) Fence(string, string) error                       { return nil }
 func (machine) NoRoom(error) bool                                { return false }

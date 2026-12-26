@@ -48,7 +48,7 @@ func some[T comparable](value T) *T {
 }
 
 func imageOf(i wire.ReleaseDeliveryImage) delivery.Image {
-	return delivery.Image{Extractor: i.Extractor, Verifier: i.Verifier, Node: i.Node, App: text(i.App), Digest: text(i.Digest)}
+	return delivery.Image{Extractor: i.Extractor, Verifier: i.Verifier, Node: i.Node, App: text(i.App), Digest: text(i.Digest), Slot: text(i.Slot)}
 }
 
 func foundOf(candidate *selection.Candidate) (any, error) {

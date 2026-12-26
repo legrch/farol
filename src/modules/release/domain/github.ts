@@ -21,6 +21,11 @@ export const MAX_RELEASES_JSON_BYTES = 4_194_304;
 export const MAX_MANIFEST_BYTES = 16_384;
 export const MAX_ARCHIVE_BYTES = 2_147_483_648;
 export const FAROL_BUNDLE_ID = "io.github.legrch.farol";
+// The publisher that this build trusts: SIGNING_TEAM_ID of
+// tooling/signing-policy.mjs, and the same as in Go
+// (apps/engine/modules/release/domain/signature). While it is empty the build is
+// unsigned and no signed record or release is confirmed.
+export const PINNED_TEAM: string = "";
 
 // The last four are causes outside the release, each with its own thing to do.
 export type GithubReleaseErrorCode =
@@ -84,12 +89,26 @@ export type ReleaseManifest = Readonly<{
   sourceDirty: false;
 }>;
 
-export type RetainedReleaseManifest = Omit<ReleaseManifest, "repository"> &
+/** The second format is always signed and notarized, the first one never. */
+export type SignedReleaseManifest = Omit<
+  ReleaseManifest,
+  "schema" | "signing" | "notarized"
+> &
   Readonly<{
-    repository:
-      | typeof GITHUB_RELEASE_REPOSITORY
-      | typeof RETAINED_GITHUB_RELEASE_REPOSITORY;
+    schema: "farol.github-release/2";
+    signing: "developer-id";
+    teamId: string;
+    notarized: true;
   }>;
+
+export type RetainedReleaseManifest =
+  | (Omit<ReleaseManifest, "repository"> &
+      Readonly<{
+        repository:
+          | typeof GITHUB_RELEASE_REPOSITORY
+          | typeof RETAINED_GITHUB_RELEASE_REPOSITORY;
+      }>)
+  | SignedReleaseManifest;
 
 export type RetainedReleaseRecord = Readonly<{
   schema: "farol.ready-update/1";
@@ -169,3 +188,8 @@ export type GithubReleasePorts = Readonly<{
     manifest: RetainedReleaseManifest,
   ): Promise<Readonly<{ ok: true; value: VerifiedPackage }> | PortFailure>;
 }>;
+
+/** Whether a record names the pinned team. Who may follow whom is Go's rule. */
+export function trustsTeam(teamId: unknown, team: string): boolean {
+  return /^[A-Z0-9]{10}$/u.test(team) && teamId === team;
+}

@@ -6,7 +6,12 @@ import {
   findGithubReleaseManifest,
   parseGithubReleaseManifest,
 } from "../../../src/modules/release/app/github-release.ts";
-import type { ReleaseManifest } from "../../../src/modules/release/domain/github";
+import {
+  FAROL_BUNDLE_ID,
+  PINNED_TEAM,
+  trustsTeam,
+  type ReleaseManifest,
+} from "../../../src/modules/release/domain/github.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import { openLock } from "../../../src/pkg/lock/open.ts";
 
@@ -31,6 +36,129 @@ export const AdoptedBaseline = z.strictObject({
   manifest: z.unknown(),
   adoptedAt: z.string().max(64),
 });
+
+// The two records of a signed profile. Nothing here writes them. Go says who may
+// follow a signed copy (apps/engine/modules/release/domain/install/signature.go); the
+// start comes before Go runs, so it checks here only that the records are whole and
+// belong to this slot, this profile and the publisher of this build.
+export const PUBLISHER_FILE = "publisher.json";
+const SHA256 = z.string().regex(/^[0-9a-f]{64}$/u);
+const BUILD_VERSION = z.string().regex(/^[1-9][0-9]{0,8}$/u);
+const THREE_PARTS = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u;
+const STABLE_VERSION = z
+  .string()
+  .max(128)
+  // Go holds each part in 64 bits.
+  .refine(
+    (version) =>
+      THREE_PARTS.test(version) &&
+      version.split(".").every((part) => BigInt(part) <= 0xffffffffffffffffn),
+  );
+const SignedBaseline = z.strictObject({
+  schema: z.literal("farol.adopted-baseline/2"),
+  slot: z.string().max(4096),
+  userData: z.string().max(4096),
+  version: STABLE_VERSION,
+  buildVersion: BUILD_VERSION,
+  buildId: SHA256,
+  sourceCommit: z.string().regex(/^[0-9a-f]{40}$/u),
+  sourceTreeDigest: SHA256,
+  artifactSha256: SHA256,
+  publisher: z.strictObject({ teamId: z.string(), bundleId: z.string() }),
+  adoptedAt: z.string().max(64),
+});
+const PublisherRecord = z.strictObject({
+  schema: z.literal("farol.publisher/1"),
+  slot: z.string().max(4096),
+  userData: z.string().max(4096),
+  teamId: z.string(),
+  bundleId: z.string(),
+  version: STABLE_VERSION,
+  buildVersion: BUILD_VERSION,
+});
+type SignedPlace = Readonly<{ slot: string; userData: string; team: string }>;
+
+function belongsHere(
+  record: Readonly<{ slot: string; userData: string }>,
+  by: Readonly<{ teamId: string; bundleId: string }>,
+  at: SignedPlace,
+): boolean {
+  return (
+    record.slot === at.slot &&
+    record.userData === at.userData &&
+    by.bundleId === FAROL_BUNDLE_ID &&
+    trustsTeam(by.teamId, at.team)
+  );
+}
+
+function signedBaseline(raw: unknown, at: SignedPlace) {
+  const record = SignedBaseline.safeParse(raw);
+  return record.success && belongsHere(record.data, record.data.publisher, at)
+    ? record.data
+    : null;
+}
+
+const schemaOf = (raw: unknown): unknown =>
+  typeof raw === "object" && raw !== null && "schema" in raw
+    ? raw.schema
+    : undefined;
+
+const OLDER_MEMBERS = Object.keys(AdoptedBaseline.shape);
+const olderBaseline = (raw: object): boolean =>
+  schemaOf(raw) === "farol.adopted-baseline/1" &&
+  Object.keys(raw).every((member) => OLDER_MEMBERS.includes(member));
+
+/**
+ * Refuse to go on in a profile that a signed copy used, unless its records are
+ * confirmed for this build's publisher. An unsigned build confirms none.
+ *
+ * What says that a signed copy was here is the rule of SignedRecords.signed in
+ * Go: publisher.json in any state, or a baseline that is a JSON object and not
+ * the closed older form. A baseline that cannot be read says nothing, so an
+ * unsigned build goes on, and readAdoptedRecord judges the file where it is
+ * needed. A signed build goes on only from records that it can read.
+ */
+export async function confirmPublisher(input: {
+  root: string;
+  slot: string;
+  userData: string;
+  read: RecordReader;
+  absent: (file: string) => Promise<boolean>;
+  team?: string;
+}): Promise<void> {
+  const at = {
+    slot: input.slot,
+    userData: input.userData,
+    team: input.team ?? PINNED_TEAM,
+  };
+  // Null is a record that is not there, undefined one that cannot be read.
+  const recorded = async (name: string): Promise<object | null | undefined> => {
+    const file = path.join(input.root, name);
+    try {
+      const raw = await input.read(file, true, () => undefined);
+      if (raw === null) return (await input.absent(file)) ? null : undefined;
+      return typeof raw === "object" && !Array.isArray(raw) ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const publisher = await recorded(PUBLISHER_FILE);
+  const baseline = await recorded(ADOPTED_BASELINE_FILE);
+  const ofPublisher = PublisherRecord.safeParse(publisher);
+  if (
+    (publisher !== null &&
+      !(
+        ofPublisher.success &&
+        belongsHere(ofPublisher.data, ofPublisher.data, at)
+      )) ||
+    (baseline === undefined
+      ? at.team !== ""
+      : baseline !== null &&
+        !olderBaseline(baseline) &&
+        signedBaseline(baseline, at) === null)
+  )
+    throw new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+}
 
 export type AdoptedExpectation = Readonly<{
   digest: string;
@@ -112,6 +240,7 @@ export async function readAdoptedRecord(input: {
   build: BuildIdentity;
   read: RecordReader;
   absent: (file: string) => Promise<boolean>;
+  team?: string;
 }): Promise<AdoptedRecordState> {
   const unconfirmed = () => new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
   let digest: string | undefined;
@@ -128,6 +257,32 @@ export async function readAdoptedRecord(input: {
   if (raw === null) {
     if (await input.absent(input.file)) return { kind: "absent" };
     throw unconfirmed();
+  }
+  if (schemaOf(raw) === "farol.adopted-baseline/2") {
+    // What a signed copy measured in itself. For another build it is no reason to
+    // ask for a published manifest: only a signed start may replace it.
+    const signed = signedBaseline(raw, {
+      slot: input.slot,
+      userData: input.userData,
+      team: input.team ?? PINNED_TEAM,
+    });
+    if (
+      !signed ||
+      signed.version !== input.build.version ||
+      signed.buildVersion !== input.build.buildVersion ||
+      signed.buildId !== input.build.buildId ||
+      signed.sourceCommit !== input.build.sourceCommit ||
+      signed.sourceTreeDigest !== input.build.sourceTreeDigest
+    )
+      throw unconfirmed();
+    return {
+      kind: "expected",
+      expected: {
+        digest: signed.artifactSha256,
+        version: signed.version,
+        buildId: signed.buildId,
+      },
+    };
   }
   const record = AdoptedBaseline.safeParse(raw);
   if (!record.success) throw unconfirmed();

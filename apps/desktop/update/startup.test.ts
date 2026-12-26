@@ -811,7 +811,12 @@ describe("observeSharedSlotStartup", () => {
     f.records.set(app + ".receipt.json", receipt());
     f.records.set(custodyFile, { schema: "farol.bootstrap-install/2" });
     await rejectsWith(f.observe(), "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-    expect(f.events).toEqual(["current.json"]);
+    // A signed copy's records come before it: settling it writes.
+    expect(f.events).toEqual([
+      "publisher.json",
+      "adopted-baseline.json",
+      "current.json",
+    ]);
   });
 
   describe("a promoted build", () => {
@@ -842,6 +847,8 @@ describe("observeSharedSlotStartup", () => {
       f.records.set(app + ".receipt.json", receipt());
       await f.observe();
       expect(f.events).toEqual([
+        "publisher.json",
+        "adopted-baseline.json",
         "current.json",
         "ready.json",
         "last-update.json",
@@ -1494,6 +1501,60 @@ describe("observeSharedSlotStartup", () => {
       );
     });
 
+    // Without any evidence, over an unsigned baseline and beside the settled
+    // receipt of an unsigned update, which alone would let the copy start.
+    it.each([
+      ["publisher.json", { schema: "farol.publisher/1" }],
+      ["publisher.json", null],
+      ["adopted-baseline.json", { schema: "farol.adopted-baseline/2" }],
+      [
+        "adopted-baseline.json",
+        { schema: "farol.adopted-baseline/1", publisher: {} },
+      ],
+    ])(
+      "does not start an unsigned copy over the %s of a signed one (%j)",
+      async (name, value) => {
+        for (const evidence of [
+          () => undefined,
+          (f: ReturnType<typeof fixture>) => settle(f),
+          (f: ReturnType<typeof fixture>) =>
+            f.records.set(custodyFile, { phase: "pending" }),
+        ]) {
+          const f = fixture(newerBuild);
+          evidence(f);
+          f.records.set(path.join(root, name), value);
+          const before = structuredClone([...f.records]);
+          await rejectsWith(f.observe(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+          expect([...f.records]).toEqual(before);
+          expect(f.observation.writeRecord).not.toHaveBeenCalled();
+          expect(f.p.adoptionManifest).not.toHaveBeenCalled();
+          expect(f.observation.readProcess).not.toHaveBeenCalled();
+          expect(captureMock).not.toHaveBeenCalled();
+        }
+      },
+    );
+
+    // As before there were signed copies: the settled receipt is enough, and
+    // without one the damaged file is refused where it is needed.
+    it("starts an unsigned copy beside a baseline that cannot be read", async () => {
+      const damaged = path.join(root, "adopted-baseline.json");
+      const f = fixture();
+      settle(f);
+      f.builds.set(app, target);
+      f.records.set(damaged, null);
+      expect(await f.observe()).not.toBeNull();
+      expect(captureMock).toHaveBeenCalledOnce();
+      const alone = fixture();
+      alone.builds.set(app, target);
+      alone.records.set(damaged, null);
+      await rejectsWith(alone.observe(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(captureMock).not.toHaveBeenCalled();
+      for (const { observation, records } of [f, alone]) {
+        expect(records.get(damaged)).toBeNull();
+        expect(observation.writeRecord).not.toHaveBeenCalled();
+      }
+    });
+
     it("classifies a present null or malformed restore marker as an invalid record", async () => {
       for (const value of [null, {}, { schema: "other" }]) {
         const f = fixture(newerBuild);
@@ -1649,6 +1710,20 @@ describe("observeCompletedPrivateLaunch", () => {
     ])
       expect(await f.launch({ directory })).toBeNull();
     expect(f.observation.readRecord).not.toHaveBeenCalled();
+  });
+
+  it("does not go on, at the start or later, where a signed copy was", async () => {
+    for (const name of ["publisher.json", "adopted-baseline.json"]) {
+      const before = settled();
+      before.records.set(path.join(root, name), { schema: "of a signed copy" });
+      await rejectsWith(run(before), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(captureMock).not.toHaveBeenCalled();
+      const f = settled();
+      const guard = await run(f);
+      f.records.set(path.join(root, name), { schema: "of a signed copy" });
+      await rejectsWith(guard!.recheck(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(f.observation.writeRecord).not.toHaveBeenCalled();
+    }
   });
 
   it("accepts a settled generation and re-observes it on every recheck", async () => {

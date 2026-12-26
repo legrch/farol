@@ -1,0 +1,459 @@
+{
+  "schema": "farol.release-signed-cases/1",
+  "about": [
+    "What a profile and a release say of a signed copy, read by Go (domain/install, domain/selection, infra/native/install) and by the desktop (apps/desktop/update/adoption, src/modules/release/app/github-release). The teams are made up.",
+    "`baseline` and `publisher` are the exact bytes of adopted-baseline.json and publisher.json, absent without the member; <slot> and <profile> are the ones of the reader, <product> and <bundle> the identity it knows. `signed`: an unsigned package may not follow. `confirmed`: a build of `team` goes on from them.",
+    "`manifests` change `manifest`; `read`: a build of `team` reads it as a record.",
+    "`submission` is a notary submission as the signing tool writes it, which is how Go reads it."
+  ],
+  "submission": "2efe2717-52ef-43a5-96dc-0797e4ca1041",
+  "team": "TESTTEAM00",
+  "manifest": {
+    "schema": "farol.github-release/2",
+    "repository": "legrch/farol",
+    "channel": "stable",
+    "product": "<product>",
+    "bundleId": "<bundle>",
+    "version": "1.0.1",
+    "buildVersion": "101",
+    "sourceCommit": "1111111111111111111111111111111111111111",
+    "sourceTreeDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "buildId": "3333333333333333333333333333333333333333333333333333333333333333",
+    "artifactSha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "archiveSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "archiveName": "<product>-1.0.1-darwin-arm64.zip",
+    "archiveSize": 10,
+    "platform": "darwin",
+    "arch": "arm64",
+    "signing": "developer-id",
+    "notarized": true,
+    "sourceDirty": false,
+    "teamId": "TESTTEAM00"
+  },
+  "records": [
+    {
+      "name": "no record",
+      "signed": false,
+      "confirmed": true
+    },
+    {
+      "name": "the baseline of an unsigned copy",
+      "signed": false,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}"
+    },
+    {
+      "name": "both records",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "the signed baseline alone",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "the publisher alone",
+      "signed": true,
+      "confirmed": true,
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "the publisher beside an unsigned baseline",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another slot",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"/Applications/Other.app\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another profile",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"/elsewhere\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another team",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"OTHERTEAM0\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another bundle",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.other\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: no publisher",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": null, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member of the publisher too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"name\": \"x\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\", \"extra\": true}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a prerelease",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0-owner.beta.1\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"0\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build version too long",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"1234567890\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a digest in capitals",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build ID that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"a\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a commit that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"b\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: no tree of the source",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a time too long",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a later form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/3\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member too few",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "baseline: cut",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: JSON null",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "null",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: empty",
+      "signed": false,
+      "confirmed": false,
+      "baseline": ""
+    },
+    {
+      "name": "publisher: another slot",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"/Applications/Other.app\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another profile",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"/elsewhere\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another team",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"OTHERTEAM0\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another bundle",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.other\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a member too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"extra\": true}"
+    },
+    {
+      "name": "publisher: a version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"01.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a build version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": 100}"
+    },
+    {
+      "name": "publisher: a later form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: cut",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\""
+    },
+    {
+      "name": "publisher: JSON null",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "null"
+    },
+    {
+      "name": "publisher: empty beside an unsigned baseline",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}",
+      "publisher": ""
+    },
+    {
+      "name": "baseline: cut, and no publisher",
+      "signed": false,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\""
+    },
+    {
+      "name": "baseline: an unsigned one that is cut",
+      "signed": false,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\""
+    },
+    {
+      "name": "baseline: JSON null, and no publisher",
+      "signed": false,
+      "confirmed": false,
+      "baseline": "null"
+    },
+    {
+      "name": "baseline: an array",
+      "signed": false,
+      "confirmed": false,
+      "baseline": "[{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}]"
+    },
+    {
+      "name": "baseline: a key twice, and no publisher",
+      "signed": false,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "baseline: a key twice",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a signed one renamed to the unsigned form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "baseline: an unsigned one with a member too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\", \"extra\": true}"
+    },
+    {
+      "name": "baseline: an object of no form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{}"
+    },
+    {
+      "name": "baseline: an unsigned one with its schema alone",
+      "signed": false,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\"}"
+    },
+    {
+      "name": "baseline: the highest version part",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"0.18446744073709551615.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a version part above it",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"0.18446744073709551616.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a key twice",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: the highest version part",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.18446744073709551615\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a version part above it",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"<bundle>\", \"version\": \"1.0.18446744073709551616\", \"buildVersion\": \"100\"}"
+    }
+  ],
+  "manifests": [
+    {
+      "name": "signed",
+      "read": true,
+      "set": {}
+    },
+    {
+      "name": "another team",
+      "read": false,
+      "set": {
+        "teamId": "OTHERTEAM0"
+      }
+    },
+    {
+      "name": "a team that is none",
+      "read": false,
+      "set": {
+        "teamId": ""
+      }
+    },
+    {
+      "name": "unsigned",
+      "read": false,
+      "set": {
+        "signing": "unsigned"
+      }
+    },
+    {
+      "name": "not notarized",
+      "read": false,
+      "set": {
+        "notarized": false
+      }
+    },
+    {
+      "name": "the first format",
+      "read": false,
+      "set": {
+        "schema": "farol.github-release/1"
+      }
+    },
+    {
+      "name": "a later format",
+      "read": false,
+      "set": {
+        "schema": "farol.github-release/3"
+      }
+    },
+    {
+      "name": "the retired repository",
+      "read": false,
+      "set": {
+        "repository": "legrch/farol-releases"
+      }
+    },
+    {
+      "name": "a member too many",
+      "read": false,
+      "set": {
+        "extra": 1
+      }
+    },
+    {
+      "name": "no team",
+      "read": false,
+      "set": {},
+      "drop": "teamId"
+    }
+  ]
+}

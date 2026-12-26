@@ -7264,6 +7264,13 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
           "optional": true
+        },
+        "slot": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 16384,
+          "optional": true,
+          "description": "Where the running application is installed. A signed package is refused without it."
         }
       }
     },

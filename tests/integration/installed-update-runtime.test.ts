@@ -49,6 +49,8 @@ const mocks = vi.hoisted(() => ({
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
   stagingParents: [] as string[],
+  // The team pinned in the build that judges an imported package.
+  team: undefined as string | undefined,
 }));
 // Observe, never replace, the adapter that attests the Go executable: it is
 // the one seam both the slot publisher and the update helper are built from.
@@ -66,12 +68,19 @@ vi.mock("node:child_process", async (original) => ({
       mocks.exec(...args),
   }),
 }));
-vi.mock("../../src/modules/release/app/github-release", async (original) => ({
-  ...(await original<
-    typeof import("../../src/modules/release/app/github-release")
-  >()),
-  findGithubReleaseManifest: mocks.find,
-}));
+vi.mock("../../src/modules/release/app/github-release", async (original) => {
+  const actual =
+    await original<
+      typeof import("../../src/modules/release/app/github-release")
+    >();
+  return {
+    ...actual,
+    findGithubReleaseManifest: mocks.find,
+    packageMatchesRelease: (
+      ...[identity, expected]: Parameters<typeof actual.packageMatchesRelease>
+    ) => actual.packageMatchesRelease(identity, expected, mocks.team),
+  };
+});
 vi.mock("../../src/modules/release/infra/native/transport", () => ({
   createGithubUpdateTransport: () => ({
     verifyPackage: mocks.verify,
@@ -108,6 +117,7 @@ import { decidedPorts } from "../support/decided-ports";
 import { scriptedDelivery } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+import { signedCases } from "../support/signed-cases";
 
 // The effects under the TypeScript rules, with the engine that brings an update in
 // scripted. A selected archive is imported by the desktop itself, with no engine:
@@ -948,6 +958,25 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         await controller!.close();
       },
     );
+    it("takes no unsigned package once a team is pinned", async () => {
+      const input = await selected();
+      mocks.team = signedCases.team;
+      try {
+        const controller = await createSupervisedInstalledUpdateRuntime(input);
+        await controller!.initialize();
+        await controller!.prepareLocal();
+        expect(controller!.snapshot()).toMatchObject({
+          phase: "failed",
+          code: "UPDATE_PACKAGE_MISMATCH",
+        });
+        expect(await stages()).toEqual([]);
+        await expect(fs.lstat(ready)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(mocks.helper).not.toHaveBeenCalled();
+        await controller!.close();
+      } finally {
+        mocks.team = undefined;
+      }
+    });
     it("keeps the original Ready when a replacing preparation fails with a known result", async () => {
       const input = await selected();
       const controller = await createSupervisedInstalledUpdateRuntime(input);
@@ -9212,6 +9241,48 @@ describe("first-launch adoption in the user slot (disposable files; GitHub and n
     expect((await fs.lstat(adoptedFile())).ino).toBe(inode);
     await second.close();
   });
+
+  // An unsigned build is running. Neither its own published release nor a valid
+  // unsigned baseline lets it go on where a signed copy was.
+  it.each(["both records", "the signed baseline alone", "the publisher alone"])(
+    "stays closed in the profile of a signed copy (%s) and changes nothing",
+    async (name) => {
+      await dragged();
+      const row = signedCases.records.find((entry) => entry.name === name)!;
+      const directory = path.dirname(adoptedFile());
+      await fs.mkdir(directory, { mode: 0o700 });
+      const files = {
+        "adopted-baseline.json":
+          row.baseline ??
+          `${JSON.stringify({
+            schema: "farol.adopted-baseline/1",
+            slot,
+            userData,
+            manifest: published(),
+            adoptedAt: "2026-10-21T00:00:00.000Z",
+          })}\n`,
+        ...(row.publisher ? { "publisher.json": row.publisher } : {}),
+      };
+      const text = (raw: string) =>
+        raw.replace("<slot>", slot).replace("<profile>", userData);
+      for (const [file, raw] of Object.entries(files))
+        await fs.writeFile(path.join(directory, file), text(raw), {
+          mode: 0o600,
+        });
+      const controller = await checked();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_SOURCE_IDENTITY_UNCONFIRMED",
+      });
+      expect(mocks.find).not.toHaveBeenCalled();
+      expect(mocks.discover).not.toHaveBeenCalled();
+      for (const [file, raw] of Object.entries(files))
+        expect(await fs.readFile(path.join(directory, file), "utf8")).toBe(
+          text(raw),
+        );
+      await controller.close();
+    },
+  );
 
   it("refuses a record that names the shared slot, never using it for the user slot", async () => {
     await dragged();

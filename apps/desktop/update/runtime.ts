@@ -77,6 +77,7 @@ import {
   adoptedRecordFor,
   adoptionBuildEligible,
   adoptionChannel,
+  confirmPublisher,
   publishAdoptedRecord,
   readAdoptedRecord,
   recordAbsent,
@@ -127,6 +128,8 @@ import { createPreferences } from "./preference";
 import { observeHelper } from "./process";
 import { createRelaunchWait } from "./wait";
 import {
+  confirmStart,
+  confirmUserSlotStart,
   createStartup,
   type InstalledUpdateRelaunchGuard,
   type InstalledUpdateRelaunchOptions,
@@ -352,7 +355,8 @@ export async function waitForInstalledUpdateRelaunch(
   if (hint === null)
     return (
       (await observeSharedSlotStartup(options)) ??
-      observeCompletedPrivateLaunch(options)
+      (await observeCompletedPrivateLaunch(options)) ??
+      confirmUserSlotStart(options)
     );
   const build = BuildIdentitySchema.parse(options.build);
   const profile = path.join(
@@ -432,6 +436,7 @@ export async function waitForInstalledUpdateRelaunch(
 
   const observe = async (wait: boolean): Promise<void> => {
     const { remaining, bounded, awaitHelper } = budgets.begin();
+    await bounded(() => confirmStart(options, slot, profile));
     if (slot === "/Applications/Farol.app")
       await bounded(() =>
         readInstallerManifestForStartup(options, profile, build),
@@ -1356,6 +1361,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       extractor: path.join(directory, "update-archive.py"),
       verifier: path.join(directory, "update-package.mjs"),
       node: captured?.executable ?? process.execPath,
+      slot,
       ...(captured ? { app: captured.app, digest: captured.digest } : {}),
     };
   };
@@ -1533,6 +1539,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     beforeEffect: () => void = () => undefined,
   ) => {
     await canonicalOwnedDirectory(path.dirname(slot), false);
+    await confirmPublisher({
+      root,
+      slot,
+      userData: options.userData,
+      read: readRecord,
+      absent: recordAbsent,
+    });
     const repairRaw = await readRecord(slot + ".repair.json");
     const repair =
       repairRaw === null ? null : ClosedRepairReceipt.parse(repairRaw);

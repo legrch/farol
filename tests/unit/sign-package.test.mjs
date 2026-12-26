@@ -366,6 +366,25 @@ describe("the signing stage", () => {
       await expect(fs.lstat(gone)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  // The updater compiles the same team, so it cannot trust one that nobody signs
+  // with, nor miss the one that somebody does.
+  it("signs for the publisher that Go and the desktop trust", () => {
+    const pinned = (file, form) =>
+      form.exec(
+        readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"),
+      )?.[1];
+    expect([
+      pinned(
+        "apps/engine/modules/release/domain/signature/signature.go",
+        /^const team = "([^"]*)"$/mu,
+      ),
+      pinned(
+        "src/modules/release/domain/github.ts",
+        /^export const PINNED_TEAM: string = "([^"]*)";$/mu,
+      ),
+    ]).toEqual([SIGNING_TEAM_ID, SIGNING_TEAM_ID]);
+  });
+
   it("does nothing without the pinned team and its Developer ID", async () => {
     expect(SIGNING_TEAM_ID).toBe("");
     for (const [code, options] of [
@@ -491,6 +510,19 @@ describe("the signing stage", () => {
       expect(signer.signed()).toEqual([]);
       expect(signer.count("notarytool", "submit")).toBe(0);
     }
+  });
+
+  it("names a submission in lower case, whatever the notary answers in", async () => {
+    const submission = SUBMISSION.toUpperCase();
+    await refused(
+      scriptedSigner({ submission, notary: ["In Progress"] }),
+      `NOTARY_PENDING:${SUBMISSION}`,
+    );
+    expect(await readJSON(recordFile())).toMatchObject({
+      submissionId: SUBMISSION,
+    });
+    const artifact = await stage(scriptedSigner({ submission }));
+    expect(artifact.signing.notarySubmissionId).toBe(SUBMISSION);
   });
 
   it("keeps a submission from standing for another package", async () => {

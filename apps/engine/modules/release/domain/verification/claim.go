@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 const (
@@ -24,13 +25,18 @@ const (
 	MaxDocumentBytes = 65536
 	MaxCoreBytes     = 8192
 
-	coreEntry   = "core-artifact.json"
-	binaryEntry = "farol-backend"
-	minBinary   = 64
-	maxBinary   = 128 * 1024 * 1024
+	coreEntry      = "core-artifact.json"
+	binaryEntry    = "farol-backend"
+	extractorEntry = "update-archive.py"
+	minBinary      = 64
+	maxBinary      = 128 * 1024 * 1024
 )
 
-var digestForm = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var (
+	digestForm = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	// submissionForm is how the notary names a submission.
+	submissionForm = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+)
 
 // Channel is the name that the inside of a package has for a release channel.
 func Channel(channel selection.Channel) string {
@@ -48,12 +54,17 @@ func Extracted(output []byte, app, artifact string) bool {
 
 // Claims is whether artifact.json describes the release. core says that the
 // package has a Go engine, which must then be judged by CoreDigest and CoreClaims.
-// Older generations of a package do not fit the slot of this product any more.
+// Older generations of a package do not fit the slot of this product any more. The
+// eighth is always signed and notarized, the ones before it never.
 func Claims(artifact []byte, m selection.Manifest) (core, ok bool) {
 	a := read(artifact)
 	generation, whole := document.Whole(a["schema"])
 	signing, _ := a["signing"].(map[string]any)
-	return generation == 7, whole && (generation == 6 || generation == 7) &&
+	form := generation == 6 || generation == 7
+	if m.TeamID != "" {
+		form = generation == 8 && signed(signing, m)
+	}
+	return generation >= 7, whole && form &&
 		a["product"] == m.Product && a["bundleId"] == m.BundleID && a["version"] == m.Version &&
 		a["buildVersion"] == m.BuildVersion && a["sourceCommit"] == m.SourceCommit &&
 		a["sourceTreeDigest"] == m.SourceTreeDigest && a["buildId"] == m.BuildID &&
@@ -61,10 +72,25 @@ func Claims(artifact []byte, m selection.Manifest) (core, ok bool) {
 		a["updateChannel"] == Channel(m.Channel) && signing["kind"] == m.Signing
 }
 
+// signed is whether the package says that the publisher of the release signed it,
+// and that a notary saw it. It says so; what macOS says of it is asked elsewhere.
+func signed(signing map[string]any, m selection.Manifest) bool {
+	submission, _ := signing["notarySubmissionId"].(string)
+	_, derived := digest(signing["derivativeSha256"])
+	return document.Exactly(signing, []string{"kind", "teamId", "identifier", "runtimeBytes", "derivativeSha256", "notarySubmissionId"}) &&
+		signing["teamId"] == m.TeamID && signing["identifier"] == signature.BundleID &&
+		signing["runtimeBytes"] == "signed-vendor-derivative" && derived && submissionForm.MatchString(submission)
+}
+
 // CoreDigest is the digest that the build manifest gives of core-artifact.json.
-func CoreDigest(manifest []byte) (string, bool) {
+func CoreDigest(manifest []byte) (string, bool) { return entryDigest(manifest, coreEntry) }
+
+// ExtractorDigest is the digest that the build manifest gives of the extractor.
+func ExtractorDigest(manifest []byte) (string, bool) { return entryDigest(manifest, extractorEntry) }
+
+func entryDigest(manifest []byte, entry string) (string, bool) {
 	hashes, _ := read(manifest)["entrySha256"].(map[string]any)
-	return digest(hashes[coreEntry])
+	return digest(hashes[entry])
 }
 
 // CoreClaims binds the engine in the package to the release: the build manifest
@@ -92,9 +118,14 @@ func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
 		sized && size >= minBinary && size <= maxBinary && digested && hashes[binaryEntry] == binaryDigest && listed
 }
 
-// Measured is whether what was measured in the unpacked bundle is the release.
+// Measured is whether what was measured in the unpacked bundle is the release. Of
+// a signed one the team has to be measured too: no verifier does so yet, and so no
+// signed package is admitted.
 func Measured(output []byte, m selection.Manifest) bool {
 	a := read(output)
+	if m.TeamID != "" && a["teamId"] != m.TeamID {
+		return false
+	}
 	return a["product"] == m.Product && a["bundleId"] == m.BundleID && a["version"] == m.Version &&
 		a["buildVersion"] == m.BuildVersion && a["buildId"] == m.BuildID && a["sourceCommit"] == m.SourceCommit &&
 		a["sourceTreeDigest"] == m.SourceTreeDigest && a["artifactSha256"] == m.ArtifactSha256 &&

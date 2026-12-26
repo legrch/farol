@@ -10,14 +10,17 @@ package delivery
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // Dependencies are what the service works with. ID gives a new name of 32
@@ -32,6 +35,8 @@ type Dependencies struct {
 	Image     client.DeliveryImage
 	Clock     client.UpdateClock
 	ID        func() string
+	// Pin is the publisher of this build.
+	Pin signature.Pin
 }
 
 // Service brings updates in.
@@ -83,6 +88,22 @@ func failureOf(err error) error {
 		return err
 	}
 	return &delivery.Failure{Code: delivery.CodeOf(failed.Refusal), Reason: string(failed.Reason), RetryAt: failed.RetryAt, Unknown: failed.Unknown}
+}
+
+// follows refuses a package that may not come after the copies this profile had.
+func (s *Service) follows(root string, image delivery.Image, m selection.Manifest) error {
+	// Without its known name the root is of no profile, and no signed package fits.
+	profile, known := strings.CutSuffix(root, "/installed-updates")
+	if !known {
+		profile = ""
+	}
+	refusal := s.Records.Publisher(root).Judge(s.Pin,
+		installdomain.SignedPlace{Slot: image.Slot, Profile: profile},
+		installdomain.Manifest{Version: m.Version, BuildVersion: m.BuildVersion, ArtifactSha256: m.ArtifactSha256, BuildID: m.BuildID, TeamID: m.TeamID})
+	if refusal != "" {
+		return &delivery.Failure{Code: delivery.PackageRefused, Reason: string(refusal)}
+	}
+	return nil
 }
 
 func archiveOf(m selection.Manifest) download.Archive {

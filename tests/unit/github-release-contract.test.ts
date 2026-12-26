@@ -14,6 +14,7 @@ import {
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
 } from "../../src/modules/release/domain/github";
+import { signedCases } from "../support/signed-cases";
 import { compareReleaseVersions } from "../../src/modules/release/domain/version";
 
 // GitHub-shaped fixtures exercise source policy only; they do not prove live GitHub or installed updates.
@@ -280,6 +281,44 @@ describe("new release and retained manifest boundaries", () => {
     expect(
       parseRetainedGithubReleaseManifest({ ...record, manifest: document }),
     ).toEqual({ ok: false, code: "invalid_manifest" });
+  });
+});
+
+describe("a signed release as a local record", () => {
+  it.each(signedCases.manifests)("$name", ({ read, set, drop }) => {
+    const document: Record<string, unknown> = {
+      ...signedCases.manifest,
+      ...set,
+    };
+    if (drop) delete document[drop];
+    const record = {
+      schema: "farol.ready-update/1" as const,
+      handle: "retained",
+      manifest: document,
+      operation: null,
+    };
+    const decoded = parseRetainedGithubReleaseManifest(
+      record,
+      signedCases.team,
+    );
+    expect(decoded).toEqual(
+      read
+        ? { ok: true, value: document }
+        : { ok: false, code: "invalid_manifest" },
+    );
+    // This build has no publisher, and the feed is never asked for one here.
+    expect(parseRetainedGithubReleaseManifest(record).ok).toBe(false);
+    expect(parseGithubReleaseManifest(document).ok).toBe(false);
+    if (decoded.ok)
+      expect(
+        packageMatchesRelease(
+          {
+            ...decoded.value,
+            updateChannel: "github-stable",
+          } as unknown as Parameters<typeof packageMatchesRelease>[0],
+          decoded.value,
+        ),
+      ).toBe(false);
   });
 });
 
@@ -853,6 +892,9 @@ describe("staged package identity", () => {
       notarized: betaManifest.notarized,
     };
     expect(packageMatchesRelease(packageIdentity, betaManifest)).toBe(true);
+    expect(
+      packageMatchesRelease(packageIdentity, betaManifest, signedCases.team),
+    ).toBe(false);
     expect(
       packageMatchesRelease(
         { ...packageIdentity, buildVersion: "1" },

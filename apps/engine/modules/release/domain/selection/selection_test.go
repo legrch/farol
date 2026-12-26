@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // The replay of the language-neutral table shared with the TypeScript owners.
@@ -250,8 +251,8 @@ func TestSharedManifests(t *testing.T) {
 			if !ok {
 				t.Fatal("not JSON")
 			}
-			manifest, refusal := published(value)
-			kept, local := ReadManifest(data)
+			manifest, refusal := published(value, signature.Pin{})
+			kept, local := ReadManifest(data, signature.Pin{})
 			switch row.Expect {
 			case "published":
 				if refusal != "" || !local || kept != manifest {
@@ -276,8 +277,8 @@ func TestSharedManifests(t *testing.T) {
 func TestSharedSearches(t *testing.T) {
 	for _, row := range loadCases(t).Searches {
 		t.Run(row.Name, func(t *testing.T) {
-			begin := map[string]func(Installed, Channel) *Search{"newer": Newer, "own": Own}[row.Find]
-			search := begin(Installed{Version: row.Installed.Version, BuildVersion: row.Installed.BuildVersion}, row.Channel)
+			begin := map[string]func(Installed, Channel, signature.Pin) *Search{"newer": Newer, "own": Own}[row.Find]
+			search := begin(Installed{Version: row.Installed.Version, BuildVersion: row.Installed.BuildVersion}, row.Channel, signature.Pin{})
 			for _, answer := range row.Answers {
 				read, open := search.Next()
 				if _, over := search.Result(); !open || over || read.URL != answer.URL {
@@ -337,7 +338,7 @@ func TestSharedRecords(t *testing.T) {
 				Handle: row.JSON.Handle, Manifest: row.JSON.Manifest,
 				Operation: row.JSON.Operation.target(), Preparation: row.JSON.Preparation.target(),
 				Helper: row.JSON.Helper != nil, Released: row.JSON.Released,
-			})
+			}, signature.Pin{})
 			if refusal == "" && kept.Superseded(running, row.Downloading) {
 				got["superseded"] = true
 			} else if refusal == "" {

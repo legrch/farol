@@ -12,7 +12,13 @@ import {
 // certificate, codesign, the notary service or Gatekeeper.
 const MARK = "\n#scripted-signature#";
 const TICKET = "Contents/CodeResources";
-export const SUBMISSION = "2efe2717-52ef-43a5-96dc-0797e4ca1041";
+// What Go's test of the package claims too.
+export const SUBMISSION = JSON.parse(
+  fs.readFileSync(
+    new URL("../fixtures/release-signed-cases.json", import.meta.url),
+    "utf8",
+  ),
+).submission;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const ok = (stdout = "", stderr = "") => ({ status: 0, stdout, stderr });
 const bad = (stderr) => ({ status: 1, stdout: "", stderr });
@@ -80,10 +86,11 @@ const spelled = (requirement) =>
  * `faults`: sign(facts, target) changes what a signature says, before(call) and
  * after(call)
  * runs behind every call, notary is the list of answers to `info`, and
- * unanswered(tool, arguments) names a failure of the call itself.
+ * submission is how the notary spells its answer, and unanswered(tool, arguments) names a failure of the call itself.
  */
 export function scriptedSigner(faults = {}) {
   const calls = [];
+  const id = faults.submission ?? SUBMISSION;
   const statuses = [...(faults.notary ?? ["Accepted"])];
   function sign(arguments_) {
     const target = arguments_.at(-1);
@@ -153,13 +160,12 @@ export function scriptedSigner(faults = {}) {
     );
   }
   function notarytool([verb]) {
-    if (verb === "submit")
-      return faults.submit ?? ok(JSON.stringify({ id: SUBMISSION }));
+    if (verb === "submit") return faults.submit ?? ok(JSON.stringify({ id }));
     if (verb === "wait") return ok();
     const status = statuses.length > 1 ? statuses.shift() : statuses[0];
     return status === null
       ? bad("no network")
-      : ok(JSON.stringify({ id: SUBMISSION, status }));
+      : ok(JSON.stringify({ id, status }));
   }
   function run(tool, arguments_) {
     calls.push([tool, ...arguments_]);

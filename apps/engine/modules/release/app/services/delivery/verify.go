@@ -24,6 +24,9 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if s.opened != nil {
 		return nil, &delivery.Failure{Code: delivery.PackageRefused, Reason: string(download.ReasonHandle)}
 	}
+	if err := s.follows(command.Root, command.Image, command.Manifest); err != nil {
+		return nil, err
+	}
 	s.Image.Select(command.Image)
 	app, unpacked, err := s.Packages.Open(ctx, folder(command.Root, command.ID), command.Handle, command.Manifest)
 	if err != nil {

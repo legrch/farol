@@ -109,6 +109,17 @@ func digestOf(t *testing.T, path string) string {
 	return sum(data)
 }
 
+// pin makes the tools those of a signed installation.
+func (b *bench) pin(t *testing.T, digest func() (string, error)) {
+	t.Helper()
+	tools, err := b.tools(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools.Pin = digest
+	b.tools = func(context.Context) (Tools, error) { return tools, nil }
+}
+
 func (b *bench) begin(t *testing.T) *extraction {
 	t.Helper()
 	made, err := b.Begin(t.Context(), b.root, b.handle, b.archive)
@@ -298,9 +309,15 @@ func TestBeginMakesNoFolderWhenItRefuses(t *testing.T) {
 			b.tools = func(context.Context) (Tools, error) { return tools, nil }
 		}, selection.PackageMismatch},
 		"another extractor": {func(_ *testing.T, b *bench) { b.digest = extractorDigest }, selection.PackageMismatch},
-		"another archive":   {func(_ *testing.T, b *bench) { b.archive.SHA256 = strings.Repeat("0", 64) }, selection.PackageMismatch},
-		"no kept archive":   {func(_ *testing.T, b *bench) { b.handle += ".x" }, selection.PackageMismatch},
-		"no own start":      {func(_ *testing.T, b *bench) { b.readFail = errors.New("ps unavailable") }, selection.PackageMismatch},
+		"another extractor than the installation says": {func(t *testing.T, b *bench) {
+			b.pin(t, func() (string, error) { return strings.Repeat("0", 64), nil })
+		}, selection.PackageMismatch},
+		"the installation does not say which extractor": {func(t *testing.T, b *bench) {
+			b.pin(t, func() (string, error) { return "", errFile })
+		}, selection.PackageMismatch},
+		"another archive": {func(_ *testing.T, b *bench) { b.archive.SHA256 = strings.Repeat("0", 64) }, selection.PackageMismatch},
+		"no kept archive": {func(_ *testing.T, b *bench) { b.handle += ".x" }, selection.PackageMismatch},
+		"no own start":    {func(_ *testing.T, b *bench) { b.readFail = errors.New("ps unavailable") }, selection.PackageMismatch},
 		"others can enter": {func(t *testing.T, b *bench) {
 			if err := os.Chmod(b.root, 0o755); err != nil {
 				t.Fatal(err)
@@ -317,6 +334,16 @@ func TestBeginMakesNoFolderWhenItRefuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// In a signed installation the extractor is the one that its own build manifest
+// names, whatever the reviewed one was before it was signed.
+func TestTheExtractorOfASignedInstallation(t *testing.T) {
+	b := newBench(t, []byte("archive"), wrote, "")
+	own := b.digest
+	b.digest = extractorDigest
+	b.pin(t, func() (string, error) { return own, nil })
+	b.begin(t)
 }
 
 func TestACancelledCallerIsNotToldThatThePackageIsWrong(t *testing.T) {

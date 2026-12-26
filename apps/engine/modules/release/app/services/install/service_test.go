@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"reflect"
 	"strings"
 	"testing"
@@ -45,6 +46,7 @@ type world struct {
 	manifest  []byte
 	build     []byte
 	previous  []byte
+	pin       signature.Pin
 }
 
 func (w *world) step(name string) error {
@@ -86,7 +88,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) service() *Service {
-	return New(Dependencies{Host: host{w}, Files: files{w}, Profile: profile{w}, Processes: processes{w}})
+	return New(Dependencies{Host: host{w}, Files: files{w}, Profile: profile{w}, Processes: processes{w}, Pin: w.pin})
 }
 
 type host struct{ *world }
@@ -660,5 +662,42 @@ func TestSwapCompletionRecordUnknown(t *testing.T) {
 	w.expect(join(before, fence, []string{"move.Run", "placement.VerifyInstalled /Applications/Farol.app 0.5.20", "custody.Write completed"}, release))
 	if w.runs != 1 {
 		t.Fatalf("runs = %d", w.runs)
+	}
+}
+
+// The installer checks a signature, and not yet whose it is.
+func TestNoSignedReleaseIsPlaced(t *testing.T) {
+	signed := func(t *testing.T) []byte {
+		var m map[string]any
+		if err := json.Unmarshal(manifestJSON(t), &m); err != nil {
+			t.Fatal(err)
+		}
+		m["schema"], m["signing"], m["notarized"], m["teamId"] = "farol.github-release/2", "developer-id", true, "TESTTEAM00"
+		data, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for name, row := range map[string]struct {
+		team     string
+		manifest []byte
+		code     installdomain.Code
+	}{
+		"signed, and nobody is pinned": {"", signed(t), installdomain.ManifestInvalid},
+		"signed by another team":       {"OTHERTEAM0", signed(t), installdomain.ManifestInvalid},
+		"signed by the pinned team":    {"TESTTEAM00", signed(t), installdomain.SignatureInvalid},
+		"unsigned in a signed build":   {"TESTTEAM00", manifestJSON(t), installdomain.ManifestInvalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.pin, w.manifest = signature.Of(row.team), row.manifest
+			_, err := w.service().Swap(t.Context(), command)
+			var failure *installdomain.Error
+			if !errors.As(err, &failure) || failure.Code != row.code {
+				t.Errorf("error = %v, want %s", err, row.code)
+			}
+			w.expect(before[:5])
+		})
 	}
 }
