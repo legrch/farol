@@ -5,7 +5,10 @@ import "testing"
 // A line an earlier build wrote is that build's record of what happened: a code
 // the vocabulary has since lost must not hide it.
 func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
-	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost", "AGENT_OUTCOME_UNKNOWN"} {
+	for _, code := range []string{
+		"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost", "AGENT_OUTCOME_UNKNOWN",
+		"UPDATE_FORWARD_ONLY", "INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED",
+	} {
 		for name, in := range map[string]map[string]any{"first": valid(), "execution": execution()} {
 			in["code"], in["outcome"] = code, "unknown"
 			entry, ok := stored(t, in)
@@ -23,9 +26,11 @@ func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
 
 // No build writes a retired code again.
 func TestNoNewRowTakesARetiredCode(t *testing.T) {
-	in := valid()
-	in["code"] = "FAROL_GO_OUTCOME_UNKNOWN"
-	if _, ok := Recorded(Marshal(in), nil, nil); ok {
-		t.Fatal("recorded")
+	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "UPDATE_FORWARD_ONLY", "INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED"} {
+		in := valid()
+		in["code"] = code
+		if _, ok := Recorded(Marshal(in), nil, nil); ok {
+			t.Error(code, "recorded")
+		}
 	}
 }
