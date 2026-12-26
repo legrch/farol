@@ -504,13 +504,7 @@ within the updater lifetime, preventing rejected checks from accumulating large
 archives. A substituted entry stays untouched. Unknown cleanup preserves the
 intent and blocks another download.
 
-The ready record is committed before retention disposes the extraction, so a
-crash at that boundary still identifies the exact archive. Before copying an
-app for Restart, the same record durably names a preparation operation. Startup
-can reclaim that unfinished copy only while the installed source still matches,
-no helper/journal exists, and the private operation directory contains only
-staged.app. It then physically re-verifies the retained archive. Dispatch is a
-separate durable transition; an uncertain dispatch is never treated as preparation.
+The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. Before copying the app for Restart, the same record durably names a preparation. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and copying into the
