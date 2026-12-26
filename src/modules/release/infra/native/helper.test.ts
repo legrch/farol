@@ -120,6 +120,7 @@ async function launch(
     deadlineAt?: number;
     canStartEffect?(): boolean;
     lifetime?: InstalledHelperLifetime;
+    beforeRequest?(): Promise<void>;
   }> = {},
   selected: InstalledUpdateHelperSelection = selection,
 ) {
@@ -1130,6 +1131,50 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
       expect(child.requests).toEqual([]);
       expect(child.continues).toEqual([]);
       if (lease) expect(lease.release).not.toHaveBeenCalled();
+      await retainCompletion(child, result.operation);
+    },
+  );
+
+  it.each(["lifetime retain", "final promotion lease verify"])(
+    "rechecks the witness after %s before sending any request bytes",
+    async (stage) => {
+      let witnessValid = true;
+      const beforeRequest = vi.fn(async () => {
+        if (!witnessValid) throw new Error("witness changed");
+      });
+      const child = new Transport();
+      Object.defineProperty(child, "pid", { value: process.pid });
+      const lease =
+        stage === "final promotion lease verify" ? leaseFixture() : undefined;
+      if (lease) {
+        lease.verify
+          .mockResolvedValueOnce(true)
+          .mockImplementationOnce(async () => {
+            witnessValid = false;
+            return true;
+          });
+      }
+      const retain = vi.fn(async () => {
+        witnessValid = false;
+      });
+      const { pending } = await launch(
+        1000,
+        lease ? closedApplyRequest : request,
+        async () => undefined,
+        lease,
+        child,
+        {
+          beforeRequest,
+          ...(lease ? {} : { lifetime: { available: () => true, retain } }),
+        },
+      );
+      const result = await pending;
+      expect(result).toMatchObject({
+        status: "outcome_unknown",
+        reason: "spawn_record_failed",
+      });
+      expect(beforeRequest).toHaveBeenCalledOnce();
+      expect(child.requests).toEqual([]);
       await retainCompletion(child, result.operation);
     },
   );

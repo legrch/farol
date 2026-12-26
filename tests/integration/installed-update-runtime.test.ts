@@ -4537,7 +4537,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     },
   );
 
-  it.each(["selection", "spawn", "PID sync", "start time"])(
+  it.each(["selection", "spawn", "PID sync", "start time", "last admission"])(
     "preserves a replacement ready during helper %s without sending the request",
     async (boundary) => {
       const controller = await prepared();
@@ -4578,6 +4578,8 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         };
         if (boundary === "spawn") replace();
         await launch.recordSpawn(operation);
+        if (boundary === "last admission") replace();
+        await launch.beforeRequest();
         send();
         return { status: "ready", operation };
       });

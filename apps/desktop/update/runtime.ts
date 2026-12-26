@@ -3631,6 +3631,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                     ),
                   }
                 : {}),
+              beforeRequest: async () => {
+                if (
+                  !previous ||
+                  previous !== readyDigest ||
+                  !(await readyUnchanged()) ||
+                  previous !== readyDigest
+                )
+                  throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+                ensureActive();
+              },
               recordSpawn: async (spawned) => {
                 operation = spawned;
                 // The external supervisor must retain this original child even

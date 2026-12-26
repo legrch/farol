@@ -178,6 +178,8 @@ export async function startInstalledUpdateHelper(
     // The application records this actual handle before any helper program or
     // operation bytes are sent. Failure remains an observed, unknown launch.
     recordSpawn?(operation: InstalledUpdateOperation): Promise<void>;
+    // Retention and lease verification can outlive the recorded dispatch.
+    beforeRequest?(): Promise<void>;
   }> = {},
 ): Promise<InstalledUpdateLaunch> {
   assertInput(input);
@@ -690,7 +692,12 @@ export async function startInstalledUpdateHelper(
   };
   child.once("spawn", () => {
     spawned = true;
-    if (!options.recordSpawn && !lease && !options.lifetime) {
+    if (
+      !options.recordSpawn &&
+      !options.beforeRequest &&
+      !lease &&
+      !options.lifetime
+    ) {
       sendRequest();
       return;
     }
@@ -727,6 +734,14 @@ export async function startInstalledUpdateHelper(
           }
         } catch {
           unknown("promotion_lease_unconfirmed");
+          return;
+        }
+      }
+      if (options.beforeRequest) {
+        try {
+          await options.beforeRequest();
+        } catch {
+          unknown("spawn_record_failed");
           return;
         }
       }
