@@ -987,7 +987,22 @@ describe("a start of the table", () => {
     }
     const before = await seen();
 
-    const { ports } = await launch(false);
+    // Only the engine may retire the prior producer's verifying intent.
+    // The standalone reader must preserve the pair for that next start.
+    const committedPair =
+      row.answer === "ready" && "download-pending.json" in row.files;
+    if (committedPair) {
+      const standalone = await launch(false);
+      expect(await standalone.ports.recover()).toMatchObject({
+        ok: false,
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      });
+      expect(await seen()).toEqual(before);
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(mocks.download).not.toHaveBeenCalled();
+      await standalone.updater.close();
+    }
+    const { ports } = await launch(committedPair);
     const answer = await ports.recover().catch(() => ({
       ok: false as const,
       code: "UPDATE_RECOVERY_UNAVAILABLE",

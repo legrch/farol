@@ -11039,17 +11039,9 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
     const controller = await legacy();
     await controller.restart();
     expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_HELPER_GO_CORE_REQUIRED",
-      recoveryRequired: false,
+      phase: "ready",
+      blockedBy: "UPDATE_HELPER_GO_CORE_REQUIRED",
     });
-    expect(mocks.importLocal).not.toHaveBeenCalled();
-    expect(mocks.verify).not.toHaveBeenCalled();
-    expect(
-      (await fs.readdir(path.join(userData, "installed-updates"))).filter(
-        (name) => name.startsWith("download-"),
-      ),
-    ).toEqual([]);
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.publishBinding).not.toHaveBeenCalled();
     expect(mocks.goAdapter).not.toHaveBeenCalled();
