@@ -640,7 +640,16 @@ var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, own
 
 func TestUpdaterHelperChildProcess(t *testing.T) {
 	if command := os.Getenv("FAROL_TEST_UPDATER_HELPER_CHILD"); command != "" {
-		os.Exit(boot.Run([]string{command}, os.Stdin, os.Stdout, os.Stderr))
+		code := boot.Run([]string{command}, os.Stdin, os.Stdout, os.Stderr)
+		if command == ownedReleaseHelperCommand {
+			for _, fd := range []int{3, 4, 6} {
+				var st syscall.Stat_t
+				if syscall.Fstat(fd, &st) != syscall.EBADF {
+					os.Exit(81)
+				}
+			}
+		}
+		os.Exit(code)
 	}
 }
 

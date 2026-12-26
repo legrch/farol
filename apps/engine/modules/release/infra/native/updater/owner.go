@@ -34,7 +34,10 @@ func (c OwnedCustody) TakeClosed() (client.UpdaterInput, client.UpdaterChannels,
 	var st unix.Stat_t
 	flags, e := unix.FcntlInt(installationFD, unix.F_GETFD, 0)
 	if e != nil || flags&unix.FD_CLOEXEC != 0 || unix.Fstat(installationFD, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || setCloseOnExec(installationFD) != nil {
-		return nil, nil, nil, fail(false)
+		// Transfer the request, ACK and continuation to the common close
+		// path even on refusal. No request byte is read and fd5 is borrowed.
+		input, channels, held, err := c.Custody.TakeClosed()
+		return input, channels, held, join(false, fail(false), err)
 	}
 	slot := os.NewFile(installationFD, "farol-inherited-applications")
 	input, channels, held, err := c.Custody.TakeClosed()
