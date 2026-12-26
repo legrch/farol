@@ -1796,6 +1796,10 @@
   ],
   "update-records": [
     {
+      "why": "expectedDigest is an in-memory precondition for replacing ready.json. A mismatch raises UPDATE_ORIGINAL_READY_CHANGED before rename. Neither name is written into the record.",
+      "added": ["UPDATE_ORIGINAL_READY_CHANGED", "expectedDigest"]
+    },
+    {
       "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. The two decimal bounds validate existing file identity values.",
       "added": ["0", "18446744073709551615", "stagedIdentity"]
     },
