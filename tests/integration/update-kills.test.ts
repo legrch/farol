@@ -68,6 +68,7 @@ const MUST = [
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
   /^serve1 rename ready\.json 3$/u, // the dispatch intent
+  /^serve1 write ready\.json 4$/u, // before the PID is durable
   /^serve1 rename ready\.json 4$/u, // original PID
   /^serve1 rename ready\.json 5$/u, // process start
   /^app1 spawned run-live-release-helper/u,
@@ -109,8 +110,9 @@ const FENCED = [
   },
   {
     // The helper is wanted, and no record names its process yet.
-    // The fourth Go rename would publish the PID, but this hook runs before it.
-    place: / (spawn(ed)? run-live-release-helper|rename ready\.json 4$)/u,
+    // Both hooks run before the rename that first publishes the PID.
+    place:
+      / (spawn(ed)? run-live-release-helper|(write|rename) ready\.json 4$)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },
