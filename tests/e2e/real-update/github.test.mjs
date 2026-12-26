@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discoverGithubUpdate } from "../../../src/modules/release/app/github-release.ts";
+import { findGithubReleaseManifest } from "../../../src/modules/release/app/github-release.ts";
 import { answer, recordedHeaders, releaseList } from "./github.mjs";
 
 const digest = (letter) => letter.repeat(64);
@@ -72,9 +72,11 @@ const ask = (host, url, releases = [next], method = "GET") =>
 const LIST = "/repos/legrch/farol/releases?per_page=100";
 
 describe("the local GitHub of the real update", () => {
-  it("offers a release that the updater's own search admits", async () => {
-    const found = await discoverGithubUpdate(
-      { version: "0.5.34", buildVersion: "89" },
+  // The search for a newer release is Go's; this one reads the same list,
+  // addresses and manifest by the same shared rules.
+  it("offers a release that Farol's own search admits", async () => {
+    const found = await findGithubReleaseManifest(
+      { version: "0.5.35", buildVersion: "90" },
       "stable",
       {
         async fetchJson(url) {
@@ -105,10 +107,9 @@ describe("the local GitHub of the real update", () => {
         },
       },
     );
-    expect(found).toMatchObject({
-      ok: true,
-      value: { manifest: { version: "0.5.35" }, notes: "A journey" },
-    });
+    expect(found).toMatchObject({ ok: true, value: { version: "0.5.35" } });
+    const [listed] = JSON.parse(ask("api.github.com", LIST).body);
+    expect(listed.body).toBe("A journey");
   });
 
   it("lists the real releases alone until one is published here", () => {
