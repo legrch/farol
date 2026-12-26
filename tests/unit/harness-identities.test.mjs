@@ -123,6 +123,26 @@ const allowlist = new Map([
     "Records the displayed app name and connection notice.",
   ],
   [
+    "tests/e2e/real-update/github.mjs",
+    "Answers as GitHub does for the published product.",
+  ],
+  [
+    "tests/e2e/real-update/github.test.mjs",
+    "States a manifest of the published product.",
+  ],
+  [
+    "tests/e2e/real-update/journey.mjs",
+    "Updates the published product, only on a disposable hosted Mac.",
+  ],
+  [
+    "tests/e2e/real-update/mac.mjs",
+    "Installs and reads the published product, only on a disposable hosted Mac.",
+  ],
+  [
+    "tests/e2e/real-update/mac.test.mjs",
+    "Lists processes of the installed product.",
+  ],
+  [
     "tests/e2e/preview.e2e.mjs",
     "Asserts displayed product copy and rejects a foreign bundle ID.",
   ],

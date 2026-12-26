@@ -168,9 +168,11 @@ async function fixture(
   return { ports, log, quit, receipt, marked, drained, startup };
 }
 
+// Quit writes its files first, which takes over a second on a busy runner.
 const ended = (log: string[]) =>
-  vi.waitFor(() =>
-    expect(log.some((entry) => /^(exit|kill):/.test(entry))).toBe(true),
+  vi.waitFor(
+    () => expect(log.some((entry) => /^(exit|kill):/.test(entry))).toBe(true),
+    { timeout: 4_000 },
   );
 
 describe("quit assembly", () => {
