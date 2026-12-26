@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
+	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -54,8 +55,9 @@ var applicationCommands = []string{
 	"observe-preserved-profile",
 	"prepare-preserved-recovery",
 	"publish-installed-slot-binding",
-	"place-verified-update",
+	"retire-local-download",
 	"discard-verified-extraction",
+	"place-verified-update",
 	"prepare-empty-recovery",
 	"inspect-empty-recovery",
 	"inspect-prepared-empty-recovery",
@@ -182,6 +184,12 @@ func applicationCases() []applicationCase {
 	refuse("discard-verified-extraction", invalidExtraction, invalidExtraction, invalidExtraction,
 		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badExtraction},
 		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badExtraction},
+	)
+	const badRetirement = "LOCAL_DOWNLOAD_INPUT_INVALID\n"
+	invalidRetirement := &applicationCase{code: 2, diagnostics: badRetirement}
+	refuse("retire-local-download", invalidRetirement, invalidRetirement, invalidRetirement,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badRetirement},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badRetirement},
 	)
 	refuse("inspect-empty-recovery",
 		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"},
@@ -320,8 +328,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 18 {
-		t.Errorf("commands = %d, want 18", len(applicationCommands))
+	if len(applicationCommands) != 19 {
+		t.Errorf("commands = %d, want 19", len(applicationCommands))
 	}
 }
 
@@ -1147,4 +1155,82 @@ func serveProfile(t *testing.T) string {
 		}
 	}
 	return root
+}
+
+// These inherited pipes and the directory are disposable; the effect is a mock.
+func TestRetireLocalDownloadInheritedProtocol(t *testing.T) {
+	const modeKey = "FAROL_TEST_RETIRE_CHILD"
+	build, digest := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	name := "download-" + strings.Repeat("c", 32)
+	if mode := os.Getenv(modeKey); mode != "" {
+		calls := 0
+		command := slotcommand.NewRetirement(slotcommand.Retirement{BuildID: build, Retire: func(_ context.Context, parent *os.File, gotName, gotDigest string) error {
+			calls++
+			actual, err := parent.Stat()
+			expected, wantErr := os.Stat(os.Getenv("FAROL_TEST_RETIRE_DIR"))
+			if err != nil || wantErr != nil || !os.SameFile(actual, expected) || gotName != name || gotDigest != digest {
+				os.Exit(91)
+			}
+			if mode == "failure" {
+				return errors.New("refused")
+			}
+			return nil
+		}})
+		code := command.Run([]string{"--build-id", build}, nil, os.Stdout, os.Stderr)
+		if (mode == "success" || mode == "failure") != (calls == 1) {
+			os.Exit(92)
+		}
+		os.Exit(code)
+	}
+	for _, row := range []struct {
+		name, input string
+		code        int
+		output      string
+	}{
+		{"success", name + "\n" + digest, 0, "DOWNLOAD_RETIRED\n"},
+		{"failure", name + "\n" + digest, 75, ""},
+		{"missing separator", name + digest, 75, ""},
+		{"trailing newline", name + "\n" + digest + "\n", 75, ""},
+		{"uppercase digest", name + "\n" + strings.Repeat("B", 64), 75, ""},
+		{"short digest", name + "\n" + digest[:63], 75, ""},
+		{"bad name", "../" + name + "\n" + digest, 75, ""},
+		{"uppercase name", "download-" + strings.Repeat("C", 32) + "\n" + digest, 75, ""},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			parent, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			read, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer read.Close()
+			if _, err := io.WriteString(write, row.input); err != nil {
+				t.Fatal(err)
+			}
+			if err := write.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestRetireLocalDownloadInheritedProtocol$")
+			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_RETIRE_DIR="+dir)
+			cmd.ExtraFiles = []*os.File{read, parent}
+			var out, diagnostics bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			err = cmd.Run()
+			code := 0
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			if code != row.code || out.String() != row.output || diagnostics.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
 }

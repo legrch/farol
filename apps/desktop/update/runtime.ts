@@ -51,6 +51,7 @@ import {
   publishInstalledOperationBinding,
   placeVerifiedUpdate,
   discardVerifiedExtraction,
+  retireLocalDownload,
   type InstalledAppLocation,
   startInstalledUpdateHelper,
   type InstalledUpdateOperation,
@@ -1329,6 +1330,17 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return { kind: "refused", reason: "helper_preflight_failed" };
     }
   };
+  const localCleanupHelper = () =>
+    installedGoSlotBindingHelper({
+      compiledArtifact: options.goCoreArtifact,
+      build: options.goCoreBuild ?? options.build,
+      directory: options.directory,
+      recheck: async () => {
+        if (!supervised || (await supervised.verifyResources()) !== true)
+          throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
+      },
+      beforeEffect: () => undefined,
+    });
   const context = (directory: string) => {
     const verifier = createUpdatePackageVerifier({
       archivePathForHandle: async (handle) => handle,
@@ -1343,16 +1355,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               directory: string,
               handle: string,
             ) => {
-              const go = installedGoSlotBindingHelper({
-                compiledArtifact: options.goCoreArtifact,
-                build: options.goCoreBuild ?? options.build,
-                directory: options.directory,
-                recheck: async () => {
-                  if (!(await supervised.verifyResources()))
-                    throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
-                },
-                beforeEffect: () => undefined,
-              });
+              const go = localCleanupHelper();
               await discardVerifiedExtraction(go, fd, directory, handle);
             },
           }
@@ -1838,9 +1841,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     const status = await observeInstalledHelper(record.helper);
     return status === "ended";
   };
-  // Download stages this lifetime allocated, by id. Only a call that created a
-  // stage may claim `settled` for it.
-  const createdStages = new Set<string>();
+  // The exact intent written by this producer authorizes a single retirement.
+  const createdStages = new Map<string, string>();
+  const rememberStage = (id: string, intent: unknown) => {
+    createdStages.set(
+      id,
+      createHash("sha256").update(recordBytes(intent)).digest("hex"),
+    );
+  };
   const lstatOrNull = async (file: string) => {
     try {
       return await fs.lstat(file, { bigint: true });
@@ -1849,20 +1857,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       throw error;
     }
   };
-  // The one place the supervised route, whose app is closed and which has no
-  // engine, removes the stage of a download. It judges no extraction, so it
-  // removes only what is certain to hold none: a stage that this very lifetime
-  // made, once every verifier it started there has settled (`settled`), and an
-  // allocation that was never recorded, which must be empty. Any other stage
-  // stays with its intent for the engine of the next ordinary start.
-  //
-  // A path is not an identity, so the stage is not removed by name: it is
-  // renamed, atomically, to a tombstone sibling nothing else names, the
-  // tombstone's own inode is compared again, and only then is it removed. A
-  // mismatch is never deleted: it goes back if its old path is free. The one
-  // window left, between that last comparison and the removal call by the
-  // tombstone's Farol-private name, is the same-user residual: a process of the
-  // same user that can race there can already write the stage itself.
+  // A prior producer's recorded stage belongs to engine recovery.
   const removeDownloadStage = async (
     download: z.infer<typeof DownloadStage>,
     settled: boolean,
@@ -1879,7 +1874,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           : "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
       );
     const metadata = await lstatOrNull(stage);
-    if (!metadata) return;
+    if (!metadata) {
+      if (settled) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
+      return;
+    }
     await canonicalOwnedDirectory(stage, true);
     if (!download.identity) {
       // Interrupted allocation cannot have received bytes. rmdir refuses any
@@ -1889,37 +1887,31 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     if (downloadStageIdentityChanged(metadata, download.identity))
       throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-    if (!settled || !createdStages.has(download.id))
+    const digest = createdStages.get(download.id);
+    if (!settled || !supervised || !digest)
       throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
+    createdStages.delete(download.id);
+    const fd = await fs.open(
+      stage,
+      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+    );
     try {
-      await fs.rename(stage, tombstone);
-    } catch (error) {
-      // Gone since it was checked: nothing of ours is left to remove.
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw error;
+      if (
+        downloadStageIdentityChanged(
+          await fd.stat({ bigint: true }),
+          download.identity,
+        )
+      )
+        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
+      await retireLocalDownload(localCleanupHelper(), fd, stage, digest);
+    } finally {
+      await fd.close();
     }
-    const moved = await fs.lstat(tombstone, { bigint: true });
-    if (
-      !moved.isDirectory() ||
-      moved.isSymbolicLink() ||
-      downloadStageIdentityChanged(moved, download.identity)
-    ) {
-      let restored = false;
-      if ((await lstatOrNull(stage)) === null) {
-        try {
-          await fs.rename(tombstone, stage);
-          restored = true;
-        } catch {
-          restored = false;
-        }
-      }
-      throw new Error(
-        restored
-          ? "UPDATE_DOWNLOAD_STAGE_CHANGED"
-          : "UPDATE_DOWNLOAD_STAGE_DISPLACED",
-      );
-    }
-    await options.removeDirectory(tombstone, false);
+    let current: string | null = null;
+    await readRecord(pendingDownloadFile, true, (value) => {
+      current = value;
+    });
+    if (current !== digest) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
   };
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
@@ -2046,7 +2038,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       const metadata = await fs.lstat(directory, { bigint: true });
       download.identity = stageIdentityOf(metadata);
       await writeRecord(pendingDownloadFile, intent);
-      createdStages.add(download.id);
+      rememberStage(download.id, intent);
       await selectDownload(download.id);
     } catch (error) {
       // Nothing was requested and no child started, so what a full disk left
@@ -2077,6 +2069,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         download.phase = "verifying";
         try {
           await writeRecord(pendingDownloadFile, intent);
+          rememberStage(download.id, intent);
         } catch (error) {
           // The verifier was never called: a known failure of this download.
           const full = diskFull(error);

@@ -20,7 +20,7 @@ const fixture = vi.hoisted(() => ({
     fd: 37,
     close: vi.fn(async () => {}),
     stat: vi.fn(async () => ({
-      isDirectory: () => true,
+      isDirectory: (): boolean => true,
       dev: 1n,
       ino: 2n,
       mode: 0o700n,
@@ -61,7 +61,7 @@ vi.mock("node:fs/promises", () => ({
       if (file === stage) return fixture.held.stat();
       if (file === parent)
         return {
-          isDirectory: () => true,
+          isDirectory: (): boolean => true,
           isSymbolicLink: () => false,
           uid: process.getuid?.(),
           mode: 0o700,

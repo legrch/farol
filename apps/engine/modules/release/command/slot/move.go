@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -48,6 +49,37 @@ func NewCleanup(d Cleanup) command.Command {
 			return d.Clean(ctx, directory, name, string(payload))
 		})
 	}}
+}
+
+// Retirement consumes a pinned parent, a local download name and its digest.
+type Retirement struct {
+	BuildID string
+	Retire  func(context.Context, *os.File, string, string) error
+}
+
+// NewRetirement removes only the local download identified by the inherited input.
+func NewRetirement(d Retirement) command.Command {
+	return command.Command{Name: "retire-local-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Retire == nil {
+			_, _ = io.WriteString(diagnostics, "LOCAL_DOWNLOAD_INPUT_INVALID\n")
+			return 2
+		}
+		return perform(out, "DOWNLOAD_RETIRED\n", func(ctx context.Context, directory *os.File, name string, payload []byte) error {
+			if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !identity(string(payload)) {
+				return io.ErrUnexpectedEOF
+			}
+			return d.Retire(ctx, directory, name, string(payload))
+		})
+	}}
+}
+
+func lowerHex(value string) bool {
+	for _, c := range value {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func perform(out io.Writer, reply string, effect func(context.Context, *os.File, string, []byte) error) int {

@@ -75,6 +75,7 @@ const (
 )
 
 var (
+	invalidRetirement = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
 	invalidExtraction = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
 	invalidPlacement  = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
 	matrixForeign     = matrixCell{2, ""}
@@ -96,6 +97,7 @@ var (
 		// Takes no stdin: every frame is left unread.
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
 		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
+		"retire-local-download":          {"", 0, false, [5]matrixCell{invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement}},
 		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
 	}
 )
@@ -103,7 +105,7 @@ var (
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {

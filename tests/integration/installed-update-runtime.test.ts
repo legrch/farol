@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writeFileSync } from "node:fs";
+import { fstatSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   copyApp: vi.fn(),
   publishBinding: vi.fn(),
+  retireLocalDownload: vi.fn(),
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
@@ -108,6 +109,7 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   captureInstalledProcessStart: mocks.captureStart,
   startInstalledUpdateHelper: mocks.helper,
   publishInstalledOperationBinding: mocks.publishBinding,
+  retireLocalDownload: mocks.retireLocalDownload,
   placeVerifiedUpdate: async (
     _go: unknown,
     op: { operationId: string },
@@ -322,6 +324,29 @@ beforeEach(async () => {
         "../../apps/desktop/update/binding",
       )
     ).installedGoSlotBindingHelper,
+  );
+  // This scripted port is limited to empty stages inside this test's own root.
+  mocks.retireLocalDownload.mockImplementation(
+    async (_go, held: { fd: number }, directory: string, digest: string) => {
+      const parent = path.join(userData, "installed-updates");
+      if (
+        path.dirname(directory) !== parent ||
+        !/^download-[a-f0-9]{32}$/u.test(path.basename(directory))
+      )
+        throw new Error("fixture stage outside test root");
+      const named = await fs.lstat(directory, { bigint: true });
+      const original = fstatSync(held.fd, { bigint: true });
+      if (
+        !named.isDirectory() ||
+        named.dev !== original.dev ||
+        named.ino !== original.ino ||
+        createHash("sha256")
+          .update(await fs.readFile(path.join(parent, "download-pending.json")))
+          .digest("hex") !== digest
+      )
+        throw new Error("fixture stage or intent changed");
+      await fs.rmdir(directory);
+    },
   );
   mocks.captureStart.mockResolvedValue("fixture-start");
   mocks.recheckExecution.mockResolvedValue(undefined);
@@ -945,6 +970,80 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       (await fs.readdir(path.join(userData, "installed-updates"))).filter(
         (name) => /^download-[0-9a-f]{32}(\.removing)?$/u.test(name),
       );
+    // A known failure may retire only the still-held stage through the helper.
+    describe("failed local import retirement", () => {
+      const exists = (file: string) =>
+        fs.lstat(file).then(
+          () => true,
+          () => false,
+        );
+      it.each(["failure", "replacement", "lost reply"] as const)(
+        "keeps the original and pending evidence after a %s at the handoff",
+        async (kind) => {
+          mocks.importLocal.mockResolvedValue({
+            ok: false,
+            kind: "archive_download_failed",
+            certainty: "known",
+          });
+          const retire = mocks.retireLocalDownload.getMockImplementation()!;
+          let stage = "";
+          let pending: Buffer | undefined;
+          mocks.retireLocalDownload.mockImplementationOnce(
+            async (go, held, directory, digest) => {
+              stage = directory;
+              pending = await fs.readFile(pendingFile());
+              expect(digest).toBe(
+                createHash("sha256").update(pending).digest("hex"),
+              );
+              const original = fstatSync(held.fd, { bigint: true });
+              const named = await fs.lstat(directory, { bigint: true });
+              expect([original.dev, original.ino]).toEqual([
+                named.dev,
+                named.ino,
+              ]);
+              if (kind === "replacement") {
+                await fs.rename(stage, `${stage}.away`);
+                await fs.mkdir(stage, { mode: 0o700 });
+                await fs.writeFile(path.join(stage, "sentinel"), "keep");
+                return retire(go, held, directory, digest);
+              }
+              if (kind === "lost reply")
+                await retire(go, held, directory, digest);
+              throw new Error("fixture lost retirement result");
+            },
+          );
+          const removeDirectory = vi.fn(async () => {
+            throw new Error("desktop must not remove stage");
+          });
+          const controller = (await createSupervisedInstalledUpdateRuntime({
+            ...(await selected()),
+            removeDirectory,
+          }))!;
+          await controller.initialize();
+          await controller.prepareLocal();
+          expect(stage).not.toBe("");
+          expect(controller.snapshot()).toMatchObject({
+            phase: "failed",
+            recoveryRequired: true,
+          });
+          expect(await fs.readFile(pendingFile())).toEqual(pending);
+          if (kind === "replacement") {
+            expect(
+              await fs.readFile(path.join(stage, "sentinel"), "utf8"),
+            ).toBe("keep");
+            expect(await exists(`${stage}.away`)).toBe(true);
+          } else expect(await exists(stage)).toBe(kind !== "lost reply");
+          await controller.prepareLocal();
+          await controller.restart();
+          expect(mocks.retireLocalDownload).toHaveBeenCalledTimes(1);
+          expect(mocks.helper).not.toHaveBeenCalled();
+          expect(removeDirectory).not.toHaveBeenCalled();
+          expect(await fs.readFile(pendingFile())).toEqual(pending);
+          await controller.close();
+        },
+      );
+    });
+
     const knownFailures: [string, () => void, string][] = [
       [
         "an import checksum mismatch",
@@ -10829,80 +10928,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
       expect(await exists(stage)).toBe(true);
       expect(await exists(pendingFile())).toBe(true);
       await controller.close();
-    });
-  });
-
-  // This lifetime made the stage and its import failed: the one stage with a
-  // recorded identity that the supervised route removes.
-  describe("the stage of a failed import is renamed to a tombstone before it is removed", () => {
-    const rename = fs.rename.bind(fs);
-    const failing = async (
-      race: (stage: string, tombstone: string) => Promise<void>,
-    ) => {
-      mocks.importLocal.mockResolvedValue({
-        ok: false,
-        kind: "archive_download_failed",
-        certainty: "known",
-      });
-      let stage = "";
-      const spy = vi
-        .spyOn(fs, "rename")
-        .mockImplementation(async (from, to) => {
-          if (!stage && String(to).endsWith(".removing")) {
-            stage = String(from);
-            return race(stage, String(to));
-          }
-          return rename(from, to);
-        });
-      const controller = (await createClassRuntime(localOptions()))!;
-      await controller.initialize();
-      await controller.prepareLocal();
-      spy.mockRestore();
-      expect(stage).not.toBe("");
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: true,
-      });
-      expect(await exists(pendingFile())).toBe(true);
-      await controller.close();
-      return stage;
-    };
-    const impostorAt = async (stage: string) => {
-      await rename(stage, `${stage}.away`);
-      await fs.mkdir(stage, { mode: 0o700 });
-      await fs.writeFile(path.join(stage, "sentinel"), "keep");
-    };
-    it("never deletes a directory that replaced the validated stage, and puts it back", async () => {
-      const stage = await failing(async (from, to) => {
-        await impostorAt(from);
-        await rename(from, to);
-      });
-      expect(await fs.readFile(path.join(stage, "sentinel"), "utf8")).toBe(
-        "keep",
-      );
-      expect(await exists(`${stage}.removing`)).toBe(false);
-      expect(await exists(`${stage}.away`)).toBe(true);
-    });
-    it("leaves the replacement in its tombstone, unremoved, when its path was taken again", async () => {
-      const stage = await failing(async (from, to) => {
-        await impostorAt(from);
-        await rename(from, to);
-        await fs.mkdir(from, { mode: 0o700 });
-      });
-      expect(
-        await fs.readFile(path.join(`${stage}.removing`, "sentinel"), "utf8"),
-      ).toBe("keep");
-    });
-    it("removes only import tombstones and never removes staged applications", async () => {
-      const source = await fs.readFile(
-        path.resolve("apps/desktop/update/runtime.ts"),
-        "utf8",
-      );
-      expect(
-        [...source.matchAll(/options\.removeDirectory\(([^,]+),/gu)].map(
-          (match) => match[1],
-        ),
-      ).toEqual(["tombstone"]);
     });
   });
 
