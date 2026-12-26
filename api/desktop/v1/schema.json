@@ -7208,6 +7208,7 @@
             "discard",
             "reclaim",
             "settle",
+            "prepare",
             "unprepare",
             "sweep"
           ]
@@ -7342,6 +7343,19 @@
       "type": "object",
       "fields": {
         "app": { "type": "string", "minBytes": 1, "maxBytes": 16384 }
+      }
+    },
+    "ReleaseDeliveryPrepare": {
+      "type": "object",
+      "description": "The restart about to copy from the package this engine just verified.",
+      "fields": {
+        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "buildVersion": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }
     },
     "ReleaseDeliveryUnprepare": {

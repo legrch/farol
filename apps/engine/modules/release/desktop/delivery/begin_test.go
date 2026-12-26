@@ -141,6 +141,19 @@ func TestASweepRunsBesideTheWork(t *testing.T) {
 	}
 }
 
+func TestPrepareRequiresTheOriginalRecordAndSource(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildVersion": "89", "buildId": digest, "digest": digest, "record": digest, "operationId": digest[:32]}
+	failed(t, d.do("prepare", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "digest": "missing", "buildVersion": ""} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "prepare", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
+
 func TestUnprepareNeedsTheRecordAndOperationTogether(t *testing.T) {
 	d := newWorld().desktop(t)
 	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32]}

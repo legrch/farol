@@ -866,3 +866,93 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 		})
 	}
 }
+
+// Start with an admitted archive and only its immutable binding on disk.
+func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
+	for _, scenario := range []string{"publish", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, disk, undo := liveCopy(t)
+			kept, _, err := disk.Ready(undo.Root)
+			if err != nil || kept == nil {
+				t.Fatal(err)
+			}
+			want := *kept.Preparation
+			kept.Preparation = nil
+			record, err := disk.Keep(undo.Root, *kept, undo.Record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario != "existing copy" {
+				if err := os.RemoveAll(m.folder.path("operation/" + settled.Copy)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			source, running := settleBuild("source")
+			cmd := service.PrepareCommand{
+				Root: undo.Root, Slot: undo.Slot, Version: source.Version, BuildID: source.BuildID,
+				BuildVersion: running.BuildVersion, Digest: source.Digest, OperationID: undo.OperationID, Record: record,
+			}
+			s := m.service(disk)
+			if scenario == "changed after listing" {
+				s = m.withUpdates(disk, &afterListing{Repo: disk, listed: func() {
+					kept.Handle += "-new"
+					if _, err := disk.Keep(undo.Root, *kept, record); err != nil {
+						t.Fatal(err)
+					}
+				}})
+			}
+			manifest, ok := selection.ReadManifest(kept.Manifest, s.Pin)
+			if !ok {
+				t.Fatal("invalid fixture")
+			}
+			if scenario != "no verification" {
+				verify := service.VerifyCommand{
+					Root: undo.Root, ID: kept.ID, Handle: kept.Handle, Manifest: manifest, Image: delivery.Image{Slot: undo.Slot},
+				}
+				if _, err := s.Verify(t.Context(), verify); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch scenario {
+			case "other slot":
+				cmd.Slot = "/Applications/Farol.app"
+			case "wrong source":
+				cmd.Digest = want.Target.Digest
+			case "older target":
+				cmd.BuildVersion = manifest.BuildVersion
+			case "changed record":
+				cmd.Record = undo.Record
+			}
+			before := m.folder.seen(t)
+			got, err := s.Prepare(t.Context(), cmd)
+			after, current, readErr := disk.Ready(undo.Root)
+			if readErr != nil || after == nil {
+				t.Fatal(readErr)
+			}
+			if scenario != "publish" {
+				if err == nil || got != nil || after.Preparation != nil {
+					t.Fatalf("published %+v, %v", got, err)
+				}
+				if scenario == "changed after listing" {
+					if after.Handle != kept.Handle {
+						t.Fatal("overwrote a different archive")
+					}
+				} else {
+					sameFolder(t, m.folder.seen(t), before)
+				}
+				return
+			}
+			if err != nil || got == nil || got.Record != current.Digest || got.Record == record || after.Preparation == nil || *after.Preparation != want {
+				t.Fatalf("got %+v, %v, kept %+v", got, err, after)
+			}
+			undo.Record = got.Record
+			if _, err := s.Unprepare(t.Context(), undo); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Record = record
+			if _, err := s.Prepare(t.Context(), cmd); err == nil {
+				t.Fatal("a second copy reused the extraction")
+			}
+		})
+	}
+}

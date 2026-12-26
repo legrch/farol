@@ -12,6 +12,7 @@ import {
   type ReleaseDeliveryFound,
   type ReleaseDeliveryImage,
   type ReleaseDeliveryOpened,
+  type ReleaseDeliveryPrepare,
   type ReleaseDeliveryRetained,
   type ReleaseDeliverySettle,
   type ReleaseDeliverySettled,
@@ -149,6 +150,12 @@ export class UpdateDelivery {
     return this.run("reclaim", kept(archive));
   }
 
+  prepare(
+    asked: ReleaseDeliveryPrepare,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("prepare", { ...asked });
+  }
+
   unprepare(
     asked: ReleaseDeliveryUnprepare,
   ): Promise<Delivered<ReleaseDeliveryRetained>> {
@@ -258,6 +265,7 @@ const results = {
   verify: "ReleaseDeliveryOpened",
   discard: "Empty",
   reclaim: "Empty",
+  prepare: "ReleaseDeliveryRetained",
   unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",

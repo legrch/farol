@@ -83,6 +83,8 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.byHandle(b), false
 	case "verify", "reclaim":
 		return a.byPackage(b), false
+	case "prepare":
+		return a.prepare(b), false
 	case "unprepare":
 		return a.unprepare(b), false
 	case "settle":
@@ -179,6 +181,24 @@ func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
 			return nil, err
 		}
 		return wire.ReleaseDeliveryOpened{App: verified.App}, nil
+	}
+}
+
+func (a *Adapter) prepare(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryPrepare
+	if !decode("ReleaseDeliveryPrepare", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	command := owner.PrepareCommand{
+		Root: b.Root, Slot: body.Slot, Version: body.Version, BuildVersion: body.BuildVersion,
+		Digest: body.Digest, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record,
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.Prepare(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
 	}
 }
 

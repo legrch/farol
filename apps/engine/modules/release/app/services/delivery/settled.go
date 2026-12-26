@@ -309,7 +309,69 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	return nil
 }
 
-// UnprepareCommand identifies the preparation the desktop wrote before the copy.
+// verifiedCopy belongs to the archive extraction, not to the path in a request.
+type verifiedCopy struct{ slot, app string }
+
+// PrepareCommand names the installed side and the record the owner admitted.
+// The target comes from the manifest of the extraction this service holds.
+type PrepareCommand struct {
+	Root, Slot, Version, BuildVersion, BuildID, Digest, OperationID, Record string
+}
+
+// PrepareResult is the digest of the preparation. It fences any later undo.
+type PrepareResult struct{ Record string }
+
+// Prepare publishes the one binding the copy may use. A lost answer leaves
+// recovery to startup, even if the caller still has the original ready record.
+func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	held := s.opened
+	if held == nil || held.checked == nil || held.checked.app == "" || held.checked.slot != cmd.Slot || held.root != cmd.Root ||
+		cmd.Record == "" || cmd.Digest == "" || cmd.OperationID == "" {
+		return nil, unknown
+	}
+	kept, record, err := s.Updates.Ready(cmd.Root)
+	if err != nil || kept == nil || record.Digest != cmd.Record || kept.Handle != held.handle || kept.ID != held.id ||
+		kept.Operation != nil || kept.Preparation != nil || kept.Named || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil {
+		return nil, unknown
+	}
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = cmd.Root, cmd.Slot
+	at.Running.Version, at.Running.BuildID, at.Running.BuildVersion = cmd.Version, cmd.BuildID, cmd.BuildVersion
+	op := release.Operation{
+		ID:     cmd.OperationID,
+		Source: release.Build{Version: cmd.Version, BuildID: cmd.BuildID, Digest: cmd.Digest},
+		Target: release.Build{Version: held.release.Version, BuildID: held.release.BuildID, Digest: held.release.ArtifactSha256},
+	}
+	at.kept.Preparation = &op
+	if err := s.admit(at); err != nil {
+		return nil, err
+	}
+	if at.manifest != held.release || !at.Running.Installed.Precedes(at.manifest) || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !same || ctx.Err() != nil {
+		return nil, unknown
+	}
+	names, err := s.Updates.Entries(at.Root, op)
+	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
+		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil {
+		return nil, unknown
+	}
+	// Consume the authority before publication. Keep the extraction alive
+	// through the caller's copy, even on a failed or unanswered write.
+	held.checked = nil
+	if s.keep(at) != nil {
+		return nil, unknown
+	}
+	return &PrepareResult{Record: at.record.Digest}, nil
+}
+
+// UnprepareCommand identifies the preparation published before the copy.
 // Record is the digest of that write, never one read after admission was lost.
 type UnprepareCommand struct {
 	Root, Slot, Version, BuildID, OperationID, Record string

@@ -3307,8 +3307,28 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // dispatched; startup may reconcile only this exact unfinished copy.
         ensureActive();
         if (quitContext) keepAdmission = true;
+        const offeredRecord = readyDigest;
         retained = { ...retained, preparation: preparing };
-        await wait(() => writeReady(ensureActive));
+        if (delivery) {
+          readyDigest = null;
+          if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          const written = await wait(() =>
+            delivery.prepare({
+              slot,
+              version: source.version,
+              buildVersion: options.build.buildVersion!,
+              buildId: source.buildId,
+              digest: source.digest,
+              operationId,
+              record: offeredRecord,
+            }),
+          );
+          ensureActive();
+          if (!written.ok) throw new Error(written.code);
+          readyDigest = written.value.record;
+        } else {
+          await wait(() => writeReady(ensureActive));
+        }
         // The copy may take long enough for the record to change. Give up
         // only the preparation written above, even after a lost reply.
         const undoPreparation = async () => {

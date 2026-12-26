@@ -120,7 +120,10 @@ import { installedSlotBindingBytes } from "../../src/modules/release/infra/nativ
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
 import { decidedPorts } from "../support/decided-ports";
 import { recoverWithoutEngine } from "../support/engineless";
-import { scriptedDelivery } from "../support/scripted-delivery";
+import {
+  scriptedDelivery,
+  scriptPreparation,
+} from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { signedCases } from "../support/signed-cases";
@@ -1802,6 +1805,18 @@ describe("installed updater composition (disposable filesystem and mocked native
         works.push(body as (typeof works)[number]);
         return ok({ work: "work" });
       }
+      if (
+        name === "release.delivery.wait" &&
+        works.at(-1)?.kind === "prepare"
+      ) {
+        const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
+        const result = await scriptPreparation(
+          ready,
+          works.at(-1)!.body as Record<string, unknown>,
+          handle,
+        );
+        return ok(results.prepare ?? { state: "done", result });
+      }
       if (name === "release.delivery.wait")
         return ok(
           results[works.at(-1)!.kind] ?? {
@@ -3303,6 +3318,37 @@ describe("installed updater composition (disposable filesystem and mocked native
       await controller!.close();
     },
   );
+  it("leaves a published preparation for recovery when its answer is lost", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: { app: staging } },
+      prepare: {
+        state: "failed",
+        code: "UPDATE_RECOVERY_UNAVAILABLE",
+        unknown: true,
+      },
+    });
+    const controller = (await overCore(go.core, {}))!;
+    await controller.initialize();
+    await controller.restart();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      recoveryRequired: true,
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    });
+    const bytes = await fs.readFile(ready, "utf8");
+    const { preparation } = JSON.parse(bytes);
+    expect(preparation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+    await controller.restart();
+    expect(go.works.filter(({ kind }) => kind === "prepare")).toHaveLength(1);
+    expect(go.works.some(({ kind }) => kind === "unprepare")).toBe(false);
+    expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.copyApp).not.toHaveBeenCalled();
+    await controller.close();
+  });
+
   it("does not repeat a withdrawal whose answer was lost", async () => {
     await (await prepared()).close();
     const go = scriptedCore({

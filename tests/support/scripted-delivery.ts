@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
+import { manifestTarget } from "../../apps/desktop/update/identity";
 import {
   cleanupMarkerFor,
   downloadIntentFor,
@@ -308,6 +309,10 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     },
     sweep: async (body) =>
       (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
+    prepare: async (body) => {
+      if (!opened) throw uncertain();
+      return scriptPreparation(file("ready.json"), body, opened.handle);
+    },
     unprepare: async (body) => {
       const fileName = file("ready.json");
       const ready = JSON.parse(await fs.readFile(fileName, "utf8"));
@@ -408,3 +413,29 @@ const lost = ({ kind, certainty, reason }: Lost) =>
     certainty === "unknown",
     reason === undefined ? {} : { reason },
   );
+
+/** The durable write can succeed even when a test loses its answer. */
+export async function scriptPreparation(
+  file: string,
+  body: Fields,
+  handle: string,
+) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  if (
+    handle !== ready.handle ||
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    ready.operation !== null ||
+    ready.preparation
+  )
+    throw uncertain();
+  const { operationId, version, digest, buildId } = body;
+  ready.preparation = {
+    operationId,
+    source: { digest, version, buildId },
+    target: manifestTarget(ready.manifest),
+  };
+  const written = JSON.stringify(ready) + "\n";
+  await fs.writeFile(file, written);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}
