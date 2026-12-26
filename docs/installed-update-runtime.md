@@ -559,8 +559,10 @@ the new version has started and its operation is settled, the Go core deletes wh
 is left, in the background of that start. The desktop asks for it
 (`release.delivery.begin`, kind `sweep`) and says only what it alone knows: where the
 Codex configuration is, its own build and, if the core asks, the measured digest of
-that build. A call handles at most one image. A Restart waits for the call under way
-and lets none begin after it. What goes:
+that build. A call handles at most one image. A Restart, or a Quit that installs, ends
+the call under way (`release.delivery.cancel`, kind `sweep`), waits for its end and
+lets none begin after it: a listing or a reading ends at once, a removal after the
+present entry, and the next start does the rest. What goes:
 
 - `previous.app`, `staged.app` and `failed.app` of every operation with a
   finished journal, which includes those that 0.5.24 to 0.5.34 kept;
@@ -571,21 +573,30 @@ Journals, receipts and logs stay; they are small and say what happened.
 Nothing goes while an update, a download, a cleanup or a restore of an earlier
 version is open, nor from an operation whose journal is missing, unreadable or
 unfinished. An image stays when it is a link, another user's, wholly or partly on
-another volume, in use by a process, named by the saved configuration, or a bundle
-with anything beside its `Contents`. All of this is asked for each image again,
-right before it is taken away. A start that finds nothing to remove lists no
-processes and measures nothing.
+another volume, in use by a process, named by the saved configuration, or on a disk
+that does not say when a folder was made. It also stays when it does not look like the
+application: it has `Contents` and nothing beside it but a `.DS_Store` file, in it
+`Info.plist` and `Resources/app`, and a capture says in its `build-identity.json`
+which build of Farol it is. Only `staged.app` may be a copy that was stopped, with any
+part of what an application has in `Contents` and nothing else. All of this is asked
+for each image again, right before it is taken away. Whatever stays is said in the
+log. A start that finds nothing to remove lists no processes and measures nothing.
 
 The core opens the folder of updates once and reaches everything from there, by
 descriptors and without following a link, so whatever takes the place of a path
 meanwhile is not touched. A name is no permission either. Before an image is renamed
-to `.spent-<32 hex digits>`, a record of the same name with `.json` is written and
-synced beside it (`farol.image-removal/1`: which folder, which object by inode and
-birth, both names). The rename replaces nothing, and the renamed object is compared
-with the record: another one gets its name back. Then the image is removed, and its
-record last. After a crash the next start finishes only the object that a record
-names. A record without a retired image has nothing left to allow and goes; any other
-doubt, such as a `.spent-` name without a record, stays and is said in the log.
+to `.spent-<32 hex digits>`, a record of the same name with `.json` is written beside
+it, synced and only then given that name (`farol.image-removal/1`: which folder, which
+object by inode and birth, both names). The rename replaces nothing, and the renamed object is compared
+with the record: another one gets its name back. Then the image is removed, while each
+of its folders is still where it was found, and its record last. An entry that cannot
+be removed does not keep the others. After a crash the next start finishes only the
+object that a record names, and only if nothing new is beside what is left of it. A
+whole record of this folder without a retired image has nothing left to allow and
+goes; any other doubt, such as a torn record or a `.spent-` name without one, stays.
+
+The folder of updates is Farol's own. Not defended is a change that somebody makes
+inside the folders of an application that Farol has already retired.
 
 A failed deletion shows no error, blocks neither another image nor an update, and is
 tried again at the next start.

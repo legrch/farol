@@ -160,7 +160,7 @@ even a second one over the same profile, keeps its download.
 because a download outlives the fifteen seconds of a request. `begin` names one
 work and its body and answers its identity; a second work while one runs is refused
 `update_delivery_busy`. Only a `sweep` runs beside another work. `wait` answers the state when the work ended, when its
-progress moved, or at its deadline, and changes nothing. `cancel` ends what is on
+progress moved, or at its deadline, and changes nothing. `cancel` ends the `sweep` if it says so, or else what is on
 the network, for good; a package that arrived is judged to its end. A failure says
 its code, a reason, and `unknown` where what is on disk was not established.
 `apps/desktop/update/delivery.ts` is its one caller. It names the extractor, the
