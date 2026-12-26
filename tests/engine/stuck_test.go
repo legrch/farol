@@ -79,12 +79,16 @@ func TestASecondCoreChangesNothingOfTheLivingOne(t *testing.T) {
 
 // killOnce kills the engine once what it was asked has left its trace on disk.
 // A wait of a fixed length ends before that on a busy machine.
-func (e *engine) killOnce(left func() bool) {
+// later is how much further the engine gets.
+func (e *engine) killOnce(left func() bool, later ...time.Duration) {
 	e.t.Helper()
 	for deadline := time.Now().Add(answerBound); !left(); time.Sleep(2 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			e.t.Fatal("the engine left no trace of what it was asked")
 		}
+	}
+	for _, more := range later {
+		time.Sleep(more)
 	}
 	e.kill(e.t)
 }
@@ -187,14 +191,13 @@ func (e *engine) takes(client tunnel) {
 func TestTheNextCoreIsNotBoundByAStopItsPredecessorLeft(t *testing.T) {
 	t.Parallel()
 	for name, member := range map[string]bool{"a slow client": false, "a living member": true} {
-		for _, into := range []time.Duration{100 * time.Millisecond, 300 * time.Millisecond} {
-			t.Run(name+" "+into.String(), func(t *testing.T) {
+		for _, later := range []time.Duration{0, 200 * time.Millisecond} {
+			t.Run(name+" "+later.String(), func(t *testing.T) {
 				t.Parallel()
 				fx, e, client := changing(t, member)
 				address := fx.runs(t)[0]
 				e.start("computer.authority.change", fx.another(t), "add")
-				time.Sleep(into)
-				e.kill(t)
+				e.killOnce(func() bool { return fx.unfinished(t) != "" }, later)
 				gone(t, address)
 				if fx.unfinished(t) == "" {
 					t.Fatal("the kill left no unfinished Stop")
