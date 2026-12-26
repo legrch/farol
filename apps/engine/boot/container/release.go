@@ -65,6 +65,11 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 // ReleaseLiveHelper is the role of the live updater helper.
 func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
 
+// ReleaseCleanup builds the extraction owner without opening a server.
+func ReleaseCleanup(buildID string) slotcommand.Cleanup {
+	return slotcommand.Cleanup{BuildID: buildID, Clean: deliveryrepo.New().CleanLocal}
+}
+
 // ReleasePlacement builds only the standalone staging operation.
 func ReleasePlacement(buildID string) slotcommand.Placement {
 	return slotcommand.Placement{BuildID: buildID, Place: deliveryrepo.New().PlaceLocal}

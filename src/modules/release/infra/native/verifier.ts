@@ -336,6 +336,11 @@ export function createUpdatePackageVerifier(
     }> | null>;
     // Electron callers supply physical removal; ASAR files are not directories.
     removeDirectory?(directory: string, force: boolean): Promise<void>;
+    discardHeld?(
+      descriptor: Readonly<{ fd: number }>,
+      directory: string,
+      handle: string,
+    ): Promise<void>;
     // One `ps` read. It identifies this process and its children in each
     // extraction's lease; the default is the updater's own start capture.
     processTable?: ProcessRead;
@@ -351,7 +356,13 @@ export function createUpdatePackageVerifier(
     options.removeDirectory ??
     ((directory: string, force: boolean) =>
       fs.rm(directory, { recursive: true, force }));
-  const verified = new Map<string, VerifiedStagedPackage>();
+  const verified = new Map<
+    string,
+    {
+      result: VerifiedStagedPackage | null;
+      dispose: (remove: boolean) => Promise<void>;
+    }
+  >();
   return {
     async verifyPackage(
       handle: string,
@@ -391,7 +402,44 @@ export function createUpdatePackageVerifier(
       const stagingRoot = await fs.mkdtemp(
         path.join(await fs.realpath(options.stagingParent), EXTRACTION_PREFIX),
       );
+      const discardHeld = options.discardHeld;
+      let pinned: Awaited<ReturnType<typeof fs.open>> | undefined;
+      let consumed = false;
+      const dispose = async (remove: boolean) => {
+        if (consumed) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+        consumed = true;
+        if (!discardHeld) {
+          if (remove) await removeDirectory(stagingRoot, true);
+          return;
+        }
+        if (!pinned) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+        try {
+          if (remove) await discardHeld(pinned, stagingRoot, handle);
+        } finally {
+          await pinned.close();
+        }
+      };
       try {
+        if (discardHeld) {
+          pinned = await fs.open(
+            stagingRoot,
+            constants.O_DIRECTORY |
+              constants.O_NOFOLLOW |
+              constants.O_RDONLY |
+              constants.O_NONBLOCK,
+          );
+          const held = await pinned.stat({ bigint: true });
+          const named = await fs.lstat(stagingRoot, { bigint: true });
+          if (
+            !held.isDirectory() ||
+            !named.isDirectory() ||
+            held.dev !== named.dev ||
+            held.ino !== named.ino ||
+            (held.mode & 0o777n) !== 0o700n ||
+            Number(held.uid) !== process.geteuid?.()
+          )
+            throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+        }
         const lease = createLeaseWriter({
           directory: stagingRoot,
           ownerPid: process.pid,
@@ -535,11 +583,11 @@ export function createUpdatePackageVerifier(
         if (!measuredMatches(identity, expected))
           throw new PackageVerificationError("package_mismatch");
         const result = { identity, stagedAppPath, stagingRoot };
-        verified.set(handle, result);
+        verified.set(handle, { result, dispose });
         return result;
       } catch (cause) {
         try {
-          await removeDirectory(stagingRoot, true);
+          await dispose(true);
         } catch (cleanupError) {
           throw new PackageVerificationError("cleanup_unknown", cleanupError);
         }
@@ -558,11 +606,23 @@ export function createUpdatePackageVerifier(
     },
     /** In-memory binding only. After restart, reverify the opaque handle. */
     verifiedAppPath(handle: string): string | null {
-      return verified.get(handle)?.stagedAppPath ?? null;
+      return verified.get(handle)?.result?.stagedAppPath ?? null;
     },
     async discard(handle: string): Promise<void> {
       const result = verified.get(handle);
-      if (result) await removeDirectory(result.stagingRoot, true);
+      if (result) {
+        result.result = null;
+        await result.dispose(true);
+      }
+      verified.delete(handle);
+    },
+    // Losing the placement reply closes our descriptor without deleting evidence.
+    async abandon(handle: string): Promise<void> {
+      const result = verified.get(handle);
+      if (result) {
+        result.result = null;
+        await result.dispose(false);
+      }
       verified.delete(handle);
     },
   };

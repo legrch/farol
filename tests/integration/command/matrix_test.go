@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 )
 
-// Without the native fixture, the eight commands that refuse every pre-effect
+// Without the native fixture, the nine commands that refuse every pre-effect
 // input in the same way (see command_test.go) still differ in how far a
 // well-formed frame of their own schema travels. This matrix feeds each of them
 // the minimal frame of every schema and records what came back. A frame of the
@@ -23,7 +23,7 @@ import (
 // at a /nonexistent root, which fails with that command's own diagnostic; a
 // foreign frame is refused earlier by the canonical-field check (exit 2, no
 // bytes). Nothing is created, read or opened outside /nonexistent, and
-// publish-installed-slot-binding and place-verified-update are never given a valid build id, which would
+// the descriptor commands are never given a valid build id, which would
 // make it read descriptor 3.
 
 const matrixRoot = "/nonexistent"
@@ -75,8 +75,9 @@ const (
 )
 
 var (
-	invalidPlacement = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
-	matrixForeign    = matrixCell{2, ""}
+	invalidExtraction = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
+	invalidPlacement  = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
+	matrixForeign     = matrixCell{2, ""}
 	// Frames in matrixFrames order: preserved, empty, installed-empty, prepared, bare.
 	matrixWant = map[string]struct {
 		root      string
@@ -95,13 +96,14 @@ var (
 		// Takes no stdin: every frame is left unread.
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
 		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
+		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
 	}
 )
 
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {

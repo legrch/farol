@@ -13,6 +13,7 @@ vi.mock("node:child_process", async (original) => ({
 import {
   publishInstalledOperationBinding,
   placeVerifiedUpdate,
+  discardVerifiedExtraction,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
 
@@ -303,6 +304,37 @@ it.each(["UPDATE_PLACED\n", "SLOT_BINDING_OK\n", ""])(
     else
       await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
     expect(close).toHaveBeenCalledOnce();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["EXTRACTION_CLEARED\n", "UPDATE_PLACED\n", ""])(
+  "checks the held extraction reply %j",
+  async (reply) => {
+    const helper = goHelper();
+    const pending = discardVerifiedExtraction(
+      helper,
+      { fd: 91 },
+      "/private/source/farol-update-verify-b12345",
+      "/private/source/archive.zip",
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "discard-verified-extraction",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 91]);
+    expect(Buffer.concat(request).toString()).toBe(
+      "farol-update-verify-b12345\n/private/source/archive.zip",
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "EXTRACTION_CLEARED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
     expect(fake.spawn).toHaveBeenCalledOnce();
   },
 );

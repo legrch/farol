@@ -16,6 +16,17 @@ const fixture = vi.hoisted(() => ({
   events: [] as string[],
   writes: [] as { file: string; data: string; options: unknown }[],
   renames: [] as { from: string; to: string }[],
+  held: {
+    fd: 37,
+    close: vi.fn(async () => {}),
+    stat: vi.fn(async () => ({
+      isDirectory: () => true,
+      dev: 1n,
+      ino: 2n,
+      mode: 0o700n,
+      uid: BigInt(process.geteuid!()),
+    })),
+  },
   childPid: 4242,
   gate: null as ((pid: number) => Promise<void>) | null,
   starts: ((pid: number): string | null =>
@@ -47,6 +58,7 @@ function fileStats(bytes: Buffer) {
 vi.mock("node:fs/promises", () => ({
   default: {
     lstat: vi.fn(async (file: string) => {
+      if (file === stage) return fixture.held.stat();
       if (file === parent)
         return {
           isDirectory: () => true,
@@ -59,6 +71,7 @@ vi.mock("node:fs/promises", () => ({
       return fileStats(bytes);
     }),
     open: vi.fn(async (file: string) => {
+      if (file === stage) return fixture.held;
       const bytes = fixture.files.get(file);
       if (!bytes) throw new Error("missing scripted file");
       return {
@@ -228,6 +241,10 @@ function prepare(
   executionResources?: Parameters<
     typeof createUpdatePackageVerifier
   >[0]["executionResources"],
+  heldOptions?: Pick<
+    Parameters<typeof createUpdatePackageVerifier>[0],
+    "discardHeld" | "removeDirectory"
+  >,
 ) {
   const docs = documents();
   const originalCoreHash = docs.embedded.entrySha256["core-artifact.json"];
@@ -256,6 +273,7 @@ function prepare(
     verifierPath: contentVerifier,
     nodeExecutable: "/fixture-node",
     ...(executionResources ? { executionResources } : {}),
+    ...heldOptions,
     archivePathForHandle: async () => "/fixture-download/owned.zip",
     processTable: async (pid: number) => {
       await fixture.gate?.(pid);
@@ -870,5 +888,79 @@ describe("extraction on a full disk", () => {
     await expect(
       verifier.verifyPackage("handle", expected),
     ).rejects.toMatchObject({ code: "archive_refused" });
+  });
+});
+
+describe("held extraction", () => {
+  it("uses the pinned descriptor on validation failure and closes it once", async () => {
+    const discardHeld = vi.fn().mockResolvedValue(undefined);
+    const removeDirectory = vi.fn();
+    const verifier = prepare(
+      (docs) => {
+        docs.artifact.schema = 5;
+      },
+      undefined,
+      { discardHeld, removeDirectory },
+    );
+    await expect(
+      verifier.verifyPackage("opaque", expected),
+    ).rejects.toMatchObject({ code: "package_mismatch" });
+    expect(discardHeld).toHaveBeenCalledOnce();
+    expect(discardHeld).toHaveBeenCalledWith(fixture.held, stage, "opaque");
+    expect(fixture.held.close).toHaveBeenCalledOnce();
+    expect(removeDirectory).not.toHaveBeenCalled();
+    expect(fs.rm).not.toHaveBeenCalled();
+  });
+
+  it("discards a successful extraction through the original descriptor once", async () => {
+    const discardHeld = vi.fn().mockResolvedValue(undefined);
+    const removeDirectory = vi.fn();
+    const verifier = prepare(undefined, undefined, {
+      discardHeld,
+      removeDirectory,
+    });
+    await verifier.verifyPackage("opaque", expected);
+    expect(fixture.held.close).not.toHaveBeenCalled();
+    await verifier.discard("opaque");
+    await verifier.discard("opaque");
+    expect(discardHeld).toHaveBeenCalledOnce();
+    expect(discardHeld).toHaveBeenCalledWith(fixture.held, stage, "opaque");
+    expect(fixture.held.close).toHaveBeenCalledOnce();
+    expect(removeDirectory).not.toHaveBeenCalled();
+    expect(fs.rm).not.toHaveBeenCalled();
+  });
+
+  it("abandons a lost reply by closing without deletion", async () => {
+    const discardHeld = vi.fn();
+    const removeDirectory = vi.fn();
+    const verifier = prepare(undefined, undefined, {
+      discardHeld,
+      removeDirectory,
+    });
+    await verifier.verifyPackage("opaque", expected);
+    await verifier.abandon("opaque");
+    await verifier.abandon("opaque");
+    expect(fixture.held.close).toHaveBeenCalledOnce();
+    expect(discardHeld).not.toHaveBeenCalled();
+    expect(removeDirectory).not.toHaveBeenCalled();
+    expect(fs.rm).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat a refused cleanup or fall back to path removal", async () => {
+    const discardHeld = vi.fn().mockRejectedValue(new Error("unknown"));
+    const removeDirectory = vi.fn();
+    const verifier = prepare(undefined, undefined, {
+      discardHeld,
+      removeDirectory,
+    });
+    await verifier.verifyPackage("opaque", expected);
+    await expect(verifier.discard("opaque")).rejects.toThrow();
+    expect(verifier.verifiedAppPath("opaque")).toBeNull();
+    await expect(verifier.discard("opaque")).rejects.toThrow();
+    expect(discardHeld).toHaveBeenCalledOnce();
+    expect(discardHeld).toHaveBeenCalledWith(fixture.held, stage, "opaque");
+    expect(fixture.held.close).toHaveBeenCalledOnce();
+    expect(removeDirectory).not.toHaveBeenCalled();
+    expect(fs.rm).not.toHaveBeenCalled();
   });
 });

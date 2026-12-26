@@ -57,7 +57,13 @@ func (r *Repo) placeLocal(ctx context.Context, root string, parent *os.File, nam
 		return errChanged
 	}
 	base := root
+	var download *holding
 	if kept.ID != "" {
+		download, err = hold(root, delivery.FolderPrefix+kept.ID)
+		if err != nil {
+			return err
+		}
+		defer download.close()
 		base = filepath.Join(root, delivery.FolderPrefix+kept.ID)
 	}
 	from, err := hold(base, name)
@@ -89,7 +95,7 @@ func (r *Repo) placeLocal(ctx context.Context, root string, parent *os.File, nam
 		return errChanged
 	}
 	check := func(ctx context.Context) error {
-		if ctx.Err() != nil || os.Getppid() != pid || !claim.Current(nil) || from.placed() != nil || to.placed() != nil {
+		if ctx.Err() != nil || os.Getppid() != pid || !claim.Current(nil) || (download != nil && download.placed() != nil) || from.placed() != nil || to.placed() != nil {
 			return errChanged
 		}
 		current, _, err := ReadUpTo(int(from.itself.Fd()), lease.File, lease.MaxBytes)

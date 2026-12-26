@@ -50,6 +50,7 @@ import {
   INSTALLED_SLOT_BINDING_FILE,
   publishInstalledOperationBinding,
   placeVerifiedUpdate,
+  discardVerifiedExtraction,
   type InstalledAppLocation,
   startInstalledUpdateHelper,
   type InstalledUpdateOperation,
@@ -1335,6 +1336,27 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       extractorPath: path.join(options.directory, "update-archive.py"),
       verifierPath: path.join(options.directory, "update-package.mjs"),
       removeDirectory: options.removeDirectory,
+      ...(supervised
+        ? {
+            discardHeld: async (
+              fd: Readonly<{ fd: number }>,
+              directory: string,
+              handle: string,
+            ) => {
+              const go = installedGoSlotBindingHelper({
+                compiledArtifact: options.goCoreArtifact,
+                build: options.goCoreBuild ?? options.build,
+                directory: options.directory,
+                recheck: async () => {
+                  if (!(await supervised.verifyResources()))
+                    throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
+                },
+                beforeEffect: () => undefined,
+              });
+              await discardVerifiedExtraction(go, fd, directory, handle);
+            },
+          }
+        : {}),
       executionResources: async () => {
         const captured = await requireExecution();
         if (!captured) return null;
@@ -3744,6 +3766,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (!supervised && !quitContext) options.quit();
         return { status: "accepted" };
       } catch {
+        if (preparationUnanswered && !delivery && supervised && verified) {
+          await verifier.abandon(verified.handle).catch(() => undefined);
+          verified = null;
+        }
         if (preparationUnanswered && quitContext && expired())
           return quitFailureHandoff(true);
         if (preparationUnanswered)

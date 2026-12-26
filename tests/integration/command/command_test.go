@@ -55,6 +55,7 @@ var applicationCommands = []string{
 	"prepare-preserved-recovery",
 	"publish-installed-slot-binding",
 	"place-verified-update",
+	"discard-verified-extraction",
 	"prepare-empty-recovery",
 	"inspect-empty-recovery",
 	"inspect-prepared-empty-recovery",
@@ -176,6 +177,12 @@ func applicationCases() []applicationCase {
 		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64), "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
 		applicationCase{name: "short-build", args: []string{"--build-id", "development", "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
 	)
+	const badExtraction = "UPDATE_EXTRACTION_INPUT_INVALID\n"
+	invalidExtraction := &applicationCase{code: 2, diagnostics: badExtraction}
+	refuse("discard-verified-extraction", invalidExtraction, invalidExtraction, invalidExtraction,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badExtraction},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badExtraction},
+	)
 	refuse("inspect-empty-recovery",
 		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"}, nil,
@@ -296,7 +303,7 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 }
 
 func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
-	// Each of the 17 names is dispatched to its command, never to the usage
+	// Each of the 18 names is dispatched to its command, never to the usage
 	// refusal of an unknown first token. One extra argument keeps every command
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
@@ -313,8 +320,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 17 {
-		t.Errorf("commands = %d, want 17", len(applicationCommands))
+	if len(applicationCommands) != 18 {
+		t.Errorf("commands = %d, want 18", len(applicationCommands))
 	}
 }
 
