@@ -433,33 +433,34 @@ describe("supervised update composition (mocked lifecycle)", () => {
     },
   );
 
-  it.each([".ready-exchange", ".retiring-interrupted"])(
-    "blocks %s before Quit even when replacing Ready",
-    async (name) => {
-      input.replaceReady = {
-        recordSha256: "a".repeat(64),
-        buildId: "b".repeat(64),
-      };
-      ports.ready.mockResolvedValue(true);
-      const directory = path.join(
-        root,
-        "Library/Application Support/io.github.legrch.farol/installed-updates",
-      );
-      await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-      const file = path.join(directory, name);
-      await fs.writeFile(file, "original unknown record", { mode: 0o600 });
-      expect(await runSupervisedUpdate(input)).toMatchObject({
-        status: "blocked",
-        code: "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
-        predecessorClosed: false,
-        helper: null,
-      });
-      expect(await fs.readFile(file, "utf8")).toBe("original unknown record");
-      expect(predecessor.requestQuit).not.toHaveBeenCalled();
-      expect(ports.backup).not.toHaveBeenCalled();
-      expect(ports.create).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ".ready-exchange",
+    ".retiring-interrupted",
+    ".retiring-record-fixture",
+  ])("blocks %s before Quit even when replacing Ready", async (name) => {
+    input.replaceReady = {
+      recordSha256: "a".repeat(64),
+      buildId: "b".repeat(64),
+    };
+    ports.ready.mockResolvedValue(true);
+    const directory = path.join(
+      root,
+      "Library/Application Support/io.github.legrch.farol/installed-updates",
+    );
+    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+    const file = path.join(directory, name);
+    await fs.writeFile(file, "original unknown record", { mode: 0o600 });
+    expect(await runSupervisedUpdate(input)).toMatchObject({
+      status: "blocked",
+      code: "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
+      predecessorClosed: false,
+      helper: null,
+    });
+    expect(await fs.readFile(file, "utf8")).toBe("original unknown record");
+    expect(predecessor.requestQuit).not.toHaveBeenCalled();
+    expect(ports.backup).not.toHaveBeenCalled();
+    expect(ports.create).not.toHaveBeenCalled();
+  });
 
   it("does not perform a second Quit when the original outcome is lost", async () => {
     predecessor.requestQuit.mockRejectedValue(

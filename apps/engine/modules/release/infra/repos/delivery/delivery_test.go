@@ -135,3 +135,74 @@ func TestIDsAreNewNames(t *testing.T) {
 		t.Error(one, two)
 	}
 }
+
+func TestWitnessRetirementNeverUnlinksProtocolNames(t *testing.T) {
+	for _, name := range []string{exchangeFile, retiringInterrupted} {
+		for _, when := range []string{"before move", "at unlink", "failure", "success"} {
+			t.Run(name+"/"+when, func(t *testing.T) {
+				root, r := updateRoot(t), New()
+				parent, err := os.Open(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer parent.Close()
+				write := func(data string) {
+					if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				write("original")
+				move, unlink := r.system.exclusive, r.system.unlink
+				r.system.exclusive = func(fd int, from, to string) error {
+					if from == name && when == "before move" {
+						write("foreign")
+					}
+					return move(fd, from, to)
+				}
+				r.system.unlink = func(fd int, path string, flags int) error {
+					if path == name {
+						t.Fatal("unlinked protocol name")
+					}
+					if when == "at unlink" {
+						write("foreign")
+					}
+					if when == "failure" {
+						return errChanged
+					}
+					return unlink(fd, path, flags)
+				}
+				err = r.retireWitness(parent, name, digestOf([]byte("original")), func() bool { return true })
+				if when == "success" {
+					if err != nil || !r.absent(root, name) {
+						t.Fatal(err)
+					}
+					return
+				}
+				want := "foreign"
+				if when == "failure" {
+					want = "original"
+				}
+				if err == nil || content(t, root, name) != want {
+					t.Fatal("lost witness")
+				}
+				if owner, e := New().Claim(root); e == nil {
+					owner.Release()
+					t.Fatal("unfenced conflict")
+				}
+			})
+		}
+	}
+}
+
+func TestInterruptedWitnessMoveFencesFreshStart(t *testing.T) {
+	root := updateRoot(t)
+	r := New()
+	name := retirementPrefix + r.ID()
+	if err := os.WriteFile(filepath.Join(root, name), []byte("evidence"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
+	if got, _ := fresh.start(t, r); got != "UPDATE_RECOVERY_UNAVAILABLE" || content(t, root, name) != "evidence" {
+		t.Fatal(got)
+	}
+}

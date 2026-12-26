@@ -1568,20 +1568,21 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       expect(mocks.helper).not.toHaveBeenCalled();
       return view;
     }
-    it.each([".ready-exchange", ".retiring-interrupted"])(
-      "blocks startup on unresolved %s",
-      async (name) => {
-        await left(async () => another);
-        const file = path.join(updates(), name);
-        await fs.writeFile(file, "held", { mode: 0o600 });
-        expect(await start()).toMatchObject({
-          phase: "failed",
-          recoveryRequired: true,
-        });
-        expect(await fs.readFile(file, "utf8")).toBe("held");
-        expect(mocks.retireInterruptedDownload).not.toHaveBeenCalled();
-      },
-    );
+    it.each([
+      ".ready-exchange",
+      ".retiring-interrupted",
+      ".retiring-record-fixture",
+    ])("blocks startup on unresolved %s", async (name) => {
+      await left(async () => another);
+      const file = path.join(updates(), name);
+      await fs.writeFile(file, "held", { mode: 0o600 });
+      expect(await start()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      expect(await fs.readFile(file, "utf8")).toBe("held");
+      expect(mocks.retireInterruptedDownload).not.toHaveBeenCalled();
+    });
     const listed = async () => (await fs.readdir(updates())).sort();
     const another = { dev: "1", ino: "2", birthtimeNs: "3" };
     const unrecorded = async () => {

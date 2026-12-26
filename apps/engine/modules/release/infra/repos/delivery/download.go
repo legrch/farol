@@ -310,7 +310,7 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		if r.system.exchange(at, exchangeFile, target) != nil || r.system.sync(parent) != nil || !matches(target, digest) || !current() || !matches(exchangeFile, previous) {
 			return errChanged
 		}
-		err = r.system.unlink(at, exchangeFile, 0)
+		err = r.retireWitness(parent, exchangeFile, previous, func() bool { return current() && matches(target, digest) })
 	}
 	if err != nil || r.system.sync(parent) != nil || !current() || !matches(target, digest) {
 		return errChanged

@@ -41,7 +41,7 @@ func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
 	}
 	// Do not run ordinary cleanup against one half of an interrupted exchange.
 	at := int(directory.Fd())
-	if !held.Current(nil) || !r.absentIn(at, exchangeFile) || !r.absentIn(at, retiringInterrupted) {
+	if !held.Current(nil) || !r.absentIn(at, exchangeFile) || !r.absentIn(at, retiringInterrupted) || !noRetirement(directory) {
 		held.Release()
 		return nil, errChanged
 	}

@@ -102,7 +102,7 @@ func (r *Repo) retireInterrupted(ctx context.Context, root string, parent *os.Fi
 	if !after() || r.system.sync(parent) != nil || !after() {
 		return errChanged
 	}
-	if r.system.unlink(at, retiringInterrupted, 0) != nil || r.system.sync(parent) != nil || !current() || !verifyReceipt() || !absent() || !r.absentIn(at, intentFile) || !r.absentIn(at, retiringInterrupted) {
+	if r.retireWitness(parent, retiringInterrupted, pending, func() bool { return current() && verifyReceipt() && absent() && r.absentIn(at, intentFile) }) != nil || r.system.sync(parent) != nil || !current() || !verifyReceipt() || !absent() || !r.absentIn(at, intentFile) || !r.absentIn(at, retiringInterrupted) {
 		return errChanged
 	}
 	return nil

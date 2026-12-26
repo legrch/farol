@@ -2192,6 +2192,12 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         (await lstatOrNull(path.join(root, ".retiring-interrupted")))
       )
         return stagingUnknown();
+      if (await lstatOrNull(root)) {
+        for await (const entry of await fs.opendir(root)) {
+          if (entry.name.startsWith(".retiring-record-"))
+            return stagingUnknown();
+        }
+      }
       downloadRaw = await readDownloadPending(
         pendingDownloadFile,
         (file) =>

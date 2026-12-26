@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -204,4 +205,59 @@ func (r *Repo) drop(directory *os.File, name string) error {
 		return err
 	}
 	return r.system.sync(directory)
+}
+
+// retireWitness never unlinks a protocol name. The owner holds the profile
+// claim throughout. Move to a fresh private name, check the displaced bytes
+// and the pinned inode, and require proof that this inode lost its only link.
+// A replacement at the protocol name is left intact and prevents success.
+func (r *Repo) retireWitness(parent *os.File, name, digest string, current func() bool) error {
+	at := int(parent.Fd())
+	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	var before unix.Stat_t
+	if unix.Fstat(fd, &before) != nil || before.Mode&unix.S_IFMT != unix.S_IFREG || before.Nlink != 1 || !current() {
+		return errChanged
+	}
+	private := retirementPrefix + r.ID()
+	if err = r.system.exclusive(at, name, private); err != nil {
+		return errChanged
+	}
+	restore := func() error {
+		// Exclusive restoration can never replace a newly arrived witness.
+		return errors.Join(errChanged, r.system.exclusive(at, private, name), r.system.sync(parent))
+	}
+	var held, named unix.Stat_t
+	data, _, err := Read(at, private)
+	if err != nil || data == nil || digestOf(data) != digest || !current() || !r.absentIn(at, name) || unix.Fstat(fd, &held) != nil || unix.Fstatat(at, private, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !same(held, named) || held.Nlink != 1 || held.Dev != before.Dev || held.Ino != before.Ino {
+		return restore()
+	}
+	if err = r.system.unlink(at, private, 0); err != nil {
+		return restore()
+	}
+	if unix.Fstat(fd, &held) != nil || held.Nlink != 0 || !r.absentIn(at, private) || !r.absentIn(at, name) || !current() {
+		return errChanged
+	}
+	return nil
+}
+
+const retirementPrefix = ".retiring-record-"
+
+// An incomplete move is never inferred to be a completed retirement.
+// Claim supplies its own freshly opened directory description.
+func noRetirement(directory *os.File) bool {
+	for {
+		names, err := directory.Readdirnames(64)
+		for _, name := range names {
+			if strings.HasPrefix(name, retirementPrefix) {
+				return false
+			}
+		}
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+	}
 }
