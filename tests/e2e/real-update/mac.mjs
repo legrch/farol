@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { treeDigest } from "../../../tooling/artifact-digest.mjs";
 import { HOSTS, recordedHeaders } from "./github.mjs";
 
 export const APP = "/Applications/Farol.app";
@@ -519,6 +520,22 @@ export function applicationsLeft(folder = updates) {
   };
   visit("");
   return left.sort();
+}
+
+/** Why the images below the folder of updates are not the one image of the
+ * running build, a real folder that holds that build; null when they are. */
+export async function imageLeft(
+  digest,
+  folder = updates,
+  measure = treeDigest,
+) {
+  const left = applicationsLeft(folder);
+  const own = `installed-execution/${digest}/Farol.app`;
+  if (left.length !== 1 || left[0] !== own)
+    return `left: ${left.join(", ") || "none"}`;
+  // applicationsLeft follows no link: this is a folder.
+  const found = await measure(path.join(folder, own));
+  return found === digest ? null : `${own} holds ${found}`;
 }
 
 export function readRecord(name) {

@@ -224,16 +224,15 @@ async function settled(window, to) {
     return last?.phase === "completed" && last.operation?.target.version === to;
   });
   const last = mac.readRecord("last-update.json");
-  const own = `installed-execution/${last.operation.target.digest}/Farol.app`;
   // Farol removes the others behind its start.
-  let left = [];
+  let wrong = "not looked at";
   try {
-    await until("no earlier application is left", 180, () => {
-      left = mac.applicationsLeft();
-      return left.every((name) => name === own);
+    await until("only the running image is left", 180, async () => {
+      wrong = await mac.imageLeft(last.operation.target.digest);
+      return wrong === null;
     });
   } finally {
-    say(`applications below the updates: ${left.join(", ") || "none"}`);
+    say(`applications below the updates: ${wrong ?? "only the running one"}`);
   }
   if (fs.existsSync(path.join(mac.updates, "download-pending.json")))
     throw new Error("DOWNLOAD_RECORD_LEFT");
