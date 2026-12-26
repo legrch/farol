@@ -509,7 +509,10 @@ describe("installed update orchestration (port fixture, no native or GitHub acce
     const { updater, ports } = fixture();
     const historical: ReadyUpdate = {
       ...staged,
-      manifest: { ...staged.manifest, repository: "legrch/farol-releases" },
+      manifest: {
+        ...staged.manifest,
+        repository: "legrch/farol-releases",
+      } as ReadyUpdate["manifest"],
     };
     ports.recover.mockResolvedValueOnce({ ok: true, update: historical });
     await updater.initialize();

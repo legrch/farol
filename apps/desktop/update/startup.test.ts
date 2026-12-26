@@ -811,7 +811,12 @@ describe("observeSharedSlotStartup", () => {
     f.records.set(app + ".receipt.json", receipt());
     f.records.set(custodyFile, { schema: "farol.bootstrap-install/2" });
     await rejectsWith(f.observe(), "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-    expect(f.events).toEqual(["current.json"]);
+    // A signed copy's records come before it: settling it writes.
+    expect(f.events).toEqual([
+      "publisher.json",
+      "adopted-baseline.json",
+      "current.json",
+    ]);
   });
 
   describe("a promoted build", () => {
@@ -842,6 +847,8 @@ describe("observeSharedSlotStartup", () => {
       f.records.set(app + ".receipt.json", receipt());
       await f.observe();
       expect(f.events).toEqual([
+        "publisher.json",
+        "adopted-baseline.json",
         "current.json",
         "ready.json",
         "last-update.json",

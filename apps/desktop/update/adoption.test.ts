@@ -266,7 +266,12 @@ describe("the records of a signed copy", () => {
       sourceTreeDigest: digest("c"),
     };
     const read = (over: Partial<BuildIdentity>, team?: string) =>
-      readAdoptedRecord({ ...at, build: { ...signed, ...over }, team });
+      readAdoptedRecord({
+        ...at,
+        file: path.join(at.root, "adopted-baseline.json"),
+        build: { ...signed, ...over },
+        team,
+      });
     expect(await read({}, signedCases.team)).toEqual({
       kind: "expected",
       expected: { digest: digest("d"), version: "1.0.0", buildId: digest("a") },
