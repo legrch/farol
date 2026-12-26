@@ -68,6 +68,7 @@ describe("Update sheet", () => {
   it("offers download, skip and later for an available version", () => {
     const { host, button, facade } = mount({
       phase: "available",
+      offer: "owner.1",
       version: "1.0.0",
       deferred: false,
       checkedAt: 1,
@@ -76,14 +77,37 @@ describe("Update sheet", () => {
       "Version 1.0.0 is available to download.",
     );
     act(() => button("Download Update")?.click());
-    expect(facade.update).toHaveBeenCalledWith("download");
+    expect(facade.update).toHaveBeenCalledWith("download", "owner.1");
     act(() => button("Skip This Version")?.click());
-    expect(facade.update).toHaveBeenCalledWith("skip");
+    expect(facade.update).toHaveBeenCalledWith("skip", "owner.1");
+  });
+
+  it("keeps all displayed choices disabled until an offer is available", () => {
+    const { button, facade } = mount({
+      phase: "available",
+      version: "1.0.0",
+      deferred: false,
+    });
+    for (const label of [
+      "Download Update",
+      "Skip This Version",
+      "Remind Me Later",
+    ]) {
+      expect(button(label)?.disabled).toBe(true);
+      act(() => button(label)?.click());
+    }
+    expect(facade.update).not.toHaveBeenCalled();
   });
 
   it("disables the available actions while an update intent is pending", () => {
     const { button } = mount(
-      { phase: "available", version: "1.0.0", deferred: false, checkedAt: 1 },
+      {
+        phase: "available",
+        offer: "owner.1",
+        version: "1.0.0",
+        deferred: false,
+        checkedAt: 1,
+      },
       { intents: { update: { id: "update", state: "pending", code: null } } },
     );
     expect(button("Download Update")?.disabled).toBe(true);
@@ -93,6 +117,7 @@ describe("Update sheet", () => {
   it("restarts only with the confirmed version and closes after later", async () => {
     const { button, facade } = mount({
       phase: "ready",
+      offer: "owner.1",
       version: "1.0.0",
       deferred: false,
       blockedBy: null,
@@ -101,7 +126,7 @@ describe("Update sheet", () => {
     act(() => button("Install and Relaunch")?.click());
     expect(facade.update).toHaveBeenCalledWith("restart-confirmed", "1.0.0");
     await act(async () => button("Remind Me Later")?.click());
-    expect(facade.update).toHaveBeenCalledWith("later");
+    expect(facade.update).toHaveBeenCalledWith("later", "owner.1");
     expect(facade.overlay).toHaveBeenCalledWith("none");
   });
 
