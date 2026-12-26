@@ -333,6 +333,7 @@ export async function writeRecord(
   file: string,
   value: unknown,
   beforeEffect: () => void = () => undefined,
+  expectedDigest?: string,
 ): Promise<void> {
   const bytes = recordBytes(value);
   if (Buffer.byteLength(bytes) > MAX_RECORD_BYTES)
@@ -350,6 +351,17 @@ export async function writeRecord(
       await fd.close();
     }
     beforeEffect();
+    if (expectedDigest !== undefined) {
+      // The profile owner serializes writers. Check the original bytes again
+      // after syncing the temporary file, just before replacing the name.
+      let observed: string | null = null;
+      await readRecord(file, true, (digest) => {
+        observed = digest;
+      });
+      if (observed !== expectedDigest)
+        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+      beforeEffect();
+    }
     await fs.rename(temporary, file);
   } catch (error) {
     // Not renamed: the name is this call's own and nobody reads it, and on a

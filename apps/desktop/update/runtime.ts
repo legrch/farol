@@ -1476,13 +1476,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   // The digest of the ready record that this start admitted, or wrote since. Any
   // other content is somebody else's, and a restart does not write over it.
   let readyDigest: string | null = null;
-  const writeReady = async (beforeEffect?: () => void) => {
+  const writeReady = async (beforeEffect?: () => void, expected?: string) => {
     readyDigest = null;
     const digest = createHash("sha256")
       .update(recordBytes(retained))
       .digest("hex");
-    await writeRecord(readyFile, retained, beforeEffect);
+    await writeRecord(readyFile, retained, beforeEffect, expected);
     readyDigest = digest;
+    return digest;
   };
   const readReady = (file: string) =>
     readRecord(file, true, (digest) => {
@@ -3569,9 +3570,22 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         } else {
           await wait(() => writeReady(ensureActive));
         }
+        let previous = readyDigest;
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),
         );
+        if (
+          !previous ||
+          !(await wait(readyUnchanged)) ||
+          previous !== readyDigest
+        )
+          return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
+        const writeHandoff = async () => {
+          const expected = previous;
+          if (!expected || expected !== readyDigest)
+            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          previous = await wait(() => writeReady(ensureActive, expected));
+        };
         const handoff = await wait(() =>
           startInstalledUpdateHelper(
             helper,
@@ -3629,7 +3643,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                   ...retained!,
                   helper: { pid: spawned.pid, processStart: null },
                 };
-                await wait(() => writeReady(ensureActive));
+                await writeHandoff();
                 retained = {
                   ...retained,
                   helper: {
@@ -3639,7 +3653,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                     ),
                   },
                 };
-                await wait(() => writeReady(ensureActive));
+                await writeHandoff();
               },
             },
           ).then((handoff) => {
@@ -3675,14 +3689,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             helper: null,
             preparation: preparing,
           };
-          await wait(() => writeReady(ensureActive));
+          await writeHandoff();
           await wait(() => removePreparedCopy(preparing, ensureActive));
           retained = {
             ...retained,
             preparation: undefined,
             stagedIdentity: undefined,
           };
-          await wait(() => writeReady(ensureActive));
+          await writeHandoff();
           operation = null;
           keepAdmission = false;
           return {

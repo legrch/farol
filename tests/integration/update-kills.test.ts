@@ -1,9 +1,8 @@
 // An installed update on disposable Linux machines: the desktop's own code as a
 // process of its own, the real Go engine and helper, a GitHub that is a folder.
-// The app, its engine, the helper and the engine's one short publisher are killed
-// at the places that docs/installed-update-runtime.md names, one kill a machine,
-// alone and with the
-// other process right after. The owner then does only what the window offers,
+// The app, its engine (including binding publication) and the helper are killed
+// at durable boundaries, one kill per machine or with the other process killed
+// right after. The owner then does only what the window offers,
 // and ends on the new release, or on the old one where Farol cannot know what an
 // ended process did. What the machines have in place of macOS is said in
 // tests/support/update-desk/desk.ts, so codesign, open, renamex_np,

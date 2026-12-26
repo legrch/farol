@@ -4414,6 +4414,67 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     },
   );
 
+  it.each(["selection", "spawn", "PID sync", "start time"])(
+    "preserves a replacement ready during helper %s without sending the request",
+    async (boundary) => {
+      const controller = await prepared();
+      const foreign = await fs.readFile(ready);
+      const replace = () => writeFileSync(ready, foreign);
+      const qualify = mocks.goAdapter.getMockImplementation()!;
+      if (boundary === "selection")
+        mocks.goAdapter.mockImplementationOnce((...args) => {
+          replace();
+          return qualify(...args);
+        });
+      if (boundary === "start time")
+        mocks.captureStart.mockImplementation(async (pid) => {
+          if (pid === 123) replace();
+          return "fixture-start";
+        });
+      if (boundary === "PID sync") {
+        const open = fs.open.bind(fs);
+        vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+          const fd = await open(...args);
+          if (String(args[0]).startsWith(ready + ".") && args[1] === "wx") {
+            const sync = fd.sync.bind(fd);
+            vi.spyOn(fd, "sync").mockImplementation(async () => {
+              await sync();
+              replace();
+            });
+          }
+          return fd;
+        });
+      }
+      const send = vi.fn();
+      mocks.helper.mockImplementation(async (_helper, input, launch) => {
+        const operation = {
+          operationId: input.operationId,
+          pid: 123,
+          completion: new Promise(() => undefined),
+          observe: () => ({}),
+        };
+        if (boundary === "spawn") replace();
+        await launch.recordSpawn(operation);
+        send();
+        return { status: "ready", operation };
+      });
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      await controller.restart();
+      expect(mocks.helper).toHaveBeenCalledTimes(
+        boundary === "selection" ? 0 : 1,
+      );
+      expect(send).not.toHaveBeenCalled();
+      expect(await fs.readFile(ready)).toEqual(foreign);
+      expect(release).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
   it("recovers the recorded helper after interruption before readiness returns", async () => {
     const first = await prepared();
     let observed!: () => void;
