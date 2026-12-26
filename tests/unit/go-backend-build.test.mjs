@@ -280,6 +280,11 @@ async function fixture(options = {}) {
     path.join(root, "apps/engine/cmd/farol/main.go"),
     "package main\n// committed production entry\n",
   );
+  await fs.mkdir(path.join(root, "apps/engine/cmd/launcher"));
+  await fs.writeFile(
+    path.join(root, "apps/engine/cmd/launcher/main.go"),
+    "package main\n// committed launcher entry\n",
+  );
   if (options.devControl) {
     await fs.mkdir(path.join(root, "cmd/dev"), { recursive: true });
     await fs.writeFile(
@@ -344,6 +349,9 @@ async function fixture(options = {}) {
   bytes.write(options.embeddedBuildId ?? identity.buildId, 288);
   options.mutateBinary?.(bytes);
   await fs.writeFile(path.join(sdk, "test-binary"), bytes);
+  await fs.writeFile(path.join(sdk, "test-launcher"), "launcher fixture", {
+    mode: 0o500,
+  });
   const script = `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> ${quote(log)}
@@ -354,6 +362,10 @@ case "$1" in
       ${options.versionAction ?? ""}
       printf '%s\\n' ${quote(options.version ?? "go version go1.27.3 darwin/arm64")}
     else
+      case "$4" in */farol-launcher)
+        printf '%s\\n' ${quote(JSON.stringify(options.launcherInfo ?? binaryInfo({ Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: [] })))}
+        exit 0 ;;
+      esac
       ${options.identityAction ?? ""}
       printf '%s\\n' ${quote(options.rawInfo ?? JSON.stringify(options.info ?? binaryInfo({ Path: `${MODULE}/${entry}`, Deps: modules.inputs.map(({ modulePath, version }, index) => ({ Path: modulePath, Version: version, Sum: testH1(modules.filesByModule[index]) })) })))}
     fi ;;
@@ -375,6 +387,10 @@ case "$1" in
     [ "$(stat ${process.platform === "darwin" ? "-f %Lp" : "-c %a"} "$GOMODCACHE/${modulePath}@${version}/go.mod")" = 400 ]`,
       )
       .join("\n")}
+    if [ "$*" = ${quote("build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly -ldflags=-s -w -o ")}"$(dirname "$TMPDIR")/farol-launcher ./apps/engine/cmd/launcher" ]; then
+      cp "$GOROOT/test-launcher" "$(dirname "$TMPDIR")/farol-launcher"
+      exit 0
+    fi
     [ "$*" = ${quote(`build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly${options.devControl ? "" : ` -ldflags=-X=${SYMBOL}=${identity.buildId}`}`)}" -o $(dirname \"$TMPDIR\")/${options.devControl ? "dev-control" : "farol-backend"} ./${entry}" ]
     ${
       options.canonicalizeModuleInfo
@@ -490,11 +506,33 @@ describe("candidate-local Go backend build contract", () => {
     expect(await artifacts(f.root)).toHaveLength(1);
     expect(
       (await fs.readFile(f.log, "utf8")).split("\n").filter(Boolean),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
+    const launcher = await fs.readFile(evidence.launcher.path);
+    expect(evidence.launcher).toEqual({
+      path: path.join(path.dirname(evidence.path), "farol-launcher"),
+      sha256: sha256(launcher),
+      size: launcher.length,
+      entry: "./apps/engine/cmd/launcher",
+    });
     expect(sourceIdentity(f.root)).toMatchObject({
       dirty: false,
       commit: f.identity.sourceCommit,
     });
+  });
+
+  it.each([
+    ["another program", { Path: `${MODULE}/apps/engine/cmd/farol`, Deps: [] }],
+    [
+      "a dependency",
+      {
+        Path: `${MODULE}/apps/engine/cmd/launcher`,
+        Deps: [{ Path: "example.com/x", Version: "v1.0.0", Sum: "h1:x" }],
+      },
+    ],
+  ])("refuses a launcher that is %s", async (_name, info) => {
+    const f = await fixture({ launcherInfo: binaryInfo(info) });
+    await expect(buildGoBackend(f.options)).rejects.toThrow();
+    expect(await artifacts(f.root)).toEqual([]);
   });
 
   it("preserves every earlier owned output", async () => {

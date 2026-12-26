@@ -99,6 +99,11 @@ async function fixture({
       path.join(repository, "tooling", name),
       path.join(tooling, name),
     );
+  // A floor of its own: the real one moves with every unsigned release.
+  await fs.writeFile(
+    path.join(tooling, "last-unsigned-release.json"),
+    JSON.stringify({ version: "0.5.34", buildVersion: "89" }),
+  );
   // Wrap the unchanged source implementation only to count gate invocations.
   await fs.rename(
     path.join(tooling, "source-identity.mjs"),
@@ -544,9 +549,36 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
       const f = await fixture();
       await fs.writeFile(
         f.artifactFile,
-        JSON.stringify({ ...f.artifact, schema }),
+        // Above the unsigned floor, so that only the schema can refuse it.
+        JSON.stringify({
+          ...f.artifact,
+          version: "0.6.0",
+          buildVersion: "90",
+          schema,
+        }),
       );
       expect(prepare(f).stderr).toContain("ARTIFACT_SCHEMA_INVALID");
+    },
+  );
+
+  it.each([
+    ["an equal version", "0.5.34", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["an equal build", "0.6.0", "89", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["a lower version", "0.5.9", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["a beta", "0.6.0-owner.beta.1", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    // Above in both: only the signed format itself is not admitted yet.
+    ["both higher", "0.5.100", "90", "ARTIFACT_SCHEMA_INVALID"],
+  ])(
+    "holds a signed release with %s against the last unsigned one",
+    async (_name, signedVersion, buildVersion, code) => {
+      const f = await fixture();
+      f.artifact.schema = 8;
+      f.artifact.version = signedVersion;
+      f.artifact.buildVersion = buildVersion;
+      await fs.writeFile(f.artifactFile, JSON.stringify(f.artifact));
+      const result = prepare(f);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`RELEASE_ARCHIVE_REFUSED:${code}`);
     },
   );
 

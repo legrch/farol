@@ -148,6 +148,17 @@ export function runtimeClosure(expected, relativePath) {
   };
 }
 
+// The same block for a package whose runtime was signed again. The distribution
+// is where the bytes came from, no longer what the package holds.
+export function signedRuntimeClosure(expected, relativePath) {
+  const { distribution, ...closure } = runtimeClosure(expected, relativePath);
+  return {
+    ...closure,
+    layout: "nested-signed-vendor-derivative",
+    rawDistribution: distribution,
+  };
+}
+
 export function assertRuntimeClosure(runtime, expected, relativePath) {
   const closure = runtimeClosure(expected, relativePath);
   requireValue(

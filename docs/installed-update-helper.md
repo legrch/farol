@@ -23,6 +23,9 @@ root retains uncertain lifetime custody until explicitly terminated; it neither
 guesses completion nor starts a replacement observer or helper.
 
 The package producer and verifier bind the same exact outer-launcher bytes.
+They are the shell script, or with `--launcher=native` the program
+`apps/engine/cmd/launcher` that the build manifest declares; see the
+[signed package contract](reference/modules/release/signed-package.md).
 The corrected launcher must be in the running seed as well as its successor.
 A green source or disposable lifecycle test does not qualify packaged startup,
 Dock/Quit, installed apply, target readiness or live connection. Existing release

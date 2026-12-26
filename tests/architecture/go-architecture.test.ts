@@ -109,6 +109,24 @@ describe("the executable root Go architecture boundary", () => {
       "GO_UNCLASSIFIED",
     );
   });
+  it("keeps the packaged app's executable to the standard library", () => {
+    const launcher = "apps/engine/cmd/launcher";
+    expect(
+      check({ [`${launcher}/main.go`]: source("syscall") }).report.violations,
+    ).toEqual([]);
+    for (const target of [
+      "apps/engine/boot",
+      "apps/engine/modules/release/contracts/release",
+      "pkg/limit",
+      "apps/engine/kernel/domain/digest",
+    ])
+      denied(edge(launcher, target), "GO_LAUNCHER_DEPENDENCY");
+    denied(
+      check({ [`${launcher}/main.go`]: source("golang.org/x/sys/unix") }),
+      "GO_LAUNCHER_DEPENDENCY",
+    );
+    denied(check({ "cmd/launcher/main.go": source("os") }), "GO_ENGINE_ROOT");
+  });
   it("checks production Go in the real checkout during the existing test gate", () => {
     const result = spawnSync(
       process.execPath,
