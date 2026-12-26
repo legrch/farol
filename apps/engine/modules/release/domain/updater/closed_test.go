@@ -75,10 +75,21 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 	helper := release.HelperSelfIdentity{PID: int64(pid), ProcessStart: "helper"}
 	l := Launch{OperationID: op.ID, Status: "terminal", PID: &pid, Closed: true, Correlated: true, Phase: ClosedPredecessorReady, Released: true, Continued: true, Exit: &LaunchExit{Code: &zero, Terminal: &Outcome{OperationID: op.ID, Kind: Succeeded, Phase: "verified"}}}
 	result := ClosedResult{Operation: op, Original: helper, Exited: helper, Launch: l, Installed: op.Target, Before: proof, After: proof}
-	if !result.Verified() {
+	sent := func() *ClosedCommand {
+		c := command()
+		if !c.AdmitClosure(absent, proof, proof) || !c.AllowSend(op, helper, proof) || c.AllowSend(op, helper, proof) {
+			t.Fatal("wrong send count")
+		}
+		return c
+	}
+	completed := sent()
+	if !completed.Verified(result) || completed.Verified(result) {
 		t.Fatal("missing success")
 	}
 	for name, change := range map[string]func(*ClosedResult){
+		"matching substitute receipts": func(r *ClosedResult) { r.Before.Receipt.LastQuitSHA256 = strings.Repeat("f", 64); r.After = r.Before },
+		"matching substitute profiles": func(r *ClosedResult) { r.Before.Receipt.StateIdentity.Inode = "77"; r.After = r.Before },
+		"matching substitute helpers":  func(r *ClosedResult) { r.Original.ProcessStart = "another"; r.Exited = r.Original },
 		"no original exit":             func(r *ClosedResult) { r.Exited = absent },
 		"another helper":               func(r *ClosedResult) { r.Exited.ProcessStart = "other" },
 		"other operation":              func(r *ClosedResult) { r.Operation.ID = strings.Repeat("b", 32) },
@@ -91,8 +102,15 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 	} {
 		changed := result
 		change(&changed)
-		if changed.Verified() {
+		attempt := sent()
+		if attempt.Verified(changed) || attempt.Verified(result) {
 			t.Error(name)
+		}
+		if changed.Before != proof {
+			c := command()
+			if !c.AdmitClosure(absent, proof, proof) || c.AllowSend(op, helper, changed.Before) || c.AllowSend(op, helper, proof) {
+				t.Error("wrong pre-send admission", name)
+			}
 		}
 		if changed.After != proof && command().AdmitClosure(absent, proof, changed.After) {
 			t.Error("unstable closure", name)

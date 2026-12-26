@@ -24,9 +24,12 @@ const (
 // Choosing a route spends the request before any transport or lock call.
 // An unanswered send cannot turn into a second attempt by a local updater.
 type ClosedCommand struct {
-	step    closedStep
-	desktop release.HelperSelfIdentity
-	prior   string
+	step      closedStep
+	desktop   release.HelperSelfIdentity
+	prior     string
+	admitted  Closure
+	operation release.Operation
+	helper    release.HelperSelfIdentity
 }
 
 type closedStep uint8
@@ -37,6 +40,8 @@ const (
 	claiming
 	observing
 	waitingForQuit
+	closedAdmitted
+	awaitingExit
 )
 
 func RequestClosedUpdate() *ClosedCommand { return &ClosedCommand{step: requested} }
@@ -97,10 +102,38 @@ func (c *ClosedCommand) AdmitClosure(desktop release.HelperSelfIdentity, first, 
 	if !last.confirmed() {
 		return false
 	}
-	if step == waitingForQuit {
-		return c.desktop.PID > 1 && c.desktop.ProcessStart != "" && desktop == c.desktop && last.Desktop == c.desktop && last.Receipt.LastQuitSHA256 != c.prior
+	switch step {
+	case waitingForQuit:
+		if c.desktop.PID <= 1 || c.desktop.ProcessStart == "" || desktop != c.desktop || last.Desktop != c.desktop || last.Receipt.LastQuitSHA256 == c.prior {
+			return false
+		}
+	case observing:
+		if desktop != (release.HelperSelfIdentity{}) || first != last {
+			return false
+		}
+	default:
+		return false
 	}
-	return step == observing && desktop == (release.HelperSelfIdentity{}) && first == last
+	c.admitted = last
+	c.step = closedAdmitted
+	return true
+}
+
+// AllowSend checks the fresh observation against the original admission
+// before the first byte goes to the measured helper. No second send follows.
+func (c *ClosedCommand) AllowSend(op release.Operation, helper release.HelperSelfIdentity, current Closure) bool {
+	if c.step != closedAdmitted {
+		return false
+	}
+	c.step = stopped
+	if current != c.admitted || helper.PID <= 1 || helper.ProcessStart == "" || !ID(op.ID) ||
+		op.Source.Version == "" || op.Source.BuildID == "" || op.Source.Digest == "" ||
+		op.Target.Version == "" || op.Target.BuildID == "" || op.Target.Digest == "" || op.Source == op.Target {
+		return false
+	}
+	c.operation, c.helper = op, helper
+	c.step = awaitingExit
+	return true
 }
 
 // Closure describes the same profile before and after the exchange. Receipt
@@ -128,11 +161,15 @@ type ClosedResult struct {
 	Before, After    Closure
 }
 
-func (r ClosedResult) Verified() bool {
-	op, l := r.Operation, r.Launch
-	return l.PID != nil && l.Decide() == Applied && l.OperationID == op.ID &&
-		r.Original.ProcessStart != "" && r.Original == r.Exited && int64(*l.PID) == r.Original.PID &&
-		op.Source.Version != "" && op.Source.BuildID != "" && op.Source.Digest != "" &&
-		op.Target.Version != "" && op.Target.BuildID != "" && op.Target.Digest != "" && op.Source != op.Target && r.Installed == op.Target &&
-		r.Before.confirmed() && r.After == r.Before
+// Verified consumes the result once. False after a possible effect means
+// unknown, including when both observations refer to another closed lifetime.
+func (c *ClosedCommand) Verified(r ClosedResult) bool {
+	if c.step != awaitingExit {
+		return false
+	}
+	c.step = stopped
+	l := r.Launch
+	return r.Operation == c.operation && r.Before == c.admitted && r.After == c.admitted &&
+		r.Original == c.helper && r.Exited == c.helper && l.PID != nil && int64(*l.PID) == c.helper.PID &&
+		l.Decide() == Applied && l.OperationID == c.operation.ID && r.Installed == c.operation.Target
 }
