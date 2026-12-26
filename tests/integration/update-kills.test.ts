@@ -55,7 +55,8 @@ const MUST = [
   /^serve1 rename download-pending\.json/u,
   /^serve1 request Farol-.*\.zip/u,
   /^serve1 body Farol-.*\.zip/u,
-  /^serve1 rename ready\.json/u,
+  /^serve1 rename ready\.json 1$/u, // the offer
+  /^serve1 rename ready\.json 2$/u, // the preparation
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
   /^app1 rename installed-updates\/ready\.json/u,
@@ -97,7 +98,10 @@ const FENCED = [
   },
   {
     // The helper is wanted, and no record names its process yet.
-    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 3)/u,
+    // Go has already published the preparation. The desktop's first
+    // rename commits intent and its second one would name the helper PID.
+    place:
+      / (spawn(ed)? run-live-release-helper|rename installed-updates\/ready\.json 2$)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },

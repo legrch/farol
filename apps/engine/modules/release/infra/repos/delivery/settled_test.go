@@ -869,7 +869,7 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 
 // Start with an admitted archive and only its immutable binding on disk.
 func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
-	for _, scenario := range []string{"publish", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing"} {
+	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing"} {
 		t.Run(scenario, func(t *testing.T) {
 			m, disk, undo := liveCopy(t)
 			kept, _, err := disk.Ready(undo.Root)
@@ -878,6 +878,8 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 			}
 			want := *kept.Preparation
 			kept.Preparation = nil
+			// A confirmed refusal writes helper: null before the next offer.
+			kept.Named = scenario == "helper cleared"
 			record, err := disk.Keep(undo.Root, *kept, undo.Record)
 			if err != nil {
 				t.Fatal(err)
@@ -929,7 +931,7 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 			if readErr != nil || after == nil {
 				t.Fatal(readErr)
 			}
-			if scenario != "publish" {
+			if scenario != "publish" && scenario != "helper cleared" {
 				if err == nil || got != nil || after.Preparation != nil {
 					t.Fatalf("published %+v, %v", got, err)
 				}
@@ -942,8 +944,8 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || got == nil || got.Record != current.Digest || got.Record == record || after.Preparation == nil || *after.Preparation != want {
-				t.Fatalf("got %+v, %v, kept %+v", got, err, after)
+			if err != nil || got == nil || got.Record != current.Digest || got.Record == record || after.Named || after.Preparation == nil || *after.Preparation != want {
+				t.Fatalf("result %+v, error %v, helper field %v, preparation %+v", got, err, after.Named, after.Preparation)
 			}
 			undo.Record = got.Record
 			if _, err := s.Unprepare(t.Context(), undo); err != nil {

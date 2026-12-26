@@ -332,7 +332,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	}
 	kept, record, err := s.Updates.Ready(cmd.Root)
 	if err != nil || kept == nil || record.Digest != cmd.Record || kept.Handle != held.handle || kept.ID != held.id ||
-		kept.Operation != nil || kept.Preparation != nil || kept.Named || kept.ArchiveGone() {
+		kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || kept.ArchiveGone() {
 		return nil, unknown
 	}
 	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil {
@@ -346,6 +346,9 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		Source: release.Build{Version: cmd.Version, BuildID: cmd.BuildID, Digest: cmd.Digest},
 		Target: release.Build{Version: held.release.Version, BuildID: held.release.BuildID, Digest: held.release.ArtifactSha256},
 	}
+	// Startup can return the offer with an explicit null after proving
+	// that an older helper never started. It names no helper of this attempt.
+	at.kept.Named = false
 	at.kept.Preparation = &op
 	if err := s.admit(at); err != nil {
 		return nil, err
