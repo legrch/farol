@@ -84,12 +84,26 @@ export type ReleaseManifest = Readonly<{
   sourceDirty: false;
 }>;
 
-export type RetainedReleaseManifest = Omit<ReleaseManifest, "repository"> &
+/** The second format is always signed and notarized, the first one never. */
+export type SignedReleaseManifest = Omit<
+  ReleaseManifest,
+  "schema" | "signing" | "notarized"
+> &
   Readonly<{
-    repository:
-      | typeof GITHUB_RELEASE_REPOSITORY
-      | typeof RETAINED_GITHUB_RELEASE_REPOSITORY;
+    schema: "farol.github-release/2";
+    signing: "developer-id";
+    teamId: string;
+    notarized: true;
   }>;
+
+export type RetainedReleaseManifest =
+  | (Omit<ReleaseManifest, "repository"> &
+      Readonly<{
+        repository:
+          | typeof GITHUB_RELEASE_REPOSITORY
+          | typeof RETAINED_GITHUB_RELEASE_REPOSITORY;
+      }>)
+  | SignedReleaseManifest;
 
 export type RetainedReleaseRecord = Readonly<{
   schema: "farol.ready-update/1";

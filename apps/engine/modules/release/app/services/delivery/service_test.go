@@ -11,7 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -42,6 +44,9 @@ type machine struct {
 	alive   bool
 	report  func(call int) lease.Report
 	cleaned int
+	// records is what is on disk of a publisher.
+	records installdomain.SignedRecords
+	pin     publisher.Pin
 	// during runs while the archive arrives.
 	during func()
 }
@@ -52,7 +57,7 @@ func newMachine() *machine {
 
 func (m *machine) service() *Service {
 	return New(Dependencies{
-		Search: m, Archives: m, Packages: m, Records: m, Folders: m, Processes: m, Image: m, Clock: m, ID: func() string { return name },
+		Search: m, Archives: m, Packages: m, Records: m, Folders: m, Processes: m, Image: m, Clock: m, ID: func() string { return name }, Pin: m.pin,
 	})
 }
 
@@ -167,6 +172,13 @@ func (m *machine) Offer(_ string, ready delivery.Ready) error {
 	return nil
 }
 
+func (m *machine) Publisher(at string) installdomain.SignedRecords {
+	if at != root {
+		return installdomain.SignedRecords{Publisher: installdomain.SignedFile{Present: true}}
+	}
+	return m.records
+}
+
 func (m *machine) Offered(string) bool { return m.ready != nil }
 
 func (m *machine) Fence(string, string) error { return m.step("fence") }
@@ -262,4 +274,79 @@ func TestFindKeepsOnlyTheLastRelease(t *testing.T) {
 	_, err = s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
 	fails(t, err, delivery.CandidateMissing, false)
 	m.took(t)
+}
+
+// signedRecords is what a signed copy of version 1.0.0 leaves in the profile.
+func signedRecords(slot string) installdomain.SignedRecords {
+	place, by := `"slot":"`+slot+`","userData":"/profile",`, `"teamId":"TESTTEAM00","bundleId":"io.github.legrch.farol"`
+	build, digest := `"version":"1.0.0","buildVersion":"100"`, strings.Repeat("a", 64)
+	file := func(text string) installdomain.SignedFile {
+		return installdomain.SignedFile{Present: true, Data: []byte(text)}
+	}
+	return installdomain.SignedRecords{
+		Baseline: file(`{"schema":"farol.adopted-baseline/2",` + place + build + `,"buildId":"` + digest + `","sourceCommit":"` + digest[:40] +
+			`","sourceTreeDigest":"` + digest + `","artifactSha256":"` + digest + `","publisher":{` + by + `},"adoptedAt":""}`),
+		Publisher: file(`{"schema":"farol.publisher/1",` + place + by + `,` + build + `}`),
+	}
+}
+
+// A package that may not follow is refused before anything is written, asked of
+// the network or started.
+func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
+	const slot = "/Applications/Farol.app"
+	signed := release
+	signed.TeamID, signed.Version, signed.BuildVersion = "TESTTEAM00", "1.0.1", "101"
+	passed := signed
+	passed.BuildVersion = "100"
+	pin := publisher.Of("TESTTEAM00")
+	for name, row := range map[string]struct {
+		pin      publisher.Pin
+		records  installdomain.SignedRecords
+		slot     string
+		manifest selection.Manifest
+		reason   installdomain.SignedRefusal
+	}{
+		"signed, and nobody is pinned":   {manifest: signed, slot: slot, reason: installdomain.PublisherUnpinned},
+		"unsigned after a signed one":    {records: signedRecords(slot), manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"unsigned in a signed build":     {pin: pin, records: signedRecords(slot), manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"no newer one":                   {pin: pin, records: signedRecords(slot), manifest: passed, slot: slot, reason: installdomain.PublisherPassed},
+		"another slot":                   {pin: pin, records: signedRecords("/Applications/Other.app"), manifest: signed, slot: slot, reason: installdomain.PublisherUnconfirmed},
+		"nobody says where the slot is":  {pin: pin, records: signedRecords(slot), manifest: signed, reason: installdomain.PublisherUnconfirmed},
+		"a record that cannot be read":   {records: installdomain.SignedRecords{Baseline: installdomain.SignedFile{Present: true}}, manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"a newer one of the publisher":   {pin: pin, records: signedRecords(slot), manifest: signed, slot: slot},
+		"the first one, with no records": {pin: pin, manifest: signed, slot: slot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine()
+			m.pin, m.records = row.pin, row.records
+			chosen := *offered
+			chosen.Manifest = row.manifest
+			m.search = selection.Result{Candidate: &chosen}
+			s := m.found(t)
+			image := delivery.Image{Slot: row.slot}
+			_, downloaded := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: release.BuildID, Image: image})
+			if row.reason == "" {
+				if downloaded != nil {
+					t.Fatal(downloaded)
+				}
+			} else {
+				m.took(t)
+			}
+			m.steps, m.ready = nil, nil
+			_, verified := m.service().Verify(t.Context(), VerifyCommand{Root: root, Handle: "handle", Manifest: row.manifest, Image: image})
+			if row.reason == "" {
+				if verified != nil {
+					t.Fatal(verified)
+				}
+				return
+			}
+			m.took(t)
+			for _, err := range []error{downloaded, verified} {
+				var failure *delivery.Failure
+				if !errors.As(err, &failure) || *failure != (delivery.Failure{Code: delivery.PackageRefused, Reason: string(row.reason)}) {
+					t.Errorf("%+v", err)
+				}
+			}
+		})
+	}
 }

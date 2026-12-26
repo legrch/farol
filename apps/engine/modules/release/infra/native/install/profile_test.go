@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"golang.org/x/sys/unix"
 )
 
@@ -524,4 +526,95 @@ func TestExecutionCacheAloneAdmitsAFreshInstall(t *testing.T) {
 			}
 		}
 	}
+}
+
+// signedCases is the rows of the table that the desktop reads too, for this profile.
+func signedCases(t *testing.T, profile, app string) map[string][2]string {
+	t.Helper()
+	data, err := os.ReadFile("../../../../../../../tests/fixtures/release-signed-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Records []struct{ Name, Baseline, Publisher string }
+	}
+	if err := json.Unmarshal(data, &table); err != nil {
+		t.Fatal(err)
+	}
+	here := strings.NewReplacer("<slot>", app, "<profile>", profile)
+	rows := map[string][2]string{}
+	for _, row := range table.Records {
+		rows[row.Name] = [2]string{here.Replace(row.Baseline), here.Replace(row.Publisher)}
+	}
+	return rows
+}
+
+// The profile of a signed copy is followed by its publisher alone, and what is
+// refused leaves every byte as it was.
+func TestTheProfileOfASignedCopy(t *testing.T) {
+	next := installdomain.Manifest{TeamID: "TESTTEAM00", Version: "1.0.1", BuildVersion: "101", BuildID: strings.Repeat("3", 64), ArtifactSha256: strings.Repeat("4", 64)}
+	unsigned, passed := next, next
+	unsigned.TeamID, passed.BuildVersion = "", "100"
+	pin := publisher.Of("TESTTEAM00")
+	for _, tc := range []struct {
+		name, records string
+		pin           publisher.Pin
+		next          installdomain.Manifest
+		admitted      bool
+	}{
+		{"a newer signed one", "both records", pin, next, true},
+		{"a newer signed one after a stop", "a stop after the baseline", pin, next, true},
+		{"no newer one", "both records", pin, passed, false},
+		{"an unsigned one", "both records", publisher.Pin{}, unsigned, false},
+		{"an unsigned one in a signed build", "both records", pin, unsigned, false},
+		{"a signed one for a build without a publisher", "both records", publisher.Pin{}, next, false},
+		{"another build's publisher", "both records", publisher.Of("OTHERTEAM0"), next, false},
+		{"another slot", "baseline: another slot", pin, next, false},
+		{"another profile", "publisher: another profile", pin, next, false},
+		{"a record that is cut", "baseline: cut", pin, next, false},
+		{"an unsigned one after the publisher alone", "the publisher alone", publisher.Pin{}, unsigned, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profile, app, _, _ := profileFixture(t)
+			root := filepath.Join(profile, "installed-updates")
+			row, ok := signedCases(t, profile, app)[tc.records]
+			if !ok {
+				t.Fatal("no such row")
+			}
+			for index, name := range []string{installdomain.BaselineFile, installdomain.PublisherFile} {
+				if row[index] == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(root, name), []byte(row[index]), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := profileBytes(t, profile)
+			p := exitedHelper
+			p.Pin = tc.pin
+			if _, err := p.Inspect(t.Context(), profile, app, tc.next); (err == nil) != tc.admitted {
+				t.Errorf("error = %v", err)
+			}
+			if !maps.Equal(before, profileBytes(t, profile)) {
+				t.Error("the profile was changed")
+			}
+		})
+	}
+}
+
+func profileBytes(t *testing.T, profile string) map[string]string {
+	t.Helper()
+	all := map[string]string{}
+	err := filepath.WalkDir(profile, func(name string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(name)
+		all[name] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
 }

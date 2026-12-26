@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 )
 
 // The record bytes are the compact JSON of the fields in declaration order;
@@ -20,7 +22,7 @@ func TestEncodeBytes(t *testing.T) {
 		if err != nil || string(data) != want {
 			t.Fatalf("%s record = %s, %v\nwant %s", phase, data, err, want)
 		}
-		if err := AdmitPrevious(data); (err == nil) != (phase != PhasePending) {
+		if err := AdmitPrevious(data, publisher.Pin{}); (err == nil) != (phase != PhasePending) {
 			t.Fatalf("%s admission = %v", phase, err)
 		}
 	}
@@ -50,16 +52,16 @@ func TestAdmitPrevious(t *testing.T) {
 		}
 		return data
 	}
-	if err := AdmitPrevious(encode(completed)); err != nil {
+	if err := AdmitPrevious(encode(completed), publisher.Pin{}); err != nil {
 		t.Fatalf("completed record refused: %v", err)
 	}
 	refused := completed
 	refused.Phase = PhaseRefused
-	if err := AdmitPrevious(encode(refused)); err != nil {
+	if err := AdmitPrevious(encode(refused), publisher.Pin{}); err != nil {
 		t.Fatalf("refused record refused: %v", err)
 	}
 	for _, phase := range []string{"pending", "unknown", "completed", "refused"} {
-		err := AdmitPrevious(encode(Record{Schema: "farol.bootstrap-install/1", ID: strings.Repeat("a", 32), Phase: phase}))
+		err := AdmitPrevious(encode(Record{Schema: "farol.bootstrap-install/1", ID: strings.Repeat("a", 32), Phase: phase}), publisher.Pin{})
 		if (err == nil) != (phase == "completed" || phase == "refused") {
 			t.Fatalf("schema 1 phase %s admission = %v", phase, err)
 		}
@@ -82,7 +84,7 @@ func TestAdmitPrevious(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			record := completed
 			tc.change(&record)
-			if err := AdmitPrevious(encode(record)); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
+			if err := AdmitPrevious(encode(record), publisher.Pin{}); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
 				t.Fatalf("error = %v", err)
 			}
 		})
@@ -92,10 +94,10 @@ func TestAdmitPrevious(t *testing.T) {
 		t.Fatal(err)
 	}
 	fields["extra"] = true
-	if err := AdmitPrevious(encode(fields)); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
+	if err := AdmitPrevious(encode(fields), publisher.Pin{}); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
 		t.Fatalf("unknown field: %v", err)
 	}
-	if err := AdmitPrevious([]byte("{")); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
+	if err := AdmitPrevious([]byte("{"), publisher.Pin{}); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
 		t.Fatalf("malformed record: %v", err)
 	}
 }
@@ -108,7 +110,7 @@ func TestAdmitOverEmptySlot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return AdmitOverEmptySlot(data)
+		return AdmitOverEmptySlot(data, publisher.Pin{})
 	}
 	if err := admitted(pending); err != nil {
 		t.Fatalf("pending record refused: %v", err)

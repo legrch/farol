@@ -77,6 +77,7 @@ import {
   adoptedRecordFor,
   adoptionBuildEligible,
   adoptionChannel,
+  confirmPublisher,
   publishAdoptedRecord,
   readAdoptedRecord,
   recordAbsent,
@@ -1356,6 +1357,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       extractor: path.join(directory, "update-archive.py"),
       verifier: path.join(directory, "update-package.mjs"),
       node: captured?.executable ?? process.execPath,
+      slot,
       ...(captured ? { app: captured.app, digest: captured.digest } : {}),
     };
   };
@@ -1533,6 +1535,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     beforeEffect: () => void = () => undefined,
   ) => {
     await canonicalOwnedDirectory(path.dirname(slot), false);
+    await confirmPublisher({
+      root,
+      slot,
+      userData: options.userData,
+      read: readRecord,
+      absent: recordAbsent,
+    });
     const repairRaw = await readRecord(slot + ".repair.json");
     const repair =
       repairRaw === null ? null : ClosedRepairReceipt.parse(repairRaw);

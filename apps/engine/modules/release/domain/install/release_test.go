@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 )
 
 func TestParseManifestKeepsTheExactBytes(t *testing.T) {
 	data := append(manifestJSON(t, nil), '\n')
-	m, err := ParseManifest(data)
+	m, err := ParseManifest(data, publisher.Pin{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,30 +49,30 @@ func TestParseManifestRefusals(t *testing.T) {
 		{"numeric build version", func(v map[string]any) { v["buildVersion"] = 76 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := ParseManifest(manifestJSON(t, tc.change)); code(err) != "INSTALL_MANIFEST_INVALID" {
+			if _, err := ParseManifest(manifestJSON(t, tc.change), publisher.Pin{}); code(err) != "INSTALL_MANIFEST_INVALID" {
 				t.Fatalf("error = %v", err)
 			}
 		})
 	}
-	if _, err := ParseManifest([]byte("{")); code(err) != "INSTALL_MANIFEST_INVALID" {
+	if _, err := ParseManifest([]byte("{"), publisher.Pin{}); code(err) != "INSTALL_MANIFEST_INVALID" {
 		t.Fatalf("malformed JSON: %v", err)
 	}
 	// The first read admits a manifest without the full published fields.
-	if _, err := ParseManifest(manifestJSON(t, func(v map[string]any) { delete(v, "product") })); err != nil {
+	if _, err := ParseManifest(manifestJSON(t, func(v map[string]any) { delete(v, "product") }), publisher.Pin{}); err != nil {
 		t.Fatalf("partial manifest refused at the first read: %v", err)
 	}
 }
 
 func TestManifestValues(t *testing.T) {
-	values, valid := ManifestValues(manifestJSON(t, nil), false)
+	values, valid := ManifestValues(manifestJSON(t, nil), false, publisher.Pin{})
 	if !valid || values["version"] != "0.5.20" || values["buildVersion"] != "76" || values["buildId"] != strings.Repeat("c", 64) || values["artifactSha256"] != strings.Repeat("d", 64) || values["sourceCommit"] != strings.Repeat("a", 40) || values["sourceTreeDigest"] != strings.Repeat("b", 64) {
 		t.Fatalf("complete manifest refused: %v %v", valid, values)
 	}
 	retained := manifestJSON(t, func(v map[string]any) { v["repository"] = "legrch/farol-releases" })
-	if _, valid := ManifestValues(retained, false); valid {
+	if _, valid := ManifestValues(retained, false, publisher.Pin{}); valid {
 		t.Fatal("retained repository admitted for a new installation")
 	}
-	if _, valid := ManifestValues(retained, true); !valid {
+	if _, valid := ManifestValues(retained, true, publisher.Pin{}); !valid {
 		t.Fatal("retained repository refused where it is allowed")
 	}
 	for _, tc := range []struct {
@@ -92,7 +94,7 @@ func TestManifestValues(t *testing.T) {
 		{"numeric version", func(v map[string]any) { v["version"] = 5 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, valid := ManifestValues(manifestJSON(t, tc.change), false); valid {
+			if _, valid := ManifestValues(manifestJSON(t, tc.change), false, publisher.Pin{}); valid {
 				t.Fatal("manifest admitted")
 			}
 		})
@@ -100,11 +102,11 @@ func TestManifestValues(t *testing.T) {
 }
 
 func TestValuesAgreeWithTheParsedManifest(t *testing.T) {
-	m, err := ParseManifest(manifestJSON(t, nil))
+	m, err := ParseManifest(manifestJSON(t, nil), publisher.Pin{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values, ok := Values(m); !ok || values["sourceCommit"] != strings.Repeat("a", 40) {
+	if values, ok := Values(m, publisher.Pin{}); !ok || values["sourceCommit"] != strings.Repeat("a", 40) {
 		t.Fatalf("consistent manifest refused: %v", values)
 	}
 	for _, change := range []func(*Manifest){

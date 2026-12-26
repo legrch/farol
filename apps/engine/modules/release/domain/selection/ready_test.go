@@ -1,6 +1,10 @@
 package selection
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+)
 
 func TestABuildWithoutANumberSupersedesNothing(t *testing.T) {
 	kept := Kept{Handle: "archive", Manifest: Manifest{Repository: repository, Channel: Stable, Version: "0.5.9", BuildVersion: "9"}}
@@ -15,10 +19,10 @@ func TestABuildWithoutANumberSupersedesNothing(t *testing.T) {
 }
 
 func TestReadmitNeedsWholeJSONInTheManifest(t *testing.T) {
-	if _, refusal := Readmit(Saved{Handle: "archive", Manifest: []byte("{")}); refusal != RetainedManifestInvalid {
+	if _, refusal := Readmit(Saved{Handle: "archive", Manifest: []byte("{")}, publisher.Pin{}); refusal != RetainedManifestInvalid {
 		t.Fatalf("%q", refusal)
 	}
-	if _, refusal := Readmit(Saved{Handle: "archive"}); refusal != RetainedManifestInvalid {
+	if _, refusal := Readmit(Saved{Handle: "archive"}, publisher.Pin{}); refusal != RetainedManifestInvalid {
 		t.Fatalf("%q", refusal)
 	}
 }

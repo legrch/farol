@@ -18,6 +18,7 @@ import {
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
 } from "../domain/github.ts";
+import { PINNED_TEAM, trustsTeam } from "../domain/publisher.ts";
 import {
   compareReleaseVersions,
   parseReleaseVersion,
@@ -123,7 +124,24 @@ function parseRelease(value: unknown): Outcome<Release | null> {
   };
 }
 
-function parseManifest(value: unknown): Outcome<RetainedReleaseManifest> {
+// What the manifest says of its signature is what its format allows, and a signed
+// one is of that team. An empty team reads no signed one.
+function signingAgrees(data: RecordValue, team: string): boolean {
+  if (data.schema === "farol.github-release/1")
+    return data.signing === "unsigned" && data.notarized === false;
+  return (
+    data.schema === "farol.github-release/2" &&
+    data.repository === GITHUB_RELEASE_REPOSITORY &&
+    data.signing === "developer-id" &&
+    data.notarized === true &&
+    trustsTeam(data.teamId, team)
+  );
+}
+
+function parseManifest(
+  value: unknown,
+  team: string,
+): Outcome<RetainedReleaseManifest> {
   const data = object(value);
   const keys = [
     "schema",
@@ -145,11 +163,12 @@ function parseManifest(value: unknown): Outcome<RetainedReleaseManifest> {
     "signing",
     "notarized",
     "sourceDirty",
+    ...(data?.schema === "farol.github-release/2" ? ["teamId"] : []),
   ];
   if (
     !data ||
     !hasExactKeys(data, keys) ||
-    data.schema !== "farol.github-release/1" ||
+    !signingAgrees(data, team) ||
     (data.repository !== GITHUB_RELEASE_REPOSITORY &&
       data.repository !== RETAINED_GITHUB_RELEASE_REPOSITORY) ||
     !["stable", "owner-beta"].includes(data.channel as string) ||
@@ -177,8 +196,6 @@ function parseManifest(value: unknown): Outcome<RetainedReleaseManifest> {
     (data.archiveSize as number) > MAX_ARCHIVE_BYTES ||
     data.platform !== "darwin" ||
     data.arch !== "arm64" ||
-    data.signing !== "unsigned" ||
-    data.notarized !== false ||
     data.sourceDirty !== false
   )
     return failure("invalid_manifest");
@@ -197,21 +214,28 @@ function declaresNewerReleaseFormat(value: unknown): boolean {
   return match !== null && Number(match[1]) > 1;
 }
 
-/** Producer and live feed validation: only the selected new release feed. */
+/**
+ * Producer and live feed validation: only the selected new release feed. It is
+ * asked for unsigned releases alone; the search for a signed one is Go's.
+ */
 export function parseGithubReleaseManifest(
   value: unknown,
 ): Outcome<ReleaseManifest> {
   if (declaresNewerReleaseFormat(value)) return failure("release_format_newer");
-  const parsed = parseManifest(value);
+  const parsed = parseManifest(value, "");
   if (!parsed.ok) return parsed;
   if (parsed.value.repository !== GITHUB_RELEASE_REPOSITORY)
     return failure("invalid_manifest");
   return { ok: true, value: parsed.value as ReleaseManifest };
 }
 
-/** Decode an existing local record; this does not authorize a network request. */
+/**
+ * Decode an existing local record; this does not authorize a network request. A
+ * signed release is read only when it is of the pinned team.
+ */
 export function parseRetainedGithubReleaseManifest(
   record: RetainedReleaseRecord,
+  team: string = PINNED_TEAM,
 ): Outcome<RetainedReleaseManifest> {
   if (
     record.schema !== "farol.ready-update/1" ||
@@ -220,7 +244,7 @@ export function parseRetainedGithubReleaseManifest(
     record.handle.length > 4096
   )
     return failure("invalid_manifest");
-  const parsed = parseManifest(record.manifest);
+  const parsed = parseManifest(record.manifest, team);
   if (!parsed.ok) return parsed;
   for (const operation of [record.operation, record.preparation]) {
     if (operation === null || operation === undefined) continue;
@@ -442,11 +466,13 @@ export async function findGithubReleaseManifest(
   return { ok: true, value: manifest };
 }
 
+/** Only for the import with the app closed: a signed package is judged by Go. */
 export function packageMatchesRelease(
   actual: PackageIdentity,
   expected: RetainedReleaseManifest,
 ): boolean {
   return (
+    expected.signing === "unsigned" &&
     actual.product === expected.product &&
     actual.bundleId === expected.bundleId &&
     actual.version === expected.version &&

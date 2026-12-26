@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 )
 
 // retained is a completed retained update: receipt, journal and binding bytes.
@@ -73,7 +75,7 @@ func mutate(t *testing.T, data []byte, change func(map[string]any)) []byte {
 
 func TestRetainedUpdateAdmission(t *testing.T) {
 	r := retainedFixture(t)
-	saved, ok := ParseSaved(r.saved)
+	saved, ok := ParseSaved(r.saved, publisher.Pin{})
 	if !ok || saved.Helper.PID != 2147483647 || saved.Operation != r.operation {
 		t.Fatalf("completed receipt refused: %+v", saved)
 	}
@@ -128,12 +130,12 @@ func TestRetainedUpdateRejectsStartupIncompatibleRecords(t *testing.T) {
 		{"operation unknown field", func(v map[string]any) { v["operation"].(map[string]any)["unexpected"] = true }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, ok := ParseSaved(mutate(t, r.saved, tc.change)); ok {
+			if _, ok := ParseSaved(mutate(t, r.saved, tc.change), publisher.Pin{}); ok {
 				t.Fatal("startup-incompatible receipt admitted")
 			}
 		})
 	}
-	saved, _ := ParseSaved(r.saved)
+	saved, _ := ParseSaved(r.saved, publisher.Pin{})
 	for _, tc := range []struct {
 		name   string
 		change func(map[string]any)
@@ -233,12 +235,12 @@ func TestRetainedTextLimitsAreTheDesktops(t *testing.T) {
 	r := retainedFixture(t)
 	set := func(key string) func(string) bool {
 		return func(value string) bool {
-			_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v[key] = value }))
+			_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v[key] = value }), publisher.Pin{})
 			return ok
 		}
 	}
 	start := func(value string) bool {
-		_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v["helper"].(map[string]any)["processStart"] = value }))
+		_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v["helper"].(map[string]any)["processStart"] = value }), publisher.Pin{})
 		return ok
 	}
 	profile := "/Users/owner/profile"
@@ -328,7 +330,7 @@ func releasedRecord(t *testing.T, name string) []byte {
 
 func TestReleasedRecordsAreAdmittedAndARepeatedKeyIsNot(t *testing.T) {
 	receipt, journal := releasedRecord(t, "receipt, completed"), releasedRecord(t, "journal, completed")
-	saved, ok := ParseSaved(receipt)
+	saved, ok := ParseSaved(receipt, publisher.Pin{})
 	if !ok {
 		t.Fatal("a released receipt was refused")
 	}
@@ -346,7 +348,7 @@ func TestReleasedRecordsAreAdmittedAndARepeatedKeyIsNot(t *testing.T) {
 	// The desktop refuses bytes that are not UTF-8. It takes half of a surrogate
 	// pair, which Go would replace, so this reader refuses that too.
 	for name, notes := range map[string]string{"not UTF-8": "\xff", "half of a pair": `\ud83d`, "the other half": `\ude00`} {
-		if _, ok := ParseSaved(bytes.Replace(receipt, []byte("A clearer Setup."), []byte(notes), 1)); ok {
+		if _, ok := ParseSaved(bytes.Replace(receipt, []byte("A clearer Setup."), []byte(notes), 1), publisher.Pin{}); ok {
 			t.Errorf("notes with %s admitted", name)
 		}
 	}
@@ -357,7 +359,7 @@ func TestReleasedRecordsAreAdmittedAndARepeatedKeyIsNot(t *testing.T) {
 		objects int
 		admit   func([]byte) bool
 	}{
-		{"receipt", receipt, 6, func(b []byte) bool { _, ok := ParseSaved(b); return ok }},
+		{"receipt", receipt, 6, func(b []byte) bool { _, ok := ParseSaved(b, publisher.Pin{}); return ok }},
 		{"journal", journal, 3, func(b []byte) bool { return JournalAdmitted(b, saved) }},
 		{"baseline", baseline, 2, func(b []byte) bool { return AdoptedBaseline(b, profile, newer) }},
 	} {

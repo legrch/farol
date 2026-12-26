@@ -1,6 +1,9 @@
 package selection
 
-import "github.com/legrch/farol/apps/engine/modules/release/domain/document"
+import (
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
+)
 
 const maxHandleUnits = 4096
 
@@ -36,8 +39,8 @@ type Kept struct {
 // Readmit reads what a ready record says of its package. The record holds no
 // authority: the package must still be verified under its handle before it is
 // offered.
-func Readmit(saved Saved) (Kept, Refusal) {
-	manifest, ok := ReadManifest(saved.Manifest)
+func Readmit(saved Saved, pin publisher.Pin) (Kept, Refusal) {
+	manifest, ok := ReadManifest(saved.Manifest, pin)
 	if !ok || saved.Handle == "" || document.Units(saved.Handle) > maxHandleUnits {
 		return Kept{}, RetainedManifestInvalid
 	}

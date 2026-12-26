@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 	"os"
@@ -17,8 +18,11 @@ import (
 )
 
 // Profile inspects the production profile behind an empty slot. The zero
-// value asks ps whether the retained update helper has exited.
+// value asks ps whether the retained update helper has exited, and trusts no
+// publisher.
 type Profile struct {
+	// Pin is the publisher of this build.
+	Pin publisher.Pin
 	// exited replaces the ps observation in this package's tests only.
 	exited func(context.Context, int) bool
 }
@@ -189,7 +193,7 @@ func (p Profile) Inspect(ctx context.Context, profile, installed string, candida
 	if err != nil {
 		return refuse()
 	}
-	saved, ok := installdomain.ParseSaved(savedBytes)
+	saved, ok := installdomain.ParseSaved(savedBytes, p.Pin)
 	if !ok || !exited(ctx, saved.Helper.PID) || !installdomain.CandidateAdmitted(saved, candidate) {
 		return refuse()
 	}
@@ -206,13 +210,13 @@ func (p Profile) Inspect(ctx context.Context, profile, installed string, candida
 	if err != nil || !installdomain.BindingAdmitted(bindingBytes, saved) {
 		return refuse()
 	}
-	adoptedBytes := []byte("absent")
-	adoptedPath := filepath.Join(root, "adopted-baseline.json")
-	if !pathAbsent(adoptedPath) {
-		adoptedBytes, err = privateFile(adoptedPath, 65536)
-		if err != nil || !installdomain.AdoptedBaseline(adoptedBytes, profile, candidate) {
-			return refuse()
-		}
+	adopted, adoptedErr := optionalFile(filepath.Join(root, installdomain.BaselineFile))
+	published, publishedErr := optionalFile(filepath.Join(root, installdomain.PublisherFile))
+	records := installdomain.SignedRecords{Baseline: adopted, Publisher: published}
+	if adoptedErr != nil || publishedErr != nil ||
+		records.Judge(p.Pin, installdomain.SignedPlace{Slot: installed, Profile: profile}, candidate) != "" ||
+		records.Unsigned() && !installdomain.AdoptedBaseline(adopted.Data, profile, candidate) {
+		return refuse()
 	}
 	for _, item := range []struct{ path, identity string }{{profile, profileID}, {root, rootID}, {opDir, opID}} {
 		again, err := privateIdentity(item.path)
@@ -222,7 +226,24 @@ func (p Profile) Inspect(ctx context.Context, profile, installed string, candida
 	}
 	// A second observation at the native fence must see the same selected
 	// directories and exact relevant records, not merely another valid profile.
-	return installdomain.ProfileState{Fingerprint: installdomain.Fingerprint([]byte(profileID), []byte(rootID), []byte(opID), savedBytes, journalBytes, bindingBytes, adoptedBytes)}, nil
+	return installdomain.ProfileState{Fingerprint: installdomain.Fingerprint([]byte(profileID), []byte(rootID), []byte(opID), savedBytes, journalBytes, bindingBytes, observed(adopted), observed(published))}, nil
+}
+
+// optionalFile is a record of the publisher, or its absence.
+func optionalFile(path string) (installdomain.SignedFile, error) {
+	if pathAbsent(path) {
+		return installdomain.SignedFile{}, nil
+	}
+	data, err := privateFile(path, 65536)
+	return installdomain.SignedFile{Present: true, Data: data}, err
+}
+
+// observed is what a fingerprint holds of a record.
+func observed(file installdomain.SignedFile) []byte {
+	if !file.Present {
+		return []byte("absent")
+	}
+	return file.Data
 }
 
 func pathAbsent(path string) bool {

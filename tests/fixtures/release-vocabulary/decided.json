@@ -1681,6 +1681,10 @@
     {
       "why": "The mark of a disposable machine that the Linux test build of the updater looks for (pkg/trace). A release is refused with that build tag.",
       "added": ["desk.json"]
+    },
+    {
+      "why": "The publisher of the signed copies of a profile. This build reads it and writes none. The release neither reads nor removes it (docs/reference/modules/release/signed-package.md, the accepted limit).",
+      "added": ["publisher.json"]
     }
   ],
   "computer-fence": [
@@ -1794,6 +1798,21 @@
     {
       "why": "The name of a parameter: it took the record of a restore, which this version does not start. The record itself is still read, with every member it had.",
       "gone": ["intent"]
+    },
+    {
+      "why": "The two records of a signed profile, which this build reads and never writes. The release refuses the second form of the baseline and does not know the other file; no unsigned update follows either.",
+      "added": [
+        "bundleId",
+        "farol.adopted-baseline/2",
+        "farol.publisher/1",
+        "publisher",
+        "publisher.json",
+        "teamId"
+      ]
+    },
+    {
+      "why": "Names of parameters of the reader. No file holds them.",
+      "added": ["at", "by", "holds", "team"]
     }
   ]
 }

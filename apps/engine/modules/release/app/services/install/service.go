@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"time"
 )
 
@@ -25,6 +26,8 @@ type Dependencies struct {
 	Files     client.InstallFiles
 	Profile   client.InstallProfile
 	Processes client.InstallProcesses
+	// Pin is the publisher of this build.
+	Pin publisher.Pin
 }
 
 // Service runs the install swap.
@@ -66,9 +69,15 @@ func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error
 	if err != nil {
 		return nil, err
 	}
-	m, err := installdomain.ParseManifest(data)
+	pin := s.dependencies.Pin
+	m, err := installdomain.ParseManifest(data, pin)
 	if err != nil {
 		return nil, err
+	}
+	// Files.Signatures asks for a valid signature of anybody. Until it asks for the
+	// pinned team, no signed release is placed, whatever is pinned.
+	if m.TeamID != "" {
+		return nil, installdomain.New(installdomain.SignatureInvalid)
 	}
 	placement, err := files.OpenPlacement(cmd.Evidence, cmd.Staged)
 	if err != nil {
@@ -110,7 +119,7 @@ func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error
 		if empty == nil {
 			admit = installdomain.AdmitOverEmptySlot
 		}
-		if err = admit(previous); err != nil {
+		if err = admit(previous, pin); err != nil {
 			return nil, err
 		}
 	}
@@ -139,7 +148,7 @@ func (s *Service) Swap(ctx context.Context, cmd SwapCommand) (*SwapResult, error
 	if err != nil {
 		return nil, installdomain.New(installdomain.CustodyUnavailable)
 	}
-	values, valid := installdomain.Values(m)
+	values, valid := installdomain.Values(m, pin)
 	if !valid {
 		return nil, installdomain.New(installdomain.ManifestInvalid)
 	}

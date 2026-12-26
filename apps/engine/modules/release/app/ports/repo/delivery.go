@@ -2,6 +2,7 @@ package repo
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 )
 
 // DeliveryRecords keeps the records of an update that is brought in, under the
@@ -23,6 +24,9 @@ type DeliveryRecords interface {
 	// Fence records that an unpacked package could not be removed. A fence that
 	// stands already stays as it is.
 	Fence(root, handle string) error
+	// Publisher is what the profile remembers of the publisher of its copies. A
+	// record that cannot be read is there all the same.
+	Publisher(root string) installdomain.SignedRecords
 	// NoRoom is whether an error of these records is that of a full disk.
 	NoRoom(error) bool
 }

@@ -11,7 +11,7 @@ export type ConfirmedUpdateRestart = Readonly<{
   version: string;
 }>;
 
-export type RetainedUpdateManifest = Readonly<{
+type UnsignedUpdateManifest = Readonly<{
   schema: "farol.github-release/1";
   // Historical manifests are local recovery evidence, never a second feed.
   repository: "legrch/farol" | "legrch/farol-releases";
@@ -33,6 +33,19 @@ export type RetainedUpdateManifest = Readonly<{
   notarized: false;
   sourceDirty: false;
 }>;
+export type RetainedUpdateManifest =
+  | UnsignedUpdateManifest
+  | (Omit<
+      UnsignedUpdateManifest,
+      "schema" | "repository" | "signing" | "notarized"
+    > &
+      Readonly<{
+        schema: "farol.github-release/2";
+        repository: "legrch/farol";
+        signing: "developer-id";
+        teamId: string;
+        notarized: true;
+      }>);
 
 export type ReadyUpdate = Readonly<{
   handle: string;

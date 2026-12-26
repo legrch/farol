@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 )
 
 const (
@@ -62,6 +63,7 @@ type Search struct {
 	installed Installed
 	channel   Channel
 	own       bool
+	pin       publisher.Pin
 	list      catalogue
 	// chosen are the releases left to look at, latest first; asset is the
 	// manifest of the first, once the list is known.
@@ -71,16 +73,17 @@ type Search struct {
 	result *Result
 }
 
-// Newer searches for the latest release that follows the installed one.
-func Newer(installed Installed, channel Channel) *Search {
-	return begin(&Search{installed: installed, channel: channel})
+// Newer searches for the latest release that follows the installed one, of the
+// publisher that the installed one trusts.
+func Newer(installed Installed, channel Channel, pin publisher.Pin) *Search {
+	return begin(&Search{installed: installed, channel: channel, pin: pin})
 }
 
 // Own searches for the published manifest of the installed release itself. It
 // states what was published and proves nothing about the installed bytes: the
 // caller must still measure them against it.
-func Own(installed Installed, channel Channel) *Search {
-	return begin(&Search{installed: installed, channel: channel, own: true})
+func Own(installed Installed, channel Channel, pin publisher.Pin) *Search {
+	return begin(&Search{installed: installed, channel: channel, own: true, pin: pin})
 }
 
 func begin(s *Search) *Search {
@@ -223,7 +226,7 @@ func (s *Search) open() {
 // format is passed, so that an older bridge release stays reachable; any other
 // refusal ends the search.
 func (s *Search) admit(value any) {
-	manifest, refusal := published(value)
+	manifest, refusal := published(value, s.pin)
 	release := s.chosen[0]
 	switch {
 	case refusal == FormatNewer && !s.own:

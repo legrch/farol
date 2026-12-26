@@ -1,0 +1,368 @@
+{
+  "schema": "farol.release-signed-cases/1",
+  "about": [
+    "What a profile and a release say of a signed copy, read by Go (domain/install, domain/selection, infra/native/install) and by the desktop (apps/desktop/update/adoption, src/modules/release/app/github-release). The teams are made up.",
+    "`baseline` and `publisher` are the exact bytes of adopted-baseline.json and publisher.json, absent without the member; <slot> and <profile> are the ones of the reader. `signed`: an unsigned package may not follow. `confirmed`: a build of `team` goes on from them.",
+    "`manifests` change `manifest`; `read`: a build of `team` reads it as a record."
+  ],
+  "team": "TESTTEAM00",
+  "manifest": {
+    "schema": "farol.github-release/2",
+    "repository": "legrch/farol",
+    "channel": "stable",
+    "product": "Farol",
+    "bundleId": "io.github.legrch.farol",
+    "version": "1.0.1",
+    "buildVersion": "101",
+    "sourceCommit": "1111111111111111111111111111111111111111",
+    "sourceTreeDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "buildId": "3333333333333333333333333333333333333333333333333333333333333333",
+    "artifactSha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "archiveSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "archiveName": "Farol-1.0.1-darwin-arm64.zip",
+    "archiveSize": 10,
+    "platform": "darwin",
+    "arch": "arm64",
+    "signing": "developer-id",
+    "notarized": true,
+    "sourceDirty": false,
+    "teamId": "TESTTEAM00"
+  },
+  "records": [
+    {
+      "name": "no record",
+      "signed": false,
+      "confirmed": true
+    },
+    {
+      "name": "the baseline of an unsigned copy",
+      "signed": false,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}"
+    },
+    {
+      "name": "both records",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "a stop after the baseline",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "the publisher alone",
+      "signed": true,
+      "confirmed": true,
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "the publisher beside an unsigned baseline",
+      "signed": true,
+      "confirmed": true,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another slot",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"/Applications/Other.app\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another profile",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"/elsewhere\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another team",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"OTHERTEAM0\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: another bundle",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.other\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: no publisher",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": null, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member of the publisher too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"name\": \"x\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\", \"extra\": true}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a prerelease",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0-owner.beta.1\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"0\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build version too long",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"1234567890\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a digest in capitals",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a build ID that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"a\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a commit that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"b\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: no tree of the source",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a time too long",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a later form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/3\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: a member too few",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}"
+    },
+    {
+      "name": "baseline: cut",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: JSON null",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "null",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "baseline: empty",
+      "signed": true,
+      "confirmed": false,
+      "baseline": ""
+    },
+    {
+      "name": "baseline: a key twice",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\":\"farol.adopted-baseline/1\",\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another slot",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"/Applications/Other.app\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another profile",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"/elsewhere\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another team",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"OTHERTEAM0\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: another bundle",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.other\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a member too many",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"extra\": true}"
+    },
+    {
+      "name": "publisher: a version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"01.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: a build version that is none",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": 100}"
+    },
+    {
+      "name": "publisher: a later form",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\"}"
+    },
+    {
+      "name": "publisher: cut",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "{\"schema\": \"farol.publisher/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\", \"version\": \"1.0.0\", \"buildVersion\": \"100\""
+    },
+    {
+      "name": "publisher: JSON null",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/2\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"version\": \"1.0.0\", \"buildVersion\": \"100\", \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"sourceCommit\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"sourceTreeDigest\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"artifactSha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"publisher\": {\"teamId\": \"TESTTEAM00\", \"bundleId\": \"io.github.legrch.farol\"}, \"adoptedAt\": \"2026-12-26T00:00:00.000Z\"}",
+      "publisher": "null"
+    },
+    {
+      "name": "publisher: empty beside an unsigned baseline",
+      "signed": true,
+      "confirmed": false,
+      "baseline": "{\"schema\": \"farol.adopted-baseline/1\", \"slot\": \"<slot>\", \"userData\": \"<profile>\", \"manifest\": {}, \"adoptedAt\": \"\"}",
+      "publisher": ""
+    }
+  ],
+  "manifests": [
+    {
+      "name": "signed",
+      "read": true,
+      "set": {}
+    },
+    {
+      "name": "another team",
+      "read": false,
+      "set": {
+        "teamId": "OTHERTEAM0"
+      }
+    },
+    {
+      "name": "a team that is none",
+      "read": false,
+      "set": {
+        "teamId": ""
+      }
+    },
+    {
+      "name": "unsigned",
+      "read": false,
+      "set": {
+        "signing": "unsigned"
+      }
+    },
+    {
+      "name": "not notarized",
+      "read": false,
+      "set": {
+        "notarized": false
+      }
+    },
+    {
+      "name": "the first format",
+      "read": false,
+      "set": {
+        "schema": "farol.github-release/1"
+      }
+    },
+    {
+      "name": "a later format",
+      "read": false,
+      "set": {
+        "schema": "farol.github-release/3"
+      }
+    },
+    {
+      "name": "the retired repository",
+      "read": false,
+      "set": {
+        "repository": "legrch/farol-releases"
+      }
+    },
+    {
+      "name": "a member too many",
+      "read": false,
+      "set": {
+        "extra": 1
+      }
+    },
+    {
+      "name": "no team",
+      "read": false,
+      "set": {},
+      "drop": "teamId"
+    }
+  ]
+}

@@ -28,8 +28,8 @@ import (
 )
 
 const (
-	// extractorDigest is the reviewed extractor. Its name on disk is that of the
-	// script it replaced, which packages still carry.
+	// extractorDigest is the reviewed extractor as it is built. Its name on disk is
+	// that of the script it replaced, which packages still carry.
 	extractorDigest   = "1e8dcf65b154252491c2329e4bf293a562426ffbc25ecee97b2c0f6444eb1beb"
 	extractorCopy     = ".update_archive.py"
 	maxExtractorBytes = 8 * 1024 * 1024
@@ -50,6 +50,9 @@ type Tools struct {
 	Extractor, Verifier, Node string
 	// Recheck says that they are still what they were when they were admitted.
 	Recheck func(context.Context) error
+	// Pin is the digest of the extractor in a signed installation, where signing
+	// changed it. It is asked after Recheck. Without it the reviewed one counts.
+	Pin func() (string, error)
 }
 
 // Extractions unpacks archives.
@@ -172,7 +175,13 @@ func (e *Extractions) begin(ctx context.Context, parent *folder, handle string, 
 	if extractions > maxExtractions || len(names) > maxEntries {
 		return nil, download.Refuse(selection.StageUnavailable, download.ReasonCapacity)
 	}
-	extractor, err := pinned(tools.Extractor, e.digest)
+	digest := e.digest
+	if tools.Pin != nil {
+		if digest, err = tools.Pin(); err != nil {
+			return nil, err
+		}
+	}
+	extractor, err := pinned(tools.Extractor, digest)
 	if err != nil {
 		return nil, err
 	}

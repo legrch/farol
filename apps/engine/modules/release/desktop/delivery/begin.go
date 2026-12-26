@@ -159,7 +159,7 @@ func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
 	if !decode("ReleaseDeliveryPackage", b.Body, &body) || (body.Image != nil) != (b.Kind == "verify") {
 		return nil
 	}
-	manifest, ok := selection.ReadManifest(body.Manifest)
+	manifest, ok := selection.ReadManifest(body.Manifest, a.service.Pin)
 	if !ok {
 		return nil
 	}

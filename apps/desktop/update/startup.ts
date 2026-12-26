@@ -14,6 +14,7 @@ import {
   SHARED_SLOT,
   adoptedRecordFor,
   completeInstallerPlacement,
+  confirmPublisher,
   holdInstallerCustody,
   installerManifestForAdoption,
   publishAdoptedRecord,
@@ -395,6 +396,15 @@ export function createStartup(ports: StartupPorts) {
       await canonicalOwnedDirectory(profile, true);
       await privateDirectory(root);
     }
+    // Before anything is written or asked: an unsigned copy never starts over the
+    // profile of a signed one, whatever else is on disk.
+    await confirmPublisher({
+      root,
+      slot: SHARED_SLOT,
+      userData: profile,
+      read,
+      absent: options.observation?.recordAbsent ?? recordAbsent,
+    });
     // Every startup observes installer custody, including a fresh profile or an
     // unchanged OTA build. Pending placement must not be bypassed by another
     // baseline path, and a completed matching placement works offline.
@@ -773,6 +783,13 @@ export function createStartup(ports: StartupPorts) {
       throw new Error("UPDATE_RELAUNCH_IDENTITY_MISMATCH");
     await readOperationBinding(root, operation, "shared", read);
     const settled = async () => {
+      await confirmPublisher({
+        root,
+        slot: SHARED_SLOT,
+        userData: profile,
+        read,
+        absent: options.observation?.recordAbsent ?? recordAbsent,
+      });
       await readInstallerManifestForStartup(options, profile, build);
       for (const [directory, privateMode] of [
         [profile, true],
