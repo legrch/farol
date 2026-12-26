@@ -28,6 +28,8 @@ import (
 type Dependencies struct {
 	Search    capability.DeliverySearch
 	Archives  capability.DeliveryArchives
+	Local     capability.LocalArchives
+	Fresh     repo.FreshOffers
 	Packages  capability.DeliveryPackages
 	Records   repo.DeliveryRecords
 	Updates   repo.SettlementRecords

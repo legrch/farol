@@ -46,3 +46,12 @@ func (s *Local) Import(ctx context.Context, command ImportCommand) (result *Impo
 	}
 	return &ImportResult{Handle: kept.Handle}, nil
 }
+
+// BringLocal adapts an import to the archive consumer in delivery.
+func (s *Local) BringLocal(ctx context.Context, folder, path string, archive download.Archive) (string, error) {
+	result, err := s.Import(ctx, ImportCommand{Root: folder, Path: path, Archive: archive})
+	if err != nil {
+		return "", err
+	}
+	return result.Handle, nil
+}

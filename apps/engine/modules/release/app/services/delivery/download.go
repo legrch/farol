@@ -32,6 +32,15 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	if chosen == nil || chosen.Manifest.BuildID != command.BuildID {
 		return nil, delivery.Refuse(delivery.CandidateMissing)
 	}
+	return s.acquire(ctx, command, chosen.Manifest, chosen.Notes, func(folder string, archive download.Archive) (string, error) {
+		return s.Archives.Bring(ctx, folder, chosen.ArchiveAsset.URL, archive, command.Received)
+	})
+}
+
+type transferArchive func(string, download.Archive) (string, error)
+
+// acquire reserves the intent and verifies the result regardless of its source.
+func (s *Service) acquire(ctx context.Context, command DownloadCommand, m selection.Manifest, notes string, bring transferArchive) (*DownloadResult, error) {
 	if s.opened != nil {
 		return nil, &delivery.Failure{Code: delivery.PackageRefused, Reason: string(download.ReasonHandle)}
 	}
@@ -40,7 +49,6 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	if pending, err := s.Records.Pending(command.Root); err != nil || pending != nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
-	m := chosen.Manifest
 	if err := s.follows(command.Root, command.Image, m); err != nil {
 		return nil, err
 	}
@@ -56,11 +64,11 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	if ctx.Err() != nil {
 		return nil, s.release(command.Root, *made, delivery.Refuse(delivery.Cancelled))
 	}
-	handle, unpacked, err := s.receive(ctx, command, intent, chosen.ArchiveAsset.URL, m)
+	handle, unpacked, err := s.receive(ctx, command, intent, bring, m)
 	if err != nil {
 		return nil, s.release(command.Root, *made, err)
 	}
-	s.opened = &opened{root: command.Root, handle: handle, id: made.ID, release: m, notes: chosen.Notes, extraction: unpacked}
+	s.opened = &opened{root: command.Root, handle: handle, id: made.ID, release: m, notes: notes, extraction: unpacked}
 	return &DownloadResult{Handle: handle, ID: made.ID}, nil
 }
 
@@ -101,9 +109,9 @@ func (s *Service) unwritten(err error) *delivery.Failure {
 }
 
 // receive downloads and verifies in the folder of the intent.
-func (s *Service) receive(ctx context.Context, command DownloadCommand, intent delivery.Intent, url string, m selection.Manifest) (string, client.PackageExtraction, error) {
+func (s *Service) receive(ctx context.Context, command DownloadCommand, intent delivery.Intent, bring transferArchive, m selection.Manifest) (string, client.PackageExtraction, error) {
 	in := folder(command.Root, intent.Folder.ID)
-	handle, err := s.Archives.Bring(ctx, in, url, archiveOf(m), command.Received)
+	handle, err := bring(in, archiveOf(m))
 	if err != nil {
 		return "", nil, failureOf(err)
 	}

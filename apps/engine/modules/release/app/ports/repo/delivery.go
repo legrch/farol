@@ -32,6 +32,11 @@ type DeliveryRecords interface {
 	NoRoom(error) bool
 }
 
+// FreshOffers publishes only when the profile has no previous offer.
+type FreshOffers interface {
+	OfferNew(root string, ready delivery.Ready) (string, error)
+}
+
 // DeliveryFound is what a name in the update root leads to.
 type DeliveryFound struct {
 	Identity delivery.Identity

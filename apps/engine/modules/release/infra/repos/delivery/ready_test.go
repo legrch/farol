@@ -4,6 +4,8 @@ package delivery
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -38,5 +40,94 @@ func TestAReadyUpdateIsRecordedAsTheDesktopReadsIt(t *testing.T) {
 func TestAnUpdateMayBeOfferedWhereNothingCanBeRead(t *testing.T) {
 	if !New().Offered("/none/installed-updates") {
 		t.Error("nobody looked, and the update is said to be not offered")
+	}
+}
+
+func TestOfferNewPublishesTheSameRecordAsOffer(t *testing.T) {
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}, Notes: "notes"}
+	baseline, root := updateRoot(t), updateRoot(t)
+	r := New()
+	wantDigest, err := r.Offer(baseline, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotDigest, err := r.OfferNew(root, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, got := content(t, baseline, readyFile), content(t, root, readyFile)
+	if got != want || gotDigest != wantDigest || gotDigest != digestOf([]byte(got)) {
+		t.Fatalf("record or digest differs: %q %q, %q %q", got, want, gotDigest, wantDigest)
+	}
+}
+
+func TestOfferNewDoesNotOverwriteExistingRecords(t *testing.T) {
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	for _, scenario := range []string{"identical", "different", "symlink"} {
+		t.Run(scenario, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			ready := filepath.Join(root, readyFile)
+			if scenario == "identical" {
+				if _, err := r.Offer(root, value); err != nil {
+					t.Fatal(err)
+				}
+			} else if scenario == "different" {
+				if err := os.WriteFile(ready, []byte("foreign"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				foreign := filepath.Join(root, "foreign")
+				if err := os.WriteFile(foreign, []byte("foreign"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(foreign, ready); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(ready)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := r.OfferNew(root, value); err == nil || got != "" {
+				t.Fatalf("existing record accepted: %q %v", got, err)
+			}
+			after, err := os.ReadFile(ready)
+			if err != nil || string(after) != string(before) {
+				t.Fatalf("record changed: %q %v", after, err)
+			}
+			if scenario == "symlink" {
+				st, err := os.Lstat(ready)
+				if err != nil || st.Mode()&os.ModeSymlink == 0 {
+					t.Fatalf("symlink changed: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestOfferNewDoesNotOverwriteARecordPublishedDuringSync(t *testing.T) {
+	root, r := updateRoot(t), New()
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	syncFile := r.system.sync
+	calls := 0
+	r.system.sync = func(file *os.File) error {
+		calls++
+		if err := syncFile(file); err != nil {
+			return err
+		}
+		if calls == 1 {
+			return os.WriteFile(filepath.Join(root, readyFile), []byte("foreign"), 0600)
+		}
+		return nil
+	}
+	got, err := r.OfferNew(root, value)
+	if err == nil || got != "" {
+		t.Fatalf("accepted concurrent record: %q %v", got, err)
+	}
+	if calls != 1 {
+		t.Fatalf("sync calls: %d, want one", calls)
+	}
+	if after := content(t, root, readyFile); after != "foreign" {
+		t.Fatalf("foreign record changed: %q", after)
 	}
 }

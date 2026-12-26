@@ -1,0 +1,82 @@
+package delivery
+
+import (
+	"context"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+)
+
+type ImportCommand struct {
+	Start    SettleCommand
+	Path     string
+	Manifest []byte
+}
+
+type ImportResult struct{ Record string }
+
+// Import is for the explicit closed-owner operation after startup recovery.
+// It neither replaces a prior ready update nor creates a network candidate.
+func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportResult, error) {
+	start := command.Start
+	m, ok := selection.ReadManifest(command.Manifest, s.Pin)
+	if !ok || command.Path == "" || start.Source == nil || start.Source.Digest == "" || start.Slot == "" || start.Source.Image.Slot != start.Slot || m.Channel != start.Running.Channel || !start.Running.Installed.Precedes(m) || s.Fresh == nil || s.Local == nil {
+		return nil, delivery.Refuse(delivery.PackageRefused)
+	}
+	leave, err := s.enter(ctx, start.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	unknown := delivery.Uncertain(delivery.StagingUnknown)
+	source := release.Build{Version: start.Running.Version, BuildID: start.Running.BuildID, Digest: start.Source.Digest}
+	admitted := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+			return false
+		}
+		same, err := s.Slot.Holds(ctx, start.Slot, source)
+		if err != nil || !same {
+			return false
+		}
+		if marker, err := s.Updates.Marker(start.Root); err != nil || marker != nil {
+			return false
+		}
+		if restore, err := s.Updates.Restore(start.Root); err != nil || restore != nil {
+			return false
+		}
+		return !s.Records.Offered(start.Root) && ctx.Err() == nil && s.owner.Current(s.priorRoot())
+	}
+	if !admitted() {
+		return nil, unknown
+	}
+	got, err := s.acquire(ctx, DownloadCommand{Root: start.Root, Image: start.Source.Image}, m, "", func(folder string, archive download.Archive) (string, error) {
+		return s.Local.BringLocal(ctx, folder, command.Path, archive)
+	})
+	if err != nil {
+		return nil, err
+	}
+	// A missing acknowledgement leaves the extraction for startup.
+	held := s.opened
+	held.preparing = true
+	if !admitted() || s.follows(start.Root, start.Source.Image, m) != nil {
+		return nil, unknown
+	}
+	pending, err := s.Records.Pending(start.Root)
+	if err != nil || pending == nil || !pending.For(m) || pending.Folder.ID != got.ID || pending.Folder.Identity == nil || !held.extraction.SameBundle() {
+		return nil, unknown
+	}
+	found, err := s.Folders.Look(start.Root, pending.Folder.Name())
+	if err != nil || found == nil || !found.Private || found.Identity != *pending.Folder.Identity || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return nil, unknown
+	}
+	record, err := s.Fresh.OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m})
+	if err != nil || record == "" {
+		return nil, delivery.Uncertain(delivery.ReadyUnknown)
+	}
+	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || s.Records.Settle(start.Root) != nil {
+		return nil, unknown
+	}
+	return &ImportResult{Record: record}, nil
+}
