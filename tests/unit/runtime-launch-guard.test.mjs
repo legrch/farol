@@ -56,12 +56,12 @@ describe("semantic runtime launch ratchet", () => {
       ),
     );
     expect(rows.map((row) => `${row.file}:${row.symbol}`)).toEqual([]);
-    // The update helper and the slot-binding publisher are the attested Go
+    // The update helper and the slot commands are the attested Go
     // executable alone; neither has an interpreter, so each row names only the
     // Go resource.
     for (const [id, symbol] of [
       ["release.update-go", "startInstalledUpdateHelper"],
-      ["release.slot-binding", "publishInstalledOperationBinding"],
+      ["release.slot-binding", "runSlotCommand"],
     ])
       expect(
         RUNTIME_LAUNCH_MANIFEST.launches.find((row) => row.id === id),

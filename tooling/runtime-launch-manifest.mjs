@@ -69,7 +69,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     launch(
       "release.slot-binding",
       release + "helper.ts",
-      "publishInstalledOperationBinding",
+      "runSlotCommand",
       "spawn",
       "executable",
       "app-owned-go-executable",
