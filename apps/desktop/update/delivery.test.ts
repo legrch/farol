@@ -274,9 +274,9 @@ describe("the update that Go brings in", () => {
     expect(served.requests).toHaveLength(2);
   });
 
-  it("ends a sweep without waiting, and nothing else", () => {
+  it("ends a sweep only where the core says that it did", async () => {
     const served = core([]);
-    over(served).endSweep();
+    expect(await over(served).endSweep()).toBe(true);
     expect(served.request).toHaveBeenCalledWith(
       "release.delivery.cancel",
       { kind: "sweep" },
@@ -284,6 +284,16 @@ describe("the update that Go brings in", () => {
     );
     expect(validate("ReleaseDeliveryCancel", { kind: "sweep" })).toBe(true);
     expect(validate("ReleaseDeliveryCancel", { kind: "find" })).toBe(false);
+    served.request.mockResolvedValueOnce({
+      status: "refused",
+      code: "update_delivery_busy",
+    } as Outcome);
+    expect(await over(served).endSweep()).toBe(false);
+    served.request.mockRejectedValueOnce(
+      new BridgeError("unknown", "response_timeout"),
+    );
+    expect(await over(served).endSweep()).toBe(false);
+    expect(served.request).toHaveBeenCalledTimes(3);
   });
 
   it("cancels until a core without room for it hears it", async () => {

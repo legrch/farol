@@ -63,8 +63,10 @@ export type DeliveryScript = Readonly<{
     manifest: RetainedReleaseManifest,
   ): Promise<Readonly<{ ok: true }> | Lost>;
   cancel(): void;
-  /** The sweep under way has to end. */
-  endSweep?(): void;
+  /** The sweep under way has to end; false is that it still runs. */
+  endSweep?(): Promise<boolean | undefined>;
+  /** Whether the answer that a sweep began is lost. */
+  loseSweep?(): boolean | undefined;
   /** What the cleanup of a start says; undefined is a whole one that kept nothing. */
   cleanup?(): Promise<Fields | undefined>;
   /** What a sweep of the images says; undefined is that nothing is there. */
@@ -283,22 +285,25 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     return line.news.shift()!;
   };
   const request: Client["request"] = async (method, body) => {
-    const data =
-      method === "release.delivery.begin"
-        ? begin(body as Fields)
-        : method === "release.delivery.wait"
-          ? await wait(body as Fields)
-          : method === "release.delivery.cancel"
-            ? ((body as Fields).kind === "sweep"
-                ? script.endSweep?.()
-                : script.cancel(),
-              {})
-            : null;
+    const { kind } = body as Fields;
+    let data: Fields | null = null;
+    let status = "ok";
+    if (method === "release.delivery.begin") {
+      data = begin(body as Fields);
+      if (kind === "sweep" && script.loseSweep?.())
+        throw new Error("the answer is lost");
+    } else if (method === "release.delivery.wait")
+      data = await wait(body as Fields);
+    else if (method === "release.delivery.cancel") {
+      data = {};
+      if (kind !== "sweep") script.cancel();
+      else if ((await script.endSweep?.()) === false) status = "refused";
+    }
     if (!data) throw new Error(`not asked of the delivery: ${method}`);
     return {
       requestId: "request",
       context: { profileId: "profile", backendGeneration: "1" },
-      status: "ok",
+      status,
       data,
     } as unknown as Outcome;
   };

@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	// closeBound is how long the core's close waits for work that was stopped.
+	// closeBound is how long the core's close, or an update, waits for work that was
+	// stopped.
 	closeBound = 5 * time.Second
 	// progressEvery is how often a wait ends only to tell how much has arrived.
 	progressEvery = 250 * time.Millisecond
@@ -53,12 +54,13 @@ func New(service *owner.Service, sweeper *sweep.Service) *Adapter {
 	return &Adapter{service: service, sweeper: sweeper, every: progressEvery, bound: closeBound}
 }
 
-// Methods exposes the owner. begin and cancel run in the order they were sent.
+// Methods exposes the owner. cancel may wait, and one that overtakes a begin refuses
+// what that would have begun.
 func (a *Adapter) Methods() map[string]envelope.Method {
 	return map[string]envelope.Method{
 		"release.delivery.begin":  {Handle: a.begin},
 		"release.delivery.wait":   {Concurrent: true, Handle: a.wait},
-		"release.delivery.cancel": {Handle: a.cancel},
+		"release.delivery.cancel": {Concurrent: true, Handle: a.cancel},
 	}
 }
 

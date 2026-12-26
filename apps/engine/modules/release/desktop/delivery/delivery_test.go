@@ -210,9 +210,9 @@ func failed(t *testing.T, state wire.ReleaseDeliveryState, code delivery.Code, u
 	}
 }
 
-func TestOnlyWaitRunsBesideTheReader(t *testing.T) {
+func TestWhatWaitsRunsBesideTheReader(t *testing.T) {
 	for name, method := range newWorld().desktop(t).Methods() {
-		if method.Concurrent != (name == "release.delivery.wait") {
+		if method.Concurrent != (name != "release.delivery.begin") {
 			t.Errorf("%s: concurrent %v", name, method.Concurrent)
 		}
 	}

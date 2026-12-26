@@ -562,7 +562,9 @@ Codex configuration is, its own build and, if the core asks, the measured digest
 that build. A call handles at most one image. A Restart, or a Quit that installs, ends
 the call under way (`release.delivery.cancel`, kind `sweep`), waits for its end and
 lets none begin after it: a listing or a reading ends at once, a removal after the
-present entry, and the next start does the rest. What goes:
+present entry, and the next start does the rest. The core answers only when no sweep
+runs. Without that answer the update is refused (`UPDATE_WORK_PENDING`, or the end of
+the time a Quit has) and no helper starts. What goes:
 
 - `previous.app`, `staged.app` and `failed.app` of every operation with a
   finished journal, which includes those that 0.5.24 to 0.5.34 kept;

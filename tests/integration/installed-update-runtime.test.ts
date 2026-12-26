@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   reconcile: vi.fn(),
   sweep: vi.fn(),
   endSweep: vi.fn(),
+  loseSweep: vi.fn(),
   giveUp: vi.fn(),
   importLocal: vi.fn(),
   cancelPending: vi.fn(),
@@ -129,6 +130,7 @@ const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
           reconcile: mocks.reconcile,
           sweep: mocks.sweep,
           endSweep: mocks.endSweep,
+          loseSweep: mocks.loseSweep,
         }).core,
   );
 
@@ -1624,21 +1626,17 @@ describe("installed updater composition (disposable filesystem and mocked native
       await updated.close();
     });
 
-    it.each(["Restart", "Quit"])(
-      "end for a %s, which waits for the end and no longer",
-      async (way) => {
+    describe.each(["Restart", "Quit"])("end for a %s", (way) => {
+      /** A ready update while a sweep hangs, whether or not the desktop knows. */
+      const during = async (lost: boolean) => {
         const said = vi.spyOn(console, "warn").mockImplementation(() => {});
-        // The listing of the processes hangs until the call is told to end.
         let end = () => {};
-        const ended = vi.fn();
-        const held = new Promise<void>((resolve) => (end = resolve));
+        const ended = new Promise<void>((resolve) => (end = resolve));
+        mocks.loseSweep.mockReturnValue(lost);
         mocks.sweep.mockImplementation(async () => {
-          await held;
-          await settle();
-          ended();
+          await ended;
           throw new Error("stopped");
         });
-        mocks.endSweep.mockImplementation(() => end());
         const controller = (await createClassRuntime({
           ...options(),
           codexConfig,
@@ -1647,30 +1645,60 @@ describe("installed updater composition (disposable filesystem and mocked native
         await vi.waitFor(() => expect(mocks.sweep).toHaveBeenCalledOnce());
         await controller.check();
         await controller.download();
+        await controller.setInstallOnQuitPreference(true);
         expect(mocks.endSweep).not.toHaveBeenCalled();
-        const helper = mocks.helper.getMockImplementation()!;
-        mocks.helper.mockImplementation((...args: unknown[]) => {
-          expect(ended).toHaveBeenCalledOnce();
-          return helper(...args) as unknown;
+        const apply = (budget = 10_000) =>
+          way === "Restart"
+            ? controller.restart()
+            : controller.applyOnNormalQuit({
+                kind: "ordinary-quit",
+                deadlineAt: Date.now() + budget,
+              });
+        return { controller, apply, ended, end, said };
+      };
+
+      it.each([
+        ["known", false],
+        ["whose begin was not answered", true],
+      ])("which waits for the real end of one %s", async (_name, lost) => {
+        const { controller, apply, ended, end, said } = await during(lost);
+        mocks.endSweep.mockImplementation(async () => {
+          await ended;
+          return true;
         });
-        if (way === "Restart") await controller.restart();
-        else {
-          await controller.setInstallOnQuitPreference(true);
-          expect(
-            await controller.applyOnNormalQuit({
-              kind: "ordinary-quit",
-              deadlineAt: Date.now() + 10_000,
-            }),
-          ).toMatchObject({ status: "accepted" });
-        }
+        const applied = apply();
+        await vi.waitFor(() => expect(mocks.endSweep).toHaveBeenCalledOnce());
+        await settle();
+        expect(mocks.helper).not.toHaveBeenCalled();
+        end();
+        await applied;
         expect(mocks.helper).toHaveBeenCalledOnce();
-        expect(mocks.endSweep).toHaveBeenCalledOnce();
         await settle();
         expect(mocks.sweep).toHaveBeenCalledOnce();
-        expect(said).not.toHaveBeenCalled();
+        expect(said).toHaveBeenCalledTimes(lost ? 1 : 0);
         await controller.close();
-      },
-    );
+      });
+
+      it("which is refused while one does not end", async () => {
+        const { controller, apply, end } = await during(true);
+        // The core says so within its bound; a Quit may have less time than that.
+        mocks.endSweep.mockImplementation(() =>
+          way === "Restart" ? Promise.resolve(false) : new Promise(() => {}),
+        );
+        const outcome = await apply(300);
+        if (way === "Restart")
+          expect(controller.snapshot()).toMatchObject({
+            phase: "ready",
+            blockedBy: "UPDATE_WORK_PENDING",
+          });
+        else expect(outcome).toMatchObject({ status: "blocked" });
+        await settle();
+        expect(mocks.helper).not.toHaveBeenCalled();
+        expect(mocks.sweep).toHaveBeenCalledOnce();
+        end();
+        await controller.close();
+      });
+    });
 
     it("stay with an engine that is lost or does not know the question", async () => {
       const said = vi.spyOn(console, "warn").mockImplementation(() => {});

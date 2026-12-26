@@ -2553,17 +2553,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   // itself; neither removes anything.
   let imagesAsked = false;
   let imagesFenced = false;
-  let imageRemoval: Promise<unknown> = Promise.resolve();
   const releaseImages = async (owner: UpdateDelivery, codexConfig: string) => {
     let digest: string | undefined;
     for (let more = true; more && !imagesFenced;) {
-      const call = owner.sweep({
+      const swept = await owner.sweep({
         codexConfig,
         buildId: options.build.buildId,
         ...(digest === undefined ? {} : { digest }),
       });
-      imageRemoval = call.catch(() => undefined);
-      const swept = await call;
       if (imagesFenced) return;
       if (!swept.ok) throw new Error(swept.code);
       const { kept } = swept.value;
@@ -3198,8 +3195,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return { status: "blocked", code: "UPDATE_PACKAGE_NOT_READY" };
       try {
         imagesFenced = true;
-        if (imagesAsked) delivery?.endSweep();
-        await wait(() => imageRemoval);
+        // The core itself has to say that none runs: the answer to a call may
+        // have been lost while it goes on.
+        if (imagesAsked && delivery && !(await wait(() => delivery.endSweep())))
+          return { status: "blocked", code: "UPDATE_WORK_PENDING" };
         if (!(await wait(() => drained(ensureActive))))
           return { status: "blocked", code: "UPDATE_WORK_PENDING" };
         const source = await wait(() => readAcceptedSource(ensureActive));

@@ -80,10 +80,17 @@ export class UpdateDelivery {
     void cancelled(this.core).catch(() => undefined);
   }
 
-  /** Ends the sweep under way, which then answers, and every later one. */
-  endSweep(): void {
-    // A core that cannot be told is gone, and the sweep with it.
-    void cancelled(this.core, { kind: "sweep" }).catch(() => undefined);
+  /** Ends the sweep under way and every later one. True only when the core says
+   * that none runs: one that does not answer may still be removing. */
+  async endSweep(): Promise<boolean> {
+    try {
+      const outcome = await once(this.core, "release.delivery.cancel", {
+        kind: "sweep",
+      });
+      return outcome?.status === "ok";
+    } catch {
+      return false;
+    }
   }
 
   async find(
@@ -271,11 +278,11 @@ async function once(core: Core, method: string, body: Json) {
  * Asks until the core answered or is gone: a Quit waits for the download, and to
  * cancel twice is to cancel once. The pauses keep no process alive.
  */
-async function cancelled(core: Core, body: Json = {}): Promise<void> {
+async function cancelled(core: Core): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       const operationId = randomUUID();
-      if (await sent(core, "release.delivery.cancel", body, { operationId }))
+      if (await sent(core, "release.delivery.cancel", {}, { operationId }))
         return;
     } catch (error) {
       if (!late(error)) throw error;
