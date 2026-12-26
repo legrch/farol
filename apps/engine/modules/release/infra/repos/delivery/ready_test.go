@@ -4,6 +4,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -129,5 +130,58 @@ func TestOfferNewDoesNotOverwriteARecordPublishedDuringSync(t *testing.T) {
 	}
 	if after := content(t, root, readyFile); after != "foreign" {
 		t.Fatalf("foreign record changed: %q", after)
+	}
+}
+
+// A lost directory sync can leave a published record. A fresh reader must
+// accept it without relaxing the single-link requirement or retrying the offer.
+func TestOfferNewLostSyncLeavesOneReadableName(t *testing.T) {
+	root, r := updateRoot(t), New()
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	syncFile := r.system.sync
+	r.system.sync = func(file *os.File) error {
+		info, err := file.Stat()
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return os.ErrInvalid
+		}
+		return syncFile(file)
+	}
+	if digest, err := r.OfferNew(root, value); err == nil || digest != "" {
+		t.Fatal("unconfirmed offer reported success")
+	}
+	held, _, err := New().Ready(root)
+	if err != nil || held == nil || held.Handle != value.Handle {
+		t.Fatalf("fresh ready: %+v %v", held, err)
+	}
+	if names(t, root) != readyFile {
+		t.Fatalf("extra name after atomic publication: %s", names(t, root))
+	}
+}
+
+func checkExclusivePublication(t *testing.T) {
+	t.Helper()
+	root := updateRoot(t)
+	directory, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	fd := int(directory.Fd())
+	for _, name := range []string{"original", "next"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := publishFresh(fd, "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishFresh(fd, "next"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("collision: %v", err)
+	}
+	if content(t, root, readyFile) != "original" || content(t, root, "next") != "next" {
+		t.Fatal("a collision changed the files")
 	}
 }

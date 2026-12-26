@@ -8,7 +8,6 @@ import (
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -70,10 +69,10 @@ func (r *Repo) OfferNew(root string, value delivery.Ready) (string, error) {
 		return "", err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		err = unix.Linkat(at, temporary, at, readyFile, 0)
+		err = publishFresh(at, temporary)
 	}
-	if err = errors.Join(err, r.system.unlink(at, temporary, 0)); err != nil {
-		return "", err
+	if err != nil {
+		return "", errors.Join(err, r.system.unlink(at, temporary, 0))
 	}
 	if err = r.system.sync(directory); err != nil {
 		return "", err
