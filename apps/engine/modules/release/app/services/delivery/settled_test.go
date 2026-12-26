@@ -73,8 +73,11 @@ func (s *settling) Ready(string) (*settled.Kept, settled.Record, error) {
 	return &is, s.record, nil
 }
 func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { return s.journal, nil }
-func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool     { return shared == s.shared }
-func (s *settling) Entries(string, farol.Operation) ([]string, error)       { return s.entries, nil }
+func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) error {
+	panic("a start allocated a new operation")
+}
+func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool { return shared == s.shared }
+func (s *settling) Entries(string, farol.Operation) ([]string, error)   { return s.entries, nil }
 func (s *settling) Keep(_ string, is settled.Kept, _ string) (string, error) {
 	step := "ready"
 	if is.Operation != nil {

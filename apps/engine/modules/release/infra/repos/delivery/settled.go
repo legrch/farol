@@ -4,8 +4,10 @@ package delivery
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -187,6 +190,58 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 	}
 	journal := record.Domain()
 	return &journal, nil
+}
+
+// Allocate never adopts an existing operation, even one with identical bytes.
+// A failed publication or sync leaves its directory for reconciliation.
+func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) error {
+	data, valid := slot.Bytes(op, shared)
+	if !valid || ctx.Err() != nil {
+		return errChanged
+	}
+	parent, err := stage.Private(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	at := int(parent.Fd())
+	if !current() || ctx.Err() != nil {
+		return errChanged
+	}
+	trace.Step("mkdir operation")
+	if err := unix.Mkdirat(at, op.ID, 0700); err != nil {
+		return err
+	}
+	created, err := look(at, op.ID)
+	if err != nil || created == nil || !created.Private {
+		return errChanged
+	}
+	fd, err := unix.Openat(at, op.ID, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	directory := os.NewFile(uintptr(fd), filepath.Join(root, op.ID))
+	defer func() { _ = directory.Close() }()
+	var held unix.Stat_t
+	if unix.Fstat(fd, &held) != nil || !Leads(held, created.Identity) || r.system.sync(parent) != nil {
+		return errChanged
+	}
+	same := func() bool {
+		if !current() {
+			return false
+		}
+		now, err := look(at, op.ID)
+		return err == nil && now != nil && now.Private && now.Identity == created.Identity && ctx.Err() == nil
+	}
+	publisher, err := slot.New(directory)
+	if err != nil || !same() {
+		return errChanged
+	}
+	result, err := publisher.Publish(ctx, data)
+	if err != nil || result.Decision != store.SlotBindingConfirmed || !same() {
+		return errChanged
+	}
+	return nil
 }
 
 // Bound compares the whole binding.

@@ -387,17 +387,26 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	// Startup can return the offer with an explicit null after proving
 	// that an older helper never started. It names no helper of this attempt.
 	at.kept.Named = false
-	at.kept.Preparation = &op
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
-	if at.manifest != held.release || !at.Running.Installed.Precedes(at.manifest) || s.journaled(at.Root, op) {
+	if at.manifest != held.release || op.Target != at.target() || !settled.Runs(at.Running, op.Source) || !at.Running.Installed.Precedes(at.manifest) {
 		return nil, unknown
 	}
 	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
 	if err != nil || !same || ctx.Err() != nil {
 		return nil, unknown
 	}
+	if !held.extraction.SameBundle() {
+		return nil, unknown
+	}
+	held.checked = nil
+	held.preparing = true
+	current := func() bool { return s.owner.Current(s.priorRoot()) }
+	if s.Updates.Allocate(ctx, at.Root, op, at.Slot == sharedSlot, current) != nil || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	at.kept.Preparation = &op
 	names, err := s.Updates.Entries(at.Root, op)
 	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
 		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || !held.extraction.SameBundle() {
@@ -410,8 +419,6 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, unknown
 	}
 	at.kept.Staged = &source.Identity
-	held.checked = nil
-	held.preparing = true
 	if s.keep(at) != nil {
 		return nil, unknown
 	}

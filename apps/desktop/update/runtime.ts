@@ -3313,23 +3313,25 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const operationId = randomBytes(16).toString("hex");
         const operationRoot = path.join(root, operationId);
         const preparing = { operationId, source, target };
-        // Immutable slot identity precedes durable dispatch/preparation. A lost
-        // publication reply stays fenced; never repair an authoritative old op.
-        ensureActive();
-        await wait(() => fs.mkdir(operationRoot, { mode: 0o700 }));
         const priorAdmission = keepAdmission;
-        keepAdmission = true;
-        bindingPublicationUnknown = true;
-        await wait(async () =>
-          publishInstalledOperationBinding(
-            await selectBindingHelper(source, ensureActive),
-            preparing,
-            installLocation,
-            ensureActive,
-          ),
-        );
-        bindingPublicationUnknown = false;
-        keepAdmission = priorAdmission;
+        // Engine preparation owns both the new directory and its binding.
+        // Only the standalone local archive still needs a separate publisher.
+        if (!delivery) {
+          ensureActive();
+          await wait(() => fs.mkdir(operationRoot, { mode: 0o700 }));
+          keepAdmission = true;
+          bindingPublicationUnknown = true;
+          await wait(async () =>
+            publishInstalledOperationBinding(
+              await selectBindingHelper(source, ensureActive),
+              preparing,
+              installLocation,
+              ensureActive,
+            ),
+          );
+          bindingPublicationUnknown = false;
+          keepAdmission = priorAdmission;
+        }
         // Record allocation before staging. This phase proves no helper was
         // dispatched; startup may reconcile only this exact unfinished copy.
         ensureActive();

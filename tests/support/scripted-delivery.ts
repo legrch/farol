@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
+import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
 import { manifestTarget } from "../../apps/desktop/update/identity";
 import {
   cleanupMarkerFor,
@@ -448,6 +449,16 @@ export async function scriptPreparation(
     source: { digest, version, buildId },
     target: manifestTarget(ready.manifest),
   };
+  const directory = path.join(path.dirname(file), String(operationId));
+  await fs.mkdir(directory, { mode: 0o700 });
+  await fs.writeFile(
+    path.join(directory, "slot-binding.json"),
+    installedSlotBindingBytes(
+      ready.preparation,
+      body.slot === "/Applications/Farol.app" ? "shared" : "legacy",
+    ),
+    { mode: 0o600, flag: "wx" },
+  );
   // Give this verification a disposable bundle. As in Go, publish its
   // identity before the move and never rewrite the record on a late return.
   const extracted = source + ".verified-" + operationId;

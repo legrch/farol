@@ -9969,7 +9969,7 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
         recoveryRequired: true,
       });
       expect(mocks.helper).toHaveBeenCalledTimes(1);
-      expect(mocks.publishBinding).toHaveBeenCalledTimes(1);
+      expect(mocks.publishBinding).not.toHaveBeenCalled();
       expect(await fs.readFile(ready)).toEqual(retainedBytes);
       expect(await fs.readFile(journal)).toEqual(journalBytes);
       if (variant === "missing")
@@ -9989,7 +9989,8 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
       return copy(from, to);
     });
     await controller.restart();
-    expect(mocks.publishBinding).toHaveBeenCalledTimes(1);
+    expect(mocks.publishBinding).not.toHaveBeenCalled();
+    expect(mocks.copyApp).toHaveBeenCalledOnce();
     expect(mocks.helper).toHaveBeenCalledTimes(1);
     // The same private execution image supplies the update helper: apply is
     // dispatched with a Go capability for the running build, never a path.
@@ -9998,7 +9999,7 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
       helper: { buildId: build.buildId, qualify: expect.any(Function) },
     });
     expect(mocks.captureExecution).toHaveBeenCalledTimes(1);
-    expect(mocks.goAdapter).toHaveBeenCalledTimes(2);
+    expect(mocks.goAdapter).toHaveBeenCalledTimes(1);
     expect(mocks.goAdapter).toHaveBeenLastCalledWith(
       expect.objectContaining({
         build,
@@ -10036,7 +10037,12 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
       };
       // Source composition only: capture and publication remain mocked here.
       // Separate fixtures exercise real resource attestation and the Go publisher.
-      const controller = await prepared(build, compiled);
+      const controller = (await createClassRuntime({
+        ...localOptions(),
+        goCoreArtifact: compiled,
+      }))!;
+      await controller.initialize();
+      await controller.prepareLocal();
       const publish = mocks.publishBinding.getMockImplementation()!;
       mocks.publishBinding.mockImplementation(async (...args) => {
         expect(args[0]).toMatchObject({
@@ -10086,7 +10092,9 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
     await controller.close();
   });
   it("keeps a lost publication reply fenced without publishing again or dispatching", async () => {
-    const controller = await prepared();
+    const controller = (await createClassRuntime(localOptions()))!;
+    await controller.initialize();
+    await controller.prepareLocal();
     const publish = mocks.publishBinding.getMockImplementation()!;
     mocks.publishBinding.mockImplementation(async (...args) => {
       await publish(...args);
@@ -10209,13 +10217,10 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
     const actual = await vi.importActual<
       typeof import("../../src/modules/release/infra/native/helper")
     >("../../src/modules/release/infra/native/helper");
-    const adapter = mocks.goAdapter.getMockImplementation()!;
-    // The slot publisher's capability is built; the update helper's is not.
-    mocks.goAdapter
-      .mockImplementationOnce(adapter)
-      .mockImplementationOnce(() => {
-        throw new Error("UPDATE_SLOT_BINDING_GO_BUILD_MISMATCH");
-      });
+    // The engine has already bound the slot. Only the helper needs a capability.
+    mocks.goAdapter.mockImplementationOnce(() => {
+      throw new Error("UPDATE_SLOT_BINDING_GO_BUILD_MISMATCH");
+    });
     const selections: unknown[] = [];
     mocks.helper.mockImplementationOnce(async (selection, request) => {
       selections.push(selection);

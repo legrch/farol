@@ -886,7 +886,7 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 	}
 }
 
-// Start with an admitted archive and only its immutable binding on disk.
+// Start with an admitted archive and no operation directory.
 func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root", "changed bundle"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -904,7 +904,7 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario != "existing copy" {
-				if err := os.RemoveAll(m.folder.path("operation/" + settled.Copy)); err != nil {
+				if err := os.RemoveAll(m.folder.path("operation")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -984,7 +984,11 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				if err == nil || got != nil || after.Preparation != nil {
 					t.Fatalf("published %+v, %v", got, err)
 				}
-				if scenario == "changed after listing" {
+				if scenario == "replaced root" {
+					if !disk.Bound(undo.Root, want, false) {
+						t.Fatal("missing copied binding")
+					}
+				} else if scenario == "changed after listing" {
 					if after.Handle != kept.Handle {
 						t.Fatal("overwrote a different archive")
 					}
@@ -1329,4 +1333,76 @@ func TestRollbackReceiptSurvivesInterruptedReadyRemoval(t *testing.T) {
 		return
 	}
 	t.Fatal("missing rollback fixture")
+}
+
+func TestAllocatePublishesOnlyInANewOwnedDirectory(t *testing.T) {
+	source, _ := settleBuild("source")
+	target, _ := settleBuild("target")
+	op := release.Operation{ID: operationID, Source: source, Target: target}
+	for _, scenario := range []string{"private", "shared", "collision", "journal", "cancelled", "lost owner", "sync failed", "replaced", "lost reply"} {
+		t.Run(scenario, func(t *testing.T) {
+			root, disk := updateRoot(t), New()
+			path := filepath.Join(root, op.ID)
+			shared := scenario == "shared"
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if scenario == "cancelled" {
+				cancel()
+			}
+			if scenario == "collision" || scenario == "journal" {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "journal" {
+				if err := os.WriteFile(filepath.Join(path, journalFile), []byte("existing"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "sync failed" {
+				disk.system.sync = func(*os.File) error { return unix.EIO }
+			}
+			calls := 0
+			current := func() bool {
+				calls++
+				if scenario == "replaced" && calls == 2 {
+					if err := os.Rename(path, path+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return !(scenario == "lost owner" && calls == 2 || scenario == "lost reply" && calls == 3)
+			}
+			err := disk.Allocate(ctx, root, op, shared, current)
+			success := scenario == "private" || shared
+			if (err == nil) != success {
+				t.Fatalf("allocation: %v", err)
+			}
+			if scenario == "cancelled" {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("cancelled allocation changed disk")
+				}
+				return
+			}
+			if scenario == "journal" {
+				if names(t, path) != journalFile || content(t, path, journalFile) != "existing" {
+					t.Fatal("changed a journaled operation")
+				}
+				return
+			}
+			if success || scenario == "lost reply" {
+				if !disk.Bound(root, op, shared) || disk.Bound(root, op, !shared) {
+					t.Fatal("wrong binding")
+				}
+				before := content(t, path, settled.Binding)
+				if disk.Allocate(ctx, root, op, shared, func() bool { return true }) == nil || content(t, path, settled.Binding) != before {
+					t.Fatal("adopted existing operation")
+				}
+			} else if names(t, path) != "" {
+				t.Fatal("published despite loss of ownership")
+			}
+		})
+	}
 }
