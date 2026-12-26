@@ -127,7 +127,8 @@ rechecks the held and named slot identity, and issues one LaunchServices open of
 that same permanent path. The outer bundle remains unsigned; these executable
 checks do not prove publisher identity. The existing correlated startup hint and
 operation journal remain in use. Historical private launch images are retained
-under their original operation owners; no background cleanup or replay is added.
+under their original operation owners and never replayed; they go with the other
+images [once an update has settled](#what-a-settled-update-leaves).
 
 The reopened app waits for the helper that opened it and then measures the app
 itself, under separate bounds. A helper still running is polled for at most its
@@ -554,9 +555,12 @@ lifecycle never modifies workspaces/settings to make an update admissible.
 Farol keeps no earlier version. The old application stays for as long as an
 update can still need it: the helper puts it back when the new one does not match
 (`rolled_back`), and an interrupted exchange is settled from what is there. When
-the new version has started and its operation is settled, `releaseSpentImages`
-(`apps/desktop/update/spent.ts`) deletes what is left, in the background of that
-start. A Restart waits for the removal under way and lets none begin after it:
+the new version has started and its operation is settled, the Go core deletes what
+is left, in the background of that start. The desktop asks for it
+(`release.delivery.begin`, kind `sweep`) and says only what it alone knows: where the
+Codex configuration is, its own build and, if the core asks, the measured digest of
+that build. A call handles at most one image. A Restart waits for the call under way
+and lets none begin after it. What goes:
 
 - `previous.app`, `staged.app` and `failed.app` of every operation with a
   finished journal, which includes those that 0.5.24 to 0.5.34 kept;
@@ -566,11 +570,25 @@ Journals, receipts and logs stay; they are small and say what happened.
 
 Nothing goes while an update, a download, a cleanup or a restore of an earlier
 version is open, nor from an operation whose journal is missing, unreadable or
-unfinished. An image stays when it is a link, another user's, on another volume,
-in use by a process, named by the saved configuration, or not the folder that was
-looked at when it is taken away. Each goes under a `.spent-` name first, so a
-deletion that is cut short is finished by a later start. A failed deletion shows
-no error, blocks nothing and is tried again at the next start.
+unfinished. An image stays when it is a link, another user's, wholly or partly on
+another volume, in use by a process, named by the saved configuration, or a bundle
+with anything beside its `Contents`. All of this is asked for each image again,
+right before it is taken away. A start that finds nothing to remove lists no
+processes and measures nothing.
+
+The core opens the folder of updates once and reaches everything from there, by
+descriptors and without following a link, so whatever takes the place of a path
+meanwhile is not touched. A name is no permission either. Before an image is renamed
+to `.spent-<32 hex digits>`, a record of the same name with `.json` is written and
+synced beside it (`farol.image-removal/1`: which folder, which object by inode and
+birth, both names). The rename replaces nothing, and the renamed object is compared
+with the record: another one gets its name back. Then the image is removed, and its
+record last. After a crash the next start finishes only the object that a record
+names. A record without a retired image has nothing left to allow and goes; any other
+doubt, such as a `.spent-` name without a record, stays and is said in the log.
+
+A failed deletion shows no error, blocks neither another image nor an update, and is
+tried again at the next start.
 
 ### Restore records of earlier versions
 

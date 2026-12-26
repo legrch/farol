@@ -145,6 +145,10 @@ through capability ports and keeps the records of `infra/repos/delivery`:
 | `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
 | `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
 | `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
+| `sweep`     | removes at most one image of an earlier version, or says why it stays                                                                                  |
+
+`sweep` is the work of an owner of its own, `services/sweep`, after a settled start:
+[what goes and what stays](../../../installed-update-runtime.md#what-a-settled-update-leaves).
 
 The records and folders keep their form, so an older Farol reads what this one
 left and the other way round. The producer in `download-pending.json` is the
@@ -154,7 +158,7 @@ even a second one over the same profile, keeps its download.
 `desktop/delivery` serves it as `release.delivery.begin`, `wait` and `cancel`,
 because a download outlives the fifteen seconds of a request. `begin` names one
 work and its body and answers its identity; a second work while one runs is refused
-`update_delivery_busy`. `wait` answers the state when the work ended, when its
+`update_delivery_busy`. Only a `sweep` runs beside another work. `wait` answers the state when the work ended, when its
 progress moved, or at its deadline, and changes nothing. `cancel` ends what is on
 the network, for good; a package that arrived is judged to its end. A failure says
 its code, a reason, and `unknown` where what is on disk was not established.
