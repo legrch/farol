@@ -68,7 +68,8 @@ const MUST = [
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
   /^serve1 rename ready\.json 3$/u, // the dispatch intent
-  /^app1 rename installed-updates\/ready\.json/u,
+  /^serve1 rename ready\.json 4$/u, // original PID
+  /^serve1 rename ready\.json 5$/u, // process start
   /^app1 spawned run-live-release-helper/u,
   /^serve1 mkdir operation 1$/u,
   /^serve1 binding-link-after/u,
@@ -108,9 +109,8 @@ const FENCED = [
   },
   {
     // The helper is wanted, and no record names its process yet.
-    // Go has published the intent. The desktop's first rename names the PID.
-    place:
-      / (spawn(ed)? run-live-release-helper|rename installed-updates\/ready\.json 1$)/u,
+    // The fourth Go rename would publish the PID, but this hook runs before it.
+    place: / (spawn(ed)? run-live-release-helper|rename ready\.json 4$)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },

@@ -18,6 +18,7 @@ import {
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
   type ReleaseDeliveryDispatchIntent,
+  type ReleaseDeliveryRecordSpawn,
   type ReleaseDeliveryWithdrawRefusal,
   type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
@@ -161,6 +162,12 @@ export class UpdateDelivery {
     return this.run("dispatchIntent", { ...asked });
   }
 
+  recordSpawn(
+    asked: ReleaseDeliveryRecordSpawn,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("recordSpawn", { ...asked });
+  }
+
   withdrawRefusal(
     asked: ReleaseDeliveryWithdrawRefusal,
   ): Promise<Delivered<ReleaseDeliveryRetained>> {
@@ -279,6 +286,7 @@ const results = {
   reclaim: "Empty",
   prepare: "ReleaseDeliveryRetained",
   dispatchIntent: "ReleaseDeliveryRetained",
+  recordSpawn: "ReleaseDeliveryRetained",
   withdrawRefusal: "ReleaseDeliveryRetained",
   unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",

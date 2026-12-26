@@ -7218,6 +7218,7 @@
             "settle",
             "prepare",
             "dispatchIntent",
+            "recordSpawn",
             "withdrawRefusal",
             "unprepare",
             "sweep"
@@ -7371,6 +7372,19 @@
         "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
         "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ReleaseDeliveryRecordSpawn": {
+      "type": "object",
+      "description": "The exact dispatch and helper process to record.",
+      "fields": {
+        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "pid": { "type": "string", "pattern": "^[0-9]+$" },
+        "processStart": { "type": "string", "minBytes": 1, "maxBytes": 512, "optional": true }
       }
     },
     "ReleaseDeliveryWithdrawRefusal": {

@@ -124,6 +124,7 @@ import {
   scriptedDelivery,
   scriptPreparation,
   scriptDispatchIntent,
+  scriptRecordSpawn,
 } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -1782,7 +1783,10 @@ describe("installed updater composition (disposable filesystem and mocked native
   // each work of an update as its test says, or at once.
   function scriptedCore(
     results: Record<string, object> = {},
-    onWait?: (kind: string, body: unknown) => Promise<void>,
+    onWait?: (
+      kind: string,
+      body: unknown,
+    ) => Promise<object | undefined | void>,
   ) {
     const nothing: Record<string, object> = {
       settle: { outcome: "idle" },
@@ -1821,6 +1825,15 @@ describe("installed updater composition (disposable filesystem and mocked native
           works.at(-1)!.body as Record<string, unknown>,
         );
         return ok(results.dispatchIntent ?? { state: "done", result });
+      }
+      if (
+        name === "release.delivery.wait" &&
+        works.at(-1)?.kind === "recordSpawn"
+      ) {
+        const body = works.at(-1)!.body as Record<string, unknown>;
+        const result = await scriptRecordSpawn(ready, body);
+        const override = await onWait?.("recordSpawn", body);
+        return ok(override ?? results.recordSpawn ?? { state: "done", result });
       }
       if (
         name === "release.delivery.wait" &&
@@ -3585,6 +3598,67 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  it.each(["pid", "start"] as const)(
+    "keeps a durable %s record when its reply is lost without sending or retrying",
+    async (lost) => {
+      await (await prepared()).close();
+      const send = vi.fn();
+      const go = scriptedCore(
+        { settle: await stillReady(), verify: { state: "done", result: {} } },
+        async (kind, body) => {
+          if (kind !== "recordSpawn") return;
+          const start = (body as { processStart?: string }).processStart;
+          if ((lost === "pid") === (start === undefined))
+            return {
+              state: "failed",
+              code: "UPDATE_RECOVERY_UNAVAILABLE",
+              unknown: true,
+            };
+        },
+      );
+      mocks.helper.mockImplementationOnce(async (_path, input, launch) => {
+        const operation = {
+          operationId: input.operationId,
+          pid: 123,
+          completion: new Promise(() => undefined),
+          observe: () => ({}),
+        };
+        await launch.recordSpawn(operation);
+        await launch.beforeRequest();
+        send();
+        return { status: "ready", operation };
+      });
+      const controller = (await overCore(go.core))!;
+      await controller.initialize();
+      await controller.restart();
+      const bytes = await fs.readFile(ready);
+      const saved = JSON.parse(bytes.toString("utf8"));
+      expect(saved.helper).toEqual({
+        pid: 123,
+        processStart: lost === "pid" ? null : "fixture-start",
+      });
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      const calls = go.works.filter(({ kind }) => kind === "recordSpawn");
+      expect(calls).toHaveLength(lost === "pid" ? 1 : 2);
+      await controller.restart();
+      await controller.applyOnNormalQuit({
+        kind: "ordinary-quit",
+        deadlineAt: Date.now() + 10_000,
+      });
+      expect(
+        go.works.filter(({ kind }) => kind === "recordSpawn"),
+      ).toHaveLength(calls.length);
+      expect(await fs.readFile(ready)).toEqual(bytes);
+      expect(send).not.toHaveBeenCalled();
+      expect(mocks.helper).toHaveBeenCalledTimes(1);
+      expect(quit).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
   it.each(["admitted", "refused"])(
     "keeps a changed preparation after the browser is %s and never dispatches it",
     async (answer) => {
@@ -4555,17 +4629,14 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           return "fixture-start";
         });
       if (boundary === "PID sync") {
-        const open = fs.open.bind(fs);
-        vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-          const fd = await open(...args);
-          if (String(args[0]).startsWith(ready + ".") && args[1] === "wx") {
-            const sync = fd.sync.bind(fd);
-            vi.spyOn(fd, "sync").mockImplementation(async () => {
-              await sync();
-              replace();
-            });
+        const read = fs.readFile.bind(fs);
+        vi.spyOn(fs, "readFile").mockImplementation(async (...args) => {
+          const bytes = await read(...args);
+          if (args[0] === ready && mocks.helper.mock.calls.length > 0) {
+            const record = JSON.parse(String(bytes));
+            if (record.operation && record.helper == null) replace();
           }
-          return fd;
+          return bytes;
         });
       }
       const send = vi.fn();
@@ -5792,9 +5863,10 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("retains admission when the dispatch record commits but its acknowledgment is lost", async () => {
     const first = await prepared();
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-      await rename(from, to);
+    const write = fs.writeFile.bind(fs);
+    vi.spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+      await write(...args);
+      const to = args[0];
       if (
         to === ready &&
         JSON.parse(await fs.readFile(ready, "utf8")).operation
@@ -5805,12 +5877,17 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(first.snapshot()).toMatchObject({
       phase: "failed",
       recoveryRequired: true,
-      code: "UPDATE_HANDOFF_UNKNOWN",
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
     });
+    const disputed = await fs.readFile(ready, "utf8");
+    expect(JSON.parse(disputed).operation.operationId).toMatch(
+      /^[a-f0-9]{32}$/u,
+    );
     expect(release).not.toHaveBeenCalled();
     expect(mocks.helper).not.toHaveBeenCalled();
     await first.restart();
     expect(mocks.copyApp).toHaveBeenCalledTimes(1);
+    expect(await fs.readFile(ready, "utf8")).toEqual(disputed);
     first.close();
     const second = await createClassRuntime(options());
     await second!.initialize();
@@ -8427,9 +8504,10 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
         });
       }
       if (boundary === "dispatch-record") {
-        const rename = fs.rename.bind(fs);
-        vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-          await rename(from, to);
+        const write = fs.writeFile.bind(fs);
+        vi.spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+          await write(...args);
+          const to = args[0];
           if (
             String(to) === ready &&
             JSON.parse(await fs.readFile(ready, "utf8")).operation

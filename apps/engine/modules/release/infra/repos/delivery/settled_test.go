@@ -1879,3 +1879,124 @@ func TestWithdrawRefusalUnknownIsNotReplayed(t *testing.T) {
 	}
 	// The caller must reconcile an unknown effect; this test deliberately does not replay it.
 }
+
+func dispatchForSpawn(t *testing.T) (*settleMachine, *Repo, service.UnprepareCommand) {
+	t.Helper()
+	m, disk, cmd := witnessedCopy(t)
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Preparation == nil {
+		t.Fatalf("preparation: %+v %v", kept, err)
+	}
+	kept.Operation, kept.Preparation = kept.Preparation, nil
+	cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, disk, cmd
+}
+
+func TestRecordSpawnPersistsPIDThenProcessStart(t *testing.T) {
+	m, disk, cmd := dispatchForSpawn(t)
+	s := m.service(disk)
+	first, err := s.RecordSpawn(t.Context(), service.RecordSpawnCommand{UnprepareCommand: cmd, PID: helperPID})
+	if err != nil || first == nil || first.Record == "" || first.Record == cmd.Record {
+		t.Fatalf("record pid: %+v %v", first, err)
+	}
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || !kept.Named || kept.Helper == nil || kept.Helper.PID != helperPID || kept.Helper.ProcessStart != "" || record.Digest != first.Record {
+		t.Fatalf("pid record: %+v %+v %v", kept, record, err)
+	}
+	cmd.Record = first.Record
+	start := strings.Repeat("é", 128)
+	second, err := s.RecordSpawn(t.Context(), service.RecordSpawnCommand{UnprepareCommand: cmd, PID: helperPID, ProcessStart: start})
+	if err != nil || second == nil || second.Record == "" || second.Record == cmd.Record {
+		t.Fatalf("record start: %+v %v", second, err)
+	}
+	kept, record, err = disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Helper == nil || kept.Helper.PID != helperPID || kept.Helper.ProcessStart != start || record.Digest != second.Record {
+		t.Fatalf("start record: %+v %+v %v", kept, record, err)
+	}
+}
+
+func TestRecordSpawnRejectsUnprovedTransitions(t *testing.T) {
+	for _, scenario := range []string{"duplicate pid", "duplicate start", "different pid", "changed ready", "foreign staged", "journal", "pid too small", "pid too large", "missing witness", "start too long", "start before pid"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, disk, cmd := dispatchForSpawn(t)
+			s := m.service(disk)
+			request := service.RecordSpawnCommand{UnprepareCommand: cmd, PID: helperPID}
+			switch scenario {
+			case "duplicate pid", "duplicate start", "different pid":
+				first, err := s.RecordSpawn(t.Context(), request)
+				if err != nil || first == nil {
+					t.Fatalf("first record: %+v %v", first, err)
+				}
+				request.Record = first.Record
+				if scenario == "different pid" {
+					request.PID++
+					request.ProcessStart = "start"
+				}
+				if scenario == "duplicate start" {
+					request.ProcessStart = "start"
+					second, err := s.RecordSpawn(t.Context(), request)
+					if err != nil || second == nil {
+						t.Fatalf("start record: %+v %v", second, err)
+					}
+					request.Record = second.Record
+				}
+			case "changed ready", "missing witness":
+				kept, record, err := disk.Ready(cmd.Root)
+				if err != nil || kept == nil {
+					t.Fatal(err)
+				}
+				if scenario == "changed ready" {
+					kept.Handle += "-different"
+				} else {
+					kept.Staged = nil
+				}
+				updated, err := disk.Keep(cmd.Root, *kept, record.Digest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "missing witness" {
+					request.Record = updated
+				}
+			case "foreign staged":
+				path := filepath.Join(cmd.Root, cmd.OperationID, settled.Copy)
+				if err := os.Rename(path, path+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "journal":
+				if err := os.WriteFile(filepath.Join(cmd.Root, cmd.OperationID, journalFile), []byte("journal"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "pid too small":
+				request.PID = 1
+			case "pid too large":
+				request.PID = 9007199254740992
+			case "start too long":
+				request.ProcessStart = strings.Repeat("é", 129)
+			case "start before pid":
+				request.ProcessStart = "start"
+			}
+			before := m.folder.seen(t)
+			got, err := s.RecordSpawn(t.Context(), request)
+			if got != nil || err == nil {
+				t.Fatalf("unproved transition: %+v %v", got, err)
+			}
+			sameFolder(t, m.folder.seen(t), before)
+		})
+	}
+}
+
+func TestRecordSpawnSyncFailureIsUnknown(t *testing.T) {
+	m, disk, cmd := dispatchForSpawn(t)
+	disk.system.sync = func(*os.File) error { return unix.EIO }
+	got, err := m.service(disk).RecordSpawn(t.Context(), service.RecordSpawnCommand{UnprepareCommand: cmd, PID: helperPID})
+	var failure *delivery.Failure
+	if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+		t.Fatalf("sync outcome: %+v %v", got, err)
+	}
+}

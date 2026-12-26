@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -559,6 +560,78 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 	return &DispatchIntentResult{Record: at.record.Digest}, nil
 }
 
+// dispatched reads the last acknowledged launch record under the caller's claim.
+func (s *Service) dispatched(cmd UnprepareCommand) (*start, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	kept, record, err := s.Updates.Ready(cmd.Root)
+	if err != nil || kept == nil || cmd.Record == "" || record.Digest != cmd.Record || kept.Operation == nil ||
+		kept.Operation.ID != cmd.OperationID || kept.Preparation != nil || kept.Staged == nil || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	op := *kept.Operation
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = cmd.Root, cmd.Slot
+	at.Running.Version, at.Running.BuildID = cmd.Version, cmd.BuildID
+	if !settled.Runs(at.Running, op.Source) || s.admit(at) != nil {
+		return nil, unknown
+	}
+	return at, nil
+}
+
+// RecordSpawnCommand names one transition of the original child. The first
+// records its PID. Only the next one may add its observed process start.
+type RecordSpawnCommand struct {
+	UnprepareCommand
+	PID          int64
+	ProcessStart string
+}
+
+// RecordSpawnResult identifies the record required for the next transition.
+type RecordSpawnResult struct{ Record string }
+
+// RecordSpawn holds the profile until publication finishes, even if the caller
+// leaves. An unanswered write can never be used to authorize the request.
+func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*RecordSpawnResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	at, err := s.dispatched(cmd.UnprepareCommand)
+	if err != nil {
+		return nil, err
+	}
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if cmd.PID < 2 || cmd.PID > 9007199254740991 {
+		return nil, unknown
+	}
+	h := at.kept.Helper
+	if cmd.ProcessStart == "" {
+		if at.kept.Named || h != nil {
+			return nil, unknown
+		}
+	} else if !check.Fits(cmd.ProcessStart, 1, 128) || !at.kept.Named || h == nil || h.PID != cmd.PID || h.ProcessStart != "" {
+		return nil, unknown
+	}
+	op := *at.kept.Operation
+	current := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.journaled(at.Root, op) {
+			return false
+		}
+		pending, err := s.Updates.Restore(cmd.Root)
+		return err == nil && pending == nil && s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch) && ctx.Err() == nil
+	}
+	if !current() {
+		return nil, unknown
+	}
+	at.kept.Named = true
+	at.kept.Helper = &release.Helper{PID: cmd.PID, ProcessStart: cmd.ProcessStart}
+	if s.keep(at) != nil || !current() {
+		return nil, unknown
+	}
+	return &RecordSpawnResult{Record: at.record.Digest}, nil
+}
+
 // WithdrawRefusalCommand carries the launcher's confirmed no-effect result.
 type WithdrawRefusalCommand struct {
 	UnprepareCommand
@@ -577,18 +650,12 @@ func (s *Service) WithdrawRefusal(ctx context.Context, cmd WithdrawRefusalComman
 	}
 	defer leave()
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
-	kept, record, err := s.Updates.Ready(cmd.Root)
-	if err != nil || kept == nil || cmd.Record == "" || record.Digest != cmd.Record || kept.Operation == nil ||
-		kept.Operation.ID != cmd.OperationID || kept.Preparation != nil || kept.Staged == nil || kept.ArchiveGone() {
-		return nil, unknown
+	at, err := s.dispatched(cmd.UnprepareCommand)
+	if err != nil {
+		return nil, err
 	}
+	kept := &at.kept
 	op := *kept.Operation
-	at := &start{ready: true, kept: *kept, record: record}
-	at.Root, at.Slot = cmd.Root, cmd.Slot
-	at.Running.Version, at.Running.BuildID = cmd.Version, cmd.BuildID
-	if !settled.Runs(at.Running, op.Source) || s.admit(at) != nil {
-		return nil, unknown
-	}
 	how := settled.BeforeDispatch
 	switch cmd.Status {
 	case "not_started":

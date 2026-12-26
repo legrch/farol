@@ -326,6 +326,7 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       return result;
     },
     dispatchIntent: (body) => scriptDispatchIntent(file("ready.json"), body),
+    recordSpawn: (body) => scriptRecordSpawn(file("ready.json"), body),
     withdrawRefusal: async (body) => {
       const fileName = file("ready.json");
       const bytes = await fs.readFile(fileName);
@@ -529,6 +530,40 @@ export async function scriptDispatchIntent(file: string, body: Fields) {
   ready.operation = ready.preparation;
   delete ready.preparation;
   const written = JSON.stringify(ready) + "\n";
+  await fs.writeFile(file, written);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}
+
+/** Scripted record publication; it is not evidence of Go or native durability. */
+export async function scriptRecordSpawn(file: string, body: Fields) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  const pid =
+    typeof body.pid === "string" && /^[1-9][0-9]*$/u.test(body.pid)
+      ? Number(body.pid)
+      : NaN;
+  if (
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    ready.operation?.operationId !== body.operationId ||
+    !ready.stagedIdentity ||
+    !Number.isSafeInteger(pid) ||
+    pid <= 1 ||
+    (body.processStart === undefined
+      ? ready.helper != null
+      : typeof body.processStart !== "string" ||
+        !body.processStart ||
+        ready.helper?.pid !== pid ||
+        ready.helper?.processStart !== null)
+  )
+    throw uncertain();
+  ready.helper = { pid, processStart: body.processStart ?? null };
+  const written = JSON.stringify(ready) + "\n";
+  if (
+    createHash("sha256")
+      .update(await fs.readFile(file))
+      .digest("hex") !== body.record
+  )
+    throw uncertain();
   await fs.writeFile(file, written);
   return { record: createHash("sha256").update(written).digest("hex") };
 }

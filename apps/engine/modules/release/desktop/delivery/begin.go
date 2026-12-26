@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"strconv"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
@@ -87,6 +88,8 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.prepare(b), false
 	case "dispatchIntent":
 		return a.dispatchIntent(b), false
+	case "recordSpawn":
+		return a.recordSpawn(b), false
 	case "withdrawRefusal":
 		return a.withdrawRefusal(b), false
 	case "unprepare":
@@ -214,6 +217,29 @@ func (a *Adapter) dispatchIntent(b wire.ReleaseDeliveryBegin) run {
 	command := owner.DispatchIntentCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}
 	return func(ctx context.Context, _ *work) (any, error) {
 		result, err := a.service.DispatchIntent(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+	}
+}
+
+func (a *Adapter) recordSpawn(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryRecordSpawn
+	if !decode("ReleaseDeliveryRecordSpawn", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	pid, err := strconv.ParseInt(body.Pid, 10, 64)
+	if err != nil {
+		return nil
+	}
+	start := ""
+	if body.ProcessStart != nil {
+		start = *body.ProcessStart
+	}
+	command := owner.RecordSpawnCommand{UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}, PID: pid, ProcessStart: start}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.RecordSpawn(ctx, command)
 		if err != nil {
 			return nil, err
 		}

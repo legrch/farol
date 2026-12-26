@@ -526,9 +526,11 @@ the engine checks both builds, the binding, the staged directory and the
 absence of a journal or restore. It changes the preparation to an operation
 and returns the digest of that record. This transition starts no process.
 
-Desktop checks that digest after helper selection. It checks the preceding
-record again after syncing each temporary PID and process-start record and
-before replacing the name. These checks rely on exclusive profile ownership.
+Desktop checks that digest after helper selection. On the engine route,
+two recordSpawn calls under the update lock record the original PID and
+then its observed start time. Each requires the previous digest, binding
+and staged directory identity. Desktop checks the last digest again after
+helper retention and lease verification, just before sending any bytes. These checks rely on exclusive profile ownership.
 They cannot make two filesystem calls atomic against a separate writer.
 A failed spawn record prevents the request from being sent. The apply request
 carries the prepared device, inode and birth time. The helper checks the

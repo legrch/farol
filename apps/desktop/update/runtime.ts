@@ -3584,7 +3584,29 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           const expected = previous;
           if (!expected || expected !== readyDigest)
             throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          previous = await wait(() => writeReady(ensureActive, expected));
+          if (delivery) {
+            const child = retained?.helper;
+            if (!child) throw new Error("UPDATE_HELPER_IDENTITY_UNKNOWN");
+            readyDigest = null;
+            const result = await wait(() =>
+              delivery.recordSpawn({
+                slot,
+                version: source.version,
+                buildId: source.buildId,
+                operationId,
+                record: expected,
+                pid: String(child.pid),
+                ...(child.processStart === null
+                  ? {}
+                  : { processStart: child.processStart }),
+              }),
+            );
+            ensureActive();
+            if (!result.ok) throw new Error(result.code);
+            previous = readyDigest = result.value.record;
+          } else {
+            previous = await wait(() => writeReady(ensureActive, expected));
+          }
           if (previous !== readyDigest || !(await wait(readyUnchanged)))
             throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
         };

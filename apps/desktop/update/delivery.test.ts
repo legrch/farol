@@ -77,6 +77,7 @@ describe("the update that Go brings in", () => {
       reclaim: "ReleaseDeliveryPackage",
       prepare: "ReleaseDeliveryPrepare",
       dispatchIntent: "ReleaseDeliveryDispatchIntent",
+      recordSpawn: "ReleaseDeliveryRecordSpawn",
       withdrawRefusal: "ReleaseDeliveryWithdrawRefusal",
       unprepare: "ReleaseDeliveryUnprepare",
       settle: "ReleaseDeliverySettle",
@@ -90,6 +91,7 @@ describe("the update that Go brings in", () => {
       done({}),
       done({}),
       done({}),
+      done({ record: digest }),
       done({ record: digest }),
       done({ record: digest }),
       done({ record: digest }),
@@ -140,6 +142,17 @@ describe("the update that Go brings in", () => {
       }),
     ).toEqual({ ok: true, value: { record: digest } });
     expect(
+      await delivery.recordSpawn({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+        pid: "123",
+        processStart: "start",
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
       await delivery.withdrawRefusal({
         slot: start.slot,
         version: start.version,
@@ -177,6 +190,7 @@ describe("the update that Go brings in", () => {
         "reclaim",
         "prepare",
         "dispatchIntent",
+        "recordSpawn",
         "withdrawRefusal",
         "unprepare",
         "sweep",
