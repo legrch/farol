@@ -11,6 +11,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   acquirePromotionLease,
+  isPromotionLeaseHeldSync,
   releasePromotionLease,
   type PromotionLeaseHandle,
 } from "../../apps/desktop/update/lease";
@@ -21,6 +22,8 @@ import {
 import type { ReleaseManifest } from "../../src/modules/release/domain/github";
 import { RestoreIntent } from "../../apps/desktop/update/record";
 import { BridgeError } from "../../apps/desktop/bridge/errors";
+import { createRestartPolicy } from "../../apps/desktop/core/restart";
+import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
 import { UpdateDriver } from "../../apps/desktop/bridge/update";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { InstalledUpdater } from "../../src/modules/release/app/installed";
@@ -8030,6 +8033,125 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
       await controller.close();
     },
   );
+
+  it("keeps a successor core and a new desktop out while a late copy finishes after Quit", async () => {
+    const copying = deferred();
+    const finish = deferred();
+    const copied = deferred();
+    const copy = mocks.copyApp.getMockImplementation()!;
+    const releaseAdmission = vi.fn();
+    mocks.copyApp.mockImplementationOnce(async (...args) => {
+      copying.resolve();
+      await finish.promise;
+      try {
+        await copy(...args);
+      } finally {
+        copied.resolve();
+      }
+    });
+    let witness: WeakRef<PromotionLeaseHandle> | undefined;
+    const controller = await optedIn({
+      ...options(),
+      acquireAdmission: async () => {
+        const lease = await acquirePromotionLease(
+          userData,
+          build.buildId,
+          "promotion",
+        );
+        if (!lease) return { ok: false, code: "UPDATE_WORK_PENDING" };
+        witness = new WeakRef(lease);
+        return {
+          ok: true,
+          release: async () => {
+            releaseAdmission();
+            await releasePromotionLease(lease);
+          },
+        };
+      },
+    });
+    // Assume the old core is gone and the new one knows nothing in memory.
+    // The test uses the real restart decision and kernel lock, with no Go spawn.
+    const policy = createRestartPolicy({
+      now: Date.now,
+      quitting: () => false,
+      updating: () => false,
+      leaseHeld: () => isPromotionLeaseHeldSync(userData),
+    });
+    policy.startupFinished();
+    const recover = vi.fn(async () => {});
+    const nextStart = () =>
+      withStartupPromotionLease(userData, "successor", recover);
+    const later = { kind: "after", ms: 1_000 };
+    try {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      const original = request(Date.now() + 250);
+      const receipt = controller.applyOnNormalQuit(original);
+      await Promise.race([
+        copying.promise,
+        receipt.then(() => {
+          throw new Error("copy did not begin");
+        }),
+      ]);
+      expect(policy.lost(true)).toEqual(later);
+      await vi.advanceTimersByTimeAsync(251);
+      expect(await receipt).toMatchObject({
+        status: "unknown",
+        code: "UPDATE_QUIT_OUTCOME_UNKNOWN",
+      });
+      vi.useRealTimers();
+      await controller.close();
+      const allocated = await fs.readFile(ready, "utf8");
+      const { preparation } = JSON.parse(allocated);
+      expect(preparation).toMatchObject({ source, target });
+      const marker = path.join(
+        path.dirname(ready),
+        "package-cleanup-pending.json",
+      );
+      const markerBytes = await fs.readFile(marker, "utf8");
+      expect(JSON.parse(markerBytes).operationRoot).toBe(
+        path.join(path.dirname(ready), preparation.operationId),
+      );
+      const discardCount = mocks.discardPackage.mock.calls.length;
+      const staged = path.join(
+        path.dirname(ready),
+        preparation.operationId,
+        "staged.app",
+      );
+      const payload = path.join(staged, "verified-payload");
+      for (const complete of [false, true]) {
+        if (complete) {
+          finish.resolve();
+          await copied.promise;
+          await nextTurn();
+          expect(await fs.readFile(payload, "utf8")).toBe("fixture");
+        } else {
+          await expect(fs.stat(staged)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+        }
+        expect(releaseAdmission).not.toHaveBeenCalled();
+        expect(policy.look()).toEqual(later);
+        await expect(nextStart()).rejects.toThrow("STARTUP_PROMOTION_BUSY");
+        expect(recover).not.toHaveBeenCalled();
+        expect(await fs.readFile(ready, "utf8")).toBe(allocated);
+        expect(await fs.readFile(marker, "utf8")).toBe(markerBytes);
+        expect(mocks.discardPackage).toHaveBeenCalledTimes(discardCount);
+        expect(mocks.copyApp).toHaveBeenCalledOnce();
+        expect(mocks.helper).not.toHaveBeenCalled();
+      }
+    } finally {
+      vi.useRealTimers();
+      finish.resolve();
+      if (mocks.copyApp.mock.calls.length) await copied.promise;
+      await controller.close();
+      // Stand in for the termination of the desktop that owned the copy.
+      const held = witness?.deref();
+      if (held) await releasePromotionLease(held);
+    }
+    expect(policy.look()).toEqual({ kind: "start" });
+    await nextStart();
+    expect(recover).toHaveBeenCalledOnce();
+  });
 
   it.each([
     ["copy", "reaches"],
