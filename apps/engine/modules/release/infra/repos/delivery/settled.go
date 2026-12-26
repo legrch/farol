@@ -78,6 +78,7 @@ func keptOf(r codec.Retained) settled.Kept {
 		Handle: r.Handle, Manifest: r.Manifest, Notes: r.Notes, ID: r.DownloadID, Released: r.ArchiveReleased,
 		Operation: optional(r.Operation, operationOf), Preparation: optional(r.Preparation, operationOf),
 		Named: r.HelperPresent, Helper: optional(r.Helper, helperOf),
+		Staged: optional(r.Staged, func(i codec.StagedIdentity) delivery.Identity { return delivery.Identity(i) }),
 	}
 }
 
@@ -320,7 +321,12 @@ func (r *Repo) Keep(root string, kept settled.Kept, expected string) (string, er
 	if expected == "" {
 		return "", errChanged
 	}
-	data, err := encode(keptFields(kept))
+	record := keptFields(kept)
+	// A completed receipt must never authorize removal of a staged bundle.
+	if i := kept.Staged; i != nil {
+		record = append(record, field{"stagedIdentity", fields{{"dev", i.Device}, {"ino", i.Inode}, {"birthtimeNs", i.Birth}}})
+	}
+	data, err := encode(record)
 	if err != nil {
 		return "", err
 	}
@@ -413,7 +419,7 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 
 // DropCopy checks the folder and removes the copy through one handle on it, so what
 // takes its place meanwhile keeps its own.
-func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how settled.Removal) error {
+func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how settled.Removal, staged *delivery.Identity) error {
 	held, err := hold(root, op.ID)
 	if err != nil {
 		return err
@@ -428,6 +434,20 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 		return errors.Join(errChanged, err)
 	}
 	trace.Step("rm " + settled.Copy)
+	if staged != nil {
+		actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
+		if errors.Is(err, unix.ENOENT) {
+			// Either the move never happened or a previous removal lost its reply.
+			// Never call RemoveAll on an absent name: a stranger may take it.
+			if err := r.system.sync(held.itself); err != nil {
+				return err
+			}
+			return held.placed()
+		}
+		if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
+			return errChanged
+		}
+	}
 	if err := r.system.clear(held.below, settled.Copy); err != nil {
 		return err
 	}

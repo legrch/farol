@@ -1,6 +1,17 @@
 package codec
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strconv"
+)
+
+type StagedIdentity struct{ Device, Inode, Birth string }
+
+func coordinate(v any) (string, bool) {
+	s, ok := decimal(v)
+	n, err := strconv.ParseUint(s, 10, 64)
+	return s, ok && err == nil && strconv.FormatUint(n, 10) == s
+}
 
 type Retained struct {
 	Handle          string
@@ -9,6 +20,7 @@ type Retained struct {
 	Operation       *Operation
 	DownloadID      string
 	Preparation     *Operation
+	Staged          *StagedIdentity
 	ArchiveReleased *bool
 	Helper          *Helper
 	HelperPresent   bool
@@ -26,6 +38,8 @@ func retained(m map[string]any, raw []byte, receipt bool) (*Retained, error) {
 	optional := []string{"notes", "downloadId", "preparation", "archiveReleased", "helper"}
 	if receipt {
 		required = append(required, "observedAt", "phase", "runningBuildId")
+	} else {
+		optional = append(optional, "stagedIdentity")
 	}
 	m, ok := object(m, required, optional)
 	if !ok || m["schema"] != "farol.ready-update/1" {
@@ -66,6 +80,19 @@ func retained(m map[string]any, raw []byte, receipt bool) (*Retained, error) {
 			return nil, Invalid
 		}
 		r.Preparation = &op
+	}
+	if value, present := m["stagedIdentity"]; present {
+		fields, ok := object(value, []string{"dev", "ino", "birthtimeNs"}, nil)
+		if !ok || (r.Preparation == nil) == (r.Operation == nil) {
+			return nil, Invalid
+		}
+		dev, a := coordinate(fields["dev"])
+		ino, b := coordinate(fields["ino"])
+		birth, c := coordinate(fields["birthtimeNs"])
+		if !a || !b || !c || ino == "0" {
+			return nil, Invalid
+		}
+		r.Staged = &StagedIdentity{Device: dev, Inode: ino, Birth: birth}
 	}
 	if value, present := m["archiveReleased"]; present {
 		b, ok := value.(bool)

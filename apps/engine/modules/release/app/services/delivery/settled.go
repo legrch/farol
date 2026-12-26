@@ -486,10 +486,11 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 // withdraw removes the copy, and then the word that one was being made.
 func (s *Service) withdraw(at *start, op release.Operation, how settled.Removal) error {
 	unknown := delivery.Uncertain(settled.Unavailable)
-	if !s.owner.Current(s.priorRoot()) || s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how) != nil {
+	if !s.owner.Current(s.priorRoot()) || s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how, at.kept.Staged) != nil {
 		return unknown
 	}
 	at.kept.Preparation = nil
+	at.kept.Staged = nil
 	if s.keep(at) != nil {
 		return unknown
 	}

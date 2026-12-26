@@ -2,6 +2,7 @@ package repo
 
 import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 )
@@ -51,7 +52,7 @@ type SettlementRecords interface {
 	// to the slot and holds only what may be there while a copy is made. DropReady and
 	// DropRestore remove a record, DropMarker one whose content is still that, in the
 	// very root that a cleanup saw.
-	DropCopy(root string, op release.Operation, shared bool, how settled.Removal) error
+	DropCopy(root string, op release.Operation, shared bool, how settled.Removal, staged *delivery.Identity) error
 	DropReady(root string) error
 	DropRestore(root string) error
 	DropMarker(root string, marker settled.Marker, is lease.Place) error

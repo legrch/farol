@@ -102,7 +102,7 @@ func (s *settling) Refused(_ string, target farol.Build, code string) (bool, err
 func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, phase string) error {
 	return s.step("journal " + phase)
 }
-func (s *settling) DropCopy(string, farol.Operation, bool, settled.Removal) error {
+func (s *settling) DropCopy(string, farol.Operation, bool, settled.Removal, *delivery.Identity) error {
 	return s.step("drop copy")
 }
 func (s *settling) DropReady(string) error { s.ready = nil; return s.step("drop ready") }

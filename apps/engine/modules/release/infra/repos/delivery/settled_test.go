@@ -607,7 +607,7 @@ func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
 			fill(root)
 			return clear(held, name)
 		}
-		if err := r.DropCopy(root, op, false, settled.AtStartup); !errors.Is(err, errChanged) {
+		if err := r.DropCopy(root, op, false, settled.AtStartup, nil); !errors.Is(err, errChanged) {
 			t.Errorf("it is said to be done: %v", err)
 		}
 		if !there(filepath.Join(at, settled.Copy, "Contents")) || there(filepath.Join(aside, settled.Copy)) {
@@ -659,7 +659,7 @@ func TestACopyStaysInAFolderThatIsNotWhatARestartMade(t *testing.T) {
 			if err := errors.Join(os.MkdirAll(filepath.Join(at, settled.Copy), 0o700), os.WriteFile(filepath.Join(at, settled.Binding), binding, 0o600), change(at)); err != nil {
 				t.Fatal(err)
 			}
-			if r.DropCopy(root, op, false, settled.AtStartup) == nil {
+			if r.DropCopy(root, op, false, settled.AtStartup, nil) == nil {
 				t.Error("it is said to be done")
 			}
 			if _, err := os.Stat(filepath.Join(at, settled.Copy)); err != nil {
@@ -1114,5 +1114,89 @@ func TestAStartCannotUseItsEarlierCleanupInAnotherRoot(t *testing.T) {
 	}
 	if _, err := old.Settle(t.Context(), service.SettleCommand{Root: cmd.Root, Slot: cmd.Slot}); err == nil {
 		t.Fatal("the old cleanup admitted a new root")
+	}
+}
+
+func TestOnlyThePreparedBundleCanBeRemoved(t *testing.T) {
+	for _, scenario := range []string{"owned", "absent", "foreign", "link", "writable"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, disk, cmd := liveCopy(t)
+			parent := filepath.Join(cmd.Root, cmd.OperationID)
+			path := filepath.Join(parent, settled.Copy)
+			found, err := disk.Look(parent, settled.Copy)
+			if err != nil || found == nil {
+				t.Fatalf("missing copy: %v", err)
+			}
+			kept, record, err := disk.Ready(cmd.Root)
+			if err != nil || kept == nil {
+				t.Fatal(err)
+			}
+			kept.Staged = &found.Identity
+			cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			aside := filepath.Join(filepath.Dir(cmd.Root), "original.app")
+			switch scenario {
+			case "absent", "foreign", "link":
+				if err := os.Rename(path, aside); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "foreign" {
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(path, "foreign"), []byte("untouched"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				} else if scenario == "link" {
+					if err := os.Symlink(aside, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "writable":
+				if err := os.Chmod(path, 0775); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(filepath.Join(cmd.Root, readyFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = m.service(disk).Unprepare(t.Context(), cmd)
+			if scenario == "owned" || scenario == "absent" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, _, err := disk.Ready(cmd.Root)
+				if err != nil || got == nil || got.Staged != nil || got.Preparation != nil {
+					t.Fatalf("stale proof: %+v %v", got, err)
+				}
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("copy remains: %v", err)
+				}
+				return
+			}
+			var failure *delivery.Failure
+			if !errors.As(err, &failure) || !failure.Unknown {
+				t.Fatalf("live: %v", err)
+			}
+			if outcome, _ := m.start(t, New()); outcome != string(settled.Unavailable) {
+				t.Fatalf("startup: %s", outcome)
+			}
+			after, err := os.ReadFile(filepath.Join(cmd.Root, readyFile))
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("ready changed: %v", err)
+			}
+			if _, err := os.Lstat(path); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "foreign" {
+				data, err := os.ReadFile(filepath.Join(path, "foreign"))
+				if err != nil || string(data) != "untouched" {
+					t.Fatalf("foreign entry changed: %v", err)
+				}
+			}
+		})
 	}
 }

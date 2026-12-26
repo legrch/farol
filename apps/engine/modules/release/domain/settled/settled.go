@@ -52,9 +52,11 @@ type Kept struct {
 	Manifest               []byte
 	Notes                  *string
 	Operation, Preparation *release.Operation
-	ID                     string
-	Released               *bool
-	GivenUp                bool
+	// Staged identifies the verified bundle across a rename, including a refused launch.
+	Staged   *delivery.Identity
+	ID       string
+	Released *bool
+	GivenUp  bool
 	// Named is whether the record says anything of a helper, Helper what.
 	Named  bool
 	Helper *release.Helper
