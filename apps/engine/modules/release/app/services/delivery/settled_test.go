@@ -73,7 +73,7 @@ func (s *settling) Ready(string) (*settled.Kept, settled.Record, error) {
 	return &is, s.record, nil
 }
 func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { return s.journal, nil }
-func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) error {
+func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) (*delivery.Identity, error) {
 	panic("a start allocated a new operation")
 }
 func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool { return shared == s.shared }
@@ -360,6 +360,7 @@ func TestUnprepareOnlyGivesUpTheExactUndispatchedCopy(t *testing.T) {
 		"unknown entry":              func(d *settling) { d.entries = append(d.entries, "other") },
 		"changed during measurement": func(d *settling) { d.measured = func(int) { d.record.Digest = "another" } },
 		"same preparation":           nil,
+		"missing witness":            func(d *settling) { d.ready.Staged = nil },
 		"other record":               func(d *settling) { d.record.Digest = "another" },
 		"other operation":            func(d *settling) { op := restart; op.ID = "other"; d.ready.Preparation = &op },
 		"no preparation":             func(d *settling) { d.ready.Preparation = nil },
@@ -375,6 +376,7 @@ func TestUnprepareOnlyGivesUpTheExactUndispatchedCopy(t *testing.T) {
 			m := restarted(nil)
 			d := &m.update
 			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
 			if change != nil {
 				change(d)
 			}
@@ -401,6 +403,7 @@ func TestALostWithdrawalLeavesThePreparationForAStart(t *testing.T) {
 			m := restarted(nil)
 			d := &m.update
 			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
 			d.cut = func(name string) error {
 				if name == step {
 					return errors.New("lost")

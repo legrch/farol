@@ -403,13 +403,18 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	held.checked = nil
 	held.preparing = true
 	current := func() bool { return s.owner.Current(s.priorRoot()) }
-	if s.Updates.Allocate(ctx, at.Root, op, at.Slot == sharedSlot, current) != nil || s.journaled(at.Root, op) {
+	created, err := s.Updates.Allocate(ctx, at.Root, op, at.Slot == sharedSlot, current)
+	if err != nil || created == nil || s.journaled(at.Root, op) {
 		return nil, unknown
+	}
+	ownsDirectory := func() bool {
+		now, err := s.Folders.Look(at.Root, op.ID)
+		return err == nil && now != nil && now.Private && now.Identity == *created && current()
 	}
 	at.kept.Preparation = &op
 	names, err := s.Updates.Entries(at.Root, op)
 	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
-		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || !held.extraction.SameBundle() {
+		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !ownsDirectory() || !held.extraction.SameBundle() {
 		return nil, unknown
 	}
 	// Record the identity before the move, including for a crash during sync.
@@ -419,7 +424,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, unknown
 	}
 	at.kept.Staged = &source.Identity
-	if s.keep(at) != nil {
+	if !ownsDirectory() || s.keep(at) != nil {
 		return nil, unknown
 	}
 	fence := func(ctx context.Context) error {
@@ -431,7 +436,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 			return unknown
 		}
 		again, record, err := s.Updates.Ready(at.Root)
-		if err != nil || again == nil || record.Digest != at.record.Digest || !s.owner.Current(s.priorRoot()) || ctx.Err() != nil {
+		if err != nil || again == nil || record.Digest != at.record.Digest || !ownsDirectory() || ctx.Err() != nil {
 			return unknown
 		}
 		return nil
@@ -452,7 +457,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, unknown
 	}
 	staged, err := s.Folders.Look(at.Root+"/"+op.ID, settled.Copy)
-	if err != nil || staged == nil || staged.Identity != source.Identity || ctx.Err() != nil {
+	if err != nil || staged == nil || staged.Identity != source.Identity || !ownsDirectory() || ctx.Err() != nil {
 		return nil, unknown
 	}
 	return &PrepareResult{Record: at.record.Digest}, nil
@@ -479,7 +484,7 @@ func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*Unp
 	kept, record, err := s.Updates.Ready(command.Root)
 	if err != nil || kept == nil || command.Record == "" || record.Digest != command.Record ||
 		kept.Preparation == nil || kept.Preparation.ID != command.OperationID || kept.Operation != nil ||
-		kept.Named || kept.ArchiveGone() {
+		kept.Staged == nil || kept.Named || kept.ArchiveGone() {
 		return nil, unknown
 	}
 	if pending, err := s.Updates.Restore(command.Root); err != nil || pending != nil {

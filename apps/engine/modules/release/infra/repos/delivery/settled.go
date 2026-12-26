@@ -194,37 +194,37 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 
 // Allocate never adopts an existing operation, even one with identical bytes.
 // A failed publication or sync leaves its directory for reconciliation.
-func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) error {
+func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) (*delivery.Identity, error) {
 	data, valid := slot.Bytes(op, shared)
 	if !valid || ctx.Err() != nil {
-		return errChanged
+		return nil, errChanged
 	}
 	parent, err := stage.Private(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = parent.Close() }()
 	at := int(parent.Fd())
 	if !current() || ctx.Err() != nil {
-		return errChanged
+		return nil, errChanged
 	}
 	trace.Step("mkdir operation")
 	if err := unix.Mkdirat(at, op.ID, 0700); err != nil {
-		return err
+		return nil, err
 	}
 	created, err := look(at, op.ID)
 	if err != nil || created == nil || !created.Private {
-		return errChanged
+		return nil, errChanged
 	}
 	fd, err := unix.Openat(at, op.ID, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	directory := os.NewFile(uintptr(fd), filepath.Join(root, op.ID))
 	defer func() { _ = directory.Close() }()
 	var held unix.Stat_t
 	if unix.Fstat(fd, &held) != nil || !Leads(held, created.Identity) || r.system.sync(parent) != nil {
-		return errChanged
+		return nil, errChanged
 	}
 	same := func() bool {
 		if !current() {
@@ -235,13 +235,13 @@ func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, 
 	}
 	publisher, err := slot.New(directory)
 	if err != nil || !same() {
-		return errChanged
+		return nil, errChanged
 	}
 	result, err := publisher.Publish(ctx, data)
 	if err != nil || result.Decision != store.SlotBindingConfirmed || !same() {
-		return errChanged
+		return nil, errChanged
 	}
-	return nil
+	return &created.Identity, nil
 }
 
 // Bound compares the whole binding.
@@ -489,58 +489,63 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 		return errors.Join(errChanged, err)
 	}
 	trace.Step("rm " + settled.Copy)
-	if staged != nil {
+	if staged == nil && how != settled.AtStartup {
+		return errChanged
+	}
+	actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
+	if errors.Is(err, unix.ENOENT) {
+		// Either the move never happened or a previous removal lost its reply.
+		// Never call RemoveAll on an absent name: a stranger may take it.
+		if err := r.system.sync(held.itself); err != nil {
+			return err
+		}
+		return held.placed()
+	}
+	// Old startup records predate the durable witness. Pin what was
+	// observed here so a later replacement cannot inherit the deletion.
+	if staged == nil {
+		first := actual
+		staged = &first
+	}
+	if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
+		return errChanged
+	}
+	// Open the bundle itself. A replacement under the old name must
+	// never become the root of a recursive deletion.
+	bundle, err := held.below.OpenRoot(settled.Copy)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = bundle.Close() }()
+	opened, err := bundle.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = opened.Close() }()
+	var pinned unix.Stat_t
+	if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, *staged) {
+		return errChanged
+	}
+	current := func() bool {
 		actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
-		if errors.Is(err, unix.ENOENT) {
-			// Either the move never happened or a previous removal lost its reply.
-			// Never call RemoveAll on an absent name: a stranger may take it.
-			if err := r.system.sync(held.itself); err != nil {
-				return err
-			}
-			return held.placed()
-		}
-		if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
-			return errChanged
-		}
-		// Open the bundle itself. A replacement under the old name must
-		// never become the root of a recursive deletion.
-		bundle, err := held.below.OpenRoot(settled.Copy)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = bundle.Close() }()
-		opened, err := bundle.Open(".")
-		if err != nil {
-			return err
-		}
-		defer func() { _ = opened.Close() }()
-		var pinned unix.Stat_t
-		if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, *staged) {
-			return errChanged
-		}
-		current := func() bool {
-			actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
-			return err == nil && actual == *staged && mode&unix.S_IFMT == unix.S_IFDIR && mode&0722 == 0700 && int(uid) == unix.Geteuid() && held.placed() == nil
-		}
-		entries, err := opened.Readdirnames(-1)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			if !current() {
-				return errChanged
-			}
-			if err := r.system.clear(bundle, entry); err != nil {
-				return err
-			}
-		}
+		return err == nil && actual == *staged && mode&unix.S_IFMT == unix.S_IFDIR && mode&0o722 == 0o700 && int(uid) == unix.Geteuid() && held.placed() == nil
+	}
+	entries, err := opened.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
 		if !current() {
 			return errChanged
 		}
-		if err := r.system.unlink(int(held.itself.Fd()), settled.Copy, unix.AT_REMOVEDIR); err != nil {
+		if err := r.system.clear(bundle, entry); err != nil {
 			return err
 		}
-	} else if err := r.system.clear(held.below, settled.Copy); err != nil {
+	}
+	if !current() {
+		return errChanged
+	}
+	if err := r.system.unlink(int(held.itself.Fd()), settled.Copy, unix.AT_REMOVEDIR); err != nil {
 		return err
 	}
 	if err := r.system.sync(held.itself); err != nil {

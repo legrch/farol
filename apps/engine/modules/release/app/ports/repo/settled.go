@@ -27,7 +27,7 @@ type SettlementRecords interface {
 	// operation is an error.
 	Journal(root string, op release.Operation) (*release.Journal, error)
 	// Allocate creates a new private operation directory and publishes its binding once.
-	Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) error
+	Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) (*delivery.Identity, error)
 	// Bound is whether the folder of the operation is private and has the binding
 	// of exactly this operation to the slot.
 	Bound(root string, op release.Operation, shared bool) bool

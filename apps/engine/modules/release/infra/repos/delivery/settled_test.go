@@ -624,7 +624,7 @@ func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
 		if err := r.DropCopy(root, op, false, settled.AtStartup, nil); !errors.Is(err, errChanged) {
 			t.Errorf("it is said to be done: %v", err)
 		}
-		if !there(filepath.Join(at, settled.Copy, "Contents")) || there(filepath.Join(aside, settled.Copy)) {
+		if !there(filepath.Join(at, settled.Copy, "Contents")) || names(t, filepath.Join(aside, settled.Copy)) != "" {
 			t.Error("the wrong copy was removed")
 		}
 	})
@@ -782,8 +782,38 @@ func liveCopy(t *testing.T) (*settleMachine, *Repo, service.UnprepareCommand) {
 	return nil, nil, service.UnprepareCommand{}
 }
 
-func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
+func witnessedCopy(t *testing.T) (*settleMachine, *Repo, service.UnprepareCommand) {
+	t.Helper()
 	m, disk, cmd := liveCopy(t)
+	found, err := disk.Look(filepath.Join(cmd.Root, cmd.OperationID), settled.Copy)
+	if err != nil || found == nil {
+		t.Fatal(err)
+	}
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil {
+		t.Fatal(err)
+	}
+	kept.Staged = &found.Identity
+	cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, disk, cmd
+}
+
+func TestALiveCommandCannotRemoveALegacyCopy(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	before := m.folder.seen(t)
+	got, err := m.service(disk).Unprepare(t.Context(), cmd)
+	var failure *delivery.Failure
+	if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+		t.Fatalf("%+v %v", got, err)
+	}
+	sameFolder(t, m.folder.seen(t), before)
+}
+
+func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
+	m, disk, cmd := witnessedCopy(t)
 	folder, row := m.folder, m.row
 	before := folder.seen(t)
 	s := m.service(disk)
@@ -802,7 +832,7 @@ func TestGivingUpALivePreparationLeavesTheSameArchiveAsAStart(t *testing.T) {
 }
 
 func TestALiveRefusalKeepsACopyWhenTheHelperLogAppears(t *testing.T) {
-	m, disk, cmd := liveCopy(t)
+	m, disk, cmd := witnessedCopy(t)
 	folder := m.folder
 	log := folder.path("operation/" + settled.Log)
 	reads := 0
@@ -837,7 +867,7 @@ func (r *afterListing) Entries(root string, op release.Operation) ([]string, err
 func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 	for _, step := range []string{"after removal", "after sync"} {
 		t.Run(step, func(t *testing.T) {
-			m, disk, cmd := liveCopy(t)
+			m, disk, cmd := witnessedCopy(t)
 			folder := m.folder
 			replacement := folder.text(t, "ready", "")
 			changed := false
@@ -846,12 +876,15 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 				return os.WriteFile(folder.path("ready.json"), replacement, 0600)
 			}
 			if step == "after removal" {
-				clearCopy := disk.system.clear
-				disk.system.clear = func(held *os.Root, name string) error {
-					if err := clearCopy(held, name); err != nil {
+				unlink := disk.system.unlink
+				disk.system.unlink = func(at int, name string, flags int) error {
+					if err := unlink(at, name, flags); err != nil {
 						return err
 					}
-					return replace()
+					if name == settled.Copy {
+						return replace()
+					}
+					return nil
 				}
 			} else {
 				syncFile := disk.system.sync
@@ -888,7 +921,7 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 
 // Start with an admitted archive and no operation directory.
 func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
-	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root", "changed bundle"} {
+	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root", "replaced operation", "changed bundle"} {
 		t.Run(scenario, func(t *testing.T) {
 			m, disk, undo := liveCopy(t)
 			kept, _, err := disk.Ready(undo.Root)
@@ -914,6 +947,26 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				BuildVersion: running.BuildVersion, Digest: source.Digest, OperationID: undo.OperationID, Record: record,
 			}
 			s := m.service(disk)
+			if scenario == "replaced operation" {
+				replaced := false
+				s = m.withUpdates(disk, &afterListing{Repo: disk, listed: func() {
+					if replaced {
+						return
+					}
+					replaced = true
+					path := m.folder.path("operation")
+					data := content(t, path, settled.Binding)
+					if err := os.Rename(path, path+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(path, settled.Binding), []byte(data), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}})
+			}
 			if scenario == "replaced root" {
 				s = m.withUpdates(disk, &afterListing{Repo: disk, listed: func() {
 					// A second binding and an identical ready record would
@@ -984,7 +1037,11 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				if err == nil || got != nil || after.Preparation != nil {
 					t.Fatalf("published %+v, %v", got, err)
 				}
-				if scenario == "replaced root" {
+				if scenario == "replaced operation" {
+					if current.Digest != record || names(t, m.folder.path("operation")) != settled.Binding || !disk.Bound(undo.Root, want, false) {
+						t.Fatal("touched another operation")
+					}
+				} else if scenario == "replaced root" {
 					if !disk.Bound(undo.Root, want, false) {
 						t.Fatal("missing copied binding")
 					}
@@ -1375,7 +1432,7 @@ func TestAllocatePublishesOnlyInANewOwnedDirectory(t *testing.T) {
 				}
 				return !(scenario == "lost owner" && calls == 2 || scenario == "lost reply" && calls == 3)
 			}
-			err := disk.Allocate(ctx, root, op, shared, current)
+			_, err := disk.Allocate(ctx, root, op, shared, current)
 			success := scenario == "private" || shared
 			if (err == nil) != success {
 				t.Fatalf("allocation: %v", err)
@@ -1397,7 +1454,7 @@ func TestAllocatePublishesOnlyInANewOwnedDirectory(t *testing.T) {
 					t.Fatal("wrong binding")
 				}
 				before := content(t, path, settled.Binding)
-				if disk.Allocate(ctx, root, op, shared, func() bool { return true }) == nil || content(t, path, settled.Binding) != before {
+				if _, err := disk.Allocate(ctx, root, op, shared, func() bool { return true }); err == nil || content(t, path, settled.Binding) != before {
 					t.Fatal("adopted existing operation")
 				}
 			} else if names(t, path) != "" {
@@ -1408,22 +1465,8 @@ func TestAllocatePublishesOnlyInANewOwnedDirectory(t *testing.T) {
 }
 
 func TestReplacedStagedNameKeepsItsContentsDuringRemoval(t *testing.T) {
-	m, disk, cmd := liveCopy(t)
-	parent := filepath.Join(cmd.Root, cmd.OperationID)
-	path := filepath.Join(parent, settled.Copy)
-	found, err := disk.Look(parent, settled.Copy)
-	if err != nil || found == nil {
-		t.Fatal(err)
-	}
-	kept, record, err := disk.Ready(cmd.Root)
-	if err != nil || kept == nil {
-		t.Fatal(err)
-	}
-	kept.Staged = &found.Identity
-	cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
-	if err != nil {
-		t.Fatal(err)
-	}
+	m, disk, cmd := witnessedCopy(t)
+	path := filepath.Join(cmd.Root, cmd.OperationID, settled.Copy)
 	if err := os.WriteFile(filepath.Join(path, "owned"), []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
