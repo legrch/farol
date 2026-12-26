@@ -6858,7 +6858,12 @@
     "ReleaseUpdateView": {
       "type": "object",
       "fields": {
-        "offer": { "type": "string", "minBytes": 1, "maxBytes": 64, "optional": true },
+        "offer": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 64,
+          "optional": true
+        },
         "phase": {
           "type": "string",
           "values": [
@@ -7384,7 +7389,12 @@
         "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
         "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "pid": { "type": "string", "pattern": "^[0-9]+$" },
-        "processStart": { "type": "string", "minBytes": 1, "maxBytes": 512, "optional": true }
+        "processStart": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 512,
+          "optional": true
+        }
       }
     },
     "ReleaseDeliveryWithdrawRefusal": {
