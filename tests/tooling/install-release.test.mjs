@@ -68,6 +68,11 @@ if scenario.startswith('native'):
     (app / 'Contents/MacOS/Farol').write_bytes(program)
     declared = {'path': 'Contents/MacOS/Farol', 'size': len(program),
                 'sha256': hashlib.sha256(program).hexdigest()}
+    if scenario == 'native-oversized':
+        # The declaration covers the first bytes, which is all a bounded read sees.
+        prefix = program + bytes(16 * 1024 * 1024 + 1 - len(program))
+        (app / 'Contents/MacOS/Farol').write_bytes(prefix + b'more')
+        declared.update(size=len(prefix), sha256=hashlib.sha256(prefix).hexdigest())
     if scenario == 'native-undeclared': declared['sha256'] = '0' * 64
     (app / 'Contents/Resources/app/build-manifest.json').write_text(json.dumps({'launcher': declared}))
 os.symlink('A', app / 'Contents/Frameworks/Versions/Current')
@@ -590,6 +595,7 @@ test("isolated installation takes the native launcher that the build declares", 
 
 for (const [scenario, message] of [
   ["native-undeclared", /launcher does not match package contract/],
+  ["native-oversized", /launcher does not match package contract/],
   ["native-signed", /expects an unsigned outer app/],
 ]) {
   test(`isolated ${scenario} launcher is refused before placement`, () => {

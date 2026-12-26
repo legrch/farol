@@ -173,8 +173,8 @@ def require_above_last_unsigned(artifact):
                 and re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", value) is not None,
                 "SIGNED_VERSION_NOT_ABOVE_UNSIGNED")
         return [int(part) for part in value.split(".")]
-    build = artifact["buildVersion"]
-    require(numbers(artifact["version"]) > numbers(last["version"])
+    build = artifact.get("buildVersion")
+    require(numbers(artifact.get("version")) > numbers(last["version"])
             and isinstance(build, str) and re.fullmatch(r"[1-9][0-9]{0,8}", build) is not None
             and int(build) > int(last["buildVersion"]),
             "SIGNED_VERSION_NOT_ABOVE_UNSIGNED")
@@ -185,9 +185,12 @@ def read_artifact():
         require(stat.S_ISDIR(directory.lstat().st_mode), "PACKAGE_DIRECTORY_INVALID")
     info = regular_file(ARTIFACT, 16 * 1024)
     artifact = json.loads(b"".join(regular_chunks(ARTIFACT, 16 * 1024, info)))
-    require(type(artifact) is dict and set(artifact) == ARTIFACT_FIELDS, "ARTIFACT_FIELDS_INVALID")
-    if type(artifact["schema"]) is int and artifact["schema"] == 8:
+    require(type(artifact) is dict, "ARTIFACT_FIELDS_INVALID")
+    # First, because the signed form has fields of its own.
+    if type(artifact.get("schema")) is int and artifact["schema"] == 8:
         require_above_last_unsigned(artifact)
+        raise ValueError("ARTIFACT_SCHEMA_INVALID")
+    require(set(artifact) == ARTIFACT_FIELDS, "ARTIFACT_FIELDS_INVALID")
     # Schema 8, the signed package, is not released yet: signed-package.md.
     require(type(artifact["schema"]) is int and artifact["schema"] == 7, "ARTIFACT_SCHEMA_INVALID")
     require(artifact["artifactPath"] == str(APP), "ARTIFACT_PATH_INVALID")

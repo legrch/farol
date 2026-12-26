@@ -320,10 +320,13 @@ if ! /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher"; then
 import hashlib, json, sys
 with open(sys.argv[1], 'rb') as stream:
     data = stream.read(16 * 1024 * 1024 + 1)
+if not 64 <= len(data) <= 16 * 1024 * 1024:
+    sys.exit(1)
 with open(sys.argv[2], encoding='utf-8') as stream:
     declared = json.load(stream).get('launcher')
 # A 64-bit arm64 Mach-O executable, byte for byte the declared one.
-sys.exit(0 if data[:8] == bytes.fromhex('cffaedfe0c000001')
+sys.exit(0 if type(declared) is dict and type(declared.get('size')) is int
+         and data[:8] == bytes.fromhex('cffaedfe0c000001')
          and data[12:16] == b'\x02\x00\x00\x00'
          and declared == {'path': 'Contents/MacOS/Farol', 'size': len(data),
                           'sha256': hashlib.sha256(data).hexdigest()} else 1)

@@ -94,12 +94,16 @@ async function fixture({
     "source-git-blobs.mjs",
     "candidate-contract.mjs",
     "package-layout.mjs",
-    "last-unsigned-release.json",
   ])
     await fs.copyFile(
       path.join(repository, "tooling", name),
       path.join(tooling, name),
     );
+  // A floor of its own: the real one moves with every unsigned release.
+  await fs.writeFile(
+    path.join(tooling, "last-unsigned-release.json"),
+    JSON.stringify({ version: "0.5.34", buildVersion: "89" }),
+  );
   // Wrap the unchanged source implementation only to count gate invocations.
   await fs.rename(
     path.join(tooling, "source-identity.mjs"),
