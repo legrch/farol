@@ -1507,7 +1507,10 @@ describe("observeSharedSlotStartup", () => {
       ["publisher.json", { schema: "farol.publisher/1" }],
       ["publisher.json", null],
       ["adopted-baseline.json", { schema: "farol.adopted-baseline/2" }],
-      ["adopted-baseline.json", null],
+      [
+        "adopted-baseline.json",
+        { schema: "farol.adopted-baseline/1", publisher: {} },
+      ],
     ])(
       "does not start an unsigned copy over the %s of a signed one (%j)",
       async (name, value) => {
@@ -1530,6 +1533,27 @@ describe("observeSharedSlotStartup", () => {
         }
       },
     );
+
+    // As before there were signed copies: the settled receipt is enough, and
+    // without one the damaged file is refused where it is needed.
+    it("starts an unsigned copy beside a baseline that cannot be read", async () => {
+      const damaged = path.join(root, "adopted-baseline.json");
+      const f = fixture();
+      settle(f);
+      f.builds.set(app, target);
+      f.records.set(damaged, null);
+      expect(await f.observe()).not.toBeNull();
+      expect(captureMock).toHaveBeenCalledOnce();
+      const alone = fixture();
+      alone.builds.set(app, target);
+      alone.records.set(damaged, null);
+      await rejectsWith(alone.observe(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(captureMock).toHaveBeenCalledOnce();
+      for (const { observation, records } of [f, alone]) {
+        expect(records.get(damaged)).toBeNull();
+        expect(observation.writeRecord).not.toHaveBeenCalled();
+      }
+    });
 
     it("classifies a present null or malformed restore marker as an invalid record", async () => {
       for (const value of [null, {}, { schema: "other" }]) {

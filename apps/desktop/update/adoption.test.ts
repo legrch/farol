@@ -229,28 +229,42 @@ describe("the records of a signed copy", () => {
       );
       expect(
         await outcome(confirmPublisher({ ...at, team: "OTHERTEAM0" })),
-      ).toBe(row.signed ? refused : "confirmed");
+      ).toBe(row.signed || !row.confirmed ? refused : "confirmed");
       await unchanged();
     },
   );
 
-  it("counts a record that cannot be read as one of a signed copy", async () => {
-    for (const name of ["adopted-baseline.json", "publisher.json"]) {
-      const { at, unchanged } = await placed({});
-      expect(
-        await outcome(
-          confirmPublisher({
-            ...at,
-            read: async (file) => {
-              if (path.basename(file) === name) throw new Error("EACCES");
-              return null;
-            },
-          }),
-        ),
-      ).toBe(refused);
-      await unchanged();
-    }
-  });
+  it.each<[string, (file: string) => Promise<void>]>([
+    ["open to others", (file) => fs.chmod(file, 0o644)],
+    ["with a second name", (file) => fs.link(file, `${file}.link`)],
+    [
+      "a link",
+      async (file) => {
+        await fs.rename(file, `${file}.link`);
+        await fs.symlink(`${file}.link`, file);
+      },
+    ],
+    ["too long", (file) => fs.appendFile(file, " ".repeat(65536))],
+  ])(
+    "a record that is %s: the publisher's counts, a baseline does not",
+    async (_name, damage) => {
+      const both = signedCases.records.find(
+        ({ name }) => name === "both records",
+      )!;
+      for (const [name, row, unsigned] of [
+        ["publisher.json", { publisher: both.publisher! }, refused],
+        ["adopted-baseline.json", { baseline: both.baseline! }, "confirmed"],
+      ] as const) {
+        const { at } = await placed(row);
+        await damage(path.join(at.root, name));
+        expect(await outcome(confirmPublisher(at))).toBe(unsigned);
+        expect(
+          await outcome(confirmPublisher({ ...at, team: signedCases.team })),
+        ).toBe(refused);
+        await fs.rm(at.root, { recursive: true });
+      }
+    },
+  );
 
   it("takes a signed baseline only for the very build that wrote it", async () => {
     const row = signedCases.records.find(

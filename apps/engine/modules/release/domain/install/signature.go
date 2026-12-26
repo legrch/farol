@@ -1,6 +1,9 @@
 package install
 
 import (
+	"encoding/json"
+	"unicode/utf8"
+
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -51,13 +54,16 @@ const (
 // Judge says whether the candidate may follow in this profile. It is the one
 // rule of who may come after a signed copy, for the running application and for
 // the installer. Whether the package really is what its manifest says is proven
-// elsewhere; an unsigned baseline is compared by AdoptedBaseline.
+// elsewhere; the baseline that an unsigned package finds, and one of the older
+// form, are compared by AdoptedBaseline.
 func (r SignedRecords) Judge(pin signature.Pin, at SignedPlace, candidate Manifest) SignedRefusal {
 	switch {
 	case candidate.TeamID == "" && (pin.Set() || r.signed()):
 		return PublisherLost
 	case candidate.TeamID == "":
 		return ""
+	case at.Slot == "" || at.Profile == "":
+		return PublisherUnconfirmed
 	case !pin.Set():
 		return PublisherUnpinned
 	case !pin.Trusts(candidate.TeamID):
@@ -77,18 +83,42 @@ func (r SignedRecords) Judge(pin signature.Pin, at SignedPlace, candidate Manife
 	return ""
 }
 
-// signed is whether a signed copy was here. A record that cannot be read counts
-// as one.
+// signed is whether something says that a signed copy was here. Its first start
+// writes publisher.json before anything else and nothing removes that file, so it
+// counts in any state. A baseline counts when it is a JSON object of any form but
+// the older one. One that cannot be read says nothing: an unsigned copy damages
+// its own too.
 func (r SignedRecords) signed() bool {
-	return r.Publisher.Present || r.Baseline.Present && !r.Unsigned()
+	fields, ok := members(r.Baseline.Data)
+	return r.Publisher.Present || ok && !older(fields)
 }
 
 // Unsigned is whether there is a baseline of the older form, which says what an
 // unsigned copy was. AdoptedBaseline reads the rest of it.
 func (r SignedRecords) Unsigned() bool {
-	fields, ok := object(r.Baseline.Data, []string{"schema"}, []string{"slot", "userData", "manifest", "adoptedAt"})
-	schema, named := text(fields, "schema")
-	return ok && named && schema == unsignedBaseline
+	fields, ok := members(r.Baseline.Data)
+	return ok && older(fields)
+}
+
+// members is a JSON object as the desktop's reader takes it, half a surrogate
+// included: what one reader calls evidence, the other may not call damage.
+func members(raw []byte) (map[string]json.RawMessage, bool) {
+	var value map[string]json.RawMessage
+	ok := utf8.Valid(raw) && json.Unmarshal(raw, &value) == nil && value != nil && !check.RepeatedKey(raw)
+	return value, ok
+}
+
+// older is the closed envelope of the older form, with no member it did not have.
+func older(fields map[string]json.RawMessage) bool {
+	for key := range fields {
+		switch key {
+		case "schema", "slot", "userData", "manifest", "adoptedAt":
+		default:
+			return false
+		}
+	}
+	schema, _ := text(fields, "schema")
+	return schema == unsignedBaseline
 }
 
 func (r SignedRecords) publisherOf(pin signature.Pin, at SignedPlace) bool {

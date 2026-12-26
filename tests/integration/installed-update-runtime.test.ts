@@ -9216,7 +9216,7 @@ describe("first-launch adoption in the user slot (disposable files; GitHub and n
 
   // An unsigned build is running. Neither its own published release nor a valid
   // unsigned baseline lets it go on where a signed copy was.
-  it.each(["both records", "a stop after the baseline", "the publisher alone"])(
+  it.each(["both records", "the signed baseline alone", "the publisher alone"])(
     "stays closed in the profile of a signed copy (%s) and changes nothing",
     async (name) => {
       await dragged();

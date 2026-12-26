@@ -47,7 +47,11 @@ const BUILD_VERSION = z.string().regex(/^[1-9][0-9]{0,8}$/u);
 const STABLE_VERSION = z
   .string()
   .max(128)
-  .regex(/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u);
+  .regex(/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u)
+  // Go holds each part in 64 bits.
+  .refine((version) =>
+    version.split(".").every((part) => BigInt(part) <= 0xffffffffffffffffn),
+  );
 const SignedBaseline = z.strictObject({
   schema: z.literal("farol.adopted-baseline/2"),
   slot: z.string().max(4096),
@@ -97,11 +101,20 @@ const schemaOf = (raw: unknown): unknown =>
     ? raw.schema
     : undefined;
 
+const OLDER_MEMBERS = Object.keys(AdoptedBaseline.shape);
+const olderBaseline = (raw: object): boolean =>
+  schemaOf(raw) === "farol.adopted-baseline/1" &&
+  Object.keys(raw).every((member) => OLDER_MEMBERS.includes(member));
+
 /**
  * Refuse to go on in a profile that a signed copy used, unless its records are
- * confirmed for this build's publisher. An unsigned build confirms none. A record
- * that cannot be read counts as one of a signed copy; an unsigned baseline is
- * judged by readAdoptedRecord, where it is needed.
+ * confirmed for this build's publisher. An unsigned build confirms none.
+ *
+ * What says that a signed copy was here is the rule of SignedRecords.signed in
+ * Go: publisher.json in any state, or a baseline that is a JSON object and not
+ * the closed older form. A baseline that cannot be read says nothing, so an
+ * unsigned build goes on, and readAdoptedRecord judges the file where it is
+ * needed. A signed build goes on only from records that it can read.
  */
 export async function confirmPublisher(input: {
   root: string;
@@ -116,29 +129,31 @@ export async function confirmPublisher(input: {
     userData: input.userData,
     team: input.team ?? PINNED_TEAM,
   };
-  const confirmed = async (
-    name: string,
-    holds: (raw: unknown) => boolean,
-  ): Promise<boolean> => {
+  // Null is a record that is not there, undefined one that cannot be read.
+  const recorded = async (name: string): Promise<object | null | undefined> => {
     const file = path.join(input.root, name);
     try {
       const raw = await input.read(file, true, () => undefined);
-      return raw === null ? await input.absent(file) : holds(raw);
+      if (raw === null) return (await input.absent(file)) ? null : undefined;
+      return typeof raw === "object" && !Array.isArray(raw) ? raw : undefined;
     } catch {
-      return false;
+      return undefined;
     }
   };
+  const publisher = await recorded(PUBLISHER_FILE);
+  const baseline = await recorded(ADOPTED_BASELINE_FILE);
+  const ofPublisher = PublisherRecord.safeParse(publisher);
   if (
-    !(await confirmed(PUBLISHER_FILE, (raw) => {
-      const record = PublisherRecord.safeParse(raw);
-      return record.success && belongsHere(record.data, record.data, at);
-    })) ||
-    !(await confirmed(
-      ADOPTED_BASELINE_FILE,
-      (raw) =>
-        schemaOf(raw) === "farol.adopted-baseline/1" ||
-        signedBaseline(raw, at) !== null,
-    ))
+    (publisher !== null &&
+      !(
+        ofPublisher.success &&
+        belongsHere(ofPublisher.data, ofPublisher.data, at)
+      )) ||
+    (baseline === undefined
+      ? at.team !== ""
+      : baseline !== null &&
+        !olderBaseline(baseline) &&
+        signedBaseline(baseline, at) === null)
   )
     throw new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
 }

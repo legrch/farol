@@ -215,7 +215,7 @@ func (p Profile) Inspect(ctx context.Context, profile, installed string, candida
 	records := installdomain.SignedRecords{Baseline: adopted, Publisher: published}
 	if adoptedErr != nil || publishedErr != nil ||
 		records.Judge(p.Pin, installdomain.SignedPlace{Slot: installed, Profile: profile}, candidate) != "" ||
-		records.Unsigned() && !installdomain.AdoptedBaseline(adopted.Data, profile, candidate) {
+		(records.Unsigned() || candidate.TeamID == "" && adopted.Present) && !installdomain.AdoptedBaseline(adopted.Data, profile, candidate) {
 		return refuse()
 	}
 	for _, item := range []struct{ path, identity string }{{profile, profileID}, {root, rootID}, {opDir, opID}} {

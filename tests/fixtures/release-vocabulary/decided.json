@@ -1812,7 +1812,7 @@
     },
     {
       "why": "Names of parameters of the reader. No file holds them.",
-      "added": ["at", "by", "holds", "team"]
+      "added": ["at", "by", "team"]
     }
   ]
 }

@@ -563,7 +563,7 @@ func TestTheProfileOfASignedCopy(t *testing.T) {
 		admitted      bool
 	}{
 		{"a newer signed one", "both records", pin, next, true},
-		{"a newer signed one after a stop", "a stop after the baseline", pin, next, true},
+		{"a newer signed one after the baseline alone", "the signed baseline alone", pin, next, true},
 		{"no newer one", "both records", pin, passed, false},
 		{"an unsigned one", "both records", signature.Pin{}, unsigned, false},
 		{"an unsigned one in a signed build", "both records", pin, unsigned, false},
@@ -573,6 +573,10 @@ func TestTheProfileOfASignedCopy(t *testing.T) {
 		{"another profile", "publisher: another profile", pin, next, false},
 		{"a record that is cut", "baseline: cut", pin, next, false},
 		{"an unsigned one after the publisher alone", "the publisher alone", signature.Pin{}, unsigned, false},
+		{"an unsigned one with no record", "no record", signature.Pin{}, unsigned, true},
+		{"an unsigned one over a baseline that is cut", "baseline: cut, and no publisher", signature.Pin{}, unsigned, false},
+		{"an unsigned one over a baseline that is no object", "baseline: an array", signature.Pin{}, unsigned, false},
+		{"a signed one over a baseline that is cut", "baseline: cut, and no publisher", pin, next, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, app, _, _ := profileFixture(t)

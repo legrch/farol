@@ -110,40 +110,42 @@ func TestWhoFollowsASignedBaseline(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
 	}
-	if got := records.Judge(signature.Of(cases.Team), SignedPlace{Profile: signedProfile}, signedNext); got != PublisherUnconfirmed {
-		t.Errorf("nobody said which slot asks: %q", got)
-	}
 }
 
-func TestARecordThatCannotBeReadCounts(t *testing.T) {
+// A publisher that cannot be read counts, a baseline does not; neither is taken
+// for absent by a signed package.
+func TestARecordThatCannotBeRead(t *testing.T) {
 	unread := SignedFile{Present: true}
-	for _, records := range []SignedRecords{{Baseline: unread}, {Publisher: unread}} {
-		if records.Judge(signature.Pin{}, signedHere, candidate()) != PublisherLost || records.Judge(signature.Of("TESTTEAM00"), signedHere, signedNext) != PublisherUnconfirmed {
-			t.Errorf("%+v is taken for none", records)
+	for want, records := range map[SignedRefusal]SignedRecords{"": {Baseline: unread}, PublisherLost: {Publisher: unread}} {
+		if got := records.Judge(signature.Pin{}, signedHere, candidate()); got != want {
+			t.Errorf("%+v, an unsigned package: %q", records, got)
+		}
+		if got := records.Judge(signature.Of("TESTTEAM00"), signedHere, signedNext); got != PublisherUnconfirmed {
+			t.Errorf("%+v, a signed package: %q", records, got)
 		}
 	}
 }
 
-// The desktop reads parsed JSON, in which the first of the two is gone.
-func TestAKeyTwiceIsNoRecord(t *testing.T) {
-	for _, row := range loadSigned(t).Records {
-		if row.Name != "both records" {
-			continue
-		}
-		both := SignedRecords{Baseline: signedFile(row.Baseline), Publisher: signedFile(row.Publisher)}
-		for _, records := range []SignedRecords{
-			{Baseline: twice(both.Baseline, unsignedBaseline), Publisher: both.Publisher},
-			{Baseline: both.Baseline, Publisher: twice(both.Publisher, publisherRecord)},
-		} {
-			if got := records.Judge(signature.Of("TESTTEAM00"), signedHere, signedNext); got != PublisherUnconfirmed {
-				t.Errorf("%q", got)
+// Half a surrogate is no reason to overlook a signed copy: the desktop reads it.
+func TestHalfASurrogateIsEvidence(t *testing.T) {
+	records := SignedRecords{Baseline: SignedFile{Present: true, Data: []byte(`{"schema":"farol.adopted-baseline/2","adoptedAt":"\ud800"}`)}}
+	if got := records.Judge(signature.Pin{}, signedHere, candidate()); got != PublisherLost {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestASignedPackageNeedsItsPlace(t *testing.T) {
+	older := SignedRecords{Baseline: SignedFile{Present: true, Data: []byte(`{"schema":"farol.adopted-baseline/1"}`)}}
+	for _, at := range []SignedPlace{{}, {Slot: Slot}, {Profile: signedProfile}} {
+		for _, records := range []SignedRecords{{}, older} {
+			if got := records.Judge(signature.Of("TESTTEAM00"), at, signedNext); got != PublisherUnconfirmed {
+				t.Errorf("%+v, a signed package: %q", at, got)
+			}
+			if got := records.Judge(signature.Pin{}, at, candidate()); got != "" {
+				t.Errorf("%+v, an unsigned package: %q", at, got)
 			}
 		}
 	}
-}
-
-func twice(file SignedFile, schema string) SignedFile {
-	return SignedFile{Present: true, Data: append([]byte(`{"schema":"`+schema+`",`), file.Data[1:]...)}
 }
 
 func TestSharedSignedManifests(t *testing.T) {
