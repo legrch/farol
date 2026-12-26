@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,8 @@ import { holdFileLock } from "./file-lock.mjs";
 import { verifyGoCoreArtifact } from "./go-core-artifact.mjs";
 import { isDeclaredLauncher } from "./native-launcher.mjs";
 import {
+  SCRATCH,
+  forgetSubmission,
   readSubmission,
   settle,
   submit,
@@ -463,9 +466,11 @@ const VENDOR = async () => ({
 /**
  * Makes `output` from the unsigned package in `source`. `candidate` is the
  * digest and build ID that were asked for, `checkout` reads the identity of the
- * selected sources. `work` keeps an unfinished run; after a submission a new
- * call goes on with that one. The caller of `work` is alone from the first look
- * at it until the end: a lock beside it, which no step here removes.
+ * selected sources. `work` has a scratch folder for each run. Once a package was
+ * submitted, its record, beside `work`, names the folder with the bytes, and a new
+ * call goes on with them. The caller of `work` is alone from the first look at it
+ * until the end: a lock beside it, which no step here removes. A run whose lock was
+ * lost without its knowledge still removes nothing of another run.
  */
 export async function signPackage(options) {
   const { work, output, identity, notaryProfile, team, run } = {
@@ -489,7 +494,6 @@ export async function signPackage(options) {
       run,
       profile: notaryProfile,
       vendor: options.vendor ?? (await VENDOR()),
-      app: path.join(work, "Farol.app"),
       output,
       alone: async () =>
         requireValue(!(await lock.lost()), "SIGNING_LOCK_LOST"),
@@ -499,8 +503,58 @@ export async function signPackage(options) {
   }
 }
 
+function ended(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
+/** The scratch folder that the record of a submission names, whoever wrote it, null
+ * without a record and undefined when that is not known. */
+async function submittedFrom(file) {
+  try {
+    return (await readJSON(file)).scratch;
+  } catch (error) {
+    return error.code === "ENOENT" ? null : undefined;
+  }
+}
+
+/** Removes what killed runs left. The record is read after they are found ended, so
+ * one that was submitted is known by then. */
+async function removeEnded(work, file) {
+  const names = (await fs.readdir(work)).filter((name) => {
+    const pid = SCRATCH.exec(name)?.[1];
+    return pid !== undefined && ended(Number(pid));
+  });
+  const submitted = await submittedFrom(file);
+  if (submitted === undefined) return;
+  for (const name of names)
+    if (name !== submitted)
+      await fs.rm(path.join(work, name), { recursive: true, force: true });
+}
+
 async function signAlone(options) {
-  const { run, work, app, output, team, profile, checkout, alone } = options;
+  const { work } = options;
+  const file = `${work}.notary.json`;
+  const scratch = path.join(work, `run-${process.pid}-${randomUUID()}`);
+  try {
+    return await signIn({ ...options, file, scratch });
+  } finally {
+    // Unless its bytes were sent, what this run made is only waste.
+    const submitted = await submittedFrom(file);
+    if (submitted !== undefined && submitted !== path.basename(scratch))
+      await fs.rm(scratch, { recursive: true, force: true });
+    // Only when no other run has anything in it.
+    await fs.rmdir(work).catch(() => undefined);
+  }
+}
+
+async function signIn(options) {
+  const { run, work, file, scratch, output, team, profile, checkout, alone } =
+    options;
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
   const source = await readUnsigned(
     options.source,
@@ -510,24 +564,31 @@ async function signAlone(options) {
   const assertSource = async () =>
     assertExactSourceIdentity(await checkout(), source.artifact);
   await assertSource();
-  const declarationFile = path.join(work, "signed-derivative.json");
-  let record = await readSubmission(work, {
+  let record = await readSubmission(file, {
     team,
     source: source.artifact.artifactSha256,
   });
+  await fs.mkdir(work, { recursive: true, mode: 0o700 });
+  await removeEnded(work, file);
+  await fs.mkdir(scratch, { mode: 0o700 });
   if (record === null) {
-    // Nothing left this Mac yet, so an unfinished attempt is only waste.
-    await fs.rm(work, { recursive: true, force: true });
-    await fs.mkdir(work, { recursive: true, mode: 0o700 });
-    const context = { ...options, source, signed: new Map() };
+    const app = path.join(scratch, "Farol.app");
+    const context = {
+      ...options,
+      work: scratch,
+      app,
+      source,
+      signed: new Map(),
+    };
     const tree = await signCopy(context);
     await writeDurably(
-      declarationFile,
+      path.join(scratch, "signed-derivative.json"),
       json(await bind(context, tree, undefined)),
     );
     record = await submit({
       run,
-      work,
+      file,
+      scratch,
       app,
       profile,
       team,
@@ -545,13 +606,16 @@ async function signAlone(options) {
   }
   settle({ run, profile }, record);
   // These bytes are bound, and these bytes are published.
-  const derivative = await fs.readFile(declarationFile);
+  const sent = path.join(work, record.scratch);
+  const app = path.join(sent, "Farol.app");
+  const derivative = await fs.readFile(
+    path.join(sent, "signed-derivative.json"),
+  );
   const declaration = JSON.parse(derivative.toString("utf8"));
   await bind({ run, app, source, team }, record.signedTreeSha256, declaration);
 
-  const result = path.join(work, "result");
+  const result = path.join(scratch, "result");
   const signedApp = path.join(result, "Farol.app");
-  await fs.rm(result, { recursive: true, force: true });
   await fs.mkdir(result, { mode: 0o700 });
   const tree = await staple(run, app, signedApp, record.signedTreeSha256);
   const after = await observe(run, signedApp, team, tree);
@@ -605,7 +669,8 @@ async function signAlone(options) {
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
   await alone();
   await fs.rename(result, output);
-  await fs.rm(work, { recursive: true, force: true });
+  await forgetSubmission(file, record);
+  await fs.rm(sent, { recursive: true, force: true });
   return artifact;
 }
 
