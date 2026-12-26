@@ -150,6 +150,8 @@ async function assertNoPendingUpdate(userData, slot, replaceReady) {
       "restore-pending.json",
       "download-pending.json",
       "package-cleanup-pending.json",
+      ".ready-exchange",
+      ".retiring-interrupted",
     ].map((name) => path.join(root, name)),
     slot + ".repair.json",
     path.join(path.dirname(slot), ".farol-closed-repair.json"),

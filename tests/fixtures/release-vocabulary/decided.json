@@ -1796,6 +1796,10 @@
   ],
   "update-records": [
     {
+      "why": "The optional publish callback receives the temporary filename after record serialization and sync. It is never a field or value in the saved record.",
+      "added": ["publish"]
+    },
+    {
       "why": "expectedDigest is an in-memory precondition for replacing ready.json. A mismatch raises UPDATE_ORIGINAL_READY_CHANGED before rename. Neither name is written into the record.",
       "added": ["UPDATE_ORIGINAL_READY_CHANGED", "expectedDigest"]
     },
