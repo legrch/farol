@@ -11,11 +11,66 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/pkg/trace"
 )
 
 var errChanged = errors.New("not the folder that was made")
+
+// ownership holds the parent across a replacement of the update root.
+// The directory has no lock file for a later startup to guess is stale.
+type ownership struct{ profile, updates *os.File }
+
+// Claim takes no queue position: a successor that finds a live writer must
+// report an uncertain outcome, even if the old desktop has already gone.
+func (*Repo) Claim(root string) (repo.DeliveryOwner, error) {
+	directory, err := stage.Private(root)
+	if err != nil {
+		return nil, err
+	}
+	profile, err := os.OpenFile(filepath.Dir(root), unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_RDONLY, 0)
+	if err != nil {
+		_ = directory.Close()
+		return nil, err
+	}
+	held := &ownership{profile: profile, updates: directory}
+	if err := unix.Flock(int(profile.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		held.Release()
+		return nil, err
+	}
+	if !held.Current(nil) {
+		held.Release()
+		return nil, errChanged
+	}
+	return held, nil
+}
+
+func (o *ownership) Current(started *lease.Place) bool {
+	if started != nil {
+		var st unix.Stat_t
+		if started.Path != o.updates.Name() || unix.Fstat(int(o.updates.Fd()), &st) != nil ||
+			started.Device != uint64(st.Dev) || started.Inode != st.Ino {
+			return false
+		}
+	}
+	for _, f := range []*os.File{o.profile, o.updates} {
+		pinned, err := f.Stat()
+		if err != nil {
+			return false
+		}
+		named, err := os.Lstat(f.Name())
+		if err != nil || !os.SameFile(pinned, named) || !named.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+func (o *ownership) Release() {
+	_ = o.updates.Close()
+	_ = o.profile.Close()
+}
 
 // Make makes the folder of a download.
 func (r *Repo) Make(root, name string) (delivery.Identity, error) {

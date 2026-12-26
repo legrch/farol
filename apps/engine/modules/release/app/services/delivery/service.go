@@ -50,6 +50,9 @@ type Service struct {
 	opened *opened
 	// cleanup is what the cleanup of this start said.
 	cleanup *lease.Report
+	// owner is held by the serialized filesystem command, even when its
+	// caller has stopped waiting for an answer.
+	owner repo.DeliveryOwner
 }
 
 type opened struct {

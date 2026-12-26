@@ -187,6 +187,10 @@ func (m *machine) Fence(string, string) error { return m.step("fence") }
 
 func (m *machine) NoRoom(err error) bool { return errors.Is(err, errFull) }
 
+func (m *machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
+func (*machine) Current(*lease.Place) bool                  { return true }
+func (*machine) Release()                                   {}
+
 func (m *machine) Make(_, folder string) (delivery.Identity, error) {
 	if err := m.step("make"); err != nil {
 		return delivery.Identity{}, err

@@ -3,6 +3,7 @@ package repo
 import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
 // DeliveryRecords keeps the records of an update that is brought in, under the
@@ -38,8 +39,17 @@ type DeliveryFound struct {
 	Private bool
 }
 
+// DeliveryOwner guards the lifetime of a single filesystem effect. The
+// previous core can still be draining when its successor opens the profile.
+type DeliveryOwner interface {
+	Current(started *lease.Place) bool
+	Release()
+}
+
 // DeliveryFolders keeps the folders of downloads in the update root.
 type DeliveryFolders interface {
+	// Claim excludes startup recovery and preparation without waiting.
+	Claim(root string) (DeliveryOwner, error)
 	// Make makes the folder and says which one it is.
 	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.

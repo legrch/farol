@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -869,7 +871,7 @@ func TestARecordReplacedAfterRemovalIsNeverWrittenOver(t *testing.T) {
 
 // Start with an admitted archive and only its immutable binding on disk.
 func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
-	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing"} {
+	for _, scenario := range []string{"publish", "helper cleared", "no verification", "changed record", "other slot", "wrong source", "older target", "existing copy", "changed after listing", "replaced root"} {
 		t.Run(scenario, func(t *testing.T) {
 			m, disk, undo := liveCopy(t)
 			kept, _, err := disk.Ready(undo.Root)
@@ -895,6 +897,31 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				BuildVersion: running.BuildVersion, Digest: source.Digest, OperationID: undo.OperationID, Record: record,
 			}
 			s := m.service(disk)
+			if scenario == "replaced root" {
+				s = m.withUpdates(disk, &afterListing{Repo: disk, listed: func() {
+					// A second binding and an identical ready record would
+					// pass content checks alone.
+					old := undo.Root + "-old"
+					if err := os.Rename(undo.Root, old); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.CopyFS(undo.Root, os.DirFS(old)); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(m.folder.path("operation"), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(m.folder.path("operation/"+settled.Binding), 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(m.folder.path("ready.json"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(undo.Root, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}})
+			}
 			if scenario == "changed after listing" {
 				s = m.withUpdates(disk, &afterListing{Repo: disk, listed: func() {
 					kept.Handle += "-new"
@@ -956,5 +983,131 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				t.Fatal("a second copy reused the extraction")
 			}
 		})
+	}
+}
+
+// A desktop may be gone while its old writer still drains. Kill the writer
+// itself, so no deferred unlock or graceful recovery can make the test pass.
+func TestRecoveryExcludesAnEarlierWriterUntilProcessExit(t *testing.T) {
+	const key = "FAROL_TEST_DELIVERY_WRITER_ROOT"
+	if root := os.Getenv(key); root != "" {
+		owner, err := New().Claim(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer owner.Release()
+		if _, err := os.Stdout.Write([]byte("!")); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	}
+	m, disk, cmd := liveCopy(t)
+	original := m.folder.seen(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := exec.CommandContext(ctx, binary, "-test.run=^TestRecoveryExcludesAnEarlierWriterUntilProcessExit$")
+	child.Env = append(os.Environ(), key+"="+cmd.Root)
+	signal, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close() }()
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if child.ProcessState == nil {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}
+	}()
+	var published [1]byte
+	if _, err := io.ReadFull(signal, published[:]); err != nil || published[0] != '!' {
+		t.Fatal("writer did not claim the profile", err)
+	}
+	_, running := settleBuild("source")
+	start := service.SettleCommand{Root: cmd.Root, Slot: cmd.Slot, Running: running}
+	next := m.service(disk)
+	if _, err := next.Settle(ctx, start); err == nil {
+		t.Fatal("recovered over a live writer")
+	}
+	if _, err := next.Unprepare(ctx, cmd); err == nil {
+		t.Fatal("undid a live write")
+	}
+	sameFolder(t, m.folder.seen(t), original)
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err == nil || ctx.Err() != nil {
+		t.Fatal("writer did not die by our signal", err)
+	}
+	if answer, _ := m.start(t, disk); answer != "ready" {
+		t.Fatalf("after process death: %s", answer)
+	}
+	kept, _, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Preparation != nil || kept.Operation != nil {
+		t.Fatal("a start dispatched the abandoned preparation", err)
+	}
+}
+
+// A worker that Shutdown cancelled between admission and the lock may
+// first get CPU after the new owner has already recovered the profile.
+type delayedClaim struct {
+	repo.DeliveryFolders
+	before func()
+}
+
+func (d delayedClaim) Claim(root string) (repo.DeliveryOwner, error) {
+	d.before()
+	return d.DeliveryFolders.Claim(root)
+}
+
+func TestAStoppedWorkerCannotCatchUpAfterRecovery(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	old := m.service(disk)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var next map[string]string
+	old.Folders = delayedClaim{disk, func() {
+		stop()
+		if answer, _ := m.start(t, disk); answer != "ready" {
+			t.Fatalf("start: %s", answer)
+		}
+		next = m.folder.seen(t)
+	}}
+	if _, err := old.Settle(ctx, service.SettleCommand{Root: cmd.Root, Slot: cmd.Slot}); err == nil || next == nil {
+		t.Fatal("stale worker read the new start")
+	}
+	sameFolder(t, m.folder.seen(t), next)
+	old.Folders = disk
+	if _, err := old.Unprepare(ctx, cmd); err == nil {
+		t.Fatal("stale owner was admitted")
+	}
+	sameFolder(t, m.folder.seen(t), next)
+}
+
+func TestAStartCannotUseItsEarlierCleanupInAnotherRoot(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	old := m.service(disk)
+	if _, err := old.Cleanup(t.Context(), service.CleanupCommand{Root: cmd.Root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(cmd.Root, cmd.Root+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(cmd.Root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Settle(t.Context(), service.SettleCommand{Root: cmd.Root, Slot: cmd.Slot}); err == nil {
+		t.Fatal("the old cleanup admitted a new root")
 	}
 }

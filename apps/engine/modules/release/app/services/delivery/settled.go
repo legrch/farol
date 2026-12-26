@@ -8,6 +8,7 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 )
@@ -75,11 +76,42 @@ func (at *start) target() release.Build {
 	return release.Build{Digest: at.manifest.ArtifactSha256, Version: at.manifest.Version, BuildID: at.manifest.BuildID}
 }
 
+// enter runs inside the worker. Shutdown can stop waiting and transfer the
+// profile while this worker still holds the update folders. Cancellation after
+// acquiring the claim also catches a worker scheduled only after that transfer.
+func (s *Service) enter(ctx context.Context, root string) (func(), error) {
+	owner, err := s.Folders.Claim(root)
+	if err != nil {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	if ctx.Err() != nil || !owner.Current(s.priorRoot()) {
+		owner.Release()
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	s.owner = owner
+	return func() {
+		s.owner = nil
+		owner.Release()
+	}, nil
+}
+
+func (s *Service) priorRoot() *lease.Place {
+	if s.cleanup != nil {
+		return s.cleanup.Root
+	}
+	return nil
+}
+
 // Settle ends what an earlier process of Farol left of an update, first of all
 // after a start, and says what is there now. Every step may be repeated: until the
 // last one the record that a restart began with stays, and the next start decides
 // the same again. What cannot be proven stays as it is, and nothing is tried anew.
 func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleResult, error) {
+	leave, err := s.enter(ctx, command.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	marker, damaged := s.Updates.Marker(command.Root)
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {
@@ -324,6 +356,11 @@ type PrepareResult struct{ Record string }
 // Prepare publishes the one binding the copy may use. A lost answer leaves
 // recovery to startup, even if the caller still has the original ready record.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	held := s.opened
 	if held == nil || held.checked == nil || held.checked.app == "" || held.checked.slot != cmd.Slot || held.root != cmd.Root ||
@@ -362,7 +399,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	}
 	names, err := s.Updates.Entries(at.Root, op)
 	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
-		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil {
+		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
 		return nil, unknown
 	}
 	// Consume the authority before publication. Keep the extraction alive
@@ -386,6 +423,11 @@ type UnprepareResult struct{ Record string }
 // Unprepare ends a copy before dispatch while the desktop still holds admission.
 // Unlike startup this must never settle another operation or reconcile a download.
 func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*UnprepareResult, error) {
+	leave, err := s.enter(ctx, command.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	kept, record, err := s.Updates.Ready(command.Root)
 	if err != nil || kept == nil || command.Record == "" || record.Digest != command.Record ||
@@ -444,7 +486,7 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 // withdraw removes the copy, and then the word that one was being made.
 func (s *Service) withdraw(at *start, op release.Operation, how settled.Removal) error {
 	unknown := delivery.Uncertain(settled.Unavailable)
-	if s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how) != nil {
+	if !s.owner.Current(s.priorRoot()) || s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how) != nil {
 		return unknown
 	}
 	at.kept.Preparation = nil
@@ -456,6 +498,9 @@ func (s *Service) withdraw(at *start, op release.Operation, how settled.Removal)
 
 // keep writes the record of the ready update, which is then the one that counts.
 func (s *Service) keep(at *start) (err error) {
+	if !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.Unavailable)
+	}
 	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept, at.record.Digest)
 	return err
 }
