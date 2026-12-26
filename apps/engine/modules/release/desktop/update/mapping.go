@@ -130,7 +130,7 @@ func outgoing(e rules.Effect) wire.ReleaseUpdateEffect {
 		out.Package, out.ConfirmedVersion = packaged(e.Package), optional(e.Confirmed)
 	case rules.ApplyQuitting:
 		out.Package, out.DeadlineAt = packaged(e.Package), decimal(e.DeadlineAt)
-	case rules.SkipBuild, rules.DeferBuild:
+	case rules.Transfer, rules.SkipBuild, rules.DeferBuild:
 		out.BuildId = &e.BuildID
 	case rules.MarkSeen:
 		out.Key = &e.Key

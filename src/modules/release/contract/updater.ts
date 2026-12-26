@@ -2,6 +2,7 @@
 // what it shows. A contract imports no module source and an application file no
 // contract, so these shapes are written again beside app/installed, which holds
 // its own until it is deleted; updater.test.ts fails typecheck when they differ.
+// Only the search and the download differ: the class takes them already decided.
 
 // A tick observes readiness; only discovery uses the longer network interval.
 export const UPDATE_IDLE_CHECK_MS = 60_000;
@@ -140,6 +141,23 @@ export type UpdateHandoff =
   | Readonly<{ status: "accepted" }>
   | Readonly<{ status: "blocked"; code: string }>
   | Readonly<{ status: "unknown"; code: string }>;
+// What a search found, with the facts from which Go decides whether the owner
+// sees it and whether it may be downloaded by itself.
+export type UpdateFindings = Readonly<{
+  ok: true;
+  release: Readonly<{
+    version: string;
+    buildId: string;
+    notes?: string | undefined;
+  }> | null;
+  // The build whose installation ended without success, seen at this start.
+  declinedBuildId: string | null;
+  // The Skip and Later record as it is kept. Null is one that cannot be read.
+  choices: Readonly<{
+    skippedVersion: string | null;
+    deferredVersion: string | null;
+  }> | null;
+}>;
 export type InstalledUpdaterPorts = Readonly<{
   now(): number;
   // Optional for transitional callers. Production uses the installed release owner.
@@ -174,19 +192,10 @@ export type InstalledUpdaterPorts = Readonly<{
       }>
     | KnownFailure
   >;
-  discover(): Promise<
-    | Readonly<{ ok: true; available: false }>
-    | Readonly<{
-        ok: true;
-        available: true;
-        version: string;
-        buildId: string;
-        deferred: boolean;
-        notes?: string;
-      }>
-    | KnownFailure
-  >;
+  discover(): Promise<UpdateFindings | KnownFailure>;
+  // Downloads the build a search found, and no other.
   download(
+    buildId: string,
     onProgress?: (progress: UpdateDownloadProgress) => void,
   ): Promise<Readonly<{ ok: true; update: ReadyUpdate }> | KnownFailure>;
   skip(buildId: string): Promise<Readonly<{ ok: true }> | KnownFailure>;

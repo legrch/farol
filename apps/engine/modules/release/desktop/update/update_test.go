@@ -270,7 +270,7 @@ var (
 	doneBody = map[string]any{"result": "done"}
 	lostBody = map[string]any{"result": "lost"}
 	nothing  = map[string]any{"result": "restored", "restored": map[string]any{}}
-	offering = map[string]any{"result": "found", "found": map[string]any{"available": true, "version": "2.0.0", "buildId": buildA, "deferred": false}}
+	offering = map[string]any{"result": "found", "found": map[string]any{"available": true, "version": "2.0.0", "buildId": buildA, "choices": map[string]any{"read": true}}}
 	staged   = map[string]any{"result": "staged", "package": packageA()}
 )
 

@@ -58,7 +58,7 @@ func (t *turn) dispatch() {
 	case checking:
 		t.send(Effect{Kind: Discover})
 	case downloading:
-		t.send(Effect{Kind: Transfer})
+		t.send(Effect{Kind: Transfer, BuildID: t.lane.expected.buildID})
 	case importing:
 		t.send(Effect{Kind: Import})
 	case restarting:

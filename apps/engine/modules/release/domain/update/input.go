@@ -154,13 +154,23 @@ type Restored struct {
 	Package  Package
 }
 
-// Found is what discovery found.
+// Choices is what the owner chose about releases, as it is kept. The zero value
+// is a record that could not be read.
+type Choices struct {
+	Read            bool
+	SkippedVersion  string
+	DeferredVersion string
+}
+
+// Found is what discovery found, with the facts that decide who sees it.
 type Found struct {
 	Available bool
 	Version   string
 	BuildID   string
-	Deferred  bool
 	Notes     string
+	// DeclinedBuildID is the build whose installation ended without success.
+	DeclinedBuildID string
+	Choices         Choices
 }
 
 // Staged is a downloaded or imported package that is not yet retained.

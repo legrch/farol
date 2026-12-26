@@ -306,7 +306,8 @@ var (
 		Handle: "retained", Version: "2.0.0", BuildID: build,
 		ArchiveSHA256: strings.Repeat("a", 64), ArtifactSHA256: strings.Repeat("c", 64),
 	}
-	found = rules.Found{Available: true, Version: "2.0.0", BuildID: build}
+	none  = rules.Found{Choices: rules.Choices{Read: true}}
+	found = rules.Found{Available: true, Version: "2.0.0", BuildID: build, Choices: rules.Choices{Read: true}}
 )
 
 func confirmed(enabled bool, scope rules.Scope) rules.Preference {

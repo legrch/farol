@@ -5,7 +5,7 @@ import "testing"
 func TestTheTimerRechecksAfterExactlyTheInterval(t *testing.T) {
 	h := initialized(t, off, Restored{})
 	h.do(Command{Kind: Check})
-	h.answer(Discover, Found{})
+	h.answer(Discover, foundNone())
 	h.now.Milliseconds += RecheckMilliseconds - 1
 	h.do(Command{Kind: Check})
 	h.sent()
@@ -134,7 +134,7 @@ func TestAnOptInWithdrawnDuringTheCheckDownloadsNothing(t *testing.T) {
 
 func TestADeferredOfferIsNotDownloadedByTheOptIn(t *testing.T) {
 	deferred := foundA()
-	deferred.Deferred = true
+	deferred.Choices.DeferredVersion = deferred.Version
 	for _, kind := range []CommandKind{ManualCheck, ScheduledCheck} {
 		h := initialized(t, auto, Restored{})
 		h.do(Command{Kind: kind})

@@ -297,9 +297,21 @@ func decodeAnswer(port EffectKind, value any) (Answer, error) {
 		}
 		return out, r.close()
 	case Discover:
-		out := Found{
-			Available: field[bool](r, "available"), Version: field[string](r, "version"),
-			BuildID: field[string](r, "buildId"), Deferred: field[bool](r, "deferred"), Notes: field[string](r, "notes"),
+		out := Found{DeclinedBuildID: field[string](r, "declinedBuildId")}
+		if release := field[map[string]any](r, "release"); release != nil {
+			inner := open(release)
+			out.Available, out.Version = true, field[string](inner, "version")
+			out.BuildID, out.Notes = field[string](inner, "buildId"), field[string](inner, "notes")
+			if err := inner.close(); err != nil {
+				return nil, err
+			}
+		}
+		if choices := field[map[string]any](r, "choices"); choices != nil {
+			inner := open(choices)
+			out.Choices = Choices{true, field[string](inner, "skippedVersion"), field[string](inner, "deferredVersion")}
+			if err := inner.close(); err != nil {
+				return nil, err
+			}
 		}
 		return out, r.close()
 	case Transfer, Import:
@@ -444,7 +456,7 @@ func renderCall(effect Effect) []any {
 		return append(call, renderPackage(effect.Package), map[string]any{
 			"kind": OrdinaryQuit, "deadlineAt": effect.DeadlineAt, "relaunch": false, "requestQuit": false,
 		})
-	case SkipBuild, DeferBuild:
+	case Transfer, SkipBuild, DeferBuild:
 		return append(call, effect.BuildID)
 	case MarkSeen:
 		return append(call, effect.Key)

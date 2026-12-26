@@ -421,32 +421,6 @@ export function retainedReadyReclaimable(
 }
 
 // ---------------------------------------------------------------------------
-// Candidate selection
-
-/** The discovered release is the one the owner chose to skip. */
-export function candidateSkipped(
-  foundVersion: string | undefined,
-  skippedVersion: string | undefined,
-): boolean {
-  return foundVersion === skippedVersion;
-}
-
-/** A candidate is deferred when it was declined or the owner deferred it. */
-export function candidateDeferred(
-  input: Readonly<{
-    buildId: string;
-    version: string;
-    declinedBuildId: string | null;
-    deferredVersion: string | null | undefined;
-  }>,
-): boolean {
-  return (
-    input.buildId === input.declinedBuildId ||
-    input.version === input.deferredVersion
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Apply gates
 
 /**

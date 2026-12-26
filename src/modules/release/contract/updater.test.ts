@@ -17,8 +17,12 @@ type Spelled<T> = T extends (...args: infer A) => infer R
 // The type checker is the test: a field changed on one side fails typecheck.
 describe("installed updater contract", () => {
   it("is the port surface of the controller it replaces", () => {
-    expectTypeOf<Spelled<contract.InstalledUpdaterPorts>>().toEqualTypeOf<
-      Spelled<controller.InstalledUpdaterPorts>
+    // Go decides over what a search found and names the build it downloads.
+    type Decided = "discover" | "download";
+    expectTypeOf<
+      Spelled<Omit<contract.InstalledUpdaterPorts, Decided>>
+    >().toEqualTypeOf<
+      Spelled<Omit<controller.InstalledUpdaterPorts, Decided>>
     >();
     expectTypeOf<Spelled<contract.ReadyUpdate>>().toEqualTypeOf<
       Spelled<controller.ReadyUpdate>

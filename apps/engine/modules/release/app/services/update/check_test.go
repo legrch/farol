@@ -14,7 +14,7 @@ func TestInitializeRecoversAndCheckDiscovers(t *testing.T) {
 	p.succeeds()
 	p = f.call(f.check)
 	f.reply(rules.Publish, rules.Done{})
-	f.reply(rules.Discover, rules.Found{})
+	f.reply(rules.Discover, none)
 	f.reply(rules.Publish, rules.Done{})
 	p.succeeds()
 	// Within the interval only an explicit check discovers again.
@@ -57,7 +57,7 @@ func TestScheduledCheckCompletesAfterItsOwnWork(t *testing.T) {
 	if !p.running() {
 		t.Fatal("completed before discovery")
 	}
-	f.reply(rules.Discover, rules.Found{})
+	f.reply(rules.Discover, none)
 	f.reply(rules.Publish, rules.Done{})
 	p.succeeds()
 }

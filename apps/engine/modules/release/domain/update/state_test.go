@@ -114,7 +114,14 @@ var packageB = Package{
 	Handle: "stage-b", Version: "3.0.0", BuildID: "build-b", ArchiveSHA256: "archive-b", ArtifactSHA256: "artifact-b",
 }
 
-func foundA() Found { return Found{Available: true, Version: "2.0.0", BuildID: "build-a"} }
+func foundA() Found { return foundOf("2.0.0", "build-a") }
+
+func foundOf(version, build string) Found {
+	return Found{Available: true, Version: version, BuildID: build, Choices: Choices{Read: true}}
+}
+
+// foundNone is a search without a newer release.
+func foundNone() Found { return Found{Choices: Choices{Read: true}} }
 
 // initialized answers startup with the given automatic choice.
 func initialized(t *testing.T, automatic Preference, restored Restored) *harness {
@@ -247,8 +254,10 @@ func (c chaos) answer(effect Effect) Answer {
 		if rarely {
 			return refused
 		}
-		return pick(c, Found{}, foundA(), foundA(), Found{Available: true, Version: "3.0.0", BuildID: "build-b"},
-			Found{Available: true, Version: "2.0.0", BuildID: "build-a", Deferred: true})
+		found := foundA()
+		found.DeclinedBuildID = pick(c, "", "build-a")
+		found.Choices = Choices{c.rng.IntN(8) != 0, pick(c, "", "", "2.0.0"), pick(c, "", "2.0.0")}
+		return pick(c, foundNone(), foundA(), foundA(), foundOf("3.0.0", "build-b"), found)
 	case Transfer, Import:
 		if rarely {
 			return refused

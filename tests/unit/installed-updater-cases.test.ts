@@ -6,14 +6,17 @@ import {
   UPDATE_NOTICE_TIMEOUT_MS,
   UPDATE_RECHECK_MS,
   UpdateNoticeTimeoutError,
-  type InstalledUpdaterPorts,
 } from "../../src/modules/release/app/installed";
-import { UPDATE_IDLE_CHECK_MS } from "../../src/modules/release/contract/updater";
+import {
+  UPDATE_IDLE_CHECK_MS,
+  type InstalledUpdaterPorts,
+} from "../../src/modules/release/contract/updater";
 import {
   InstalledUpdateViewSchema,
   canRecheckUpdateAdmission,
   updateOutcomeUnresolved,
 } from "../../src/modules/release/contract/installed";
+import { decidedPorts } from "../support/decided-ports";
 
 // Replays the language-neutral scenario table. The same file is the acceptance
 // of the Go controller, so what a row means is stated in its `about` and this
@@ -201,8 +204,8 @@ function harness(present: readonly string[]) {
     (port: string) =>
     (...args: unknown[]) => {
       if (port === "download") {
-        progress = args[0] as (value: never) => void;
-        record(port, []);
+        progress = args[1] as (value: never) => void;
+        record(port, [args[0]]);
       } else record(port, args);
       const reply = scripted(port);
       if (!reply)
@@ -281,7 +284,7 @@ function harness(present: readonly string[]) {
       if (error) throw error;
       return reply.answer;
     };
-  updater = new InstalledUpdater(ports as InstalledUpdaterPorts);
+  updater = new InstalledUpdater(decidedPorts(ports as InstalledUpdaterPorts));
 
   return async (raw: Step, label: string) => {
     const step = resolve(raw) as Step;

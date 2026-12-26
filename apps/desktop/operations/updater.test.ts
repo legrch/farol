@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { InstalledUpdaterPorts } from "../../../src/modules/release/app/installed";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { recordedUpdaterPorts } from "./updater";
 
@@ -28,9 +28,10 @@ it("leaves the ports untouched without a recorder", () => {
 
 it("records each actual port call once under its own kind", async () => {
   const { calls, record, wrapped } = fixture();
+  const progress = () => {};
   await wrapped.recover();
   await wrapped.discover();
-  await wrapped.download(() => {});
+  await wrapped.download("build", progress);
   await wrapped.restart("update" as never, "confirmation" as never);
   await wrapped.applyOnQuit!("update" as never, "context" as never);
   expect(record.mock.calls.map(([metadata]) => metadata)).toEqual(
@@ -43,6 +44,7 @@ it("records each actual port call once under its own kind", async () => {
     ].map((kind) => ({ source: "Updater", kind, target: {} })),
   );
   for (const call of Object.values(calls)) expect(call).toHaveBeenCalledOnce();
+  expect(calls.download).toHaveBeenCalledWith("build", progress);
   expect(calls.restart).toHaveBeenCalledWith("update", "confirmation");
   expect(wrapped.now()).toBe(1);
 });
