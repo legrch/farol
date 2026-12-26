@@ -397,7 +397,9 @@ function nameReports(file, zone, tokens, report) {
         `Package name outside the admitted vocabulary: ${name}`,
       );
   }
-  const expected = ["cmd", "devtool"].includes(zone.kind) ? "main" : leaf;
+  const expected = ["cmd", "devtool", "launcher"].includes(zone.kind)
+    ? "main"
+    : leaf;
   if (declared && declared !== expected)
     report(
       "GO_PACKAGE_DIR",
@@ -1172,6 +1174,9 @@ function classify(directory) {
   const parts = directory.split("/");
   const own = inEngine(directory).split("/");
   if (inEngine(directory) === "cmd/farol") return { kind: "cmd" };
+  // The packaged app's own executable. It only becomes the engine beside it, so
+  // it holds nothing but the standard library.
+  if (inEngine(directory) === "cmd/launcher") return { kind: "launcher" };
   // Shared code holds no transport.
   if (
     (parts[0] === "pkg" || inside(directory, kernelRoot)) &&
@@ -1799,7 +1804,8 @@ function localRule(from, to, target, source) {
   if (target === callKit && from.kind !== "boot" && from.layer !== "rpc")
     return "GO_RPC_IMPORT";
   if (from.kind === "module") {
-    if (to.kind === "boot" || to.kind === "cmd") return "GO_MODULE_TO_BOOT";
+    if (["boot", "cmd", "launcher"].includes(to.kind))
+      return "GO_MODULE_TO_BOOT";
     if (to.kind === "kernel" && to.layer === "infra")
       return "GO_MODULE_TO_KERNEL_INFRA";
     if (to.kind === "module" && to.module !== from.module)
@@ -1899,6 +1905,7 @@ function localRule(from, to, target, source) {
     return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
   }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
+  if (from.kind === "launcher") return "GO_LAUNCHER_DEPENDENCY";
   if (from.kind === "framed")
     return ["ipc", "generated", "kit", "framed"].includes(to.kind) ||
       (from.calls && to.kind === "contract" && to.module === "method") ||
@@ -1984,7 +1991,8 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
-const engineNames = /^(?:boot|cmd\/farol|kernel|modules|pkg\/kernel)\//u;
+const engineNames =
+  /^(?:boot|cmd\/(?:farol|launcher)|kernel|modules|pkg\/kernel)\//u;
 function placeReport(file, add) {
   const own = inEngine(file).split("/");
   const folders = file.split("/").slice(0, -1);
@@ -2342,6 +2350,11 @@ export function checkGoArchitecture(root, options = {}) {
         add("GO_CMD_NOT_THIN", file, specifier);
       // A first path element with a dot marks a third-party module (Go requires
       // one for every non-standard module path); "C" is the cgo pseudo-package.
+      else if (
+        zone.kind === "launcher" &&
+        (specifier === "C" || specifier.split("/")[0].includes("."))
+      )
+        add("GO_LAUNCHER_DEPENDENCY", file, specifier);
       else if (
         zone.kind === "cli" &&
         (specifier === "C" || specifier.split("/")[0].includes("."))

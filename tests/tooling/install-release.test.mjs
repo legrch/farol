@@ -63,6 +63,13 @@ for name, content, mode in [
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content)
     target.chmod(mode)
+if scenario.startswith('native'):
+    program = bytes.fromhex('cffaedfe0c00000100000000') + b'\x02' + bytes(115)
+    (app / 'Contents/MacOS/Farol').write_bytes(program)
+    declared = {'path': 'Contents/MacOS/Farol', 'size': len(program),
+                'sha256': hashlib.sha256(program).hexdigest()}
+    if scenario == 'native-undeclared': declared['sha256'] = '0' * 64
+    (app / 'Contents/Resources/app/build-manifest.json').write_text(json.dumps({'launcher': declared}))
 os.symlink('A', app / 'Contents/Frameworks/Versions/Current')
 version = '1.2.3'
 name = 'Farol-' + version + '-darwin-arm64.zip'
@@ -573,6 +580,28 @@ test("isolated stuck application is refused without termination or replacement",
   });
 });
 
+test("isolated installation takes the native launcher that the build declares", () => {
+  isolatedInstall("native", (result) => {
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Outer app: unsigned, native launcher;/);
+    assert.match(result.stdout, /Installed and running: Farol 1\.2\.3/);
+  });
+});
+
+for (const [scenario, message] of [
+  ["native-undeclared", /launcher does not match package contract/],
+  ["native-signed", /expects an unsigned outer app/],
+]) {
+  test(`isolated ${scenario} launcher is refused before placement`, () => {
+    isolatedInstall(scenario, (result, root, log) => {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, message);
+      assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
+      assert.doesNotMatch(log, /native-swap|open/);
+    });
+  });
+}
+
 test("isolated occupied slot is refused before download or replacement", () => {
   isolatedInstall("occupied", (result, root, log) => {
     assert.notEqual(result.status, 0);
@@ -597,7 +626,14 @@ const waitedFrom = {
 function isolatedInstall(scenario, callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
   try {
-    prepare(root, scenario === "bad-tree" ? "extra-file" : "valid");
+    prepare(
+      root,
+      scenario === "bad-tree"
+        ? "extra-file"
+        : scenario.startsWith("native")
+          ? scenario
+          : "valid",
+    );
     const prep = spawnSync("/bin/mkdir", [
       "-p",
       path.join(
@@ -632,7 +668,7 @@ const log = x => fs.appendFileSync(path.join(root, 'log'), x + '\n');
 if (cmd === 'uname') { console.log(args[0] === '-s' ? 'Darwin' : 'arm64'); }
 else if (cmd === 'curl') { const dest = args[args.indexOf('--output')+1]; fs.copyFileSync(path.join(root, path.basename(dest)), dest); }
 else if (cmd === 'PlistBuddy') { const key = args[1]; console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
-else if (cmd === 'codesign') { log('codesign'); if (args[0] === '-d') { console.error('code object is not signed at all'); process.exit(1); } if (process.env.SCENARIO === 'bad-signature') process.exit(1); }
+else if (cmd === 'codesign') { log('codesign'); if (args[0] === '-d' && process.env.SCENARIO.startsWith('native')) { console.error(process.env.SCENARIO === 'native-signed' ? 'CodeDirectory v=20500 flags=0x10000(runtime)\nTeamIdentifier=ABCDE12345\nSealed Resources version=2' : 'CodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1\nSignature=adhoc\nTeamIdentifier=not set\nSealed Resources=none'); process.exit(0); } if (args[0] === '-d') { console.error('code object is not signed at all'); process.exit(1); } if (process.env.SCENARIO === 'bad-signature') process.exit(1); }
 else if (cmd === 'uuidgen') console.log('11111111-1111-4111-8111-111111111111');
 else if (cmd === 'ps') {
   if (process.env.SCENARIO === 'ps-failure') process.exit(1);

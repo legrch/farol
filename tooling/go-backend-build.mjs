@@ -10,6 +10,7 @@ import { OWNER_FILE, writeOwner } from "./owned-scratch.mjs";
 const MODULE = "github.com/legrch/farol";
 const VERSION = "go1.27.3";
 const ENTRY = "./apps/engine/cmd/farol";
+const LAUNCHER = "./apps/engine/cmd/launcher";
 const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => {
@@ -895,7 +896,7 @@ function go(sdk, args, cwd, env) {
   }
 }
 
-function assertBinaryInfo(info, platform) {
+function assertBinaryInfo(info, platform, entry = ENTRY) {
   if (!info || typeof info !== "object" || !Array.isArray(info.Settings))
     fail("BINARY_IDENTITY_INVALID");
   const settings = new Map();
@@ -905,7 +906,7 @@ function assertBinaryInfo(info, platform) {
   }
   if (
     info.GoVersion !== VERSION ||
-    info.Path !== `${MODULE}/apps/engine/cmd/farol` ||
+    info.Path !== `${MODULE}/${entry.slice(2)}` ||
     info.Main?.Path !== MODULE ||
     info.Main?.Version !== "(devel)" ||
     info.Main?.Replace ||
@@ -1100,6 +1101,42 @@ export async function buildGoBackend({
       platform,
       buildIdentity.buildId,
     );
+    // The app's own executable comes from the same authenticated compiler and
+    // source. It has no dependency and no build ID of its own.
+    const launcher = path.join(scratch, "farol-launcher");
+    go(
+      sdk,
+      [
+        "build",
+        "-p=2",
+        "-compiler=gc",
+        "-buildmode=exe",
+        "-trimpath",
+        "-buildvcs=false",
+        `-mod=${moduleMode}`,
+        "-ldflags=-s -w",
+        "-o",
+        launcher,
+        LAUNCHER,
+      ],
+      source,
+      env,
+    );
+    const compiledLauncher = await regularFile(launcher);
+    if (!compiledLauncher.executable || compiledLauncher.bytes.length === 0)
+      fail("LAUNCHER_TYPE_INVALID");
+    let launcherInfo;
+    try {
+      launcherInfo = JSON.parse(
+        go(sdk, ["version", "-m", "-json", launcher], source, env),
+      );
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
+      fail("BINARY_IDENTITY_INVALID");
+    }
+    assertBinaryInfo(launcherInfo, platform, LAUNCHER);
+    if ((launcherInfo.Deps ?? []).length !== 0)
+      fail("LAUNCHER_DEPENDENCY_INVALID");
     await assertSnapshotUnchanged(initial, source);
     await assertModuleInputsUnchanged(modules);
     await assertSnapshotUnchanged(
@@ -1125,6 +1162,11 @@ export async function buildGoBackend({
     const measured = await regularFile(output);
     if (!measured.executable || !measured.bytes.equals(bytes))
       fail("BINARY_MOVED");
+    const launcherOutput = path.join(artifact, "farol-launcher");
+    await fs.writeFile(launcherOutput, compiledLauncher.bytes, {
+      flag: "wx",
+      mode: 0o500,
+    });
     assertSource(sourceSnapshot(root), buildIdentity);
     await assertModuleInputsUnchanged(modules);
     await assertSnapshotUnchanged(
@@ -1137,6 +1179,12 @@ export async function buildGoBackend({
       `farol-go-dependencies-v1\0${JSON.stringify(dependencies)}`,
     );
     return Object.freeze({
+      launcher: Object.freeze({
+        path: launcherOutput,
+        sha256: digest(compiledLauncher.bytes),
+        size: compiledLauncher.bytes.length,
+        entry: LAUNCHER,
+      }),
       path: output,
       sha256: digest(bytes),
       size: bytes.length,

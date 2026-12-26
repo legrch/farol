@@ -296,8 +296,8 @@ plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
 [ "$(plist_value "$plist" CFBundleShortVersionString)" = "$version" ] || fail 'bundle version mismatch'
 executable=$(plist_value "$plist" CFBundleExecutable) || fail 'missing bundle executable'
 [ "$executable" = Farol ] || fail 'unexpected bundle executable'
-# The launcher is a shell script, not a signed Mach-O. Verify the exact
-# launcher required by the package contract and the two executable signatures.
+# The launcher is the exact shell script, or the exact program that the build
+# manifest of the verified tree declares. Verify it and the executable signatures.
 cat > "$tmp/expected-launcher" <<'LAUNCHER'
 #!/bin/sh
 set -eu
@@ -313,7 +313,25 @@ export ELECTRON_FORCE_IS_PACKAGED=true
 exec "$contents_dir/Resources/app/farol-backend" run-desktop-launcher "$@"
 LAUNCHER
 launcher="$app/Contents/MacOS/Farol"
-[ -f "$launcher" ] && [ ! -L "$launcher" ] && [ -x "$launcher" ] && /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher" || fail 'launcher does not match package contract'
+[ -f "$launcher" ] && [ ! -L "$launcher" ] && [ -x "$launcher" ] || fail 'launcher does not match package contract'
+native_launcher=no
+if ! /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher"; then
+  /usr/bin/python3 -I - "$launcher" "$app/Contents/Resources/app/build-manifest.json" <<'PY' || fail 'launcher does not match package contract'
+import hashlib, json, sys
+with open(sys.argv[1], 'rb') as stream:
+    data = stream.read(16 * 1024 * 1024 + 1)
+with open(sys.argv[2], encoding='utf-8') as stream:
+    declared = json.load(stream).get('launcher')
+# A 64-bit arm64 Mach-O executable, byte for byte the declared one.
+sys.exit(0 if data[:8] == bytes.fromhex('cffaedfe0c000001')
+         and data[12:16] == b'\x02\x00\x00\x00'
+         and declared == {'path': 'Contents/MacOS/Farol', 'size': len(data),
+                          'sha256': hashlib.sha256(data).hexdigest()} else 1)
+PY
+  native_launcher=yes
+  # codesign answers for the whole bundle, which has no seal to verify.
+  /usr/bin/codesign --verify --strict --ignore-resources "$launcher" || fail 'launcher signature verification failed'
+fi
 backend="$app/Contents/Resources/app/farol-backend"
 electron="$app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron"
 for binary in "$backend" "$electron"; do
@@ -323,8 +341,15 @@ done
 # Electron ships with a linker ad-hoc signature and no resource seal. Verify
 # its executable signature; validate_archive already checked the entire tree.
 /usr/bin/codesign --verify --strict --ignore-resources "$electron" || fail 'Electron signature verification failed'
-if signature=$(/usr/bin/codesign -d "$app" 2>&1); then
-  fail 'outer app is signed; release package contract expects an unsigned outer app'
+if signature=$(/usr/bin/codesign -d --verbose=2 "$app" 2>&1); then
+  # The linker gives a Go program an ad hoc signature that names no team and
+  # seals nothing. That is not a signed app; any other signature is.
+  linker_only=$native_launcher
+  for mark in 'flags=0x20002(adhoc,linker-signed)' 'Signature=adhoc' 'TeamIdentifier=not set' 'Sealed Resources=none'; do
+    case "$signature" in *"$mark"*) ;; *) linker_only=no ;; esac
+  done
+  [ "$linker_only" = yes ] || fail 'outer app is signed; release package contract expects an unsigned outer app'
+  printf '%s\n' 'Outer app: unsigned, native launcher; executable signatures and release tree verified (Electron has no resource seal)'
 else
   case "$signature" in
     *'code object is not signed at all'*) printf '%s\n' 'Outer app: unsigned; executable signatures and release tree verified (Electron has no resource seal)' ;;

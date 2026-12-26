@@ -27,6 +27,7 @@ it("refuses a core-less 0.2 candidate before changing the retained package", asy
       "package-file-modes.mjs",
       "package-platform.mjs",
       "go-core-artifact.mjs",
+      "native-launcher.mjs",
       "release-identity.mjs",
       "artifact-digest.mjs",
       "build-contract.mjs",
