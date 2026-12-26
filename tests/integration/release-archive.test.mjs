@@ -549,7 +549,13 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
       const f = await fixture();
       await fs.writeFile(
         f.artifactFile,
-        JSON.stringify({ ...f.artifact, schema }),
+        // Above the unsigned floor, so that only the schema can refuse it.
+        JSON.stringify({
+          ...f.artifact,
+          version: "0.6.0",
+          buildVersion: "90",
+          schema,
+        }),
       );
       expect(prepare(f).stderr).toContain("ARTIFACT_SCHEMA_INVALID");
     },
