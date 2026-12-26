@@ -81,8 +81,9 @@ type Verifier struct {
 	expected    Expected
 	identity    IdentityVerifier
 	// measured: only the digest is asked, so no identity document is read and
-	// no identity policy is needed. Measure alone sets it.
+	// no identity policy is needed. Measure and Held set it.
 	measured bool
+	seen     Seen
 	cleanup  cleanup
 }
 
