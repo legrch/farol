@@ -396,7 +396,7 @@ async function fetchReleaseManifest(
 /**
  * Find the published manifest of the exact installed release, for first-launch
  * adoption: the one non-draft release whose version equals the installed one.
- * The search for an update is Go's; both replay `release-selection-cases.json`.
+ * The search for an update is Go's; both replay one table of cases.
  * A match is a statement about what was published, not proof of the installed
  * bytes: the caller must still measure the installed tree against the manifest.
  */

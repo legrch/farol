@@ -79,11 +79,13 @@ does no request; `Readmit` judges a record that its reader decoded. The install 
 reads its manifest through the same rules and narrows them.
 
 The app searches with these rules. The supervised route, which runs while the app
-is closed and has no core, still uses `src/modules/release/app/github-release.ts`,
-and the desktop reads the saved manifest of a kept package itself. Both sides
-replay one
-[table of cases](../../../../tests/fixtures/release-selection-cases.json), which
-is no evidence of a live GitHub answer or a package.
+is closed and has no core, searches for nothing. The first start of an installed
+release looks its own manifest up through
+`src/modules/release/app/github-release.ts`, and the desktop reads the saved
+manifest of a kept package itself. One
+[table of cases](../../../../tests/fixtures/release-selection-cases.json) holds
+these rules: Go replays all of it, the desktop the rows it still decides. It is no
+evidence of a live GitHub answer or a package.
 
 `services/search` runs a search over `infra/clients/host`, the HTTPS client.
 Each document is asked for once, without a proxy, a kept connection or a retry; a
@@ -91,7 +93,7 @@ release's file may come by one redirect to GitHub's asset host. Only the system'
 certificates are trusted: while `SSL_CERT_FILE` or `SSL_CERT_DIR` is set no request
 is made, because Go would take its trust from them. `services/download` writes an
 archive through `infra/native/stage` into `github-updates/<uuid>.zip` of a private
-directory, as the desktop's transport does:
+directory:
 
 | End                                                                    | What stays                                                                |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -102,12 +104,13 @@ directory, as the desktop's transport does:
 | The process was killed                                                 | the part that was written; it is never continued or taken for the archive |
 
 The engine starts without those two variables (`engineEnvironment` of the desktop's
-bridge). Both transports replay one
+bridge). The transport replays a
 [table of requests](../../../../tests/fixtures/release-transport-cases.json) over
-a local TLS server.
+a local TLS server; the desktop's, which reads only the documents of its own
+release, replays the rows without an archive.
 
 `services/verify` turns a kept archive into a verified package, through
-`infra/native/verification`. It works as the desktop's verifier does: the archive
+`infra/native/verification`. The archive
 is read to its end and stays open, a private `farol-update-verify-*` folder gets a
 `lease.json`, and two processes of the running installation do the work in it. The
 reviewed extractor, pinned by its digest, unpacks the archive; the content verifier
@@ -123,10 +126,11 @@ names have ended. One that holds nothing, not even a lease, goes at once. A leas
 that announces a child without naming it stays, whatever its age. Everything that stays is reported with its cause, and a cleanup that did
 not see everything says so.
 
-The desktop's own verifier serves only the supervised route now. It and Go replay one
+The desktop's own verifier serves only the supervised route, which cleans nothing
+up. Go replays a
 [table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
 the text of a lease, what a cleanup does with each folder, and which packages are
-taken. No real package and no real content verifier runs in it.
+taken. The desktop replays the leases and the packages. No real package and no real content verifier runs in it.
 
 ## The update from its release to the offer
 
@@ -532,9 +536,9 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                               |
-| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the cleanup of a start moved to `services/delivery`; the same steps stay here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                          |
+| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the cleanup of a start moved to `services/delivery`; the import of a selected archive stays here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.       |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file serves the supervised route only and leaves with it. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                     |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption and the supervised route.                                                                                                                                                                                                                        |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors

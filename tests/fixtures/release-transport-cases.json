@@ -1,7 +1,7 @@
 {
   "schema": "farol.release-transport-cases/1",
   "about": [
-    "How an update request ends, replayed over a local TLS server by the TypeScript transport and by apps/engine/modules/release/infra/clients/host with its stage. A runner adds no expectation of its own to a row; no row reaches a network.",
+    "How an update request ends, replayed over a local TLS server by apps/engine/modules/release/infra/clients/host with its stage, and without an archive by the TypeScript transport. A runner adds no expectation of its own to a row; no row reaches a network.",
     "<page>, <manifest>, <archive> and <insecure> (the archive over plain HTTP) stand for the product's own addresses; the runner fills them in, and <product>.",
     "headers: all that a request carries besides its host. now: the clock of every row, in milliseconds.",
     "replies: what the server writes for each request, byte for byte, before it closes the connection; status 0 closes it unanswered. asked: every address requested, in order.",

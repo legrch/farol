@@ -761,8 +761,7 @@ An entry that holds nothing at all is what a kill leaves between the `mkdir` and
 the first lease, or between the removal of the lease and that of the directory.
 The engine takes it with one `rmdir`, whatever its age, once it is checked like
 any other: private, ours and unchanged. Only the one owner of the profile
-reclaims, so no process is about to write a lease there; the desktop's own
-reclaim leaves it to the rule below.
+reclaims, so no process is about to write a lease there.
 
 Any other entry with no lease (an older build left it, or a kill before the first
 lease had its name) is removed only when it is older than 24 hours and no entry in the same parent is live, unknown,
@@ -958,20 +957,14 @@ stage or did not cover it), `UPDATE_DOWNLOAD_STAGE_CHANGED` and
 `UPDATE_DOWNLOAD_STAGE_DISPLACED`. A live or unobservable producer still reports
 `UPDATE_STAGING_OUTCOME_UNKNOWN`.
 
-Every recursive removal of a stage or its tombstone goes through one function
-(`removeDownloadStage`), and a test guards that no other path calls the
-recursive remove for one. That function takes exactly one of two authorizations.
-The default is the extraction reclaim, which it runs first for either phase: it
-deletes only a directory that pass scanned and cleared, and that is required for
-recovery, startup and any leftover tombstone. The other is an in-process
-settlement proof, passed only by the call that created the stage (this lifetime
-allocated it) on its own known-failure cleanup: the producer returned a result
-and its extraction was discarded, so no child of that call can still be writing.
-It is what lets the supervised controller, which never runs the reclaim, clean up
-a known import or verification failure and a failed Ready write whose absence is
-confirmed. It still does the tombstone rename and the identity comparison, and a
-call that cannot prove settlement (an unknown verifier outcome) never passes it. The
-one window left is between the tombstone's last identity comparison and the
+The engine does all this (`services/delivery`, `Reconcile`). The supervised
+controller runs without one and never judges an extraction, so its own
+`removeDownloadStage` removes less: a stage that this very lifetime allocated,
+after its own known import or verification failure or a failed Ready write whose
+absence is confirmed, when no child of that call can still be writing; and an
+empty stage whose identity was never recorded. It does the same tombstone rename
+and identity comparison. Any other stage, and every leftover tombstone, stays
+with its intent for the next ordinary start. The one window left is between the tombstone's last identity comparison and the
 removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.

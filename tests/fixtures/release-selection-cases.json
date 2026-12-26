@@ -1,7 +1,7 @@
 {
   "schema": "farol.release-selection-cases/1",
   "about": [
-    "Rules that choose an update, replayed against the TypeScript owners and against apps/engine/modules/release/domain/selection. A runner adds no expectation of its own to a row.",
+    "Rules that choose an update, replayed against apps/engine/modules/release/domain/selection. The desktop replays the rows it still decides: versions, channels, manifests, records and the search for its own release. A runner adds no expectation of its own to a row.",
     "A text that starts with $ is the value of that name. {use,set,drop} is a named value with some of its keys replaced or removed. In a list, {repeat,count,id} stands for that many copies of a value whose id counts up from id. All of it applies inside values too.",
     "A document is `json`, any value, or `text`, the exact bytes.",
     "versions: how two versions compare, null when one of them is none. channels: the channels that hold a version.",
