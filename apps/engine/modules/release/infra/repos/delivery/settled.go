@@ -472,6 +472,26 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 	return r.system.sync(directory)
 }
 
+// Staged observes the entire namespace through the same held directory.
+func (r *Repo) Staged(root string, op release.Operation, shared bool, expected delivery.Identity) bool {
+	held, err := hold(root, op.ID)
+	if err != nil {
+		return false
+	}
+	defer held.close()
+	names, err := held.itself.Readdirnames(-1)
+	if err != nil || len(names) != 2 || !settled.Untouched(names) {
+		return false
+	}
+	at := int(held.itself.Fd())
+	binding, _, err := Read(at, settled.Binding)
+	if err != nil || !binds(binding, op, shared) {
+		return false
+	}
+	actual, mode, uid, err := Metadata(at, settled.Copy)
+	return err == nil && actual == expected && mode&unix.S_IFMT == unix.S_IFDIR && mode&0722 == 0700 && int(uid) == unix.Geteuid() && held.placed() == nil
+}
+
 // DropCopy checks the folder and removes the copy through one handle on it, so what
 // takes its place meanwhile keeps its own.
 func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how settled.Removal, staged *delivery.Identity) error {

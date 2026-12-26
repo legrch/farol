@@ -31,6 +31,8 @@ type SettlementRecords interface {
 	// Bound is whether the folder of the operation is private and has the binding
 	// of exactly this operation to the slot.
 	Bound(root string, op release.Operation, shared bool) bool
+	// Staged checks the prepared application, its mode and its binding together.
+	Staged(root string, op release.Operation, shared bool, expected delivery.Identity) bool
 	// Entries are the names in the folder of the operation.
 	Entries(root string, op release.Operation) ([]string, error)
 

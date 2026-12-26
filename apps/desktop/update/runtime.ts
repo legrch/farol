@@ -3547,7 +3547,28 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           preparation: undefined,
           operation: preparing,
         };
-        await wait(() => writeReady(ensureActive));
+        if (delivery) {
+          const record = readyDigest;
+          readyDigest = null;
+          preparationUnanswered = true;
+          if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          const intent = await wait(() =>
+            delivery.dispatchIntent({
+              slot,
+              version: source.version,
+              buildId: source.buildId,
+              operationId,
+              record,
+            }),
+          );
+          if (!intent.ok) throw new Error(intent.code);
+          readyDigest = intent.value.record;
+          if (!(await wait(readyUnchanged)))
+            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          preparationUnanswered = false;
+        } else {
+          await wait(() => writeReady(ensureActive));
+        }
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),
         );

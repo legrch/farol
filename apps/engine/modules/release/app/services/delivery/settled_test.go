@@ -76,6 +76,9 @@ func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { re
 func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) (*delivery.Identity, error) {
 	panic("a start allocated a new operation")
 }
+func (s *settling) Staged(string, farol.Operation, bool, delivery.Identity) bool {
+	panic("a start tried to dispatch")
+}
 func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool { return shared == s.shared }
 func (s *settling) Entries(string, farol.Operation) ([]string, error)   { return s.entries, nil }
 func (s *settling) Keep(_ string, is settled.Kept, _ string) (string, error) {

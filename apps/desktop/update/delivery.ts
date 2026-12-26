@@ -17,6 +17,7 @@ import {
   type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
+  type ReleaseDeliveryDispatchIntent,
   type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
   type ReleaseDeliverySwept,
@@ -153,6 +154,13 @@ export class UpdateDelivery {
     return this.run("prepare", { ...asked });
   }
 
+  dispatchIntent(
+    asked: ReleaseDeliveryDispatchIntent,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("dispatchIntent", { ...asked });
+  }
+
+  /** Withdraws an exact preparation before launch. */
   unprepare(
     asked: ReleaseDeliveryUnprepare,
   ): Promise<Delivered<ReleaseDeliveryRetained>> {
@@ -263,6 +271,7 @@ const results = {
   discard: "Empty",
   reclaim: "Empty",
   prepare: "ReleaseDeliveryRetained",
+  dispatchIntent: "ReleaseDeliveryRetained",
   unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",

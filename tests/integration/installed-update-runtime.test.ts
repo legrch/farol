@@ -123,6 +123,7 @@ import { recoverWithoutEngine } from "../support/engineless";
 import {
   scriptedDelivery,
   scriptPreparation,
+  scriptDispatchIntent,
 } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -1810,6 +1811,16 @@ describe("installed updater composition (disposable filesystem and mocked native
       }
       if (
         name === "release.delivery.wait" &&
+        works.at(-1)?.kind === "dispatchIntent"
+      ) {
+        const result = await scriptDispatchIntent(
+          ready,
+          works.at(-1)!.body as Record<string, unknown>,
+        );
+        return ok(results.dispatchIntent ?? { state: "done", result });
+      }
+      if (
+        name === "release.delivery.wait" &&
         works.at(-1)?.kind === "prepare"
       ) {
         const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
@@ -3349,6 +3360,44 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(preparation.operationId).toMatch(/^[a-f0-9]{32}$/u);
     await controller.restart();
     expect(go.works.filter(({ kind }) => kind === "prepare")).toHaveLength(1);
+    expect(go.works.some(({ kind }) => kind === "unprepare")).toBe(false);
+    expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.copyApp).not.toHaveBeenCalled();
+    expect(go.works.some(({ kind }) => kind === "discard")).toBe(false);
+    expect(giveBack).not.toHaveBeenCalled();
+    await controller.close();
+  });
+
+  it("leaves a durable dispatch intent for recovery when its answer is lost", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: {} },
+      dispatchIntent: {
+        state: "failed",
+        code: "UPDATE_RECOVERY_UNAVAILABLE",
+        unknown: true,
+      },
+    });
+    const giveBack = vi.fn(async () => {});
+    const controller = (await overCore(go.core, {
+      acquireAdmission: async () => ({ ok: true, release: giveBack }),
+    }))!;
+    await controller.initialize();
+    await controller.restart();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      recoveryRequired: true,
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    });
+    const bytes = await fs.readFile(ready, "utf8");
+    const { operation } = JSON.parse(bytes);
+    expect(operation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+    await controller.restart();
+    expect(
+      go.works.filter(({ kind }) => kind === "dispatchIntent"),
+    ).toHaveLength(1);
     expect(go.works.some(({ kind }) => kind === "unprepare")).toBe(false);
     expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
     expect(mocks.helper).not.toHaveBeenCalled();

@@ -324,6 +324,7 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       await discard();
       return result;
     },
+    dispatchIntent: (body) => scriptDispatchIntent(file("ready.json"), body),
     unprepare: async (body) => {
       const fileName = file("ready.json");
       const ready = JSON.parse(await fs.readFile(fileName, "utf8"));
@@ -478,5 +479,22 @@ export async function scriptPreparation(
   const written = JSON.stringify(ready) + "\n";
   await fs.writeFile(file, written);
   await place(extracted, destination);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}
+
+export async function scriptDispatchIntent(file: string, body: Fields) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  if (
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    !ready.stagedIdentity ||
+    ready.preparation?.operationId !== body.operationId ||
+    ready.operation !== null
+  )
+    throw uncertain();
+  ready.operation = ready.preparation;
+  delete ready.preparation;
+  const written = JSON.stringify(ready) + "\n";
+  await fs.writeFile(file, written);
   return { record: createHash("sha256").update(written).digest("hex") };
 }

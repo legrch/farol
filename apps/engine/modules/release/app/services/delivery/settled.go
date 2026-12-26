@@ -480,6 +480,17 @@ func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*Unp
 		return nil, err
 	}
 	defer leave()
+	at, err := s.preparation(command)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.unprepare(ctx, at, settled.BeforeDispatch); err != nil {
+		return nil, err
+	}
+	return &UnprepareResult{Record: at.record.Digest}, nil
+}
+
+func (s *Service) preparation(command UnprepareCommand) (*start, error) {
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	kept, record, err := s.Updates.Ready(command.Root)
 	if err != nil || kept == nil || command.Record == "" || record.Digest != command.Record ||
@@ -496,10 +507,55 @@ func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*Unp
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
-	if err := s.unprepare(ctx, at, settled.BeforeDispatch); err != nil {
+	return at, nil
+}
+
+// DispatchIntentCommand identifies the exact preparation admitted after the browser recheck.
+type DispatchIntentCommand UnprepareCommand
+
+// DispatchIntentResult identifies the durable intent before any process is launched.
+type DispatchIntentResult struct{ Record string }
+
+// DispatchIntent consumes the preparation once. A lost result leaves settlement
+// to the next owner, never permission to start a helper or to try again.
+func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand) (*DispatchIntentResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
 		return nil, err
 	}
-	return &UnprepareResult{Record: at.record.Digest}, nil
+	defer leave()
+	at, err := s.preparation(UnprepareCommand(cmd))
+	if err != nil {
+		return nil, err
+	}
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	op := *at.kept.Preparation
+	directory := at.Root + "/" + op.ID
+	same := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || at.kept.Staged == nil {
+			return false
+		}
+		return s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged)
+	}
+	if !same() || !settled.Runs(at.Running, op.Source) {
+		return nil, unknown
+	}
+	matches, err := s.Slot.Holds(ctx, directory+"/"+settled.Copy, op.Target)
+	if err != nil || !matches {
+		return nil, unknown
+	}
+	matches, err = s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !matches || !same() || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil || ctx.Err() != nil {
+		return nil, unknown
+	}
+	at.kept.Operation, at.kept.Preparation = &op, nil
+	if s.keep(at) != nil || ctx.Err() != nil || !same() {
+		return nil, unknown
+	}
+	return &DispatchIntentResult{Record: at.record.Digest}, nil
 }
 
 // unprepare gives up the copy of a restart that did not begin. The binding stays,

@@ -1545,3 +1545,95 @@ func TestWithdrawalDoesNotClearEvidenceWhenTheDirectoryChangesAtUnlink(t *testin
 		})
 	}
 }
+
+type measuredSlot func(context.Context, string, release.Build) (bool, error)
+
+func (f measuredSlot) Holds(ctx context.Context, path string, build release.Build) (bool, error) {
+	return f(ctx, path, build)
+}
+
+// The filesystem and record writes are real. Build measurement is scripted.
+func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
+	for _, scenario := range []string{"success", "changed bytes", "different directory", "different source", "helper log", "wrong record", "wrong operation", "mode", "missing witness", "restore"} {
+		t.Run(scenario, func(t *testing.T) {
+			m, disk, undo := liveCopy(t)
+			kept, record, err := disk.Ready(undo.Root)
+			if err != nil || kept == nil {
+				t.Fatal(err)
+			}
+			op := *kept.Preparation
+			directory := filepath.Join(undo.Root, op.ID)
+			staged := filepath.Join(directory, settled.Copy)
+			found, err := disk.Look(directory, settled.Copy)
+			if err != nil || found == nil {
+				t.Fatal(err)
+			}
+			if scenario != "missing witness" {
+				kept.Staged = &found.Identity
+				undo.Record, err = disk.Keep(undo.Root, *kept, record.Digest)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := service.DispatchIntentCommand(undo)
+			if scenario == "wrong record" {
+				cmd.Record = "old"
+			}
+			if scenario == "wrong operation" {
+				cmd.OperationID = earlierID
+			}
+			before := content(t, cmd.Root, readyFile)
+			s := m.service(disk)
+			s.Slot = measuredSlot(func(ctx context.Context, path string, build release.Build) (bool, error) {
+				if path == staged {
+					if build != op.Target {
+						t.Fatal("wrong target")
+					}
+					return scenario != "changed bytes", nil
+				}
+				if path != cmd.Slot || build != op.Source {
+					t.Fatal("wrong source")
+				}
+				switch scenario {
+				case "different directory":
+					if err := os.Rename(staged, staged+".aside"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(staged, 0700); err != nil {
+						t.Fatal(err)
+					}
+				case "helper log":
+					if err := os.WriteFile(filepath.Join(directory, settled.Log), nil, 0600); err != nil {
+						t.Fatal(err)
+					}
+				case "mode":
+					if err := os.Chmod(staged, 0775); err != nil {
+						t.Fatal(err)
+					}
+				case "restore":
+					if err := os.WriteFile(filepath.Join(cmd.Root, restoreFile), []byte("null"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return scenario != "different source", nil
+			})
+			got, err := s.DispatchIntent(t.Context(), cmd)
+			if scenario != "success" {
+				if err == nil || got != nil || content(t, cmd.Root, readyFile) != before {
+					t.Fatalf("unexpected intent: %+v %v", got, err)
+				}
+				return
+			}
+			after, written, readErr := disk.Ready(cmd.Root)
+			if err != nil || got == nil || readErr != nil || after == nil || after.Operation == nil || *after.Operation != op || after.Preparation != nil || after.Staged == nil || *after.Staged != found.Identity || got.Record != written.Digest {
+				t.Fatalf("intent: %+v %v %v", got, err, readErr)
+			}
+			if _, err := s.DispatchIntent(t.Context(), cmd); err == nil {
+				t.Fatal("repeated intent")
+			}
+			if _, err := s.Unprepare(t.Context(), undo); err == nil {
+				t.Fatal("withdrew dispatch")
+			}
+		})
+	}
+}

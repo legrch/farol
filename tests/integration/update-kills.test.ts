@@ -61,6 +61,7 @@ const MUST = [
   /^serve1 rename-after 1$/u,
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
+  /^serve1 rename ready\.json 3$/u, // the dispatch intent
   /^app1 rename installed-updates\/ready\.json/u,
   /^app1 spawned run-live-release-helper/u,
   /^serve1 mkdir operation 1$/u,
@@ -101,10 +102,9 @@ const FENCED = [
   },
   {
     // The helper is wanted, and no record names its process yet.
-    // Go has already published the preparation. The desktop's first
-    // rename commits intent and its second one would name the helper PID.
+    // Go has published the intent. The desktop's first rename names the PID.
     place:
-      / (spawn(ed)? run-live-release-helper|rename installed-updates\/ready\.json 2$)/u,
+      / (spawn(ed)? run-live-release-helper|rename installed-updates\/ready\.json 1$)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },
