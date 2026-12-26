@@ -198,13 +198,37 @@ async function overlay(app, kind, label) {
   return performance.now() - startedAt;
 }
 
-async function batch(app, partition, timings, overlayKind) {
+async function batch(app, partition, timings, overlayKind, number) {
   const created = [];
   for (let index = 0; index < batchSize; index += 1) {
     const startedAt = performance.now();
     const answer = await app.task({ kind: "task.create-chatgpt" });
     const totalMs = performance.now() - startedAt;
-    assert.equal(answer.ok, true, JSON.stringify(answer));
+    if (answer.ok !== true) {
+      // Observe the disposable fixture without initiating another verification.
+      const admission = await app.window
+        .evaluate(async () => {
+          const { configuration } = await window.farol.bootstrap();
+          if (configuration.status !== "ready") return { ready: false };
+          const setup = configuration.settings.setup.chatgpt;
+          return {
+            ready: true,
+            reachable: setup.reachable === "reachable",
+            configured: setup.configured === true,
+            uncertain: setup.outcomeUnknown === true,
+            verified: setup.verified !== null,
+          };
+        })
+        .catch(() => null);
+      assert.fail(
+        JSON.stringify({
+          batch: number,
+          index,
+          error: answer.error,
+          admission,
+        }),
+      );
+    }
     const surface = await app.surfaceOf(answer.selectedTaskId);
     created.push(answer.selectedTaskId);
     const providerMs = await app.inSurface(
@@ -267,12 +291,12 @@ const { status, report } = await runLiveTaskLane(
     };
 
     let app = await start();
-    await batch(app, partition, null, null);
+    await batch(app, partition, null, null, 0);
     const baseline = await measure(app, partition);
     assert.equal(baseline.downloadListenerCount, 1);
     assertBounded(baseline, baseline);
     for (let number = 1; number <= batches; number += 1) {
-      await batch(app, partition, timings, overlayOf(number));
+      await batch(app, partition, timings, overlayOf(number), number);
       if (recoveryBatches.includes(number)) {
         await profile.quit();
         app = await start();
