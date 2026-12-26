@@ -16,8 +16,10 @@ import {
   INNER_COMPONENTS,
   LAUNCHER,
   RESOURCES,
+  LAST_UNSIGNED_RELEASE,
   RUNTIME,
   SIGNING_TEAM_ID,
+  assertAboveLastUnsigned,
 } from "../../tooling/signing-policy.mjs";
 import { SUBMISSION, scriptedSigner } from "../support/scripted-signer.mjs";
 
@@ -88,7 +90,8 @@ async function seal(change = {}) {
   const read = (name) => fs.readFile(path.join(resources, name));
   const identity = createBuildIdentity({
     version: "0.6.0",
-    buildVersion: "70",
+    ...change.identity,
+    buildVersion: "90",
     updateChannel: "github-stable",
     builtAt: "2026-12-26T10:00:00.000Z",
     sourceCommit: "a".repeat(40),
@@ -173,6 +176,8 @@ var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
     json({
       schema: 7,
       buildId: identity.buildId,
+      version: identity.version,
+      buildVersion: identity.buildVersion,
       artifactPath: app,
       artifactSha256: await treeDigest(app),
       sourceDirty: false,
@@ -504,6 +509,10 @@ describe("the unsigned package that is to be signed", () => {
       "SIGNING_PROGRAM_UNLISTED:Contents/Resources/app/extra",
       () => put(`${RESOURCES}/extra`, program("extra"), 0o700),
     ],
+    [
+      "SIGNED_VERSION_NOT_ABOVE_UNSIGNED",
+      () => ({ identity: { version: "0.5.34" } }),
+    ],
     ["SIGNING_HOST_DECLARATION_MISSING", () => ({ host: "nothing" })],
     [
       "SIGNING_SOURCE_NOT_UNSIGNED",
@@ -522,6 +531,40 @@ describe("the unsigned package that is to be signed", () => {
     const signer = scriptedSigner();
     await refused(signer, code);
     expect(signer.count("notarytool", "submit")).toBe(0);
+  });
+});
+
+describe("the first signed version", () => {
+  it.each([
+    ["equal version", "0.5.34", "90"],
+    ["equal build", "0.5.35", "89"],
+    ["lower version, higher build", "0.5.9", "100"],
+    ["higher version, lower build", "0.6.0", "88"],
+    ["beta", "0.6.0-owner.beta.1", "90"],
+    ["no build", "0.6.0", undefined],
+  ])("is refused with an %s", (_name, version, buildVersion) => {
+    expect(() => assertAboveLastUnsigned({ version, buildVersion })).toThrow(
+      "SIGNED_VERSION_NOT_ABOVE_UNSIGNED",
+    );
+  });
+  it.each([
+    ["0.5.35", "90"],
+    ["0.5.100", "90"],
+    ["0.6.0", "100"],
+    ["1.0.0", "90"],
+  ])("is taken above both: %s, build %s", (version, buildVersion) => {
+    expect(() =>
+      assertAboveLastUnsigned({ version, buildVersion }),
+    ).not.toThrow();
+  });
+  // Until a team is pinned, every release is unsigned and moves the pin.
+  it("has a pin that follows the unsigned releases", async () => {
+    if (SIGNING_TEAM_ID !== "") return;
+    const { version, farolRelease } = await readJSON("package.json");
+    expect(LAST_UNSIGNED_RELEASE).toEqual({
+      version,
+      buildVersion: farolRelease.buildVersion,
+    });
   });
 });
 

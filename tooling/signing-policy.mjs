@@ -1,3 +1,5 @@
+import lastUnsigned from "./last-unsigned-release.json" with { type: "json" };
+
 // Who signs Farol, what is signed and with which rights. The reasons are in
 // docs/reference/modules/release/signed-package.md.
 
@@ -87,6 +89,30 @@ export const OUTER_COMPONENT = Object.freeze({
   identifier: BUNDLE_ID,
   entitlements: [],
 });
+
+/** The pair that every signed release is above, in both numbers. */
+export const LAST_UNSIGNED_RELEASE = Object.freeze({ ...lastUnsigned });
+
+// An installation takes an equal version for an equal digest, and the signed
+// form of a build has another one than the unsigned form.
+export function assertAboveLastUnsigned({ version, buildVersion }) {
+  const numbers = (value) =>
+    /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u
+      .exec(value ?? "")
+      ?.slice(1)
+      .map(BigInt);
+  const candidate = numbers(version);
+  const last = numbers(LAST_UNSIGNED_RELEASE.version);
+  const differs = candidate?.findIndex((value, index) => value !== last[index]);
+  if (
+    candidate === undefined ||
+    differs === -1 ||
+    candidate[differs] < last[differs] ||
+    !/^[1-9][0-9]{0,8}$/u.test(buildVersion ?? "") ||
+    Number(buildVersion) <= Number(LAST_UNSIGNED_RELEASE.buildVersion)
+  )
+    throw new Error("SIGNED_VERSION_NOT_ABOVE_UNSIGNED");
+}
 
 export function pinnedTeam(team) {
   if (!TEAM.test(team)) throw new Error("SIGNING_TEAM_UNPINNED");

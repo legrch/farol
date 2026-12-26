@@ -20,6 +20,7 @@ import {
   RESOURCES,
   RUNTIME,
   SIGNING_TEAM_ID,
+  assertAboveLastUnsigned,
   entitlementsPlist,
   expectedSignature,
   pinnedTeam,
@@ -146,9 +147,12 @@ async function readUnsigned(directory, vendor) {
   requireValue(
     manifest.schema === 4 &&
       manifest.buildId === identity.buildId &&
-      artifact.buildId === identity.buildId,
+      artifact.buildId === identity.buildId &&
+      artifact.version === identity.version &&
+      artifact.buildVersion === identity.buildVersion,
     "SIGNING_SOURCE_BUILD_MISMATCH",
   );
+  assertAboveLastUnsigned(identity);
   const launcher = await fs.readFile(path.join(app, LAUNCHER));
   requireValue(
     manifest.launcher !== undefined &&

@@ -144,6 +144,20 @@ copies already know a later format and say `release_format_newer`
 
 These words choose what is checked. They never prove it.
 
+## Version of the first signed release
+
+Both numbers of a signed release, version and build version, are strictly higher than
+those of the last unsigned release. The pair is pinned in
+`tooling/last-unsigned-release.json` (0.5.34, build 89) and moves with every further
+unsigned release until a team is pinned. `sign-package.mjs` refuses before it signs,
+and `prepare-release-archive.py` refuses a signed package again, both with
+`SIGNED_VERSION_NOT_ABOVE_UNSIGNED`.
+
+The reason: the unsigned package and its signed form come from one build and differ in
+the tree digest, while an installation takes an equal version for an equal digest
+(`apps/engine/modules/release/domain/install/profile.go:183-187`). Such a pair would
+be refused on the owner's Mac, after publication, instead of before it.
+
 ## Consumers
 
 "Policy check" is `codesign --verify --strict` with the explicit requirement for the
@@ -170,15 +184,59 @@ backend and the Electron runtime. Everything in the last two columns is **[part 
   format 2 and a package that passes the policy check. The deciding fact is the
   signature of the running copy, so no file in the profile can weaken it.
 - **By the installer.** The deciding fact is the signature of the installed copy. If
-  there is no copy, it is `installed-updates/publisher.json`
-  (`farol.publisher/1`: team, bundle ID, first signed version). The first signed start
-  writes it, nothing removes it, and a different team in it is refused.
+  there is no copy, it is one of the two records of the next section; either one alone
+  is enough to refuse an unsigned package.
 - **By hand, in Finder.** Farol cannot stop a copy from being replaced, and an old
   unsigned build does not know `publisher.json`. A signed build therefore writes its
   baseline as `farol.adopted-baseline/2`. Build 0.5.34 accepts only `/1`
   (`adoption.ts`, `AdoptedBaseline`), so where it reads the baseline it refuses to
   start with `UPDATE_ACCEPTED_SOURCE_UNCONFIRMED` and leaves the record alone. This
   stops an accidental downgrade. It does not stop someone who can write the profile.
+
+## The two records of a signed profile
+
+| File                               | Content                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `adopted-baseline.json`            | `farol.adopted-baseline/2`: the fields of `/1`, and `publisher` with team and bundle ID  |
+| `installed-updates/publisher.json` | `farol.publisher/1`: slot, profile path, team, bundle ID, first signed version and build |
+
+Go owns both forms and the decision; the desktop gives it the measured facts and shows
+the answer. All of this is **[part 2]**.
+
+**Readers first.** Every reader of `/2` and of `publisher.json`, in Go and in the
+desktop, lands before the first writer. `/1` stays readable. A `/2` that is refused is
+never answered by falling back to `/1` or to an unsigned package.
+
+**Order of writing: the baseline first, then `publisher.json`.** Both only after the
+policy check of the running copy, and after every check for a pending or unknown
+update. The baseline goes first because a build up to 0.5.34 knows only that file: from
+then on it refuses too. In the other order a stop would leave a valid `/1`, with which
+an old unsigned copy still starts.
+
+What a start does after a stop between the two:
+
+| Left on disk                                  | Signed copy that passes the policy check                                        | Unsigned copy or package                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/2` alone                                    | team, bundle ID, slot and profile agree: writes `publisher.json`, nothing else  | refused, also by 0.5.34 where it reads the baseline                                     |
+| `publisher.json` alone, or beside an old `/1` | the same agreement: adopts as in a first start, and replaces the unchanged `/1` | refused by every build that knows the file; 0.5.34 does not know it and may still start |
+| both                                          | writes nothing                                                                  | refused                                                                                 |
+
+The second row does not come from Farol's own order; it is a profile from which
+somebody removed the baseline. No row leads back to an unsigned package in a build that
+has the readers.
+
+In every row a record with another team, bundle ID, slot or profile path, and one that
+cannot be read, stops the start. It is kept as it is, and neither file is written. A
+missing file is created only where no file is, so a record that appeared meanwhile is
+read again, not written over.
+
+**Open: one lock over compare and write.** `publishAdoptedRecord`
+(`apps/desktop/update/adoption.ts:343`) compares the old bytes and then writes, in two
+steps. Its comment assumes that every concurrent writer agrees. With `/1` and `/2`
+that is no longer given: another version of Farol could write between the steps and
+lose its record. Part 2 either proves one lock over both steps for every writer of
+both forms, or injects a rival write between them in a test and keeps the rival's
+record. Until then this is a risk, not a known fault.
 
 ## First signed copy, over an unsigned one
 

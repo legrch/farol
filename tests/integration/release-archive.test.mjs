@@ -94,6 +94,7 @@ async function fixture({
     "source-git-blobs.mjs",
     "candidate-contract.mjs",
     "package-layout.mjs",
+    "last-unsigned-release.json",
   ])
     await fs.copyFile(
       path.join(repository, "tooling", name),
@@ -547,6 +548,27 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
         JSON.stringify({ ...f.artifact, schema }),
       );
       expect(prepare(f).stderr).toContain("ARTIFACT_SCHEMA_INVALID");
+    },
+  );
+
+  it.each([
+    ["an equal version", "0.5.34", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["an equal build", "0.6.0", "89", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["a lower version", "0.5.9", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    ["a beta", "0.6.0-owner.beta.1", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
+    // Above in both: only the signed format itself is not admitted yet.
+    ["both higher", "0.5.100", "90", "ARTIFACT_SCHEMA_INVALID"],
+  ])(
+    "holds a signed release with %s against the last unsigned one",
+    async (_name, signedVersion, buildVersion, code) => {
+      const f = await fixture();
+      f.artifact.schema = 8;
+      f.artifact.version = signedVersion;
+      f.artifact.buildVersion = buildVersion;
+      await fs.writeFile(f.artifactFile, JSON.stringify(f.artifact));
+      const result = prepare(f);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`RELEASE_ARCHIVE_REFUSED:${code}`);
     },
   );
 
