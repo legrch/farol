@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   installedUpdateStartupDecision,
+  restartNotBegun,
   startupHelperState,
   type StartupHelperState,
 } from "./decision";
@@ -124,5 +125,45 @@ describe("installed update startup decision", () => {
       expect(decide("running", target, target, phase).action).toBe("wait");
       expect(decide("unknown", target, target, phase).action).toBe("refuse");
     }
+  });
+});
+
+describe("a restart that names no helper", () => {
+  const minute = 60_000;
+  const facts = {
+    phase: null,
+    helperNamed: false,
+    restorePending: false,
+    installed: source,
+    running: source,
+    operation,
+    entries: ["slot-binding.json", "staged.app"],
+    bindingFile: "slot-binding.json",
+    writtenAt: minute,
+    bootedAt: 11 * minute + 1,
+  } satisfies Parameters<typeof restartNotBegun>[0];
+
+  it("did not begin if it is older than the last boot", () => {
+    expect(restartNotBegun(facts)).toBe(true);
+    expect(restartNotBegun({ ...facts, entries: ["slot-binding.json"] })).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["the same boot", { bootedAt: 0 }],
+    ["a boot within the step of a clock", { bootedAt: 11 * minute }],
+    ["a time nobody knows", { bootedAt: Number.NaN }],
+    ["a journal", { phase: "prepared" }],
+    ["a helper", { helperNamed: true }],
+    ["a way back", { restorePending: true }],
+    ["the target in the slot", { installed: target }],
+    ["another build in the slot", { installed: other }],
+    ["the target running", { running: target }],
+    ["a log", { entries: [...facts.entries, "helper.log.jsonl"] }],
+    ["something else in its folder", { entries: [...facts.entries, "x"] }],
+    ["no binding", { entries: ["staged.app"] }],
+  ] as const)("may have begun with %s", (_name, change) => {
+    expect(restartNotBegun({ ...facts, ...change })).toBe(false);
   });
 });

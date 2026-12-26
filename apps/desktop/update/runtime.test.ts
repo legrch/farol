@@ -453,6 +453,116 @@ describe("installed updater startup correlation (pure ports only)", () => {
     );
     expect(f.observation.readProcess).not.toHaveBeenCalled();
   });
+  // The restart wrote its record and its folder, and the Mac went down before the
+  // helper had a name. Go ends that, for which the engine has to come up.
+  function unnamedHelperFixture() {
+    const f = unboundSharedFixture("operation");
+    const readyFile = path.join(root, "ready.json");
+    const ready = f.records.get(readyFile) as Record<string, unknown>;
+    delete ready.helper;
+    f.records.delete(path.join(opRoot, "journal.json"));
+    f.records.set(
+      path.join(opRoot, "slot-binding.json"),
+      JSON.parse(installedSlotBindingBytes(operation, "shared").toString()),
+    );
+    const minute = 60_000;
+    const reads = {
+      readEntries: vi.fn(async (_directory: string) => [
+        "slot-binding.json",
+        "staged.app",
+      ]),
+      writtenAt: vi.fn(async (_file: string) => minute),
+      bootedAt: vi.fn(() => 12 * minute),
+    };
+    const observation = { ...f.observation, ...reads };
+    return { ...f, ...reads, ready, options: { ...f.options, observation } };
+  }
+
+  it("lets the engine come up after a boot behind a restart that names no helper", async () => {
+    const f = unnamedHelperFixture();
+    const before = structuredClone([...f.records]);
+    const guard = await waitForInstalledUpdateRelaunch(f.options);
+    expect(guard!.resourcesOrigin?.kind).toBe("shared-slot");
+    expect(captureMock.mock.calls[0]![0].expectedDigest).toBe(source.digest);
+    expect(f.readEntries).toHaveBeenCalledWith(opRoot);
+    expect(f.writtenAt).toHaveBeenCalledWith(path.join(root, "ready.json"));
+    // The records are Go's to settle.
+    expect([...f.records]).toEqual(before);
+  });
+
+  it.each<[string, (f: ReturnType<typeof unnamedHelperFixture>) => void]>([
+    ["on the same boot", (f) => f.bootedAt.mockReturnValue(0)],
+    ["just before the boot", (f) => f.bootedAt.mockReturnValue(11 * 60_000)],
+    [
+      "with a journal",
+      (f) =>
+        f.records.set(path.join(opRoot, "journal.json"), {
+          schema: "farol.installed-update-journal/1",
+          ...operation,
+          phase: "prepared",
+        }),
+    ],
+    [
+      "with a log",
+      (f) =>
+        f.readEntries.mockResolvedValue([
+          "slot-binding.json",
+          "helper.log.jsonl",
+        ]),
+    ],
+    [
+      "with a folder nobody can read",
+      (f) => f.readEntries.mockRejectedValue(new Error("EACCES")),
+    ],
+    [
+      "with a helper",
+      (f) => {
+        f.ready.helper = { pid: helper.pid, processStart: null };
+        f.observation.readProcess.mockResolvedValue({
+          stdout: "Tue Oct  6 12:00:00 2026",
+          stderr: "",
+        });
+      },
+    ],
+    [
+      "with a way back",
+      (f) =>
+        f.records.set(path.join(root, "restore-pending.json"), {
+          schema: "farol.update-restore-intent/1",
+          action: "recover",
+          operation,
+          priorPhase: "prepared",
+          helper: null,
+        }),
+    ],
+    [
+      "with another build installed",
+      (f) => f.builds.set("/Applications/Farol.app", target),
+    ],
+    [
+      "without a binding",
+      (f) => {
+        f.records.delete(path.join(opRoot, "slot-binding.json"));
+        f.readEntries.mockResolvedValue(["staged.app"]);
+      },
+    ],
+  ])("refuses such a restart %s", async (_name, change) => {
+    const f = unnamedHelperFixture();
+    change(f);
+    await expect(waitForInstalledUpdateRelaunch(f.options)).rejects.toThrow(
+      "UPDATE_HELPER_EXIT_UNCONFIRMED",
+    );
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses such a restart to another build", async () => {
+    const f = unnamedHelperFixture();
+    await expect(
+      waitForInstalledUpdateRelaunch({ ...f.options, build: targetBuild }),
+    ).rejects.toThrow("UPDATE_HELPER_EXIT_UNCONFIRMED");
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
   function sharedRollbackFixture() {
     const f = fixture("rollback_completed", "rollback");
     f.records.set(
