@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { openLock } from "../../../src/pkg/lock/open.ts";
-import signedCases from "../../../tests/fixtures/release-signed-cases.json";
+import { signedCases } from "../../../tests/support/signed-cases";
 import {
   completeInstallerPlacement,
   confirmPublisher,

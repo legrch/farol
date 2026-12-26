@@ -541,7 +541,7 @@ func signedCases(t *testing.T, profile, app string) map[string][2]string {
 	if err := json.Unmarshal(data, &table); err != nil {
 		t.Fatal(err)
 	}
-	here := strings.NewReplacer("<slot>", app, "<profile>", profile)
+	here := strings.NewReplacer("<slot>", app, "<profile>", profile, "<bundle>", signature.BundleID)
 	rows := map[string][2]string{}
 	for _, row := range table.Records {
 		rows[row.Name] = [2]string{here.Replace(row.Baseline), here.Replace(row.Publisher)}

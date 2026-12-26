@@ -108,7 +108,7 @@ import { decidedPorts } from "../support/decided-ports";
 import { scriptedDelivery } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
-import signedCases from "../fixtures/release-signed-cases.json";
+import { signedCases } from "../support/signed-cases";
 
 // The effects under the TypeScript rules, with the engine that brings an update in
 // scripted. A selected archive is imported by the desktop itself, with no engine:

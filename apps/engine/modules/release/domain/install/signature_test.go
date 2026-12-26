@@ -35,8 +35,9 @@ func loadSigned(t *testing.T) signedCases {
 	if err != nil {
 		t.Fatal(err)
 	}
+	whole := strings.NewReplacer("<bundle>", signature.BundleID, "<product>", "Farol").Replace(string(data))
 	var cases signedCases
-	if err := json.Unmarshal(data, &cases); err != nil || len(cases.Records) < 30 || len(cases.Manifests) < 9 {
+	if err := json.Unmarshal([]byte(whole), &cases); err != nil || len(cases.Records) < 30 || len(cases.Manifests) < 9 {
 		t.Fatal("the table is not whole", err)
 	}
 	return cases
