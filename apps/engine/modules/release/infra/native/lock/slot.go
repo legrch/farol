@@ -14,10 +14,10 @@ import (
 // Slot protects the sole Farol.app name in a verified Applications directory.
 // The caller owns the route and rechecks its named parents. This separate open
 // description survives any bundle exchange and never locks the borrowed fd.
-type Slot struct {
-	file   *os.File
-	pinned fingerprint
-	until  time.Time
+type Slot struct{ lease Lease }
+
+func newSlot(file *os.File, pinned fingerprint, until time.Time, inherited bool) *Slot {
+	return &Slot{lease: Lease{owner: &owner{file: file, filePin: pinned, until: until, gate: make(chan struct{}, 1), lent: inherited}}}
 }
 
 // AcquireSlot does not create per-user files in a shared installation.
@@ -40,7 +40,7 @@ func AcquireSlot(ctx context.Context, parent Directory, until time.Time) (*Slot,
 		if err != nil {
 			return native(err)
 		}
-		held = &Slot{file: os.NewFile(uintptr(other), "Applications"), pinned: info, until: until}
+		held = newSlot(os.NewFile(uintptr(other), "Applications"), info, r.until, false)
 		if err = r.check(); err != nil {
 			return err
 		}
@@ -61,29 +61,29 @@ func AcquireSlot(ctx context.Context, parent Directory, until time.Time) (*Slot,
 	return held, nil
 }
 
-func (s *Slot) Verify(ctx context.Context) error {
-	if s == nil || s.file == nil || ctx == nil {
-		return refusal("lock_input")
-	}
-	r := runner{o: &owner{}, ctx: ctx, until: bound(ctx, s.until)}
-	return r.control(s.file, func(fd int) error {
+func verifySlot(r *runner) error {
+	return r.control(r.o.file, func(fd int) error {
 		p, err := r.held(fd)
 		if err != nil {
 			return err
 		}
-		if !p.sameParent(s.pinned) {
+		if !p.sameParent(r.o.filePin) {
 			return refusal("lock_parent_changed")
 		}
 		return nil
 	})
 }
 
-func (s *Slot) Close() error {
-	if s == nil || s.file == nil {
+func (s *Slot) Verify(ctx context.Context) error {
+	if s == nil {
 		return refusal("lock_input")
 	}
-	if err := s.file.Close(); err != nil {
-		return &Failure{Code: "lock_cleanup", Internal: true, Uncertain: true, cause: err}
+	return s.lease.run(ctx, verifySlot)
+}
+
+func (s *Slot) Close() error {
+	if s == nil {
+		return refusal("lock_input")
 	}
-	return nil
+	return s.lease.Close()
 }

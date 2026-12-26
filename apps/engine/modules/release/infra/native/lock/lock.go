@@ -196,40 +196,47 @@ func (l *Lease) StartWithPromotion(ctx context.Context, start func(*os.File, Ide
 		if !o.promotion || o.lent {
 			return refusal("lock_input")
 		}
-		if err := r.verify(); err != nil {
-			return err
-		}
-		var duplicate *os.File
-		err := r.control(o.file, func(fd int) error {
-			n, e := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
-			if e != nil {
-				return native(e)
-			}
-			duplicate = os.NewFile(uintptr(n), "promotion.lease")
-			return nil
-		})
-		if duplicate == nil {
-			return combine(err, refusal("lock_input"))
-		}
-		defer func() {
-			if e := duplicate.Close(); e != nil {
-				result = combine(result, &Failure{Code: "lock_cleanup", Internal: true, Uncertain: true, cause: e})
-			}
-		}()
-		if err != nil {
-			return err
-		}
-		if err = r.verify(); err != nil {
-			return err
-		}
-		o.lent = true
-		r.effected = true
-		var failed error
-		if e := start(duplicate, o.filePin.identity()); e != nil {
-			failed = &Failure{Code: "lock_callback", Internal: true, Uncertain: true, cause: e}
-		}
-		return combine(failed, r.verify())
+		return r.startChild(start, (*runner).verify)
 	})
+}
+
+// startChild is called under the shared owner gate. Every copy shares
+// the same single attempt and Close waits for the callback to return.
+func (r *runner) startChild(start func(*os.File, Identity) error, verify func(*runner) error) (result error) {
+	o := r.o
+	if err := verify(r); err != nil {
+		return err
+	}
+	var duplicate *os.File
+	err := r.control(o.file, func(fd int) error {
+		n, e := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
+		if e != nil {
+			return native(e)
+		}
+		duplicate = os.NewFile(uintptr(n), o.file.Name())
+		return nil
+	})
+	if duplicate == nil {
+		return combine(err, refusal("lock_input"))
+	}
+	defer func() {
+		if e := duplicate.Close(); e != nil {
+			result = combine(result, &Failure{Code: "lock_cleanup", Internal: true, Uncertain: true, cause: e})
+		}
+	}()
+	if err != nil {
+		return err
+	}
+	if err = verify(r); err != nil {
+		return err
+	}
+	o.lent = true
+	r.effected = true
+	var failed error
+	if e := start(duplicate, o.filePin.identity()); e != nil {
+		failed = &Failure{Code: "lock_callback", Internal: true, Uncertain: true, cause: e}
+	}
+	return combine(failed, verify(r))
 }
 
 // Close has no cancelable wait: it must retain ownership until active native
