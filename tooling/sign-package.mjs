@@ -519,7 +519,7 @@ export async function signPackage({
   pinnedTeam(team);
   signingIdentity(identity, team);
   requireValue(
-    /^[A-Za-z0-9._-]{1,64}$/u.test(profile ?? ""),
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u.test(profile ?? ""),
     "NOTARY_PROFILE_INVALID",
   );
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");

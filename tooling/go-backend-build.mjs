@@ -1102,7 +1102,13 @@ export async function buildGoBackend({
       buildIdentity.buildId,
     );
     // The app's own executable comes from the same authenticated compiler and
-    // source. It has no dependency and no build ID of its own.
+    // source. It has no dependency and no build ID of its own. The compiler does
+    // not run again over inputs that moved under its first run.
+    await assertSnapshotUnchanged(
+      moduleSnapshot,
+      path.join(scratch, "modules"),
+      "MODULE_CACHE_MOVED",
+    );
     const launcher = path.join(scratch, "farol-launcher");
     go(
       sdk,
