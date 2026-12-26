@@ -15,6 +15,7 @@ import {
   placeVerifiedUpdate,
   discardVerifiedExtraction,
   retireLocalDownload,
+  settleLocalDownload,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
 
@@ -378,6 +379,57 @@ it.each([
   async (directory, digest) => {
     await expect(
       retireLocalDownload(goHelper(), { fd: 92 }, directory, digest),
+    ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
+    expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["DOWNLOAD_SETTLED\n", "DOWNLOAD_RETIRED\n", ""])(
+  "checks held download settlement reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      digest = "b".repeat(64),
+      ready = "c".repeat(64);
+    const pending = settleLocalDownload(
+      helper,
+      { fd: 92 },
+      "/private/download-" + "a".repeat(32),
+      digest,
+      ready,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "settle-local-download",
+      "--build-id",
+      helper.buildId,
+      "--ready-sha256",
+      ready,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 92]);
+    expect(Buffer.concat(request).toString()).toBe(
+      "download-" + "a".repeat(32) + "\n" + digest,
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "DOWNLOAD_SETTLED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  ["/private/download-invalid", "b".repeat(64), "c".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "B".repeat(64), "c".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "b".repeat(64), "C".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "b".repeat(64), "c".repeat(63)],
+])(
+  "rejects invalid settlement input before spawning",
+  async (directory, digest, ready) => {
+    await expect(
+      settleLocalDownload(goHelper(), { fd: 92 }, directory, digest, ready),
     ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
     expect(fake.spawn).not.toHaveBeenCalled();
   },

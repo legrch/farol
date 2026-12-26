@@ -10,12 +10,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
 type pinnedArchive struct{ m *machine }
 
-func (a pinnedArchive) Unchanged() bool { return a.m.step("archive unchanged") == nil }
-func (a pinnedArchive) Close()          { _ = a.m.step("close archive") }
+func (a pinnedArchive) Unchanged() bool {
+	if a.m.fails["after discard"] != nil && slices.Contains(a.m.steps, "remove package") {
+		return false
+	}
+	return a.m.step("archive unchanged") == nil
+}
+func TestLocalImportLosesArchiveDuringDiscard(t *testing.T) {
+	m, s, start := localImportMachine()
+	m.fails["after discard"] = errDisk
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+	if got != nil || err == nil || m.pending == nil || m.ready == nil || !slices.Contains(m.steps, "remove package") || slices.Contains(m.steps, "settle") {
+		t.Fatal(got, err, m.steps)
+	}
+}
+func (a pinnedArchive) Close() { _ = a.m.step("close archive") }
 func (u unpacked) PinArchive(context.Context) (client.ArchivePin, error) {
 	if err := u.machine.step("pin archive"); err != nil {
 		return nil, err
@@ -48,6 +62,30 @@ func (h localImportHost) BringLocal(_ context.Context, folder, path string, arch
 	return at + "/handle", h.step("local")
 }
 
+func (h localImportHost) ReserveNew(root string, next delivery.Intent) error {
+	f := *next.Folder
+	if f.Identity == nil {
+		if h.pending != nil {
+			return errDisk
+		}
+	} else {
+		if f.Step == delivery.Verifying {
+			f.Step = delivery.Downloading
+		} else {
+			f.Identity = nil
+		}
+		prior := next
+		prior.Folder = &f
+		if !reflect.DeepEqual(h.pending, &prior) {
+			return errDisk
+		}
+	}
+	return h.Begin(root, next)
+}
+func (h localImportHost) OwnsNew(_ string, expected delivery.Intent) bool {
+	return reflect.DeepEqual(h.pending, &expected) && h.ready == nil
+}
+
 func (h localImportHost) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
 	if h.ready != nil || !reflect.DeepEqual(h.pending, &expected) {
 		return "", errDisk
@@ -56,14 +94,14 @@ func (h localImportHost) OfferNew(root string, value delivery.Ready, expected de
 }
 
 func (h localImportHost) SettleNew(root string, expected delivery.Intent, record string) error {
-	if !reflect.DeepEqual(h.pending, &expected) || record != "the offer" {
+	if !reflect.DeepEqual(h.pending, &expected) || (record != "the offer" && !(record == "" && h.ready == nil)) {
 		return errDisk
 	}
 	return h.Settle(root)
 }
 
 func TestImportDoesNotConsumeAnotherIntent(t *testing.T) {
-	for _, step := range []string{"pin archive", "remove package"} {
+	for _, step := range []string{"local", "pin archive", "remove package"} {
 		t.Run(step, func(t *testing.T) {
 			m, s, start := localImportMachine()
 			m.replaceAt = step
@@ -84,13 +122,23 @@ func localImportMachine() (*machine, *Service, SettleCommand) {
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 
+func TestLocalImportKeepsAnotherIntentAfterFailedTransfer(t *testing.T) {
+	m, s, start := localImportMachine()
+	m.replaceAt = "local"
+	m.fails["local"] = download.Refuse(selection.PackageMismatch, download.ReasonVerify)
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+	if got != nil || err == nil || m.pending == nil || m.pending.BuildID != "replacement" || slices.Contains(m.steps, "settle") {
+		t.Fatal(got, err, m.steps)
+	}
+}
+
 func TestLocalImportStagesAndOffers(t *testing.T) {
 	m, s, start := localImportMachine()
 	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
 	if err != nil || got == nil || got.Record != "the offer" {
 		t.Fatalf("result %+v, error %v", got, err)
 	}
-	m.took(t, "begin downloading", "make", "begin downloading made", "local", "begin verifying made", "select", "open /download-"+name, "pin archive", "archive unchanged", "offer", "archive unchanged", "remove package", "settle", "close archive")
+	m.took(t, "begin downloading", "make", "begin downloading made", "local", "begin verifying made", "select", "open /download-"+name, "pin archive", "archive unchanged", "offer", "archive unchanged", "remove package", "archive unchanged", "settle", "archive unchanged", "close archive")
 	if m.ready == nil || m.ready.Handle != at+"/handle" || m.pending != nil {
 		t.Fatalf("ready %+v pending %+v", m.ready, m.pending)
 	}

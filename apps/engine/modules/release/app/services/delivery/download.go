@@ -14,6 +14,7 @@ import (
 // its package. Received is told the bytes so far and Verifying once, when the
 // archive is there: from then on a caller that gives up only loses the package.
 type DownloadCommand struct {
+	local         bool
 	Root, BuildID string
 	Image         delivery.Image
 	Received      func(bytes int64)
@@ -58,33 +59,40 @@ func (s *Service) acquire(ctx context.Context, command DownloadCommand, m select
 	}
 	made := &delivery.Folder{Step: delivery.Downloading, ID: s.ID(), Producer: producer}
 	intent := delivery.Intent{BuildID: m.BuildID, ArchiveSHA256: m.ArchiveSha256, Folder: made}
-	if err := s.allocate(command.Root, intent); err != nil {
+	if err := s.allocate(command.Root, intent, command.local); err != nil {
 		return nil, err
 	}
 	if ctx.Err() != nil {
-		return nil, s.release(command.Root, *made, delivery.Refuse(delivery.Cancelled))
+		return nil, s.release(command, intent, delivery.Refuse(delivery.Cancelled))
 	}
 	handle, unpacked, err := s.receive(ctx, command, intent, bring, m)
 	if err != nil {
-		return nil, s.release(command.Root, *made, err)
+		return nil, s.release(command, intent, err)
 	}
 	s.opened = &opened{intent: intent, root: command.Root, handle: handle, id: made.ID, release: m, notes: notes, extraction: unpacked}
 	return &DownloadResult{Handle: handle, ID: made.ID}, nil
 }
 
 // allocate writes the record, makes the folder and writes which one it is.
-func (s *Service) allocate(root string, intent delivery.Intent) error {
+func (s *Service) allocate(root string, intent delivery.Intent, local bool) error {
+	begin := s.Records.Begin
+	if local {
+		begin = s.Fresh.ReserveNew
+	}
 	made := intent.Folder
-	err := s.Records.Begin(root, intent)
+	err := begin(root, intent)
 	if err == nil {
 		var identity delivery.Identity
 		if identity, err = s.Folders.Make(root, made.Name()); err == nil {
 			made.Identity = &identity
-			err = s.Records.Begin(root, intent)
+			err = begin(root, intent)
 		}
 	}
 	if err == nil {
 		return nil
+	}
+	if local {
+		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	// Nothing was asked and no child was started, so what is there is this
 	// call's own and empty.
@@ -121,7 +129,14 @@ func (s *Service) receive(ctx context.Context, command DownloadCommand, intent d
 	// A child may leave something in the folder from here on, so the record says
 	// so first.
 	intent.Folder.Step = delivery.Verifying
-	if err := s.Records.Begin(command.Root, intent); err != nil {
+	begin := s.Records.Begin
+	if command.local {
+		begin = s.Fresh.ReserveNew
+	}
+	if err := begin(command.Root, intent); err != nil {
+		if command.local {
+			return "", nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
 		return "", nil, s.unwritten(err)
 	}
 	// The records may have changed while the archive came in.
@@ -138,14 +153,22 @@ func (s *Service) receive(ctx context.Context, command DownloadCommand, intent d
 
 // release takes back what a download made and returns why it failed. A failure
 // that is unknown leaves everything for a later start.
-func (s *Service) release(root string, made delivery.Folder, why error) error {
+func (s *Service) release(command DownloadCommand, intent delivery.Intent, why error) error {
+	root, made := command.Root, intent.Folder
 	var failure *delivery.Failure
 	if !errors.As(why, &failure) || failure.Unknown {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
+	settle := s.Records.Settle
+	if command.local {
+		if !s.Fresh.OwnsNew(root, intent) {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
+		settle = func(root string) error { return s.Fresh.SettleNew(root, intent, "") }
+	}
 	// Everything this call started has ended, which is what allows it to remove
 	// the folder without a cleanup having judged it.
-	if s.Folders.Retire(root, made.Name(), *made.Identity) != nil || s.Records.Settle(root) != nil {
+	if s.Folders.Retire(root, made.Name(), *made.Identity) != nil || settle(root) != nil {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return failure

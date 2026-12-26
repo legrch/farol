@@ -4,6 +4,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/user"
@@ -12,7 +13,9 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	downloaddomain "github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
 	"golang.org/x/sys/unix"
 )
@@ -30,7 +33,21 @@ func (r *Repo) RetireLocal(ctx context.Context, parent *os.File, name, digest st
 	return r.retireLocal(ctx, root, parent, name, digest, os.Getppid())
 }
 
+// SettleLocal acknowledges a published supervised download without retiring it.
+func (r *Repo) SettleLocal(ctx context.Context, parent *os.File, name, digest, readyDigest string) error {
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) || readyDigest == "" {
+		return errChanged
+	}
+	root := filepath.Join(account.HomeDir, "Library/Application Support/io.github.legrch.farol/installed-updates")
+	return r.finishLocal(ctx, root, parent, name, digest, os.Getppid(), readyDigest)
+}
+
 func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, name, digest string, pid int) error {
+	return r.finishLocal(ctx, root, parent, name, digest, pid, "")
+}
+
+func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, name, digest string, pid int, readyDigest string) error {
 	id, ok := strings.CutPrefix(name, delivery.FolderPrefix)
 	if !ok || !updater.ID(id) || parent == nil || pid <= 1 || ctx.Err() != nil {
 		return errChanged
@@ -50,6 +67,8 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 		return errChanged
 	}
 	at := int(folder.in.Fd())
+	var handle string
+	var archive downloaddomain.Archive
 	authorized := func() bool {
 		raw, _, err := Read(at, intentFile)
 		if err != nil || raw == nil || digestOf(raw) != digest {
@@ -67,7 +86,25 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 		if err != nil {
 			return false
 		}
-		if ready != nil {
+		if readyDigest != "" {
+			if ready == nil || digestOf(ready) != readyDigest || d.Phase != string(delivery.Verifying) {
+				return false
+			}
+			kept, err := codec.DecodeRetained(ready)
+			if err != nil || kept.DownloadID != id || kept.Operation != nil || kept.Preparation != nil || kept.HelperPresent || kept.ArchiveReleased != nil || filepath.Dir(kept.Handle) != filepath.Join(root, name, "github-updates") || !emptyLocalArchive.MatchString(filepath.Base(kept.Handle)) || filepath.Clean(kept.Handle) != kept.Handle {
+				return false
+			}
+			var manifest struct {
+				BuildID string `json:"buildId"`
+				Archive string `json:"archiveSha256"`
+				Size    int64  `json:"archiveSize"`
+			}
+			if json.Unmarshal(kept.Manifest, &manifest) != nil || manifest.BuildID != pending.BuildID || manifest.Archive != pending.ArchiveSHA256 {
+				return false
+			}
+			handle = kept.Handle
+			archive = downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}
+		} else if ready != nil {
 			kept, err := codec.DecodeRetained(ready)
 			if err != nil || kept.DownloadID == id || strings.HasPrefix(kept.Handle, filepath.Join(root, name)+"/") {
 				return false
@@ -78,6 +115,17 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 	current := func() bool { return authorized() && folder.placed() == nil }
 	if !current() {
 		return errChanged
+	}
+	if readyDigest != "" {
+		held, err := stage.New().Open(filepath.Join(root, name), handle, archive)
+		if err != nil {
+			return errChanged
+		}
+		defer held.Close()
+		if !current() || !held.Unchanged() || r.drop(folder.in, intentFile) != nil || !held.Unchanged() || !owner.Current(nil) || !r.absentIn(at, intentFile) {
+			return errChanged
+		}
+		return nil
 	}
 	entries, err := folder.itself.Readdirnames(-1)
 	if err != nil || len(entries) > 1 {

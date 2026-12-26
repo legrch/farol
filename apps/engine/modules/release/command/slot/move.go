@@ -65,12 +65,43 @@ func NewRetirement(d Retirement) command.Command {
 			return 2
 		}
 		return perform(out, "DOWNLOAD_RETIRED\n", func(ctx context.Context, directory *os.File, name string, payload []byte) error {
-			if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !identity(string(payload)) {
+			digest, ok := localDownload(name, payload)
+			if !ok {
 				return io.ErrUnexpectedEOF
 			}
-			return d.Retire(ctx, directory, name, string(payload))
+			return d.Retire(ctx, directory, name, digest)
 		})
 	}}
+}
+
+// Settlement consumes the pending download and the digest of the ready record.
+type Settlement struct {
+	BuildID string
+	Settle  func(context.Context, *os.File, string, string, string) error
+}
+
+// NewSettlement retires a download only after checking its published ready record.
+func NewSettlement(d Settlement) command.Command {
+	return command.Command{Name: "settle-local-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || args[2] != "--ready-sha256" || !identity(args[3]) || d.Settle == nil {
+			_, _ = io.WriteString(diagnostics, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n")
+			return 2
+		}
+		return perform(out, "DOWNLOAD_SETTLED\n", func(ctx context.Context, directory *os.File, name string, payload []byte) error {
+			digest, ok := localDownload(name, payload)
+			if !ok {
+				return io.ErrUnexpectedEOF
+			}
+			return d.Settle(ctx, directory, name, digest, args[3])
+		})
+	}}
+}
+
+func localDownload(name string, payload []byte) (string, bool) {
+	if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !identity(string(payload)) {
+		return "", false
+	}
+	return string(payload), true
 }
 
 func lowerHex(value string) bool {

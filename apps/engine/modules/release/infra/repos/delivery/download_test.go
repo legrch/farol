@@ -5,6 +5,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,6 +163,79 @@ func TestRetireLocal(t *testing.T) {
 			}
 			if success || err != nil || string(after) != string(pending) {
 				t.Fatalf("pending changed: %q %v", after, err)
+			}
+		})
+	}
+}
+
+func TestSettleLocalRequiresBothOriginalRecords(t *testing.T) {
+	for _, scenario := range []string{"unchanged", "pending", "ready", "producer", "phase", "missing archive", "changed archive"} {
+		t.Run(scenario, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			name := "download-" + id
+			folder := filepath.Join(root, name)
+			if err := os.Mkdir(folder, 0700); err != nil {
+				t.Fatal(err)
+			}
+			found, err := r.Look(root, name)
+			if err != nil || found == nil {
+				t.Fatal(err)
+			}
+			parent, err := os.Open(folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			producer := int64(os.Getppid())
+			if scenario == "producer" {
+				producer++
+			}
+			intent := release.Intent{BuildID: digest, ArchiveSHA256: digestOf([]byte("archive")), Folder: &release.Folder{Step: release.Verifying, ID: id, Producer: release.Producer{PID: producer, Start: "Fri Nov 20 10:00:00 2026"}, Identity: &found.Identity}}
+			if scenario == "phase" {
+				intent.Folder.Step = release.Downloading
+			}
+			if err := r.Begin(root, intent); err != nil {
+				t.Fatal(err)
+			}
+			expected := digestOf([]byte(content(t, root, intentFile)))
+			handle := filepath.Join(folder, "github-updates", "3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip")
+			if err := os.Mkdir(filepath.Dir(handle), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if scenario != "missing archive" {
+				data := []byte("archive")
+				if scenario == "changed archive" {
+					data = []byte("foreign")
+				}
+				if err := os.WriteFile(handle, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			record, err := r.Offer(root, release.Ready{ID: id, Handle: handle, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digestOf([]byte("archive")), ArchiveSize: 7}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for label, file := range map[string]string{"ready": readyFile, "pending": intentFile} {
+				if scenario == label {
+					if err := os.WriteFile(filepath.Join(root, file), []byte(content(t, root, file)+" "), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			pending, before := content(t, root, intentFile), content(t, root, readyFile)
+			err = r.finishLocal(t.Context(), root, parent, name, expected, os.Getppid(), record)
+			if scenario == "unchanged" {
+				if err != nil || !r.absent(root, intentFile) {
+					t.Fatal("not settled", err)
+				}
+			} else if err == nil || content(t, root, intentFile) != pending {
+				t.Fatal("accepted different intent")
+			}
+			if content(t, root, readyFile) != before {
+				t.Fatal("ready changed")
+			}
+			if _, err := os.Stat(folder); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

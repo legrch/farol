@@ -34,6 +34,8 @@ type DeliveryRecords interface {
 
 // FreshOffers publishes only when the profile has no previous offer.
 type FreshOffers interface {
+	ReserveNew(root string, next delivery.Intent) error
+	OwnsNew(root string, expected delivery.Intent) bool
 	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
 	SettleNew(root string, expected delivery.Intent, record string) error
 }

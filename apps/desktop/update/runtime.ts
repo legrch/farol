@@ -52,6 +52,7 @@ import {
   placeVerifiedUpdate,
   discardVerifiedExtraction,
   retireLocalDownload,
+  settleLocalDownload,
   type InstalledAppLocation,
   startInstalledUpdateHelper,
   type InstalledUpdateOperation,
@@ -1861,6 +1862,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const removeDownloadStage = async (
     download: z.infer<typeof DownloadStage>,
     settled: boolean,
+    record?: string,
   ) => {
     const stage = downloadDirectory(download.id);
     const tombstone = `${stage}.removing`;
@@ -1889,7 +1891,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (downloadStageIdentityChanged(metadata, download.identity))
       throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
     const digest = createdStages.get(download.id);
-    if (!settled || !supervised || !digest)
+    if (!settled || !digest)
       throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
     createdStages.delete(download.id);
     const fd = await fs.open(
@@ -1904,7 +1906,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         )
       )
         throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-      await retireLocalDownload(localCleanupHelper(), fd, stage, digest);
+      if (record === undefined)
+        await retireLocalDownload(localCleanupHelper(), fd, stage, digest);
+      else
+        await settleLocalDownload(
+          localCleanupHelper(),
+          fd,
+          stage,
+          digest,
+          record,
+        );
     } finally {
       await fd.close();
     }
@@ -1995,22 +2006,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       await parent.close();
     }
   };
-  // An allocation that nothing used yet: an empty stage, and the pending record
-  // if it is this one.
-  const removeAllocation = async (id: string) => {
-    try {
-      await fs.rmdir(downloadDirectory(id));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-    const raw = await readDownloadPending(
-      pendingDownloadFile,
-      readRecord,
-      recordAbsent,
-    );
-    if (raw !== null && DownloadIntent.parse(raw).download?.id === id)
-      await fs.unlink(pendingDownloadFile);
-  };
   const stageSelectedUpdate = async (
     manifest: ReleaseManifest,
     produce: (
@@ -2032,19 +2027,26 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     // Bind allocation and the original process before any request or extraction.
     // A crash can reconcile this exact directory without touching an older one.
     try {
+      if (await lstatOrNull(pendingDownloadFile)) return stagingUnknown();
+      const allocated = createHash("sha256")
+        .update(recordBytes(intent))
+        .digest("hex");
       await writeRecord(pendingDownloadFile, intent);
       await fs.mkdir(directory, { mode: 0o700 });
       await canonicalOwnedDirectory(directory, true);
       const metadata = await fs.lstat(directory, { bigint: true });
       download.identity = stageIdentityOf(metadata);
-      await writeRecord(pendingDownloadFile, intent);
+      await writeRecord(pendingDownloadFile, intent, undefined, allocated);
       rememberStage(download.id, intent);
       await selectDownload(download.id);
     } catch (error) {
-      // Nothing was requested and no child started, so what a full disk left
-      // of this allocation is this call's own: take it back.
+      // A partial allocation lacks an identity. Leave it for reconciliation,
+      // including EEXIST where this request never created the directory.
       try {
-        await removeAllocation(download.id);
+        if (createdStages.has(download.id))
+          await removeDownloadStage(download, true);
+        else if (await lstatOrNull(pendingDownloadFile))
+          return stagingUnknown();
       } catch {
         return stagingUnknown();
       }
@@ -2057,8 +2059,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (downloadsCancelled) {
       // No request or extraction has begun. Do not revive a cancelled lifetime
       // by replacing its transport after Quit raced durable allocation.
-      await fs.rmdir(directory);
-      await fs.unlink(pendingDownloadFile);
+      await removeDownloadStage(download, true);
       return known("UPDATE_DOWNLOAD_CANCELLED");
     }
     let downloaded: Awaited<ReturnType<typeof produce>>;
@@ -2068,7 +2069,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // result must not be treated as an interrupted import.
         download.phase = "verifying";
         try {
-          await writeRecord(pendingDownloadFile, intent);
+          const previous = createdStages.get(download.id);
+          if (!previous) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+          await writeRecord(pendingDownloadFile, intent, undefined, previous);
           rememberStage(download.id, intent);
         } catch (error) {
           // The verifier was never called: a known failure of this download.
@@ -3095,7 +3098,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       }
       if (!(await discardVerifiedStage(update.handle)))
         throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      await fs.unlink(pendingDownloadFile);
+      const pending = DownloadIntent.parse(
+        await readRecord(pendingDownloadFile),
+      );
+      if (
+        !pending.download ||
+        pending.download.id !== downloadId ||
+        !readyDigest
+      )
+        throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+      await removeDownloadStage(pending.download, true, readyDigest);
       return undefined;
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),

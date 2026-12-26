@@ -936,6 +936,31 @@ export async function retireLocalDownload(
   );
 }
 
+// Settle the same held download only for the exact published ready record.
+export async function settleLocalDownload(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  directory: string,
+  digest: string,
+  readyDigest: string,
+): Promise<void> {
+  const name = path.basename(directory);
+  if (
+    !/^download-[a-f0-9]{32}$/u.test(name) ||
+    !sha.test(digest) ||
+    !sha.test(readyDigest)
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from(name + "\n" + digest),
+    () => undefined,
+    async () => undefined,
+    { kind: "settle", record: readyDigest },
+  );
+}
+
 async function runSlotCommand(
   go: InstalledGoSlotBindingHelper,
   fd: Readonly<{ fd: number }>,
@@ -943,7 +968,8 @@ async function runSlotCommand(
   beforeEffect: () => void,
   recheck: () => Promise<void>,
   command: Readonly<
-    { kind: "bind" | "clean" | "retire" } | { kind: "place"; record: string }
+    | { kind: "bind" | "clean" | "retire" }
+    | { kind: "place" | "settle"; record: string }
   >,
 ): Promise<void> {
   const executable = await go.qualify();
@@ -958,19 +984,27 @@ async function runSlotCommand(
   // Pass the original directory on fd4 for the command's ownership check.
   const child = spawn(
     executable,
-    command.kind === "retire"
-      ? ["retire-local-download", "--build-id", go.buildId]
-      : command.kind === "clean"
-        ? ["discard-verified-extraction", "--build-id", go.buildId]
-        : command.kind === "place"
-          ? [
-              "place-verified-update",
-              "--build-id",
-              go.buildId,
-              "--ready-sha256",
-              command.record,
-            ]
-          : ["publish-installed-slot-binding", "--build-id", go.buildId],
+    command.kind === "settle"
+      ? [
+          "settle-local-download",
+          "--build-id",
+          go.buildId,
+          "--ready-sha256",
+          command.record,
+        ]
+      : command.kind === "retire"
+        ? ["retire-local-download", "--build-id", go.buildId]
+        : command.kind === "clean"
+          ? ["discard-verified-extraction", "--build-id", go.buildId]
+          : command.kind === "place"
+            ? [
+                "place-verified-update",
+                "--build-id",
+                go.buildId,
+                "--ready-sha256",
+                command.record,
+              ]
+            : ["publish-installed-slot-binding", "--build-id", go.buildId],
     {
       cwd: "/",
       env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
@@ -1035,13 +1069,15 @@ async function runSlotCommand(
     result.signal !== null ||
     Buffer.concat(stderr).length !== 0 ||
     Buffer.concat(stdout).toString() !==
-      (command.kind === "retire"
-        ? "DOWNLOAD_RETIRED\n"
-        : command.kind === "clean"
-          ? "EXTRACTION_CLEARED\n"
-          : command.kind === "place"
-            ? "UPDATE_PLACED\n"
-            : "SLOT_BINDING_OK\n")
+      (command.kind === "settle"
+        ? "DOWNLOAD_SETTLED\n"
+        : command.kind === "retire"
+          ? "DOWNLOAD_RETIRED\n"
+          : command.kind === "clean"
+            ? "EXTRACTION_CLEARED\n"
+            : command.kind === "place"
+              ? "UPDATE_PLACED\n"
+              : "SLOT_BINDING_OK\n")
   )
     throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
   if ((await go.qualify()) !== executable)

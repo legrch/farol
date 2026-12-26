@@ -54,7 +54,7 @@ func readyBytes(value delivery.Ready) ([]byte, error) {
 // OfferNew never replaces a prior offer, even one that appeared during sync.
 // Losing confirmation after publication keeps the download for recovery.
 func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
-	if expected.Folder == nil || expected.Folder.ID != value.ID || !expected.For(value.Manifest) {
+	if expected.Folder == nil || expected.Folder.Step != delivery.Verifying || expected.Folder.ID != value.ID || !expected.For(value.Manifest) {
 		return "", errChanged
 	}
 	data, err := readyBytes(value)
@@ -98,7 +98,7 @@ func (r *Repo) Offered(root string) bool { return !r.absent(root, readyFile) }
 
 // Compare the entire record written by Begin, including producer, phase and folder.
 func sameIntent(at int, expected delivery.Intent) bool {
-	if expected.Folder == nil || expected.Folder.Step != delivery.Verifying || expected.Folder.Identity == nil {
+	if expected.Folder == nil || expected.Folder.Identity == nil {
 		return false
 	}
 	want, err := encode(intentOf(expected))
@@ -118,7 +118,7 @@ func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) e
 	defer dir.Close()
 	at := int(dir.Fd())
 	raw, _, err := Read(at, readyFile)
-	if err != nil || raw == nil || digestOf(raw) != record || !sameIntent(at, expected) {
+	if err != nil || (record == "" && raw != nil) || (record != "" && (raw == nil || digestOf(raw) != record)) || !sameIntent(at, expected) {
 		return errChanged
 	}
 	return r.drop(dir, intentFile)

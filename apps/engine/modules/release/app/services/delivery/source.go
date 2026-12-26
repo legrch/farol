@@ -51,7 +51,7 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	if !admitted() {
 		return nil, unknown
 	}
-	got, err := s.acquire(ctx, DownloadCommand{Root: start.Root, Image: start.Source.Image}, m, "", func(folder string, archive download.Archive) (string, error) {
+	got, err := s.acquire(ctx, DownloadCommand{local: true, Root: start.Root, Image: start.Source.Image}, m, "", func(folder string, archive download.Archive) (string, error) {
 		return s.Local.BringLocal(ctx, folder, command.Path, archive)
 	})
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	if err != nil || record == "" || !pin.Unchanged() {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
-	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || s.Fresh.SettleNew(start.Root, held.intent, record) != nil {
+	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || s.Fresh.SettleNew(start.Root, held.intent, record) != nil || !pin.Unchanged() {
 		return nil, unknown
 	}
 	return &ImportResult{Record: record}, nil

@@ -75,6 +75,7 @@ const (
 )
 
 var (
+	invalidSettlement = matrixCell{2, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"}
 	invalidRetirement = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
 	invalidExtraction = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
 	invalidPlacement  = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
@@ -97,6 +98,7 @@ var (
 		// Takes no stdin: every frame is left unread.
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
 		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
+		"settle-local-download":          {"", 0, false, [5]matrixCell{invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement}},
 		"retire-local-download":          {"", 0, false, [5]matrixCell{invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement}},
 		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
 	}
@@ -105,14 +107,14 @@ var (
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {
 			t.Fatal("the build id of this binary would make the command read descriptor 3")
 		}
 		args = []string{"--build-id", build}
-		if command == "place-verified-update" {
+		if command == "place-verified-update" || command == "settle-local-download" {
 			args = append(args, "--ready-sha256", strings.Repeat("a", 64))
 		}
 	}

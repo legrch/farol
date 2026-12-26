@@ -71,6 +71,10 @@ func (r *Repo) write(root, name string, data []byte) error {
 // publication. The caller must still own the profile and serialize updates:
 // the check and the rename are two separate system calls.
 func (r *Repo) writeOver(root, name string, data []byte, expected string) error {
+	return r.publish(root, name, data, expected, false)
+}
+
+func (r *Repo) publish(root, name string, data []byte, expected string, fresh bool) error {
 	if len(data) > codec.MaxRecordBytes {
 		return codec.Oversized
 	}
@@ -96,7 +100,11 @@ func (r *Repo) writeOver(root, name string, data []byte, expected string) error 
 		}
 		if err == nil {
 			trace.Step("rename " + name)
-			err = r.system.rename(at, temporary, at, name)
+			if fresh {
+				err = r.system.exclusive(at, temporary, name)
+			} else {
+				err = r.system.rename(at, temporary, at, name)
+			}
 		}
 	}
 	if err != nil {

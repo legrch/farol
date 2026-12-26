@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   copyApp: vi.fn(),
   publishBinding: vi.fn(),
   retireLocalDownload: vi.fn(),
+  settleLocalDownload: vi.fn(),
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
@@ -110,6 +111,7 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   startInstalledUpdateHelper: mocks.helper,
   publishInstalledOperationBinding: mocks.publishBinding,
   retireLocalDownload: mocks.retireLocalDownload,
+  settleLocalDownload: mocks.settleLocalDownload,
   placeVerifiedUpdate: async (
     _go: unknown,
     op: { operationId: string },
@@ -346,6 +348,37 @@ beforeEach(async () => {
       )
         throw new Error("fixture stage or intent changed");
       await fs.rmdir(directory);
+      await fs.unlink(path.join(parent, "download-pending.json"));
+    },
+  );
+  mocks.settleLocalDownload.mockImplementation(
+    async (
+      _go,
+      held: { fd: number },
+      directory: string,
+      digest: string,
+      readyDigest: string,
+    ) => {
+      const parent = path.join(userData, "installed-updates");
+      if (
+        path.dirname(directory) !== parent ||
+        !/^download-[a-f0-9]{32}$/u.test(path.basename(directory))
+      )
+        throw new Error("fixture stage outside test root");
+      const named = await fs.lstat(directory, { bigint: true });
+      const original = fstatSync(held.fd, { bigint: true });
+      const hash = async (file: string) =>
+        createHash("sha256")
+          .update(await fs.readFile(file))
+          .digest("hex");
+      if (
+        !named.isDirectory() ||
+        named.dev !== original.dev ||
+        named.ino !== original.ino ||
+        (await hash(path.join(parent, "download-pending.json"))) !== digest ||
+        (await hash(path.join(parent, "ready.json"))) !== readyDigest
+      )
+        throw new Error("fixture stage or records changed");
       await fs.unlink(path.join(parent, "download-pending.json"));
     },
   );
@@ -1060,6 +1093,43 @@ describe("supervised installed updater (native files/lease, mocked package/proce
           await controller.close();
         },
       );
+    });
+
+    it("keeps a replaced pending record after verified Ready and reports an unknown settlement", async () => {
+      let replacement: Buffer | undefined;
+      let savedReady: Buffer | undefined;
+      mocks.discardPackage.mockImplementationOnce(async () => {
+        savedReady = await fs.readFile(ready);
+        replacement = Buffer.concat([
+          await fs.readFile(pendingFile()),
+          Buffer.from(" "),
+        ]);
+        await fs.writeFile(pendingFile(), replacement);
+      });
+      const removeDirectory = vi.fn(async () => {
+        throw new Error("desktop must not remove stage");
+      });
+      const controller = (await createSupervisedInstalledUpdateRuntime({
+        ...(await selected()),
+        removeDirectory,
+      }))!;
+      await controller.initialize();
+      await controller.prepareLocal();
+      expect(savedReady).toBeDefined();
+      expect(await fs.readFile(ready)).toEqual(savedReady);
+      expect(await fs.readFile(pendingFile())).toEqual(replacement);
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      expect(mocks.settleLocalDownload).toHaveBeenCalledTimes(1);
+      await controller.prepareLocal();
+      await controller.restart();
+      expect(mocks.settleLocalDownload).toHaveBeenCalledTimes(1);
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(removeDirectory).not.toHaveBeenCalled();
+      expect(await fs.readFile(pendingFile())).toEqual(replacement);
+      await controller.close();
     });
 
     const knownFailures: [string, () => void, string][] = [

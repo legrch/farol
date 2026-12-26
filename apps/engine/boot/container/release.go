@@ -65,6 +65,11 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 // ReleaseLiveHelper is the role of the live updater helper.
 func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
 
+// ReleaseSettlement builds the local download settlement owner.
+func ReleaseSettlement(buildID string) slotcommand.Settlement {
+	return slotcommand.Settlement{BuildID: buildID, Settle: deliveryrepo.New().SettleLocal}
+}
+
 // ReleaseRetirement builds the local download owner without opening a server.
 func ReleaseRetirement(buildID string) slotcommand.Retirement {
 	return slotcommand.Retirement{BuildID: buildID, Retire: deliveryrepo.New().RetireLocal}
