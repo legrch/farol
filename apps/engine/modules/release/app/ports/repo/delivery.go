@@ -18,7 +18,7 @@ type DeliveryRecords interface {
 	// Interrupt keeps the record of a download whose folder was removed.
 	Interrupt(root string, intent delivery.Intent, at int64) error
 	// Offer writes the update that is ready.
-	Offer(root string, ready delivery.Ready) error
+	Offer(root string, ready delivery.Ready) (digest string, err error)
 	// Offered is false only when there is no record of a ready update.
 	Offered(root string) bool
 	// Fence records that an unpacked package could not be removed. A fence that

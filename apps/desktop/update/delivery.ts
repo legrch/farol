@@ -9,10 +9,12 @@ import {
   validate,
   type Json,
   type Outcome,
-  type ReleaseDeliveryCleaned,
   type ReleaseDeliveryFound,
   type ReleaseDeliveryImage,
   type ReleaseDeliveryOpened,
+  type ReleaseDeliveryRetained,
+  type ReleaseDeliverySettle,
+  type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
   type ReleaseDeliverySweep,
@@ -124,7 +126,7 @@ export class UpdateDelivery {
   }
 
   /** Offers the package that download returned. */
-  retain(handle: string): Promise<Delivered<unknown>> {
+  retain(handle: string): Promise<Delivered<ReleaseDeliveryRetained>> {
     return this.run("retain", { handle });
   }
 
@@ -146,14 +148,12 @@ export class UpdateDelivery {
     return this.run("reclaim", kept(archive));
   }
 
-  /** The cleanup of a start. Only the one owner of the profile asks for it. */
-  cleanup(): Promise<Delivered<ReleaseDeliveryCleaned>> {
-    return this.run("cleanup", {});
-  }
-
-  /** Ends a download that an ended process left behind. */
-  reconcile(): Promise<Delivered<unknown>> {
-    return this.run("reconcile", {});
+  /** Ends what an earlier process left of an update, first of all after a start,
+   * and says what is there. Only the one owner of the profile asks for it. */
+  settle(
+    asked: ReleaseDeliverySettle,
+  ): Promise<Delivered<ReleaseDeliverySettled>> {
+    return this.run("settle", { ...asked } as unknown as Json);
   }
 
   /** Removes at most one application image that nothing needs any more. It runs
@@ -247,12 +247,11 @@ export class UpdateDelivery {
 const results = {
   find: "ReleaseDeliveryFound",
   download: "ReleaseDeliveryStaged",
-  retain: "Empty",
+  retain: "ReleaseDeliveryRetained",
   verify: "ReleaseDeliveryOpened",
   discard: "Empty",
   reclaim: "Empty",
-  cleanup: "ReleaseDeliveryCleaned",
-  reconcile: "Empty",
+  settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",
 } as const;
 

@@ -1236,6 +1236,7 @@ export class UpdateDriver {
           result: "restored",
           restored: {
             ...(found.update ? { package: this.keep(found.update) } : {}),
+            ...text("blockedBy", found.blockedBy),
           },
         };
       }

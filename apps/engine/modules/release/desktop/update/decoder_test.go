@@ -75,6 +75,22 @@ func TestEveryKindHasItsOwnClosedAnswer(t *testing.T) {
 	}
 }
 
+func TestARecoveredPackageMaySayWhyItIsStillHere(t *testing.T) {
+	body := func(rest string) json.RawMessage {
+		return json.RawMessage(`{"result":"restored","restored":{` + rest + `}}`)
+	}
+	pack := `"package":{"handle":"h","version":"2.0.0","buildId":"` + buildA + `","archiveSha256":"` + digest + `","artifactSha256":"` + digest + `"}`
+	answer, ok := decodeAnswer(rules.RecoverRetained, body(pack+`,"blockedBy":"UPDATE_HELPER_NOT_STARTED"`))
+	if restored, is := answer.(rules.Restored); !ok || !is || !restored.Retained || restored.BlockedBy != "UPDATE_HELPER_NOT_STARTED" {
+		t.Errorf("%+v %v", answer, ok)
+	}
+	for _, rest := range []string{`"blockedBy":"UPDATE_HELPER_NOT_STARTED"`, pack + `,"blockedBy":"UPDATE_NOBODY_KNOWS"`} {
+		if _, ok := decodeAnswer(rules.RecoverRetained, body(rest)); ok {
+			t.Errorf("admitted %s", rest)
+		}
+	}
+}
+
 func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 	refused := map[rules.EffectKind][]string{
 		rules.Publish:         {`{"result":"done","code":"X"}`},

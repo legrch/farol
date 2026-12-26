@@ -30,9 +30,11 @@ type Dependencies struct {
 	Archives  capability.DeliveryArchives
 	Packages  capability.DeliveryPackages
 	Records   repo.DeliveryRecords
+	Updates   repo.SettlementRecords
 	Folders   repo.DeliveryFolders
 	Processes client.DeliveryProcesses
 	Image     client.DeliveryImage
+	Slot      client.DeliverySlot
 	Clock     client.UpdateClock
 	ID        func() string
 	// Pin is the publisher of this build.

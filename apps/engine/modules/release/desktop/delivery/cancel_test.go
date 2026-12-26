@@ -30,7 +30,7 @@ func TestCancelEndsATransferAndEveryLaterRequest(t *testing.T) {
 		failed(t, d.next(id), delivery.Cancelled, false)
 		failed(t, d.do("find", installed), delivery.Cancelled, false)
 		// What needs no network still runs.
-		if state := d.do("cleanup", struct{}{}); state.State != "done" {
+		if state := d.do("settle", starting); state.State != "done" {
 			t.Errorf("%+v", state)
 		}
 	})

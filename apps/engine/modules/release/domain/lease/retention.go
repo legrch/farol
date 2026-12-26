@@ -47,8 +47,12 @@ func (c Child) Liveness(seen Seen, sameZone bool) Liveness {
 // StartedAfter is whether a process that runs now began after a file was written,
 // in whichever zone its start was read. A process that wrote the file did not.
 func (s Seen) StartedAfter(written int64) bool {
-	return s.Known && s.Present && s.StartedAt != nil && *s.StartedAt-written > zoneSpan
+	return s.Known && s.Present && s.StartedAt != nil && Before(written, *s.StartedAt)
 }
+
+// Before is whether a file was written before an instant for certain, though the two
+// clocks may differ by as much as two zones do.
+func Before(written, instant int64) bool { return instant-written > zoneSpan }
 
 // Cause is why an extraction was kept, for the log.
 type Cause string

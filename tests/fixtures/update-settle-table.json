@@ -1,0 +1,2305 @@
+{
+  "about": "What a start finds in the folder of the updates, what it says and what it leaves. Played by tests/integration/installed-update-released-records.test.ts (the TypeScript of the route without an engine) and by apps/engine/modules/release/infra/repos/delivery/settled_test.go (Go). `files` and `after` name records of this file or of update-released-records.json, whose texts in angle brackets are filled in by the player; `after` has only what changes, null is gone, a name that ends in a slash is a folder and <now> the time of the start. `core` is where Go alone says something else. `closed` is where the route without an engine says something else: it judges no extraction. `runs` is the build that runs, `slot` what is installed (the same if not said).",
+  "parts": {
+    "<earlier>": {
+      "digest": "<earlierDigest>",
+      "version": "0.5.33",
+      "buildId": "<earlierBuildId>"
+    },
+    "<operation before>": {
+      "operationId": "<earlierId>",
+      "source": "<earlier>",
+      "target": "<source>"
+    },
+    "<foreign operation>": {
+      "operationId": "<earlierId>",
+      "source": "<target>",
+      "target": "<earlier>"
+    }
+  },
+  "records": {
+    "binding": {
+      "installLocation": "legacy",
+      "operationId": "<operationId>",
+      "schema": "farol.installed-operation-slot/1",
+      "source": {
+        "buildId": "<sourceBuildId>",
+        "digest": "<sourceDigest>",
+        "version": "0.5.34"
+      },
+      "target": {
+        "buildId": "<targetBuildId>",
+        "digest": "<targetDigest>",
+        "version": "0.5.35"
+      }
+    },
+    "binding of the update before": {
+      "installLocation": "legacy",
+      "operationId": "<earlierId>",
+      "schema": "farol.installed-operation-slot/1",
+      "source": {
+        "buildId": "<earlierBuildId>",
+        "digest": "<earlierDigest>",
+        "version": "0.5.33"
+      },
+      "target": {
+        "buildId": "<sourceBuildId>",
+        "digest": "<sourceDigest>",
+        "version": "0.5.34"
+      }
+    },
+    "binding of the foreign update": {
+      "installLocation": "legacy",
+      "operationId": "<earlierId>",
+      "schema": "farol.installed-operation-slot/1",
+      "source": {
+        "buildId": "<targetBuildId>",
+        "digest": "<targetDigest>",
+        "version": "0.5.35"
+      },
+      "target": {
+        "buildId": "<earlierBuildId>",
+        "digest": "<earlierDigest>",
+        "version": "0.5.33"
+      }
+    },
+    "journal, <phase>": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "<phase>"
+    },
+    "journal of the foreign update": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<earlierId>",
+      "source": "<target>",
+      "target": "<earlier>",
+      "phase": "completed"
+    },
+    "journal, settled as completed": {
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "schema": "farol.installed-update-journal/1",
+      "phase": "completed"
+    },
+    "journal, settled as rolled back": {
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "schema": "farol.installed-update-journal/1",
+      "phase": "rolled_back"
+    },
+    "journal, begun as completed": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "completed"
+    },
+    "journal, begun as rolled back": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "rolled_back"
+    },
+    "receipt, completed now": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "<now>",
+      "phase": "completed",
+      "runningBuildId": "<targetBuildId>"
+    },
+    "receipt, rolled back now": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "<now>",
+      "phase": "rolled_back",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "receipt, no start, rolled back now": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": {
+        "pid": 4343,
+        "processStart": null
+      },
+      "archiveReleased": true,
+      "observedAt": "<now>",
+      "phase": "rolled_back",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "receipt, read and completed again": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "archiveReleased": true,
+      "helper": "<helper>",
+      "observedAt": "<now>",
+      "phase": "completed",
+      "runningBuildId": "<targetBuildId>"
+    },
+    "receipt, read and rolled back": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "archiveReleased": true,
+      "helper": "<helper>",
+      "observedAt": "<now>",
+      "phase": "rolled_back",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "receipt of the update before": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation before>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-29T11:05:00.000Z",
+      "phase": "completed",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "receipt of an update before one by hand": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<foreign operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-29T11:05:00.000Z",
+      "phase": "completed",
+      "runningBuildId": "<earlierBuildId>"
+    },
+    "receipt of the foreign update": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<foreign operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-29T11:05:00.000Z",
+      "phase": "completed",
+      "runningBuildId": "<targetBuildId>"
+    },
+    "ready with notes, copy being prepared": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "preparation": "<operation>"
+    },
+    "ready with notes, helper refused": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "helper": null
+    },
+    "ready, archive given up": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "archiveReleased": true
+    },
+    "ready of a download by another name": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<earlierId>"
+    },
+    "ready of the time before download folders": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null
+    },
+    "ready with a key nobody knows": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "later": true
+    },
+    "ready with a dirty manifest": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": {
+        "schema": "farol.github-release/1",
+        "version": "0.5.35"
+      },
+      "operation": null,
+      "downloadId": "<downloadId>"
+    },
+    "refusal of a helper that never began": {
+      "schema": "farol.update-refusal/1",
+      "action": "apply",
+      "operation": "<operation>",
+      "code": "helper_not_started"
+    },
+    "restore, helper ended without a change": {
+      "schema": "farol.update-refusal/1",
+      "action": "rollback",
+      "operation": "<operation>",
+      "helper": "<helper>",
+      "priorPhase": "completed",
+      "installedBefore": "<target>",
+      "code": "helper_exited_without_journal_change"
+    },
+    "restore of the foreign update": {
+      "schema": "farol.update-restore-intent/1",
+      "action": "rollback",
+      "operation": "<foreign operation>",
+      "priorPhase": "completed",
+      "installedBefore": "<target>",
+      "helper": "<helper>"
+    },
+    "receipt of the time before download folders": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-30T11:05:00.000Z",
+      "phase": "completed",
+      "runningBuildId": "<targetBuildId>"
+    },
+    "interrupted download": {
+      "schema": "farol.interrupted-download/1",
+      "intent": {
+        "schema": "farol.update-download-intent/1",
+        "buildId": "<targetBuildId>",
+        "archiveSha256": "<archiveDigest>",
+        "download": {
+          "phase": "downloading",
+          "id": "<downloadId>",
+          "producer": "<producer>",
+          "identity": "<identity>"
+        }
+      },
+      "outcome": "producer-ended-stage-removed",
+      "observedAt": "<now>"
+    },
+    "cleanup of a foreign archive": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "/elsewhere/archive.zip"
+    },
+    "journal, rollback_completed": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "rollback_completed"
+    },
+    "journal, launch_requested": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "launch_requested"
+    },
+    "receipt, rolled back with notes": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "archiveReleased": true,
+      "helper": "<helper>",
+      "observedAt": "2026-11-30T11:05:00.000Z",
+      "phase": "rolled_back",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "cleanup of an archive that climbs out": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<climbing>"
+    },
+    "cleanup of an archive without a place": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "archive.zip"
+    },
+    "cleanup of a foreign operation": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "operationRoot": "/elsewhere/operation"
+    },
+    "cleanup with a key nobody knows": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "extra": true
+    },
+    "cleanup of an archive with a NUL": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<ending with a NUL>"
+    },
+    "cleanup of an operation with a control character": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "operationRoot": "<ending with a line>"
+    },
+    "interrupted download while it was verified": {
+      "schema": "farol.interrupted-download/1",
+      "intent": {
+        "schema": "farol.update-download-intent/1",
+        "buildId": "<targetBuildId>",
+        "archiveSha256": "<archiveDigest>",
+        "download": {
+          "phase": "verifying",
+          "id": "<downloadId>",
+          "producer": "<producer>",
+          "identity": "<identity>"
+        }
+      },
+      "outcome": "producer-ended-stage-removed",
+      "observedAt": "<now>"
+    }
+  },
+  "rows": [
+    {
+      "name": "nothing was ever updated",
+      "files": {},
+      "answer": "idle",
+      "after": {}
+    },
+    {
+      "name": "step 0, the marker of a Quit",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "ready",
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "step 0, the marker names a copy that a record still prepares",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "ready",
+      "after": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": null,
+        "operation/staged.app/": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {
+          "ready.json": "ready",
+          "operation/staged.app/": null
+        }
+      }
+    },
+    {
+      "name": "step 0, the marker names a copy that no record prepares",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "step 0, the marker names an operation whose folder is gone",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation"
+      },
+      "answer": "ready",
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "step 0, the marker names an operation that is no folder",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "step 0, the marker and an extraction that was kept",
+      "cleanup": "kept",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "step 0, the marker, and the cleanup did not end",
+      "cleanup": "cut short",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "step 0, the marker, an extraction that was kept and a copy being prepared",
+      "cleanup": "kept",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "package-cleanup-pending.json": "cleanup of an archive",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {
+        "ready.json": "ready",
+        "operation/staged.app/": null
+      }
+    },
+    {
+      "name": "step 1, an extraction that was kept",
+      "cleanup": "kept",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      "after": {},
+      "closed": {
+        "answer": "ready",
+        "after": {}
+      }
+    },
+    {
+      "name": "step 1, the cleanup did not end",
+      "cleanup": "cut short",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      "after": {},
+      "closed": {
+        "answer": "ready",
+        "after": {}
+      }
+    },
+    {
+      "name": "step 2, an operation folder that nothing names",
+      "files": {
+        "ready.json": "ready",
+        "operation/": ""
+      },
+      "answer": "ready",
+      "after": {}
+    },
+    {
+      "name": "step 3, a binding that nothing names",
+      "files": {
+        "ready.json": "ready",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "ready",
+      "after": {}
+    },
+    {
+      "name": "step 4, a preparation without its copy",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "ready",
+      "after": {
+        "ready.json": "ready"
+      }
+    },
+    {
+      "name": "steps 5 and 6, a preparation with a copy",
+      "files": {
+        "ready.json": "ready with notes, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "ready",
+      "after": {
+        "ready.json": "ready with notes",
+        "operation/staged.app/": null
+      }
+    },
+    {
+      "name": "a refused helper, before its copy goes",
+      "files": {
+        "ready.json": "ready, helper refused, copy still there",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation-refusal.json": "refusal of a helper that never began"
+      },
+      "answer": "ready",
+      "after": {
+        "ready.json": "ready, helper refused",
+        "operation/staged.app/": null
+      },
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready, helper refused",
+          "operation/staged.app/": null
+        }
+      }
+    },
+    {
+      "name": "a refused helper, after all of it",
+      "files": {
+        "ready.json": "ready, helper refused",
+        "operation/slot-binding.json": "binding",
+        "operation-refusal.json": "refusal of a helper that never began"
+      },
+      "answer": "ready",
+      "after": {},
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {}
+      }
+    },
+    {
+      "name": "a preparation that has a journal",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/journal.json": "journal, prepared"
+      },
+      "answer": "UPDATE_PREPARATION_UNRECONCILED",
+      "after": {}
+    },
+    {
+      "name": "a preparation with something else in its folder",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/another": {
+          "raw": "x"
+        }
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "a preparation without its binding",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/": ""
+      },
+      "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "a preparation, the slot holds the target",
+      "slot": "target",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_PREPARATION_UNRECONCILED",
+      "after": {}
+    },
+    {
+      "name": "a preparation, the slot holds something else",
+      "slot": "other",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_PREPARATION_UNRECONCILED",
+      "after": {}
+    },
+    {
+      "name": "a preparation, the slot holds nothing",
+      "slot": "nothing",
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "steps 7 and 8, an intent that names no process",
+      "files": {
+        "ready.json": "ready, helper wanted",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "steps 7 and 8, the same from before the last start of the Mac",
+      "written": "before the boot",
+      "files": {
+        "ready.json": "ready, helper wanted",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {},
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready, helper refused",
+          "operation/staged.app/": null,
+          "operation-refusal.json": "refusal of a helper that never began"
+        }
+      }
+    },
+    {
+      "name": "steps 7 and 8, the same from too near the last start of the Mac",
+      "written": "near the boot",
+      "files": {
+        "ready.json": "ready, helper wanted",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "steps 7 and 8, the same, but the helper wrote its log",
+      "written": "before the boot",
+      "files": {
+        "ready.json": "ready, helper wanted",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/helper.log.jsonl": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "steps 7 and 8, the same, but there is a journal",
+      "written": "before the boot",
+      "files": {
+        "ready.json": "ready, helper wanted",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/journal.json": "journal, prepared"
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "step 9, a helper without its start that ended",
+      "files": {
+        "ready.json": "ready, helper without its start",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as rolled back",
+        "last-update.json": "receipt, no start, rolled back now"
+      },
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready, helper refused",
+          "operation/staged.app/": null,
+          "operation-refusal.json": "refusal of a helper that never began"
+        }
+      }
+    },
+    {
+      "name": "step 9, a process with the number of a helper without its start",
+      "helper": "alive",
+      "files": {
+        "ready.json": "ready, helper without its start",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "step 10, a helper that ended with no request",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as rolled back",
+        "last-update.json": "receipt, rolled back now"
+      },
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready with notes, helper refused",
+          "operation/staged.app/": null,
+          "operation-refusal.json": "refusal of a helper that never began"
+        }
+      }
+    },
+    {
+      "name": "step 10, the same, and the copy is gone",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as rolled back",
+        "last-update.json": "receipt, rolled back now"
+      },
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready with notes, helper refused",
+          "operation-refusal.json": "refusal of a helper that never began"
+        }
+      }
+    },
+    {
+      "name": "step 10, the helper lives",
+      "helper": "alive",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "step 10, another process may have its number",
+      "helper": "unknown",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "step 11, the helper wrote its log and ended without a journal",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/helper.log.jsonl": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as rolled back",
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "no journal, something else in the folder",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": "",
+        "operation/another": {
+          "raw": "x"
+        }
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as rolled back",
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "no journal, and the target is in the slot",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, begun as completed",
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "no journal, something else is in the slot",
+      "slot": "other",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/staged.app/": ""
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "step 11, the source is in the slot at <phase>",
+      "each": [
+        "prepared",
+        "predecessor_saved",
+        "new_installed",
+        "verified",
+        "rollback_started",
+        "launch_requested",
+        "cancelled",
+        "cancel_launch_requested",
+        "cancel_completed",
+        "rollback_launch_requested",
+        "rollback_completed",
+        "completed"
+      ],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, settled as rolled back",
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "step 11, the source is in the slot at rolled_back",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, begun as rolled back"
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "step 11, the target is in the slot at <phase>",
+      "runs": "target",
+      "each": [
+        "prepared",
+        "predecessor_saved",
+        "new_installed",
+        "verified",
+        "rollback_started",
+        "launch_requested",
+        "cancelled",
+        "cancel_launch_requested",
+        "cancel_completed",
+        "rollback_launch_requested",
+        "rollback_completed",
+        "rolled_back"
+      ],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "step 11, the target is in the slot at completed",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "the helper lives at <phase>",
+      "helper": "alive",
+      "each": ["prepared", "new_installed", "launch_requested", "completed"],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "the helper is not known at <phase>",
+      "helper": "unknown",
+      "runs": "target",
+      "each": ["prepared", "new_installed", "launch_requested", "completed"],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "something else is in the slot at <phase>",
+      "slot": "other",
+      "each": ["prepared", "new_installed", "launch_requested", "completed"],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "nothing is in the slot at <phase>",
+      "slot": "nothing",
+      "each": ["prepared", "new_installed", "launch_requested", "completed"],
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, <phase>"
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "the slot holds the target and the source runs",
+      "slot": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "the slot holds the source and the target runs",
+      "slot": "source",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "neither side of the operation runs",
+      "runs": "other",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "an operation without its binding",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "an operation with a foreign binding",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding of the foreign update",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "a journal that cannot be read",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": {
+          "raw": "{"
+        }
+      },
+      "answer": "UPDATE_OPERATION_JOURNAL_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a journal that says null",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_OPERATION_JOURNAL_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a journal of another operation",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal of the foreign update"
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "settled over the update before",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, launch_requested",
+        "last-update.json": "receipt of the update before",
+        "earlier/slot-binding.json": "binding of the update before"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt, completed now",
+        "earlier/settled-receipt.json": "receipt of the update before"
+      }
+    },
+    {
+      "name": "killed after the update before was kept",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, launch_requested",
+        "last-update.json": "receipt of the update before",
+        "earlier/slot-binding.json": "binding of the update before",
+        "earlier/settled-receipt.json": "receipt of the update before"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "killed after the journal was settled",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt of the update before",
+        "earlier/slot-binding.json": "binding of the update before",
+        "earlier/settled-receipt.json": "receipt of the update before"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "killed after the receipt was written",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt, completed"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "killed after the ready record went",
+      "runs": "target",
+      "files": {
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as completed",
+        "last-update.json": "receipt, completed"
+      },
+      "answer": "idle",
+      "after": {}
+    },
+    {
+      "name": "rolled back, killed after the journal was settled",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as rolled back"
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "rolled back, killed after the receipt was written",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as rolled back",
+        "last-update.json": "receipt, rolled back"
+      },
+      "answer": "UPDATE_ROLLED_BACK",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, rolled back now"
+      }
+    },
+    {
+      "name": "rolled back, killed after the ready record went",
+      "files": {
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as rolled back",
+        "last-update.json": "receipt, rolled back"
+      },
+      "answer": "idle",
+      "after": {}
+    },
+    {
+      "name": "the archive cannot be emptied",
+      "runs": "target",
+      "reclaim": "fails",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, launch_requested"
+      },
+      "answer": "UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED",
+      "after": {
+        "operation/journal.json": "journal, settled as completed"
+      }
+    },
+    {
+      "name": "the receipt before is of a foreign update",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "last-update.json": "receipt of the foreign update",
+        "earlier/slot-binding.json": "binding of the foreign update"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "settled over an update that another build replaced by hand",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "last-update.json": "receipt of an update before one by hand",
+        "earlier/slot-binding.json": "binding of the foreign update"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now",
+        "earlier/settled-receipt.json": "receipt of an update before one by hand"
+      }
+    },
+    {
+      "name": "the receipt before cannot be read",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "last-update.json": {
+          "raw": "{"
+        }
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "the folder of the update before is gone",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "last-update.json": "receipt of the update before"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null,
+        "last-update.json": "receipt, completed now"
+      }
+    },
+    {
+      "name": "a completed receipt",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "idle",
+      "after": {}
+    },
+    {
+      "name": "a receipt whose journal is gone",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "idle",
+      "after": {
+        "operation/journal.json": "journal, begun as completed"
+      }
+    },
+    {
+      "name": "a receipt whose folder is gone",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed"
+      },
+      "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "a completed receipt under a build installed by hand",
+      "runs": "other",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "a completed receipt under the source again",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "idle",
+      "after": {
+        "operation/journal.json": "journal, settled as rolled back",
+        "last-update.json": "receipt, read and rolled back"
+      }
+    },
+    {
+      "name": "an old restore whose helper is not named",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, helper wanted"
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "an old restore whose helper lives",
+      "runs": "target",
+      "helper": "alive",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, helper named"
+      },
+      "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "an old restore whose helper ended without a change",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, helper named"
+      },
+      "answer": "idle",
+      "after": {
+        "restore-pending.json": null,
+        "last-update.json": "receipt, read and completed again",
+        "operation/restore-exit.json": "restore, helper ended without a change"
+      }
+    },
+    {
+      "name": "killed after the exit of the old restore was kept",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, helper named",
+        "operation/restore-exit.json": "restore, helper ended without a change"
+      },
+      "answer": "idle",
+      "after": {
+        "restore-pending.json": null,
+        "last-update.json": "receipt, read and completed again"
+      }
+    },
+    {
+      "name": "an old restore that put the source back",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, rollback_completed",
+        "restore-pending.json": "restore, helper named"
+      },
+      "answer": "idle",
+      "after": {
+        "restore-pending.json": null,
+        "operation/journal.json": "journal, settled as rolled back",
+        "last-update.json": "receipt, read and rolled back"
+      }
+    },
+    {
+      "name": "killed before the record of the old restore went",
+      "files": {
+        "last-update.json": "receipt, rolled back with notes",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, settled as rolled back",
+        "restore-pending.json": "restore, helper named"
+      },
+      "answer": "idle",
+      "after": {
+        "restore-pending.json": null,
+        "last-update.json": "receipt, read and rolled back"
+      }
+    },
+    {
+      "name": "an old restore that never started",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, never started"
+      },
+      "answer": "idle",
+      "after": {
+        "restore-pending.json": null
+      }
+    },
+    {
+      "name": "an old restore that never started, and the source runs",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore, never started"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "an old restore that never started, over another journal",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, launch_requested",
+        "restore-pending.json": "restore, never started"
+      },
+      "answer": "UPDATE_RECOVERY_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "an old restore alone",
+      "files": {
+        "restore-pending.json": "restore, helper named",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "UPDATE_RESTORE_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "an old restore and a download",
+      "files": {
+        "restore-pending.json": "restore, helper named",
+        "download-pending.json": "download, transferring",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "UPDATE_RESTORE_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "an old restore over a package that nothing uses",
+      "files": {
+        "ready.json": "ready",
+        "restore-pending.json": "restore, helper named",
+        "operation/slot-binding.json": "binding"
+      },
+      "answer": "UPDATE_RESTORE_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "an old restore of another operation",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": "restore of the foreign update",
+        "earlier/slot-binding.json": "binding of the foreign update"
+      },
+      "answer": "UPDATE_OPERATION_IDENTITY_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "an old restore that cannot be read",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "an old restore of no known form",
+      "runs": "target",
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "restore-pending.json": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download that was cut short",
+      "files": {
+        "download-pending.json": "download, transferring"
+      },
+      "answer": "UPDATE_DOWNLOAD_INTERRUPTED",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
+      }
+    },
+    {
+      "name": "a download whose folder was never named, and holds something",
+      "files": {
+        "download-pending.json": "download, folder not yet named"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a download that was cut short while it was verified",
+      "files": {
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_DOWNLOAD_INTERRUPTED",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
+      }
+    },
+    {
+      "name": "a ready record that says null beside a download",
+      "files": {
+        "ready.json": {
+          "raw": "null\n"
+        },
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download that was cut short behind a settled update",
+      "runs": "target",
+      "files": {
+        "download-pending.json": "download, transferring",
+        "last-update.json": "receipt of the time before download folders",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "idle",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
+      }
+    },
+    {
+      "name": "a download whose process lives",
+      "producer": "alive",
+      "files": {
+        "download-pending.json": "download, transferring"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a download that names no process",
+      "files": {
+        "download-pending.json": "download of an older version, no producer"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a download whose ready record is there",
+      "files": {
+        "ready.json": "ready",
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "ready",
+      "after": {
+        "download-pending.json": null
+      }
+    },
+    {
+      "name": "a download beside the ready record of another",
+      "files": {
+        "ready.json": "ready of the time before download folders",
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a download beside an operation",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, helper named",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed",
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a ready record of the time before download folders",
+      "files": {
+        "ready.json": "ready of the time before download folders"
+      },
+      "answer": "ready",
+      "after": {}
+    },
+    {
+      "name": "a ready record whose download folder is gone",
+      "files": {
+        "ready.json": "ready of a download by another name"
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "a ready record that says null",
+      "files": {
+        "ready.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record that ends early",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record with a key twice",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":1,\"schema\":1}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record with a key nobody knows",
+      "files": {
+        "ready.json": "ready with a key nobody knows"
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "a ready record with half a manifest",
+      "files": {
+        "ready.json": "ready with a dirty manifest"
+      },
+      "answer": "UPDATE_RETAINED_MANIFEST_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that says null",
+      "files": {
+        "last-update.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that ends early",
+      "files": {
+        "last-update.json": {
+          "raw": "{"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt of no known form",
+      "files": {
+        "last-update.json": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "a download record that says null",
+      "files": {
+        "download-pending.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record of no known form",
+      "files": {
+        "download-pending.json": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_RECOVERY_UNAVAILABLE",
+      "after": {}
+    },
+    {
+      "name": "a marker that says null",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": {
+          "raw": "null\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker of no known form",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of a foreign archive",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of a foreign archive"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of an archive that climbs out",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive that climbs out"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of an archive without a place",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive without a place"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of a foreign operation",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of a foreign operation"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker with a key nobody knows",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup with a key nobody knows"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker with a NUL in its archive",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive with a NUL"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker with a control character in its operation",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an operation with a control character"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker of an operation without a copy",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation/": ""
+      },
+      "answer": "ready",
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "a marker and a download that was cut short",
+      "files": {
+        "download-pending.json": "download, verifying",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "idle",
+      "after": {
+        "download-pending.json": null,
+        "package-cleanup-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "a marker, a download that was cut short and an extraction that was kept",
+      "cleanup": "kept",
+      "files": {
+        "download-pending.json": "download, verifying",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "a package that is installed already",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null
+      }
+    },
+    {
+      "name": "a package that a later build passed",
+      "runs": "other",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "idle",
+      "after": {
+        "ready.json": null
+      }
+    },
+    {
+      "name": "a package that is installed already, and its archive cannot be emptied",
+      "runs": "target",
+      "reclaim": "fails",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "a package that is installed already and was given up",
+      "runs": "target",
+      "files": {
+        "ready.json": "ready, archive given up"
+      },
+      "answer": "UPDATE_RETAINED_VERSION_MISMATCH",
+      "after": {}
+    },
+    {
+      "name": "nobody can say what runs",
+      "accepted": false,
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_SOURCE_IDENTITY_UNCONFIRMED",
+      "after": {}
+    },
+    {
+      "name": "nobody can say what runs, behind a settled update",
+      "runs": "target",
+      "accepted": false,
+      "files": {
+        "last-update.json": "receipt, completed",
+        "operation/slot-binding.json": "binding",
+        "operation/journal.json": "journal, completed"
+      },
+      "answer": "idle",
+      "after": {}
+    },
+    {
+      "name": "the package is not the one of the record",
+      "verify": "known",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_RETAINED_PACKAGE_INVALID",
+      "after": {}
+    },
+    {
+      "name": "the end of the verification is not known",
+      "verify": "unknown",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "no room to unpack the package",
+      "verify": "disk_full",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_DISK_FULL",
+      "after": {}
+    },
+    {
+      "name": "an unfinished verification is in the way",
+      "verify": "stage_capacity",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_VERIFICATION_RECOVERY_REQUIRED",
+      "after": {}
+    },
+    {
+      "name": "the unpacked package cannot be removed",
+      "discard": "fails",
+      "files": {
+        "ready.json": "ready"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {
+        "package-cleanup-pending.json": "cleanup of an archive"
+      }
+    },
+    {
+      "name": "a ready record that is empty",
+      "files": {
+        "ready.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record that has more after its end",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record behind a byte-order mark",
+      "files": {
+        "ready.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record that is cut short",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record with its schema twice",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that is empty",
+      "files": {
+        "last-update.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that has more after its end",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt behind a byte-order mark",
+      "files": {
+        "last-update.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that is cut short",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt with its schema twice",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that is empty",
+      "files": {
+        "download-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that has more after its end",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record behind a byte-order mark",
+      "files": {
+        "download-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that is cut short",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record with its schema twice",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that is empty",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that has more after its end",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker behind a byte-order mark",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that is cut short",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker with its schema twice",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that is empty",
+      "files": {
+        "restore-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that has more after its end",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore behind a byte-order mark",
+      "files": {
+        "restore-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that is cut short",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore with its schema twice",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    }
+  ]
+}

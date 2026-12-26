@@ -26,7 +26,10 @@ func TestCurrentAlphaCorpus(t *testing.T) {
 			case "journal":
 				_, err = DecodeJournal(c.Value, acceptedOperation())
 			case "restore":
-				_, err = DecodeRestore(c.Value, acceptedOperation())
+				var restore *Restore
+				if restore, err = DecodeRestore(c.Value); err == nil && restore.Operation != acceptedOperation() {
+					err = BindingMismatch
+				}
 			case "retained":
 				_, err = DecodeRetained(c.Value)
 			case "receipt":

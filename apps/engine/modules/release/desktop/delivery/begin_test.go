@@ -26,10 +26,10 @@ func TestAnUpdateIsBroughtIn(t *testing.T) {
 		kind, want string
 		body       any
 	}{
-		{"cleanup", `{"complete":false,"incomplete":false,"kept":1,"device":"1","inode":"2"}`, struct{}{}},
+		{"settle", `{"outcome":"idle"}`, starting},
 		{"find", string(found), installed},
 		{"download", `{"handle":"` + kept["handle"].(string) + `","downloadId":"cccccccccccccccccccccccccccccccc"}`, chosen},
-		{"retain", `{}`, kept},
+		{"retain", `{"record":"` + digest + `"}`, kept},
 		{"verify", `{"app":"/unpacked/Farol.app"}`, again},
 		{"discard", `{}`, map[string]any{"handle": "/h"}},
 		{"reclaim", `{}`, pack},
@@ -69,12 +69,12 @@ func TestABodyThatIsNotOfItsKindStartsNothing(t *testing.T) {
 	damaged := manifest
 	damaged.Product = "Another"
 	for name, body := range map[string]map[string]any{
-		"another root":        {"kind": "cleanup", "root": "/profile/another", "body": struct{}{}},
-		"a relative root":     {"kind": "cleanup", "root": "installed-updates", "body": struct{}{}},
-		"a root with steps":   {"kind": "cleanup", "root": "/profile/../installed-updates", "body": struct{}{}},
+		"another root":        {"kind": "settle", "root": "/profile/another", "body": starting},
+		"a relative root":     {"kind": "settle", "root": "installed-updates", "body": starting},
+		"a root with steps":   {"kind": "settle", "root": "/profile/../installed-updates", "body": starting},
 		"an unknown kind":     {"kind": "install", "root": root, "body": struct{}{}},
 		"another body":        {"kind": "find", "root": root, "body": struct{}{}},
-		"a body too much":     {"kind": "cleanup", "root": root, "body": installed},
+		"a body too little":   {"kind": "settle", "root": root, "body": installed},
 		"another manifest":    {"kind": "reclaim", "root": root, "body": map[string]any{"handle": "/h", "manifest": damaged}},
 		"verify with no tool": {"kind": "verify", "root": root, "body": map[string]any{"handle": "/h", "manifest": manifest}},
 		"a sweep of nothing":  {"kind": "sweep", "root": root, "body": struct{}{}},
@@ -94,13 +94,13 @@ func TestOneWorkAtATime(t *testing.T) {
 	d := w.desktop(t)
 	d.found()
 	id := d.start("download", chosen)
-	if out := d.call("begin", map[string]any{"kind": "cleanup", "root": root, "body": struct{}{}}); out.Status != "refused" || out.Code != "update_delivery_busy" {
+	if out := d.call("begin", map[string]any{"kind": "settle", "root": root, "body": starting}); out.Status != "refused" || out.Code != "update_delivery_busy" {
 		t.Errorf("a second work: %+v", out)
 	}
 	close(release)
 	for d.next(id).State == "running" {
 	}
-	if state := d.do("cleanup", struct{}{}); state.State != "done" {
+	if state := d.do("settle", starting); state.State != "done" {
 		t.Errorf("%+v", state)
 	}
 }

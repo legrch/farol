@@ -32,3 +32,12 @@ func (e *Extractions) Ended(ctx context.Context, pid, written int64) bool {
 	}
 	return !present || lease.Seen{Known: true, Present: true, StartedAt: now.StartedAt}.StartedAfter(written)
 }
+
+// Gone is whether there is certainly no process of that id.
+func (e *Extractions) Gone(ctx context.Context, pid int64) bool {
+	_, present, err := e.start(ctx, pid)
+	return err == nil && !present
+}
+
+// Booted is when this machine last started.
+func (*Extractions) Booted() (int64, bool) { return booted() }

@@ -29,12 +29,15 @@ export function isConfirmedBrowserBlock(
   return typeof code === "string" && confirmedBrowserBlocks.has(code);
 }
 
-/** Known pre-dispatch refusals permit fresh admission, never a guard bypass. */
+/** Known pre-dispatch refusals permit fresh admission, never a guard bypass. A
+ * helper that did nothing may be asked again, but only by the owner:
+ * `confirmable` of domain/update/refusal.go. */
 export function confirmedRestartAllowed(update: InstalledUpdateView): boolean {
   return (
     update.phase === "ready" &&
     (update.blockedBy === null ||
       isConfirmedBrowserBlock(update.blockedBy) ||
+      update.blockedBy === "UPDATE_HELPER_NOT_STARTED" ||
       canRecheckUpdateAdmission(update.blockedBy))
   );
 }

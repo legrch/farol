@@ -1799,6 +1799,22 @@ describe("release update driver over a pipe", () => {
     return next;
   }
 
+  it("says why a kept update is still here though its restart was asked for", async () => {
+    const wire = pipe({
+      recover: vi.fn(async () => ({
+        ok: true,
+        update: ready,
+        blockedBy: "UPDATE_HELPER_NOT_STARTED",
+      })),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "recover" });
+    expect(await wire.answered("1")).toMatchObject({
+      result: "restored",
+      restored: { package: named, blockedBy: "UPDATE_HELPER_NOT_STARTED" },
+    });
+  });
+
   it("begins again over a replaced core from the records, repeating nothing", async () => {
     const wire = pipe({
       recover: vi.fn(async () => ({ ok: true, update: ready })),

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 
+	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -59,13 +59,11 @@ func foundOf(candidate *selection.Candidate) (any, error) {
 	return wire.ReleaseDeliveryFound{Manifest: manifest, Notes: some(candidate.Notes)}, err
 }
 
-func cleanedOf(report lease.Report) wire.ReleaseDeliveryCleaned {
-	out := wire.ReleaseDeliveryCleaned{Complete: report.Complete(), Incomplete: report.Incomplete(), Kept: uint32(len(report.Kept))}
-	if report.Root != nil {
-		device, inode := strconv.FormatUint(report.Root.Device, 10), strconv.FormatUint(report.Root.Inode, 10)
-		out.Device, out.Inode = &device, &inode
+func settledOf(settled *owner.SettleResult) wire.ReleaseDeliverySettled {
+	return wire.ReleaseDeliverySettled{
+		Outcome: string(settled.Outcome), Phase: some(settled.Phase), DeclinedBuildId: some(settled.Declined),
+		Handle: some(settled.Handle), DownloadId: some(settled.ID), Record: some(settled.Record), Manifest: settled.Manifest, Notes: some(settled.Notes), BlockedBy: some(string(settled.BlockedBy)),
 	}
-	return out
 }
 
 // What a sweep kept is for the log alone, so a long list or line is cut

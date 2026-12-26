@@ -16,6 +16,7 @@ import {
 } from "../../src/pkg/build-info/identity";
 import { InstalledUpdater } from "../../src/modules/release/app/installed";
 import corpus from "../fixtures/update-released-records.json";
+import table from "../fixtures/update-settle-table.json";
 
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -43,12 +44,24 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   >()),
   startInstalledUpdateHelper: mocks.helper,
 }));
+vi.mock("../../src/modules/release/infra/native/transport", () => ({
+  createGithubUpdateTransport: () => ({
+    verifyPackage: mocks.verify,
+    cancelPending: () => undefined,
+    discard: async () => undefined,
+    reclaimRetained: mocks.reclaimArchive,
+  }),
+}));
+vi.mock("../../src/modules/release/infra/native/verifier", () => ({
+  createUpdatePackageVerifier: () => ({ discard: mocks.discardPackage }),
+}));
 import {
   composeInstalledUpdates,
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { decidedPorts } from "../support/decided-ports";
+import { recoverWithoutEngine } from "../support/engineless";
 import { scriptedDelivery } from "../support/scripted-delivery";
 
 type Name = keyof typeof corpus.records;
@@ -76,9 +89,12 @@ function identity(version: string, buildVersion: string, digit: string) {
 const builds = {
   source: identity("0.5.34", "89", "1"),
   target: identity("0.5.35", "90", "a"),
+  other: identity("0.5.36", "91", "b"),
 };
-const installedBuild = (side: "source" | "target"): Build => ({
-  digest: (side === "source" ? "f" : "d").repeat(64),
+type Side = keyof typeof builds;
+const digits = { source: "f", target: "d", other: "c" };
+const installedBuild = (side: Side): Build => ({
+  digest: digits[side].repeat(64),
   version: builds[side].version,
   buildId: builds[side].buildId,
 });
@@ -98,7 +114,9 @@ let slot: string;
 let userData: string;
 let updates: string;
 /** Which build is in the slot, and so which build runs. */
-let side: "source" | "target";
+let side: Side;
+/** What the slot holds where that is not the build that runs. */
+let held: Side | "nothing" | undefined;
 /** What `ps` prints for a pid. A pid that is not here is cleanly absent. */
 let processes: Map<number, string>;
 let words: Record<string, string>;
@@ -114,7 +132,9 @@ const exists = (name: string) =>
 
 function filled(value: unknown): unknown {
   if (typeof value === "string") {
-    const part = (corpus.parts as Record<string, unknown>)[value];
+    const part =
+      (corpus.parts as Record<string, unknown>)[value] ??
+      (table.parts as Record<string, unknown>)[value];
     if (part !== undefined) return filled(part);
     if (!/^<.+>$/u.test(value)) return value;
     const word = words[value];
@@ -200,15 +220,17 @@ async function launch(engine = true) {
           discard: mocks.discardPackage,
           reclaim: mocks.reclaimArchive,
           cancel: () => undefined,
+          recover: recoverWithoutEngine(options),
         }).core
       : undefined,
   );
   if (!updater || !ports) throw new Error("no updater was composed");
   return { updater, ports };
 }
-/** One launch of Farol, up to the end of its recovery. */
-async function recovered(engine = true) {
-  const { updater } = await launch(engine);
+/** One launch of Farol, up to the end of its recovery, on the route that has no
+ * engine. Go reads the same records in the table below. */
+async function recovered() {
+  const { updater } = await launch(false);
   await updater.initialize();
   const view = updater.snapshot();
   await updater.close();
@@ -231,6 +253,7 @@ const blocked = (code: string) => ({
 beforeEach(async () => {
   vi.resetAllMocks();
   side = "source";
+  held = undefined;
   processes = new Map();
   root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-released-records-")),
@@ -264,7 +287,10 @@ beforeEach(async () => {
       stage(),
       "github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip",
     ),
+    "<climbing>": `${updates}/../elsewhere/archive.zip`,
   };
+  words["<ending with a NUL>"] = `${words["<handle>"]}\0`;
+  words["<ending with a line>"] = `${operationRoot()}\n`;
   await put(
     `${slot}.receipt.json`,
     JSON.stringify({
@@ -293,8 +319,13 @@ beforeEach(async () => {
     recheck: async () => undefined,
   }));
   mocks.exec.mockImplementation(async (program: string, args: string[]) => {
-    if (program !== "/bin/ps")
-      return { stdout: JSON.stringify(installedBuild(side)), stderr: "" };
+    if (program !== "/bin/ps") {
+      if (held === "nothing") throw new Error("nothing is installed");
+      return {
+        stdout: JSON.stringify(installedBuild(held ?? side)),
+        stderr: "",
+      };
+    }
     const start = processes.get(Number(args[1]));
     if (start === undefined)
       throw Object.assign(new Error("exit 1"), {
@@ -483,41 +514,10 @@ describe("the restore of an earlier release that a released version began", () =
 });
 
 describe("a download that a released version did not finish", () => {
-  it.each(["download, transferring", "download, verifying"] as const)(
-    "is reported as interrupted once its producer is gone: %s",
-    async (name) => {
-      await downloaded();
-      await write("download-pending.json", name);
-      const intent = JSON.parse(text(name));
-      expect(await recovered()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(stage())).toBe(false);
-      expect(await exists(file("download-pending.json"))).toBe(false);
-      expect(
-        JSON.parse(await read(file("last-interrupted-download.json"))),
-      ).toMatchObject({ intent, outcome: "producer-ended-stage-removed" });
-      nothingStarted();
-    },
-  );
-
-  it("is reported as interrupted when its folder was never named", async () => {
-    await fs.mkdir(stage(), { mode: 0o700 });
-    await write("download-pending.json", "download, folder not yet named");
-    expect(await recovered()).toMatchObject({
-      code: "UPDATE_DOWNLOAD_INTERRUPTED",
-      recoveryRequired: false,
-    });
-    expect(await exists(stage())).toBe(false);
-    nothingStarted();
-  });
-
   it("stays when its record names no producer", async () => {
     const name = "download of an older version, no producer";
     await write("download-pending.json", name);
-    expect(await recovered(false)).toMatchObject(
+    expect(await recovered()).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await read(file("download-pending.json"))).toBe(text(name));
@@ -531,25 +531,13 @@ describe("a download that a released version did not finish", () => {
     processes.set(PRODUCER.pid, start);
     await downloaded();
     await write("download-pending.json", "download, transferring");
-    expect(await recovered(false)).toMatchObject(
+    expect(await recovered()).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await exists(path.join(stage(), "part"))).toBe(true);
     expect(await read(file("download-pending.json"))).toBe(
       text("download, transferring"),
     );
-    nothingStarted();
-  });
-});
-
-describe("a cleanup that a released version left to the next start", () => {
-  it.each([
-    "cleanup of an archive",
-    "cleanup of an archive and an operation",
-  ] as const)("is closed when no extraction is left: %s", async (name) => {
-    await write("package-cleanup-pending.json", name);
-    expect(await recovered()).toMatchObject({ phase: "idle" });
-    expect(await exists(file("package-cleanup-pending.json"))).toBe(false);
     nothingStarted();
   });
 });
@@ -728,7 +716,7 @@ describe("a damaged record of a released version", () => {
         expect(damaged).not.toBe(text(record));
         await put(file(name), damaged);
         for (let start = 0; start < 2; start++) {
-          const { updater } = await launch();
+          const { updater } = await launch(false);
           await updater.initialize();
           await updater.check(true);
           const view = updater.snapshot();
@@ -885,4 +873,152 @@ describe("the window of the helper: UPDATE_HELPER_EXIT_UNCONFIRMED", () => {
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.reclaimArchive).toHaveBeenCalledTimes(1);
   }
+});
+
+// Go plays the table as well, in apps/engine/modules/release/infra/repos/delivery:
+// it is what the app asks. This is the route whose app is closed.
+describe("a start of the table", () => {
+  type Row = Readonly<{
+    name: string;
+    files: Record<string, string | Readonly<{ raw: string }>>;
+    after: Record<string, string | null>;
+    answer: string;
+    runs?: Side;
+    slot?: Side | "nothing";
+    helper?: string;
+    producer?: string;
+    accepted?: boolean;
+    closed?: Readonly<{ answer: string; after: Row["after"] }>;
+    verify?: string;
+    discard?: string;
+    reclaim?: string;
+    each?: string[];
+  }>;
+  const rows = (table.rows as Row[]).flatMap((row) =>
+    (row.each ?? [""]).map((phase) => ({
+      ...row,
+      ...row.closed,
+      phase,
+      name: row.name.replace("<phase>", phase),
+    })),
+  );
+  const earlierId = "5".repeat(32);
+  const located = (name: string) =>
+    file(
+      name
+        .replace(/^operation/u, operationId)
+        .replace(/^earlier/u, earlierId)
+        .replace(/^download\//u, `download-${downloadId}/`),
+    );
+  const recorded = (name: string, phase: string) => {
+    const known = { ...corpus.records, ...table.records } as Record<
+      string,
+      unknown
+    >;
+    const record = known[name] ?? known[name.replace(phase, "<phase>")];
+    if (!record) throw new Error(`no record ${name}`);
+    words["<phase>"] = phase;
+    return `${JSON.stringify(filled(record))}\n`;
+  };
+  /** Every file with its text and every folder, by its path. */
+  const seen = async () => {
+    const found = new Map<string, string>();
+    for (const entry of await fs.readdir(updates, {
+      recursive: true,
+      withFileTypes: true,
+    })) {
+      const at = path.join(entry.parentPath, entry.name);
+      if (entry.isDirectory()) found.set(`${at}/`, "");
+      else found.set(at, await read(at));
+    }
+    return found;
+  };
+
+  it.each(rows)("$name", async (row) => {
+    side = row.runs ?? "source";
+    held = row.slot;
+    Object.assign(words, {
+      "<earlierId>": earlierId,
+      "<earlierBuildId>": "4".repeat(64),
+      "<earlierDigest>": "3".repeat(64),
+      "<now>": "<now>",
+    });
+    const accepted = `${slot}.receipt.json`;
+    if (row.accepted === false) await fs.unlink(accepted);
+    else if (side !== "source") {
+      const { digest } = installedBuild(side);
+      const { version, sourceCommit, sourceTreeDigest } = builds[side];
+      const receipt = JSON.parse(await read(accepted));
+      Object.assign(receipt, { version, sourceCommit, sourceTreeDigest });
+      receipt.artifactSha256 = receipt.verifiedDestinationSha256 = digest;
+      await put(accepted, JSON.stringify(receipt));
+    }
+    if (row.helper === "alive") processes.set(HELPER.pid, HELPER.processStart);
+    if (row.helper === "unknown") processes.set(HELPER.pid, REUSED);
+    if (row.producer) processes.set(PRODUCER.pid, PRODUCER.processStart);
+    if (row.discard)
+      mocks.discardPackage.mockRejectedValue(new Error("it stays"));
+    if (row.reclaim)
+      mocks.reclaimArchive.mockResolvedValue({
+        ok: false,
+        kind: "private_state",
+        certainty: "known",
+      });
+    if (row.verify)
+      mocks.verify.mockResolvedValue({
+        ok: false,
+        kind: "private_state",
+        certainty: row.verify === "unknown" ? "unknown" : "known",
+        ...(row.verify.includes("_") ? { reason: row.verify } : {}),
+      });
+    await downloaded();
+    for (const [name, record] of Object.entries(row.files)) {
+      const at = located(name);
+      await fs.mkdir(path.dirname(at), { recursive: true, mode: 0o700 });
+      if (name.endsWith("/")) await fs.mkdir(at, { mode: 0o700 });
+      else
+        await put(
+          at,
+          typeof record === "string" ? recorded(record, row.phase) : record.raw,
+        );
+    }
+    const before = await seen();
+
+    const { ports } = await launch(false);
+    const answer = await ports.recover().catch(() => ({
+      ok: false as const,
+      code: "UPDATE_RECOVERY_UNAVAILABLE",
+      recoveryRequired: true,
+    }));
+    expect(
+      !answer.ok ? answer.code : answer.update === null ? "idle" : "ready",
+    ).toBe(row.answer);
+    if (!answer.ok)
+      expect(answer.recoveryRequired !== false).toBe(
+        !["UPDATE_ROLLED_BACK", "UPDATE_DOWNLOAD_INTERRUPTED"].includes(
+          answer.code,
+        ),
+      );
+
+    const now = await seen();
+    for (const name of Object.keys(row.after).filter((at) => at.endsWith("/")))
+      for (const at of before.keys())
+        if (at.startsWith(located(name))) before.delete(at);
+    for (const [name, record] of Object.entries(row.after)) {
+      const at = located(name);
+      if (record === null) {
+        before.delete(at);
+        continue;
+      }
+      const observed = /"observedAt":"([^"]+)"/u.exec(now.get(at) ?? "")?.[1];
+      before.set(
+        at,
+        recorded(record, row.phase).replace("<now>", observed ?? "no time"),
+      );
+    }
+    expect(Object.fromEntries(now)).toEqual(Object.fromEntries(before));
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.discover).not.toHaveBeenCalled();
+  });
 });

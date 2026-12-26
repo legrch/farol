@@ -148,10 +148,12 @@ type Package struct {
 	Notes          string
 }
 
-// Restored is what startup recovery found.
+// Restored is what startup recovery found. BlockedBy says why the package is still
+// here though a restart was asked for.
 type Restored struct {
-	Retained bool
-	Package  Package
+	Retained  bool
+	Package   Package
+	BlockedBy string
 }
 
 // Choices is what the owner chose about releases, as it is kept. The zero value

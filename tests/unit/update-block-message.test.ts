@@ -21,6 +21,12 @@ describe("update block messages", () => {
     expect(message).not.toBe(updateBlockMessage("UPDATE_UNKNOWN_CODE"));
   });
 
+  it("says that a helper which did not start changed nothing", () => {
+    expect(updateBlockMessage("UPDATE_HELPER_NOT_STARTED")).toBe(
+      "Nothing was installed or changed, and the downloaded update is kept.",
+    );
+  });
+
   it("tells a recipient of an unpublished copy where to get Farol", () => {
     for (const code of [
       "UPDATE_BASELINE_ADOPTION_REQUIRED",

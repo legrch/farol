@@ -80,6 +80,8 @@ export const pendingCodes = [
   "reserved",
   "result-ready",
   "running",
+  // A start of the updater asks for the accepted source before it goes on.
+  "source",
   "starting",
   "startup",
   "steered",

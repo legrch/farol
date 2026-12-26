@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
 func fixture(version string) []byte {
@@ -34,5 +36,24 @@ func TestCanonicalRejects(t *testing.T) {
 		if canonical(data) {
 			t.Errorf("accepted %d: %q", i, data)
 		}
+	}
+}
+
+func TestABindingIsWrittenAsItIsRead(t *testing.T) {
+	op := release.Operation{ID: strings.Repeat("a", 32), Source: release.Build{Digest: strings.Repeat("1", 64), Version: "0.2.4", BuildID: strings.Repeat("2", 64)}}
+	op.Target = op.Source
+	golden, err := os.ReadFile("testdata/slot-binding.bytes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, ok := Bytes(op, true); !ok || string(data) != string(golden) {
+		t.Errorf("%v %s", ok, data)
+	}
+	if data, ok := Bytes(op, false); !ok || !strings.HasPrefix(string(data), `{"installLocation":"legacy",`) {
+		t.Errorf("%v %s", ok, data)
+	}
+	op.ID = "none"
+	if _, ok := Bytes(op, true); ok {
+		t.Error("an operation without a name was bound")
 	}
 }

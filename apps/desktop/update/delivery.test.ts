@@ -14,6 +14,20 @@ const ok = (data: unknown): Outcome => ({ status: "ok", data }) as Outcome;
 const state = (fields: object) => ok(fields);
 const done = (result: unknown) => state({ state: "done", result });
 
+const start = {
+  slot: "/Applications/Farol.app",
+  version: "0.5.34",
+  buildVersion: "89",
+  buildId: "a".repeat(64),
+  sourceCommit: "b".repeat(40),
+  sourceTreeDigest: "c".repeat(64),
+  channel: "stable",
+  source: {
+    digest: "d".repeat(64),
+    image: { extractor: "/x", verifier: "/v", node: "/n" },
+  },
+} as const;
+
 /** A core whose waits answer one after another; every request is kept. */
 function core(waits: Answer[], begins: Answer[] = []) {
   const requests: { method: string; body: Json; operationId?: string }[] = [];
@@ -61,27 +75,24 @@ describe("the update that Go brings in", () => {
       discard: "ReleaseDeliveryHandle",
       verify: "ReleaseDeliveryPackage",
       reclaim: "ReleaseDeliveryPackage",
-      cleanup: "Empty",
-      reconcile: "Empty",
+      settle: "ReleaseDeliverySettle",
       sweep: "ReleaseDeliverySweep",
     };
     const served = core([
-      done({ complete: true, incomplete: false, kept: 0 }),
-      done({}),
+      done({ outcome: "settled", phase: "completed" }),
       done({ manifest, notes: "notes" }),
       done({ handle: "/h", downloadId: id }),
-      done({}),
+      done({ record: digest }),
       done({ app: "/a" }),
       done({}),
       done({}),
       done({ more: true, digest: false, kept: ["why"] }),
     ]);
     const delivery = over(served);
-    expect(await delivery.cleanup()).toEqual({
+    expect(await delivery.settle(start)).toEqual({
       ok: true,
-      value: { complete: true, incomplete: false, kept: 0 },
+      value: { outcome: "settled", phase: "completed" },
     });
-    await delivery.reconcile();
     expect(
       await delivery.find({ version: "0.5.34", buildVersion: "89" }, "stable"),
     ).toEqual({ ok: true, value: { manifest, notes: "notes" } });
@@ -89,7 +100,10 @@ describe("the update that Go brings in", () => {
       ok: true,
       value: { handle: "/h", downloadId: id },
     });
-    await delivery.retain("/h");
+    expect(await delivery.retain("/h")).toEqual({
+      ok: true,
+      value: { record: digest },
+    });
     const archive = { handle: "/h", downloadId: id, manifest };
     expect(await delivery.verify(archive)).toEqual({
       ok: true,
@@ -106,8 +120,7 @@ describe("the update that Go brings in", () => {
     expect(served.begun().map(({ body }) => (body as { kind: string }).kind))
       // Each kind once, in the order asked for.
       .toEqual([
-        "cleanup",
-        "reconcile",
+        "settle",
         "find",
         "download",
         "retain",
@@ -156,7 +169,7 @@ describe("the update that Go brings in", () => {
 
   it("keeps what Go says of a failure", async () => {
     const failed = (fields: object) =>
-      over(core([state({ state: "failed", ...fields })])).reconcile();
+      over(core([state({ state: "failed", ...fields })])).discard("/h");
     expect(
       await failed({
         code: "UPDATE_RATE_LIMITED",
@@ -246,9 +259,9 @@ describe("the update that Go brings in", () => {
     const lost = core([]);
     const next = core([done({})]);
     const delivery = over(lost);
-    await expect(delivery.reconcile()).rejects.toThrow();
+    await expect(delivery.discard("/h")).rejects.toThrow();
     delivery.over(next);
-    expect(await delivery.reconcile()).toMatchObject({ ok: true });
+    expect(await delivery.discard("/h")).toMatchObject({ ok: true });
     expect(lost.begun()).toHaveLength(1);
   });
 

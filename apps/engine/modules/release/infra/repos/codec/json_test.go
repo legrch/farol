@@ -120,7 +120,7 @@ func releasedRecords(t *testing.T) []releasedRecord {
 		{"ready", reader(DecodeRetained)},
 		{"receipt", reader(DecodeReceipt)},
 		{"download", reader(DecodeDownload)},
-		{"restore", boundReader(DecodeRestore)},
+		{"restore", reader(DecodeRestore)},
 		{"journal", boundReader(DecodeJournal)},
 		// Only the desktop reads these.
 		{"cleanup", nil}, {"skipped", nil}, {"postponed", nil}, {"seen", nil}, {"automatic", nil}, {"install on Quit", nil},
@@ -226,6 +226,20 @@ func TestRepeatedKeyIsRefusedAtEveryDepth(t *testing.T) {
 					t.Errorf("%s: %q twice at byte %d: %v, %v", r.name, spelling, at[0], value, err)
 				}
 			}
+		}
+	}
+}
+
+// The desktop tells a record that is damaged from one of an unknown form.
+func TestDamagedIsWhatNoRecordCanBe(t *testing.T) {
+	for _, data := range []string{"", "{", "null", " null\n", `{"a":1,"a":2}`, "{} {}", "\ufeff{}", "\"\xff\"", `"` + strings.Repeat("a", MaxRecordBytes) + `"`} {
+		if !Damaged([]byte(data)) {
+			t.Errorf("%.20q passes", data)
+		}
+	}
+	for _, data := range []string{"{}\n", "[]", `{"a":null}`} {
+		if Damaged([]byte(data)) {
+			t.Errorf("%q does not", data)
 		}
 	}
 }

@@ -5,6 +5,7 @@ package delivery
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -56,12 +57,24 @@ func encode(value any) ([]byte, error) {
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	err := encoder.Encode(value)
-	return out.Bytes(), err
+	return separators.ReplaceAllFunc(out.Bytes(), func(escape []byte) []byte {
+		switch string(escape) {
+		case `\u2028`:
+			return []byte("\u2028")
+		case `\u2029`:
+			return []byte("\u2029")
+		}
+		return escape
+	}), err
 }
+
+// separators finds every escape, so that a backslash is never taken for the start
+// of one. Go escapes the two line separators of Unicode, and JavaScript does not.
+var separators = regexp.MustCompile(`\\(?:u[0-9a-f]{4}|.)`)
 
 // Pending is the record of the download that began.
 func (r *Repo) Pending(root string) (*delivery.Intent, error) {
-	data, written, err := r.read(root, intentFile)
+	data, written, err := r.find(root, intentFile)
 	if err != nil || data == nil {
 		return nil, err
 	}
@@ -104,7 +117,7 @@ func (r *Repo) Interrupt(root string, value delivery.Intent, at int64) error {
 		Intent   intent `json:"intent"`
 		Outcome  string `json:"outcome"`
 		Observed string `json:"observedAt"`
-	}{"farol.interrupted-download/1", intentOf(value), "producer-ended-stage-removed", time.UnixMilli(at).UTC().Format("2006-01-02T15:04:05.000Z")})
+	}{"farol.interrupted-download/1", intentOf(value), "producer-ended-stage-removed", time.UnixMilli(at).UTC().Format(instantForm)})
 	if err != nil {
 		return err
 	}

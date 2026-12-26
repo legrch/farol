@@ -21,11 +21,11 @@ var kept = RetainCommand{Root: root, Handle: at + "/handle"}
 func TestRetainOffersBeforeItLetsAnythingGo(t *testing.T) {
 	m := newMachine()
 	s := m.downloaded(t)
-	if _, err := s.Retain(t.Context(), kept); err != nil {
+	if got, err := s.Retain(t.Context(), kept); err != nil || got.Record != "the offer" {
 		t.Fatal(err)
 	}
 	m.took(t, "offer", "remove package", "settle")
-	if *m.ready != (delivery.Ready{Handle: at + "/handle", ID: name, Manifest: release, Notes: "notes"}) || len(m.folders) != 1 {
+	if *m.ready != (delivery.Ready{Handle: at + "/handle", ID: name, Manifest: newer, Notes: "notes"}) || len(m.folders) != 1 {
 		t.Errorf("%+v, %v", m.ready, m.folders)
 	}
 	// It is offered once.

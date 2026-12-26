@@ -165,14 +165,9 @@ export const stores = {
     release: ["record", "records", "receipt", "intent", "cleanup"]
       .map((name) => `${desktop}/update/${name}.ts`)
       .concat(`${oldDesktop}/installed-adoption.ts`),
-    current: [
-      "record",
-      "records",
-      "receipt",
-      "intent",
-      "cleanup",
-      "adoption",
-    ].map((name) => `${desktop}/update/${name}.ts`),
+    current: ["record", "records", "receipt", "intent", "adoption"].map(
+      (name) => `${desktop}/update/${name}.ts`,
+    ),
   },
   "quit-receipt": {
     rewritten: true,

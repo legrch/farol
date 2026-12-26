@@ -22,6 +22,8 @@ const messages: Readonly<Record<string, string>> = {
     "Farol could not confirm that other work (an update, a quit, a settings change or a task) had ended, so it did not restart.",
   UPDATE_RESTORE_NOT_READY:
     "An earlier restore of the previous version is not settled, so this update cannot start yet.",
+  UPDATE_HELPER_NOT_STARTED:
+    "Nothing was installed or changed, and the downloaded update is kept.",
   UPDATE_DISK_FULL:
     "The disk is full, so Farol could not check or prepare the downloaded update. Free disk space, then quit and reopen Farol.",
   UPDATE_WORK_DRAIN_UNCONFIRMED:

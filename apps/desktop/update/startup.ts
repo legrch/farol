@@ -45,7 +45,11 @@ import {
   readRestoreIntent,
   writeRecord,
 } from "./records";
-import { installedUpdateStartupDecision, startupHelperState } from "./decision";
+import {
+  installedUpdateStartupDecision,
+  restartNotBegun,
+  startupHelperState,
+} from "./decision";
 import { observeHelper, type ProcessRead } from "./process";
 import { buildRefused, launchOperation } from "./launch";
 import {
@@ -129,6 +133,10 @@ export type InstalledUpdateRelaunchOptions = Readonly<{
       timeoutMs: number,
     ): Promise<unknown>;
     readProcess: ProcessRead;
+    // Only of a restart that names no helper; without them it stays refused.
+    readEntries?(directory: string): Promise<string[]>;
+    writtenAt?(file: string): Promise<number>;
+    bootedAt?(): number;
     // Startup adoption only: real-absence probe and atomic record publisher.
     recordAbsent?: typeof recordAbsent;
     writeRecord?: (file: string, value: unknown) => Promise<void>;
@@ -398,6 +406,37 @@ export function createStartup(ports: StartupPorts) {
     return installerManifestForAdoption(raw, profile, build);
   }
 
+  // Without what these reads say, nothing is known of a restart.
+  async function neverBegan(
+    options: InstalledUpdateRelaunchOptions,
+    root: string,
+    facts: Omit<
+      Parameters<typeof restartNotBegun>[0],
+      "entries" | "bindingFile" | "writtenAt" | "bootedAt"
+    >,
+  ): Promise<boolean> {
+    const reads = options.observation ?? {
+      readEntries: (directory: string) => fs.readdir(directory),
+      writtenAt: async (file: string) => (await fs.lstat(file)).mtimeMs,
+      bootedAt: () => Date.now() - os.uptime() * 1000,
+    };
+    if (!reads.readEntries || !reads.writtenAt || !reads.bootedAt) return false;
+    try {
+      return restartNotBegun({
+        ...facts,
+        entries: await reads.readEntries(
+          path.join(root, facts.operation.operationId),
+        ),
+        bindingFile: ports.slotBinding.file,
+        // The record was read before: another one would be younger.
+        writtenAt: await reads.writtenAt(path.join(root, "ready.json")),
+        bootedAt: reads.bootedAt(),
+      });
+    } catch {
+      return false;
+    }
+  }
+
   // Ordinary public-slot startup must satisfy AttestedCore's immutable-tree
   // contract before any backend binary is spawned. Baselines authenticate code;
   // runtime lifetime and updater recovery still keep their independent gates.
@@ -600,7 +639,20 @@ export function createStartup(ports: StartupPorts) {
         running: build,
         operation: op,
       });
-      if (!decision.mayStart)
+      if (
+        !decision.mayStart &&
+        !(
+          record === readyRecord &&
+          (await neverBegan(options, root, {
+            phase: journal?.phase ?? null,
+            helperNamed: !!record.helper,
+            restorePending: pending !== null,
+            installed,
+            running: build,
+            operation: op,
+          }))
+        )
+      )
         throw new Error(
           helper === "live" || helper === "unknown"
             ? "UPDATE_HELPER_EXIT_UNCONFIRMED"

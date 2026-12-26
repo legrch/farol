@@ -30,6 +30,8 @@ type system struct {
 	rename func(fromDir int, from string, toDir int, to string) error
 	sync   func(*os.File) error
 	unlink func(dir int, name string, flags int) error
+	// clear removes a name with all that is below it.
+	clear func(held *os.Root, name string) error
 }
 
 // Repo is the disk behind the update root.
@@ -42,7 +44,7 @@ var (
 
 // New uses the disk of this machine.
 func New() *Repo {
-	return &Repo{system: system{create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat}}
+	return &Repo{system: system{create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
 }
 
 // ID is a new name of 32 hexadecimal digits.
@@ -111,6 +113,9 @@ func ReadUpTo(at int, name string, most int64) ([]byte, time.Time, error) {
 	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
 		return nil, time.Time{}, nil
+	} else if errors.Is(err, unix.ELOOP) {
+		// A link, which is no record.
+		return nil, time.Time{}, codec.Invalid
 	} else if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -150,8 +155,12 @@ func (r *Repo) absent(root, name string) bool {
 		return false
 	}
 	defer func() { _ = directory.Close() }()
+	return r.absentIn(int(directory.Fd()), name)
+}
+
+func (*Repo) absentIn(at int, name string) bool {
 	var info unix.Stat_t
-	return errors.Is(unix.Fstatat(int(directory.Fd()), name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
+	return errors.Is(unix.Fstatat(at, name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
 }
 
 // remove takes a record away, for good once it returns.
@@ -161,6 +170,10 @@ func (r *Repo) remove(root, name string) error {
 		return err
 	}
 	defer func() { _ = directory.Close() }()
+	return r.drop(directory, name)
+}
+
+func (r *Repo) drop(directory *os.File, name string) error {
 	trace.Step("unlink " + name)
 	if err := r.system.unlink(int(directory.Fd()), name, 0); err != nil {
 		return err

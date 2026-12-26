@@ -54,3 +54,24 @@ func TestAProducerHasEndedOnlyIfThatIsCertain(t *testing.T) {
 		})
 	}
 }
+
+func TestAProcessIsGoneOnlyIfTheTableWasReadWithoutIt(t *testing.T) {
+	b := newBench(t, nil, "", "")
+	for name, row := range map[string]struct {
+		seen client.ProcessObservation
+		fail error
+		want bool
+	}{
+		"there is none":      {client.ProcessObservation{Presence: client.ProcessAbsent}, nil, true},
+		"one has the id":     {client.ProcessObservation{Presence: client.ProcessPresent, Start: ownStart}, nil, false},
+		"the table was lost": {client.ProcessObservation{Presence: client.ProcessAbsent}, errors.New("ps failed"), false},
+	} {
+		b.children, b.readFail = row.seen, row.fail
+		if got := b.Gone(t.Context(), 1); got != row.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if at, known := b.Booted(); !known || at <= 0 {
+		t.Error(at, known)
+	}
+}

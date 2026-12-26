@@ -111,6 +111,7 @@ export type InstalledUpdaterPorts = Readonly<{
     | Readonly<{
         ok: true;
         update: ReadyUpdate | null;
+        blockedBy?: string;
       }>
     | KnownFailure
   >;

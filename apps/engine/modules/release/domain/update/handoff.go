@@ -3,7 +3,7 @@ package update
 const handoffUnknown = "UPDATE_HANDOFF_UNKNOWN"
 
 func (t *turn) restart(ticket ticket, confirmation bool, version string) {
-	permitted := t.view.BlockedBy == "" || confirmation && retryable(t.view.BlockedBy)
+	permitted := t.view.BlockedBy == "" || confirmation && confirmable(t.view.BlockedBy)
 	if t.closing() || t.lane.busy || t.view.Phase != Ready || !permitted || !t.retained ||
 		confirmation && (version != t.ready.Version || version != t.view.Version) {
 		t.done(ticket)

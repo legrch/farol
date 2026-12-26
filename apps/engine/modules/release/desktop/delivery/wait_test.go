@@ -54,7 +54,7 @@ func TestWaitIsForTheLastWorkAndABoundedTime(t *testing.T) {
 	if out := d.call("wait", map[string]any{"work": "none", "deadlineMillis": in(time.Second)}); out.Status != "refused" {
 		t.Errorf("%+v", out)
 	}
-	first := d.start("cleanup", struct{}{})
+	first := d.start("settle", starting)
 	for _, after := range []time.Duration{-time.Second, time.Minute} {
 		if out := d.call("wait", map[string]any{"work": first, "deadlineMillis": in(after)}); out.Status != "refused" {
 			t.Errorf("a deadline %s away: %+v", after, out)
@@ -62,7 +62,7 @@ func TestWaitIsForTheLastWorkAndABoundedTime(t *testing.T) {
 	}
 	for d.next(first).State == "running" {
 	}
-	d.do("cleanup", struct{}{})
+	d.do("settle", starting)
 	if out := d.call("wait", map[string]any{"work": first, "deadlineMillis": in(time.Second)}); out.Code != "update_delivery_other_work" {
 		t.Errorf("%+v", out)
 	}

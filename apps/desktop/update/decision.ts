@@ -63,3 +63,42 @@ export function installedUpdateStartupDecision(input: {
       input.running.version === accepted.version,
   };
 }
+
+// What the clock may have been set by between a record and the last boot.
+const CLOCK_STEP_MS = 10 * 60_000;
+
+/**
+ * The one row beside the table: a restart that names no helper, from before the
+ * last boot. Its helper was never sent a request, which goes out only once its pid
+ * is on the disk, so nothing was exchanged. The engine has to come up to end it,
+ * and judges it in full; this only lets the source start for that.
+ */
+export function restartNotBegun(input: {
+  phase: z.infer<typeof Journal>["phase"] | null;
+  helperNamed: boolean;
+  restorePending: boolean;
+  installed: z.infer<typeof AcceptedBuild>;
+  running: Pick<z.infer<typeof AcceptedBuild>, "version" | "buildId">;
+  operation: z.infer<typeof Operation>;
+  /** What the folder of the operation holds, and what a restart puts there first. */
+  entries: readonly string[];
+  bindingFile: string;
+  /** Epoch milliseconds: when the record was written, and the Mac last started. */
+  writtenAt: number;
+  bootedAt: number;
+}): boolean {
+  const { source } = input.operation;
+  return (
+    input.phase === null &&
+    !input.helperNamed &&
+    !input.restorePending &&
+    sameBuild(input.installed, source) &&
+    input.running.buildId === source.buildId &&
+    input.running.version === source.version &&
+    input.entries.includes(input.bindingFile) &&
+    input.entries.every(
+      (name) => name === input.bindingFile || name === "staged.app",
+    ) &&
+    input.bootedAt - input.writtenAt > CLOCK_STEP_MS
+  );
+}

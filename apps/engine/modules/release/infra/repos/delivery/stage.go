@@ -101,38 +101,81 @@ func (r *Repo) Retire(root, name string, is delivery.Identity) error {
 // meanwhile keeps its content, and then removes the name.
 func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 	trace.Step("rm download.removing")
-	path := filepath.Join(root, name)
-	held, err := os.OpenRoot(path)
+	held, err := hold(root, name)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = held.Close() }()
-	itself, err := held.Open(".")
-	if err != nil {
-		return err
+	defer held.close()
+	if held.is != is {
+		return errChanged
 	}
-	defer func() { _ = itself.Close() }()
-	directory, err := stage.Private(root)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = directory.Close() }()
-	var opened unix.Stat_t
-	found, err := look(int(directory.Fd()), name)
-	if err != nil || found == nil || !found.Private || found.Identity != is || unix.Fstat(int(itself.Fd()), &opened) != nil || !Leads(opened, is) {
-		return errors.Join(errChanged, err)
-	}
-	names, err := itself.Readdirnames(-1)
+	names, err := held.itself.Readdirnames(-1)
 	if err != nil {
 		return err
 	}
 	for _, entry := range names {
-		if err := held.RemoveAll(entry); err != nil {
+		if err := r.system.clear(held.below, entry); err != nil {
 			return err
 		}
 	}
-	if err := r.system.unlink(int(directory.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+	if err := r.system.unlink(int(held.in.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
-	return r.system.sync(directory)
+	return r.system.sync(held.in)
+}
+
+// holding is a private folder of the update root that is held: what is read and
+// removed through it is in this very one, whatever takes its name.
+type holding struct {
+	in, itself *os.File
+	below      *os.Root
+	name       string
+	is         delivery.Identity
+}
+
+func hold(root, name string) (*holding, error) {
+	in, err := stage.Private(root)
+	if err != nil {
+		return nil, err
+	}
+	f := &holding{in: in, name: name}
+	if f.below, err = os.OpenRoot(filepath.Join(root, name)); err == nil {
+		f.itself, err = f.below.Open(".")
+	}
+	var found *repo.DeliveryFound
+	if err == nil {
+		found, err = look(int(in.Fd()), name)
+	}
+	if err == nil && (found == nil || !found.Private) {
+		err = errChanged
+	}
+	if err == nil {
+		f.is = found.Identity
+		err = f.placed()
+	}
+	if err != nil {
+		f.close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// placed is nil while the name still leads to the held folder.
+func (f *holding) placed() error {
+	var opened unix.Stat_t
+	found, err := look(int(f.in.Fd()), f.name)
+	if err != nil || found == nil || found.Identity != f.is || unix.Fstat(int(f.itself.Fd()), &opened) != nil || !Leads(opened, f.is) {
+		return errors.Join(errChanged, err)
+	}
+	return nil
+}
+
+func (f *holding) close() {
+	if f.itself != nil {
+		_ = f.itself.Close()
+	}
+	if f.below != nil {
+		_ = f.below.Close()
+	}
+	_ = f.in.Close()
 }

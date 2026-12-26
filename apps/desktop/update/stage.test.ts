@@ -14,9 +14,7 @@ import {
   emptyRecoveryOutcome,
   handoffAdmitted,
   helperNoEffectCode,
-  historicalReceiptSuperseded,
   increasingRelease,
-  keptExtractionFencesVerification,
   prepareFailureHandoff,
   preparationUnreconciled,
   quitDeadlineExpired,
@@ -190,30 +188,6 @@ describe("download staging", () => {
     expect(claimableInterruptedDownload(stage("downloading"))).toBe(true);
   });
 
-  describe("keptExtractionFencesVerification", () => {
-    it("fences a retained package's verification when the pass kept any extraction", () => {
-      expect(
-        keptExtractionFencesVerification({
-          kept: [{ entry: "/r/download-x/farol-update-verify-a" }],
-          incomplete: false,
-        }),
-      ).toBe(true);
-    });
-    it("fences when an error cut the pass short, even with nothing kept", () => {
-      expect(
-        keptExtractionFencesVerification({ kept: [], incomplete: true }),
-      ).toBe(true);
-    });
-    it("does not fence when the pass kept nothing (all reclaimed or none found)", () => {
-      expect(
-        keptExtractionFencesVerification({ kept: [], incomplete: false }),
-      ).toBe(false);
-    });
-    it("does not fence without a pass (supervised, or the pass failed)", () => {
-      expect(keptExtractionFencesVerification(null)).toBe(false);
-    });
-  });
-
   it("detects a stage directory that is no longer the recorded one", () => {
     const recorded = { dev: "1", ino: "2", birthtimeNs: "3" };
     const same = { dev: 1n, ino: 2n, birthtimeNs: 3n };
@@ -286,80 +260,6 @@ describe("download staging", () => {
         interruptedDownload: false,
       }),
     ).toBe("none");
-  });
-});
-
-describe("historical receipt superseded", () => {
-  const compareVersions = (left: string, right: string) =>
-    left === right ? 0 : left > right ? 1 : -1;
-  const historical = (
-    phase: string,
-    runningBuildId: string,
-    withOperation = true,
-  ) =>
-    ({
-      phase,
-      runningBuildId,
-      operation: withOperation ? operation : null,
-    }) as Parameters<typeof historicalReceiptSuperseded>[0]["historical"];
-  const newer = { buildId: d("9"), version: "2.0.0" };
-  const check = (
-    h: ReturnType<typeof historical>,
-    run: { buildId: string; version: string } = newer,
-  ) =>
-    historicalReceiptSuperseded({
-      historical: h,
-      running: run,
-      compareVersions,
-    });
-
-  it("accepts a completed receipt seen by a strictly newer build", () => {
-    expect(check(historical("completed", target.buildId))).toBe(true);
-  });
-  it("accepts a rolled-back receipt anchored on its source", () => {
-    expect(check(historical("rolled_back", source.buildId))).toBe(true);
-  });
-  it.each(["verified", "launch_requested", "cancelled", "prepared"])(
-    "never settles an unsettled phase %s",
-    (phase) => {
-      expect(check(historical(phase, target.buildId))).toBe(false);
-      expect(check(historical(phase, source.buildId))).toBe(false);
-    },
-  );
-  it("requires the receipt to be anchored on the settled build", () => {
-    expect(check(historical("completed", source.buildId))).toBe(false);
-    expect(check(historical("rolled_back", target.buildId))).toBe(false);
-  });
-  it("requires an operation", () => {
-    expect(check(historical("completed", target.buildId, false))).toBe(false);
-  });
-  it("is not superseded by the target build itself", () => {
-    expect(
-      check(historical("completed", target.buildId), {
-        buildId: target.buildId,
-        version: "2.0.0",
-      }),
-    ).toBe(false);
-  });
-  it.each([
-    ["the same version", "1.2.4"],
-    ["an older version", "1.0.0"],
-  ])("requires a strictly newer version, not %s", (_name, version) => {
-    expect(
-      check(historical("completed", target.buildId), {
-        buildId: d("9"),
-        version,
-      }),
-    ).toBe(false);
-  });
-  it("is not superseded when versions are incomparable", () => {
-    expect(
-      historicalReceiptSuperseded({
-        historical: historical("completed", target.buildId),
-        running: newer,
-        compareVersions: () => null,
-      }),
-    ).toBe(false);
   });
 });
 

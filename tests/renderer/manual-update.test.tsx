@@ -276,6 +276,7 @@ it.each([
   "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
   "UPDATE_WORK_PENDING",
   "UPDATE_RESTORE_NOT_READY",
+  "UPDATE_HELPER_NOT_STARTED",
 ])(
   "allows a new version-bound admission check after known pre-dispatch refusal %s",
   async (blockedBy) => {

@@ -9,8 +9,8 @@ import (
 // RetainCommand names the package that Download returned.
 type RetainCommand struct{ Root, Handle string }
 
-// RetainResult is empty: the record of the ready update is on disk.
-type RetainResult struct{}
+// RetainResult is the digest of the record of the ready update.
+type RetainResult struct{ Record string }
 
 // Retain records the downloaded update as ready. The archive stays and is
 // verified again before it is installed; the unpacked package goes.
@@ -20,12 +20,12 @@ func (s *Service) Retain(_ context.Context, command RetainCommand) (*RetainResul
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
-	err := s.Records.Offer(held.root, delivery.Ready{Handle: held.handle, ID: held.id, Manifest: held.release, Notes: held.notes})
+	record, err := s.Records.Offer(held.root, delivery.Ready{Handle: held.handle, ID: held.id, Manifest: held.release, Notes: held.notes})
 	if err == nil {
 		if s.discard() != nil || s.Records.Settle(held.root) != nil {
 			return nil, unknown
 		}
-		return &RetainResult{}, nil
+		return &RetainResult{Record: record}, nil
 	}
 	// A write whose answer was lost may have taken place. Unless the record is
 	// certainly not there, the archive belongs to it.

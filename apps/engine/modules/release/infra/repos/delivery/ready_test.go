@@ -21,15 +21,16 @@ func TestAReadyUpdateIsRecordedAsTheDesktopReadsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for notes, field := range map[string]string{"": "", "A <b> & more": `"notes":"A <b> & more",`} {
-		if err := r.Offer(root, delivery.Ready{Handle: "/h", ID: id, Manifest: manifest, Notes: notes}); err != nil {
-			t.Fatal(err)
+		record, err := r.Offer(root, delivery.Ready{Handle: "/h", ID: id, Manifest: manifest, Notes: notes})
+		if err != nil || record != digestOf([]byte(content(t, root, readyFile))) {
+			t.Fatal(record, err)
 		}
 		want := `{"schema":"farol.ready-update/1","handle":"/h","manifest":` + string(raw) + `,` + field + `"operation":null,"downloadId":"` + id + `"}` + "\n"
 		if got := content(t, root, readyFile); got != want || !r.Offered(root) {
 			t.Errorf("record = %s, want %s", got, want)
 		}
 	}
-	if r.Offer(root, delivery.Ready{Handle: "/h", ID: "short", Manifest: manifest}) == nil {
+	if _, err := r.Offer(root, delivery.Ready{Handle: "/h", ID: "short", Manifest: manifest}); err == nil {
 		t.Error("a record that no reader takes was written")
 	}
 }

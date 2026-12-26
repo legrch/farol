@@ -10,7 +10,7 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
@@ -120,9 +120,9 @@ import {
   readRecord,
   readRestoreIntent,
   repairDirectoryIdentity,
+  recordBytes,
   writeRecord,
 } from "./records";
-import { settleCleanupMarker } from "./cleanup";
 import { installedUpdateStartupDecision, startupHelperState } from "./decision";
 import { createPreferences } from "./preference";
 import { observeHelper } from "./process";
@@ -151,11 +151,9 @@ import {
   downloadIntentConflicts,
   downloadRecoveryAtStartup,
   downloadStageIdentityChanged,
-  keptExtractionFencesVerification,
   emptyRecoveryOutcome,
   handoffAdmitted,
   helperNoEffectCode,
-  historicalReceiptSuperseded,
   increasingRelease,
   prepareFailureHandoff,
   preparationUnreconciled,
@@ -1377,7 +1375,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (downloadsCancelled) transport.cancelPending();
     downloadId = id;
   };
-  // The two uses of a kept archive after its download, whoever has them done.
+  // The check of a kept archive after its download, whoever does it.
   const verifyKept = async (
     handle: string,
     manifest: RetainedReleaseManifest,
@@ -1402,10 +1400,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           ...(opened.reason ? { reason: opened.reason } : {}),
         };
   };
-  const reclaimKept = (handle: string, manifest: RetainedReleaseManifest) =>
-    delivery
-      ? delivery.reclaim({ handle, downloadId, manifest })
-      : transport.reclaimRetained(handle, manifest);
   let transportOutcomeUnknown = false;
   let stagedDownloadHandle: string | null = null;
   const pendingDownloadFile = path.join(root, "download-pending.json");
@@ -1470,6 +1464,28 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const adoptedFile = path.join(root, ADOPTED_BASELINE_FILE);
   const restoreFile = path.join(root, "restore-pending.json");
   let declinedBuildId: string | null = null;
+  // The digest of the ready record that this start admitted, or wrote since. Any
+  // other content is somebody else's, and a restart does not write over it.
+  let readyDigest: string | null = null;
+  const writeReady = async (beforeEffect?: () => void) => {
+    readyDigest = null;
+    const digest = createHash("sha256")
+      .update(recordBytes(retained))
+      .digest("hex");
+    await writeRecord(readyFile, retained, beforeEffect);
+    readyDigest = digest;
+  };
+  const readReady = (file: string) =>
+    readRecord(file, true, (digest) => {
+      readyDigest = digest;
+    });
+  const readyUnchanged = async (): Promise<boolean> => {
+    let digest: string | null = null;
+    await readRecord(readyFile, true, (value) => {
+      digest = value;
+    }).catch(() => undefined);
+    return digest !== null && digest === readyDigest;
+  };
 
   const runTrusted = async (
     entry: string,
@@ -1800,30 +1816,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       throw error;
     }
   };
-  // What the one cleanup of a start says to the recovery behind it.
-  type StartupReclaim = Readonly<{
-    complete: boolean;
-    incomplete: boolean;
-    kept: readonly unknown[];
-    root: Readonly<{ dev: bigint; ino: bigint }> | null;
-  }>;
-  // Go cleans up behind the app. A supervised controller never does.
-  const reclaimAtStartup = async (): Promise<StartupReclaim | null> => {
-    if (!delivery) return null;
-    const cleaned = await delivery.cleanup();
-    if (!cleaned.ok)
-      return { complete: false, incomplete: true, kept: [], root: null };
-    const { complete, incomplete, kept, device, inode } = cleaned.value;
-    return {
-      complete,
-      incomplete,
-      kept: Array.from({ length: kept }),
-      root:
-        device === undefined || inode === undefined
-          ? null
-          : { dev: BigInt(device), ino: BigInt(inode) },
-    };
-  };
   // The one place the supervised route, whose app is closed and which has no
   // engine, removes the stage of a download. It judges no extraction, so it
   // removes only what is certain to hold none: a stage that this very lifetime
@@ -1899,11 +1891,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
   ) => {
-    if (delivery) {
-      const reconciled = await delivery.reconcile();
-      if (!reconciled.ok) throw new Error(reconciled.code);
-      return;
-    }
     const download = intent.download;
     // Legacy intents have no producer/stage witness. Never guess their ownership.
     if (
@@ -2121,13 +2108,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     };
   };
 
-  // Recovery from the durable records. `stopAfterPreparation` runs only as far
-  // as the unfinished-copy reconciliation, which a standing cleanup fence must
-  // not keep from running.
+  // Recovery from the durable records behind a closed app, which has no engine to
+  // do it. `stopAfterPreparation` runs only as far as the unfinished-copy
+  // reconciliation, which a standing cleanup fence must not keep from running.
   const recoverFromRecords = async (
     stopAfterPreparation: boolean,
-    // The extraction reclaim of this startup pass, when it ran.
-    scan: StartupReclaim | null = null,
   ): ReturnType<InstalledUpdaterPorts["recover"]> => {
     // Presence, not content, decides each fence: a record holding JSON null is
     // present and invalid, and keeps recovery fenced like a corrupt one.
@@ -2141,7 +2126,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         recordAbsent,
       );
       pending = await readRestoreIntent(restoreFile, readRecord, recordAbsent);
-      raw = await readReadyRecord(readyFile, readRecord, recordAbsent);
+      raw = await readReadyRecord(readyFile, readReady, recordAbsent);
     } catch (error) {
       // Keep the classified code: the updater would otherwise collapse it
       // into the generic recovery-unavailable outcome.
@@ -2176,30 +2161,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       interruptedDownload = true;
     }
     const previous = fromReady ? null : await readRecord(receiptFile);
-    if (
-      !fromReady &&
-      previous !== null &&
-      !pending &&
-      !downloadIntent &&
-      !supervised &&
-      installLocation === "shared"
-    ) {
-      const historical = SavedReceipt.parse(previous);
-      if (
-        historicalReceiptSuperseded({
-          historical,
-          running: options.build,
-          compareVersions: compareReleaseVersions,
-        })
-      ) {
-        try {
-          await readAcceptedSource();
-          return { ok: true, update: null };
-        } catch {
-          return known("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
-        }
-      }
-    }
     if (raw === null && previous === null) {
       const empty = emptyRecoveryOutcome({
         restorePending: pending !== null,
@@ -2231,24 +2192,19 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     await selectDownload(retained.downloadId);
     const parsed = parseRetainedGithubReleaseManifest(retained);
     if (!parsed.ok) return known("UPDATE_RETAINED_MANIFEST_INVALID");
-    // A newly installed generation has not settled last-update.json yet.
-    // Authenticate observer code from this independently correlated operation,
-    // then leave all physical-pair and terminal checks to recovery below.
     const executionOperation =
       retained.operation ?? retained.preparation ?? pending?.operation;
     if (executionOperation) {
       if (receiptTargetMismatch(executionOperation, parsed.value))
         return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      const expected = [
-        executionOperation.source,
-        executionOperation.target,
-      ].find(
-        (value) =>
-          value.buildId === options.build.buildId &&
-          value.version === options.build.version,
-      );
-      if (!expected) return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      await captureExecution(expected, () => undefined);
+      if (
+        ![executionOperation.source, executionOperation.target].some(
+          (value) =>
+            value.buildId === options.build.buildId &&
+            value.version === options.build.version,
+        )
+      )
+        return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
     }
 
     if (
@@ -2291,7 +2247,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return known("UPDATE_PREPARATION_UNRECONCILED");
       await removePreparedCopy(op);
       retained = { ...retained, preparation: undefined };
-      await writeRecord(readyFile, retained);
+      await writeReady();
     }
     // The startup fence settles after this point has run, not before it.
     if (stopAfterPreparation) return { ok: true as const, update: null };
@@ -2357,7 +2313,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // operation no longer needs its archive. Reconcile a prior truncation
       // through the same private handle before acknowledging reclamation.
       if (!retained.archiveReleased) {
-        const reclaimed = await reclaimKept(retained.handle, parsed.value);
+        const reclaimed = await transport.reclaimRetained(
+          retained.handle,
+          parsed.value,
+        );
         if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
         retained = { ...retained, archiveReleased: true };
       }
@@ -2447,7 +2406,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         relation,
       })
     ) {
-      const reclaimed = await reclaimKept(retained.handle, parsed.value);
+      const reclaimed = await transport.reclaimRetained(
+        retained.handle,
+        parsed.value,
+      );
       if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
       await fs.unlink(readyFile);
       retained = null;
@@ -2461,15 +2423,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       )
     )
       return known("UPDATE_RETAINED_VERSION_MISMATCH");
-    // An extraction the reclaim kept is an earlier verification whose outcome
-    // is unknown (an interrupted manual Restart leaves one with no cleanup
-    // marker). The verifier allows one existing extraction, so a new
-    // verification would proceed beside it: refuse instead. Nothing is deleted,
-    // and the outcome is unresolved, never retryable.
-    if (keptExtractionFencesVerification(scan)) {
-      retained = null;
-      return known("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
-    }
     const check = await verifyKept(retained.handle, parsed.value);
     const verification = classifyPackageVerification(check, check.matches);
     if (verification !== "verified")
@@ -2489,84 +2442,102 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     };
   };
 
-  // Startup order: the extraction reclaim, once; the unfinished-copy
-  // reconciliation, which receives that report; the cleanup fence's settlement,
-  // which reads the same report; and only then the fence itself.
-  // A present record the strict reader refuses (JSON null, a repeated key,
-  // invalid UTF-8, a byte-order mark) is classified as such, whichever record
-  // it was: the updater would otherwise collapse the throw into the generic
-  // recovery-unavailable outcome. The fence stays either way.
-  const classifyInvalidRecord = async (
-    run: () => ReturnType<InstalledUpdaterPorts["recover"]>,
-  ): ReturnType<InstalledUpdaterPorts["recover"]> => {
+  // The supervised route judges no extraction, so it never lifts the cleanup
+  // fence: that is left to the engine of the next ordinary start. A present record
+  // the strict reader refuses (JSON null, a repeated key, invalid UTF-8, a
+  // byte-order mark) is classified as such, whichever record it was: the updater
+  // would otherwise collapse the throw into the generic recovery-unavailable
+  // outcome.
+  const recoverWithoutEngine: InstalledUpdaterPorts["recover"] = async () => {
     try {
-      return await run();
+      let fenced = true;
+      try {
+        fenced =
+          (await readCleanupMarker(cleanupFile, readRecord, recordAbsent)) !==
+          null;
+      } finally {
+        // An unfinished copy goes behind the fence too.
+        if (fenced) {
+          await recoverFromRecords(true).catch(() => undefined);
+          retained = null;
+        }
+      }
+      if (!fenced) return await recoverFromRecords(false);
+      return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
     } catch (error) {
       const code = invalidRecordCode(error);
       if (code !== null) return known(code);
       throw error;
     }
   };
-  const recoverAtStartup = async (): ReturnType<
-    InstalledUpdaterPorts["recover"]
-  > => {
-    let marker: unknown = null;
-    let unreadable: unknown = null;
-    try {
-      // Only a verified absence is "no marker"; a present marker holding JSON
-      // null is as unreadable as a corrupt one and keeps the fence.
-      marker = await readCleanupMarker(cleanupFile, readRecord, recordAbsent);
-    } catch (error) {
-      unreadable = error;
+  // Go reads the records and ends what an earlier process left. It asks for the
+  // accepted source only when its answer depends on it.
+  const settleByEngine = async (
+    owner: UpdateDelivery,
+  ): ReturnType<InstalledUpdaterPorts["recover"]> => {
+    const running = {
+      slot,
+      version: options.build.version,
+      buildVersion: options.build.buildVersion!,
+      buildId: options.build.buildId,
+      sourceCommit: options.build.sourceCommit,
+      sourceTreeDigest: options.build.sourceTreeDigest,
+      channel: releaseChannel(options.build.updateChannel),
+    };
+    let settled = await owner.settle(running);
+    if (settled.ok && settled.value.outcome === "source") {
+      const digest = await readAcceptedSource().then(
+        (accepted) => accepted.digest,
+        () => undefined,
+      );
+      const image = await deliveryImage().catch(() => undefined);
+      settled = await owner.settle({
+        ...running,
+        source: { ...(digest ? { digest } : {}), ...(image ? { image } : {}) },
+      });
     }
-    const fenced = marker !== null || unreadable !== null;
-    // The one startup pass, before any recovery. The fence's unfinished-copy
-    // reconciliation receives it, so an unfinished pass vetoes that removal
-    // instead of leaving it a first look of its own; the settlement below
-    // reads the same report.
-    const report = await reclaimAtStartup();
-    if (fenced) {
-      try {
-        await recoverFromRecords(true, report);
-      } catch {
-        // The fence below still applies; nothing here settles it.
-      }
-    }
-    if (fenced) {
-      let cleared = false;
-      let settlementRefusal: string | null = null;
-      if (unreadable === null) {
-        try {
-          cleared = await settleCleanupMarker({
-            root,
-            file: cleanupFile,
-            marker,
-            // This pass's outcome only, for the root this pass scanned.
-            extractionsGone: report?.complete === true,
-            rootIdentity: report?.root ?? null,
-            read: () =>
-              readCleanupMarker(cleanupFile, readRecord, recordAbsent),
-          });
-        } catch (error) {
-          // The marker stays either way. A re-read the strict reader refused
-          // is reported as that refusal, not as a generic staging outcome.
-          cleared = false;
-          settlementRefusal = invalidRecordCode(error);
-        }
-      }
-      if (!cleared) {
-        retained = null;
-        if (unreadable !== null) {
-          // Keep the classified code: the updater would otherwise collapse a
-          // throw into the generic recovery-unavailable outcome.
-          const code = invalidRecordCode(unreadable);
-          if (code !== null) return known(code);
-          throw unreadable;
-        }
-        return known(settlementRefusal ?? "UPDATE_STAGING_OUTCOME_UNKNOWN");
-      }
-    }
-    return classifyInvalidRecord(() => recoverFromRecords(false, report));
+    if (!settled.ok) return known(settled.code);
+    const { outcome, phase, blockedBy, record } = settled.value;
+    // It has been told all there is, and is not asked a third time.
+    if (outcome === "source") return known("UPDATE_RECOVERY_UNAVAILABLE");
+    declinedBuildId = settled.value.declinedBuildId ?? null;
+    if (outcome === "interrupted" || phase === "rolled_back")
+      return {
+        ok: false,
+        code:
+          outcome === "interrupted"
+            ? "UPDATE_DOWNLOAD_INTERRUPTED"
+            : "UPDATE_ROLLED_BACK",
+        recoveryRequired: false,
+      };
+    if (outcome !== "ready") return { ok: true, update: null };
+    // The restart begins from what Go has just admitted, not from another reading.
+    const { handle, manifest, notes, downloadId: id } = settled.value;
+    const admitted = Retained.safeParse({
+      schema: "farol.ready-update/1",
+      handle,
+      manifest,
+      ...(notes === undefined ? {} : { notes }),
+      operation: null,
+      ...(id === undefined ? {} : { downloadId: id }),
+    });
+    if (!admitted.success || record === undefined)
+      return known("UPDATE_RETAINED_MANIFEST_INVALID");
+    const kept = admitted.data;
+    const parsed = parseRetainedGithubReleaseManifest(kept);
+    if (!parsed.ok) return known("UPDATE_RETAINED_MANIFEST_INVALID");
+    await selectDownload(kept.downloadId);
+    retained = kept;
+    readyDigest = record;
+    return {
+      ok: true,
+      update: {
+        handle: kept.handle,
+        manifest: parsed.value,
+        ...(kept.notes ? { notes: kept.notes } : {}),
+      },
+      ...(blockedBy ? { blockedBy } : {}),
+    };
   };
 
   // Once a start has settled, the images of every earlier version go, behind
@@ -2601,7 +2572,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
   };
   const recoverAndRelease: InstalledUpdaterPorts["recover"] = async () => {
-    const recovered = await recoverAtStartup();
+    const recovered = await (delivery
+      ? settleByEngine(delivery)
+      : recoverWithoutEngine());
     if (
       (recovered.ok || recovered.recoveryRequired === false) &&
       !imagesAsked &&
@@ -3038,7 +3011,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       };
       if (delivery) {
         const offered = await delivery.retain(update.handle);
-        if (offered.ok) return undefined;
+        if (offered.ok) {
+          readyDigest = offered.value.record;
+          return undefined;
+        }
         if (offered.code === "UPDATE_READY_COMMIT_UNKNOWN")
           return {
             ok: false as const,
@@ -3050,7 +3026,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return known(offered.code);
       }
       try {
-        await writeRecord(readyFile, retained);
+        await writeReady();
       } catch (error) {
         // A lost acknowledgment may have committed ready.json. Keep that archive
         // for startup reconciliation; do not reclaim it as a failed write.
@@ -3192,6 +3168,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     } catch {
       return { status: "blocked", code: "UPDATE_RESTORE_NOT_READY" };
     }
+    // Nor may a restart begin from a record that nobody admitted.
+    try {
+      if (!(await wait(readyUnchanged)))
+        return { status: "blocked", code: "UPDATE_ORIGINAL_READY_CHANGED" };
+    } catch {
+      return { status: "blocked", code: "UPDATE_ORIGINAL_READY_CHANGED" };
+    }
     // Nor may an image be on its way out. The core itself has to say that none
     // is: the answer to a call may have been lost while it goes on.
     imagesFenced = true;
@@ -3281,7 +3264,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // The package is that of the release, so the release names it.
         const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
-        if (!firstRecheck.ok) {
+        // The check of the package took its time, and nothing is written yet.
+        const refused = !firstRecheck.ok
+          ? firstRecheck.code
+          : (await wait(readyUnchanged))
+            ? null
+            : "UPDATE_ORIGINAL_READY_CHANGED";
+        if (refused !== null) {
           // The next Restart of this launch unpacks the package again.
           if (
             !(await wait(() =>
@@ -3292,7 +3281,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               status: "unknown",
               code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
             };
-          return { status: "blocked", code: firstRecheck.code };
+          return { status: "blocked", code: refused };
         }
         const operationId = randomBytes(16).toString("hex");
         const operationRoot = path.join(root, operationId);
@@ -3319,7 +3308,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         ensureActive();
         if (quitContext) keepAdmission = true;
         retained = { ...retained, preparation: preparing };
-        await wait(() => writeRecord(readyFile, retained, ensureActive));
+        await wait(() => writeReady(ensureActive));
         if (quitContext)
           await wait(() =>
             writeRecord(
@@ -3344,7 +3333,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           try {
             await wait(() => removePreparedCopy(preparing, ensureActive));
             retained = { ...retained, preparation: undefined };
-            await wait(() => writeRecord(readyFile, retained, ensureActive));
+            await wait(() => writeReady(ensureActive));
           } catch {
             ensureActive();
             await wait(() =>
@@ -3388,10 +3377,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
           retained = { ...retained, operation: null, preparation: preparing };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           await wait(() => removePreparedCopy(preparing, ensureActive));
           retained = { ...retained, preparation: undefined };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           keepAdmission = false;
           return { status: "blocked", code: finalRecheck.code };
         }
@@ -3404,7 +3393,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // Durable dispatch intent precedes launch. A failed commit may already
         // have persisted dispatch, so keep admission even when its sync fails.
         keepAdmission = true;
-        await wait(() => writeRecord(readyFile, retained, ensureActive));
+        await wait(() => writeReady(ensureActive));
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),
         );
@@ -3464,9 +3453,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                   ...retained!,
                   helper: { pid: spawned.pid, processStart: null },
                 };
-                await wait(() =>
-                  writeRecord(readyFile, retained, ensureActive),
-                );
+                await wait(() => writeReady(ensureActive));
                 retained = {
                   ...retained,
                   helper: {
@@ -3476,9 +3463,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                     ),
                   },
                 };
-                await wait(() =>
-                  writeRecord(readyFile, retained, ensureActive),
-                );
+                await wait(() => writeReady(ensureActive));
               },
             },
           ).then((handoff) => {
@@ -3514,10 +3499,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             helper: null,
             preparation: preparing,
           };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           await wait(() => removePreparedCopy(preparing, ensureActive));
           retained = { ...retained, preparation: undefined };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           operation = null;
           keepAdmission = false;
           return {
