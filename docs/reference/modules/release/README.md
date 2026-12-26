@@ -219,7 +219,7 @@ installer dispatch. The class no longer says it.
 
 A search answers with facts and no judgement: the release, the build whose
 installation ended without success, and the Skip and Later record, or that it
-cannot be read. The desktop reads and writes that record; `domain/update/visible.go`
+cannot be read. The desktop reads and writes that record; `domain/update/offer.go`
 decides what it means:
 
 | The release                                                       | Shown                                   | Downloaded by the timer |

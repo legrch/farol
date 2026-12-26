@@ -19,7 +19,7 @@ func TestEveryEffectKindCarriesOnlyItsArguments(t *testing.T) {
 		Versioned: true, Version: "2.0.0", Reuse: true, Enabled: true, Scope: "download-and-install", Confirmed: "2.0.0", DeadlineAt: 5,
 	}
 	arguments := map[rules.EffectKind][]string{
-		rules.Publish: {"view"}, rules.CancelPending: {}, rules.RecoverRetained: {}, rules.Discover: {}, rules.Transfer: {},
+		rules.Publish: {"view"}, rules.CancelPending: {}, rules.RecoverRetained: {}, rules.Discover: {}, rules.Transfer: {"buildId"},
 		rules.Import: {}, rules.Retain: {"package"}, rules.SkipBuild: {"buildId"}, rules.DeferBuild: {"buildId"},
 		rules.Apply: {"package", "confirmedVersion"}, rules.ApplyQuitting: {"package", "deadlineAt"},
 		rules.DescribeNotice: {"view", "version", "reuse"}, rules.MarkSeen: {"key"},

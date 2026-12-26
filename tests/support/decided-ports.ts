@@ -4,7 +4,7 @@ import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/u
 /**
  * The ports as the TypeScript class takes them, for tests that drive the effects
  * with it. It stands for Go's judgement of what a search found, and proves
- * nothing about it: the rule is domain/update/visible.go of the release module.
+ * nothing about it: the rule is domain/update/offer.go of the release module.
  */
 export function decidedPorts(ports: InstalledUpdaterPorts): Decided {
   let shown = "";

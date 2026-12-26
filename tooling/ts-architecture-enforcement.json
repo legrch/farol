@@ -67,11 +67,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/operations/updater.ts",
-      "detail": "Imports module internals: src/modules/release/app/installed.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/adoption.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },

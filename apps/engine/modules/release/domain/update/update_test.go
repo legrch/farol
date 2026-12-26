@@ -90,7 +90,7 @@ var differences = map[string]difference{
 		reason: "an unknown staging outcome is never followed by another check or download",
 		steps: `[
 		 {"do":"download","reply":{"download":[{"ok":false,"code":"UPDATE_STAGING_OUTCOME_UNKNOWN"}]},
-		  "calls":[["publish","$view.downloading"],["download"],["publish","$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced"]],
+		  "calls":[["publish","$view.downloading"],["download","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],["publish","$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced"]],
 		  "view":"$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced","done":[["download"]]},
 		 {"do":"check","manual":true,"calls":[],"view":"$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced","done":[["check"]]},
 		 {"do":"download","calls":[],"view":"$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced","done":[["download"]]}]`,
@@ -99,7 +99,7 @@ var differences = map[string]difference{
 		reason: "a retention that may have been committed is never repeated",
 		steps: `[
 		 {"do":"download","reply":{"download":["$download.a"],"retain":[{"ok":false,"code":"UPDATE_READY_COMMIT_UNKNOWN"}]},
-		  "calls":[["publish","$view.downloading"],["download"],["retain","$update.a"],["publish",{"phase":"failed","code":"UPDATE_READY_COMMIT_UNKNOWN","recoveryRequired":true}]],
+		  "calls":[["publish","$view.downloading"],["download","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],["retain","$update.a"],["publish",{"phase":"failed","code":"UPDATE_READY_COMMIT_UNKNOWN","recoveryRequired":true}]],
 		  "view":{"phase":"failed","code":"UPDATE_READY_COMMIT_UNKNOWN","recoveryRequired":true},"done":[["download"]]},
 		 {"do":"check","manual":true,"calls":[],"done":[["check"]],
 		  "view":{"phase":"failed","code":"UPDATE_READY_COMMIT_UNKNOWN","recoveryRequired":true}}]`,
