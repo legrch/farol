@@ -379,18 +379,21 @@ describe("a downloaded update that a released version left ready", () => {
     "ready, copy being prepared",
     "ready, helper refused, copy still there",
   ] as const)(
-    "takes the unfinished copy away and offers it again: %s",
+    "preserves an unfinished copy without ownership evidence: %s",
     async (name) => {
       await downloaded();
       await operated(true);
       await write("ready.json", name);
-      expect(await recovered()).toMatchObject({ phase: "ready" });
-      expect(await exists(path.join(operationRoot(), "staged.app"))).toBe(
-        false,
-      );
-      const left = JSON.parse(await read(file("ready.json")));
-      expect(left).toMatchObject({ operation: null, downloadId });
-      expect(left).not.toHaveProperty("preparation");
+      const stage = path.join(operationRoot(), "staged.app");
+      await put(path.join(stage, "sentinel"), "foreign");
+      expect(await recovered()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_PREPARATION_UNRECONCILED",
+        recoveryRequired: true,
+      });
+      expect(await read(path.join(stage, "sentinel"))).toBe("foreign");
+      expect(await read(file("ready.json"))).toBe(text(name));
+      expect(mocks.verify).not.toHaveBeenCalled();
       expect(mocks.helper).not.toHaveBeenCalled();
     },
   );

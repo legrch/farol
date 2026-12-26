@@ -432,10 +432,7 @@
       },
       "closed": {
         "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {
-          "ready.json": "ready",
-          "operation/staged.app/": null
-        }
+        "after": {}
       }
     },
     {
@@ -509,6 +506,10 @@
       "after": {
         "ready.json": "ready",
         "operation/staged.app/": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
       }
     },
     {
@@ -577,6 +578,10 @@
       "after": {
         "ready.json": "ready with notes",
         "operation/staged.app/": null
+      },
+      "closed": {
+        "answer": "UPDATE_PREPARATION_UNRECONCILED",
+        "after": {}
       }
     },
     {
@@ -599,6 +604,10 @@
           "ready.json": "ready, helper refused",
           "operation/staged.app/": null
         }
+      },
+      "closed": {
+        "answer": "UPDATE_PREPARATION_UNRECONCILED",
+        "after": {}
       }
     },
     {
@@ -638,7 +647,11 @@
         }
       },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
-      "after": {}
+      "after": {},
+      "closed": {
+        "answer": "UPDATE_PREPARATION_UNRECONCILED",
+        "after": {}
+      }
     },
     {
       "name": "a preparation without its binding",
