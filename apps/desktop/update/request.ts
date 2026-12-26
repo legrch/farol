@@ -21,6 +21,7 @@ function reconciled(source: Build, target: Build) {
 export function applyRequest(input: {
   installLocation: "shared" | "legacy";
   operationId: string;
+  stagedIdentity?: Readonly<{ dev: string; ino: string; birthtimeNs: string }>;
   source: Build;
   target: Build;
   supervisedPredecessor?: Pick<
@@ -37,6 +38,15 @@ export function applyRequest(input: {
     action: "apply" as const,
     installLocation: input.installLocation,
     operationId: input.operationId,
+    ...(input.stagedIdentity
+      ? {
+          stagedIdentity: {
+            device: input.stagedIdentity.dev,
+            inode: input.stagedIdentity.ino,
+            birthtimeNs: input.stagedIdentity.birthtimeNs,
+          },
+        }
+      : {}),
     source: input.source,
     target: input.target,
     drain: reconciled(input.source, input.target),

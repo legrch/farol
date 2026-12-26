@@ -3497,6 +3497,29 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           keepAdmission = true;
           return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
         }
+        // Rechecking the browser may yield long enough for an identical
+        // directory to replace the application the engine prepared.
+        const proof = retained.stagedIdentity;
+        if (delivery) {
+          keepAdmission = true;
+          const observed = await wait(() =>
+            (options.physicalFiles ?? fs).lstat(
+              path.join(operationRoot, "staged.app"),
+              { bigint: true },
+            ),
+          );
+          if (
+            !proof ||
+            !observed.isDirectory() ||
+            (observed.mode & 0o722n) !== 0o700n ||
+            Number(observed.uid) !== process.getuid?.() ||
+            downloadStageIdentityChanged(observed, proof)
+          )
+            return {
+              status: "unknown",
+              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            };
+        }
         // A successful browser recheck does not admit a replacement record.
         // Leave the stage intact for its actual owner.
         if (!(await wait(readyUnchanged))) {
@@ -3522,6 +3545,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             applyRequest({
               installLocation,
               operationId,
+              ...(proof ? { stagedIdentity: proof } : {}),
               source,
               target,
               ...(supervised

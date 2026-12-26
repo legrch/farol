@@ -234,6 +234,9 @@ export async function startInstalledUpdateHelper(
   // Pin the request before asynchronous preflight; later caller mutation cannot
   // change either the bytes sent or the identity expected in the acknowledgment.
   const fields: InstalledUpdateFields = {
+    ...(input.stagedIdentity
+      ? { stagedIdentity: { ...input.stagedIdentity } }
+      : {}),
     ...(input.relaunchPresentation !== undefined
       ? { relaunchPresentation: input.relaunchPresentation }
       : {}),

@@ -3454,6 +3454,46 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  it("rejects identical staged bytes under a replacement inode during admission", async () => {
+    let displaced = "";
+    const recheck = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockImplementationOnce(async () => {
+        const { preparation } = JSON.parse(await fs.readFile(ready, "utf8"));
+        displaced = path.join(
+          path.dirname(ready),
+          preparation.operationId,
+          "staged.app",
+        );
+        const original = path.join(root, "original.app");
+        await fs.rename(displaced, original);
+        await fs.cp(original, displaced, { recursive: true });
+        return { ok: true };
+      });
+    const c = (await createClassRuntime({
+      ...options(),
+      acquireAdmission: async () => ({ ok: true, release, recheck }),
+    }))!;
+    await c.initialize();
+    await c.check();
+    await c.download();
+    await c.restart();
+    expect(c.snapshot()).toMatchObject({
+      phase: "failed",
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      recoveryRequired: true,
+    });
+    expect(JSON.parse(await fs.readFile(ready, "utf8")).operation).toBeNull();
+    await c.restart();
+    expect(
+      await fs.readFile(path.join(displaced, "verified-payload"), "utf8"),
+    ).toBe("fixture");
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(mocks.copyApp).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+    await c.close();
+  });
   it("holds admission through helper handoff after two fresh idle observations", async () => {
     const recheck = vi.fn(async () => ({ ok: true as const }));
     const controller = await createClassRuntime({
@@ -5494,6 +5534,13 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       record.operation.operationId,
       "staged.app",
     );
+    expect(mocks.helper.mock.calls[0]![1]).toMatchObject({
+      stagedIdentity: {
+        device: record.stagedIdentity.dev,
+        inode: record.stagedIdentity.ino,
+        birthtimeNs: record.stagedIdentity.birthtimeNs,
+      },
+    });
     expect(record.stagedIdentity.ino).toBe(
       String((await fs.lstat(staged, { bigint: true })).ino),
     );

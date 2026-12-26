@@ -83,6 +83,9 @@ func (r *runtime) Prepare(ctx context.Context) error {
 		if err := r.fence(c); err != nil {
 			return err
 		}
+		if err := r.checkStaged(); err != nil {
+			return err
+		}
 		return r.persistJournal(c, view.Revision, "prepared")
 	})
 }

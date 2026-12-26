@@ -1711,6 +1711,10 @@
   ],
   "release-journal": [
     {
+      "why": "StagedBirth and StagedIdentity identify the staged bundle in the transient helper request. This adds no field to the persisted operation, journal or receipt.",
+      "added": ["StagedBirth", "StagedIdentity"]
+    },
+    {
       "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. Birth names the in-memory birthtimeNs value.",
       "added": ["Birth", "stagedIdentity"]
     },

@@ -1285,3 +1285,48 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 		}
 	}
 }
+
+func TestRollbackReceiptSurvivesInterruptedReadyRemoval(t *testing.T) {
+	table := readSettleTable(t)
+	for _, row := range table.rows {
+		if row.Name != "rolled back, killed after the journal was settled" {
+			continue
+		}
+		folder := newSettleFolder(t, table, row)
+		disk := New()
+		kept, record, err := disk.Ready(folder.root)
+		if err != nil || kept == nil {
+			t.Fatal(err)
+		}
+		kept.Staged = &delivery.Identity{Device: "1", Inode: "2", Birth: "3"}
+		if _, err := disk.Keep(folder.root, *kept, record.Digest); err != nil {
+			t.Fatal(err)
+		}
+		unlink := disk.system.unlink
+		cut := false
+		disk.system.unlink = func(at int, name string, flags int) error {
+			if name == readyFile {
+				cut = true
+				return unix.EIO
+			}
+			return unlink(at, name, flags)
+		}
+		answer, _ := newSettleMachine(row, folder).start(t, disk)
+		if !cut || !disk.Offered(folder.root) || answer != string(settled.Unavailable) {
+			t.Fatalf("did not stop at ready removal: %s", answer)
+		}
+		for _, want := range []string{"UPDATE_ROLLED_BACK", "idle"} {
+			fresh := New()
+			receipt, raw, err := fresh.Receipt(folder.root)
+			if err != nil || receipt == nil || receipt.Phase != "rolled_back" || bytes.Contains(raw, []byte("stagedIdentity")) {
+				t.Fatalf("invalid receipt: %v", err)
+			}
+			got, _ := newSettleMachine(row, folder).start(t, fresh)
+			if got != want || fresh.Offered(folder.root) {
+				t.Fatalf("got %s, want %s and no ready", got, want)
+			}
+		}
+		return
+	}
+	t.Fatal("missing rollback fixture")
+}

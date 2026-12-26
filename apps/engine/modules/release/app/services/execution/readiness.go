@@ -72,6 +72,9 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 		if !owned(e.App) {
 			return nil, o.refuse("app_missing")
 		}
+		if expected := r.StagedIdentity; expected != (release.HelperIdentity{}) && expected != e.Staged.Identity {
+			return nil, o.refuse("entry_replaced")
+		}
 		if !owned(e.Staged) {
 			return nil, o.refuse("staged_missing")
 		}

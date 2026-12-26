@@ -1249,6 +1249,7 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
   it("pins the actual action and current-process proof before asynchronous dispatch", async () => {
     const selected: InstalledUpdateRequest = {
       ...closedRequest,
+      stagedIdentity: { device: "11", inode: "42", birthtimeNs: "123" },
       source: { ...closedRequest.source },
       predecessor: {
         ...closedRequest.predecessor!,
@@ -1268,6 +1269,7 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
     });
     Object.assign(selected.source, { buildId: "0".repeat(64) });
     Object.assign(selected.predecessor!.stateIdentity, { inode: "99" });
+    Object.assign(selected.stagedIdentity!, { inode: "101" });
     await tick();
     child.ack.end(JSON.stringify(closedEvent(lease, closedRequest)));
     const result = await pending;
@@ -1280,6 +1282,11 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
         source: closedRequest.source,
         predecessor: closedRequest.predecessor,
       });
+    expect(sent.stagedIdentity).toEqual({
+      device: "11",
+      inode: "42",
+      birthtimeNs: "123",
+    });
     expect(sent.relaunch).toBe(false);
     child.finish(0, "verified");
     await result.operation.completion;

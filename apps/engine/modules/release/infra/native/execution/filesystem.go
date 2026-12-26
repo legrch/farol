@@ -8,6 +8,7 @@ import (
 	identitynative "github.com/legrch/farol/apps/engine/modules/release/infra/native/identity"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/move"
 	treenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
+	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
 	"golang.org/x/sys/unix"
 	"os"
 	"strconv"
@@ -290,6 +291,22 @@ func (r *runtime) VerifyTree(ctx context.Context, entry client.HelperRecoveryEnt
 func (r *runtime) Rename(ctx context.Context, from, to client.HelperRecoveryEntry, expected release.HelperIdentity) error {
 	return r.move(ctx, from, to, expected, release.HelperIdentity{}, false)
 }
+
+// Check the birth time as well as the inode after measurement and again
+// before exchange. A removed directory's inode can be reused.
+func (r *runtime) checkStaged() error {
+	request := r.config.Request
+	if request.StagedIdentity == (release.HelperIdentity{}) {
+		return nil
+	}
+	observed, mode, uid, err := deliveryrepo.Metadata(int(r.config.Files.Operation.Fd()), "staged.app")
+	if err != nil || mode&unix.S_IFMT != unix.S_IFDIR || mode&0722 != 0700 || int(uid) != os.Geteuid() ||
+		observed.Device != request.StagedIdentity.Device || observed.Inode != request.StagedIdentity.Inode || observed.Birth != request.StagedBirth {
+		return fail("entry_replaced", false, false, err)
+	}
+	return nil
+}
+
 func (r *runtime) Exchange(ctx context.Context, left, right client.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return r.move(ctx, left, right, leftID, rightID, true)
 }
@@ -316,6 +333,11 @@ func (r *runtime) move(ctx context.Context, left, right client.HelperRecoveryEnt
 		}
 		var op *move.Operation
 		if exchange {
+			if left == client.EntryApp && right == client.EntryStaged {
+				if err := r.checkStaged(); err != nil {
+					return err
+				}
+			}
 			op, err = move.PrepareExchange(l, rightLocation, identity(leftID), identity(rightID), r.until, r.fence)
 		} else {
 			op, err = move.PrepareRename(l, rightLocation, identity(leftID), r.until, r.fence)

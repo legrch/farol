@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/journal"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/rejection"
 	"golang.org/x/sys/unix"
@@ -2596,4 +2597,60 @@ func recoveryFailure(t *testing.T, err error) *release.HelperRecoveryFailure {
 		t.Fatalf("not a classified recovery failure: %v", err)
 	}
 	return failure
+}
+
+func TestMilestoneRejectsIdenticalBytesInAnotherStagedDirectory(t *testing.T) {
+	f := newLifecycleFixture(t)
+	stage := filepath.Join(f.path, "staged.app")
+	held := lifecycleOpen(t, stage)
+	original := compositionIdentity(t, held)
+	observed, _, _, err := deliveryrepo.Metadata(int(held.Fd()), ".")
+	must(t, err)
+	f.config.Request.StagedBirth = observed.Birth
+	f.config.Request.StagedIdentity = release.HelperIdentity{Device: original.Device, Inode: original.Inode}
+	m, ready := f.milestone(t, "apply", false)
+	aside := filepath.Join(f.root, "verified-original")
+	must(t, os.Rename(stage, aside))
+	must(t, os.CopyFS(stage, os.DirFS(aside)))
+	before := compositionSnapshot(t, f.root)
+	result, err := f.execute(t, m, ready)
+	failure, ok := err.(*executionapp.Failure)
+	if result != nil || !ok || failure.Code != "entry_replaced" || failure.Internal || failure.Uncertain {
+		t.Fatalf("unexpected result %+v: %v", result, err)
+	}
+	f.unchanged(t, before)
+	if _, err := os.Lstat(filepath.Join(f.path, "journal.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("journal changed: %v", err)
+	}
+}
+
+func TestMilestoneChecksStagedBirthBeforeJournal(t *testing.T) {
+	for _, match := range []bool{false, true} {
+		f := newLifecycleFixture(t)
+		observed, _, _, err := deliveryrepo.Metadata(int(f.config.Files.Operation.Fd()), "staged.app")
+		must(t, err)
+		f.config.Request.StagedIdentity = release.HelperIdentity{Device: observed.Device, Inode: observed.Inode}
+		f.config.Request.StagedBirth = observed.Birth
+		if !match {
+			f.config.Request.StagedBirth = "1"
+			if observed.Birth == "1" {
+				f.config.Request.StagedBirth = "2"
+			}
+		}
+		before := compositionSnapshot(t, f.root)
+		m, ready := f.milestone(t, "apply", false)
+		result, err := f.execute(t, m, ready)
+		if match {
+			must(t, err)
+			if result == nil || result.Phase != "verified" {
+				t.Fatal(result)
+			}
+			continue
+		}
+		var failure *executionapp.Failure
+		if result != nil || !errors.As(err, &failure) || failure.Code != "entry_replaced" || failure.Uncertain {
+			t.Fatalf("incorrect birth accepted: %+v %v", result, err)
+		}
+		f.unchanged(t, before)
+	}
 }
