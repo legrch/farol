@@ -36,7 +36,7 @@ const places = (trace: readonly string[]) =>
   trace.filter((line) => {
     const count = Number(line.slice(line.lastIndexOf(" ") + 1));
     if (/^(app|serve)\d/u.test(line))
-      return count <= 2 || / installed-updates\/ready\.json /u.test(line);
+      return count <= 2 || / (installed-updates\/)?ready\.json /u.test(line);
     return DURABLE.test(line);
   });
 
@@ -44,7 +44,7 @@ const places = (trace: readonly string[]) =>
 function together(found: readonly string[]) {
   const spawned = found.findIndex((line) => / spawned run-live/u.test(line));
   const settled = found.findIndex((line) =>
-    /^app2 (rename|unlink) installed-updates\/(ready|last-update)/u.test(line),
+    /^serve2 (rename|unlink) (ready|last-update)\.json/u.test(line),
   );
   return found.slice(spawned, settled < 0 ? undefined : settled + 2);
 }
@@ -64,6 +64,8 @@ const MUST = [
   /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
+  /^serve2 rename last-update\.json/u,
+  /^serve2 unlink ready\.json/u,
   /^serve2 request releases/u,
   /^serve2 write image removal/u,
   /^serve2 publish image removal/u,
