@@ -562,9 +562,10 @@ Codex configuration is, its own build and, if the core asks, the measured digest
 that build. A call handles at most one image. A Restart, or a Quit that installs, ends
 the call under way (`release.delivery.cancel`, kind `sweep`), waits for its end and
 lets none begin after it: a listing or a reading ends at once, a removal after the
-present entry, and the next start does the rest. The core answers only when no sweep
-runs. Without that answer the update is refused (`UPDATE_WORK_PENDING`, or the end of
-the time a Quit has) and no helper starts. What goes:
+present entry, and the next start does the rest. This comes before anything of the
+desktop is let go for the update. The core answers only when no sweep runs, and is not
+asked when the last call has already said so. Without an answer the update is refused
+(`UPDATE_WORK_PENDING`), the window stays as it is and no helper starts. What goes:
 
 - `previous.app`, `staged.app` and `failed.app` of every operation with a
   finished journal, which includes those that 0.5.24 to 0.5.34 kept;
@@ -576,29 +577,55 @@ Nothing goes while an update, a download, a cleanup or a restore of an earlier
 version is open, nor from an operation whose journal is missing, unreadable or
 unfinished. An image stays when it is a link, another user's, wholly or partly on
 another volume, in use by a process, named by the saved configuration, or on a disk
-that does not say when a folder was made. It also stays when it does not look like the
-application: it has `Contents` and nothing beside it but a `.DS_Store` file, in it
-`Info.plist` and `Resources/app`, and a capture says in its `build-identity.json`
-which build of Farol it is. Only `staged.app` may be a copy that was stopped, with any
-part of what an application has in `Contents` and nothing else. All of this is asked
-for each image again, right before it is taken away. Whatever stays is said in the
-log. A start that finds nothing to remove lists no processes and measures nothing.
+that does not say when an entry was made.
+
+A name is no permission, and neither is a layout. An image goes only if its whole
+content, read again right before, has the digest that Farol recorded for it
+(`farol.tree-digest/v2`):
+
+| Image                                           | Its digest is          | Since                                                        |
+| ----------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
+| `installed-execution/<digest>`, its `Farol.app` | the name of the folder | every version; the desktop publishes it only after measuring |
+| `<operation>/previous.app`                      | the journal's `source` | every version; the exchange puts the old application there   |
+| `<operation>/failed.app`                        | the journal's `target` | every version; the new application that was put back         |
+| `<operation>/staged.app`                        | the journal's `target` | every version; measured before a journal is written          |
+| `<operation>/launch-Farol.app`                  | the journal's `target` | up to the Python helper; a copy of the new application       |
+
+Anything else stays, with one line in the log: another file, a missing one, one that
+cannot be read. Such an image is measured again at every start. A `.DS_Store` file is
+allowed beside `Farol.app` in a capture, where the digest does not reach, and nowhere
+else. That keeps for good what the updater itself refused after the exchange: its
+`failed.app` does not have the target's content. A copy into `staged.app` that was stopped has no journal,
+so it was never removed here: the desktop removes it with the preparation that it
+belongs to. An image with more
+than 10,000 entries stays too. All of this is asked for each image again, right before
+it is taken away. A start that finds nothing to remove lists no processes and measures
+nothing.
 
 The core opens the folder of updates once and reaches everything from there, by
-descriptors and without following a link, so whatever takes the place of a path
-meanwhile is not touched. A name is no permission either. Before an image is renamed
-to `.spent-<32 hex digits>`, a record of the same name with `.json` is written beside
-it, synced and only then given that name (`farol.image-removal/1`: which folder, which
-object by inode and birth, both names). The rename replaces nothing, and the renamed object is compared
-with the record: another one gets its name back. Then the image is removed, while each
-of its folders is still where it was found, and its record last. An entry that cannot
-be removed does not keep the others. After a crash the next start finishes only the
-object that a record names, and only if nothing new is beside what is left of it. A
-whole record of this folder without a retired image has nothing left to allow and
-goes; any other doubt, such as a torn record or a `.spent-` name without one, stays.
+descriptors and without following a link, and enters nothing that is mounted there: on
+Linux the kernel refuses that (`openat2`), on macOS the number of the volume tells.
+While the content is measured, every entry is listed by path, kind, inode and birth.
+Before the image is renamed to `.spent-<32 hex digits>`, a record of the same name with
+`.json` is written beside it, synced and only then given that name
+(`farol.image-removal/1`: which folder, which object, both names, and the list). The
+rename replaces nothing, and the renamed object is compared with the record: another one
+gets its name back.
 
-The folder of updates is Farol's own. Not defended is a change that somebody makes
-inside the folders of an application that Farol has already retired.
+The removal, fresh or after a crash, takes an entry only if the list has that very one.
+A missing entry is fine. An added or exchanged one ends the removal, and all that is
+left stays with its record. Before each entry, each rename and the end of the record,
+every folder above, up to the folder of updates at its own path, is still where it was
+found; one that was moved away takes the rest and the record along. The record itself is
+one object: it is published, read, and taken away only while the same file has the same
+bytes. An entry that cannot be removed does not keep the others. A whole record of this
+folder without a retired image has nothing left to allow and goes; any other doubt, such
+as a torn record or a `.spent-` name without one, stays. Something that has the first
+name again takes the references to that name only if it is a folder of its own; through a
+link they still mean the retired image.
+
+Not defended is a change between the last look at one entry and its `unlink`, and one
+that writes into a listed file after it was measured.
 
 A failed deletion shows no error, blocks neither another image nor an update, and is
 tried again at the next start.
