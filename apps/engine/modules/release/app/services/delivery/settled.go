@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 )
 
 // sharedSlot is the one place where more than one user's Farol may be installed.
@@ -353,7 +354,7 @@ type PrepareCommand struct {
 // PrepareResult is the digest of the preparation. It fences any later undo.
 type PrepareResult struct{ Record string }
 
-// Prepare publishes the one binding the copy may use. A lost answer leaves
+// Prepare records ownership before moving the verified application. A lost answer leaves
 // recovery to startup, even if the caller still has the original ready record.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	leave, err := s.enter(ctx, cmd.Root)
@@ -402,10 +403,49 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || !held.extraction.SameBundle() {
 		return nil, unknown
 	}
-	// Consume the authority before publication. Keep the extraction alive
-	// through the caller's copy, even on a failed or unanswered write.
+	// Record the identity before the move, including for a crash during sync.
+	x := held.extraction
+	source, err := s.Folders.Look(x.Root(), verification.App)
+	if err != nil || source == nil || !x.MatchesBundle(source.Identity) {
+		return nil, unknown
+	}
+	at.kept.Staged = &source.Identity
 	held.checked = nil
+	held.preparing = true
 	if s.keep(at) != nil {
+		return nil, unknown
+	}
+	fence := func(ctx context.Context) error {
+		same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+		if err != nil || !same || s.journaled(at.Root, op) || !s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) {
+			return unknown
+		}
+		if pending, err := s.Updates.Restore(at.Root); err != nil || pending != nil {
+			return unknown
+		}
+		again, record, err := s.Updates.Ready(at.Root)
+		if err != nil || again == nil || record.Digest != at.record.Digest || !s.owner.Current(s.priorRoot()) || ctx.Err() != nil {
+			return unknown
+		}
+		return nil
+	}
+	if x.Place(ctx, at.Root, op.ID, op.Target.Digest, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		entries, err := s.Updates.Entries(at.Root, op)
+		if err != nil || len(entries) != 1 || entries[0] != settled.Binding || !x.MatchesBundle(source.Identity) {
+			return unknown
+		}
+		return nil
+	}) != nil {
+		return nil, unknown
+	}
+	if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.discard() != nil || fence(ctx) != nil {
+		return nil, unknown
+	}
+	staged, err := s.Folders.Look(at.Root+"/"+op.ID, settled.Copy)
+	if err != nil || staged == nil || staged.Identity != source.Identity || ctx.Err() != nil {
 		return nil, unknown
 	}
 	return &PrepareResult{Record: at.record.Digest}, nil

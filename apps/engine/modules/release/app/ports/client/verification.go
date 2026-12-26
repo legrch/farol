@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -28,6 +29,10 @@ type PackageExtraction interface {
 	// checks directory identity only. Contents are measured separately.
 	PinBundle() error
 	SameBundle() bool
+	// MatchesBundle binds a directory observation to the pinned application.
+	MatchesBundle(delivery.Identity) bool
+	// Place moves only that application, once, then measures its contents.
+	Place(ctx context.Context, root, id, digest string, fence func(context.Context) error) error
 	// Extract unpacks the held archive and returns what the extractor printed.
 	Extract(context.Context) ([]byte, error)
 	// Document reads a file of the package, of at most limit bytes. digest, when

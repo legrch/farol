@@ -111,7 +111,15 @@ export const Operation = z.strictObject({
   source: AcceptedBuild,
   target: AcceptedBuild,
 });
-export const Retained = z.strictObject({
+const FileNumber = z
+  .string()
+  .regex(/^(0|[1-9][0-9]{0,19})$/u)
+  .refine(
+    (value) =>
+      value.length < 20 ||
+      (value.length === 20 && value <= "18446744073709551615"),
+  );
+const StoredUpdate = z.strictObject({
   schema: z.literal("farol.ready-update/1"),
   handle: z.string().max(4096),
   manifest: z.unknown(),
@@ -131,6 +139,18 @@ export const Retained = z.strictObject({
     .nullable()
     .optional(),
 });
+export const Retained = StoredUpdate.extend({
+  stagedIdentity: z
+    .strictObject({
+      dev: FileNumber,
+      ino: FileNumber.refine((n) => n !== "0"),
+      birthtimeNs: FileNumber,
+    })
+    .optional(),
+}).refine(
+  (record) =>
+    !record.stagedIdentity || !!record.operation !== !!record.preparation,
+);
 export const DownloadStage = z.strictObject({
   phase: z.enum(["downloading", "verifying"]).optional(),
   id: z.string().regex(/^[a-f0-9]{32}$/u),
@@ -170,7 +190,7 @@ export const Journal = Operation.extend({
     "rollback_completed",
   ]),
 });
-export const SavedReceipt = Retained.extend({
+export const SavedReceipt = StoredUpdate.extend({
   observedAt: z.string().max(64),
   phase: Journal.shape.phase,
   runningBuildId: Digest,

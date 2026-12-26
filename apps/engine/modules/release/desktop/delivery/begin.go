@@ -176,11 +176,11 @@ func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
 			_, err := a.service.Reclaim(ctx, owner.ReclaimCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest})
 			return struct{}{}, err
 		}
-		verified, err := a.service.Verify(ctx, owner.VerifyCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest, Image: imageOf(*body.Image)})
+		_, err := a.service.Verify(ctx, owner.VerifyCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest, Image: imageOf(*body.Image)})
 		if err != nil {
 			return nil, err
 		}
-		return wire.ReleaseDeliveryOpened{App: verified.App}, nil
+		return struct{}{}, nil
 	}
 }
 

@@ -17,9 +17,20 @@ func TestPlaceHeldBundle(t *testing.T) {
 	// Empty farol.tree-digest/v2 vector from the independent tree fixtures.
 	const digest = "f243c18a765ab113276bdd73d5bb5c7646608045e484acddfa0f11497dd85dc0"
 	const id = "0123456789abcdef0123456789abcdef"
-	for _, scenario := range []string{"success", "contents changed", "lease changed", "conflict", "fence error", "parent replaced", "source replaced"} {
+	for _, scenario := range []string{"success", "nested", "contents changed", "lease changed", "conflict", "fence error", "parent replaced", "source replaced"} {
 		t.Run(scenario, func(t *testing.T) {
 			b := newBench(t, []byte("archive"), wrote, "")
+			root := b.root
+			if scenario == "nested" {
+				// Keep the archive and extraction inside the download, but stage at root.
+				root = filepath.Dir(b.root)
+				nested := filepath.Join(root, "download-"+id)
+				if err := os.Rename(b.root, nested); err != nil {
+					t.Fatal(err)
+				}
+				b.handle = filepath.Join(nested, filepath.Base(filepath.Dir(b.handle)), filepath.Base(b.handle))
+				b.root = nested
+			}
 			x := b.begin(t)
 			source := filepath.Join(x.path, verificationdomain.App)
 			if err := os.Mkdir(source, 0o755); err != nil {
@@ -44,7 +55,7 @@ func TestPlaceHeldBundle(t *testing.T) {
 			if !x.SameBundle() {
 				t.Fatal("closing the archive released the bundle")
 			}
-			parent := filepath.Join(b.root, id)
+			parent := filepath.Join(root, id)
 			if err := os.Mkdir(parent, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -79,9 +90,10 @@ func TestPlaceHeldBundle(t *testing.T) {
 				}
 				return nil
 			}
-			err = x.Place(t.Context(), id, digest, fence)
-			if scenario == "success" || scenario == "contents changed" {
-				if (err == nil) != (scenario == "success") {
+			err = x.Place(t.Context(), root, id, digest, fence)
+			success := scenario == "success" || scenario == "nested"
+			if success || scenario == "contents changed" {
+				if (err == nil) != success {
 					t.Fatalf("unexpected placement result: %v", err)
 				}
 				placed, err := os.Stat(destination)
@@ -116,10 +128,10 @@ func TestPlaceHeldBundle(t *testing.T) {
 				t.Fatalf("lease disappeared before removal: %v", err)
 			}
 			before := fenceCalls
-			if err := x.Place(t.Context(), id, digest, fence); err == nil || fenceCalls != before {
+			if err := x.Place(t.Context(), root, id, digest, fence); err == nil || fenceCalls != before {
 				t.Fatalf("second placement was admitted: err=%v, fence calls=%d -> %d", err, before, fenceCalls)
 			}
-			if scenario == "success" {
+			if success {
 				if err := x.Remove(); err != nil {
 					t.Fatal(err)
 				}

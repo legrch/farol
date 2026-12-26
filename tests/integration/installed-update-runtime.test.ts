@@ -143,6 +143,7 @@ const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
           find: mocks.discover,
           download: mocks.download,
           verify: mocks.verify,
+          place: mocks.copyApp,
           discard: mocks.discardPackage,
           reclaim: mocks.reclaimArchive,
           cancel: mocks.giveUp,
@@ -413,13 +414,15 @@ beforeEach(async () => {
   }));
   mocks.copyApp.mockImplementation(
     async (source: string, destination: string) =>
-      fs.cp(source, destination, {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-        verbatimSymlinks: true,
-        preserveTimestamps: true,
-      }),
+      source.includes(".verified-")
+        ? fs.rename(source, destination)
+        : fs.cp(source, destination, {
+            recursive: true,
+            force: false,
+            errorOnExist: true,
+            verbatimSymlinks: true,
+            preserveTimestamps: true,
+          }),
   );
   mocks.helper.mockImplementation(async (_path, _input, launchOptions) => {
     const operation = {
@@ -1814,6 +1817,7 @@ describe("installed updater composition (disposable filesystem and mocked native
           ready,
           works.at(-1)!.body as Record<string, unknown>,
           handle,
+          staging,
         );
         return ok(results.prepare ?? { state: "done", result });
       }
@@ -2120,7 +2124,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         settle: await stillReady(),
         get verify() {
           if (when !== "before the Restart") writeFileSync(ready, other);
-          return { state: "done", result: { app: staging } };
+          return { state: "done", result: {} };
         },
       });
       const controller = (await overCore(go.core))!;
@@ -2271,7 +2275,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       await first.close();
       const go = scriptedCore({
         settle: await stillReady(),
-        verify: { state: "done", result: { app: staging } },
+        verify: { state: "done", result: {} },
       });
       const controller = (await overCore(go.core))!;
       await controller.initialize();
@@ -2329,7 +2333,7 @@ describe("installed updater composition (disposable filesystem and mocked native
               unknown: false,
             };
           opened = true;
-          return { state: "done", result: { app: staging } };
+          return { state: "done", result: {} };
         },
         get discard() {
           if (stays)
@@ -3322,7 +3326,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     await (await prepared()).close();
     const go = scriptedCore({
       settle: await stillReady(),
-      verify: { state: "done", result: { app: staging } },
+      verify: { state: "done", result: {} },
       prepare: {
         state: "failed",
         code: "UPDATE_RECOVERY_UNAVAILABLE",
@@ -3358,7 +3362,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     await (await prepared()).close();
     const go = scriptedCore({
       settle: await stillReady(),
-      verify: { state: "done", result: { app: staging } },
+      verify: { state: "done", result: {} },
       unprepare: {
         state: "failed",
         code: "UPDATE_RECOVERY_UNAVAILABLE",
@@ -3396,7 +3400,16 @@ describe("installed updater composition (disposable filesystem and mocked native
     });
     expect(go.works).toHaveLength(calls);
     expect(mocks.helper).not.toHaveBeenCalled();
-    expect(mocks.copyApp).toHaveBeenCalledOnce();
+    expect(mocks.copyApp).not.toHaveBeenCalled();
+    expect(go.works.filter(({ kind }) => kind === "prepare")).toHaveLength(1);
+    await fs.access(
+      path.join(
+        path.dirname(ready),
+        preparation.operationId,
+        "staged.app",
+        "verified-payload",
+      ),
+    );
     await controller.close();
   });
 
@@ -5005,8 +5018,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       });
       mocks.copyApp.mockImplementationOnce(async (from: string, to: string) => {
         destination = to;
-        if (boundary === "after-copy")
-          await fs.cp(from, to, { recursive: true });
+        if (boundary === "after-copy") await fs.rename(from, to);
         entered();
         await new Promise(() => undefined);
       });
@@ -5160,7 +5172,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(mocks.discardPackage).toHaveBeenCalledTimes(2);
     mocks.copyApp.mockImplementationOnce(async (from: string, to: string) => {
       expect(mocks.discardPackage).toHaveBeenCalledTimes(2);
-      await fs.cp(from, to, { recursive: true });
+      await fs.rename(from, to);
     });
     mocks.helper.mockImplementationOnce(async () => {
       expect(mocks.discardPackage).toHaveBeenCalledTimes(3);
@@ -5324,8 +5336,38 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
   });
-  it("keeps unknown preparation effects unknown when browser release also fails", async () => {
-    const controller = await prepared();
+  it.each(["ENOSPC", "EIO"])(
+    "keeps admission after an unanswered stage with %s and leaves recovery to startup",
+    async (errno) => {
+      const controller = await prepared();
+      mocks.copyApp.mockRejectedValueOnce(
+        Object.assign(new Error("fixture stage interrupted"), { code: errno }),
+      );
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        recoveryRequired: true,
+      });
+      const bytes = await fs.readFile(ready, "utf8");
+      const record = JSON.parse(bytes);
+      expect(record.operation).toBeNull();
+      expect(record.preparation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+      expect(record.stagedIdentity).toBeDefined();
+      await controller.restart();
+      expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
+      expect(release).not.toHaveBeenCalled();
+      expect(mocks.copyApp).toHaveBeenCalledOnce();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+  it("keeps unknown local preparation effects unknown when browser release also fails", async () => {
+    const controller = (await createClassRuntime(localOptions()))!;
+    await controller.initialize();
+    await controller.prepareLocal();
+    expect(controller.snapshot().phase).toBe("ready");
     mocks.copyApp.mockRejectedValue(new Error("fixture copy interrupted"));
     vi.spyOn(fs, "rm").mockRejectedValue(
       new Error("fixture cleanup unconfirmed"),
@@ -5345,9 +5387,12 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     ["ENOSPC", "UPDATE_DISK_FULL"],
     ["EIO", "UPDATE_PREPARE_FAILED"],
   ])(
-    "classifies a staging copy refused with %s as a blocked prepare without a helper",
+    "classifies a local staging copy refused with %s as a blocked prepare without a helper",
     async (errno, code) => {
-      const controller = await prepared();
+      const controller = (await createClassRuntime(localOptions()))!;
+      await controller.initialize();
+      await controller.prepareLocal();
+      expect(controller.snapshot().phase).toBe("ready");
       mocks.copyApp.mockRejectedValueOnce(
         Object.assign(new Error(`fixture staging ${errno}`), { code: errno }),
       );
@@ -5449,7 +5494,13 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       record.operation.operationId,
       "staged.app",
     );
-    expect(mocks.copyApp).toHaveBeenCalledExactlyOnceWith(staging, staged);
+    expect(record.stagedIdentity.ino).toBe(
+      String((await fs.lstat(staged, { bigint: true })).ino),
+    );
+    expect(mocks.copyApp).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(staging + ".verified-"),
+      staged,
+    );
     expect(
       await fs.readFile(path.join(staged, "verified-payload"), "utf8"),
     ).toBe("fixture");
@@ -8193,7 +8244,11 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
         expect(recover).not.toHaveBeenCalled();
         expect(await fs.readFile(ready, "utf8")).toBe(allocated);
         expect(await fs.readFile(marker, "utf8")).toBe(markerBytes);
-        expect(mocks.discardPackage).toHaveBeenCalledTimes(discardCount);
+        // The engine can finish releasing its own extraction after the
+        // deadline. Desktop may neither discard it again nor remove the bundle.
+        expect(mocks.discardPackage).toHaveBeenCalledTimes(
+          discardCount + (complete ? 1 : 0),
+        );
         expect(mocks.copyApp).toHaveBeenCalledOnce();
         expect(mocks.helper).not.toHaveBeenCalled();
       }

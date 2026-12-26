@@ -57,6 +57,8 @@ const MUST = [
   /^serve1 body Farol-.*\.zip/u,
   /^serve1 rename ready\.json 1$/u, // the offer
   /^serve1 rename ready\.json 2$/u, // the preparation
+  /^serve1 rename-before 1$/u, // exclusive staging of the verified application
+  /^serve1 rename-after 1$/u,
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
   /^app1 rename installed-updates\/ready\.json/u,

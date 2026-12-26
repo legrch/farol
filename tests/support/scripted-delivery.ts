@@ -58,6 +58,7 @@ export type DeliveryScript = Readonly<{
       }>
     | Lost
   >;
+  place?(from: string, to: string): Promise<void>;
   /** Removes the unpacked package; a throw leaves it there. */
   discard(handle: string): Promise<unknown>;
   reclaim(
@@ -101,7 +102,8 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
   const works: { kind: string; body: Fields }[] = [];
   let found: Readonly<{ manifest: ReleaseManifest; notes?: string }> | null;
   found = null;
-  let opened: { handle: string; downloadId?: string } | null = null;
+  let opened: { handle: string; downloadId?: string; app?: string } | null =
+    null;
   const file = (name: string) => path.join(root, name);
   const pending = file("download-pending.json");
   const write = (name: string, value: unknown) =>
@@ -292,8 +294,8 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       if (!judged.ok) throw lost(judged);
       if (!packageMatchesRelease(judged.value.identity, manifest))
         throw new Failed("UPDATE_PACKAGE_MISMATCH", false);
-      opened = { handle };
-      return { app: judged.value.stagedAppPath };
+      opened = { handle, app: judged.value.stagedAppPath };
+      return {};
     },
     discard: async (body) => {
       if (opened?.handle === body.handle) await discard();
@@ -310,8 +312,16 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     sweep: async (body) =>
       (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
     prepare: async (body) => {
-      if (!opened) throw uncertain();
-      return scriptPreparation(file("ready.json"), body, opened.handle);
+      if (!opened?.app) throw uncertain();
+      const result = await scriptPreparation(
+        file("ready.json"),
+        body,
+        opened.handle,
+        opened.app,
+        script.place,
+      );
+      await discard();
+      return result;
     },
     unprepare: async (body) => {
       const fileName = file("ready.json");
@@ -331,6 +341,7 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         },
       );
       delete ready.preparation;
+      delete ready.stagedIdentity;
       await write(fileName, ready);
       return { record: await digestOf(fileName) };
     },
@@ -419,6 +430,8 @@ export async function scriptPreparation(
   file: string,
   body: Fields,
   handle: string,
+  source: string,
+  place = (from: string, to: string) => fs.rename(from, to),
 ) {
   const bytes = await fs.readFile(file);
   const ready = JSON.parse(bytes.toString("utf8"));
@@ -435,7 +448,24 @@ export async function scriptPreparation(
     source: { digest, version, buildId },
     target: manifestTarget(ready.manifest),
   };
+  // Give this verification a disposable bundle. As in Go, publish its
+  // identity before the move and never rewrite the record on a late return.
+  const extracted = source + ".verified-" + operationId;
+  await fs.cp(source, extracted, {
+    recursive: true,
+    force: false,
+    errorOnExist: true,
+  });
+  const destination = path.join(
+    path.dirname(file),
+    String(operationId),
+    "staged.app",
+  );
+  ready.stagedIdentity = stageIdentityOf(
+    await fs.lstat(extracted, { bigint: true }),
+  );
   const written = JSON.stringify(ready) + "\n";
   await fs.writeFile(file, written);
+  await place(extracted, destination);
   return { record: createHash("sha256").update(written).digest("hex") };
 }

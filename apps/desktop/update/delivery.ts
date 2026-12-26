@@ -11,7 +11,6 @@ import {
   type Outcome,
   type ReleaseDeliveryFound,
   type ReleaseDeliveryImage,
-  type ReleaseDeliveryOpened,
   type ReleaseDeliveryPrepare,
   type ReleaseDeliveryRetained,
   type ReleaseDeliverySettle,
@@ -132,10 +131,8 @@ export class UpdateDelivery {
     return this.run("retain", { handle });
   }
 
-  /** Unpacks a kept archive again and judges it. It stays until discard. */
-  async verify(
-    archive: KeptArchive,
-  ): Promise<Delivered<ReleaseDeliveryOpened>> {
+  /** Unpacks a kept archive again and judges it. Prepare consumes it, or discard releases it. */
+  async verify(archive: KeptArchive): Promise<Delivered<unknown>> {
     const image = await this.captured();
     return image.ok
       ? this.run("verify", { ...kept(archive), image: image.value })
@@ -262,7 +259,7 @@ const results = {
   find: "ReleaseDeliveryFound",
   download: "ReleaseDeliveryStaged",
   retain: "ReleaseDeliveryRetained",
-  verify: "ReleaseDeliveryOpened",
+  verify: "Empty",
   discard: "Empty",
   reclaim: "Empty",
   prepare: "ReleaseDeliveryRetained",

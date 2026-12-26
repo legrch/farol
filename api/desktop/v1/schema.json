@@ -7339,15 +7339,9 @@
         }
       }
     },
-    "ReleaseDeliveryOpened": {
-      "type": "object",
-      "fields": {
-        "app": { "type": "string", "minBytes": 1, "maxBytes": 16384 }
-      }
-    },
     "ReleaseDeliveryPrepare": {
       "type": "object",
-      "description": "The restart about to copy from the package this engine just verified.",
+      "description": "The operation for which the engine stages its verified application.",
       "fields": {
         "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
         "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },

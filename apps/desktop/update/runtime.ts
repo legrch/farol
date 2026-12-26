@@ -1392,7 +1392,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     const opened = await delivery.verify({ handle, downloadId, manifest });
     return opened.ok
-      ? { ok: true as const, matches: true, stagedAppPath: opened.value.app }
+      ? { ok: true as const, matches: true, stagedAppPath: null }
       : {
           ok: false as const,
           matches: false,
@@ -1444,8 +1444,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     manifest: ReleaseManifest;
     notes?: string;
   }> | null = null;
-  let verified: Readonly<{ handle: string; stagedAppPath: string }> | null =
-    null;
+  let verified: Readonly<{
+    handle: string;
+    stagedAppPath: string | null;
+  }> | null = null;
   let stagingUncertain = false;
   let retained: z.infer<typeof Retained> | null = null;
   let operation: InstalledUpdateOperation | null = null;
@@ -1971,7 +1973,25 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         throw new Error("UPDATE_PREPARATION_UNRECONCILED");
     }
     beforeEffect();
-    await options.removeDirectory(path.join(directory, "staged.app"), true);
+    const staged = path.join(directory, "staged.app");
+    if (retained?.stagedIdentity) {
+      const current = await fs
+        .lstat(staged, { bigint: true })
+        .catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        });
+      if (!current) return;
+      if (
+        !current.isDirectory() ||
+        (current.mode & 0o722n) !== 0o700n ||
+        Number(current.uid) !== process.getuid?.() ||
+        downloadStageIdentityChanged(current, retained.stagedIdentity)
+      )
+        throw new Error("UPDATE_PREPARATION_UNRECONCILED");
+      beforeEffect();
+    }
+    await options.removeDirectory(staged, true);
     beforeEffect();
     // Retain the immutable binding even after pre-dispatch cleanup. A lost
     // final Ready write can then recheck this same slot without adopting an
@@ -2246,7 +2266,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       )
         return known("UPDATE_PREPARATION_UNRECONCILED");
       await removePreparedCopy(op);
-      retained = { ...retained, preparation: undefined };
+      retained = {
+        ...retained,
+        preparation: undefined,
+        stagedIdentity: undefined,
+      };
       await writeReady();
     }
     // The startup fence settles after this point has run, not before it.
@@ -2324,6 +2348,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // operation must not replace its timestamp or bytes on every launch.
       // Write only when settling new evidence or when archive reclamation
       // changed the retained record; pending work keeps its existing path.
+      if (retained.stagedIdentity)
+        retained = { ...retained, stagedIdentity: undefined };
       const saved = previous === null ? null : SavedReceipt.parse(previous);
       const unchangedReceipt = settledReceiptUnchanged({
         fromReady,
@@ -3304,7 +3330,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         );
         bindingPublicationUnknown = false;
         keepAdmission = priorAdmission;
-        // Record allocation before copying. This phase proves no helper was
+        // Record allocation before staging. This phase proves no helper was
         // dispatched; startup may reconcile only this exact unfinished copy.
         ensureActive();
         if (quitContext) keepAdmission = true;
@@ -3317,6 +3343,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           // own the extraction when the desktop stops receiving replies.
           keepAdmission = true;
           preparationUnanswered = true;
+          if (quitContext)
+            await wait(() =>
+              writeRecord(
+                cleanupFile,
+                cleanupMarkerFor(update.handle, operationRoot),
+                ensureActive,
+              ),
+            );
           const written = await wait(() =>
             delivery.prepare({
               slot,
@@ -3330,13 +3364,33 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           );
           ensureActive();
           if (!written.ok) throw new Error(written.code);
+          // Preserve Go's exact ownership evidence across dispatch and refusal.
+          let observed: string | null = null;
+          const prepared = Retained.parse(
+            await wait(() =>
+              readRecord(readyFile, true, (digest) => {
+                observed = digest;
+              }),
+            ),
+          );
+          if (
+            observed !== written.value.record ||
+            !prepared.preparation ||
+            !sameOperation(prepared.preparation, preparing) ||
+            prepared.handle !== update.handle ||
+            !prepared.stagedIdentity
+          )
+            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
+          retained = prepared;
+          verified = null;
           readyDigest = written.value.record;
+          if (quitContext) await wait(() => fs.unlink(cleanupFile));
           preparationUnanswered = false;
           keepAdmission = priorAdmission || !!quitContext;
         } else {
           await wait(() => writeReady(ensureActive));
         }
-        // The copy may take long enough for the record to change. Give up
+        // Staging may take long enough for the record to change. Give up
         // only the preparation written above, even after a lost reply.
         const undoPreparation = async () => {
           if (!retained?.preparation)
@@ -3360,34 +3414,15 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           } else {
             await wait(() => removePreparedCopy(preparing, ensureActive));
           }
-          retained = { ...retained, preparation: undefined };
+          retained = {
+            ...retained,
+            preparation: undefined,
+            stagedIdentity: undefined,
+          };
           if (!delivery) await wait(() => writeReady(ensureActive));
         };
-        if (quitContext)
-          await wait(() =>
-            writeRecord(
-              cleanupFile,
-              cleanupMarkerFor(update.handle, operationRoot),
-              ensureActive,
-            ),
-          );
-        let copied = false;
-        let full = false;
-        try {
-          await wait(() =>
-            options.copyApp(
-              verified!.stagedAppPath,
-              path.join(operationRoot, "staged.app"),
-            ),
-          );
-          copied = true;
-        } catch (error) {
-          if (quitContext && expired()) throw error;
-          full = diskFull(error);
-          try {
-            await undoPreparation();
-          } catch {
-            ensureActive();
+        if (!delivery) {
+          if (quitContext)
             await wait(() =>
               writeRecord(
                 cleanupFile,
@@ -3395,31 +3430,60 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                 ensureActive,
               ),
             );
+          let copied = false;
+          let full = false;
+          try {
+            const sourcePath = verified?.stagedAppPath;
+            if (!sourcePath) throw new Error("UPDATE_PREPARATION_UNRECONCILED");
+            await wait(() =>
+              options.copyApp(
+                sourcePath,
+                path.join(operationRoot, "staged.app"),
+              ),
+            );
+            copied = true;
+          } catch (error) {
+            if (quitContext && expired()) throw error;
+            full = diskFull(error);
+            try {
+              await undoPreparation();
+            } catch {
+              ensureActive();
+              await wait(() =>
+                writeRecord(
+                  cleanupFile,
+                  cleanupMarkerFor(update.handle, operationRoot),
+                  ensureActive,
+                ),
+              );
+              return {
+                status: "unknown",
+                code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+              };
+            }
+          }
+          if (
+            !(await wait(() =>
+              discardVerifiedStage(update.handle, ensureActive),
+            ))
+          )
             return {
               status: "unknown",
               code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
             };
+          // The existing cleanup fence keeps fresh owners from reclaiming a
+          // still-running copy after this owner times out. Clear only after its
+          // actual completion and staging cleanup are known.
+          if (quitContext) await wait(() => fs.unlink(cleanupFile));
+          if (!copied) {
+            keepAdmission = false;
+            return {
+              status: "blocked",
+              code: full ? "UPDATE_DISK_FULL" : "UPDATE_PREPARE_FAILED",
+            };
           }
         }
-        if (
-          !(await wait(() => discardVerifiedStage(update.handle, ensureActive)))
-        )
-          return {
-            status: "unknown",
-            code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-          };
-        // The existing cleanup fence keeps fresh owners from reclaiming a
-        // still-running copy after this owner times out. Clear only after its
-        // actual completion and staging cleanup are known.
-        if (quitContext) await wait(() => fs.unlink(cleanupFile));
-        if (!copied) {
-          keepAdmission = false;
-          return {
-            status: "blocked",
-            code: full ? "UPDATE_DISK_FULL" : "UPDATE_PREPARE_FAILED",
-          };
-        }
-        // Copying and physical verification can take time. Re-read fenced
+        // Staging and physical verification can take time. Re-read fenced
         // browser state immediately before durable dispatch, not just at click.
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
@@ -3442,6 +3506,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // Durable dispatch intent precedes launch. A failed commit may already
         // have persisted dispatch, so keep admission even when its sync fails.
         keepAdmission = true;
+        // A crash before PID publication must leave recovery the same witness.
         retained = {
           ...retained,
           preparation: undefined,
@@ -3555,7 +3620,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           };
           await wait(() => writeReady(ensureActive));
           await wait(() => removePreparedCopy(preparing, ensureActive));
-          retained = { ...retained, preparation: undefined };
+          retained = {
+            ...retained,
+            preparation: undefined,
+            stagedIdentity: undefined,
+          };
           await wait(() => writeReady(ensureActive));
           operation = null;
           keepAdmission = false;
@@ -3576,6 +3645,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (!supervised && !quitContext) options.quit();
         return { status: "accepted" };
       } catch {
+        if (preparationUnanswered && quitContext && expired())
+          return quitFailureHandoff(true);
         if (preparationUnanswered)
           return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
         if (bindingPublicationUnknown)

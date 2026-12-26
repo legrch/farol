@@ -294,6 +294,20 @@ func (m *settleMachine) Open(context.Context, string, string, selection.Manifest
 	return "", nil, transfer.Refuse(selection.PackageMismatch, transfer.Reason(m.row.Verify))
 }
 
+func (m *settleMachine) Root() string { return filepath.Join(m.folder.root, "fixture-extraction") }
+func (m *settleMachine) MatchesBundle(i delivery.Identity) bool {
+	got, _, _, err := Metadata(unix.AT_FDCWD, filepath.Join(m.Root(), "Farol.app"))
+	return err == nil && got == i && !m.swapped
+}
+
+// A fixture move only. The exclusive syscall and content check have native tests.
+func (m *settleMachine) Place(ctx context.Context, root, id, digest string, fence func(context.Context) error) error {
+	if err := fence(ctx); err != nil {
+		return err
+	}
+	return os.Rename(filepath.Join(m.Root(), "Farol.app"), filepath.Join(root, id, settled.Copy))
+}
+
 func (m *settleMachine) SameBundle() bool { return !m.swapped }
 
 func (m *settleMachine) Remove() error {
@@ -937,6 +951,9 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 			if !ok {
 				t.Fatal("invalid fixture")
 			}
+			if err := os.MkdirAll(filepath.Join(m.Root(), "Farol.app"), 0700); err != nil {
+				t.Fatal(err)
+			}
 			if scenario != "no verification" {
 				verify := service.VerifyCommand{
 					Root: undo.Root, ID: kept.ID, Handle: kept.Handle, Manifest: manifest, Image: delivery.Image{Slot: undo.Slot},
@@ -976,7 +993,7 @@ func TestPrepareUsesTheVerifiedArchiveOnce(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || got == nil || got.Record != current.Digest || got.Record == record || after.Named || after.Preparation == nil || *after.Preparation != want {
+			if err != nil || got == nil || got.Record != current.Digest || got.Record == record || after.Staged == nil || after.Named || after.Preparation == nil || *after.Preparation != want {
 				t.Fatalf("result %+v, error %v, helper field %v, preparation %+v", got, err, after.Named, after.Preparation)
 			}
 			undo.Record = got.Record
@@ -1198,5 +1215,73 @@ func TestOnlyThePreparedBundleCanBeRemoved(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Simulate a launch lost before the PID was saved, or after a helper refused
+// but before its operation became a preparation again. Boot time is a fixture.
+func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
+	for _, when := range []string{"before pid", "after refusal"} {
+		for _, what := range []string{"owned", "foreign"} {
+			t.Run(when+"/"+what, func(t *testing.T) {
+				m, disk, cmd := liveCopy(t)
+				parent := filepath.Join(cmd.Root, cmd.OperationID)
+				path := filepath.Join(parent, settled.Copy)
+				found, err := disk.Look(parent, settled.Copy)
+				if err != nil || found == nil {
+					t.Fatalf("missing copy: %v", err)
+				}
+				kept, record, err := disk.Ready(cmd.Root)
+				if err != nil || kept == nil {
+					t.Fatal(err)
+				}
+				kept.Staged = &found.Identity
+				kept.Operation, kept.Preparation = kept.Preparation, nil
+				if when == "before pid" {
+					m.row.Written = "before the boot"
+				} else {
+					kept.Named = true
+					kept.Helper = &release.Helper{PID: helperPID}
+					if err := disk.KeepRefusal(cmd.Root, *kept.Operation, settled.NotStarted); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, err := disk.Keep(cmd.Root, *kept, record.Digest); err != nil {
+					t.Fatal(err)
+				}
+				if what == "foreign" {
+					if err := os.Rename(path, filepath.Join(filepath.Dir(cmd.Root), "original.app")); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(path, "foreign"), []byte("untouched"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				outcome, _ := m.start(t, New())
+				if what == "owned" {
+					if outcome != "ready" {
+						t.Fatalf("owned: %s", outcome)
+					}
+					if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("bundle remains: %v", err)
+					}
+					return
+				}
+				if outcome != string(settled.Unavailable) {
+					t.Fatalf("foreign: %s", outcome)
+				}
+				data, err := os.ReadFile(filepath.Join(path, "foreign"))
+				if err != nil || string(data) != "untouched" {
+					t.Fatalf("foreign entry changed: %v", err)
+				}
+				again, _, err := disk.Ready(cmd.Root)
+				if err != nil || again == nil || again.Staged == nil || *again.Staged != found.Identity {
+					t.Fatalf("lost witness: %+v %v", again, err)
+				}
+			})
+		}
 	}
 }

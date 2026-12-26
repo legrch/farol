@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
@@ -36,9 +38,17 @@ func (x *extraction) ownsLease() bool {
 	return err == nil && bytes.Equal(want, got)
 }
 
+// MatchesBundle compares the entry observed by the records repository with
+// the descriptor that has stayed open since verification.
+func (x *extraction) MatchesBundle(i delivery.Identity) bool {
+	var st unix.Stat_t
+	return x.SameBundle() && unix.Fstat(int(x.bundle.Fd()), &st) == nil &&
+		strconv.FormatUint(uint64(st.Dev), 10) == i.Device && strconv.FormatUint(st.Ino, 10) == i.Inode
+}
+
 // Place consumes one attempt, including a refusal before the rename. The
-// operation owns only the bundle. The extraction keeps its lease and archive.
-func (x *extraction) Place(ctx context.Context, id, digest string, fence func(context.Context) error) error {
+// operation owns only the bundle. The extraction keeps its lease, and the archive stays put.
+func (x *extraction) Place(ctx context.Context, root, id, digest string, fence func(context.Context) error) error {
 	if x.attempted {
 		return errChanged
 	}
@@ -46,7 +56,13 @@ func (x *extraction) Place(ctx context.Context, id, digest string, fence func(co
 	if !updater.ID(id) || fence == nil || !x.SameBundle() || !x.ownsLease() {
 		return errChanged
 	}
-	target, err := openFolder(filepath.Join(x.parent.path, id), true)
+	// Current downloads own a private child of the updates root. Legacy
+	// archives live directly in the updates root.
+	download, nested := strings.CutPrefix(filepath.Base(x.parent.path), delivery.FolderPrefix)
+	if x.parent.path != root && (!nested || filepath.Dir(x.parent.path) != root || !updater.ID(download)) {
+		return errChanged
+	}
+	target, err := openFolder(filepath.Join(root, id), true)
 	if err != nil {
 		return err
 	}

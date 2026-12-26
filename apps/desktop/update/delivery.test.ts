@@ -85,7 +85,7 @@ describe("the update that Go brings in", () => {
       done({ manifest, notes: "notes" }),
       done({ handle: "/h", downloadId: id }),
       done({ record: digest }),
-      done({ app: "/a" }),
+      done({}),
       done({}),
       done({}),
       done({ record: digest }),
@@ -111,7 +111,7 @@ describe("the update that Go brings in", () => {
     const archive = { handle: "/h", downloadId: id, manifest };
     expect(await delivery.verify(archive)).toEqual({
       ok: true,
-      value: { app: "/a" },
+      value: {},
     });
     await delivery.discard("/h");
     await delivery.reclaim({ handle: "/h", manifest });
@@ -259,6 +259,7 @@ describe("the update that Go brings in", () => {
       Array<Answer>(9).fill({ status: "refused", code: "x" } as Outcome),
     ],
     ["a result of another kind", [done({ app: 7 })]],
+    ["a legacy extraction path", [done({ app: "/verified/Farol.app" })]],
   ])("throws for %s", async (_name, waits) => {
     await expect(
       over(core(waits as Answer[])).verify({ handle: "/h", manifest }),

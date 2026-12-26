@@ -252,7 +252,7 @@ edits, changed grants, unknown connection outcomes and selected Codex routes
 continue to exclude automatic resume. Historical completion is not live proof;
 fresh readiness must be established. No Send or verification challenge is replayed.
 
-Electron's ASAR filesystem must not reinterpret release bytes. The desktop copy
+Electron's ASAR filesystem must not reinterpret release bytes. The supervised local archive copy
 port uses Electron's `original-fs`, and trusted verifier/readback subprocesses use
 `ELECTRON_RUN_AS_NODE=1` plus `ELECTRON_NO_ASAR=1`. The ordinary application keeps
 its normal filesystem semantics.
@@ -504,10 +504,12 @@ within the updater lifetime, preventing rejected checks from accumulating large
 archives. A substituted entry stays untouched. Unknown cleanup preserves the
 intent and blocks another download.
 
-The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. Before copying the app for Restart, the same record durably names a preparation. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
+
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. The supervised local archive route retains its original copy procedure. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 A ready update keeps only its archive during Later. Successful verification
-extractions are released after retention, cold verification and copying into the
+extractions are released after retention, cold verification and staging in the
 helper's operation directory. Explicit Restart re-verifies that same archive.
 Unconfirmed extraction cleanup creates a durable obligation and blocks another
 verification or helper. At most two abandoned verification directories may be
