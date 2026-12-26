@@ -270,7 +270,7 @@ describe("the records of a signed copy", () => {
         ...at,
         file: path.join(at.root, "adopted-baseline.json"),
         build: { ...signed, ...over },
-        team,
+        ...(team === undefined ? {} : { team }),
       });
     expect(await read({}, signedCases.team)).toEqual({
       kind: "expected",
