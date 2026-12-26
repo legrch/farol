@@ -41,6 +41,7 @@ import (
 const (
 	desktopLauncherCommand     = "run-desktop-launcher"
 	closedReleaseHelperCommand = "run-closed-release-helper"
+	ownedReleaseHelperCommand  = "run-owned-release-helper"
 	liveReleaseHelperCommand   = "run-live-release-helper"
 )
 
@@ -50,6 +51,7 @@ const applicationUsage = "usage: farol serve --profile <id>\n"
 var applicationCommands = []string{
 	desktopLauncherCommand,
 	closedReleaseHelperCommand,
+	ownedReleaseHelperCommand,
 	liveReleaseHelperCommand,
 	"discover-preserved-profile",
 	"observe-preserved-profile",
@@ -167,6 +169,7 @@ func applicationCases() []applicationCase {
 	refuse(desktopLauncherCommand, &applicationCase{code: 78}, &applicationCase{code: 78}, nil)
 	// The helpers refuse any extra argument before touching a descriptor.
 	refuse(closedReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + closedReleaseHelperCommand + "\n"}, nil)
+	refuse(ownedReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + ownedReleaseHelperCommand + "\n"}, nil)
 	refuse(liveReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + liveReleaseHelperCommand + "\n"}, nil)
 	for _, command := range []string{"discover-preserved-profile", "observe-preserved-profile", "prepare-preserved-recovery", "prepare-empty-recovery"} {
 		refuse(command, silent, silentExtra, nil, stdinCases(applicationBinding(applicationDevRoot), "")...)
@@ -350,8 +353,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 22 {
-		t.Errorf("commands = %d, want 22", len(applicationCommands))
+	if len(applicationCommands) != 23 {
+		t.Errorf("commands = %d, want 23", len(applicationCommands))
 	}
 }
 
@@ -632,8 +635,8 @@ func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
 
 // updaterHelperDescriptors counts the inherited descriptors of each updater
 // helper, from 3 up: request, acknowledgement and, for the closed one, the
-// lease and the continuation.
-var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
+// lease and the continuation. Only the owned entry adds fd9 separately.
+var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, ownedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
 
 func TestUpdaterHelperChildProcess(t *testing.T) {
 	if command := os.Getenv("FAROL_TEST_UPDATER_HELPER_CHILD"); command != "" {
@@ -676,6 +679,15 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 			defer cancel()
 			child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
 			child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + command, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+			if command == ownedReleaseHelperCommand {
+				// The malformed request stops before route/lock admission.
+				slot, err := os.Open(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer slot.Close()
+				files = append(files, nil, nil, slot)
+			}
 			child.ExtraFiles = files
 			child.WaitDelay = time.Second
 			var out, diagnostics bytes.Buffer
@@ -1440,5 +1452,55 @@ func TestPublishLocalRecordInheritedProtocol(t *testing.T) {
 				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
 			}
 		})
+	}
+}
+
+// The owned helper must fail before reading or acknowledging a request when fd9 is absent.
+func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads, writes []*os.File
+	for range 4 {
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer read.Close()
+		defer write.Close()
+		reads, writes = append(reads, read), append(writes, write)
+	}
+	const request = "request must remain unread\n"
+	if _, err := io.WriteString(writes[0], request); err != nil {
+		t.Fatal(err)
+	}
+	if err := writes[0].Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := append([]*os.File(nil), reads...)
+	files[1] = writes[1]
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
+	child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + ownedReleaseHelperCommand, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+	// Only fd3 through fd6 are passed. In particular there is no fd9.
+	child.ExtraFiles = files
+	child.WaitDelay = time.Second
+	var out, diagnostics bytes.Buffer
+	child.Stdout, child.Stderr = &out, &diagnostics
+	err = child.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 79 || out.String() != `{"phase": "unknown", "error": "internal"}`+"\n" || diagnostics.Len() != 0 {
+		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
+	}
+	if rest, err := io.ReadAll(reads[0]); err != nil || string(rest) != request {
+		t.Fatalf("request changed: %q, %v", rest, err)
+	}
+	if err := writes[1].Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ack, err := io.ReadAll(reads[1]); err != nil || len(ack) != 0 {
+		t.Fatalf("unexpected ack: %q, %v", ack, err)
 	}
 }

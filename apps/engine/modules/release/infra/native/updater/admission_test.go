@@ -477,23 +477,23 @@ func TestAdmissionSlotIsSingleAttemptAndRetainedUntilClose(t *testing.T) {
 	verify := func(context.Context) error { rechecks++; return nil }
 	first := &closedAdmission{}
 	second := &liveAdmission{}
-	if err := takeSlot(ctx, files, until, &first.slotAttempted, &first.slotFailed, &first.slotOwner, verify); err != nil {
+	if err := takeSlot(ctx, files, until, &first.slotAttempted, &first.slotFailed, &first.slotOwner, verify, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rechecks != 2 {
 		t.Fatalf("route checks = %d", rechecks)
 	}
-	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify); leaseCode(err) != "update_busy" {
+	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify, nil); leaseCode(err) != "update_busy" {
 		t.Fatalf("second admission = %v", err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify); err == nil {
+	if err := takeSlot(ctx, files, until, &second.slotAttempted, &second.slotFailed, &second.slotOwner, verify, nil); err == nil {
 		t.Fatal("retried a refused slot claim")
 	}
 	fresh := &liveAdmission{}
-	if err := takeSlot(ctx, files, until, &fresh.slotAttempted, &fresh.slotFailed, &fresh.slotOwner, verify); err != nil {
+	if err := takeSlot(ctx, files, until, &fresh.slotAttempted, &fresh.slotFailed, &fresh.slotOwner, verify, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := fresh.Close(); err != nil {
@@ -509,7 +509,7 @@ func TestAdmissionSlotSurvivesJoinAndCloseSerializes(t *testing.T) {
 	verify := func(context.Context) error { return nil }
 	entered, release := make(chan struct{}), make(chan struct{})
 	a := &closedAdmission{probeJoin: func() error { close(entered); <-release; return nil }}
-	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify); err != nil {
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify, nil); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -517,7 +517,7 @@ func TestAdmissionSlotSurvivesJoinAndCloseSerializes(t *testing.T) {
 	<-entered
 	var attempted, failed bool
 	var other *lock.Slot
-	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, verify); leaseCode(err) != "update_busy" {
+	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, verify, nil); leaseCode(err) != "update_busy" {
 		t.Fatalf("slot released before join: %v", err)
 	}
 	close(release)
@@ -543,15 +543,15 @@ func TestAdmissionSlotRetainsOwnershipWhenReverifyFails(t *testing.T) {
 		return nil
 	}
 	a := &liveAdmission{}
-	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify); !errors.Is(err, cause) || a.slotOwner == nil {
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, verify, nil); !errors.Is(err, cause) || a.slotOwner == nil {
 		t.Fatalf("lost claim: %v", err)
 	}
-	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, func(context.Context) error { return nil }); err == nil {
+	if err := takeSlot(ctx, files, until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, func(context.Context) error { return nil }, nil); err == nil {
 		t.Fatal("resumed after failed route recheck")
 	}
 	var attempted, failed bool
 	var other *lock.Slot
-	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, func(context.Context) error { return nil }); leaseCode(err) != "update_busy" {
+	if err := takeSlot(ctx, files, until, &attempted, &failed, &other, func(context.Context) error { return nil }, nil); leaseCode(err) != "update_busy" {
 		t.Fatalf("claim not retained: %v", err)
 	}
 	if err := a.Close(); err != nil {

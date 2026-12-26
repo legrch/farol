@@ -85,6 +85,7 @@ func commandTable() (command.Table, error) {
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
 		deferred(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		deferred(updatercommand.NewOwned, container.ReleaseOwnedHelper),
 		deferred(updatercommand.NewLive, container.ReleaseLiveHelper),
 		deferred(recoverycommand.NewDiscover, preservation),
 		deferred(recoverycommand.NewObserve, preservation),

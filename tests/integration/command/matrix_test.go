@@ -212,3 +212,18 @@ func TestApplicationRunKeepsThePreparedInspectionToTheDevNamespace(t *testing.T)
 		t.Errorf("installed root = %+v, consumed %d; want %+v and none", cell, in.consumed, matrixForeign)
 	}
 }
+
+// Both closed helpers reject extra arguments before touching a request or descriptors.
+func TestClosedReleaseHelpersRejectExtraArgumentsBeforeRequest(t *testing.T) {
+	for _, name := range []string{closedReleaseHelperCommand, ownedReleaseHelperCommand} {
+		t.Run(name, func(t *testing.T) {
+			in := &matrixInput{reader: bytes.NewReader([]byte("request\n"))}
+			out := &matrixOutput{}
+			var diagnostics bytes.Buffer
+			code := boot.Run([]string{name, "unexpected"}, in, out, &diagnostics)
+			if code != 2 || diagnostics.String() != "usage: farol "+name+"\n" || out.Len() != 0 || in.consumed != 0 || in.deadlines != 0 {
+				t.Fatalf("code=%d diagnostics=%q stdout=%q consumed=%d deadlines=%d", code, diagnostics.String(), out.String(), in.consumed, in.deadlines)
+			}
+		})
+	}
+}

@@ -20,6 +20,7 @@ import (
 
 // closedAdmission is the closed custody proof (client.UpdaterAdmission).
 type closedAdmission struct {
+	transferred   *os.File
 	mu            sync.Mutex
 	slotOwner     *lock.Slot
 	slotAttempted bool
@@ -66,7 +67,7 @@ func processResult(observation client.ProcessObservation, err error) (handoff.Pr
 	return handoff.ProcessUnknown, fail(true)
 }
 
-func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterAdmission, error) {
+func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (*closedAdmission, error) {
 	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
@@ -87,7 +88,7 @@ func newClosedAdmission(files route.Files, lease *os.File, r release.HelperReque
 
 // takeSlot makes a single nonblocking attempt. The caller serializes access and
 // keeps the lease through every effect and any outstanding observer return.
-func takeSlot(ctx context.Context, files route.Files, until time.Time, attempted, failed *bool, owner **lock.Slot, reverify func(context.Context) error) error {
+func takeSlot(ctx context.Context, files route.Files, until time.Time, attempted, failed *bool, owner **lock.Slot, reverify func(context.Context) error, transferred *os.File) error {
 	if *failed {
 		return fail(false)
 	}
@@ -105,7 +106,14 @@ func takeSlot(ctx context.Context, files route.Files, until time.Time, attempted
 	if err := reverify(ctx); err != nil {
 		return err
 	}
-	held, err := lock.AcquireSlot(ctx, lock.Directory{File: files.Applications, Identity: lock.Identity(files.ApplicationsIdentity)}, until)
+	directory := lock.Directory{File: files.Applications, Identity: lock.Identity(files.ApplicationsIdentity)}
+	var held *lock.Slot
+	var err error
+	if transferred != nil {
+		held, err = lock.InheritSlot(ctx, directory, transferred, until)
+	} else {
+		held, err = lock.AcquireSlot(ctx, directory, until)
+	}
 	if err != nil {
 		return err
 	}
@@ -127,7 +135,7 @@ func (a *closedAdmission) Check(ctx context.Context) error {
 	if a.closed {
 		return fail(false)
 	}
-	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify); err != nil {
+	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify, a.transferred); err != nil {
 		return err
 	}
 	if err := a.files.Reverify(ctx); err != nil {
@@ -270,7 +278,7 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 	if a.closed {
 		return fail(false)
 	}
-	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify); err != nil {
+	if err := takeSlot(ctx, a.files, a.until, &a.slotAttempted, &a.slotFailed, &a.slotOwner, a.files.Reverify, nil); err != nil {
 		return err
 	}
 	if err := a.files.Reverify(ctx); err != nil {

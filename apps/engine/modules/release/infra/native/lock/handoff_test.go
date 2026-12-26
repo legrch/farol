@@ -153,6 +153,12 @@ func TestSlotTransferRejectsWrongOrUnlockedDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer slot.Close()
+	if got, err := InheritSlot(t.Context(), first.dir, unlocked, until); err == nil || got != nil {
+		t.Fatal("accepted independent open while another description held the lock")
+	}
+	if got, err := AcquireSlot(t.Context(), first.dir, until); err == nil || got != nil {
+		t.Fatal("failed transfer released the original owner")
+	}
 	calls := 0
 	err = slot.StartWithSlot(t.Context(), func(file *os.File, _ Identity) error {
 		calls++

@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/execution"
@@ -62,6 +63,12 @@ func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher(
 // ReleaseClosedHelper is the role of the closed updater helper.
 func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
 
+// ReleaseOwnedHelper accepts only a transferred installation slot.
+func ReleaseOwnedHelper() updatercommand.OwnedDependencies {
+	service := composeUpdater(updaternative.OwnedCustody{})
+	return updatercommand.OwnedDependencies{Closed: service.Closed, Now: time.Now}
+}
+
 // ReleaseLiveHelper is the role of the live updater helper.
 func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
 
@@ -110,8 +117,12 @@ func (a *releaseArea) launcher() launcher.Dependencies {
 
 func (a *releaseArea) updater() *updaterapp.Service {
 	return a.updaterService.Get(func() *updaterapp.Service {
-		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
+		return composeUpdater(updaternative.Custody{Waits: wait.Waits{}})
 	})
+}
+
+func composeUpdater(custody client.UpdaterCustody) *updaterapp.Service {
+	return updaterapp.New(updaterapp.Dependencies{Custody: custody, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
 }
 
 // images is Release's answer to whether an application image is the one a digest
