@@ -3,9 +3,8 @@
 // code, and a damaged one never reads as "nothing happened".
 //
 // The records are in tests/fixtures/update-released-records.json. Real here: the
-// record files, their readers, the recovery and the reclaim of extractions.
-// Doubled: the process table, the measured builds, the archive's verification,
-// the helper and GitHub. This says nothing about a real helper or a real `ps`.
+// record files, their readers and the recovery. Doubled: the process table, the
+// measured builds, the engine that judges archives and leftovers, and the helper. This says nothing about a real helper or a real `ps`.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -38,30 +37,6 @@ vi.mock("node:child_process", async (original) => ({
       mocks.exec(...args),
   }),
 }));
-vi.mock("../../src/modules/release/app/github-release", async (original) => ({
-  ...(await original<
-    typeof import("../../src/modules/release/app/github-release")
-  >()),
-  discoverGithubUpdate: mocks.discover,
-  downloadAndVerifyGithubUpdate: mocks.download,
-}));
-vi.mock("../../src/modules/release/infra/native/transport", () => ({
-  createGithubUpdateTransport: () => ({
-    verifyPackage: mocks.verify,
-    cancelPending: vi.fn(),
-    reclaimRetained: mocks.reclaimArchive,
-  }),
-}));
-vi.mock("../../src/modules/release/infra/native/verifier", async () => {
-  const { reclaimExtractions } =
-    await import("../../src/modules/release/infra/native/reclaim");
-  return {
-    createUpdatePackageVerifier: () => ({
-      discard: mocks.discardPackage,
-      reclaimAbandoned: reclaimExtractions,
-    }),
-  };
-});
 vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   ...(await original<
     typeof import("../../src/modules/release/infra/native/helper")
@@ -73,6 +48,7 @@ import {
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
+import { scriptedDelivery } from "../support/scripted-delivery";
 
 type Name = keyof typeof corpus.records;
 type Build = Readonly<{ digest: string; version: string; buildId: string }>;
@@ -179,7 +155,8 @@ async function operated(copy = false) {
 const journal = () => path.join(operationRoot(), "journal.json");
 
 type Ports = Parameters<Parameters<typeof composeInstalledUpdates>[1]>[0];
-async function launch() {
+/** Without an engine this is what the supervised route recovers. */
+async function launch(engine = true) {
   let ports: Ports | undefined;
   const options: InstalledUpdateRuntimeOptions = {
     helperLifetime: { available: () => true, retain: async () => undefined },
@@ -207,16 +184,30 @@ async function launch() {
     quit: vi.fn(),
     publish: vi.fn(),
   };
-  const updater = await composeInstalledUpdates(options, (given) => {
-    ports = given;
-    return new InstalledUpdater(given);
-  });
+  const updater = await composeInstalledUpdates(
+    options,
+    (given) => {
+      ports = given;
+      return new InstalledUpdater(given);
+    },
+    undefined,
+    engine
+      ? scriptedDelivery(updates, {
+          find: mocks.discover,
+          download: mocks.download,
+          verify: mocks.verify,
+          discard: mocks.discardPackage,
+          reclaim: mocks.reclaimArchive,
+          cancel: () => undefined,
+        }).core
+      : undefined,
+  );
   if (!updater || !ports) throw new Error("no updater was composed");
   return { updater, ports };
 }
 /** One launch of Farol, up to the end of its recovery. */
-async function recovered() {
-  const { updater } = await launch();
+async function recovered(engine = true) {
+  const { updater } = await launch(engine);
   await updater.initialize();
   const view = updater.snapshot();
   await updater.close();
@@ -525,7 +516,7 @@ describe("a download that a released version did not finish", () => {
   it("stays when its record names no producer", async () => {
     const name = "download of an older version, no producer";
     await write("download-pending.json", name);
-    expect(await recovered()).toMatchObject(
+    expect(await recovered(false)).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await read(file("download-pending.json"))).toBe(text(name));
@@ -539,7 +530,7 @@ describe("a download that a released version did not finish", () => {
     processes.set(PRODUCER.pid, start);
     await downloaded();
     await write("download-pending.json", "download, transferring");
-    expect(await recovered()).toMatchObject(
+    expect(await recovered(false)).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await exists(path.join(stage(), "part"))).toBe(true);
@@ -816,8 +807,9 @@ describe("a damaged record of a released version", () => {
   );
 });
 
-// The two windows in which a killed update stays blocked for ever. These pin
-// what happens today, so that a decision to change it is seen here.
+// The window in which a killed update stays blocked for ever. These pin what
+// happens today, so that a decision to change it is seen here. The other one, an
+// extraction whose child nobody named, is judged by Go.
 describe("the window of the helper: UPDATE_HELPER_EXIT_UNCONFIRMED", () => {
   beforeEach(async () => {
     await downloaded();
@@ -864,77 +856,4 @@ describe("the window of the helper: UPDATE_HELPER_EXIT_UNCONFIRMED", () => {
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.reclaimArchive).toHaveBeenCalledTimes(1);
   }
-});
-
-describe("the window of the extraction: UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED", () => {
-  const START = PRODUCER.processStart;
-  const extraction = () => path.join(stage(), "farol-update-verify-a");
-  /** The lease that v0.5.30 to v0.5.34 wrote; v0.5.29 wrote none. */
-  const lease = (phase: string, children: unknown[] = []) =>
-    `${JSON.stringify({
-      schema: "farol.update-extraction-lease/1",
-      ownerPid: PRODUCER.pid,
-      ownerProcessStart: START,
-      ownerStartedAtMs: Date.parse(START),
-      handle: words["<handle>"],
-      zone: process.env["TZ"] ?? null,
-      phase,
-      createdAt: Date.now() - 7_200_000,
-      updatedAt: Date.now() - 3_600_000,
-      children,
-    })}\n`;
-  const child = {
-    pid: 4444,
-    processStart: START,
-    startedAtMs: Date.parse(START),
-  };
-  async function extracted(content: string | null) {
-    await downloaded();
-    await fs.mkdir(path.join(extraction(), "Farol.app"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    if (content !== null)
-      await put(path.join(extraction(), "lease.json"), content);
-    await write("ready.json", "ready");
-  }
-
-  it.each([
-    ["created", () => lease("created")],
-    ["spawned", () => lease("spawned", [child])],
-  ])("is not entered by a lease that says %s", async (_name, content) => {
-    await extracted(content());
-    expect(await recovered()).toMatchObject({ phase: "ready" });
-    expect(await exists(extraction())).toBe(false);
-    expect(mocks.verify).toHaveBeenCalledTimes(1);
-  });
-
-  // Every process is gone, as after a restart of the Mac.
-  it.each([
-    ["before its first child is named", () => lease("spawning")],
-    ["before its second child is named", () => lease("spawning", [child])],
-    ["and its lease is empty", () => ""],
-    ["and its lease is cut", () => lease("spawned", [child]).slice(0, 90)],
-    ["by a version that wrote no lease", () => null],
-  ])("is not left when it ended %s", async (_name, content) => {
-    const bytes = content();
-    await extracted(bytes);
-    for (let start = 0; start < 3; start++)
-      expect(await recovered()).toMatchObject(
-        blocked("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED"),
-      );
-    if (bytes !== null)
-      expect(await read(path.join(extraction(), "lease.json"))).toBe(bytes);
-    expect(await exists(path.join(extraction(), "Farol.app"))).toBe(true);
-    expect(await read(file("ready.json"))).toBe(text("ready"));
-    nothingStarted();
-  });
-
-  it("is left after a day only by an extraction without a lease", async () => {
-    await extracted(null);
-    const then = new Date(Date.now() - 25 * 3_600_000);
-    await fs.utimes(extraction(), then, then);
-    expect(await recovered()).toMatchObject({ phase: "ready" });
-    expect(await exists(extraction())).toBe(false);
-  });
 });

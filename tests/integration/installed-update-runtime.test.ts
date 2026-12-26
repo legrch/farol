@@ -28,7 +28,9 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
   find: vi.fn(),
   download: vi.fn(),
-  archiveDownload: vi.fn(),
+  cleanup: vi.fn(),
+  reconcile: vi.fn(),
+  giveUp: vi.fn(),
   importLocal: vi.fn(),
   cancelPending: vi.fn(),
   discardArchive: vi.fn(),
@@ -65,32 +67,23 @@ vi.mock("../../src/modules/release/app/github-release", async (original) => ({
   ...(await original<
     typeof import("../../src/modules/release/app/github-release")
   >()),
-  discoverGithubUpdate: mocks.discover,
   findGithubReleaseManifest: mocks.find,
-  downloadAndVerifyGithubUpdate: mocks.download,
 }));
 vi.mock("../../src/modules/release/infra/native/transport", () => ({
   createGithubUpdateTransport: () => ({
     verifyPackage: mocks.verify,
-    download: mocks.archiveDownload,
     importLocal: mocks.importLocal,
     cancelPending: mocks.cancelPending,
     discard: mocks.discardArchive,
     reclaimRetained: mocks.reclaimArchive,
   }),
 }));
-vi.mock("../../src/modules/release/infra/native/verifier", async () => {
-  const { reclaimExtractions } =
-    await import("../../src/modules/release/infra/native/reclaim");
-  return {
-    createUpdatePackageVerifier: (options: { stagingParent: string }) => ({
-      ...(mocks.stagingParents.push(options.stagingParent), {}),
-      discard: mocks.discardPackage,
-      // The reclaim itself is real; only its process table is doubled.
-      reclaimAbandoned: reclaimExtractions,
-    }),
-  };
-});
+vi.mock("../../src/modules/release/infra/native/verifier", () => ({
+  createUpdatePackageVerifier: (options: { stagingParent: string }) => ({
+    ...(mocks.stagingParents.push(options.stagingParent), {}),
+    discard: mocks.discardPackage,
+  }),
+}));
 vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   ...(await original<
     typeof import("../../src/modules/release/infra/native/helper")
@@ -108,13 +101,32 @@ import {
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
+import { scriptedDelivery } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
-// The effects under the TypeScript rules, as the supervised route and an older
-// build decide. The app itself asks Go: createInstalledUpdateRuntime.
+// The effects under the TypeScript rules, with the engine that brings an update in
+// scripted. A selected archive is imported by the desktop itself, with no engine:
+// the supervised route. The app asks Go for the rules too:
+// createInstalledUpdateRuntime.
 const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
-  composeInstalledUpdates(options, (ports) => new InstalledUpdater(ports));
+  composeInstalledUpdates(
+    options,
+    (ports) => new InstalledUpdater(ports),
+    undefined,
+    options.localArchive
+      ? undefined
+      : scriptedDelivery(path.join(options.userData, "installed-updates"), {
+          find: mocks.discover,
+          download: mocks.download,
+          verify: mocks.verify,
+          discard: mocks.discardPackage,
+          reclaim: mocks.reclaimArchive,
+          cancel: mocks.giveUp,
+          cleanup: mocks.cleanup,
+          reconcile: mocks.reconcile,
+        }).core,
+  );
 
 const manifest: ReleaseManifest = {
   schema: "farol.github-release/1",
@@ -232,6 +244,12 @@ function options() {
     publish: vi.fn(),
   };
 }
+function localOptions(selected = manifest) {
+  return {
+    ...options(),
+    localArchive: { path: path.join(root, "selected.zip"), manifest: selected },
+  };
+}
 async function prepared(selectedBuild = build, goCoreArtifact?: unknown) {
   const controller = await createClassRuntime({
     ...options(),
@@ -327,10 +345,6 @@ beforeEach(async () => {
   mocks.discardPackage.mockResolvedValue(undefined);
   mocks.discardArchive.mockResolvedValue({ ok: true, value: undefined });
   mocks.reclaimArchive.mockResolvedValue({ ok: true, value: undefined });
-  mocks.archiveDownload.mockResolvedValue({
-    ok: true,
-    value: { handle: path.join(root, "downloaded.zip") },
-  });
   mocks.importLocal.mockResolvedValue({
     ok: true,
     value: {
@@ -1081,6 +1095,164 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       await expect(fs.lstat(pendingFile())).resolves.toBeDefined();
       expect(await stages()).toHaveLength(1);
       await controller!.close();
+    });
+  });
+
+  // Without an engine nobody judges an extraction, so only a stage that cannot
+  // hold one goes. The engine of the next ordinary start settles the rest.
+  describe("a download that an earlier process left, found by the supervised route", () => {
+    const id = "7".repeat(32);
+    const updates = () => path.join(userData, "installed-updates");
+    const stage = () => path.join(updates(), `download-${id}`);
+    const tombstone = () => `${stage()}.removing`;
+    const pendingFile = () => path.join(updates(), "download-pending.json");
+    const folder = async (name: string) => {
+      await fs.mkdir(name, { mode: 0o700 });
+      const { dev, ino, birthtimeNs } = await fs.lstat(name, { bigint: true });
+      return {
+        dev: String(dev),
+        ino: String(ino),
+        birthtimeNs: String(birthtimeNs),
+      };
+    };
+    async function left(
+      arrange: () => Promise<object | undefined>,
+      phase: string | undefined = "downloading",
+    ) {
+      await fs.mkdir(updates(), { recursive: true, mode: 0o700 });
+      const identity = await arrange();
+      const intent = {
+        schema: "farol.update-download-intent/1",
+        buildId: manifest.buildId,
+        archiveSha256: manifest.archiveSha256,
+        download: {
+          ...(phase ? { phase } : {}),
+          id,
+          producer: { pid: 4100, processStart: "fixture-start" },
+          ...(identity ? { identity } : {}),
+        },
+      };
+      await fs.writeFile(pendingFile(), JSON.stringify(intent), {
+        mode: 0o600,
+      });
+      return intent;
+    }
+    const ended = async () => {
+      throw { code: 1, stdout: "", stderr: "" };
+    };
+    async function start(ps: () => Promise<unknown> = ended) {
+      const native = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation((file: string, args: string[]) =>
+        file === "/bin/ps" ? ps() : native(file, args),
+      );
+      const controller = await createSupervisedInstalledUpdateRuntime(
+        await selected(),
+      );
+      await controller!.initialize();
+      const view = controller!.snapshot();
+      await controller!.close();
+      expect(mocks.importLocal).not.toHaveBeenCalled();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      return view;
+    }
+    const listed = async () => (await fs.readdir(updates())).sort();
+    const another = { dev: "1", ino: "2", birthtimeNs: "3" };
+    const unrecorded = async () => {
+      await folder(stage());
+      return undefined;
+    };
+
+    it.each([
+      ["a stage that is gone", async () => another],
+      ["an empty stage that was never recorded", unrecorded],
+    ])("settles %s and remembers it", async (_name, arrange) => {
+      const intent = await left(arrange);
+      expect(await start()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_DOWNLOAD_INTERRUPTED",
+        recoveryRequired: false,
+      });
+      expect(await listed()).toEqual(["last-interrupted-download.json"]);
+      expect(
+        JSON.parse(
+          await fs.readFile(
+            path.join(updates(), "last-interrupted-download.json"),
+            "utf8",
+          ),
+        ),
+      ).toMatchObject({ intent, outcome: "producer-ended-stage-removed" });
+    });
+
+    it.each<[string, () => Promise<object | undefined>, string]>([
+      [
+        "a stage of an earlier process",
+        () => folder(stage()),
+        "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      ],
+      [
+        "a stage that was half removed",
+        () => folder(tombstone()),
+        "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      ],
+      [
+        "another folder at the name of the stage",
+        async () => {
+          await folder(stage());
+          return another;
+        },
+        "UPDATE_DOWNLOAD_STAGE_CHANGED",
+      ],
+      [
+        "another folder at the name of a removal",
+        async () => {
+          await folder(tombstone());
+          return another;
+        },
+        "UPDATE_DOWNLOAD_STAGE_DISPLACED",
+      ],
+      [
+        "a stage with contents that was never recorded",
+        async () => {
+          await unrecorded();
+          await fs.writeFile(path.join(stage(), "unclaimed"), "keep");
+          return undefined;
+        },
+        "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      ],
+    ])("keeps %s with its record", async (_name, arrange, code) => {
+      await left(arrange);
+      const before = await listed();
+      expect(await start()).toMatchObject({
+        phase: "failed",
+        code,
+        recoveryRequired: true,
+      });
+      expect(await listed()).toEqual(before);
+    });
+
+    it.each<[string, string | undefined, () => Promise<unknown>]>([
+      [
+        "whose producer is at work",
+        "downloading",
+        async () => ({ stdout: "fixture-start\n", stderr: "" }),
+      ],
+      [
+        "whose producer cannot be observed",
+        "verifying",
+        async () => {
+          throw { code: "EPERM" };
+        },
+      ],
+      ["that names no phase", undefined, ended],
+    ])("keeps an empty stage %s", async (_name, phase, ps) => {
+      await left(unrecorded, phase ?? "");
+      const before = await listed();
+      expect(await start(ps)).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        recoveryRequired: true,
+      });
+      expect(await listed()).toEqual(before);
     });
   });
 
@@ -2085,86 +2257,6 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(await fs.readFile(history.receiptFile)).toEqual(history.receipt);
     await reopened.close();
   });
-  it.each([
-    [
-      "a full disk",
-      "before the first request",
-      1,
-      "ENOSPC",
-      "UPDATE_DISK_FULL",
-    ],
-    [
-      "a full disk",
-      "while the download is allocated",
-      2,
-      "ENOSPC",
-      "UPDATE_DISK_FULL",
-    ],
-    ["a full disk", "before the verification", 3, "ENOSPC", "UPDATE_DISK_FULL"],
-    [
-      "a refused write",
-      "before the first request",
-      1,
-      "EIO",
-      "UPDATE_STAGE_UNAVAILABLE",
-    ],
-    [
-      "a refused write",
-      "before the verification",
-      3,
-      "EIO",
-      "UPDATE_STAGE_UNAVAILABLE",
-    ],
-  ])(
-    "keeps %s %s a known failed download",
-    async (_name, _when, refused, errno, code) => {
-      // The producer as the real one goes: request, then verification.
-      mocks.download.mockImplementation(async (_candidate, ports) => {
-        const archive = await ports.download("fixture", manifest.archiveSize);
-        const checked = await ports.verifyPackage(
-          archive.value.handle,
-          manifest,
-        );
-        return checked.ok
-          ? {
-              ok: true,
-              value: {
-                handle: archive.value.handle,
-                manifest,
-                ...checked.value,
-              },
-            }
-          : { ok: false, code: checked.kind };
-      });
-      const open = fs.open.bind(fs);
-      let writes = 0;
-      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-        if (
-          String(args[0]).includes("/download-pending.json.") &&
-          ++writes === refused
-        )
-          throw Object.assign(new Error(errno), { code: errno });
-        return open(...args);
-      });
-      const controller = (await createClassRuntime(options()))!;
-      await controller.initialize();
-      await controller.check();
-      await controller.download();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code,
-        recoveryRequired: false,
-      });
-      expect(mocks.verify).not.toHaveBeenCalled();
-      const left = await fs.readdir(path.join(userData, "installed-updates"));
-      expect(left.filter((name) => name.startsWith("download-"))).toEqual([]);
-      // The next check starts clean.
-      await controller.check(true);
-      await controller.download();
-      expect(controller.snapshot()).toMatchObject({ phase: "ready" });
-      await controller.close();
-    },
-  );
 
   it("retains bounded release notes with the verified archive across a new lifetime", async () => {
     mocks.discover.mockResolvedValue({
@@ -3035,29 +3127,6 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
-  it("does not start a request when Quit races durable download allocation", async () => {
-    const controller = await createClassRuntime(options());
-    await controller!.initialize();
-    const rename = fs.rename.bind(fs);
-    let closing: Promise<void> | null = null;
-    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-      await rename(from, to);
-      if (
-        to === path.join(userData, "installed-updates/download-pending.json") &&
-        !closing
-      )
-        closing = controller!.close();
-    });
-    await controller!.check();
-    await controller!.download();
-    await closing;
-    expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.helper).not.toHaveBeenCalled();
-    await expect(
-      fs.stat(path.join(userData, "installed-updates/download-pending.json")),
-    ).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
   it.each(["complete", "cleanup-interrupted"] as const)(
     "reconciles a crashed download as %s without another request",
     async (scenario) => {
@@ -3148,29 +3217,21 @@ describe("installed updater composition (disposable filesystem and mocked native
   it("projects measured bytes through the installed runtime and marks verification separately", async () => {
     const completed = await mocks.download();
     const opts = options();
-    mocks.archiveDownload.mockImplementation(async (_url, _maximum, report) => {
-      report(50);
-      return { ok: true, value: { handle: path.join(root, "archive.zip") } };
-    });
-    mocks.download.mockImplementation(async (_candidate, ports) => {
-      await ports.download("fixture-url", manifest.archiveSize);
-      expect(opts.publish).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          phase: "downloading",
-          progress: {
-            stage: "transferring",
-            receivedBytes: 50,
-            totalBytes: 100,
-          },
-        }),
+    const shown = (progress: object) =>
+      vi.waitFor(() =>
+        expect(opts.publish).toHaveBeenLastCalledWith(
+          expect.objectContaining({ phase: "downloading", progress }),
+        ),
       );
-      await ports.verifyPackage(path.join(root, "archive.zip"), manifest);
-      expect(opts.publish).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          phase: "downloading",
-          progress: { stage: "verifying" },
-        }),
-      );
+    mocks.download.mockImplementation(async (_manifest, progress) => {
+      progress.received(50);
+      await shown({
+        stage: "transferring",
+        receivedBytes: 50,
+        totalBytes: 100,
+      });
+      await progress.verifying();
+      await shown({ stage: "verifying" });
       return completed;
     });
     const controller = await createClassRuntime(opts);
@@ -3178,107 +3239,9 @@ describe("installed updater composition (disposable filesystem and mocked native
     await controller!.check();
     await controller!.download();
     expect(controller!.snapshot()).toMatchObject({ phase: "ready" });
-    expect(mocks.archiveDownload).toHaveBeenCalledTimes(1);
     expect(mocks.helper).not.toHaveBeenCalled();
     await controller!.close();
   });
-
-  it.each([false, true])(
-    "reconciles unbound allocation only when empty (contents=%s)",
-    async (hasContents) => {
-      mocks.download.mockRejectedValue(new Error("fixture crash"));
-      const first = await createClassRuntime(options());
-      await first!.initialize();
-      await first!.check();
-      await first!.download();
-      await first!.close();
-      const pending = path.join(
-        userData,
-        "installed-updates/download-pending.json",
-      );
-      const intent = JSON.parse(await fs.readFile(pending, "utf8"));
-      const stage = path.join(
-        userData,
-        "installed-updates",
-        `download-${intent.download.id}`,
-      );
-      // Model the durable first record, before the directory witness committed.
-      delete intent.download.identity;
-      await fs.writeFile(pending, JSON.stringify(intent), { mode: 0o600 });
-      if (hasContents)
-        await fs.writeFile(path.join(stage, "unclaimed"), "keep");
-      mocks.exec.mockRejectedValue({ code: 1, stdout: "", stderr: "" });
-      const recovered = await createClassRuntime(options());
-      await recovered!.initialize();
-      expect(recovered!.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: hasContents,
-      });
-      if (hasContents)
-        expect(await fs.readFile(path.join(stage, "unclaimed"), "utf8")).toBe(
-          "keep",
-        );
-      else
-        await expect(fs.lstat(stage)).rejects.toMatchObject({ code: "ENOENT" });
-      expect(mocks.download).toHaveBeenCalledTimes(1);
-      expect(mocks.helper).not.toHaveBeenCalled();
-      await recovered!.close();
-    },
-  );
-
-  it.each(["alive", "observation-unknown", "replaced-stage"] as const)(
-    "retains a crashed download when its producer or stage is %s",
-    async (scenario) => {
-      mocks.download.mockRejectedValue(new Error("fixture process crash"));
-      const first = await createClassRuntime(options());
-      await first!.initialize();
-      await first!.check();
-      await first!.download();
-      await first!.close();
-      const pending = path.join(
-        userData,
-        "installed-updates/download-pending.json",
-      );
-      const intent = JSON.parse(await fs.readFile(pending, "utf8"));
-      expect(intent.download).toMatchObject({
-        producer: { pid: process.pid, processStart: "fixture-start" },
-      });
-      const stage = path.join(
-        userData,
-        "installed-updates",
-        `download-${intent.download.id}`,
-      );
-      if (scenario === "replaced-stage") {
-        await fs.rename(stage, stage + ".original");
-        await fs.mkdir(stage, { mode: 0o700 });
-      }
-      await fs.writeFile(path.join(stage, "sentinel"), "keep");
-      const native = mocks.exec.getMockImplementation()!;
-      mocks.exec.mockImplementation((file: string, args: string[]) => {
-        if (file === "/bin/ps") {
-          if (scenario === "replaced-stage")
-            throw { code: 1, stdout: "", stderr: "" };
-          if (scenario === "observation-unknown") throw { code: "EPERM" };
-          return { stdout: "fixture-start", stderr: "" };
-        }
-        return native(file, args);
-      });
-      const recovered = await createClassRuntime(options());
-      await recovered!.initialize();
-      await recovered!.check(true);
-      expect(recovered!.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: true,
-      });
-      expect(await fs.readFile(path.join(stage, "sentinel"), "utf8")).toBe(
-        "keep",
-      );
-      await fs.access(pending);
-      expect(mocks.download).toHaveBeenCalledTimes(1);
-      expect(mocks.helper).not.toHaveBeenCalled();
-      await recovered!.close();
-    },
-  );
 
   it.each(["matching", "mismatched", "missing"] as const)(
     "measures the installed plist before accepting a %s build baseline",
@@ -3621,6 +3584,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           : { ok: false, code: "archive_download_failed" },
       );
       await Promise.all([checking, closing]);
+      expect(mocks.giveUp).toHaveBeenCalledTimes(1);
       expect(mocks.cancelPending).toHaveBeenCalledTimes(1);
       await expect(fs.stat(pending)).rejects.toMatchObject({ code: "ENOENT" });
       const restarted = await createClassRuntime(options());
@@ -3649,10 +3613,9 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ok: false,
           certainty: "unknown",
         });
-      const first = await createClassRuntime(options());
+      const first = await createClassRuntime(localOptions());
       await first!.initialize();
-      await first!.check();
-      await first!.download();
+      await first!.prepareLocal();
       const state = first!.snapshot();
       vi.mocked(fs.rename).mockImplementation(rename);
       await first!.close();
@@ -3666,7 +3629,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         });
         expect(second!.snapshot().phase).toBe("idle");
         expect(mocks.discardArchive).toHaveBeenCalledExactlyOnceWith(
-          path.join(root, "archive.zip"),
+          path.join(root, "local-archive.zip"),
         );
         await expect(
           fs.stat(
@@ -3687,7 +3650,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         if (fault === "after-commit")
           expect(mocks.discardArchive).not.toHaveBeenCalled();
       }
-      expect(mocks.download).toHaveBeenCalledTimes(1);
+      expect(mocks.importLocal).toHaveBeenCalledTimes(1);
       expect(mocks.helper).not.toHaveBeenCalled();
       await second!.close();
     },
@@ -3770,10 +3733,9 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           throw new Error("fixture ready commit failure");
         }),
       );
-      const first = await createClassRuntime(options());
+      const first = await createClassRuntime(localOptions());
       await first!.initialize();
-      await first!.check();
-      await first!.download();
+      await first!.prepareLocal();
       const state = first!.snapshot();
       for (const spy of spies) spy.mockRestore();
       expect(state).toMatchObject({
@@ -3808,10 +3770,9 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       }
       return rename(from, to);
     });
-    const first = await createClassRuntime(options());
+    const first = await createClassRuntime(localOptions());
     await first!.initialize();
-    await first!.check();
-    await first!.download();
+    await first!.prepareLocal();
     const state = first!.snapshot();
     vi.mocked(fs.rename).mockImplementation(rename);
     expect(state).toMatchObject({ phase: "failed", recoveryRequired: true });
@@ -4005,36 +3966,14 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     ]);
   });
 
-  it.each(["checksum_mismatch", "package_mismatch", "wrong_provenance"])(
-    "discards the owned stage before clearing a known %s failure",
-    async (code) => {
-      mocks.download.mockImplementation(async (_candidate, ports) => {
-        await ports.download("fixture", 100);
-        return { ok: false, code };
-      });
-      const controller = await createClassRuntime(options());
-      await controller!.initialize();
-      await controller!.check();
-      await controller!.download();
-      const handle = path.join(root, "downloaded.zip");
-      expect(mocks.discardPackage).toHaveBeenCalledExactlyOnceWith(handle);
-      expect(mocks.discardArchive).toHaveBeenCalledExactlyOnceWith(handle);
-      await expect(
-        fs.lstat(
-          path.join(userData, "installed-updates/download-pending.json"),
-        ),
-      ).rejects.toMatchObject({ code: "ENOENT" });
-      expect(controller!.snapshot()).toMatchObject({
-        phase: "failed",
-        code: `UPDATE_${code.toUpperCase()}`,
-      });
-      controller!.close();
-    },
-  );
-  it("retains the intent and prevents redownload when rejection cleanup is unknown", async () => {
-    mocks.download.mockImplementation(async (_candidate, ports) => {
-      await ports.download("fixture", 100);
-      return { ok: false, code: "checksum_mismatch" };
+  it("retains the intent and imports nothing more when rejection cleanup is unknown", async () => {
+    mocks.importLocal.mockResolvedValue({
+      ok: true,
+      value: {
+        handle: path.join(root, "local-archive.zip"),
+        size: manifest.archiveSize,
+        sha256: "0".repeat(64),
+      },
     });
     mocks.discardArchive.mockResolvedValue({
       ok: false,
@@ -4042,10 +3981,9 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       certainty: "unknown",
       reason: "stage_cleanup",
     });
-    const controller = await createClassRuntime(options());
+    const controller = await createClassRuntime(localOptions());
     await controller!.initialize();
-    await controller!.check();
-    await controller!.download();
+    await controller!.prepareLocal();
     expect(controller!.snapshot()).toMatchObject({
       phase: "failed",
       recoveryRequired: true,
@@ -4054,8 +3992,8 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     await fs.access(
       path.join(userData, "installed-updates/download-pending.json"),
     );
-    await controller!.check(true);
-    expect(mocks.archiveDownload).toHaveBeenCalledTimes(1);
+    await controller!.prepareLocal();
+    expect(mocks.importLocal).toHaveBeenCalledTimes(1);
     controller!.close();
   });
   it("never enables updates for a task-run copy or redirected installed slot", async () => {
@@ -4476,7 +4414,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     );
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.archiveDownload).not.toHaveBeenCalled();
     expect(mocks.helper).not.toHaveBeenCalled();
     await second!.close();
   });
@@ -6976,16 +6913,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
 });
 
 describe("selected local update composition (disposable state, native ports doubled)", () => {
-  function localOptions(selected = manifest) {
-    return {
-      ...options(),
-      localArchive: {
-        path: path.join(root, "selected.zip"),
-        manifest: selected,
-      },
-    };
-  }
-
   it("uses the existing durable download intent, package verifier and Ready record", async () => {
     const selected = localOptions();
     const pending = path.join(
@@ -7037,7 +6964,6 @@ describe("selected local update composition (disposable state, native ports doub
     );
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.archiveDownload).not.toHaveBeenCalled();
     const record = JSON.parse(await fs.readFile(ready, "utf8"));
     expect(record).toMatchObject({
       schema: "farol.ready-update/1",
@@ -10265,37 +10191,40 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
   });
 });
 
-describe("startup reclaim of leaked verifier extractions (disposable state, native ports doubled)", () => {
+describe("what a start recovers behind the cleanup of the engine (disposable state, engine scripted)", () => {
   const installed = () => path.join(userData, "installed-updates");
   const markerFile = () =>
     path.join(installed(), "package-cleanup-pending.json");
-  const OWNER_START = "Fri Nov 20 10:00:00 2026";
   const handle = () => path.join(installed(), "github-updates/archive.zip");
-  let table: Map<number, string>;
-  let warnings: unknown[][];
   beforeEach(async () => {
-    table = new Map();
-    warnings = [];
-    vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
-      warnings.push(args);
-    });
-    // Only `ps` is answered here: an absent pid unless the test says it runs.
+    // The process that wrote a record has ended.
     const base = mocks.exec.getMockImplementation()!;
     mocks.exec.mockImplementation(async (file: unknown, args: string[]) => {
       if (file !== "/bin/ps") return base(file, args);
-      const probe = table.get(Number(args[1]));
-      if (probe === "failed") throw new Error("ps unavailable");
-      if (probe === undefined)
-        throw Object.assign(new Error("exit 1"), {
-          code: 1,
-          stdout: "",
-          stderr: "",
-        });
-      return { stdout: `${probe}\n`, stderr: "" };
+      throw Object.assign(new Error("exit 1"), {
+        code: 1,
+        stdout: "",
+        stderr: "",
+      });
     });
     await fs.mkdir(installed(), { mode: 0o700, recursive: true });
     await fs.chmod(installed(), 0o700);
   });
+  /** The cleanup of a start left something, or could not look everywhere. */
+  const cleaned = (kept: number, incomplete = false) =>
+    mocks.cleanup.mockImplementation(async () => {
+      const { dev, ino } = await fs.lstat(installed(), { bigint: true });
+      return {
+        complete: kept === 0 && !incomplete,
+        incomplete,
+        kept,
+        device: String(dev),
+        inode: String(ino),
+      };
+    });
+  const lost = async () => {
+    throw new Error("fixture lost cleanup");
+  };
   const writeMarker = (content: unknown) =>
     fs.writeFile(
       markerFile(),
@@ -10306,38 +10235,6 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     schema: "farol.update-package-cleanup/1",
     handle: handle(),
   });
-  async function leak(
-    name: string,
-    lease: Record<string, unknown> | null = {},
-    parent = installed(),
-  ) {
-    const directory = path.join(parent, `farol-update-verify-${name}`);
-    await fs.mkdir(path.join(directory, "Farol.app/Contents"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    await fs.chmod(directory, 0o700);
-    await fs.writeFile(path.join(directory, "Farol.app/Contents/payload"), "x");
-    if (lease)
-      await fs.writeFile(
-        path.join(directory, "lease.json"),
-        JSON.stringify({
-          schema: "farol.update-extraction-lease/1",
-          ownerPid: 4242,
-          ownerProcessStart: OWNER_START,
-          ownerStartedAtMs: Date.parse(OWNER_START),
-          handle: handle(),
-          zone: process.env["TZ"] ?? null,
-          phase: "created",
-          createdAt: Date.now() - 7_200_000,
-          updatedAt: Date.now() - 3_600_000,
-          children: [],
-          ...lease,
-        }),
-        { mode: 0o600 },
-      );
-    return directory;
-  }
   const exists = (file: string) =>
     fs.lstat(file).then(
       () => true,
@@ -10348,147 +10245,39 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     await controller.initialize();
     return controller;
   };
-  // A second staging parent whose extraction cannot be inspected: the second
-  // `lstat` of it (the one that confirms its lease was read from the inode that
-  // was inspected) fails with EIO, in every pass that reaches it.
-  const otherParent = async () => {
-    const parent = path.join(installed(), `download-${"f".repeat(32)}`);
-    await fs.mkdir(parent, { mode: 0o700 });
-    await fs.chmod(parent, 0o700);
-    return parent;
-  };
-  // The real directory read of one staging parent fails with EIO, every time.
-  const failEnumeration = (target: string) => {
-    const opendir = fs.opendir.bind(fs) as (
-      ...a: unknown[]
-    ) => Promise<unknown>;
-    return vi.spyOn(fs, "opendir").mockImplementation((async (
-      file: unknown,
-      ...rest: unknown[]
-    ) => {
-      if (file === target)
-        throw Object.assign(new Error("EIO"), { code: "EIO" });
-      return opendir(file, ...rest);
-    }) as never);
-  };
-  const failInspection = (target: string) => {
-    const lstat = fs.lstat.bind(fs) as (...a: unknown[]) => Promise<unknown>;
-    let seen = 0;
-    return vi.spyOn(fs, "lstat").mockImplementation((async (
-      file: unknown,
-      ...rest: unknown[]
-    ) => {
-      if (file === target && ++seen % 2 === 0)
-        throw Object.assign(new Error("EIO"), { code: "EIO" });
-      return lstat(file, ...rest);
-    }) as typeof fs.lstat);
-  };
-
-  it("clears a handle-only cleanup fence once the leaked extraction is reclaimed", async () => {
-    const extraction = await leak("a");
+  it("clears a handle-only cleanup fence once nothing is left behind it", async () => {
     await writeMarker(handleMarker());
     const controller = await lifetime();
     expect(controller.snapshot().phase).not.toBe("failed");
-    expect(await exists(extraction)).toBe(false);
     expect(await exists(markerFile())).toBe(false);
-    await controller.close();
-  });
-  it("reclaims extractions in a download directory and in the root, then clears the fence", async () => {
-    const download = path.join(installed(), `download-${"c".repeat(32)}`);
-    await fs.mkdir(download, { mode: 0o700 });
-    await fs.chmod(download, 0o700);
-    const inDownload = await leak("a", {}, download);
-    const inRoot = await leak("b");
-    await writeMarker(handleMarker());
-    const controller = await lifetime();
-    expect(controller.snapshot().phase).not.toBe("failed");
-    expect(await exists(inDownload)).toBe(false);
-    expect(await exists(inRoot)).toBe(false);
-    expect(await exists(markerFile())).toBe(false);
-    await controller.close();
-  });
-  it("reclaims a leaked extraction at launch even when no marker exists", async () => {
-    const extraction = await leak("a");
-    const controller = await lifetime();
-    expect(controller.snapshot().phase).not.toBe("failed");
-    expect(await exists(extraction)).toBe(false);
+    expect(mocks.cleanup).toHaveBeenCalledOnce();
     await controller.close();
   });
   it.each([
-    ["a live owner", () => table.set(4242, OWNER_START), "live owner"],
-    ["unknown liveness", () => table.set(4242, "failed"), "unknown liveness"],
-  ] as const)(
-    "keeps the fence and the extraction for %s, and says why",
-    async (_name, arrange, reason) => {
-      arrange();
-      const extraction = await leak("a");
-      await writeMarker(handleMarker());
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        recoveryRequired: true,
-      });
-      expect(await exists(extraction)).toBe(true);
-      expect(await exists(markerFile())).toBe(true);
-      expect(JSON.stringify(warnings)).toContain(reason);
-      await controller.close();
-    },
-  );
-  it("keeps the fence while any one extraction in any staging parent remains", async () => {
-    table.set(4242, OWNER_START);
-    const download = path.join(installed(), `download-${"d".repeat(32)}`);
-    await fs.mkdir(download, { mode: 0o700 });
-    await fs.chmod(download, 0o700);
-    const live = await leak("live", {}, download);
-    const ended = await leak("ended", { ownerPid: 4343 });
+    ["kept an extraction", () => cleaned(1)],
+    ["did not see all", () => cleaned(0, true)],
+    ["was lost", () => mocks.cleanup.mockImplementation(lost)],
+    [
+      "was of another folder",
+      () =>
+        mocks.cleanup.mockResolvedValue({
+          complete: true,
+          incomplete: false,
+          kept: 0,
+          device: "1",
+          inode: "2",
+        }),
+    ],
+  ])("keeps the fence when the cleanup %s", async (_name, arrange) => {
+    arrange();
     await writeMarker(handleMarker());
     const controller = await lifetime();
     expect(controller.snapshot()).toMatchObject({
       phase: "failed",
       code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-    });
-    expect(await exists(live)).toBe(true);
-    // The one that provably ended is still reclaimed.
-    expect(await exists(ended)).toBe(false);
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it("keeps a lease left in its spawn window and its fence", async () => {
-    const extraction = await leak("a", {
-      phase: "spawning",
-      updatedAt: Date.now() - 30_000,
-    });
-    await writeMarker(handleMarker());
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({ phase: "failed" });
-    expect(await exists(extraction)).toBe(true);
-    expect(JSON.stringify(warnings)).toContain("spawning window");
-    await controller.close();
-  });
-  it("handles a leaseless legacy entry by the 24 hour rule", async () => {
-    const old = await leak("old", null);
-    const recent = await leak("recent", null);
-    const when = new Date(Date.now() - 30 * 3_600_000);
-    await fs.utimes(old, when, when);
-    await writeMarker(handleMarker());
-    const controller = await lifetime();
-    expect(await exists(old)).toBe(false);
-    expect(await exists(recent)).toBe(true);
-    expect(controller.snapshot()).toMatchObject({ phase: "failed" });
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it("keeps a corrupt marker's fence even after reclaiming extractions", async () => {
-    const extraction = await leak("a");
-    await writeMarker("{ not json");
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
       recoveryRequired: true,
     });
     expect(await exists(markerFile())).toBe(true);
-    expect(await exists(extraction)).toBe(false);
     await controller.close();
   });
   it("classifies a corrupt marker as an invalid record and keeps its fence", async () => {
@@ -10678,24 +10467,19 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         await controller.close();
       },
     );
-    it("keeps the marker when it is replaced by an equal-valued repeated key during the reclaim", async () => {
-      await leak("a");
+    it("keeps the marker when it is replaced by an equal-valued repeated key during the cleanup", async () => {
       await writeMarker(handleMarker());
-      const real = options().removeDirectory;
-      const controller = (await createClassRuntime({
-        ...options(),
-        removeDirectory: async (directory: string, force: boolean) => {
-          await real(directory, force);
-          // The first read found a valid marker. Its replacement parses to the
-          // same value under a last-key-wins decoder.
-          await fs.writeFile(
-            markerFile(),
-            dupKey(JSON.stringify(handleMarker())),
-            { mode: 0o600 },
-          );
-        },
-      }))!;
-      await controller.initialize();
+      mocks.cleanup.mockImplementation(async () => {
+        // The first read found a valid marker. Its replacement parses to the
+        // same value under a last-key-wins decoder.
+        await fs.writeFile(
+          markerFile(),
+          dupKey(JSON.stringify(handleMarker())),
+          { mode: 0o600 },
+        );
+        return undefined;
+      });
+      const controller = await lifetime();
       // The re-read's refusal is the reported reason, not a generic staging one.
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
@@ -10705,32 +10489,6 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       expect(await exists(markerFile())).toBe(true);
       await controller.close();
     });
-  });
-  it("keeps a null marker's fence while the reclaim keeps a live extraction", async () => {
-    table.set(4242, OWNER_START);
-    const live = await leak("live");
-    await writeMarker("null\n");
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_RECORD_INVALID",
-      recoveryRequired: true,
-    });
-    expect(await exists(live)).toBe(true);
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it("never clears a null marker, even after every extraction is reclaimed", async () => {
-    const extraction = await leak("a");
-    await writeMarker("null\n");
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_RECORD_INVALID",
-    });
-    expect(await exists(extraction)).toBe(false);
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
   });
   const unusableMarkers: [string, () => unknown][] = [
     [
@@ -10799,1149 +10557,216 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     await controller.close();
   });
 
-  it("keeps the cleanup fence when an error on another entry cut the pass short", async () => {
-    await writeMarker(handleMarker());
-    const extraction = await leak("a");
-    const other = await otherParent();
-    const broken = await leak("broken", {}, other);
-    const spy = failInspection(broken);
-    const controller = await lifetime();
-    spy.mockRestore();
-    // The first extraction was reclaimed, yet the pass did not finish: the
-    // marker is not cleared on a scan that could not look at everything.
-    expect(await exists(extraction)).toBe(false);
-    expect(await exists(broken)).toBe(true);
-    expect(await exists(markerFile())).toBe(true);
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      recoveryRequired: true,
+  // What a leftover holds, and whether it may go, is judged by Go.
+  const pendingFile = () => path.join(installed(), "download-pending.json");
+  const readyFile = () => path.join(installed(), "ready.json");
+  /** The first lifetime dies while a package is judged; the record says so. */
+  const interrupted = async () => {
+    mocks.download.mockImplementation(async (_manifest, progress) => {
+      await progress.verifying();
+      throw new Error("fixture lost verifier result");
     });
-    await controller.close();
-  });
-
+    const first = await createClassRuntime(options());
+    await first!.initialize();
+    await first!.check();
+    await first!.download();
+    await first!.close();
+    mocks.cleanup.mockClear();
+    const intent = JSON.parse(await fs.readFile(pendingFile(), "utf8"));
+    expect(intent.download.phase).toBe("verifying");
+    return path.join(installed(), `download-${intent.download.id}`);
+  };
   describe("a download interrupted in its verifying phase", () => {
-    const pendingFile = () => path.join(installed(), "download-pending.json");
-    // The first lifetime dies after the native verifier ran: the intent says
-    // `verifying` and the producer is the process that wrote it.
-    const interrupted = async () => {
-      mocks.download.mockImplementation(async (_candidate, ports) => {
-        await ports.verifyPackage(path.join(root, "archive.zip"), manifest);
-        throw new Error("fixture lost verifier result");
-      });
-      const first = await createClassRuntime(options());
-      await first!.initialize();
-      await first!.check();
-      await first!.download();
-      await first!.close();
-      const intent = JSON.parse(await fs.readFile(pendingFile(), "utf8"));
-      expect(intent.download.phase).toBe("verifying");
-      return path.join(installed(), `download-${intent.download.id}`);
-    };
-    const recovered = async () => {
-      const controller = (await createClassRuntime(options()))!;
-      await controller.initialize();
-      return controller;
-    };
-
-    it("reclaims the stage once its producer ended and no extraction is inside", async () => {
+    it("says that it was interrupted once its stage is gone", async () => {
       const stage = await interrupted();
-      const controller = await recovered();
+      const controller = await lifetime();
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
         code: "UPDATE_DOWNLOAD_INTERRUPTED",
         recoveryRequired: false,
       });
-      expect(await exists(stage)).toBe(false);
-      expect(await exists(pendingFile())).toBe(false);
-      expect(
-        JSON.parse(
-          await fs.readFile(
-            path.join(installed(), "last-interrupted-download.json"),
-            "utf8",
-          ),
-        ),
-      ).toMatchObject({ outcome: "producer-ended-stage-removed" });
-      await controller.close();
-    });
-    it("reclaims an abandoned extraction inside the stage, then the stage", async () => {
-      const stage = await interrupted();
-      const extraction = await leak("inside", {}, stage);
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(extraction)).toBe(false);
-      expect(await exists(stage)).toBe(false);
-      expect(await exists(pendingFile())).toBe(false);
-      await controller.close();
-    });
-    it.each([
-      ["a live owner", () => table.set(4242, OWNER_START)],
-      ["unknown liveness", () => table.set(4242, "failed")],
-    ] as const)(
-      "keeps the fence, the stage and the extraction for %s inside it",
-      async (_name, arrange) => {
-        const stage = await interrupted();
-        arrange();
-        const extraction = await leak("inside", {}, stage);
-        const controller = await recovered();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(extraction)).toBe(true);
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      },
-    );
-    // The owner died after spawning a child and before recording its pid, and
-    // the machine then slept: no age shows the unlisted child exited, so the
-    // stage, the archive and the intent stay and recovery is required.
-    it.each([
-      ["a minute", 60_000],
-      ["25 hours", 25 * 3_600_000],
-      ["5 days", 5 * 24 * 3_600_000],
-    ])(
-      "keeps the fence for an inside extraction left in its spawn window for %s",
-      async (_name, age) => {
-        const stage = await interrupted();
-        const extraction = await leak(
-          "inside",
-          {
-            phase: "spawning",
-            createdAt: Date.now() - age - 3_600_000,
-            updatedAt: Date.now() - age,
-          },
-          stage,
-        );
-        const controller = await recovered();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(extraction)).toBe(true);
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      },
-    );
-    it("still reclaims a stage whose extraction names every child it spawned once each exited", async () => {
-      const stage = await interrupted();
-      const extraction = await leak(
-        "inside",
-        {
-          phase: "spawned",
-          createdAt: Date.now() - 50 * 3_600_000,
-          updatedAt: Date.now() - 49 * 3_600_000,
-          children: [
-            {
-              pid: 4343,
-              processStart: OWNER_START,
-              startedAtMs: Date.parse(OWNER_START),
-            },
-          ],
-        },
-        stage,
-      );
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(extraction)).toBe(false);
+      expect(mocks.cleanup).toHaveBeenCalledOnce();
       expect(await exists(stage)).toBe(false);
       expect(await exists(pendingFile())).toBe(false);
       await controller.close();
     });
     // The failure notice of an unresolved stage outcome is never acknowledgeable:
     // it is created blocked, so nothing durable records it as seen.
-    it("creates no acknowledgeable failure notice for the stage outcomes it reports", async () => {
+    it.each([
+      "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      "UPDATE_DOWNLOAD_STAGE_CHANGED",
+      "UPDATE_DOWNLOAD_STAGE_DISPLACED",
+    ])("reports a stage that stays as %s, blocked", async (code) => {
       const stage = await interrupted();
-      table.set(4242, OWNER_START);
-      await leak("inside", {}, stage);
-      const controller = await recovered();
+      mocks.reconcile.mockResolvedValue(code);
+      const controller = await lifetime();
       const view = controller.snapshot();
       expect(view).toMatchObject({
         phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        code,
+        recoveryRequired: true,
       });
-      expect(view).toHaveProperty("notice");
-      expect((view as { notice: unknown }).notice).toMatchObject({
+      expect((view as { notice?: unknown }).notice).toMatchObject({
         seen: false,
-        blockedBy: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      });
-      await controller.close();
-    });
-    it("keeps the fence and the stage while the producer is still running", async () => {
-      const stage = await interrupted();
-      table.set(process.pid, "fixture-start");
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        recoveryRequired: true,
+        blockedBy: code,
       });
       expect(await exists(stage)).toBe(true);
       expect(await exists(pendingFile())).toBe(true);
       await controller.close();
     });
-    it("keeps the fence when the producer cannot be observed", async () => {
-      const stage = await interrupted();
-      table.set(process.pid, "failed");
-      const controller = await recovered();
+    it("reports any other refusal as an unknown staging outcome", async () => {
+      await interrupted();
+      mocks.reconcile.mockResolvedValue("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
+      const controller = await lifetime();
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
         code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
         recoveryRequired: true,
       });
-      expect(await exists(stage)).toBe(true);
       expect(await exists(pendingFile())).toBe(true);
       await controller.close();
     });
-    it("is not held by an extraction the reclaim keeps in another parent", async () => {
-      const stage = await interrupted();
-      table.set(4242, OWNER_START);
-      const elsewhere = await leak("elsewhere");
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(elsewhere)).toBe(true);
-      expect(await exists(stage)).toBe(false);
-      await controller.close();
-    });
-    it("removes nothing from a stage that was out of sight while the reclaim scanned and came back before removal", async () => {
-      const stage = await interrupted();
-      // Abandoned, so a scan that saw it would reclaim it: it survives only if
-      // the removal is bound to what the scan actually covered.
-      const extraction = await leak("unscanned", {}, stage);
-      let rootPasses = 0;
-      const controller = (await createClassRuntime({
-        ...options(),
-        // The first pass (the startup reclaim) moves the stage away after its
-        // own discovery, so it cannot finish. That alone keeps the stage, the
-        // extraction and the intent: the reconciliation refuses before it
-        // scans again, so the second pass (which would have found no stage,
-        // with the stage back in place before anything is removed) never runs.
-        reclaimAfterDiscovery: async (parent) => {
-          if (parent !== installed()) return;
-          rootPasses += 1;
-          if (rootPasses === 1) await fs.rename(stage, `${stage}.away`);
-          else if (rootPasses === 2) await fs.rename(`${stage}.away`, stage);
-        },
-      }))!;
-      await controller.initialize();
-      expect(rootPasses).toBe(1);
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        recoveryRequired: true,
-      });
-      // Nothing was touched: the stage is still where the race left it.
-      expect(
-        await exists(path.join(`${stage}.away`, path.basename(extraction))),
-      ).toBe(true);
-      expect(await exists(pendingFile())).toBe(true);
-      await controller.close();
-    });
-    describe("a tombstone is judged like the stage it came from", () => {
-      // Pass 1 (the startup reclaim) moves the stage to its tombstone after its
-      // own discovery, so it cannot finish and the reconciliation refuses
-      // before it scans again. A tombstone left by a crash before the launch is
-      // scanned by pass 1 itself, and the last test here removes it.
-      const toTombstone = (stage: string) => {
-        let rootPasses = 0;
-        return {
-          passes: () => rootPasses,
-          hook: async (parent: string) => {
-            if (parent !== installed()) return;
-            rootPasses += 1;
-            if (rootPasses === 1) await fs.rename(stage, `${stage}.removing`);
-          },
-        };
-      };
-      it("deletes nothing when the tombstone holds a spawning lease, and keeps the intent", async () => {
+    // A standing cleanup fence runs the reconciliation too, behind the one
+    // cleanup of the start.
+    it.each([
+      ["settles both when nothing was left", undefined, 0],
+      ["keeps both otherwise", "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED", 1],
+    ] as const)(
+      "under a standing cleanup fence %s",
+      async (_name, code, kept) => {
         const stage = await interrupted();
-        const tombstone = `${stage}.removing`;
-        // The owner died between spawning a child and recording its pid.
-        const extraction = await leak("spawning", { phase: "spawning" }, stage);
-        const race = toTombstone(stage);
-        const controller = (await createClassRuntime({
-          ...options(),
-          reclaimAfterDiscovery: race.hook,
-        }))!;
-        await controller.initialize();
-        expect(race.passes()).toBe(1);
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(
-          await exists(path.join(tombstone, path.basename(extraction))),
-        ).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("deletes nothing when the tombstone holds an extraction whose owner still runs", async () => {
-        const stage = await interrupted();
-        table.set(4242, OWNER_START);
-        const extraction = await leak("live", {}, stage);
-        const race = toTombstone(stage);
-        const controller = (await createClassRuntime({
-          ...options(),
-          reclaimAfterDiscovery: race.hook,
-        }))!;
-        await controller.initialize();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(
-          await exists(
-            path.join(`${stage}.removing`, path.basename(extraction)),
-          ),
-        ).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      // The races above stop at the unfinished startup pass. These reach the
-      // tombstone's own authorization: the tombstone was left by a crash
-      // before the launch, the startup pass finishes and keeps what it holds,
-      // and only that judgment stands between it and the recursive removal.
-      it.each([
-        ["a spawning lease", "spawning"],
-        ["an extraction whose owner still runs", "live"],
-      ] as const)(
-        "deletes nothing from a leftover tombstone holding %s after a finished pass",
-        async (_name, kind) => {
-          const stage = await interrupted();
-          const tombstone = `${stage}.removing`;
-          const extraction =
-            kind === "spawning"
-              ? await leak("spawning", { phase: "spawning" }, stage)
-              : (table.set(4242, OWNER_START), await leak("live", {}, stage));
-          await fs.rename(stage, tombstone);
-          const controller = (await createClassRuntime(options()))!;
-          await controller.initialize();
+        await writeMarker(handleMarker());
+        mocks.reconcile.mockResolvedValue(code);
+        cleaned(kept);
+        const controller = await lifetime();
+        expect(mocks.cleanup).toHaveBeenCalledOnce();
+        if (code)
           expect(controller.snapshot()).toMatchObject({
             phase: "failed",
-            code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+            code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
             recoveryRequired: true,
           });
-          expect(
-            await exists(path.join(tombstone, path.basename(extraction))),
-          ).toBe(true);
-          expect(await exists(pendingFile())).toBe(true);
-          await controller.close();
-        },
-      );
-      it("still removes a leftover tombstone whose extraction names its child, exited", async () => {
-        const stage = await interrupted();
-        await leak(
-          "named",
-          {
-            phase: "spawned",
-            createdAt: Date.now() - 50 * 3_600_000,
-            updatedAt: Date.now() - 49 * 3_600_000,
-            children: [
-              {
-                pid: 4343,
-                processStart: OWNER_START,
-                startedAtMs: Date.parse(OWNER_START),
-              },
-            ],
-          },
-          stage,
-        );
-        // A crash left the tombstone before this launch: the startup pass
-        // scans it as a stage and finishes, so it may authorize its removal. A
-        // stage moved during that pass would leave the pass unfinished.
-        await fs.rename(stage, `${stage}.removing`);
-        const controller = (await createClassRuntime(options()))!;
-        await controller.initialize();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_INTERRUPTED",
-          recoveryRequired: false,
-        });
-        expect(await exists(`${stage}.removing`)).toBe(false);
-        expect(await exists(stage)).toBe(false);
-        expect(await exists(pendingFile())).toBe(false);
+        else expect(controller.snapshot().phase).not.toBe("failed");
+        for (const file of [stage, pendingFile(), markerFile()])
+          expect(await exists(file)).toBe(code !== undefined);
         await controller.close();
+      },
+    );
+  });
+
+  // This lifetime made the stage and its import failed: the one stage with a
+  // recorded identity that the supervised route removes.
+  describe("the stage of a failed import is renamed to a tombstone before it is removed", () => {
+    const rename = fs.rename.bind(fs);
+    const failing = async (
+      race: (stage: string, tombstone: string) => Promise<void>,
+    ) => {
+      mocks.importLocal.mockResolvedValue({
+        ok: false,
+        kind: "archive_download_failed",
+        certainty: "known",
       });
-    });
-    it("removes nothing from a stage that both finished passes missed and that is back before removal", async () => {
-      const stage = await interrupted();
-      const extraction = await leak("unscanned", {}, stage);
-      // Out of sight for the whole startup pass, which finishes; back in place
-      // right after the reconciliation's own pass has listed the parent. That
-      // pass finishes too, so only the per-directory judgment can refuse.
-      await fs.rename(stage, `${stage}.away`);
-      let rootPasses = 0;
-      const controller = (await createClassRuntime({
-        ...options(),
-        reclaimAfterDiscovery: async (parent) => {
-          if (parent !== installed()) return;
-          rootPasses += 1;
-          if (rootPasses === 2) await fs.rename(`${stage}.away`, stage);
-        },
-      }))!;
+      let stage = "";
+      const spy = vi
+        .spyOn(fs, "rename")
+        .mockImplementation(async (from, to) => {
+          if (!stage && String(to).endsWith(".removing")) {
+            stage = String(from);
+            return race(stage, String(to));
+          }
+          return rename(from, to);
+        });
+      const controller = (await createClassRuntime(localOptions()))!;
       await controller.initialize();
-      expect(rootPasses).toBe(2);
+      await controller.prepareLocal();
+      spy.mockRestore();
+      expect(stage).not.toBe("");
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
         recoveryRequired: true,
       });
-      expect(await exists(path.join(stage, path.basename(extraction)))).toBe(
-        true,
-      );
       expect(await exists(pendingFile())).toBe(true);
       await controller.close();
-    });
-    it("calls the recursive remove for a stage only from the one authorized function", async () => {
-      // Guard: every recursive removal of a stage or tombstone is judged first.
-      // Only the prepared copy's own removal and `deleteStageTree` (inside
-      // removeDownloadStage) may call it directly.
-      const source = await fs.readFile(
-        path.resolve("apps/desktop/update/runtime.ts"),
-        "utf8",
-      );
-      const calls = [...source.matchAll(/options\.removeDirectory\(/gu)].map(
-        (match) =>
-          source.slice(Math.max(0, match.index! - 140), match.index! + 80),
-      );
-      expect(calls).toHaveLength(2);
-      expect(
-        calls.filter((text) => text.includes("deleteStageTree")),
-      ).toHaveLength(1);
-      expect(calls.filter((text) => text.includes("staged.app"))).toHaveLength(
-        1,
-      );
-      // The leftover tombstone and the renamed stage: both only after `authorized`.
-      expect(source.match(/deleteStageTree\(/gu)).toHaveLength(2);
-    });
-    it("removes a stage the reclaim never listed only when it is still absent", async () => {
-      const stage = await interrupted();
-      await fs.rm(stage, { recursive: true });
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(pendingFile())).toBe(false);
-      await controller.close();
-    });
-    it("keeps a stage that was replaced after the intent recorded it", async () => {
-      const stage = await interrupted();
-      await fs.rename(stage, `${stage}.original`);
+      return stage;
+    };
+    const impostorAt = async (stage: string) => {
+      await rename(stage, `${stage}.away`);
       await fs.mkdir(stage, { mode: 0o700 });
       await fs.writeFile(path.join(stage, "sentinel"), "keep");
-      const controller = await recovered();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_STAGE_CHANGED",
-        recoveryRequired: true,
+    };
+    it("never deletes a directory that replaced the validated stage, and puts it back", async () => {
+      const stage = await failing(async (from, to) => {
+        await impostorAt(from);
+        await rename(from, to);
       });
       expect(await fs.readFile(path.join(stage, "sentinel"), "utf8")).toBe(
         "keep",
       );
-      expect(await exists(pendingFile())).toBe(true);
-      await controller.close();
+      expect(await exists(`${stage}.removing`)).toBe(false);
+      expect(await exists(`${stage}.away`)).toBe(true);
     });
-    describe("the stage is renamed to a tombstone before anything is removed", () => {
-      const tombstone = (stage: string) => `${stage}.removing`;
-      const realRename = fs.rename.bind(fs);
-      const racing = (stage: string, race: () => Promise<void>) => {
-        const real = fs.rename.bind(fs);
-        let raced = false;
-        return vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-          // The one rename of the validated stage to its tombstone.
-          if (!raced && from === stage && to === tombstone(stage)) {
-            raced = true;
-            await race();
-          }
-          return real(from, to);
-        });
-      };
-      const impostorAt = async (stage: string) => {
-        await fs.rename(stage, `${stage}.away`);
-        await fs.mkdir(stage, { mode: 0o700 });
-        await fs.writeFile(path.join(stage, "sentinel"), "keep");
-      };
-
-      it("never deletes a directory that replaced the validated stage, and puts it back", async () => {
-        const stage = await interrupted();
-        const spy = racing(stage, () => impostorAt(stage));
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_STAGE_CHANGED",
-          recoveryRequired: true,
-        });
-        expect(await fs.readFile(path.join(stage, "sentinel"), "utf8")).toBe(
-          "keep",
-        );
-        expect(await exists(tombstone(stage))).toBe(false);
-        expect(await exists(`${stage}.away`)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
+    it("leaves the replacement in its tombstone, unremoved, when its path was taken again", async () => {
+      const stage = await failing(async (from, to) => {
+        await impostorAt(from);
+        await rename(from, to);
+        await fs.mkdir(from, { mode: 0o700 });
       });
-      it("binds a downloading stage's removal the same way", async () => {
-        mocks.download.mockRejectedValue(new Error("fixture crash"));
-        const first = await createClassRuntime(options());
-        await first!.initialize();
-        await first!.check();
-        await first!.download();
-        await first!.close();
-        const intent = JSON.parse(await fs.readFile(pendingFile(), "utf8"));
-        expect(intent.download.phase).toBe("downloading");
-        const stage = path.join(installed(), `download-${intent.download.id}`);
-        const spy = racing(stage, () => impostorAt(stage));
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_STAGE_CHANGED",
-        });
-        expect(await fs.readFile(path.join(stage, "sentinel"), "utf8")).toBe(
-          "keep",
-        );
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("leaves the replacement in its tombstone, unremoved, when its path was taken again", async () => {
-        const stage = await interrupted();
-        // The path is occupied again before the replacement can be put back.
-        const spy = vi
-          .spyOn(fs, "rename")
-          .mockImplementation(async (from, to) => {
-            if (from === stage && to === tombstone(stage)) {
-              await impostorAt(stage);
-              await realRename(from, to);
-              await fs.mkdir(stage, { mode: 0o700 });
-              return;
-            }
-            return realRename(from, to);
-          });
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_STAGE_DISPLACED",
-          recoveryRequired: true,
-        });
-        expect(
-          await fs.readFile(path.join(tombstone(stage), "sentinel"), "utf8"),
-        ).toBe("keep");
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("removes a tombstone a crash left, once it is the recorded stage", async () => {
-        const stage = await interrupted();
-        await fs.rename(stage, tombstone(stage));
-        const controller = await recovered();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_INTERRUPTED",
-          recoveryRequired: false,
-        });
-        expect(await exists(tombstone(stage))).toBe(false);
-        expect(await exists(pendingFile())).toBe(false);
-        await controller.close();
-      });
-      it("keeps a tombstone that is not the recorded stage", async () => {
-        const stage = await interrupted();
-        await fs.rm(stage, { recursive: true });
-        await fs.mkdir(tombstone(stage), { mode: 0o700 });
-        await fs.writeFile(path.join(tombstone(stage), "sentinel"), "keep");
-        const controller = await recovered();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_STAGE_DISPLACED",
-          recoveryRequired: true,
-        });
-        expect(
-          await fs.readFile(path.join(tombstone(stage), "sentinel"), "utf8"),
-        ).toBe("keep");
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
+      expect(
+        await fs.readFile(path.join(`${stage}.removing`, "sentinel"), "utf8"),
+      ).toBe("keep");
     });
-    describe("a scan that an error on a later entry cut short authorizes no removal", () => {
-      it("keeps the stage when another parent cannot be inspected, though its own extraction was proven abandoned", async () => {
-        const stage = await interrupted();
-        const extraction = await leak("inside", {}, stage);
-        const other = await otherParent();
-        const broken = await leak("broken", {}, other);
-        const spy = failInspection(broken);
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        // The extraction was removed on its own lease's proof; the stage that
-        // held it is not removed on a pass that could not look at everything.
-        expect(await exists(extraction)).toBe(false);
-        expect(await exists(broken)).toBe(true);
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("keeps a clear stage when a different parent cannot be read", async () => {
-        const stage = await interrupted();
-        const other = await otherParent();
-        const spy = failEnumeration(other);
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("keeps a clear stage when another parent's lease cannot be read", async () => {
-        const stage = await interrupted();
-        const other = await otherParent();
-        const broken = await leak("broken", {}, other);
-        const lease = path.join(broken, "lease.json");
-        const lstat = fs.lstat.bind(fs) as (
-          ...a: unknown[]
-        ) => Promise<unknown>;
-        const spy = vi.spyOn(fs, "lstat").mockImplementation((async (
-          file: unknown,
-          ...rest: unknown[]
-        ) => {
-          if (file === lease)
-            throw Object.assign(new Error("EIO"), { code: "EIO" });
-          return lstat(file, ...rest);
-        }) as typeof fs.lstat);
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(broken)).toBe(true);
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      it("keeps the stage when the startup pass could not make a removal durable, though the rescan is clear", async () => {
-        const stage = await interrupted();
-        const extraction = await leak("inside", {}, stage);
-        const open = fs.open.bind(fs) as (...a: unknown[]) => Promise<unknown>;
-        let failed = false;
-        // The startup pass removes the extraction and then cannot sync the
-        // stage directory; the second pass finds nothing left to look at.
-        const spy = vi.spyOn(fs, "open").mockImplementation((async (
-          file: unknown,
-          ...rest: unknown[]
-        ) => {
-          if (file === stage && !failed) {
-            failed = true;
-            throw Object.assign(new Error("EIO"), { code: "EIO" });
-          }
-          return open(file, ...rest);
-        }) as never);
-        const controller = await recovered();
-        spy.mockRestore();
-        expect(failed).toBe(true);
-        expect(await exists(extraction)).toBe(false);
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
-      describe("an incomplete startup pass vetoes every branch of the stage removal", () => {
-        const unfinishedStartup = (other: string) => ({
-          ...options(),
-          reclaimAfterDiscovery: async (parent: string) => {
-            if (parent === other)
-              throw Object.assign(new Error("EIO"), { code: "EIO" });
-          },
-        });
-        // An intent with no recorded stage identity: allocation was
-        // interrupted, so the stage may only be an empty directory.
-        const unbind = async (stage: string) => {
-          const intent = JSON.parse(await fs.readFile(pendingFile(), "utf8"));
-          delete intent.download.identity;
-          await fs.writeFile(pendingFile(), `${JSON.stringify(intent)}\n`, {
-            mode: 0o600,
-          });
-          for (const name of await fs.readdir(stage))
-            await fs.rm(path.join(stage, name), { recursive: true });
-        };
-        it("keeps the intent when the stage is already gone", async () => {
-          const stage = await interrupted();
-          await fs.rm(stage, { recursive: true });
-          const other = await otherParent();
-          const controller = (await createClassRuntime(
-            unfinishedStartup(other),
-          ))!;
-          await controller.initialize();
-          expect(controller.snapshot()).toMatchObject({
-            phase: "failed",
-            code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-            recoveryRequired: true,
-          });
-          expect(await exists(pendingFile())).toBe(true);
-          expect(
-            await exists(
-              path.join(installed(), "last-interrupted-download.json"),
-            ),
-          ).toBe(false);
-          await controller.close();
-        });
-        it("removes an unbound empty stage when the startup pass finished", async () => {
-          const stage = await interrupted();
-          await unbind(stage);
-          const controller = await recovered();
-          expect(controller.snapshot()).toMatchObject({
-            phase: "failed",
-            code: "UPDATE_DOWNLOAD_INTERRUPTED",
-          });
-          expect(await exists(stage)).toBe(false);
-          expect(await exists(pendingFile())).toBe(false);
-          await controller.close();
-        });
-        it("keeps an unbound empty stage and the intent when it did not", async () => {
-          const stage = await interrupted();
-          await unbind(stage);
-          const other = await otherParent();
-          const controller = (await createClassRuntime(
-            unfinishedStartup(other),
-          ))!;
-          await controller.initialize();
-          expect(controller.snapshot()).toMatchObject({
-            phase: "failed",
-            code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-            recoveryRequired: true,
-          });
-          expect(await exists(stage)).toBe(true);
-          expect(await exists(pendingFile())).toBe(true);
-          await controller.close();
-        });
-        // The same veto holds for the reconciliation's own pass: the startup
-        // pass finishes, the second one cannot.
-        const unfinishedSecond = (other: string) => {
-          let visits = 0;
-          return {
-            ...options(),
-            reclaimAfterDiscovery: async (parent: string) => {
-              if (parent !== other) return;
-              visits += 1;
-              if (visits === 2)
-                throw Object.assign(new Error("EIO"), { code: "EIO" });
-            },
-          };
-        };
-        it.each([
-          ["already gone", "gone"],
-          ["unbound and empty", "unbound"],
-        ] as const)(
-          "keeps the intent when the second pass did not finish and the stage is %s",
-          async (_name, shape) => {
-            const stage = await interrupted();
-            if (shape === "gone") await fs.rm(stage, { recursive: true });
-            else await unbind(stage);
-            const other = await otherParent();
-            const controller = (await createClassRuntime(
-              unfinishedSecond(other),
-            ))!;
-            await controller.initialize();
-            expect(controller.snapshot()).toMatchObject({
-              phase: "failed",
-              code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-              recoveryRequired: true,
-            });
-            expect(await exists(pendingFile())).toBe(true);
-            if (shape === "unbound") expect(await exists(stage)).toBe(true);
-            expect(
-              await exists(
-                path.join(installed(), "last-interrupted-download.json"),
-              ),
-            ).toBe(false);
-            await controller.close();
-          },
-        );
-        // A standing cleanup fence runs the unfinished-copy reconciliation
-        // too. It must see the one startup pass, not take a first look of its
-        // own that the pass the fence is settled by has not seen.
-        describe("under a standing cleanup fence", () => {
-          const counting = (
-            other: string,
-            failing: (visit: number) => boolean,
-          ) => {
-            const visits = { count: 0 };
-            return {
-              visits,
-              runtime: {
-                ...options(),
-                reclaimAfterDiscovery: async (parent: string) => {
-                  if (parent !== other) return;
-                  visits.count += 1;
-                  if (failing(visits.count))
-                    throw Object.assign(new Error("EIO"), { code: "EIO" });
-                },
-              },
-            };
-          };
-          it("scans once, and keeps the stage, the intent and the fence when that scan did not finish", async () => {
-            const stage = await interrupted();
-            await writeMarker(handleMarker());
-            const other = await otherParent();
-            const run = counting(other, () => true);
-            const controller = (await createClassRuntime(run.runtime))!;
-            await controller.initialize();
-            expect(run.visits.count).toBe(1);
-            expect(controller.snapshot()).toMatchObject({
-              phase: "failed",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-              recoveryRequired: true,
-            });
-            expect(await exists(stage)).toBe(true);
-            expect(await exists(pendingFile())).toBe(true);
-            expect(await exists(markerFile())).toBe(true);
-            expect(
-              await exists(
-                path.join(installed(), "last-interrupted-download.json"),
-              ),
-            ).toBe(false);
-            await controller.close();
-          });
-          it("does not let a later clear pass settle what the startup pass left unfinished", async () => {
-            const stage = await interrupted();
-            await writeMarker(handleMarker());
-            const other = await otherParent();
-            const run = counting(other, (visit) => visit === 1);
-            const controller = (await createClassRuntime(run.runtime))!;
-            await controller.initialize();
-            expect(controller.snapshot()).toMatchObject({
-              phase: "failed",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-              recoveryRequired: true,
-            });
-            expect(await exists(stage)).toBe(true);
-            expect(await exists(pendingFile())).toBe(true);
-            expect(await exists(markerFile())).toBe(true);
-            expect(
-              await exists(
-                path.join(installed(), "last-interrupted-download.json"),
-              ),
-            ).toBe(false);
-            await controller.close();
-          });
-          it("reconciles the interrupted download once the one startup pass finished", async () => {
-            const stage = await interrupted();
-            await writeMarker(handleMarker());
-            const other = await otherParent();
-            const run = counting(other, () => false);
-            const controller = (await createClassRuntime(run.runtime))!;
-            await controller.initialize();
-            expect(controller.snapshot().phase).not.toBe("failed");
-            expect(
-              await exists(
-                path.join(installed(), "last-interrupted-download.json"),
-              ),
-            ).toBe(true);
-            expect(await exists(stage)).toBe(false);
-            expect(await exists(pendingFile())).toBe(false);
-            expect(await exists(markerFile())).toBe(false);
-            await controller.close();
-          });
-        });
-      });
-      it("keeps an otherwise clear stage when the pass could not finish elsewhere", async () => {
-        const stage = await interrupted();
-        const other = await otherParent();
-        const controller = (await createClassRuntime({
-          ...options(),
-          reclaimAfterDiscovery: async (parent) => {
-            if (parent === other)
-              throw Object.assign(new Error("EIO"), { code: "EIO" });
-          },
-        }))!;
-        await controller.initialize();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(await exists(stage)).toBe(true);
-        expect(await exists(pendingFile())).toBe(true);
-        await controller.close();
-      });
+    it("calls the recursive remove for a stage only behind those comparisons", async () => {
+      const source = await fs.readFile(
+        path.resolve("apps/desktop/update/runtime.ts"),
+        "utf8",
+      );
+      expect(
+        [...source.matchAll(/options\.removeDirectory\(([^,]+),/gu)].map(
+          (match) => match[1],
+        ),
+      ).toEqual(["tombstone", "path.join(directory"]);
     });
   });
 
-  describe("a Ready update whose verification was interrupted before its child was recorded", () => {
-    // A manual Restart verifies the Ready package through a native extractor.
-    // The lifetime died after the lease was written in `spawning` and before the
-    // child's pid was recorded, and no cleanup marker was written (only a
-    // normal Quit writes one). The reclaim keeps that extraction; recovery must
-    // not start a second verification beside an outcome nobody knows.
-    const readyFile = () => path.join(installed(), "ready.json");
-    const readyStage = async () => {
-      const controller = await prepared();
-      await controller.close();
-      const { downloadId } = JSON.parse(await fs.readFile(readyFile(), "utf8"));
-      return path.join(installed(), `download-${downloadId}`);
-    };
-    const reopened = async () => {
+  describe("a Ready update beside an extraction that the cleanup kept", () => {
+    // The lifetime that verified it died with a child nobody can name. Recovery
+    // must not start a second verification beside an outcome nobody knows.
+    const readyRecord = async () => {
+      await (await prepared()).close();
       mocks.verify.mockClear();
-      const controller = (await createClassRuntime(options()))!;
-      await controller.initialize();
-      return controller;
+      return fs.readFile(readyFile());
     };
-    const spawning = () => ({
-      phase: "spawning",
-      createdAt: Date.now() - 3_600_000,
-      updatedAt: Date.now() - 3_000_000,
-    });
-
-    it("starts no second verification, keeps the extraction and requires recovery", async () => {
-      const stage = await readyStage();
-      const extraction = await leak("first", spawning(), stage);
-      const record = await fs.readFile(readyFile());
-      const controller = await reopened();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        recoveryRequired: true,
-      });
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(mocks.helper).not.toHaveBeenCalled();
-      expect(await exists(extraction)).toBe(true);
-      expect(await fs.readFile(readyFile())).toEqual(record);
-      expect(await exists(markerFile())).toBe(false);
-      await controller.close();
-    });
-    it("stays fenced at every later launch, never turning into a retry", async () => {
-      const stage = await readyStage();
-      const extraction = await leak("first", spawning(), stage);
-      for (let launch = 0; launch < 2; launch++) {
-        const controller = await reopened();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
-        expect(mocks.verify).not.toHaveBeenCalled();
-        expect(await exists(extraction)).toBe(true);
-        await controller.close();
-      }
-    });
-    it("refuses to install the Ready package while the fence stands", async () => {
-      const stage = await readyStage();
-      await leak("first", spawning(), stage);
-      const controller = await reopened();
-      await controller.restart();
-      expect(controller.snapshot().phase).toBe("failed");
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(mocks.helper).not.toHaveBeenCalled();
-      await controller.close();
-    });
-    it("is fenced as well by an extraction whose owner is still live", async () => {
-      const stage = await readyStage();
-      table.set(4242, OWNER_START);
-      const extraction = await leak("first", {}, stage);
-      const controller = await reopened();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        recoveryRequired: true,
-      });
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(await exists(extraction)).toBe(true);
-      await controller.close();
-    });
-    it("is fenced by an extraction kept in the update root as well", async () => {
-      await readyStage();
-      const extraction = await leak("first", spawning());
-      const controller = await reopened();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        recoveryRequired: true,
-      });
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(await exists(extraction)).toBe(true);
-      await controller.close();
-    });
-    it("still verifies once the extraction was reclaimed (its owner ended)", async () => {
-      const stage = await readyStage();
-      const extraction = await leak("first", {}, stage);
-      const controller = await reopened();
-      expect(controller.snapshot().phase).toBe("ready");
-      expect(await exists(extraction)).toBe(false);
-      expect(mocks.verify).toHaveBeenCalledTimes(1);
-      await controller.close();
-    });
-    it("still verifies once every child the lease named has exited", async () => {
-      const stage = await readyStage();
-      const extraction = await leak(
-        "first",
-        {
-          phase: "spawned",
-          createdAt: Date.now() - 50 * 3_600_000,
-          updatedAt: Date.now() - 49 * 3_600_000,
-          children: [
-            {
-              pid: 4343,
-              processStart: OWNER_START,
-              startedAtMs: Date.parse(OWNER_START),
-            },
-          ],
-        },
-        stage,
-      );
-      const controller = await reopened();
-      expect(controller.snapshot().phase).toBe("ready");
-      expect(await exists(extraction)).toBe(false);
-      expect(mocks.verify).toHaveBeenCalledTimes(1);
-      await controller.close();
-    });
-    it("verifies as before when no extraction exists", async () => {
-      await readyStage();
-      const controller = await reopened();
-      expect(controller.snapshot().phase).toBe("ready");
-      expect(mocks.verify).toHaveBeenCalledTimes(1);
-      await controller.close();
-    });
-
-    describe("a scan that an error on a later entry cut short", () => {
-      const expectFenced = async (
-        controller: Awaited<ReturnType<typeof reopened>>,
-      ) => {
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-          recoveryRequired: true,
-        });
+    it.each([
+      ["kept an extraction", () => cleaned(1)],
+      ["did not see all", () => cleaned(0, true)],
+      ["was lost", () => mocks.cleanup.mockImplementation(lost)],
+    ])(
+      "starts no verification at any launch when the cleanup %s",
+      async (_name, arrange) => {
+        const record = await readyRecord();
+        arrange();
+        for (let launch = 0; launch < 2; launch++) {
+          const controller = await lifetime();
+          await controller.restart();
+          expect(controller.snapshot()).toMatchObject({
+            phase: "failed",
+            code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+            recoveryRequired: true,
+          });
+          await controller.close();
+        }
         expect(mocks.verify).not.toHaveBeenCalled();
         expect(mocks.helper).not.toHaveBeenCalled();
-      };
-      it("still fences when an EIO in another parent follows a kept spawning extraction", async () => {
-        const stage = await readyStage();
-        const kept = await leak("first", spawning(), stage);
-        const record = await fs.readFile(readyFile());
-        const other = await otherParent();
-        const broken = await leak("broken", {}, other);
-        const spy = failInspection(broken);
-        const controller = await reopened();
-        spy.mockRestore();
-        await expectFenced(controller);
-        expect(await exists(kept)).toBe(true);
-        expect(await exists(broken)).toBe(true);
         expect(await fs.readFile(readyFile())).toEqual(record);
         expect(await exists(markerFile())).toBe(false);
-        await controller.close();
-      });
-      it("fences when the Ready stage's own directory cannot be read, with nothing kept", async () => {
-        const stage = await readyStage();
-        // Unseen: the read that would have found it is the one that fails.
-        const unseen = await leak("first", spawning(), stage);
-        const record = await fs.readFile(readyFile());
-        const spy = failEnumeration(stage);
-        const controller = await reopened();
-        spy.mockRestore();
-        await expectFenced(controller);
-        expect(await exists(unseen)).toBe(true);
-        expect(await fs.readFile(readyFile())).toEqual(record);
-        await controller.close();
-      });
-      it("fences when the Ready stage is swapped after discovery, with nothing kept and no error", async () => {
-        const stage = await readyStage();
-        const record = await fs.readFile(readyFile());
-        let swapped = false;
-        const controller = (await createClassRuntime({
-          ...options(),
-          reclaimAfterDiscovery: async (parent) => {
-            if (parent !== stage || swapped) return;
-            swapped = true;
-            await fs.rename(stage, `${stage}.away`);
-            await fs.mkdir(stage, { mode: 0o700 });
-          },
-        }))!;
-        mocks.verify.mockClear();
-        await controller.initialize();
-        expect(swapped).toBe(true);
-        await expectFenced(controller);
-        expect(await fs.readFile(readyFile())).toEqual(record);
-        await controller.close();
-      });
-      it("fences when the update root cannot be read", async () => {
-        await readyStage();
-        const spy = failEnumeration(installed());
-        const controller = await reopened();
-        spy.mockRestore();
-        await expectFenced(controller);
-        await controller.close();
-      });
-      it("fences on the unfinished scan alone, with nothing kept", async () => {
-        const stage = await readyStage();
-        const other = await otherParent();
-        const record = await fs.readFile(readyFile());
-        const controller = (await createClassRuntime({
-          ...options(),
-          reclaimAfterDiscovery: async (parent) => {
-            if (parent === other)
-              throw Object.assign(new Error("EIO"), { code: "EIO" });
-          },
-        }))!;
-        mocks.verify.mockClear();
-        await controller.initialize();
-        await expectFenced(controller);
-        expect(await exists(stage)).toBe(true);
-        expect(await fs.readFile(readyFile())).toEqual(record);
-        await controller.close();
-      });
-      it("fences when the pass rejects outright", async () => {
-        const stage = await readyStage();
-        await leak("first", spawning(), stage);
-        const record = await fs.readFile(readyFile());
-        // Logging a kept entry is the first thing the pass does that can throw
-        // outside an entry's own handling.
-        vi.mocked(console.warn).mockImplementation(() => {
-          throw new Error("log sink failed");
-        });
-        const controller = await reopened();
-        await expectFenced(controller);
-        expect(await fs.readFile(readyFile())).toEqual(record);
-        await controller.close();
-      });
-      it("still verifies on a complete scan that kept nothing", async () => {
-        await readyStage();
-        await otherParent();
-        const controller = await reopened();
-        expect(controller.snapshot().phase).toBe("ready");
-        expect(mocks.verify).toHaveBeenCalledTimes(1);
-        await controller.close();
-      });
+      },
+    );
+    it("verifies once the cleanup saw all and kept nothing", async () => {
+      await readyRecord();
+      const controller = await lifetime();
+      expect(controller.snapshot().phase).toBe("ready");
+      expect(mocks.verify).toHaveBeenCalledTimes(1);
+      await controller.close();
     });
   });
 
@@ -11949,8 +10774,6 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     // A present file holding `null` is a present, invalid record, never the
     // absence of one: recovery keeps the fence rather than proceeding as if no
     // download or preparation existed.
-    const pendingFile = () => path.join(installed(), "download-pending.json");
-    const readyFile = () => path.join(installed(), "ready.json");
     const downloaded = async () => {
       const first = (await createClassRuntime(options()))!;
       await first.initialize();
@@ -11959,20 +10782,6 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       expect(first.snapshot().phase).toBe("ready");
       await first.close();
     };
-    const interrupted = async () => {
-      mocks.download.mockImplementation(async (_candidate, ports) => {
-        await ports.verifyPackage(path.join(root, "archive.zip"), manifest);
-        throw new Error("fixture lost verifier result");
-      });
-      const first = await createClassRuntime(options());
-      await first!.initialize();
-      await first!.check();
-      await first!.download();
-      await first!.close();
-      const intent = JSON.parse(await fs.readFile(pendingFile(), "utf8"));
-      return path.join(installed(), `download-${intent.download.id}`);
-    };
-
     it("keeps the fence and the stage for a null download-pending.json", async () => {
       const stage = await interrupted();
       await fs.writeFile(pendingFile(), "null\n", { mode: 0o600 });
@@ -12059,18 +10868,6 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       expect(controller.snapshot().phase).toBe("ready");
       await controller.close();
     });
-    it("still reclaims a valid interrupted download", async () => {
-      const stage = await interrupted();
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(stage)).toBe(false);
-      expect(await exists(pendingFile())).toBe(false);
-      await controller.close();
-    });
   });
 
   describe("after a Quit deadline expires mid-apply", () => {
@@ -12133,7 +10930,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       expect(await exists(markerFile())).toBe(false);
       await next.close();
     });
-    it("removes that prepared copy before refusing for an extraction it cannot reclaim", async () => {
+    it("removes that prepared copy before refusing for an extraction that stays", async () => {
       const controller = await optedIn();
       const copy = mocks.copyApp.getMockImplementation()!;
       mocks.copyApp.mockImplementation(async (...args) => {
@@ -12144,25 +10941,20 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       const staged = await preparedCopyOf();
       await controller.close();
       clock = deadlineAt + 60_000;
-      table.set(4242, OWNER_START);
-      const live = await leak("live");
+      cleaned(1);
       const next = await lifetime();
       expect(next.snapshot()).toMatchObject({
         phase: "failed",
         code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
       });
       expect(await exists(staged)).toBe(false);
-      expect(await exists(live)).toBe(true);
       expect(await exists(markerFile())).toBe(true);
       await next.close();
     });
-    it("reclaims a verification that finished after the deadline at the next launch", async () => {
+    it("settles a verification that finished after the deadline at the next launch", async () => {
       const controller = await optedIn();
-      let extraction = "";
       const verify = mocks.verify.getMockImplementation()!;
       mocks.verify.mockImplementationOnce(async (...args) => {
-        // The verifier created its extraction, then its owner ran out of time.
-        extraction = await leak("late");
         clock = deadlineAt;
         return verify(...args);
       });
@@ -12170,12 +10962,10 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         "unknown",
       );
       expect(await exists(markerFile())).toBe(true);
-      expect(await exists(extraction)).toBe(true);
       await controller.close();
       clock = deadlineAt + 60_000;
       const next = await lifetime();
       expect(next.snapshot().phase).toBe("ready");
-      expect(await exists(extraction)).toBe(false);
       expect(await exists(markerFile())).toBe(false);
       await next.close();
     });
