@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 )
 
@@ -535,7 +536,7 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || at.kept.Staged == nil {
 			return false
 		}
-		return s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged)
+		return s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch)
 	}
 	if !same() || !settled.Runs(at.Running, op.Source) {
 		return nil, unknown
@@ -558,6 +559,66 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 	return &DispatchIntentResult{Record: at.record.Digest}, nil
 }
 
+// WithdrawRefusalCommand carries the launcher's confirmed no-effect result.
+type WithdrawRefusalCommand struct {
+	UnprepareCommand
+	Status, Reason string
+}
+
+// WithdrawRefusalResult identifies the offer after reclaiming its staged bundle.
+type WithdrawRefusalResult struct{ Record string }
+
+// WithdrawRefusal converts the exact dispatch into a recoverable preparation
+// before clearing any bytes. A lost response never authorizes another launch.
+func (s *Service) WithdrawRefusal(ctx context.Context, cmd WithdrawRefusalCommand) (*WithdrawRefusalResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	kept, record, err := s.Updates.Ready(cmd.Root)
+	if err != nil || kept == nil || cmd.Record == "" || record.Digest != cmd.Record || kept.Operation == nil ||
+		kept.Operation.ID != cmd.OperationID || kept.Preparation != nil || kept.Staged == nil || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	op := *kept.Operation
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = cmd.Root, cmd.Slot
+	at.Running.Version, at.Running.BuildID = cmd.Version, cmd.BuildID
+	if !settled.Runs(at.Running, op.Source) || s.admit(at) != nil {
+		return nil, unknown
+	}
+	how := settled.BeforeDispatch
+	switch cmd.Status {
+	case "not_started":
+		if kept.Named || kept.Helper != nil || !updater.NoProcessReason(cmd.Reason) {
+			return nil, unknown
+		}
+	case "refused":
+		h := kept.Helper
+		if !kept.Named || h == nil || h.PID <= 1 || h.ProcessStart == "" || !updater.Code(cmd.Reason) || updater.NoProcessReason(cmd.Reason) || cmd.Reason == settled.NotStarted || !s.Processes.Gone(ctx, h.PID) {
+			return nil, unknown
+		}
+		how = settled.AfterRefusal
+	default:
+		return nil, unknown
+	}
+	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !same || s.journaled(at.Root, op) || !s.Updates.MatchingRefusal(at.Root, op, cmd.Reason) ||
+		!s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *kept.Staged, how) {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil || ctx.Err() != nil {
+		return nil, unknown
+	}
+	at.kept.Operation, at.kept.Named, at.kept.Helper, at.kept.Preparation = nil, true, nil, &op
+	if s.keep(at) != nil || s.unprepare(ctx, at, how) != nil {
+		return nil, unknown
+	}
+	return &WithdrawRefusalResult{Record: at.record.Digest}, nil
+}
+
 // unprepare gives up the copy of a restart that did not begin. The binding stays,
 // for a start behind a lost last write to check this very slot again.
 func (s *Service) unprepare(ctx context.Context, at *start, how settled.Removal) error {
@@ -571,10 +632,10 @@ func (s *Service) unprepare(ctx context.Context, at *start, how settled.Removal)
 		return delivery.Uncertain(settled.PreparationUnknown)
 	}
 	// Measuring the installation can take time. A live cancellation is
-	// narrower than recovery: the helper must never have reached its log.
-	if how == settled.BeforeDispatch {
+	// allowed to see a helper log only after a confirmed process exit.
+	if how != settled.AtStartup {
 		entries, err := s.Updates.Entries(at.Root, op)
-		if err != nil || !settled.Untouched(entries) || ctx.Err() != nil {
+		if err != nil || !how.Allows(entries) || ctx.Err() != nil {
 			return delivery.Uncertain(settled.PreparationUnknown)
 		}
 		still, current, err := s.Updates.Ready(at.Root)

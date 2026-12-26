@@ -181,3 +181,17 @@ func TestDispatchIntentNeedsTheRecordAndOperationTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestWithdrawRefusalNeedsTheRecordAndOperationTogether(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32], "reason": "helper_spawn_failed", "status": "not_started"}
+	// No ready record exists. Even a well-formed request cannot record dispatch.
+	failed(t, d.do("withdrawRefusal", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid", "status": "unknown", "reason": ""} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "withdrawRefusal", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}

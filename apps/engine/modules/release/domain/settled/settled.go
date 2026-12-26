@@ -203,6 +203,7 @@ type Removal uint8
 const (
 	AtStartup Removal = iota
 	BeforeDispatch
+	AfterRefusal
 )
 
 // Allows says whether this owner may remove a copy with these neighbors.
@@ -210,7 +211,7 @@ func (how Removal) Allows(entries []string) bool {
 	switch how {
 	case BeforeDispatch:
 		return Untouched(entries)
-	case AtStartup:
+	case AtStartup, AfterRefusal:
 		return Removable(entries)
 	default:
 		return false

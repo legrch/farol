@@ -1780,7 +1780,10 @@ describe("installed updater composition (disposable filesystem and mocked native
 
   // Go plays only its part of the exchange here: it asks for one effect, and does
   // each work of an update as its test says, or at once.
-  function scriptedCore(results: Record<string, object> = {}) {
+  function scriptedCore(
+    results: Record<string, object> = {},
+    onWait?: (kind: string, body: unknown) => Promise<void>,
+  ) {
     const nothing: Record<string, object> = {
       settle: { outcome: "idle" },
       retain: { record: "0".repeat(64) },
@@ -1832,13 +1835,15 @@ describe("installed updater composition (disposable filesystem and mocked native
         );
         return ok(results.prepare ?? { state: "done", result });
       }
-      if (name === "release.delivery.wait")
+      if (name === "release.delivery.wait") {
+        await onWait?.(works.at(-1)!.kind, works.at(-1)!.body);
         return ok(
           results[works.at(-1)!.kind] ?? {
             state: "done",
             result: nothing[works.at(-1)!.kind] ?? {},
           },
         );
+      }
       const method = name.slice("release.update.".length);
       methods.push(method);
       if (method === "open" || method === "status") return state;
@@ -3461,6 +3466,124 @@ describe("installed updater composition (disposable filesystem and mocked native
     );
     await controller.close();
   });
+
+  it.each([
+    ["no process", "helper_spawn_failed"],
+    ["exited helper", "process_identity"],
+  ] as const)(
+    "sends the exact confirmed %s refusal to Go and never repeats a lost reply",
+    async (kind, reason) => {
+      await (await prepared()).close();
+      let atWithdrawal: Buffer | undefined;
+      const removeDirectory = vi.fn(
+        async (_directory: string, _force: boolean) => {
+          throw new Error("desktop must not remove a staged copy on refusal");
+        },
+      );
+      const go = scriptedCore(
+        {
+          settle: await stillReady(),
+          verify: { state: "done", result: {} },
+          withdrawRefusal: {
+            state: "failed",
+            code: "UPDATE_RECOVERY_UNAVAILABLE",
+            unknown: true,
+          },
+        },
+        async (work) => {
+          if (work === "withdrawRefusal")
+            atWithdrawal = await fs.readFile(ready);
+        },
+      );
+      mocks.helper.mockImplementationOnce(async (_path, _request, options) => {
+        const handoff =
+          kind === "no process"
+            ? {
+                status: "not_started" as const,
+                reason: "helper_spawn_failed",
+                operation: {
+                  pid: null,
+                  completion: Promise.resolve({
+                    code: -2,
+                    signal: null,
+                    terminal: null,
+                    protocolError: "helper_spawn_failed",
+                  }),
+                },
+              }
+            : {
+                status: "refused" as const,
+                reason: "process_identity",
+                operation: {
+                  pid: 123,
+                  completion: Promise.resolve({
+                    code: 70,
+                    signal: null,
+                    protocolError: null,
+                    terminal: {
+                      phase: "refused" as const,
+                      error: "process_identity",
+                    },
+                  }),
+                },
+              };
+        if (handoff.status === "refused")
+          await options?.recordSpawn?.(handoff.operation);
+        return handoff;
+      });
+      const controller = (await overCore(go.core, { removeDirectory }))!;
+      await controller.initialize();
+      await controller.restart();
+      expect(atWithdrawal).toBeDefined();
+      const bytes = atWithdrawal!;
+      const saved = JSON.parse(bytes.toString("utf8"));
+      expect(saved.operation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+      expect(saved.preparation).toBeUndefined();
+      const calls = go.works.filter(({ kind }) => kind === "withdrawRefusal");
+      expect(calls).toEqual([
+        {
+          kind: "withdrawRefusal",
+          root: path.dirname(ready),
+          body: {
+            slot,
+            version: source.version,
+            buildId: source.buildId,
+            operationId: saved.operation.operationId,
+            record: createHash("sha256").update(bytes).digest("hex"),
+            reason,
+            status: kind === "no process" ? "not_started" : "refused",
+          },
+        },
+      ]);
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      });
+      expect(await fs.readFile(ready)).toEqual(bytes);
+      expect(removeDirectory).not.toHaveBeenCalled();
+      await fs.access(
+        path.join(
+          path.dirname(ready),
+          saved.operation.operationId,
+          "staged.app",
+          "verified-payload",
+        ),
+      );
+      const count = go.works.length;
+      await controller.restart();
+      await controller.applyOnNormalQuit({
+        kind: "ordinary-quit",
+        deadlineAt: Date.now() + 10_000,
+      });
+      expect(go.works).toHaveLength(count);
+      expect(mocks.helper).toHaveBeenCalledTimes(1);
+      expect(quit).not.toHaveBeenCalled();
+      expect(removeDirectory).not.toHaveBeenCalled();
+      expect(await fs.readFile(ready)).toEqual(bytes);
+      await controller.close();
+    },
+  );
 
   it.each(["admitted", "refused"])(
     "keeps a changed preparation after the browser is %s and never dispatches it",
@@ -5805,18 +5928,18 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
 
   it("keeps a confirmed pre-readiness refusal retryable across app lifetimes", async () => {
     const controller = await prepared();
-    mocks.helper.mockResolvedValueOnce({
-      status: "refused",
-      reason: "process_identity",
-      operation: {
+    mocks.helper.mockImplementationOnce(async (_path, _request, options) => {
+      const operation = {
         pid: 123,
         completion: Promise.resolve({
           code: 70,
           signal: null,
           protocolError: null,
-          terminal: { phase: "refused", error: "process_identity" },
+          terminal: { phase: "refused" as const, error: "process_identity" },
         }),
-      },
+      };
+      await options?.recordSpawn?.(operation);
+      return { status: "refused", reason: "process_identity", operation };
     });
     await controller.restart();
     expect(controller.snapshot()).toMatchObject({
@@ -5857,30 +5980,32 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("recovers confirmed refusal after the staged copy was removed but the final ready write failed", async () => {
     const first = await prepared();
-    mocks.helper.mockResolvedValueOnce({
-      status: "refused",
-      reason: "process_identity",
-      operation: {
+    mocks.helper.mockImplementationOnce(async (_path, _request, options) => {
+      const operation = {
         pid: 123,
         completion: Promise.resolve({
           code: 70,
           signal: null,
           protocolError: null,
-          terminal: { phase: "refused", error: "process_identity" },
+          terminal: { phase: "refused" as const, error: "process_identity" },
         }),
+      };
+      await options?.recordSpawn?.(operation);
+      return { status: "refused", reason: "process_identity", operation };
+    });
+    const write = fs.writeFile.bind(fs);
+    vi.spyOn(fs, "writeFile").mockImplementation(
+      async (file, data, options) => {
+        if (file === ready && mocks.helper.mock.calls.length === 1) {
+          const next = JSON.parse(String(data));
+          if (next.operation === null && next.preparation === undefined)
+            throw new Error(
+              "fixture crash after reclamation before final ready commit",
+            );
+        }
+        return write(file, data, options);
       },
-    });
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-      if (to === ready && mocks.helper.mock.calls.length === 1) {
-        const next = JSON.parse(await fs.readFile(from, "utf8"));
-        if (next.operation === null && next.preparation === undefined)
-          throw new Error(
-            "fixture crash after reclamation before final ready commit",
-          );
-      }
-      return rename(from, to);
-    });
+    );
     await first.restart();
     expect(first.snapshot()).toMatchObject({
       phase: "failed",
@@ -5893,7 +6018,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       ),
     ).rejects.toMatchObject({ code: "ENOENT" });
     first.close();
-    vi.mocked(fs.rename).mockImplementation(rename);
+    vi.mocked(fs.writeFile).mockRestore();
     const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({ phase: "ready", deferred: true });
@@ -5955,18 +6080,18 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
 
   it("reconciles an interrupted confirmed-refusal cleanup before a later explicit attempt", async () => {
     const controller = await prepared();
-    mocks.helper.mockResolvedValueOnce({
-      status: "refused",
-      reason: "process_identity",
-      operation: {
+    mocks.helper.mockImplementationOnce(async (_path, _request, options) => {
+      const operation = {
         pid: 123,
         completion: Promise.resolve({
           code: 70,
           signal: null,
           protocolError: null,
-          terminal: { phase: "refused", error: "process_identity" },
+          terminal: { phase: "refused" as const, error: "process_identity" },
         }),
-      },
+      };
+      await options?.recordSpawn?.(operation);
+      return { status: "refused", reason: "process_identity", operation };
     });
     const remove = fs.rm.bind(fs);
     const removal = vi

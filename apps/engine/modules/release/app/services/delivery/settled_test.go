@@ -76,7 +76,10 @@ func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { re
 func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) (*delivery.Identity, error) {
 	panic("a start allocated a new operation")
 }
-func (s *settling) Staged(string, farol.Operation, bool, delivery.Identity) bool {
+func (s *settling) MatchingRefusal(string, farol.Operation, string) bool {
+	panic("unexpected live refusal")
+}
+func (s *settling) Staged(string, farol.Operation, bool, delivery.Identity, settled.Removal) bool {
 	panic("a start tried to dispatch")
 }
 func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool { return shared == s.shared }

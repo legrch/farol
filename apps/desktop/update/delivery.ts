@@ -18,6 +18,7 @@ import {
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
   type ReleaseDeliveryDispatchIntent,
+  type ReleaseDeliveryWithdrawRefusal,
   type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
   type ReleaseDeliverySwept,
@@ -160,6 +161,12 @@ export class UpdateDelivery {
     return this.run("dispatchIntent", { ...asked });
   }
 
+  withdrawRefusal(
+    asked: ReleaseDeliveryWithdrawRefusal,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("withdrawRefusal", { ...asked });
+  }
+
   /** Withdraws an exact preparation before launch. */
   unprepare(
     asked: ReleaseDeliveryUnprepare,
@@ -272,6 +279,7 @@ const results = {
   reclaim: "Empty",
   prepare: "ReleaseDeliveryRetained",
   dispatchIntent: "ReleaseDeliveryRetained",
+  withdrawRefusal: "ReleaseDeliveryRetained",
   unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",

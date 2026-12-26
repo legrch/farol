@@ -1737,3 +1737,145 @@ func TestLaunchRefusalWithoutACompletedWithdrawalDoesNotProveExit(t *testing.T) 
 		t.Fatalf("prior boot: %s %q", got, block)
 	}
 }
+
+func TestWithdrawRefusalRequiresExactEvidence(t *testing.T) {
+	for _, scenario := range []string{
+		"no process", "exited process with log", "changed ready", "missing refusal",
+		"different refusal", "different operation refusal", "foreign staged", "missing witness",
+		"log without process", "journal", "wrong source", "wrong binding", "missing pid", "live process", "missing start",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			m, disk, cmd := witnessedCopy(t)
+			kept, record, err := disk.Ready(cmd.Root)
+			if err != nil || kept == nil || kept.Preparation == nil || kept.Staged == nil {
+				t.Fatal("missing preparation evidence", err)
+			}
+			kept.Operation, kept.Preparation = kept.Preparation, nil
+			reason := "helper_spawn_failed"
+			if scenario == "exited process with log" || scenario == "missing pid" || scenario == "live process" || scenario == "missing start" {
+				reason = "process_identity"
+				kept.Named = true
+				if scenario != "missing pid" {
+					kept.Helper = &release.Helper{PID: helperPID, ProcessStart: "start"}
+					if scenario == "live process" {
+						m.row.Helper = "alive"
+					}
+					if scenario == "missing start" {
+						kept.Helper.ProcessStart = ""
+					}
+				}
+			}
+			if scenario == "missing witness" {
+				kept.Staged = nil
+			}
+			cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			refusalOp := *kept.Operation
+			refusalReason := reason
+			if scenario == "different refusal" {
+				refusalReason = "process_identity"
+			}
+			if scenario == "different operation refusal" {
+				refusalOp.Target, _ = settleBuild("other")
+			}
+			if scenario != "missing refusal" {
+				if err := disk.KeepRefusal(cmd.Root, refusalOp, refusalReason); err != nil {
+					t.Fatal(err)
+				}
+			}
+			parent := filepath.Join(cmd.Root, cmd.OperationID)
+			path := filepath.Join(parent, settled.Copy)
+			switch scenario {
+			case "changed ready":
+				changed, current, err := disk.Ready(cmd.Root)
+				if err != nil || changed == nil {
+					t.Fatal(err)
+				}
+				changed.Handle += "-different"
+				if _, err := disk.Keep(cmd.Root, *changed, current.Digest); err != nil {
+					t.Fatal(err)
+				}
+			case "foreign staged":
+				if err := os.Rename(path, path+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, "foreign"), []byte("untouched"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "log without process", "exited process with log":
+				if err := os.WriteFile(filepath.Join(parent, settled.Log), []byte("helper log"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "journal":
+				if err := os.WriteFile(filepath.Join(parent, journalFile), []byte("journal"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "wrong source":
+				cmd.BuildID = strings.Repeat("9", 64)
+			case "wrong binding":
+				if err := os.WriteFile(filepath.Join(parent, settled.Binding), []byte("other binding"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := m.folder.seen(t)
+			status := "not_started"
+			if kept.Named {
+				status = "refused"
+			}
+			request := service.WithdrawRefusalCommand{UnprepareCommand: cmd, Reason: reason, Status: status}
+			got, err := m.service(disk).WithdrawRefusal(t.Context(), request)
+			if scenario == "no process" || scenario == "exited process with log" {
+				if err != nil || got == nil || got.Record == "" || got.Record == cmd.Record {
+					t.Fatalf("withdrawal: %+v %v", got, err)
+				}
+				after, current, err := disk.Ready(cmd.Root)
+				if err != nil || after == nil || current.Digest != got.Record || after.Operation != nil || after.Preparation != nil || after.Staged != nil {
+					t.Fatalf("remaining ready: %+v %v", after, err)
+				}
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("staged copy remains: %v", err)
+				}
+				completed := m.folder.seen(t)
+				if again, err := m.service(disk).WithdrawRefusal(t.Context(), request); err == nil || again != nil {
+					t.Fatalf("replayed withdrawal: %+v %v", again, err)
+				}
+				sameFolder(t, m.folder.seen(t), completed)
+				return
+			}
+			var failure *delivery.Failure
+			if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+				t.Fatalf("unproved withdrawal: %+v %v", got, err)
+			}
+			sameFolder(t, m.folder.seen(t), before)
+		})
+	}
+}
+
+func TestWithdrawRefusalUnknownIsNotReplayed(t *testing.T) {
+	m, disk, cmd := witnessedCopy(t)
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Preparation == nil {
+		t.Fatal(err)
+	}
+	kept.Operation, kept.Preparation = kept.Preparation, nil
+	cmd.Record, err = disk.Keep(cmd.Root, *kept, record.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.KeepRefusal(cmd.Root, *kept.Operation, "helper_spawn_failed"); err != nil {
+		t.Fatal(err)
+	}
+	disk.system.sync = func(*os.File) error { return unix.EIO }
+	request := service.WithdrawRefusalCommand{UnprepareCommand: cmd, Reason: "helper_spawn_failed", Status: "not_started"}
+	got, err := m.service(disk).WithdrawRefusal(t.Context(), request)
+	var failure *delivery.Failure
+	if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+		t.Fatalf("lost outcome: %+v %v", got, err)
+	}
+	// The caller must reconcile an unknown effect; this test deliberately does not replay it.
+}

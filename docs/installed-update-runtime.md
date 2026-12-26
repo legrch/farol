@@ -534,6 +534,14 @@ A failed spawn record prevents the request from being sent. The apply request
 carries the prepared device, inode and birth time. The helper checks the
 directory before its first journal write and again before exchange.
 
+After a confirmed launch refusal, Desktop sends `withdrawRefusal` with the
+last acknowledged record digest, operation ID, status and reason. The engine
+checks the refusal record, original installation and staged directory under
+the update lock. Only an exited helper with a recorded start time may leave a
+log. A no-process refusal requires an untouched directory. The engine records
+preparation before reclaiming the witnessed copy. Losing the response keeps
+the operation blocked until recovery.
+
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
 helper's operation directory. Explicit Restart re-verifies that same archive.

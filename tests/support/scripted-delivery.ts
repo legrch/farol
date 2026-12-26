@@ -6,6 +6,7 @@ import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
 import { manifestTarget } from "../../apps/desktop/update/identity";
 import {
+  applyRefusalRecord,
   cleanupMarkerFor,
   downloadIntentFor,
   interruptedDownloadRecord,
@@ -325,6 +326,39 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       return result;
     },
     dispatchIntent: (body) => scriptDispatchIntent(file("ready.json"), body),
+    withdrawRefusal: async (body) => {
+      const fileName = file("ready.json");
+      const bytes = await fs.readFile(fileName);
+      const ready = JSON.parse(bytes.toString("utf8"));
+      const operation = ready.operation;
+      if (
+        createHash("sha256").update(bytes).digest("hex") !== body.record ||
+        operation?.operationId !== body.operationId ||
+        typeof body.operationId !== "string" ||
+        !/^[a-f0-9]{32}$/u.test(body.operationId) ||
+        !ready.stagedIdentity ||
+        (body.status !== "not_started" && body.status !== "refused") ||
+        typeof body.reason !== "string"
+      )
+        throw uncertain();
+      const staged = path.join(root, String(body.operationId), "staged.app");
+      const actual = stageIdentityOf(await fs.lstat(staged, { bigint: true }));
+      if (JSON.stringify(actual) !== JSON.stringify(ready.stagedIdentity))
+        throw uncertain();
+      await write(
+        file(`${body.operationId}-refusal.json`),
+        applyRefusalRecord(operation, body.reason),
+      );
+      ready.preparation = operation;
+      ready.operation = null;
+      ready.helper = null;
+      await write(fileName, ready);
+      await fs.rm(staged, { recursive: true, force: true });
+      delete ready.preparation;
+      delete ready.stagedIdentity;
+      await write(fileName, ready);
+      return { record: await digestOf(fileName) };
+    },
     unprepare: async (body) => {
       const fileName = file("ready.json");
       const ready = JSON.parse(await fs.readFile(fileName, "utf8"));

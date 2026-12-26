@@ -7210,6 +7210,7 @@
             "settle",
             "prepare",
             "dispatchIntent",
+            "withdrawRefusal",
             "unprepare",
             "sweep"
           ]
@@ -7362,6 +7363,19 @@
         "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
         "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ReleaseDeliveryWithdrawRefusal": {
+      "type": "object",
+      "description": "The exact dispatch refusal to withdraw.",
+      "fields": {
+        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "reason": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "status": { "type": "text", "values": ["not_started", "refused"] }
       }
     },
     "ReleaseDeliveryUnprepare": {

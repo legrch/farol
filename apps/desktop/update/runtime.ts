@@ -3585,6 +3585,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           if (!expected || expected !== readyDigest)
             throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
           previous = await wait(() => writeReady(ensureActive, expected));
+          if (previous !== readyDigest || !(await wait(readyUnchanged)))
+            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
         };
         const handoff = await wait(() =>
           startInstalledUpdateHelper(
@@ -3673,6 +3675,22 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             !sameBuild(await wait(() => readBuild(slot, ensureActive)), source)
           )
             return { status: "unknown", code: "UPDATE_HANDOFF_UNKNOWN" };
+          const record = previous;
+          if (
+            !record ||
+            record !== readyDigest ||
+            !(await wait(readyUnchanged)) ||
+            (delivery &&
+              (handoff.status === "refused"
+                ? !retained.helper?.processStart ||
+                  retained.helper.pid !== handoff.operation.pid ||
+                  retained.helper.pid <= 1
+                : retained.helper != null))
+          )
+            return {
+              status: "unknown",
+              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            };
           await wait(() =>
             writeRecord(
               path.join(root, `${operationId}-refusal.json`),
@@ -3680,23 +3698,52 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               ensureActive,
             ),
           );
-          // The same launch has a confirmed pre-mutation outcome. Commit that
-          // proof as preparation before reclaiming its copy, including after a
-          // helper refusal. Never leave a dispatch intent pointing at removed bytes.
-          retained = {
-            ...retained,
-            operation: null,
-            helper: null,
-            preparation: preparing,
-          };
-          await writeHandoff();
-          await wait(() => removePreparedCopy(preparing, ensureActive));
-          retained = {
-            ...retained,
-            preparation: undefined,
-            stagedIdentity: undefined,
-          };
-          await writeHandoff();
+          if (delivery) {
+            // Only the owner holding the update root may reclaim the witnessed bundle.
+            preparationUnanswered = true;
+            readyDigest = null;
+            const undone = await wait(() =>
+              delivery.withdrawRefusal({
+                slot,
+                version: source.version,
+                buildId: source.buildId,
+                operationId,
+                record,
+                status: handoff.status,
+                reason: handoff.reason,
+              }),
+            );
+            if (!undone.ok) throw new Error(undone.code);
+            readyDigest = undone.value.record;
+            if (!(await wait(readyUnchanged)))
+              throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+            retained = {
+              ...retained,
+              operation: null,
+              helper: null,
+              preparation: undefined,
+              stagedIdentity: undefined,
+            };
+            preparationUnanswered = false;
+          } else {
+            // The same launch has a confirmed pre-mutation outcome. Commit that
+            // proof as preparation before reclaiming its copy, including after a
+            // helper refusal. Never leave a dispatch intent pointing at removed bytes.
+            retained = {
+              ...retained,
+              operation: null,
+              helper: null,
+              preparation: preparing,
+            };
+            await writeHandoff();
+            await wait(() => removePreparedCopy(preparing, ensureActive));
+            retained = {
+              ...retained,
+              preparation: undefined,
+              stagedIdentity: undefined,
+            };
+            await writeHandoff();
+          }
           operation = null;
           keepAdmission = false;
           return {

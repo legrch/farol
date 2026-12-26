@@ -32,7 +32,9 @@ type SettlementRecords interface {
 	// of exactly this operation to the slot.
 	Bound(root string, op release.Operation, shared bool) bool
 	// Staged checks the prepared application, its mode and its binding together.
-	Staged(root string, op release.Operation, shared bool, expected delivery.Identity) bool
+	Staged(root string, op release.Operation, shared bool, expected delivery.Identity, how settled.Removal) bool
+	// MatchingRefusal verifies the exact operation and terminal reason.
+	MatchingRefusal(root string, op release.Operation, reason string) bool
 	// Entries are the names in the folder of the operation.
 	Entries(root string, op release.Operation) ([]string, error)
 

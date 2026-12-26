@@ -285,6 +285,47 @@ func (r *Repo) Refused(root string, target release.Build) (bool, error) {
 	return false, nil
 }
 
+// MatchingRefusal accepts only the exact persisted apply refusal for this operation.
+func (r *Repo) MatchingRefusal(root string, op release.Operation, reason string) bool {
+	name := op.ID + "-refusal.json"
+	if !refusalForm.MatchString(name) || reason == "" {
+		return false
+	}
+	data, _, err := r.find(root, name)
+	if err != nil || data == nil || codec.Damaged(data) {
+		return false
+	}
+	var object, operation, source, target map[string]json.RawMessage
+	if json.Unmarshal(data, &object) != nil || !exactFields(object, "schema", "action", "operation", "code") ||
+		json.Unmarshal(object["operation"], &operation) != nil || !exactFields(operation, "operationId", "source", "target") ||
+		json.Unmarshal(operation["source"], &source) != nil || !exactFields(source, "digest", "version", "buildId") ||
+		json.Unmarshal(operation["target"], &target) != nil || !exactFields(target, "digest", "version", "buildId") {
+		return false
+	}
+	var record struct {
+		Schema    string          `json:"schema"`
+		Action    string          `json:"action"`
+		Operation codec.Operation `json:"operation"`
+		Code      string          `json:"code"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(&record) == nil && record.Schema == refusalSchema && record.Action == "apply" &&
+		record.Operation == recordOf(op) && record.Code == reason
+}
+
+func exactFields(object map[string]json.RawMessage, keys ...string) bool {
+	if len(object) != len(keys) {
+		return false
+	}
+	for _, key := range keys {
+		if _, ok := object[key]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // Entries lists the folder of an operation.
 func (r *Repo) Entries(root string, op release.Operation) ([]string, error) {
 	directory, err := stage.Private(filepath.Join(root, op.ID))
@@ -473,14 +514,14 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 }
 
 // Staged observes the entire namespace through the same held directory.
-func (r *Repo) Staged(root string, op release.Operation, shared bool, expected delivery.Identity) bool {
+func (r *Repo) Staged(root string, op release.Operation, shared bool, expected delivery.Identity, how settled.Removal) bool {
 	held, err := hold(root, op.ID)
 	if err != nil {
 		return false
 	}
 	defer held.close()
 	names, err := held.itself.Readdirnames(-1)
-	if err != nil || len(names) != 2 || !settled.Untouched(names) {
+	if err != nil || len(names) < 2 || !how.Allows(names) {
 		return false
 	}
 	at := int(held.itself.Fd())
