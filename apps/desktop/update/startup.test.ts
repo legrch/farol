@@ -1548,7 +1548,7 @@ describe("observeSharedSlotStartup", () => {
       alone.builds.set(app, target);
       alone.records.set(damaged, null);
       await rejectsWith(alone.observe(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
-      expect(captureMock).toHaveBeenCalledOnce();
+      expect(captureMock).not.toHaveBeenCalled();
       for (const { observation, records } of [f, alone]) {
         expect(records.get(damaged)).toBeNull();
         expect(observation.writeRecord).not.toHaveBeenCalled();

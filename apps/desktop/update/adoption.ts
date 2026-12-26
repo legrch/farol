@@ -44,13 +44,15 @@ export const AdoptedBaseline = z.strictObject({
 export const PUBLISHER_FILE = "publisher.json";
 const SHA256 = z.string().regex(/^[0-9a-f]{64}$/u);
 const BUILD_VERSION = z.string().regex(/^[1-9][0-9]{0,8}$/u);
+const THREE_PARTS = /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u;
 const STABLE_VERSION = z
   .string()
   .max(128)
-  .regex(/^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/u)
   // Go holds each part in 64 bits.
-  .refine((version) =>
-    version.split(".").every((part) => BigInt(part) <= 0xffffffffffffffffn),
+  .refine(
+    (version) =>
+      THREE_PARTS.test(version) &&
+      version.split(".").every((part) => BigInt(part) <= 0xffffffffffffffffn),
   );
 const SignedBaseline = z.strictObject({
   schema: z.literal("farol.adopted-baseline/2"),
