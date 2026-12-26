@@ -202,6 +202,8 @@ export type InstalledUpdaterPorts = Readonly<{
     | Readonly<{
         ok: true;
         update: ReadyUpdate | null;
+        /** Why it is still here though a restart was asked for. */
+        blockedBy?: string;
       }>
     | KnownFailure
   >;

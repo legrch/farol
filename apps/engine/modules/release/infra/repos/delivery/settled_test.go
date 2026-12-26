@@ -222,8 +222,10 @@ func newSettleFolder(t *testing.T, table settleTable, row settleRow) settleFolde
 		"<operationId>": operationID, "<operationRoot>": filepath.Join(f.root, operationID), "<downloadId>": downloadID,
 		"<handle>": filepath.Join(stageOf, "github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip"),
 		"<dev>":    found.Identity.Device, "<ino>": found.Identity.Inode, "<birthtimeNs>": found.Identity.Birth,
-		"<now>": startedNow.Format(instantForm),
+		"<now>": startedNow.Format(instantForm), "<climbing>": f.root + "/../elsewhere/archive.zip",
 	}
+	f.words["<ending with a NUL>"] = f.words["<handle>"] + `\u0000`
+	f.words["<ending with a line>"] = f.words["<operationRoot>"] + `\n`
 	for name, raw := range row.Files {
 		at := f.path(name)
 		if strings.HasSuffix(name, "/") {

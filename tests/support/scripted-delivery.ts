@@ -11,6 +11,7 @@ import {
   stageIdentityOf,
 } from "../../apps/desktop/update/intent";
 import { downloadFailureCode } from "../../apps/desktop/update/stage";
+import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
 import type {
   PackageIdentity,
@@ -73,6 +74,8 @@ export type DeliveryScript = Readonly<{
   sweep?(asked: Fields): Promise<Fields | undefined>;
   /** The code of a download that stays with its record. */
   reconcile?(): Promise<string | undefined>;
+  /** What the records say of a restart, once nothing is unpacked any more. */
+  recover?: InstalledUpdaterPorts["recover"];
 }>;
 
 class Failed extends Error {
@@ -120,6 +123,89 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       );
       throw uncertain();
     }
+  };
+  // The rules of a settlement are Go's and are tested there. Here they are those of
+  // the route that has no engine, behind the cleanup that only an engine does.
+  let cleaned: Fields | undefined;
+  const cleanup = async () => {
+    const said = await script.cleanup?.();
+    return (
+      said ?? { complete: await present(root), incomplete: false, kept: 0 }
+    );
+  };
+  const reconcile = async () => {
+    const stays = await script.reconcile?.();
+    if (stays) throw uncertain(stays);
+    const intent = JSON.parse(await fs.readFile(pending, "utf8")) as Parameters<
+      typeof interruptedDownloadRecord
+    >[0];
+    await fs.rm(file(`download-${intent.download!.id}`), {
+      recursive: true,
+      force: true,
+    });
+    await write(
+      file("last-interrupted-download.json"),
+      interruptedDownloadRecord(intent, new Date().toISOString()),
+    );
+    await fs.unlink(pending);
+  };
+  const settle = async (body: Fields) => {
+    if (!script.recover) throw new Error("nobody said what the records say");
+    const recover = () =>
+      script.recover!().catch(() => {
+        throw uncertain("UPDATE_RECOVERY_UNAVAILABLE");
+      });
+    const record = async (name: string) =>
+      JSON.parse(await fs.readFile(file(name), "utf8").catch(() => "null"));
+    cleaned ??= await cleanup();
+    const marker = file("package-cleanup-pending.json");
+    if (await present(marker)) {
+      // An unfinished copy goes behind the marker too.
+      await recover();
+      const { handle, operationRoot } = await record(
+        "package-cleanup-pending.json",
+      );
+      if (
+        cleaned.complete !== true ||
+        !handle.startsWith(`${root}/`) ||
+        (operationRoot &&
+          (await present(path.join(operationRoot, "staged.app"))))
+      )
+        throw uncertain();
+      await fs.unlink(marker);
+    }
+    const kept = await record("ready.json");
+    const interrupted = !kept && (await present(pending));
+    if (interrupted) await reconcile();
+    if (kept?.operation === null) {
+      if (!body.source) return { outcome: "source" };
+      if (!(body.source as Fields).digest && !kept.preparation)
+        throw uncertain("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
+      if (cleaned.complete !== true)
+        throw uncertain("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
+    }
+    const said = await recover();
+    if (!said.ok && said.recoveryRequired !== false) throw uncertain(said.code);
+    if (said.ok && said.update) {
+      const { handle, manifest, notes } = said.update;
+      return {
+        outcome: "ready",
+        handle,
+        manifest,
+        ...(notes ? { notes } : {}),
+      };
+    }
+    const receipt = await record("last-update.json");
+    const declined =
+      receipt?.phase === "rolled_back"
+        ? { declinedBuildId: receipt.operation.target.buildId }
+        : {};
+    if (!said.ok)
+      return { outcome: "settled", phase: "rolled_back", ...declined };
+    return {
+      outcome: interrupted && !receipt ? "interrupted" : "idle",
+      ...declined,
+    };
   };
   const does: Record<string, (body: Fields, tell: Tell) => Promise<unknown>> = {
     find: async () => {
@@ -213,38 +299,9 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       if (!given.ok) throw lost(given);
       return {};
     },
-    cleanup: async () => {
-      const said = await script.cleanup?.();
-      if (said) return said;
-      const place = await fs.lstat(root, { bigint: true }).catch(() => null);
-      return {
-        complete: place !== null,
-        incomplete: false,
-        kept: 0,
-        ...(place
-          ? { device: String(place.dev), inode: String(place.ino) }
-          : {}),
-      };
-    },
     sweep: async (body) =>
       (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
-    reconcile: async () => {
-      const stays = await script.reconcile?.();
-      if (stays) throw uncertain(stays);
-      const intent = JSON.parse(
-        await fs.readFile(pending, "utf8"),
-      ) as Parameters<typeof interruptedDownloadRecord>[0];
-      await fs.rm(file(`download-${intent.download!.id}`), {
-        recursive: true,
-        force: true,
-      });
-      await write(
-        file("last-interrupted-download.json"),
-        interruptedDownloadRecord(intent, new Date().toISOString()),
-      );
-      await fs.unlink(pending);
-      return {};
-    },
+    settle: (body) => settle(body),
   };
 
   // Go runs one work after another, and a sweep beside them. A wait answers with

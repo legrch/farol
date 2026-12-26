@@ -190,8 +190,6 @@ func (a *Adapter) settle(b wire.ReleaseDeliveryBegin) run {
 		command.Source = &owner.Source{Digest: text(body.Source.Digest)}
 		if body.Source.Image != nil {
 			command.Source.Image = imageOf(*body.Source.Image)
-		} else {
-			command.Source.Digest = ""
 		}
 	}
 	return func(ctx context.Context, _ *work) (any, error) {

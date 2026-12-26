@@ -1,4 +1,4 @@
-package settlement
+package settled
 
 import (
 	"strings"
@@ -86,12 +86,30 @@ func TestAHelperWithoutANameIsOverOnlyBehindABoot(t *testing.T) {
 
 func TestAReceiptIsLeftByAHandInstalledBuild(t *testing.T) {
 	later := release.Build{Version: "1.0.2", BuildID: "later"}
-	completed := Receipt{Kept: Kept{Operation: &op}, Phase: Completed, Running: "target"}
-	unseen := completed
-	unseen.Running = "source"
-	if !completed.Superseded(running(later)) || completed.Superseded(running(target)) || completed.Superseded(running(source)) || unseen.Superseded(running(later)) {
-		t.Error("superseded")
+	receipt := func(phase, seen string) Receipt {
+		return Receipt{Kept: Kept{Operation: &op}, Phase: phase, Running: seen}
 	}
+	for name, row := range map[string]struct {
+		receipt Receipt
+		runs    release.Build
+		want    bool
+	}{
+		"a later build":               {receipt(Completed, "target"), later, true},
+		"one behind a rollback":       {receipt(RolledBack, "source"), later, true},
+		"a phase that is no end":      {receipt("launch_requested", "target"), later, false},
+		"an end that nobody saw":      {receipt(Completed, "source"), later, false},
+		"a rollback that nobody saw":  {receipt(RolledBack, "target"), later, false},
+		"no operation":                {Receipt{Phase: Completed, Running: "target"}, later, false},
+		"the target itself":           {receipt(Completed, "target"), release.Build{Version: "1.0.2", BuildID: "target"}, false},
+		"the same version":            {receipt(Completed, "target"), release.Build{Version: "1.0.1", BuildID: "later"}, false},
+		"an older version":            {receipt(Completed, "target"), release.Build{Version: "0.9.0", BuildID: "later"}, false},
+		"a version that has no place": {receipt(Completed, "target"), release.Build{Version: "none", BuildID: "later"}, false},
+	} {
+		if got := row.receipt.Superseded(running(row.runs)); got != row.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	completed, unseen := receipt(Completed, "target"), receipt(Completed, "source")
 	next := release.Operation{ID: "next", Source: target, Target: later}
 	byHand := release.Operation{ID: "next", Source: later, Target: later}
 	foreign := release.Operation{ID: "next", Source: release.Build{Version: "0.9.0", BuildID: "older"}, Target: later}

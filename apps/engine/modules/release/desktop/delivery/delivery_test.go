@@ -19,7 +19,7 @@ import (
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/settlement"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -127,10 +127,10 @@ func (machine) Booted() (int64, bool)            { return 0, false }
 // restarts are the records of restarts, of which there are none.
 type restarts struct{ repo.SettlementRecords }
 
-func (restarts) Marker(string) (*settlement.Marker, error)           { return nil, nil }
-func (restarts) Restore(string) (*settlement.Restore, error)         { return nil, nil }
-func (restarts) Ready(string) (*settlement.Kept, int64, error)       { return nil, 0, nil }
-func (restarts) Receipt(string) (*settlement.Receipt, []byte, error) { return nil, nil, nil }
+func (restarts) Marker(string) (*settled.Marker, error)           { return nil, nil }
+func (restarts) Restore(string) (*settled.Restore, error)         { return nil, nil }
+func (restarts) Ready(string) (*settled.Kept, int64, error)       { return nil, 0, nil }
+func (restarts) Receipt(string) (*settled.Receipt, []byte, error) { return nil, nil, nil }
 
 func newWorld() *world {
 	return &world{

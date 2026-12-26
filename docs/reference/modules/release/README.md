@@ -62,7 +62,7 @@ A settled target with its measured predecessor yields `SettledTarget` even
 when original-helper exit is unconfirmed, preserving the accepted runtime's
 startup observation. An interrupted pair requires confirmed helper exit before
 `ExplicitRecovery`. Neither assessment authorizes dispatch.
-See `apps/desktop/update/runtime.ts` (settled startup classification) and `docs/installed-update-runtime.md`. The paired domain regression
+See `domain/settled` (what a start concludes) and `docs/installed-update-runtime.md`. The paired domain regression
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
 
@@ -136,20 +136,31 @@ taken. The desktop replays the leases and the packages. No real package and no r
 to the offer to restart. It composes the search, the archive and the package above
 through capability ports and keeps the records of `infra/repos/delivery`:
 
-| Work        | What it does                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cleanup`   | removes what ended processes left unpacked; the first work of a start                                                                                  |
-| `reconcile` | ends the download of an ended engine, if `cleanup` and a second one saw everything and kept nothing in its folder; then records it as interrupted      |
-| `find`      | searches, and keeps what it found for `download`                                                                                                       |
-| `download`  | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
-| `retain`    | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
-| `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
-| `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
-| `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
-| `sweep`     | removes at most one image of an earlier version, or says why it stays                                                                                  |
+| Work       | What it does                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `settle`   | the first work of a start: ends what an ended process left of a download, a preparation or a restart, and says what is there now                       |
+| `find`     | searches, and keeps what it found for `download`                                                                                                       |
+| `download` | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
+| `retain`   | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
+| `verify`   | judges a kept archive again, at a start and at Restart                                                                                                 |
+| `discard`  | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
+| `reclaim`  | empties a kept archive that the installed release no longer needs                                                                                      |
+| `sweep`    | removes at most one image of an earlier version, or says why it stays                                                                                  |
 
 `sweep` is the work of an owner of its own, `services/sweep`, after a settled start:
 [what goes and what stays](../../../installed-update-runtime.md#what-a-settled-update-leaves).
+
+`settle` cleans up, clears the marker of a Quit, ends the download of an ended engine
+(only if two cleanups saw everything and kept nothing in its folder), gives up a copy
+that was being made, and writes how a restart ended. `domain/settled` holds its rules
+and `infra/repos/delivery` its writes, in the order and form that the desktop gave them.
+Every step may repeat; an outcome that is not proven stays and holds updates back. It
+answers `idle`, `ready`, `settled`, `interrupted`, or `source` when its answer needs the
+accepted source of the running build, which only the desktop reads; the desktop then
+asks again with it. The desktop shows the answer and judges no record.
+[Its table of folders](../../../../tests/fixtures/update-settle-table.json) is played
+by Go and, for the route whose app is closed, by the desktop's own recovery:
+`recoverFromRecords` with `decision.ts` and `startupSettlement` serves nothing else.
 
 The records and folders keep their form, so an older Farol reads what this one
 left and the other way round. The producer in `download-pending.json` is the
@@ -549,12 +560,12 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 ## Current parity seams
 
-| Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                               |
-| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the cleanup of a start moved to `services/delivery`; the import of a selected archive stays here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.       |
-| `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption and the supervised route.                                                                                                                                                                                                                        |
+| Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                                                                                |
+| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the settlement of a start moved to `services/delivery`; the recovery here serves the supervised route only; the import of a selected archive stays here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice. |
+| `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion.                                                  |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption and the supervised route.                                                                                                                                                                                                                                                                         |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors

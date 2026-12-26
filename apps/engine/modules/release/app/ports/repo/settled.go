@@ -3,7 +3,7 @@ package repo
 import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/settlement"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 )
 
 // SettlementRecords keeps what a restart into an update leaves under the update
@@ -14,13 +14,13 @@ import (
 type SettlementRecords interface {
 	// Ready is the update that was offered, and when its record was written, in
 	// milliseconds.
-	Ready(root string) (kept *settlement.Kept, written int64, err error)
+	Ready(root string) (kept *settled.Kept, written int64, err error)
 	// Receipt is that of the last settled update, with its exact content.
-	Receipt(root string) (receipt *settlement.Receipt, raw []byte, err error)
+	Receipt(root string) (receipt *settled.Receipt, raw []byte, err error)
 	// Restore is that of a way back.
-	Restore(root string) (*settlement.Restore, error)
+	Restore(root string) (*settled.Restore, error)
 	// Marker is that of a package that may still be unpacked.
-	Marker(root string) (*settlement.Marker, error)
+	Marker(root string) (*settled.Marker, error)
 	// Journal is that of the helper of this operation; one that names another
 	// operation is an error.
 	Journal(root string, op release.Operation) (*release.Journal, error)
@@ -31,12 +31,12 @@ type SettlementRecords interface {
 	Entries(root string, op release.Operation) ([]string, error)
 
 	// Keep writes the record of the ready update, KeepReceipt that of a settled one.
-	Keep(root string, kept settlement.Kept) error
-	KeepReceipt(root string, receipt settlement.Receipt, at int64) error
+	Keep(root string, kept settled.Kept) error
+	KeepReceipt(root string, receipt settled.Receipt, at int64) error
 	// KeepRefusal says that the helper of the operation did nothing, KeepExit the
 	// same of the helper of a way back.
 	KeepRefusal(root string, op release.Operation, code string) error
-	KeepExit(root string, restore settlement.Restore) error
+	KeepExit(root string, restore settled.Restore) error
 	// KeepJournal writes how the operation ended, over the journal that was read or,
 	// if there was none, as a new one.
 	KeepJournal(root string, read *release.Journal, op release.Operation, phase string) error
@@ -49,5 +49,5 @@ type SettlementRecords interface {
 	DropCopy(root string, op release.Operation) error
 	DropReady(root string) error
 	DropRestore(root string) error
-	DropMarker(root string, marker settlement.Marker, is lease.Place) error
+	DropMarker(root string, marker settled.Marker, is lease.Place) error
 }

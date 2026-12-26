@@ -129,24 +129,6 @@ export function claimableInterruptedDownload(
   );
 }
 
-/**
- * Whether the startup reclaim pass kept any verifier extraction, whatever the
- * reason (a lease left in `spawning`, a live owner or child, unknown liveness,
- * an unreadable or untrusted lease). A kept extraction is an earlier
- * verification whose outcome is not known, and the verifier tolerates one
- * existing extraction, so a new verification of a retained package must not
- * start beside it. This holds with or without a cleanup marker: only a normal
- * Quit writes one. A pass an error cut short (`incomplete`) fences as well: it
- * may have missed the very extraction that matters, and what it did judge
- * before the error is not a proof that nothing else is there. No pass at all
- * (a supervised controller never reclaims) says nothing and does not fence.
- */
-export function keptExtractionFencesVerification(
-  scan: Readonly<{ kept: readonly unknown[]; incomplete: boolean }> | null,
-): boolean {
-  return scan !== null && (scan.kept.length > 0 || scan.incomplete);
-}
-
 /** An allocated stage must still be the exact directory the intent recorded. */
 export function downloadStageIdentityChanged(
   observed: Readonly<{ dev: bigint; ino: bigint; birthtimeNs: bigint }>,
@@ -186,39 +168,6 @@ export function emptyRecoveryOutcome(
 
 // ---------------------------------------------------------------------------
 // Startup recovery of retained work
-
-/**
- * A settled receipt from an older run, observed by a strictly newer build, no
- * longer needs recovery: only the accepted source must still be confirmed.
- */
-export function historicalReceiptSuperseded(
-  input: Readonly<{
-    historical: Pick<
-      z.infer<typeof SavedReceipt>,
-      "phase" | "operation" | "runningBuildId"
-    >;
-    running: Readonly<{ buildId: string; version: string }>;
-    compareVersions(left: string, right: string): number | null;
-  }>,
-): boolean {
-  const { historical, running } = input;
-  const settledBuild =
-    historical.phase === "completed"
-      ? historical.operation?.target
-      : historical.phase === "rolled_back"
-        ? historical.operation?.source
-        : null;
-  return (
-    !!historical.operation &&
-    !!settledBuild &&
-    historical.runningBuildId === settledBuild.buildId &&
-    running.buildId !== historical.operation.target.buildId &&
-    input.compareVersions(
-      running.version,
-      historical.operation.target.version,
-    ) === 1
-  );
-}
 
 /** A restore that never started must still match everything it recorded. */
 export function restoreNotStartedMismatch(

@@ -44,16 +44,25 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   >()),
   startInstalledUpdateHelper: mocks.helper,
 }));
+vi.mock("../../src/modules/release/infra/native/transport", () => ({
+  createGithubUpdateTransport: () => ({
+    verifyPackage: mocks.verify,
+    cancelPending: () => undefined,
+    discard: async () => undefined,
+    reclaimRetained: mocks.reclaimArchive,
+  }),
+}));
+vi.mock("../../src/modules/release/infra/native/verifier", () => ({
+  createUpdatePackageVerifier: () => ({ discard: mocks.discardPackage }),
+}));
 import {
   composeInstalledUpdates,
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { decidedPorts } from "../support/decided-ports";
-import {
-  scriptedDelivery,
-  type DeliveryScript,
-} from "../support/scripted-delivery";
+import { recoverWithoutEngine } from "../support/engineless";
+import { scriptedDelivery } from "../support/scripted-delivery";
 
 type Name = keyof typeof corpus.records;
 type Build = Readonly<{ digest: string; version: string; buildId: string }>;
@@ -168,7 +177,7 @@ const journal = () => path.join(operationRoot(), "journal.json");
 
 type Ports = Parameters<Parameters<typeof composeInstalledUpdates>[1]>[0];
 /** Without an engine this is what the supervised route recovers. */
-async function launch(engine = true, script: Partial<DeliveryScript> = {}) {
+async function launch(engine = true) {
   let ports: Ports | undefined;
   const options: InstalledUpdateRuntimeOptions = {
     helperLifetime: { available: () => true, retain: async () => undefined },
@@ -211,16 +220,17 @@ async function launch(engine = true, script: Partial<DeliveryScript> = {}) {
           discard: mocks.discardPackage,
           reclaim: mocks.reclaimArchive,
           cancel: () => undefined,
-          ...script,
+          recover: recoverWithoutEngine(options),
         }).core
       : undefined,
   );
   if (!updater || !ports) throw new Error("no updater was composed");
   return { updater, ports };
 }
-/** One launch of Farol, up to the end of its recovery. */
-async function recovered(engine = true) {
-  const { updater } = await launch(engine);
+/** One launch of Farol, up to the end of its recovery, on the route that has no
+ * engine. Go reads the same records in the table below. */
+async function recovered() {
+  const { updater } = await launch(false);
   await updater.initialize();
   const view = updater.snapshot();
   await updater.close();
@@ -277,7 +287,10 @@ beforeEach(async () => {
       stage(),
       "github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip",
     ),
+    "<climbing>": `${updates}/../elsewhere/archive.zip`,
   };
+  words["<ending with a NUL>"] = `${words["<handle>"]}\0`;
+  words["<ending with a line>"] = `${operationRoot()}\n`;
   await put(
     `${slot}.receipt.json`,
     JSON.stringify({
@@ -501,41 +514,10 @@ describe("the restore of an earlier release that a released version began", () =
 });
 
 describe("a download that a released version did not finish", () => {
-  it.each(["download, transferring", "download, verifying"] as const)(
-    "is reported as interrupted once its producer is gone: %s",
-    async (name) => {
-      await downloaded();
-      await write("download-pending.json", name);
-      const intent = JSON.parse(text(name));
-      expect(await recovered()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_DOWNLOAD_INTERRUPTED",
-        recoveryRequired: false,
-      });
-      expect(await exists(stage())).toBe(false);
-      expect(await exists(file("download-pending.json"))).toBe(false);
-      expect(
-        JSON.parse(await read(file("last-interrupted-download.json"))),
-      ).toMatchObject({ intent, outcome: "producer-ended-stage-removed" });
-      nothingStarted();
-    },
-  );
-
-  it("is reported as interrupted when its folder was never named", async () => {
-    await fs.mkdir(stage(), { mode: 0o700 });
-    await write("download-pending.json", "download, folder not yet named");
-    expect(await recovered()).toMatchObject({
-      code: "UPDATE_DOWNLOAD_INTERRUPTED",
-      recoveryRequired: false,
-    });
-    expect(await exists(stage())).toBe(false);
-    nothingStarted();
-  });
-
   it("stays when its record names no producer", async () => {
     const name = "download of an older version, no producer";
     await write("download-pending.json", name);
-    expect(await recovered(false)).toMatchObject(
+    expect(await recovered()).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await read(file("download-pending.json"))).toBe(text(name));
@@ -549,25 +531,13 @@ describe("a download that a released version did not finish", () => {
     processes.set(PRODUCER.pid, start);
     await downloaded();
     await write("download-pending.json", "download, transferring");
-    expect(await recovered(false)).toMatchObject(
+    expect(await recovered()).toMatchObject(
       blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
     );
     expect(await exists(path.join(stage(), "part"))).toBe(true);
     expect(await read(file("download-pending.json"))).toBe(
       text("download, transferring"),
     );
-    nothingStarted();
-  });
-});
-
-describe("a cleanup that a released version left to the next start", () => {
-  it.each([
-    "cleanup of an archive",
-    "cleanup of an archive and an operation",
-  ] as const)("is closed when no extraction is left: %s", async (name) => {
-    await write("package-cleanup-pending.json", name);
-    expect(await recovered()).toMatchObject({ phase: "idle" });
-    expect(await exists(file("package-cleanup-pending.json"))).toBe(false);
     nothingStarted();
   });
 });
@@ -746,7 +716,7 @@ describe("a damaged record of a released version", () => {
         expect(damaged).not.toBe(text(record));
         await put(file(name), damaged);
         for (let start = 0; start < 2; start++) {
-          const { updater } = await launch();
+          const { updater } = await launch(false);
           await updater.initialize();
           await updater.check(true);
           const view = updater.snapshot();
@@ -905,7 +875,8 @@ describe("the window of the helper: UPDATE_HELPER_EXIT_UNCONFIRMED", () => {
   }
 });
 
-// The table is played by Go as well, in apps/engine/modules/release/app/services/delivery.
+// Go plays the table as well, in apps/engine/modules/release/infra/repos/delivery:
+// it is what the app asks. This is the route whose app is closed.
 describe("a start of the table", () => {
   type Row = Readonly<{
     name: string;
@@ -917,8 +888,7 @@ describe("a start of the table", () => {
     helper?: string;
     producer?: string;
     accepted?: boolean;
-    cleanup?: string;
-    reconcile?: string;
+    closed?: Readonly<{ answer: string; after: Row["after"] }>;
     verify?: string;
     discard?: string;
     reclaim?: string;
@@ -927,6 +897,7 @@ describe("a start of the table", () => {
   const rows = (table.rows as Row[]).flatMap((row) =>
     (row.each ?? [""]).map((phase) => ({
       ...row,
+      ...row.closed,
       phase,
       name: row.name.replace("<phase>", phase),
     })),
@@ -1013,18 +984,7 @@ describe("a start of the table", () => {
     }
     const before = await seen();
 
-    const { ports } = await launch(true, {
-      ...(row.cleanup
-        ? {
-            cleanup: async () => ({
-              complete: false,
-              incomplete: row.cleanup === "cut short",
-              kept: row.cleanup === "kept" ? 1 : 0,
-            }),
-          }
-        : {}),
-      reconcile: async () => row.reconcile,
-    });
+    const { ports } = await launch(false);
     const answer = await ports.recover().catch(() => ({
       ok: false as const,
       code: "UPDATE_RECOVERY_UNAVAILABLE",

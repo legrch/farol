@@ -23,6 +23,7 @@ import { BridgeError } from "../../apps/desktop/bridge/errors";
 import { UpdateDriver } from "../../apps/desktop/bridge/update";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { InstalledUpdater } from "../../src/modules/release/app/installed";
+import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -114,6 +115,7 @@ import {
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
 import { decidedPorts } from "../support/decided-ports";
+import { recoverWithoutEngine } from "../support/engineless";
 import { scriptedDelivery } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -142,6 +144,7 @@ const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
           sweep: mocks.sweep,
           endSweep: mocks.endSweep,
           loseSweep: mocks.loseSweep,
+          recover: recoverWithoutEngine(options),
         }).core,
   );
 
@@ -1795,10 +1798,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         return ok(
           results[works.at(-1)!.kind] ?? {
             state: "done",
-            result:
-              works.at(-1)!.kind === "cleanup"
-                ? { complete: true, incomplete: false, kept: 0 }
-                : {},
+            result: works.at(-1)!.kind === "settle" ? { outcome: "idle" } : {},
           },
         );
       const method = name.slice("release.update.".length);
@@ -1885,15 +1885,19 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(published).not.toHaveBeenCalled();
   });
 
+  /** Go's answer at a start behind the ready record that is there. */
+  const stillReady = async () => {
+    const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
+    return { state: "done", result: { outcome: "ready", handle, manifest } };
+  };
+
   it("reads one profile's records in a start each owner decides", async () => {
     const first = await prepared();
     await first.close();
     const record = await fs.readFile(ready, "utf8");
     const downloads = mocks.download.mock.calls.length;
 
-    const go = scriptedCore({
-      verify: { state: "done", result: { app: "/stage/Farol.app" } },
-    });
+    const go = scriptedCore({ settle: await stillReady() });
     const second = (await createInstalledUpdateRuntime({
       ...options(),
       updateCore: go.core,
@@ -1904,13 +1908,15 @@ describe("installed updater composition (disposable filesystem and mocked native
     await vi.waitFor(() => expect(go.answers).toHaveLength(1));
     expect(go.answers[0]).toMatchObject({ effect: "1" });
     expect(JSON.stringify(go.answers[0])).toContain(manifest.buildId);
-    // Go judged the kept archive; the desktop only asked it to.
-    expect(go.works.map(({ kind }) => kind)).toStrictEqual([
-      "cleanup",
-      "verify",
-      "discard",
-    ]);
-    expect(go.works[1]!.body).toMatchObject({ manifest });
+    // Go read the records and judged the kept archive in one work.
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual(["settle"]);
+    expect(go.works[0]!.body).toMatchObject({
+      slot,
+      version: build.version,
+      buildVersion: build.buildVersion,
+      buildId: build.buildId,
+      channel: "owner-beta",
+    });
     await second.close();
     expect(await fs.readFile(ready, "utf8")).toBe(record);
     expect(mocks.download).toHaveBeenCalledTimes(downloads);
@@ -1942,6 +1948,94 @@ describe("installed updater composition (disposable filesystem and mocked native
     result: { manifest, notes: "What is new" },
   };
 
+  // What Go says of a start, as the updater hears it.
+  const recovered = async (go: ReturnType<typeof scriptedCore>) => {
+    let recover: InstalledUpdaterPorts["recover"] | undefined;
+    await composeInstalledUpdates(
+      options(),
+      (ports) => {
+        recover = ports.recover;
+        return new InstalledUpdater(decidedPorts(ports));
+      },
+      undefined,
+      go.core,
+    );
+    return recover!();
+  };
+  it.each([
+    [{ outcome: "idle" }, { ok: true, update: null }],
+    [
+      { outcome: "settled", phase: "completed" },
+      { ok: true, update: null },
+    ],
+    [
+      {
+        outcome: "settled",
+        phase: "rolled_back",
+        declinedBuildId: manifest.buildId,
+      },
+      { ok: false, code: "UPDATE_ROLLED_BACK", recoveryRequired: false },
+    ],
+    [
+      { outcome: "interrupted" },
+      {
+        ok: false,
+        code: "UPDATE_DOWNLOAD_INTERRUPTED",
+        recoveryRequired: false,
+      },
+    ],
+  ])("says what Go ended at a start: %o", async (result, said) => {
+    const go = scriptedCore({ settle: { state: "done", result } });
+    expect(await recovered(go)).toEqual(said);
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual(["settle"]);
+  });
+
+  it("fences what Go does not know, and reads nothing instead", async () => {
+    const code = "UPDATE_HELPER_EXIT_UNCONFIRMED";
+    const go = scriptedCore({
+      settle: { state: "failed", code, unknown: true },
+    });
+    const said = await recovered(go);
+    expect(said).toMatchObject({ ok: false, code });
+    expect(said).not.toHaveProperty("recoveryRequired", false);
+    expect(mocks.exec).not.toHaveBeenCalled();
+  });
+
+  it("gives the accepted source only when Go asks for it", async () => {
+    const go = scriptedCore({
+      settle: { state: "done", result: { outcome: "source" } },
+    });
+    await recovered(go);
+    const [first, second, ...more] = go.works.map(
+      ({ body }) => body as Record<string, unknown>,
+    );
+    expect(more).toEqual([]);
+    expect(first).not.toHaveProperty("source");
+    expect(second).toMatchObject({
+      source: {
+        digest: source.digest,
+        image: { extractor: expect.any(String) },
+      },
+    });
+  });
+
+  it("keeps an update whose restart did not begin, and says why", async () => {
+    await (await prepared()).close();
+    const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
+    const blockedBy = "UPDATE_HELPER_NOT_STARTED";
+    const go = scriptedCore({
+      settle: {
+        state: "done",
+        result: { outcome: "ready", handle, manifest, blockedBy },
+      },
+    });
+    expect(await recovered(go)).toMatchObject({
+      ok: true,
+      update: { handle, manifest },
+      blockedBy,
+    });
+  });
+
   it("has Go find, download and offer an update", async () => {
     const downloadId = "9".repeat(32);
     const handle = path.join(path.dirname(ready), "download", "archive.zip");
@@ -1962,7 +2056,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       version: manifest.version,
     });
     expect(go.works.map(({ kind }) => kind)).toStrictEqual([
-      "cleanup",
+      "settle",
       "find",
       "download",
       "retain",
@@ -2055,7 +2149,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       code: "UPDATE_PACKAGE_MISMATCH",
     });
     expect(view).not.toMatchObject({ recoveryRequired: true });
-    expect(go.works.map(({ kind }) => kind)).toStrictEqual(["cleanup", "find"]);
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual(["settle", "find"]);
     await controller.close();
   });
 
@@ -2066,6 +2160,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       const first = await prepared();
       await first.close();
       const go = scriptedCore({
+        settle: await stillReady(),
         verify: { state: "done", result: { app: staging } },
       });
       const controller = (await overCore(go.core))!;
@@ -2115,6 +2210,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       let opened = false;
       let stays = false;
       const go = scriptedCore({
+        settle: await stillReady(),
         get verify() {
           if (opened)
             return {
@@ -8457,310 +8553,6 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
     expect(mocks.exec).not.toHaveBeenCalled();
     expect(mocks.helper).not.toHaveBeenCalled();
   });
-  it("authenticates a completed shared target before settling the predecessor receipt", async () => {
-    await shared();
-    const controller = await prepared();
-    await controller.restart();
-    const retained = JSON.parse(await fs.readFile(ready, "utf8"));
-    const op = retained.operation;
-    const opRoot = path.join(userData, "installed-updates", op.operationId);
-    await fs.mkdir(path.join(opRoot, "previous.app"));
-    await fs.writeFile(
-      path.join(opRoot, "journal.json"),
-      JSON.stringify({
-        schema: "farol.installed-update-journal/1",
-        ...op,
-        phase: "completed",
-      }),
-      { mode: 0o600 },
-    );
-    mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-      if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-      return {
-        stdout: JSON.stringify(
-          args[0]!.endsWith("update-obligations.mjs")
-            ? {
-                drained: true,
-                obligationCount: 0,
-                unreadableCount: 0,
-                changedCount: 0,
-                obligations: [],
-              }
-            : args[1] === slot
-              ? target
-              : source,
-        ),
-      };
-    });
-    const updated = await createClassRuntime({
-      ...options(),
-      build: {
-        ...build,
-        version: target.version,
-        buildId: target.buildId,
-      },
-    });
-    await updated!.initialize();
-    expect(updated!.snapshot()).toMatchObject({
-      phase: "idle",
-    });
-    const receipt = JSON.parse(
-      await fs.readFile(
-        path.join(userData, "installed-updates/last-update.json"),
-        "utf8",
-      ),
-    );
-    expect(receipt.runningBuildId).toBe(target.buildId);
-    expect(mocks.captureExecution.mock.calls.at(-1)![0].expectedDigest).toBe(
-      target.digest,
-    );
-    await expect(fs.stat(ready)).rejects.toMatchObject({ code: "ENOENT" });
-    mocks.discover.mockResolvedValueOnce({ ok: true, value: null });
-    await updated!.check(true);
-    expect(updated!.snapshot().phase).toBe("idle");
-    expect(mocks.helper).toHaveBeenCalledTimes(1);
-  });
-  it.each([
-    ["completed", false],
-    ["rolled_back", true],
-    ["rolled_back", false],
-  ] as const)(
-    "checks updates after a newer adopted shared build without rewriting the %s OTA receipt (ready=%s)",
-    async (outcome, withReady) => {
-      await shared();
-      const first = await prepared();
-      await first.restart();
-      const retained = JSON.parse(await fs.readFile(ready, "utf8"));
-      const op = retained.operation;
-      const opRoot = path.join(userData, "installed-updates", op.operationId);
-      await fs.mkdir(path.join(opRoot, "previous.app"));
-      await fs.writeFile(
-        path.join(opRoot, "journal.json"),
-        JSON.stringify({
-          schema: "farol.installed-update-journal/1",
-          ...op,
-          phase: "completed",
-        }),
-        { mode: 0o600 },
-      );
-      await first.close();
-      mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-        if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify(
-            args[1]!.endsWith("previous.app") ? source : target,
-          ),
-        };
-      });
-      const old = (await createClassRuntime({
-        ...options(),
-        build: { ...build, version: target.version, buildId: target.buildId },
-      }))!;
-      await old.initialize();
-      expect(old.snapshot().phase).toBe("idle");
-      await old.close();
-      const receiptFile = path.join(
-        userData,
-        "installed-updates/last-update.json",
-      );
-      if (outcome === "rolled_back") {
-        const previous = JSON.parse(await fs.readFile(receiptFile, "utf8"));
-        previous.phase = "rolled_back";
-        previous.runningBuildId = op.source.buildId;
-        await fs.writeFile(receiptFile, JSON.stringify(previous), {
-          mode: 0o600,
-        });
-        await fs.writeFile(
-          path.join(opRoot, "journal.json"),
-          JSON.stringify({
-            schema: "farol.installed-update-journal/1",
-            ...op,
-            phase: "rolled_back",
-          }),
-          { mode: 0o600 },
-        );
-        if (withReady)
-          await fs.writeFile(
-            ready,
-            JSON.stringify({
-              schema: "farol.ready-update/1",
-              handle: retained.handle,
-              manifest: retained.manifest,
-              operation: null,
-            }),
-            { mode: 0o600 },
-          );
-      }
-      const before = await fs.readFile(receiptFile);
-      const manualBuild = {
-        ...build,
-        version: "0.1.2-owner.beta.1",
-        buildVersion: "4",
-        sourceCommit: "3".repeat(40),
-        sourceTreeDigest: "4".repeat(64),
-        buildId: "0".repeat(64),
-      };
-      manualBuild.buildId = createHash("sha256")
-        .update(canonicalBuildIdentityPayload(manualBuild))
-        .digest("hex");
-      const manualManifest = {
-        ...manifest,
-        version: manualBuild.version,
-        buildVersion: manualBuild.buildVersion,
-        sourceCommit: manualBuild.sourceCommit,
-        sourceTreeDigest: manualBuild.sourceTreeDigest,
-        buildId: manualBuild.buildId,
-        artifactSha256: "7".repeat(64),
-        archiveName: `Farol-${manualBuild.version}-darwin-arm64.zip`,
-      };
-      await fs.writeFile(
-        path.join(userData, "installed-updates/adopted-baseline.json"),
-        JSON.stringify({
-          schema: "farol.adopted-baseline/1",
-          slot: "/Applications/Farol.app",
-          userData,
-          manifest: manualManifest,
-          adoptedAt: "2026-10-21T00:00:00.000Z",
-        }),
-        { mode: 0o600 },
-      );
-      mocks.exec.mockImplementation(async (file: string) => {
-        if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-        return {
-          stdout: JSON.stringify({
-            digest: manualManifest.artifactSha256,
-            version: manualBuild.version,
-            buildId: manualBuild.buildId,
-          }),
-        };
-      });
-      const current = (await createClassRuntime({
-        ...options(),
-        build: manualBuild,
-        goCoreArtifact: compiledFor(manualBuild),
-      }))!;
-      await current.initialize();
-      expect(current.snapshot().phase).toBe("idle");
-      if (outcome === "rolled_back")
-        await expect(fs.stat(ready)).rejects.toMatchObject({ code: "ENOENT" });
-      mocks.discover.mockResolvedValueOnce({ ok: true, value: null });
-      await current.check(true);
-      expect(current.snapshot().phase).toBe("idle");
-      expect(await fs.readFile(receiptFile)).toEqual(before);
-      if (outcome === "rolled_back" && !withReady) {
-        const nextManifest = {
-          ...manualManifest,
-          version: "0.1.3-owner.beta.1",
-          buildVersion: "5",
-          buildId: "8".repeat(64),
-          artifactSha256: "9".repeat(64),
-          archiveName: "Farol-0.1.3-owner.beta.1-darwin-arm64.zip",
-        };
-        const nextTarget = {
-          digest: nextManifest.artifactSha256,
-          version: nextManifest.version,
-          buildId: nextManifest.buildId,
-        };
-        const manualSource = {
-          digest: manualManifest.artifactSha256,
-          version: manualBuild.version,
-          buildId: manualBuild.buildId,
-        };
-        mocks.discover.mockResolvedValueOnce({
-          ok: true,
-          value: { manifest: nextManifest },
-        });
-        mocks.download.mockResolvedValueOnce({
-          ok: true,
-          value: {
-            handle: path.join(root, "after-manual.zip"),
-            manifest: nextManifest,
-            identity: { ...nextManifest, updateChannel: "github-owner-beta" },
-            stagedAppPath: staging,
-            stagingRoot: path.dirname(staging),
-          },
-        });
-        mocks.verify.mockResolvedValueOnce({
-          ok: true,
-          value: {
-            identity: { ...nextManifest, updateChannel: "github-owner-beta" },
-            stagedAppPath: staging,
-            stagingRoot: path.dirname(staging),
-          },
-        });
-        mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-          if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-          return {
-            stdout: JSON.stringify(
-              args[0]!.endsWith("update-obligations.mjs")
-                ? {
-                    drained: true,
-                    obligationCount: 0,
-                    unreadableCount: 0,
-                    changedCount: 0,
-                  }
-                : args[1]!.endsWith("staged.app")
-                  ? nextTarget
-                  : manualSource,
-            ),
-          };
-        });
-        await current.check(true);
-        expect(current.snapshot().phase).toBe("available");
-        await current.download();
-        expect(current.snapshot().phase).toBe("ready");
-        await current.restart();
-        expect(current.snapshot().phase).toBe("applying");
-        const nextOperation = JSON.parse(
-          await fs.readFile(ready, "utf8"),
-        ).operation;
-        expect(nextOperation.source).toEqual(manualSource);
-        const nextRoot = path.join(
-          userData,
-          "installed-updates",
-          nextOperation.operationId,
-        );
-        await fs.writeFile(
-          path.join(nextRoot, "journal.json"),
-          JSON.stringify({
-            schema: "farol.installed-update-journal/1",
-            ...nextOperation,
-            phase: "completed",
-          }),
-          { mode: 0o600 },
-        );
-        await fs.mkdir(path.join(nextRoot, "previous.app"));
-        await current.close();
-        mocks.exec.mockImplementation(async (file: string, args: string[]) => {
-          if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
-          return {
-            stdout: JSON.stringify(
-              args[1]!.endsWith("previous.app") ? manualSource : nextTarget,
-            ),
-          };
-        });
-        const nextBuild = {
-          ...manualBuild,
-          version: nextManifest.version,
-          buildVersion: nextManifest.buildVersion,
-          buildId: nextManifest.buildId,
-        };
-        const successor = (await createClassRuntime({
-          ...options(),
-          build: nextBuild,
-          goCoreArtifact: compiledFor(nextBuild),
-        }))!;
-        await successor.initialize();
-        expect(successor.snapshot().phase).toBe("idle");
-        expect(
-          await fs.readFile(path.join(opRoot, "settled-receipt.json")),
-        ).toEqual(before);
-        await successor.close();
-        return;
-      }
-      await current.close();
-    },
-  );
   it("does not consume a shared operation after reopening the legacy copy with identical builds", async () => {
     const fixture = await shared();
     const first = await prepared();
@@ -10024,19 +9816,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
         inode: String(ino),
       };
     });
-  const lost = async () => {
-    throw new Error("fixture lost cleanup");
-  };
-  const writeMarker = (content: unknown) =>
-    fs.writeFile(
-      markerFile(),
-      typeof content === "string" ? content : JSON.stringify(content),
-      { mode: 0o600 },
-    );
-  const handleMarker = () => ({
-    schema: "farol.update-package-cleanup/1",
-    handle: handle(),
-  });
   const exists = (file: string) =>
     fs.lstat(file).then(
       () => true,
@@ -10047,318 +9826,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
     await controller.initialize();
     return controller;
   };
-  it("clears a handle-only cleanup fence once nothing is left behind it", async () => {
-    await writeMarker(handleMarker());
-    const controller = await lifetime();
-    expect(controller.snapshot().phase).not.toBe("failed");
-    expect(await exists(markerFile())).toBe(false);
-    expect(mocks.cleanup).toHaveBeenCalledOnce();
-    await controller.close();
-  });
-  it.each([
-    ["kept an extraction", () => cleaned(1)],
-    ["did not see all", () => cleaned(0, true)],
-    ["was lost", () => mocks.cleanup.mockImplementation(lost)],
-    [
-      "was of another folder",
-      () =>
-        mocks.cleanup.mockResolvedValue({
-          complete: true,
-          incomplete: false,
-          kept: 0,
-          device: "1",
-          inode: "2",
-        }),
-    ],
-  ])("keeps the fence when the cleanup %s", async (_name, arrange) => {
-    arrange();
-    await writeMarker(handleMarker());
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      recoveryRequired: true,
-    });
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it("classifies a corrupt marker as an invalid record and keeps its fence", async () => {
-    await writeMarker("{ not json");
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_RECORD_INVALID",
-      recoveryRequired: true,
-    });
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it("keeps the fence for a marker holding JSON null, which is present, not absent", async () => {
-    await writeMarker("null\n");
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_RECORD_INVALID",
-      recoveryRequired: true,
-    });
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-  it.each([
-    [
-      "invalid UTF-8",
-      () =>
-        Buffer.concat([
-          Buffer.from(
-            `{"schema":"farol.update-package-cleanup/1","handle":"${handle()}`,
-          ),
-          Buffer.from([0xff]),
-          Buffer.from('"}\n'),
-        ]),
-    ],
-    [
-      "a duplicate key",
-      () =>
-        Buffer.from(
-          `{"schema":"farol.update-package-cleanup/1","handle":"${handle()}","handle":"${handle()}"}\n`,
-        ),
-    ],
-    [
-      "an escaped NUL in the handle",
-      () =>
-        Buffer.from(
-          `{"schema":"farol.update-package-cleanup/1","handle":"${handle()}\\u0000"}\n`,
-        ),
-    ],
-    [
-      "a control character in the operation root",
-      () =>
-        Buffer.from(
-          `{"schema":"farol.update-package-cleanup/1","handle":"${handle()}","operationRoot":"${installed()}/${"e".repeat(32)}\\n"}\n`,
-        ),
-    ],
-  ])(
-    "keeps the fence for an otherwise settleable marker with %s",
-    async (_name, bytes) => {
-      await fs.writeFile(markerFile(), bytes(), { mode: 0o600 });
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-        recoveryRequired: true,
-      });
-      expect(await exists(markerFile())).toBe(true);
-      await controller.close();
-    },
-  );
-  // Each row is a place the runtime reads an update record that can authorize a
-  // cleanup, an unlink or an admission, fed bytes a permissive decoder would
-  // accept. Every one must refuse and leave the record in place.
-  const dupKey = (text: string) =>
-    text.replace('"schema"', '"schema":"x","schema"');
-  describe("every record read that authorizes cleanup refuses malformed bytes", () => {
-    const ended = { pid: 987_654, processStart: "never-started" };
-    const stageId = "f".repeat(32);
-    const intentFile = () => path.join(installed(), "download-pending.json");
-    const stageDirectory = () => path.join(installed(), `download-${stageId}`);
-    const validIntent = () =>
-      JSON.stringify({
-        schema: "farol.update-download-intent/1",
-        buildId: "1".repeat(64),
-        archiveSha256: "2".repeat(64),
-        download: { phase: "downloading", id: stageId, producer: ended },
-      });
-    const rows: [string, () => Promise<void>, () => Promise<string>][] = [
-      [
-        "the cleanup marker with a byte-order mark",
-        async () =>
-          fs.writeFile(
-            markerFile(),
-            Buffer.from(`\ufeff${JSON.stringify(handleMarker())}\n`),
-            { mode: 0o600 },
-          ),
-        async () => markerFile(),
-      ],
-      [
-        "the update receipt holding JSON null at recovery",
-        async () =>
-          fs.writeFile(path.join(installed(), "last-update.json"), "null\n", {
-            mode: 0o600,
-          }),
-        async () => path.join(installed(), "last-update.json"),
-      ],
-      [
-        "the ready record holding JSON null at recovery",
-        async () =>
-          fs.writeFile(path.join(installed(), "ready.json"), "null\n", {
-            mode: 0o600,
-          }),
-        async () => path.join(installed(), "ready.json"),
-      ],
-      [
-        "the cleanup marker at startup",
-        async () => writeMarker(dupKey(JSON.stringify(handleMarker()))),
-        async () => markerFile(),
-      ],
-      [
-        "the download intent at recovery",
-        async () => {
-          await fs.mkdir(stageDirectory(), { mode: 0o700 });
-          await fs.writeFile(intentFile(), dupKey(validIntent()), {
-            mode: 0o600,
-          });
-        },
-        async () => intentFile(),
-      ],
-      [
-        "the restore intent at recovery",
-        async () => {
-          await fs.writeFile(
-            path.join(installed(), "restore-pending.json"),
-            dupKey('{"schema":"farol.update-restore-intent/1"}'),
-            { mode: 0o600 },
-          );
-        },
-        async () => path.join(installed(), "restore-pending.json"),
-      ],
-    ];
-    // Damage to the JSON itself is a present, invalid record like any other: it
-    // is classified at the reader, whichever record it is.
-    const syntaxDamage: [string, string][] = [
-      ["truncated JSON", '{"schema":"farol.'],
-      ["trailing garbage", '{"schema":"farol.x"}garbage\n'],
-      ["an empty file", ""],
-    ];
-    const syntaxRecords: [string, () => string][] = [
-      ["the update receipt", () => path.join(installed(), "last-update.json")],
-      ["the ready record", () => path.join(installed(), "ready.json")],
-      ["the download intent", () => intentFile()],
-      [
-        "the restore intent",
-        () => path.join(installed(), "restore-pending.json"),
-      ],
-      ["the cleanup marker", () => markerFile()],
-    ];
-    for (const [record, file] of syntaxRecords)
-      for (const [damage, text] of syntaxDamage)
-        it(`classifies ${record} with ${damage} as an invalid record and keeps it`, async () => {
-          await fs.writeFile(file(), text, { mode: 0o600 });
-          const controller = await lifetime();
-          expect(controller.snapshot()).toMatchObject({
-            phase: "failed",
-            code: "UPDATE_RECORD_INVALID",
-            recoveryRequired: true,
-          });
-          expect(await fs.readFile(file(), "utf8")).toBe(text);
-          await controller.close();
-        });
-    it.each(rows)(
-      "keeps the record and the fence for %s",
-      async (_name, arrange, file) => {
-        await arrange();
-        const controller = await lifetime();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          recoveryRequired: true,
-        });
-        expect(await exists(await file())).toBe(true);
-        // Nothing was reclaimed on the strength of the malformed record.
-        expect(await exists(stageDirectory())).toBe(
-          (await file()) === intentFile(),
-        );
-        await controller.close();
-      },
-    );
-    it("keeps the marker when it is replaced by an equal-valued repeated key during the cleanup", async () => {
-      await writeMarker(handleMarker());
-      mocks.cleanup.mockImplementation(async () => {
-        // The first read found a valid marker. Its replacement parses to the
-        // same value under a last-key-wins decoder.
-        await fs.writeFile(
-          markerFile(),
-          dupKey(JSON.stringify(handleMarker())),
-          { mode: 0o600 },
-        );
-        return undefined;
-      });
-      const controller = await lifetime();
-      // The re-read's refusal is the reported reason, not a generic staging one.
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-        recoveryRequired: true,
-      });
-      expect(await exists(markerFile())).toBe(true);
-      await controller.close();
-    });
-  });
-  const unusableMarkers: [string, () => unknown][] = [
-    [
-      "a handle outside the update root",
-      () => ({
-        schema: "farol.update-package-cleanup/1",
-        handle: path.join(root, "elsewhere/archive.zip"),
-      }),
-    ],
-    [
-      "a handle that climbs out of the update root",
-      () => ({
-        schema: "farol.update-package-cleanup/1",
-        handle: `${installed()}/../elsewhere/archive.zip`,
-      }),
-    ],
-    [
-      "a relative handle",
-      () => ({
-        schema: "farol.update-package-cleanup/1",
-        handle: "archive.zip",
-      }),
-    ],
-    [
-      "an operation root outside the update root",
-      () => ({ ...handleMarker(), operationRoot: path.join(root, "x") }),
-    ],
-    ["an unknown field", () => ({ ...handleMarker(), extra: true })],
-  ];
-  it.each(unusableMarkers)(
-    "keeps the fence for a marker with %s even with no extraction",
-    async (_name, content) => {
-      await writeMarker(content());
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      });
-      expect(await exists(markerFile())).toBe(true);
-      await controller.close();
-    },
-  );
-  it("clears an operation-root marker whose root holds no prepared copy", async () => {
-    const operationRoot = path.join(installed(), "e".repeat(32));
-    await fs.mkdir(operationRoot, { mode: 0o700 });
-    await writeMarker({ ...handleMarker(), operationRoot });
-    const controller = await lifetime();
-    expect(controller.snapshot().phase).not.toBe("failed");
-    expect(await exists(markerFile())).toBe(false);
-    await controller.close();
-  });
-  it("keeps an operation-root marker whose prepared copy nothing records", async () => {
-    const operationRoot = path.join(installed(), "e".repeat(32));
-    await fs.mkdir(path.join(operationRoot, "staged.app"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    await writeMarker({ ...handleMarker(), operationRoot });
-    const controller = await lifetime();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-    });
-    expect(await exists(path.join(operationRoot, "staged.app"))).toBe(true);
-    expect(await exists(markerFile())).toBe(true);
-    await controller.close();
-  });
-
   // What a leftover holds, and whether it may go, is judged by Go.
   const pendingFile = () => path.join(installed(), "download-pending.json");
   const readyFile = () => path.join(installed(), "ready.json");
@@ -10416,44 +9883,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
       expect(await exists(pendingFile())).toBe(true);
       await controller.close();
     });
-    it("reports any other refusal as an unknown staging outcome", async () => {
-      await interrupted();
-      mocks.reconcile.mockResolvedValue("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        recoveryRequired: true,
-      });
-      expect(await exists(pendingFile())).toBe(true);
-      await controller.close();
-    });
-    // A standing cleanup fence runs the reconciliation too, behind the one
-    // cleanup of the start.
-    it.each([
-      ["settles both when nothing was left", undefined, 0],
-      ["keeps both otherwise", "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED", 1],
-    ] as const)(
-      "under a standing cleanup fence %s",
-      async (_name, code, kept) => {
-        const stage = await interrupted();
-        await writeMarker(handleMarker());
-        mocks.reconcile.mockResolvedValue(code);
-        cleaned(kept);
-        const controller = await lifetime();
-        expect(mocks.cleanup).toHaveBeenCalledOnce();
-        if (code)
-          expect(controller.snapshot()).toMatchObject({
-            phase: "failed",
-            code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            recoveryRequired: true,
-          });
-        else expect(controller.snapshot().phase).not.toBe("failed");
-        for (const file of [stage, pendingFile(), markerFile()])
-          expect(await exists(file)).toBe(code !== undefined);
-        await controller.close();
-      },
-    );
   });
 
   // This lifetime made the stage and its import failed: the one stage with a
@@ -10541,7 +9970,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
     it.each([
       ["kept an extraction", () => cleaned(1)],
       ["did not see all", () => cleaned(0, true)],
-      ["was lost", () => mocks.cleanup.mockImplementation(lost)],
     ])(
       "starts no verification at any launch when the cleanup %s",
       async (_name, arrange) => {
@@ -10568,106 +9996,6 @@ describe("what a start recovers behind the cleanup of the engine (disposable sta
       const controller = await lifetime();
       expect(controller.snapshot().phase).toBe("ready");
       expect(mocks.verify).toHaveBeenCalledTimes(1);
-      await controller.close();
-    });
-  });
-
-  describe("a download or ready record holding JSON null", () => {
-    // A present file holding `null` is a present, invalid record, never the
-    // absence of one: recovery keeps the fence rather than proceeding as if no
-    // download or preparation existed.
-    const downloaded = async () => {
-      const first = (await createClassRuntime(options()))!;
-      await first.initialize();
-      await first.check();
-      await first.download();
-      expect(first.snapshot().phase).toBe("ready");
-      await first.close();
-    };
-    it("keeps the fence and the stage for a null download-pending.json", async () => {
-      const stage = await interrupted();
-      await fs.writeFile(pendingFile(), "null\n", { mode: 0o600 });
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-        recoveryRequired: true,
-      });
-      expect(await exists(stage)).toBe(true);
-      expect(await fs.readFile(pendingFile(), "utf8")).toBe("null\n");
-      await controller.close();
-    });
-    it("keeps the fence for a null ready.json and does not treat it as no update", async () => {
-      await downloaded();
-      const archive = await fs.readFile(readyFile());
-      expect(archive.length).toBeGreaterThan(4);
-      await fs.writeFile(readyFile(), "null\n", { mode: 0o600 });
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-        recoveryRequired: true,
-      });
-      expect(await fs.readFile(readyFile(), "utf8")).toBe("null\n");
-      await controller.close();
-    });
-    it("keeps the fence for a null ready.json beside a valid download intent", async () => {
-      const stage = await interrupted();
-      await fs.writeFile(readyFile(), "null\n", { mode: 0o600 });
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-      });
-      expect(await exists(stage)).toBe(true);
-      expect(await exists(pendingFile())).toBe(true);
-      await controller.close();
-    });
-    it.each([
-      [
-        "a duplicate key",
-        (text: string) => text.replace("{", '{"schema":"x",'),
-      ],
-    ])(
-      "keeps the fence for a ready.json holding %s that the ordinary reader accepts",
-      async (_name, mutate) => {
-        await downloaded();
-        const text = await fs.readFile(readyFile(), "utf8");
-        await fs.writeFile(readyFile(), mutate(text), { mode: 0o600 });
-        const controller = await lifetime();
-        expect(controller.snapshot()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_RECORD_INVALID",
-          recoveryRequired: true,
-        });
-        await controller.close();
-      },
-    );
-    it("keeps the fence for a download-pending.json with invalid UTF-8", async () => {
-      const stage = await interrupted();
-      const text = await fs.readFile(pendingFile());
-      const at = text.indexOf("download-intent/1") + "download-intent/".length;
-      const mutated = Buffer.concat([
-        text.subarray(0, at),
-        Buffer.from([0xff]),
-        text.subarray(at + 1),
-      ]);
-      // The ordinary reader decodes it to U+FFFD and parses it.
-      expect(Buffer.from(mutated.toString("utf8"))).not.toEqual(mutated);
-      await fs.writeFile(pendingFile(), mutated, { mode: 0o600 });
-      const controller = await lifetime();
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_RECORD_INVALID",
-        recoveryRequired: true,
-      });
-      expect(await exists(stage)).toBe(true);
-      await controller.close();
-    });
-    it("still recovers a valid ready record as ready", async () => {
-      await downloaded();
-      const controller = await lifetime();
-      expect(controller.snapshot().phase).toBe("ready");
       await controller.close();
     });
   });

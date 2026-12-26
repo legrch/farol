@@ -1,5 +1,5 @@
 {
-  "about": "What a start finds in the folder of the updates, what it says and what it leaves. Played by tests/integration/installed-update-released-records.test.ts (the TypeScript of the route without an engine) and by apps/engine/modules/release/infra/repos/delivery/settlement_test.go (Go). `files` and `after` name records of this file or of update-released-records.json, whose texts in angle brackets are filled in by the player; `after` has only what changes, null is gone, a name that ends in a slash is a folder and <now> the time of the start. `core` is where Go alone says something else. `runs` is the build that runs, `slot` what is installed (the same if not said).",
+  "about": "What a start finds in the folder of the updates, what it says and what it leaves. Played by tests/integration/installed-update-released-records.test.ts (the TypeScript of the route without an engine) and by apps/engine/modules/release/infra/repos/delivery/settled_test.go (Go). `files` and `after` name records of this file or of update-released-records.json, whose texts in angle brackets are filled in by the player; `after` has only what changes, null is gone, a name that ends in a slash is a folder and <now> the time of the start. `core` is where Go alone says something else. `closed` is where the route without an engine says something else: it judges no extraction. `runs` is the build that runs, `slot` what is installed (the same if not said).",
   "parts": {
     "<earlier>": {
       "digest": "<earlierDigest>",
@@ -137,7 +137,10 @@
       "manifest": "<manifest>",
       "operation": "<operation>",
       "downloadId": "<downloadId>",
-      "helper": { "pid": 4343, "processStart": null },
+      "helper": {
+        "pid": 4343,
+        "processStart": null
+      },
       "archiveReleased": true,
       "observedAt": "<now>",
       "phase": "rolled_back",
@@ -258,7 +261,10 @@
     "ready with a dirty manifest": {
       "schema": "farol.ready-update/1",
       "handle": "<handle>",
-      "manifest": { "schema": "farol.github-release/1", "version": "0.5.35" },
+      "manifest": {
+        "schema": "farol.github-release/1",
+        "version": "0.5.35"
+      },
       "operation": null,
       "downloadId": "<downloadId>"
     },
@@ -343,6 +349,49 @@
       "observedAt": "2026-11-30T11:05:00.000Z",
       "phase": "rolled_back",
       "runningBuildId": "<sourceBuildId>"
+    },
+    "cleanup of an archive that climbs out": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<climbing>"
+    },
+    "cleanup of an archive without a place": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "archive.zip"
+    },
+    "cleanup of a foreign operation": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "operationRoot": "/elsewhere/operation"
+    },
+    "cleanup with a key nobody knows": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "extra": true
+    },
+    "cleanup of an archive with a NUL": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<ending with a NUL>"
+    },
+    "cleanup of an operation with a control character": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "operationRoot": "<ending with a line>"
+    },
+    "interrupted download while it was verified": {
+      "schema": "farol.interrupted-download/1",
+      "intent": {
+        "schema": "farol.update-download-intent/1",
+        "buildId": "<targetBuildId>",
+        "archiveSha256": "<archiveDigest>",
+        "download": {
+          "phase": "verifying",
+          "id": "<downloadId>",
+          "producer": "<producer>",
+          "identity": "<identity>"
+        }
+      },
+      "outcome": "producer-ended-stage-removed",
+      "observedAt": "<now>"
     }
   },
   "rows": [
@@ -359,7 +408,13 @@
         "package-cleanup-pending.json": "cleanup of an archive"
       },
       "answer": "ready",
-      "after": { "package-cleanup-pending.json": null }
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
     },
     {
       "name": "step 0, the marker names a copy that a record still prepares",
@@ -374,6 +429,13 @@
         "ready.json": "ready",
         "package-cleanup-pending.json": null,
         "operation/staged.app/": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {
+          "ready.json": "ready",
+          "operation/staged.app/": null
+        }
       }
     },
     {
@@ -417,25 +479,43 @@
         "operation/staged.app/": ""
       },
       "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      "after": { "ready.json": "ready", "operation/staged.app/": null }
+      "after": {
+        "ready.json": "ready",
+        "operation/staged.app/": null
+      }
     },
     {
       "name": "step 1, an extraction that was kept",
       "cleanup": "kept",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      "after": {}
+      "after": {},
+      "closed": {
+        "answer": "ready",
+        "after": {}
+      }
     },
     {
       "name": "step 1, the cleanup did not end",
       "cleanup": "cut short",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      "after": {}
+      "after": {},
+      "closed": {
+        "answer": "ready",
+        "after": {}
+      }
     },
     {
       "name": "step 2, an operation folder that nothing names",
-      "files": { "ready.json": "ready", "operation/": "" },
+      "files": {
+        "ready.json": "ready",
+        "operation/": ""
+      },
       "answer": "ready",
       "after": {}
     },
@@ -455,7 +535,9 @@
         "operation/slot-binding.json": "binding"
       },
       "answer": "ready",
-      "after": { "ready.json": "ready" }
+      "after": {
+        "ready.json": "ready"
+      }
     },
     {
       "name": "steps 5 and 6, a preparation with a copy",
@@ -511,14 +593,19 @@
         "ready.json": "ready, copy being prepared",
         "operation/slot-binding.json": "binding",
         "operation/staged.app/": "",
-        "operation/another": { "raw": "x" }
+        "operation/another": {
+          "raw": "x"
+        }
       },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
       "after": {}
     },
     {
       "name": "a preparation without its binding",
-      "files": { "ready.json": "ready, copy being prepared", "operation/": "" },
+      "files": {
+        "ready.json": "ready, copy being prepared",
+        "operation/": ""
+      },
       "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
       "after": {}
     },
@@ -604,7 +691,9 @@
         "ready.json": "ready, helper wanted",
         "operation/slot-binding.json": "binding",
         "operation/staged.app/": "",
-        "operation/helper.log.jsonl": { "raw": "{}\n" }
+        "operation/helper.log.jsonl": {
+          "raw": "{}\n"
+        }
       },
       "answer": "UPDATE_HELPER_EXIT_UNCONFIRMED",
       "after": {}
@@ -727,7 +816,9 @@
         "ready.json": "ready, helper named",
         "operation/slot-binding.json": "binding",
         "operation/staged.app/": "",
-        "operation/helper.log.jsonl": { "raw": "{}\n" }
+        "operation/helper.log.jsonl": {
+          "raw": "{}\n"
+        }
       },
       "answer": "UPDATE_ROLLED_BACK",
       "after": {
@@ -742,7 +833,9 @@
         "ready.json": "ready, helper named",
         "operation/slot-binding.json": "binding",
         "operation/staged.app/": "",
-        "operation/another": { "raw": "x" }
+        "operation/another": {
+          "raw": "x"
+        }
       },
       "answer": "UPDATE_ROLLED_BACK",
       "after": {
@@ -967,7 +1060,9 @@
       "files": {
         "ready.json": "ready, helper named",
         "operation/slot-binding.json": "binding",
-        "operation/journal.json": { "raw": "{" }
+        "operation/journal.json": {
+          "raw": "{"
+        }
       },
       "answer": "UPDATE_OPERATION_JOURNAL_INVALID",
       "after": {}
@@ -977,7 +1072,9 @@
       "files": {
         "ready.json": "ready, helper named",
         "operation/slot-binding.json": "binding",
-        "operation/journal.json": { "raw": "null\n" }
+        "operation/journal.json": {
+          "raw": "null\n"
+        }
       },
       "answer": "UPDATE_OPERATION_JOURNAL_INVALID",
       "after": {}
@@ -1118,7 +1215,9 @@
         "operation/journal.json": "journal, launch_requested"
       },
       "answer": "UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED",
-      "after": { "operation/journal.json": "journal, settled as completed" }
+      "after": {
+        "operation/journal.json": "journal, settled as completed"
+      }
     },
     {
       "name": "the receipt before is of a foreign update",
@@ -1160,7 +1259,9 @@
         "ready.json": "ready, helper named",
         "operation/slot-binding.json": "binding",
         "operation/journal.json": "journal, completed",
-        "last-update.json": { "raw": "{" }
+        "last-update.json": {
+          "raw": "{"
+        }
       },
       "answer": "idle",
       "after": {
@@ -1202,12 +1303,16 @@
         "operation/slot-binding.json": "binding"
       },
       "answer": "idle",
-      "after": { "operation/journal.json": "journal, begun as completed" }
+      "after": {
+        "operation/journal.json": "journal, begun as completed"
+      }
     },
     {
       "name": "a receipt whose folder is gone",
       "runs": "target",
-      "files": { "last-update.json": "receipt, completed" },
+      "files": {
+        "last-update.json": "receipt, completed"
+      },
       "answer": "UPDATE_SLOT_BINDING_UNCONFIRMED",
       "after": {}
     },
@@ -1331,7 +1436,9 @@
         "restore-pending.json": "restore, never started"
       },
       "answer": "idle",
-      "after": { "restore-pending.json": null }
+      "after": {
+        "restore-pending.json": null
+      }
     },
     {
       "name": "an old restore that never started, and the source runs",
@@ -1405,7 +1512,9 @@
         "last-update.json": "receipt, completed",
         "operation/slot-binding.json": "binding",
         "operation/journal.json": "journal, completed",
-        "restore-pending.json": { "raw": "null\n" }
+        "restore-pending.json": {
+          "raw": "null\n"
+        }
       },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
@@ -1417,20 +1526,63 @@
         "last-update.json": "receipt, completed",
         "operation/slot-binding.json": "binding",
         "operation/journal.json": "journal, completed",
-        "restore-pending.json": { "raw": "{}\n" }
+        "restore-pending.json": {
+          "raw": "{}\n"
+        }
       },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a download that was cut short",
-      "files": { "download-pending.json": "download, transferring" },
+      "files": {
+        "download-pending.json": "download, transferring"
+      },
       "answer": "UPDATE_DOWNLOAD_INTERRUPTED",
       "after": {
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
       }
+    },
+    {
+      "name": "a download whose folder was never named, and holds something",
+      "files": {
+        "download-pending.json": "download, folder not yet named"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a download that was cut short while it was verified",
+      "files": {
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_DOWNLOAD_INTERRUPTED",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
+      }
+    },
+    {
+      "name": "a ready record that says null beside a download",
+      "files": {
+        "ready.json": {
+          "raw": "null\n"
+        },
+        "download-pending.json": "download, verifying"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
     },
     {
       "name": "a download that was cut short behind a settled update",
@@ -1446,19 +1598,23 @@
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download"
+      },
+      "closed": {
+        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+        "after": {}
       }
     },
     {
       "name": "a download whose process lives",
       "producer": "alive",
-      "reconcile": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      "files": { "download-pending.json": "download, transferring" },
+      "files": {
+        "download-pending.json": "download, transferring"
+      },
       "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
       "after": {}
     },
     {
       "name": "a download that names no process",
-      "reconcile": "UPDATE_STAGING_OUTCOME_UNKNOWN",
       "files": {
         "download-pending.json": "download of an older version, no producer"
       },
@@ -1472,7 +1628,9 @@
         "download-pending.json": "download, verifying"
       },
       "answer": "ready",
-      "after": { "download-pending.json": null }
+      "after": {
+        "download-pending.json": null
+      }
     },
     {
       "name": "a download beside the ready record of another",
@@ -1497,73 +1655,113 @@
     },
     {
       "name": "a ready record of the time before download folders",
-      "files": { "ready.json": "ready of the time before download folders" },
+      "files": {
+        "ready.json": "ready of the time before download folders"
+      },
       "answer": "ready",
       "after": {}
     },
     {
       "name": "a ready record whose download folder is gone",
-      "files": { "ready.json": "ready of a download by another name" },
+      "files": {
+        "ready.json": "ready of a download by another name"
+      },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
       "after": {}
     },
     {
       "name": "a ready record that says null",
-      "files": { "ready.json": { "raw": "null\n" } },
+      "files": {
+        "ready.json": {
+          "raw": "null\n"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a ready record that ends early",
-      "files": { "ready.json": { "raw": "{\"schema\":" } },
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a ready record with a key twice",
-      "files": { "ready.json": { "raw": "{\"schema\":1,\"schema\":1}\n" } },
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":1,\"schema\":1}\n"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a ready record with a key nobody knows",
-      "files": { "ready.json": "ready with a key nobody knows" },
+      "files": {
+        "ready.json": "ready with a key nobody knows"
+      },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
       "after": {}
     },
     {
       "name": "a ready record with half a manifest",
-      "files": { "ready.json": "ready with a dirty manifest" },
+      "files": {
+        "ready.json": "ready with a dirty manifest"
+      },
       "answer": "UPDATE_RETAINED_MANIFEST_INVALID",
       "after": {}
     },
     {
       "name": "a receipt that says null",
-      "files": { "last-update.json": { "raw": "null\n" } },
+      "files": {
+        "last-update.json": {
+          "raw": "null\n"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a receipt that ends early",
-      "files": { "last-update.json": { "raw": "{" } },
+      "files": {
+        "last-update.json": {
+          "raw": "{"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a receipt of no known form",
-      "files": { "last-update.json": { "raw": "{}\n" } },
+      "files": {
+        "last-update.json": {
+          "raw": "{}\n"
+        }
+      },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
       "after": {}
     },
     {
       "name": "a download record that says null",
-      "files": { "download-pending.json": { "raw": "null\n" } },
+      "files": {
+        "download-pending.json": {
+          "raw": "null\n"
+        }
+      },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
     },
     {
       "name": "a download record of no known form",
-      "files": { "download-pending.json": { "raw": "{}\n" } },
+      "files": {
+        "download-pending.json": {
+          "raw": "{}\n"
+        }
+      },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
       "after": {}
     },
@@ -1571,7 +1769,9 @@
       "name": "a marker that says null",
       "files": {
         "ready.json": "ready",
-        "package-cleanup-pending.json": { "raw": "null\n" }
+        "package-cleanup-pending.json": {
+          "raw": "null\n"
+        }
       },
       "answer": "UPDATE_RECORD_INVALID",
       "after": {}
@@ -1580,7 +1780,9 @@
       "name": "a marker of no known form",
       "files": {
         "ready.json": "ready",
-        "package-cleanup-pending.json": { "raw": "{}\n" }
+        "package-cleanup-pending.json": {
+          "raw": "{}\n"
+        }
       },
       "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
       "after": {}
@@ -1595,38 +1797,158 @@
       "after": {}
     },
     {
+      "name": "a marker of an archive that climbs out",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive that climbs out"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of an archive without a place",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive without a place"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker of a foreign operation",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of a foreign operation"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker with a key nobody knows",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup with a key nobody knows"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
+      "name": "a marker with a NUL in its archive",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive with a NUL"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker with a control character in its operation",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an operation with a control character"
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker of an operation without a copy",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation/": ""
+      },
+      "answer": "ready",
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "a marker and a download that was cut short",
+      "files": {
+        "download-pending.json": "download, verifying",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "idle",
+      "after": {
+        "download-pending.json": null,
+        "package-cleanup-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "a marker, a download that was cut short and an extraction that was kept",
+      "cleanup": "kept",
+      "files": {
+        "download-pending.json": "download, verifying",
+        "package-cleanup-pending.json": "cleanup of an archive"
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {
+        "download-pending.json": null,
+        "download/": null,
+        "last-interrupted-download.json": "interrupted download while it was verified"
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
       "name": "a package that is installed already",
       "runs": "target",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "idle",
-      "after": { "ready.json": null }
+      "after": {
+        "ready.json": null
+      }
     },
     {
       "name": "a package that a later build passed",
       "runs": "other",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "idle",
-      "after": { "ready.json": null }
+      "after": {
+        "ready.json": null
+      }
     },
     {
       "name": "a package that is installed already, and its archive cannot be emptied",
       "runs": "target",
       "reclaim": "fails",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED",
       "after": {}
     },
     {
       "name": "a package that is installed already and was given up",
       "runs": "target",
-      "files": { "ready.json": "ready, archive given up" },
+      "files": {
+        "ready.json": "ready, archive given up"
+      },
       "answer": "UPDATE_RETAINED_VERSION_MISMATCH",
       "after": {}
     },
     {
       "name": "nobody can say what runs",
       "accepted": false,
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_SOURCE_IDENTITY_UNCONFIRMED",
       "after": {}
     },
@@ -1645,37 +1967,299 @@
     {
       "name": "the package is not the one of the record",
       "verify": "known",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_RETAINED_PACKAGE_INVALID",
       "after": {}
     },
     {
       "name": "the end of the verification is not known",
       "verify": "unknown",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
       "after": {}
     },
     {
       "name": "no room to unpack the package",
       "verify": "disk_full",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_DISK_FULL",
       "after": {}
     },
     {
       "name": "an unfinished verification is in the way",
       "verify": "stage_capacity",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_VERIFICATION_RECOVERY_REQUIRED",
       "after": {}
     },
     {
       "name": "the unpacked package cannot be removed",
       "discard": "fails",
-      "files": { "ready.json": "ready" },
+      "files": {
+        "ready.json": "ready"
+      },
       "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      "after": { "package-cleanup-pending.json": "cleanup of an archive" }
+      "after": {
+        "package-cleanup-pending.json": "cleanup of an archive"
+      }
+    },
+    {
+      "name": "a ready record that is empty",
+      "files": {
+        "ready.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record that has more after its end",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record behind a byte-order mark",
+      "files": {
+        "ready.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record that is cut short",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a ready record with its schema twice",
+      "files": {
+        "ready.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that is empty",
+      "files": {
+        "last-update.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that has more after its end",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt behind a byte-order mark",
+      "files": {
+        "last-update.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt that is cut short",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a receipt with its schema twice",
+      "files": {
+        "last-update.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that is empty",
+      "files": {
+        "download-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that has more after its end",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record behind a byte-order mark",
+      "files": {
+        "download-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record that is cut short",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a download record with its schema twice",
+      "files": {
+        "download-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that is empty",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that has more after its end",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker behind a byte-order mark",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker that is cut short",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a marker with its schema twice",
+      "files": {
+        "package-cleanup-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that is empty",
+      "files": {
+        "restore-pending.json": {
+          "raw": ""
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that has more after its end",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"farol.x\"}garbage\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore behind a byte-order mark",
+      "files": {
+        "restore-pending.json": {
+          "raw": "﻿{\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore that is cut short",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"farol."
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
+    },
+    {
+      "name": "a record of an old restore with its schema twice",
+      "files": {
+        "restore-pending.json": {
+          "raw": "{\"schema\":\"x\",\"schema\":\"farol.x\"}\n"
+        }
+      },
+      "answer": "UPDATE_RECORD_INVALID",
+      "after": {}
     }
   ]
 }

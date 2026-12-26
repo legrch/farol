@@ -225,7 +225,7 @@ export async function readRestoreIntent(
 // strict decoding every record gets. A NUL or other control character in a
 // path field is invalid as well; that is stricter than the repair tool, which
 // refuses NUL and backslash but accepts the other control characters. Beyond that its content is returned unjudged:
-// whether it is well formed enough to be settled is `settleCleanupMarker`'s.
+// only the engine settles a marker.
 export async function readCleanupMarker(
   file: string,
   read: typeof readRecord,

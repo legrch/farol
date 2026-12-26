@@ -7358,7 +7358,7 @@
     },
     "ReleaseDeliverySource": {
       "type": "object",
-      "description": "The running build as its accepted source. Without both, nothing confirms it.",
+      "description": "The running build as its accepted source, and its tools. Without a digest nothing confirms it, and without an image no package is judged.",
       "fields": {
         "digest": {
           "type": "string",

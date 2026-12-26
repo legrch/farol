@@ -1,11 +1,10 @@
-// Package settlement holds the rules of how an update ended, asked once at a
+// Package settled holds the rules of how an update ended, asked once at a
 // start of Farol: what the records of a restart say together with the build that
 // is installed and the one that runs, and what may be concluded from them. The
 // phase of a journal is evidence, never a reason to do a step again.
-package settlement
+package settled
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -110,13 +109,17 @@ var operationForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // Copy is the operation whose copy must be gone before the marker may go; empty
 // when it names none. ok is false for a marker that names nothing of this root.
 func (m Marker) Copy(root string) (id string, ok bool) {
-	if !m.Formed || path.Clean(m.Handle) != m.Handle || !strings.HasPrefix(m.Handle, root+"/") {
+	handle, inside := strings.CutPrefix(m.Handle, root+"/")
+	for part := range strings.SplitSeq(handle, "/") {
+		inside = inside && part != "" && part != "." && part != ".."
+	}
+	if !m.Formed || !inside {
 		return "", false
 	}
 	if m.OperationRoot == "" {
 		return "", true
 	}
-	id, inside := strings.CutPrefix(m.OperationRoot, root+"/")
+	id, inside = strings.CutPrefix(m.OperationRoot, root+"/")
 	return id, inside && operationForm.MatchString(id)
 }
 

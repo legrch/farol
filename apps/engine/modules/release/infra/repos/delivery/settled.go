@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/settlement"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
@@ -73,8 +73,8 @@ func helperOf(h codec.Helper) release.Helper {
 	return is
 }
 
-func keptOf(r codec.Retained) settlement.Kept {
-	return settlement.Kept{
+func keptOf(r codec.Retained) settled.Kept {
+	return settled.Kept{
 		Handle: r.Handle, Manifest: r.Manifest, Notes: r.Notes, ID: r.DownloadID, Released: r.ArchiveReleased,
 		Operation: optional(r.Operation, operationOf), Preparation: optional(r.Preparation, operationOf),
 		Named: r.HelperPresent, Helper: optional(r.Helper, helperOf),
@@ -86,13 +86,13 @@ func keptOf(r codec.Retained) settlement.Kept {
 func (r *Repo) find(root, name string) ([]byte, time.Time, error) {
 	data, written, err := r.read(root, name)
 	if errors.Is(err, codec.Invalid) || err == nil && data != nil && codec.Damaged(data) {
-		return nil, time.Time{}, delivery.Uncertain(settlement.RecordInvalid)
+		return nil, time.Time{}, delivery.Uncertain(settled.RecordInvalid)
 	}
 	return data, written, err
 }
 
 // Ready reads the update that waits for the owner.
-func (r *Repo) Ready(root string) (*settlement.Kept, int64, error) {
+func (r *Repo) Ready(root string) (*settled.Kept, int64, error) {
 	data, written, err := r.find(root, readyFile)
 	if err != nil || data == nil {
 		return nil, 0, err
@@ -106,7 +106,7 @@ func (r *Repo) Ready(root string) (*settlement.Kept, int64, error) {
 }
 
 // Receipt reads that of the last settled update.
-func (r *Repo) Receipt(root string) (*settlement.Receipt, []byte, error) {
+func (r *Repo) Receipt(root string) (*settled.Receipt, []byte, error) {
 	data, _, err := r.find(root, receiptFile)
 	if err != nil || data == nil {
 		return nil, nil, err
@@ -115,21 +115,21 @@ func (r *Repo) Receipt(root string) (*settlement.Receipt, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &settlement.Receipt{Kept: keptOf(record.Retained), Phase: record.Phase, Running: record.RunningBuildID}, data, nil
+	return &settled.Receipt{Kept: keptOf(record.Retained), Phase: record.Phase, Running: record.RunningBuildID}, data, nil
 }
 
 // Restore reads a way back. It is a fence, so one of any other form is damaged.
-func (r *Repo) Restore(root string) (*settlement.Restore, error) {
+func (r *Repo) Restore(root string) (*settled.Restore, error) {
 	data, _, err := r.find(root, restoreFile)
 	if err != nil || data == nil {
 		return nil, err
 	}
 	record, err := codec.DecodeRestore(data)
 	if err != nil {
-		return nil, delivery.Uncertain(settlement.RecordInvalid)
+		return nil, delivery.Uncertain(settled.RecordInvalid)
 	}
 	build := func(b codec.Build) release.Build { return release.Build(b) }
-	return &settlement.Restore{
+	return &settled.Restore{
 		Action: record.Action, Operation: operationOf(record.Operation), Prior: record.PriorPhase,
 		NotStartedAt: optional(record.NotStartedAt, build), InstalledBefore: optional(record.InstalledBefore, build),
 		Named: record.HelperPresent, Helper: optional(record.Helper, helperOf),
@@ -137,7 +137,7 @@ func (r *Repo) Restore(root string) (*settlement.Restore, error) {
 }
 
 // Marker reads the record that a package may still be unpacked.
-func (r *Repo) Marker(root string) (*settlement.Marker, error) {
+func (r *Repo) Marker(root string) (*settled.Marker, error) {
 	data, _, err := r.find(root, fenceFile)
 	if err != nil || data == nil {
 		return nil, err
@@ -147,14 +147,14 @@ func (r *Repo) Marker(root string) (*settlement.Marker, error) {
 	handle, named := object["handle"].(string)
 	operation, copied := object["operationRoot"].(string)
 	if controls.MatchString(handle) || controls.MatchString(operation) {
-		return nil, delivery.Uncertain(settlement.RecordInvalid)
+		return nil, delivery.Uncertain(settled.RecordInvalid)
 	}
 	keys := []string{"schema", "handle"}
 	if _, has := object["operationRoot"]; has {
 		keys = append(keys, "operationRoot")
 		named = named && copied && check.Fits(operation, 1, 4096)
 	}
-	return &settlement.Marker{
+	return &settled.Marker{
 		Raw: data, Handle: handle, OperationRoot: operation,
 		Formed: named && check.Fits(handle, 1, 4096) && document.Exactly(object, keys) && object["schema"] == "farol.update-package-cleanup/1",
 	}, nil
@@ -170,13 +170,13 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 		data, _, err = r.find(at, journalFile)
 	}
 	if errors.As(err, &damaged) {
-		return nil, delivery.Uncertain(settlement.JournalInvalid)
+		return nil, delivery.Uncertain(settled.JournalInvalid)
 	} else if err != nil || data == nil {
 		return nil, err
 	}
 	record, err := codec.ReadJournal(data)
 	if err != nil {
-		return nil, delivery.Uncertain(settlement.JournalInvalid)
+		return nil, delivery.Uncertain(settled.JournalInvalid)
 	}
 	if operationOf(record.Operation) != op {
 		return nil, codec.BindingMismatch
@@ -188,7 +188,7 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 // Bound compares the whole binding.
 func (r *Repo) Bound(root string, op release.Operation, shared bool) bool {
 	want, ok := slot.Bytes(op, shared)
-	data, _, err := r.read(filepath.Join(root, op.ID), settlement.Binding)
+	data, _, err := r.read(filepath.Join(root, op.ID), settled.Binding)
 	return ok && err == nil && bytes.Equal(data, want)
 }
 
@@ -242,7 +242,7 @@ func helperRecord(helper *release.Helper) any {
 	return record
 }
 
-func keptFields(kept settlement.Kept) fields {
+func keptFields(kept settled.Kept) fields {
 	out := fields{{"schema", readySchema}, {"handle", kept.Handle}, {"manifest", json.RawMessage(kept.Manifest)}}
 	if kept.Notes != nil {
 		out = append(out, field{"notes", *kept.Notes})
@@ -279,7 +279,7 @@ func (r *Repo) keep(root, name string, value any, read func([]byte) error) error
 }
 
 // Keep writes the update that waits for the owner.
-func (r *Repo) Keep(root string, kept settlement.Kept) error {
+func (r *Repo) Keep(root string, kept settled.Kept) error {
 	return r.keep(root, readyFile, keptFields(kept), func(data []byte) error {
 		_, err := codec.DecodeRetained(data)
 		return err
@@ -287,7 +287,7 @@ func (r *Repo) Keep(root string, kept settlement.Kept) error {
 }
 
 // KeepReceipt writes that of a settled update over the last one.
-func (r *Repo) KeepReceipt(root string, receipt settlement.Receipt, at int64) error {
+func (r *Repo) KeepReceipt(root string, receipt settled.Receipt, at int64) error {
 	record := append(keptFields(receipt.Kept),
 		field{"observedAt", time.UnixMilli(at).UTC().Format(instantForm)}, field{"phase", receipt.Phase}, field{"runningBuildId", receipt.Running})
 	return r.keep(root, receiptFile, record, func(data []byte) error {
@@ -306,7 +306,7 @@ func (r *Repo) KeepRefusal(root string, op release.Operation, code string) error
 }
 
 // KeepExit says in it that the helper of a way back changed nothing.
-func (r *Repo) KeepExit(root string, restore settlement.Restore) error {
+func (r *Repo) KeepExit(root string, restore settled.Restore) error {
 	record := fields{{"schema", refusalSchema}, {"action", restore.Action}, {"operation", recordOf(restore.Operation)}}
 	if restore.Named {
 		record = append(record, field{"helper", helperRecord(restore.Helper)})
@@ -377,8 +377,8 @@ func (r *Repo) DropCopy(root string, op release.Operation) error {
 		return err
 	}
 	defer func() { _ = held.Close() }()
-	trace.Step("rm " + settlement.Copy)
-	return held.RemoveAll(settlement.Copy)
+	trace.Step("rm " + settled.Copy)
+	return held.RemoveAll(settled.Copy)
 }
 
 // DropReady removes the update that waited for the owner.
@@ -388,7 +388,7 @@ func (r *Repo) DropReady(root string) error { return r.remove(root, readyFile) }
 func (r *Repo) DropRestore(root string) error { return r.remove(root, restoreFile) }
 
 // DropMarker reads the marker again, as strictly as before, right before it goes.
-func (r *Repo) DropMarker(root string, marker settlement.Marker, is lease.Place) error {
+func (r *Repo) DropMarker(root string, marker settled.Marker, is lease.Place) error {
 	again, _, err := r.find(root, fenceFile)
 	if err != nil || !bytes.Equal(again, marker.Raw) {
 		return errors.Join(errChanged, err)

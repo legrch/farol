@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/settlement"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 )
 
 // sharedSlot is the one place where more than one user's Farol may be installed.
@@ -57,14 +57,14 @@ type SettleResult struct {
 // start is one reading of the records.
 type start struct {
 	SettleCommand
-	pending *settlement.Restore
+	pending *settled.Restore
 	intent  *delivery.Intent
-	receipt *settlement.Receipt
+	receipt *settled.Receipt
 	raw     []byte
 	// ready is whether kept is offered, and not what a receipt remembers.
 	ready    bool
 	written  int64
-	kept     settlement.Kept
+	kept     settled.Kept
 	manifest selection.Manifest
 }
 
@@ -101,18 +101,18 @@ func unread(err error) error {
 	if errors.As(err, &failure) {
 		return failure
 	}
-	return delivery.Uncertain(settlement.Unavailable)
+	return delivery.Uncertain(settled.Unavailable)
 }
 
 // unfence removes the marker once nothing is unpacked any more.
-func (s *Service) unfence(root string, marker settlement.Marker) error {
+func (s *Service) unfence(root string, marker settled.Marker) error {
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
 	id, ours := marker.Copy(root)
 	if !ours || !s.cleanup.Complete() || s.cleanup.Root == nil {
 		return unknown
 	}
 	if id != "" {
-		if left, err := s.Folders.Look(root+"/"+id, settlement.Copy); err != nil || left != nil {
+		if left, err := s.Folders.Look(root+"/"+id, settled.Copy); err != nil || left != nil {
 			return unknown
 		}
 	}
@@ -138,14 +138,14 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		case command.Source == nil:
 			return &SettleResult{Outcome: Asked}, nil
 		case command.Source.Digest == "":
-			return nil, delivery.Uncertain(settlement.AcceptedUnconfirmed)
+			return nil, delivery.Uncertain(settled.AcceptedUnconfirmed)
 		}
 		return &SettleResult{Outcome: Idle}, nil
 	}
 	if !at.ready && at.receipt == nil {
 		switch {
 		case at.pending != nil:
-			return nil, delivery.Uncertain(settlement.RestoreUnknown)
+			return nil, delivery.Uncertain(settled.RestoreUnknown)
 		case interrupted:
 			return &SettleResult{Outcome: Interrupted}, nil
 		}
@@ -173,7 +173,7 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		}
 	}
 	if at.pending != nil {
-		return nil, delivery.Uncertain(settlement.RestoreUnknown)
+		return nil, delivery.Uncertain(settled.RestoreUnknown)
 	}
 	return s.offer(ctx, at)
 }
@@ -196,7 +196,7 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 	}
 	if at.intent != nil {
 		if at.pending != nil {
-			return false, delivery.Uncertain(settlement.RestoreUnknown)
+			return false, delivery.Uncertain(settled.RestoreUnknown)
 		}
 		if _, err := s.Reconcile(ctx, ReconcileCommand{Root: at.Root}); err != nil {
 			// These three say why the folder was kept.
@@ -232,7 +232,7 @@ func (s *Service) admit(at *start) error {
 			continue
 		}
 		if !s.Updates.Bound(at.Root, *op, at.Slot == sharedSlot) {
-			return delivery.Uncertain(settlement.BindingUnconfirmed)
+			return delivery.Uncertain(settled.BindingUnconfirmed)
 		}
 		if first == nil {
 			first = op
@@ -240,7 +240,7 @@ func (s *Service) admit(at *start) error {
 	}
 	if at.kept.ID != "" {
 		if found, err := s.Folders.Look(at.Root, delivery.FolderPrefix+at.kept.ID); err != nil || found == nil || !found.Private {
-			return delivery.Uncertain(settlement.Unavailable)
+			return delivery.Uncertain(settled.Unavailable)
 		}
 	}
 	read, refusal := selection.Readmit(at.kept.Saved(), s.Pin)
@@ -249,10 +249,10 @@ func (s *Service) admit(at *start) error {
 	}
 	at.manifest = read.Manifest
 	target := release.Build{Digest: at.manifest.ArtifactSha256, Version: at.manifest.Version, BuildID: at.manifest.BuildID}
-	if first != nil && (first.Target != target || !settlement.Runs(at.Running, first.Source) && !settlement.Runs(at.Running, first.Target)) {
-		return delivery.Uncertain(settlement.IdentityMismatch)
+	if first != nil && (first.Target != target || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
+		return delivery.Uncertain(settled.IdentityMismatch)
 	}
-	if at.intent != nil && settlement.Conflicts(*at.intent, at.kept, at.manifest) {
+	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return nil
@@ -261,12 +261,12 @@ func (s *Service) admit(at *start) error {
 // installed is the side of the operation that is installed, nil for neither.
 func (s *Service) installed(ctx context.Context, at *start, op release.Operation) (*release.Build, error) {
 	sides := []release.Build{op.Target, op.Source}
-	if settlement.Runs(at.Running, op.Source) {
+	if settled.Runs(at.Running, op.Source) {
 		sides = []release.Build{op.Source, op.Target}
 	}
 	for _, side := range sides {
 		if held, err := s.Slot.Holds(ctx, at.Slot, side); err != nil {
-			return nil, delivery.Uncertain(settlement.Unavailable)
+			return nil, delivery.Uncertain(settled.Unavailable)
 		} else if held {
 			return &side, nil
 		}
@@ -281,9 +281,9 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	if err != nil {
 		return err
 	}
-	mismatch := delivery.Uncertain(settlement.IdentityMismatch)
+	mismatch := delivery.Uncertain(settled.IdentityMismatch)
 	if at.kept.Operation == nil || *at.kept.Operation != op || installed == nil || *installed != *at.pending.NotStartedAt ||
-		!settlement.Runs(at.Running, *installed) {
+		!settled.Runs(at.Running, *installed) {
 		return mismatch
 	}
 	if journal, err := s.Updates.Journal(at.Root, op); err != nil || journal == nil {
@@ -292,7 +292,7 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 		return mismatch
 	}
 	if s.Updates.DropRestore(at.Root) != nil {
-		return delivery.Uncertain(settlement.Unavailable)
+		return delivery.Uncertain(settled.Unavailable)
 	}
 	at.pending = nil
 	return nil
@@ -307,8 +307,8 @@ func (s *Service) unprepare(ctx context.Context, at *start) error {
 		return err
 	}
 	if !at.ready || at.pending != nil || at.kept.Operation != nil || at.kept.Helper != nil ||
-		settlement.Settled(op, installed, at.Running) != settlement.RolledBack || s.journaled(at.Root, op) {
-		return delivery.Uncertain(settlement.PreparationUnknown)
+		settled.Settled(op, installed, at.Running) != settled.RolledBack || s.journaled(at.Root, op) {
+		return delivery.Uncertain(settled.PreparationUnknown)
 	}
 	return s.withdraw(at, op)
 }
@@ -321,9 +321,9 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 
 // withdraw removes the copy, and then the word that one was being made.
 func (s *Service) withdraw(at *start, op release.Operation) error {
-	unknown := delivery.Uncertain(settlement.Unavailable)
+	unknown := delivery.Uncertain(settled.Unavailable)
 	entries, err := s.Updates.Entries(at.Root, op)
-	if err != nil || !settlement.Removable(entries) || s.Updates.DropCopy(at.Root, op) != nil ||
+	if err != nil || !settled.Removable(entries) || s.Updates.DropCopy(at.Root, op) != nil ||
 		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) {
 		return unknown
 	}
@@ -338,9 +338,9 @@ func (s *Service) withdraw(at *start, op release.Operation) error {
 // all of it. It is nil without an error when nothing began: the update is then
 // ready as before.
 func (s *Service) end(ctx context.Context, at *start) (*SettleResult, error) {
-	op, unknown := *at.kept.Operation, delivery.Uncertain(settlement.Unavailable)
+	op, unknown := *at.kept.Operation, delivery.Uncertain(settled.Unavailable)
 	if at.pending != nil && at.pending.Operation != op {
-		return nil, delivery.Uncertain(settlement.OperationMismatch)
+		return nil, delivery.Uncertain(settled.OperationMismatch)
 	}
 	journal, err := s.Updates.Journal(at.Root, op)
 	if err != nil {
@@ -357,21 +357,21 @@ func (s *Service) end(ctx context.Context, at *start) (*SettleResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	phase := settlement.Settled(op, installed, at.Running)
-	if at.ready && at.pending == nil && journal == nil && phase == settlement.RolledBack && !at.kept.ArchiveGone() && (ended || s.undispatched(at)) {
+	phase := settled.Settled(op, installed, at.Running)
+	if at.ready && at.pending == nil && journal == nil && phase == settled.RolledBack && !at.kept.ArchiveGone() && (ended || s.undispatched(at)) {
 		entries, err := s.Updates.Entries(at.Root, op)
 		if err != nil {
 			return nil, unknown
 		}
-		if settlement.Untouched(entries) {
+		if settled.Untouched(entries) {
 			return nil, s.refuse(at, op)
 		}
 	}
 	if !ended {
-		return nil, delivery.Uncertain(settlement.HelperUnconfirmed)
+		return nil, delivery.Uncertain(settled.HelperUnconfirmed)
 	}
 	if phase == "" {
-		return nil, delivery.Uncertain(settlement.IdentityMismatch)
+		return nil, delivery.Uncertain(settled.IdentityMismatch)
 	}
 	if back := at.pending; back != nil && journal != nil && journal.Phase == back.Prior && back.InstalledBefore != nil && *back.InstalledBefore == *installed {
 		if s.Updates.KeepExit(at.Root, *back) != nil {
@@ -388,7 +388,7 @@ func (s *Service) end(ctx context.Context, at *start) (*SettleResult, error) {
 		return nil, unread(err)
 	}
 	if again == nil || *again != *installed || (now == nil) != (journal == nil) || now != nil && now.Phase != journal.Phase || !gone() {
-		return nil, delivery.Uncertain(settlement.IdentityMismatch)
+		return nil, delivery.Uncertain(settled.IdentityMismatch)
 	}
 	return s.close(ctx, at, op, journal, phase)
 }
@@ -397,26 +397,26 @@ func (s *Service) end(ctx context.Context, at *start) (*SettleResult, error) {
 // last start of the Mac.
 func (s *Service) undispatched(at *start) bool {
 	boot, known := s.Processes.Booted()
-	return known && settlement.Undispatched(at.kept, at.written, boot)
+	return known && settled.Undispatched(at.kept, at.written, boot)
 }
 
 // refuse ends a restart that did not begin as that of a helper which refused it.
 func (s *Service) refuse(at *start, op release.Operation) error {
 	at.kept.Operation, at.kept.Named, at.kept.Helper, at.kept.Preparation = nil, true, nil, &op
-	if s.Updates.KeepRefusal(at.Root, op, settlement.NotStarted) != nil || s.Updates.Keep(at.Root, at.kept) != nil {
-		return delivery.Uncertain(settlement.Unavailable)
+	if s.Updates.KeepRefusal(at.Root, op, settled.NotStarted) != nil || s.Updates.Keep(at.Root, at.kept) != nil {
+		return delivery.Uncertain(settled.Unavailable)
 	}
 	if err := s.withdraw(at, op); err != nil {
 		return err
 	}
 	// The source may still have to be asked for, and the word must outlast that.
-	s.blockedBy = settlement.HelperNotStarted
+	s.blockedBy = settled.HelperNotStarted
 	return nil
 }
 
 // close writes how a restart ended. The record it began with goes last.
 func (s *Service) close(ctx context.Context, at *start, op release.Operation, journal *release.Journal, phase string) (*SettleResult, error) {
-	unknown := delivery.Uncertain(settlement.Unavailable)
+	unknown := delivery.Uncertain(settled.Unavailable)
 	// A history that cannot be kept holds no update back.
 	s.archive(at.Root, op)
 	if journal == nil || journal.Phase != phase {
@@ -427,18 +427,18 @@ func (s *Service) close(ctx context.Context, at *start, op release.Operation, jo
 	gaveUp := !at.kept.ArchiveGone()
 	if gaveUp {
 		if _, err := s.Reclaim(ctx, ReclaimCommand{Root: at.Root, ID: at.kept.ID, Handle: at.kept.Handle, Manifest: at.manifest}); err != nil {
-			return nil, delivery.Uncertain(settlement.ArchiveUnconfirmed)
+			return nil, delivery.Uncertain(settled.ArchiveUnconfirmed)
 		}
 		at.kept.GivenUp = true
 	}
 	// A receipt that says all this already stays as it is, with its time.
 	if at.receipt != nil && at.pending == nil && !gaveUp && at.receipt.Phase == phase && at.receipt.Running == at.Running.BuildID {
 		if _, raw, err := s.Updates.Receipt(at.Root); err != nil || !bytes.Equal(raw, at.raw) {
-			return nil, delivery.Uncertain(settlement.IdentityMismatch)
+			return nil, delivery.Uncertain(settled.IdentityMismatch)
 		}
 	} else {
 		now, _ := s.Clock.Milliseconds()
-		if s.Updates.KeepReceipt(at.Root, settlement.Receipt{Kept: at.kept, Phase: phase, Running: at.Running.BuildID}, now) != nil {
+		if s.Updates.KeepReceipt(at.Root, settled.Receipt{Kept: at.kept, Phase: phase, Running: at.Running.BuildID}, now) != nil {
 			return nil, unknown
 		}
 	}
@@ -449,7 +449,7 @@ func (s *Service) close(ctx context.Context, at *start, op release.Operation, jo
 	if at.ready && at.pending == nil {
 		result.Outcome, result.Phase = Ended, phase
 	}
-	if phase != settlement.Completed {
+	if phase != settled.Completed {
 		result.Declined = op.Target.BuildID
 	}
 	return result, nil
@@ -469,16 +469,16 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		return &SettleResult{Outcome: Asked}, nil
 	}
 	if at.Source.Digest == "" {
-		return nil, delivery.Uncertain(settlement.SourceUnconfirmed)
+		return nil, delivery.Uncertain(settled.SourceUnconfirmed)
 	}
 	at.Running.Artifact = at.Source.Digest
 	kept, _ := selection.Readmit(at.kept.Saved(), s.Pin)
 	if at.ready && kept.Superseded(at.Running, at.intent != nil) {
 		if _, err := s.Reclaim(ctx, ReclaimCommand{Root: at.Root, ID: at.kept.ID, Handle: at.kept.Handle, Manifest: at.manifest}); err != nil {
-			return nil, delivery.Uncertain(settlement.ArchiveUnconfirmed)
+			return nil, delivery.Uncertain(settled.ArchiveUnconfirmed)
 		}
 		if s.Updates.DropReady(at.Root) != nil {
-			return nil, delivery.Uncertain(settlement.Unavailable)
+			return nil, delivery.Uncertain(settled.Unavailable)
 		}
 		return &SettleResult{Outcome: Idle}, nil
 	}
@@ -511,13 +511,13 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 // unverified is why a kept package is not offered. A disk without room and a check
 // that is in the way say nothing against the package.
 func unverified(err error) error {
-	code := settlement.PackageInvalid
+	code := settled.PackageInvalid
 	var failure *delivery.Failure
 	switch {
 	case !errors.As(err, &failure) || failure.Unknown:
 		code = delivery.StagingUnknown
 	case failure.Reason == string(download.ReasonCapacity):
-		code = settlement.VerificationBlocked
+		code = settled.VerificationBlocked
 	case failure.Reason == string(download.ReasonDisk):
 		code = delivery.NoRoom
 	}
