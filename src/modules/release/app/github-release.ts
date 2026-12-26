@@ -467,12 +467,17 @@ export async function findGithubReleaseManifest(
   return { ok: true, value: manifest };
 }
 
-/** Only for the import with the app closed: a signed package is judged by Go. */
+/**
+ * Only for the import with the app closed: a signed package is judged by Go. A
+ * build with a pinned team takes no unsigned one, so it takes nothing here.
+ */
 export function packageMatchesRelease(
   actual: PackageIdentity,
   expected: RetainedReleaseManifest,
+  team: string = PINNED_TEAM,
 ): boolean {
   return (
+    team === "" &&
     expected.signing === "unsigned" &&
     actual.product === expected.product &&
     actual.bundleId === expected.bundleId &&

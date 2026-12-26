@@ -49,6 +49,8 @@ const mocks = vi.hoisted(() => ({
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
   stagingParents: [] as string[],
+  // The team pinned in the build that judges an imported package.
+  team: undefined as string | undefined,
 }));
 // Observe, never replace, the adapter that attests the Go executable: it is
 // the one seam both the slot publisher and the update helper are built from.
@@ -66,12 +68,19 @@ vi.mock("node:child_process", async (original) => ({
       mocks.exec(...args),
   }),
 }));
-vi.mock("../../src/modules/release/app/github-release", async (original) => ({
-  ...(await original<
-    typeof import("../../src/modules/release/app/github-release")
-  >()),
-  findGithubReleaseManifest: mocks.find,
-}));
+vi.mock("../../src/modules/release/app/github-release", async (original) => {
+  const actual =
+    await original<
+      typeof import("../../src/modules/release/app/github-release")
+    >();
+  return {
+    ...actual,
+    findGithubReleaseManifest: mocks.find,
+    packageMatchesRelease: (
+      ...[identity, expected]: Parameters<typeof actual.packageMatchesRelease>
+    ) => actual.packageMatchesRelease(identity, expected, mocks.team),
+  };
+});
 vi.mock("../../src/modules/release/infra/native/transport", () => ({
   createGithubUpdateTransport: () => ({
     verifyPackage: mocks.verify,
@@ -949,6 +958,25 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         await controller!.close();
       },
     );
+    it("takes no unsigned package once a team is pinned", async () => {
+      const input = await selected();
+      mocks.team = signedCases.team;
+      try {
+        const controller = await createSupervisedInstalledUpdateRuntime(input);
+        await controller!.initialize();
+        await controller!.prepareLocal();
+        expect(controller!.snapshot()).toMatchObject({
+          phase: "failed",
+          code: "UPDATE_PACKAGE_MISMATCH",
+        });
+        expect(await stages()).toEqual([]);
+        await expect(fs.lstat(ready)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(mocks.helper).not.toHaveBeenCalled();
+        await controller!.close();
+      } finally {
+        mocks.team = undefined;
+      }
+    });
     it("keeps the original Ready when a replacing preparation fails with a known result", async () => {
       const input = await selected();
       const controller = await createSupervisedInstalledUpdateRuntime(input);

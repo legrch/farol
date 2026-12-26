@@ -893,6 +893,9 @@ describe("staged package identity", () => {
     };
     expect(packageMatchesRelease(packageIdentity, betaManifest)).toBe(true);
     expect(
+      packageMatchesRelease(packageIdentity, betaManifest, signedCases.team),
+    ).toBe(false);
+    expect(
       packageMatchesRelease(
         { ...packageIdentity, buildVersion: "1" },
         betaManifest,
