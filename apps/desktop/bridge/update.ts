@@ -1244,21 +1244,25 @@ export class UpdateDriver {
         const found =
           limit && ports.now() < limit.retryAt ? limit : await ports.discover();
         if (!found.ok) return this.limited(found);
-        if (!found.available)
-          return { result: "found", found: { available: false } };
+        const { release, choices } = found;
         return {
           result: "found",
           found: {
-            available: true,
-            version: found.version,
-            buildId: found.buildId,
-            deferred: found.deferred,
-            ...text("notes", found.notes),
+            available: release !== null,
+            ...text("version", release?.version),
+            ...text("buildId", release?.buildId),
+            ...text("notes", release?.notes),
+            ...text("declinedBuildId", found.declinedBuildId),
+            choices: {
+              read: choices !== null,
+              ...text("skippedVersion", choices?.skippedVersion),
+              ...text("deferredVersion", choices?.deferredVersion),
+            },
           },
         };
       }
       case "download":
-        return this.transfer(id);
+        return this.transfer(id, effect.buildId!);
       case "prepareLocal":
         return this.staged(await ports.prepareLocal!());
       case "retain": {
@@ -1417,7 +1421,7 @@ export class UpdateDriver {
 
   // At most one progress request is out and the newest value waits for it; the
   // last one is sent before the download is answered.
-  private async transfer(effect: string): Promise<Json> {
+  private async transfer(effect: string, buildId: string): Promise<Json> {
     let open = true;
     let last = -1;
     let total: number | undefined;
@@ -1458,7 +1462,7 @@ export class UpdateDriver {
       sending ??= send();
     };
     try {
-      return this.staged(await this.ports.download(report));
+      return this.staged(await this.ports.download(buildId, report));
     } finally {
       open = false;
       await sending;

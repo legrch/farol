@@ -7084,6 +7084,25 @@
         "restored": { "type": "ReleaseUpdateRestored", "optional": true }
       }
     },
+    "ReleaseUpdateChoices": {
+      "type": "object",
+      "fields": {
+        "read": {
+          "type": "boolean",
+          "description": "False for a record that cannot be read, which names nothing."
+        },
+        "skippedVersion": {
+          "type": "string",
+          "maxBytes": 512,
+          "optional": true
+        },
+        "deferredVersion": {
+          "type": "string",
+          "maxBytes": 512,
+          "optional": true
+        }
+      }
+    },
     "ReleaseUpdateFound": {
       "type": "object",
       "fields": {
@@ -7099,8 +7118,14 @@
           "pattern": "^[a-f0-9]{64}$",
           "optional": true
         },
-        "deferred": { "type": "boolean", "optional": true },
-        "notes": { "type": "string", "maxBytes": 16384, "optional": true }
+        "notes": { "type": "string", "maxBytes": 16384, "optional": true },
+        "declinedBuildId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true,
+          "description": "The build whose installation ended without success."
+        },
+        "choices": { "type": "ReleaseUpdateChoices" }
       }
     },
     "ReleaseUpdateDiscoverAnswer": {

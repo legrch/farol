@@ -31,7 +31,7 @@ type Effect struct {
 	Kind       EffectKind
 	View       View    // Publish, DescribeNotice
 	Package    Package // Retain, Apply, ApplyQuitting
-	BuildID    string  // SkipBuild, DeferBuild
+	BuildID    string  // Transfer, SkipBuild, DeferBuild
 	Key        string  // MarkSeen
 	Versioned  bool    // DescribeNotice: a version was shown before
 	Version    string  // DescribeNotice

@@ -217,6 +217,23 @@ view says `installsByItself` while the timer will install it: the choice covers
 installing, Later was not chosen in this lifetime, and a block, if any, precedes
 installer dispatch. The class no longer says it.
 
+A search answers with facts and no judgement: the release, the build whose
+installation ended without success, and the Skip and Later record, or that it
+cannot be read. The desktop reads and writes that record; `domain/update/offer.go`
+decides what it means:
+
+| The release                                                       | Shown                                   | Downloaded by the timer |
+| ----------------------------------------------------------------- | --------------------------------------- | ----------------------- |
+| any, or none, while the record cannot be read                     | refused `UPDATE_PREFERENCES_UNREADABLE` | no                      |
+| none newer                                                        | nothing new                             | no                      |
+| of the skipped version, whatever its build                        | nothing new, and no command reaches it  | no                      |
+| of the deferred version, or the declined build                    | postponed                               | no                      |
+| any other, a new version after a skip or another build among them | offered                                 | with the opt-in         |
+
+The `download` effect names the build that is shown, and the desktop refuses
+another one with `UPDATE_CANDIDATE_CHANGED`. The TypeScript class no longer judges:
+its tests give it the findings already decided (`tests/support/decided-ports.ts`).
+
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. The table is also replayed through the service, with the
 same rows and the same differences.

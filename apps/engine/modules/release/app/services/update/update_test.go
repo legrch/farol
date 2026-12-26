@@ -70,7 +70,7 @@ func plausible(random *rand.Rand, effect rules.Effect) rules.Answer {
 	case rules.RecoverRetained:
 		return pick[rules.Answer](random, rules.Restored{}, rules.Restored{Retained: true, Package: staged})
 	case rules.Discover:
-		return pick[rules.Answer](random, found, found, rules.Found{}, refused)
+		return pick[rules.Answer](random, found, found, none, refused)
 	case rules.Transfer, rules.Import:
 		return pick[rules.Answer](random, rules.Staged{Package: staged}, rules.Staged{Package: staged}, refused)
 	case rules.Apply, rules.ApplyQuitting:

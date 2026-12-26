@@ -806,7 +806,12 @@ it(
   () =>
     connectedMac(async (mac, desk) => {
       const recover = vi.fn(async () => ({ ok: true, update: null }));
-      const discover = vi.fn(async () => ({ ok: true, available: false }));
+      const discover = vi.fn(async () => ({
+        ok: true,
+        release: null,
+        declinedBuildId: null,
+        choices: { skippedVersion: null, deferredVersion: null },
+      }));
       const first = new UpdateDriver(desk.core().updates, {
         now: Date.now,
         publish: () => undefined,
@@ -863,7 +868,12 @@ it(
           artifactSha256: digest("c"),
         },
       };
-      const discover = vi.fn(async () => ({ ok: true, available: false }));
+      const discover = vi.fn(async () => ({
+        ok: true,
+        release: null,
+        declinedBuildId: null,
+        choices: { skippedVersion: null, deferredVersion: null },
+      }));
       const first = new UpdateDriver(desk.core().updates, {
         now: Date.now,
         publish: () => undefined,

@@ -63,14 +63,19 @@ func (t *turn) discovered(answer Answer) {
 		view.RetryAt = value.RetryAt
 		t.present(view, published)
 	case Found:
-		if !value.Available {
+		standing := value.standing()
+		switch standing {
+		case unjudged:
+			t.discovered(Refused{Code: preferencesUnreadableCode, Recovery: Required})
+			return
+		case absent, hidden:
 			t.available = candidate{}
 			t.present(View{Phase: Idle, Checked: true, CheckedAt: t.lane.checkedAt}, published)
 			return
 		}
 		t.issued++
 		t.available = candidate{serial: t.issued, version: value.Version, buildID: value.BuildID}
-		t.present(View{Phase: Available, Version: value.Version, Deferred: value.Deferred, Notes: value.Notes}, published)
+		t.present(View{Phase: Available, Version: value.Version, Deferred: standing == postponed, Notes: value.Notes}, published)
 	default:
 		t.thrown()
 	}

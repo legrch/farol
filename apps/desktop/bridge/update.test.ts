@@ -9,6 +9,7 @@ import {
   updateBlockRepeats,
 } from "../../../src/modules/release/contract/installed";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
+import { decidedPorts } from "../../../tests/support/decided-ports";
 import type { Client } from "./client.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { UpdateDriver } from "./update.ts";
@@ -292,8 +293,8 @@ function harness(present: readonly string[], steps: Event[][] | undefined) {
     (port: string) =>
     (...args: unknown[]) => {
       if (port === "download") {
-        progress = args[0] as (value: never) => void;
-        record(port, []);
+        progress = args[1] as (value: never) => void;
+        record(port, [args[0]]);
       } else record(port, args);
       const reply = scripted(port);
       if (!reply)
@@ -698,6 +699,13 @@ const choices = {
   heldInstallOnQuitPreference: quitOff,
 };
 
+const noRelease = {
+  ok: true,
+  release: null,
+  declinedBuildId: null,
+  choices: { skippedVersion: null, deferredVersion: null },
+} as const;
+
 describe("release update driver over a pipe", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -709,7 +717,7 @@ describe("release update driver over a pipe", () => {
   it("reads before the first state what a new updater gives", () => {
     const wire = pipe();
     const today = new InstalledUpdater(
-      wire.ports as unknown as InstalledUpdaterPorts,
+      decidedPorts(wire.ports as unknown as InstalledUpdaterPorts),
     );
     expect(wire.driver.snapshot()).toStrictEqual(today.snapshot());
     expect(wire.driver.ownerHandoffSafe()).toBe(today.ownerHandoffSafe());
@@ -727,7 +735,7 @@ describe("release update driver over a pipe", () => {
       cancelPending() {},
     } as unknown as InstalledUpdaterPorts;
     expect(new UpdateDriver(wire.client, bare).snapshot()).toStrictEqual(
-      new InstalledUpdater(bare).snapshot(),
+      new InstalledUpdater(decidedPorts(bare)).snapshot(),
     );
   });
 
@@ -748,7 +756,7 @@ describe("release update driver over a pipe", () => {
   // What each port answers when it does what it was asked.
   const given: Record<string, unknown> = {
     recover: { ok: true, update: null },
-    discover: { ok: true, available: false },
+    discover: noRelease,
     download: { ok: true, update: ready },
     retain: undefined,
     prepareLocal: { ok: true, update: ready },
@@ -1352,11 +1360,8 @@ describe("release update driver over a pipe", () => {
       }),
       defer: vi.fn(async () => ({ ok: false, code: "not a code" })),
       discover: vi.fn(async () => ({
-        ok: true,
-        available: true,
-        version: "2.0.0",
-        buildId: "short",
-        deferred: false,
+        ...noRelease,
+        release: { version: "2.0.0", buildId: "short" },
       })),
     });
     await wire.ready(choices);
@@ -1368,6 +1373,41 @@ describe("release update driver over a pipe", () => {
       await wire.effect({ effect, kind, buildId: hex("a") });
       expect(await wire.answered(effect!)).toStrictEqual({ result: "lost" });
     }
+  });
+
+  // The facts go as they are: a skipped release, a declined build and a record
+  // that cannot be read are Go's to judge.
+  it.each([
+    [noRelease, { available: false, choices: { read: true } }],
+    [
+      {
+        ...noRelease,
+        release: { version: "2.0.0", buildId: hex("a"), notes: "New" },
+        declinedBuildId: hex("d"),
+        choices: { skippedVersion: "2.0.0", deferredVersion: "1.9.0" },
+      },
+      {
+        available: true,
+        version: "2.0.0",
+        buildId: hex("a"),
+        notes: "New",
+        declinedBuildId: hex("d"),
+        choices: {
+          read: true,
+          skippedVersion: "2.0.0",
+          deferredVersion: "1.9.0",
+        },
+      },
+    ],
+    [
+      { ...noRelease, choices: null },
+      { available: false, choices: { read: false } },
+    ],
+  ])("gives Go what a search found, undecided: %#", async (given, found) => {
+    const wire = pipe({ discover: vi.fn(async () => given) });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "discover" });
+    expect(await wire.answered("1")).toStrictEqual({ result: "found", found });
   });
 
   it.each([
@@ -1533,7 +1573,7 @@ describe("release update driver over a pipe", () => {
     let report!: (value: unknown) => void;
     let finish!: (value: unknown) => void;
     const download = vi.fn(
-      (progress: (value: unknown) => void) =>
+      (_build: string, progress: (value: unknown) => void) =>
         new Promise((resolve) => {
           report = progress;
           finish = resolve;

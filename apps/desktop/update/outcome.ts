@@ -1,5 +1,4 @@
 import type { z } from "zod";
-import { candidateDeferred } from "./stage";
 import type { UpdatePreferences } from "./record";
 
 // The closed outcomes and projections the update owner reports for discovery,
@@ -39,30 +38,29 @@ export function transportUnknown(
   return !result.ok && result.certainty === "unknown";
 }
 
-/** What discovery reports for one candidate, or for none. */
-export function discoveryView(
+/** What a search found, with the facts Go decides over. Null preferences are a
+ * record that cannot be read. */
+export function discoveryFindings(
   candidate: Readonly<{
     manifest: Readonly<{ version: string; buildId: string }>;
     notes?: string | undefined;
   }> | null,
   declinedBuildId: string | null,
-  preferences: Preferences,
+  preferences: Preferences | null,
 ) {
-  return candidate
-    ? {
-        ok: true as const,
-        available: true as const,
-        version: candidate.manifest.version,
-        buildId: candidate.manifest.buildId,
-        deferred: candidateDeferred({
-          buildId: candidate.manifest.buildId,
-          version: candidate.manifest.version,
-          declinedBuildId,
-          deferredVersion: preferences.deferredVersion,
-        }),
-        ...(candidate.notes ? { notes: candidate.notes } : {}),
-      }
-    : { ok: true as const, available: false as const };
+  return {
+    ok: true as const,
+    release: candidate && {
+      version: candidate.manifest.version,
+      buildId: candidate.manifest.buildId,
+      notes: candidate.notes,
+    },
+    declinedBuildId,
+    choices: preferences && {
+      skippedVersion: preferences.skipped?.version ?? null,
+      deferredVersion: preferences.deferredVersion ?? null,
+    },
+  };
 }
 
 /** The Skip/Later record after the owner skips one release. */

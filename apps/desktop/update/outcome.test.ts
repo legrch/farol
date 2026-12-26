@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deferredPreferences,
-  discoveryView,
+  discoveryFindings,
   preferencesUnreadable,
   releaseChannel,
   skippedPreferences,
@@ -44,34 +44,33 @@ describe("transportUnknown", () => {
   });
 });
 
-describe("discoveryView", () => {
-  it("reports no update for no candidate", () => {
-    expect(discoveryView(null, null, { schema, skipped: null })).toEqual({
+describe("discoveryFindings", () => {
+  const saved = { schema, skipped: null };
+  it("tells no candidate from a record that cannot be read", () => {
+    expect(discoveryFindings(null, null, saved)).toEqual({
       ok: true,
-      available: false,
+      release: null,
+      declinedBuildId: null,
+      choices: { skippedVersion: null, deferredVersion: null },
+    });
+    expect(discoveryFindings(null, null, null)).toMatchObject({
+      ok: true,
+      choices: null,
     });
   });
-  it("reports a candidate with its notes only when it has some", () => {
-    const prefs = { schema, skipped: null };
-    expect(discoveryView(candidate, null, prefs)).toEqual({
+  it("hides and defers nothing itself", () => {
+    expect(
+      discoveryFindings({ ...candidate, notes: "Fixes" }, buildId, {
+        ...saved,
+        skipped: { version: "1.2.4", buildId },
+        deferredVersion: "1.2.4",
+      }),
+    ).toEqual({
       ok: true,
-      available: true,
-      version: "1.2.4",
-      buildId,
-      deferred: false,
+      release: { version: "1.2.4", buildId, notes: "Fixes" },
+      declinedBuildId: buildId,
+      choices: { skippedVersion: "1.2.4", deferredVersion: "1.2.4" },
     });
-    expect(
-      discoveryView({ ...candidate, notes: "Fixes" }, null, prefs),
-    ).toMatchObject({ notes: "Fixes" });
-  });
-  it("defers a declined build and a deferred version", () => {
-    const prefs = { schema, skipped: null };
-    expect(discoveryView(candidate, buildId, prefs)).toMatchObject({
-      deferred: true,
-    });
-    expect(
-      discoveryView(candidate, null, { ...prefs, deferredVersion: "1.2.4" }),
-    ).toMatchObject({ deferred: true });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { InstalledUpdaterPorts } from "../../../src/modules/release/app/installed";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { observeOperation } from "./observe";
 
@@ -15,8 +15,8 @@ export function recordedUpdaterPorts(
     ...ports,
     recover: () => run("update.recovery-check", () => ports.recover()),
     discover: () => run("update.check", () => ports.discover()),
-    download: (progress) =>
-      run("update.download", () => ports.download(progress)),
+    download: (buildId, progress) =>
+      run("update.download", () => ports.download(buildId, progress)),
     restart: (update, confirmation) =>
       run("update.apply", () => ports.restart(update, confirmation)),
     ...(ports.applyOnQuit

@@ -4,8 +4,6 @@ import {
   applyEntryRefusal,
   applyRolledBack,
   applyUnsettledCode,
-  candidateDeferred,
-  candidateSkipped,
   claimableInterruptedDownload,
   classifyPackageVerification,
   confirmationStale,
@@ -695,37 +693,6 @@ describe("retained archive reclamation", () => {
     ],
   ])("keeps the archive with %s", (_name, change) => {
     expect(retainedReadyReclaimable({ ...reclaim, ...change })).toBe(false);
-  });
-});
-
-describe("candidate selection", () => {
-  it("skips only the version the owner chose to skip", () => {
-    expect(candidateSkipped("1.2.4", "1.2.4")).toBe(true);
-    expect(candidateSkipped("1.2.5", "1.2.4")).toBe(false);
-    expect(candidateSkipped("1.2.4", undefined)).toBe(false);
-    expect(candidateSkipped(undefined, "1.2.4")).toBe(false);
-  });
-  it("defers a declined build or a deferred version", () => {
-    const input = {
-      buildId: d("1"),
-      version: "1.2.4",
-      declinedBuildId: null,
-      deferredVersion: null,
-    };
-    expect(candidateDeferred(input)).toBe(false);
-    expect(candidateDeferred({ ...input, declinedBuildId: d("1") })).toBe(true);
-    expect(candidateDeferred({ ...input, declinedBuildId: d("2") })).toBe(
-      false,
-    );
-    expect(candidateDeferred({ ...input, deferredVersion: "1.2.4" })).toBe(
-      true,
-    );
-    expect(candidateDeferred({ ...input, deferredVersion: "1.2.3" })).toBe(
-      false,
-    );
-    expect(candidateDeferred({ ...input, deferredVersion: undefined })).toBe(
-      false,
-    );
   });
 });
 

@@ -48,6 +48,7 @@ import {
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
+import { decidedPorts } from "../support/decided-ports";
 import { scriptedDelivery } from "../support/scripted-delivery";
 
 type Name = keyof typeof corpus.records;
@@ -188,7 +189,7 @@ async function launch(engine = true) {
     options,
     (given) => {
       ports = given;
-      return new InstalledUpdater(given);
+      return new InstalledUpdater(decidedPorts(given));
     },
     undefined,
     engine
@@ -557,7 +558,37 @@ describe("the choices that a released version saved", () => {
   it("keeps a skipped release skipped", async () => {
     await write("preferences.json", "skipped release");
     const { updater, ports } = await launch();
-    expect(await ports.discover()).toEqual({ ok: true, available: false });
+    expect(await ports.discover()).toMatchObject({
+      ok: true,
+      release: { version: "0.5.35", buildId: builds.target.buildId },
+      choices: { skippedVersion: "0.5.35", deferredVersion: null },
+    });
+    await updater.initialize();
+    await updater.check(true);
+    expect(updater.snapshot()).toMatchObject({ phase: "idle" });
+    await updater.close();
+  });
+
+  it("writes no choice and downloads nothing for a build that was exchanged", async () => {
+    const { updater, ports } = await launch();
+    await ports.discover();
+    const shown = builds.target.buildId;
+    mocks.discover.mockResolvedValue({
+      ok: true,
+      value: {
+        manifest: {
+          ...(filled("<manifest>") as object),
+          buildId: "8".repeat(64),
+        },
+      },
+    });
+    await ports.discover();
+    const changed = { ok: false, code: "UPDATE_CANDIDATE_CHANGED" };
+    expect(await ports.skip(shown)).toEqual(changed);
+    expect(await ports.defer(shown)).toEqual(changed);
+    expect(await ports.download(shown)).toEqual(changed);
+    expect(await exists(file("preferences.json"))).toBe(false);
+    expect(mocks.download).not.toHaveBeenCalled();
     await updater.close();
   });
 
@@ -752,10 +783,8 @@ describe("a damaged record of a released version", () => {
         enabled: false,
         code: "UPDATE_QUIT_PREFERENCE_UNREADABLE",
       });
-      expect(await ports.discover()).toMatchObject({
-        ok: false,
-        code: "UPDATE_PREFERENCES_UNREADABLE",
-      });
+      // No record is told apart from an empty one, and Go refuses it.
+      expect(await ports.discover()).toMatchObject({ ok: true, choices: null });
       for (const [name, record] of saved)
         expect(await read(file(name))).toBe(damage(text(record)));
       await updater.close();

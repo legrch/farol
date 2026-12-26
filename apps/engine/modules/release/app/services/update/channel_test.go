@@ -80,7 +80,7 @@ func TestAWriteAbandonedAfterTheViewMovedOn(t *testing.T) {
 	f.take(rules.MarkSeen)
 	check := f.call(f.check)
 	f.reply(rules.Publish, rules.Done{})
-	f.reply(rules.Discover, rules.Found{})
+	f.reply(rules.Discover, none)
 	f.drain()
 	check.succeeds()
 	before := f.status().View

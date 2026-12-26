@@ -104,6 +104,7 @@ import {
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
+import { decidedPorts } from "../support/decided-ports";
 import { scriptedDelivery } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -115,7 +116,7 @@ import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
   composeInstalledUpdates(
     options,
-    (ports) => new InstalledUpdater(ports),
+    (ports) => new InstalledUpdater(decidedPorts(ports)),
     undefined,
     options.localArchive
       ? undefined
@@ -1903,7 +1904,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   ) =>
     composeInstalledUpdates(
       { ...options(), ...selected },
-      (ports) => new InstalledUpdater(ports),
+      (ports) => new InstalledUpdater(decidedPorts(ports)),
       undefined,
       core,
     );

@@ -147,7 +147,7 @@ func TestALostPublicationKeepsAFencedResult(t *testing.T) {
 }
 
 func TestALostPublicationOfAnUnfencedResultIsAFailedCheck(t *testing.T) {
-	for _, answer := range []Answer{foundA(), Found{}, Refused{Code: "UPDATE_OFFLINE"}} {
+	for _, answer := range []Answer{foundA(), foundNone(), Refused{Code: "UPDATE_OFFLINE"}} {
 		h := initialized(t, off, Restored{})
 		h.do(Command{Kind: Check, Manual: true})
 		h.losing(Discover, answer, 1)

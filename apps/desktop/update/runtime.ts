@@ -17,11 +17,11 @@ import {
   InstalledUpdater,
   UPDATE_NOTICE_TIMEOUT_MS,
   UpdateNoticeTimeoutError,
-  type InstalledUpdaterPorts,
   type ConfirmedUpdateRestart,
   type ReadyUpdate,
   type UpdateHandoff,
 } from "../../../src/modules/release/app/installed";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import {
   packageMatchesRelease,
   parseGithubReleaseManifest,
@@ -141,7 +141,6 @@ import {
   applyEntryRefusal,
   applyRolledBack,
   applyUnsettledCode,
-  candidateSkipped,
   claimableInterruptedDownload,
   classifyPackageVerification,
   confirmationStale,
@@ -203,7 +202,7 @@ import {
 } from "./history";
 import {
   deferredPreferences,
-  discoveryView,
+  discoveryFindings,
   preferencesUnreadable,
   releaseChannel,
   skippedPreferences,
@@ -1096,8 +1095,19 @@ export async function createSupervisedInstalledUpdateRuntime(
         throw new Error("UPDATE_SUPERVISOR_PREDECESSOR_ALREADY_CLOSED");
       },
     },
-    // The app is closed, so no core runs that could decide.
-    (ports) => new InstalledUpdater(ports),
+    // The app is closed, so no core runs that could decide. The archive is
+    // brought along: a search can only be refused, and names no build.
+    (ports) =>
+      new InstalledUpdater({
+        ...ports,
+        discover: async () => {
+          const refused = await ports.discover();
+          if (refused.ok)
+            throw new Error("the supervised route looks for none");
+          return refused;
+        },
+        download: (onProgress) => ports.download("", onProgress),
+      }),
     {
       app: resources.app,
       slot,
@@ -2868,29 +2878,23 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       if (!delivery) throw new Error("the supervised route looks for none");
       const found = await delivery.find(installed, channel);
       if (!found.ok) return known(found.code, found.retryAt);
-      let preferences: z.infer<typeof UpdatePreferences>;
-      try {
-        preferences = await readPreferences();
-      } catch {
-        return preferencesUnreadable();
-      }
       // Go admitted every field of the manifest, and the wire is its own.
-      const next = found.value && {
+      candidate = found.value && {
         ...found.value,
         manifest: found.value.manifest as unknown as ReleaseManifest,
       };
-      candidate = candidateSkipped(
-        next?.manifest.version,
-        preferences.skipped?.version,
-      )
-        ? null
-        : next;
-      return discoveryView(candidate, declinedBuildId, preferences);
+      return discoveryFindings(
+        candidate,
+        declinedBuildId,
+        await readPreferences().catch(() => null),
+      );
     },
-    download: async (onProgress) => {
+    download: async (buildId, onProgress) => {
       if (!delivery || !candidate) return known("UPDATE_CANDIDATE_MISSING");
       const selected = candidate;
-      const { archiveSize: totalBytes, buildId } = selected.manifest;
+      if (selected.manifest.buildId !== buildId)
+        return known("UPDATE_CANDIDATE_CHANGED");
+      const { archiveSize: totalBytes } = selected.manifest;
       const got = await delivery.download(buildId, (progress) =>
         onProgress?.(
           progress.stage === "verifying"

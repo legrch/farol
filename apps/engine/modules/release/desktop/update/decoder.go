@@ -129,16 +129,22 @@ func discovery(raw json.RawMessage) (rules.Answer, bool) {
 	return lost(body.Result, said || body.Found != nil)
 }
 
-// found names the build it found, and nothing when it found none.
+// found names the build it found, and nothing when it found none. Choices that
+// were not read name nothing either.
 func found(body wire.ReleaseUpdateFound) (rules.Answer, bool) {
-	named := body.Version != nil && body.BuildId != nil && body.Deferred != nil
-	unnamed := body.Version == nil && body.BuildId == nil && body.Deferred == nil && body.Notes == nil
-	if body.Available && !named || !body.Available && !unnamed {
+	named := body.Version != nil && body.BuildId != nil
+	unnamed := body.Version == nil && body.BuildId == nil && body.Notes == nil
+	chosen := body.Choices.SkippedVersion != nil || body.Choices.DeferredVersion != nil
+	if body.Available && !named || !body.Available && !unnamed || !body.Choices.Read && chosen {
 		return nil, false
 	}
 	return rules.Found{
 		Available: body.Available, Version: value(body.Version), BuildID: value(body.BuildId),
-		Deferred: body.Deferred != nil && *body.Deferred, Notes: value(body.Notes),
+		Notes: value(body.Notes), DeclinedBuildID: value(body.DeclinedBuildId),
+		Choices: rules.Choices{
+			Read: body.Choices.Read, SkippedVersion: value(body.Choices.SkippedVersion),
+			DeferredVersion: value(body.Choices.DeferredVersion),
+		},
 	}, true
 }
 

@@ -25,7 +25,7 @@ var shapes = []string{
 	`{"result":"lost"}`,
 	`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"not-required"}`,
 	`{"result":"restored","restored":{}}`,
-	`{"result":"found","found":{"available":false}}`,
+	`{"result":"found","found":{"available":false,"choices":{"read":true}}}`,
 	`{"result":"staged","package":{"handle":"h","version":"2.0.0","buildId":"` + buildA + `","archiveSha256":"` + digest + `","artifactSha256":"` + digest + `"}}`,
 	`{"result":"accepted"}`,
 	`{"result":"notice","notice":{"key":"k","seen":false}}`,
@@ -81,9 +81,14 @@ func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 		rules.Retain:          {`{"result":"done","code":"UPDATE_OFFLINE"}`, `{"result":"lost","recovery":"required"}`, `{"result":"refused","code":"UPDATE_OFFLINE"}`, `{"result":"refused","recovery":"required"}`, `{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":"1900000600000"}`},
 		rules.RecoverRetained: {`{"result":"restored"}`, `{"result":"restored","restored":{},"code":"X"}`, `{"result":"lost","restored":{}}`, `{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","restored":{}}`},
 		rules.Discover: {
-			`{"result":"found"}`, `{"result":"lost","found":{"available":false}}`, `{"result":"found","found":{"available":true}}`,
-			`{"result":"found","found":{"available":false,"version":"2.0.0"}}`, `{"result":"found","found":{"available":false,"notes":"n"}}`,
-			`{"result":"found","found":{"available":false},"retryAt":"1900000600000"}`, `{"result":"lost","retryAt":"1900000600000"}`,
+			`{"result":"found"}`, `{"result":"lost","found":{"available":false,"choices":{"read":true}}}`, `{"result":"found","found":{"available":false}}`,
+			`{"result":"found","found":{"available":true,"choices":{"read":true}}}`,
+			`{"result":"found","found":{"available":true,"version":"2.0.0","choices":{"read":true}}}`,
+			`{"result":"found","found":{"available":false,"version":"2.0.0","choices":{"read":true}}}`,
+			`{"result":"found","found":{"available":false,"notes":"n","choices":{"read":true}}}`,
+			`{"result":"found","found":{"available":false,"choices":{"read":false,"skippedVersion":"2.0.0"}}}`,
+			`{"result":"found","found":{"available":false,"choices":{"read":false,"deferredVersion":"2.0.0"}}}`,
+			`{"result":"found","found":{"available":false,"choices":{"read":true}},"retryAt":"1900000600000"}`, `{"result":"lost","retryAt":"1900000600000"}`,
 			`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":1900000600000}`,
 		},
 		rules.Transfer:       {`{"result":"staged"}`, `{"result":"staged","package":{"handle":"h"}}`, `{"result":"lost","code":"X"}`, `{"result":"lost","retryAt":"1900000600000"}`},
@@ -99,6 +104,25 @@ func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 			if answer, ok := decodeAnswer(kind, json.RawMessage(body)); ok {
 				t.Errorf("%s admits %s as %#v", kind, body, answer)
 			}
+		}
+	}
+}
+
+// The facts of a search reach the rules as they are; nothing is decided here.
+func TestAFoundReleaseBringsItsFacts(t *testing.T) {
+	for body, want := range map[string]rules.Found{
+		`{"available":false,"choices":{"read":false}}`: {},
+		`{"available":false,"declinedBuildId":"` + buildA + `","choices":{"read":true}}`: {
+			DeclinedBuildID: buildA, Choices: rules.Choices{Read: true},
+		},
+		`{"available":true,"version":"2.0.0","buildId":"` + buildA + `","notes":"n","choices":{"read":true,"skippedVersion":"2.0.0","deferredVersion":"1.0.0"}}`: {
+			Available: true, Version: "2.0.0", BuildID: buildA, Notes: "n",
+			Choices: rules.Choices{Read: true, SkippedVersion: "2.0.0", DeferredVersion: "1.0.0"},
+		},
+	} {
+		answer, ok := decodeAnswer(rules.Discover, json.RawMessage(`{"result":"found","found":`+body+`}`))
+		if !ok || answer != want {
+			t.Errorf("%s: %#v %v", body, answer, ok)
 		}
 	}
 }
@@ -422,7 +446,19 @@ func body(kind string, scripted any) map[string]any {
 		}
 		return map[string]any{"result": "restored", "restored": restored}
 	case rules.Discover:
-		return map[string]any{"result": "found", "found": rest("ok")}
+		found := rest("ok", "release", "choices")
+		release, available := fields["release"].(map[string]any)
+		maps.Copy(found, release)
+		found["available"] = available
+		chosen, read := fields["choices"].(map[string]any)
+		choices := map[string]any{"read": read}
+		for name, value := range chosen {
+			if value != nil {
+				choices[name] = value
+			}
+		}
+		found["choices"] = choices
+		return map[string]any{"result": "found", "found": found}
 	case rules.Transfer, rules.Import:
 		out := rest("ok", "update")
 		out["result"], out["package"] = "staged", packaged(fields["update"])
@@ -571,7 +607,7 @@ func call(t *testing.T, e wire.ReleaseUpdateEffect) []any {
 		return append(out, update(t, e.Package), map[string]any{
 			"kind": rules.OrdinaryQuit, "deadlineAt": number(*e.DeadlineAt), "relaunch": false, "requestQuit": false,
 		})
-	case rules.SkipBuild, rules.DeferBuild:
+	case rules.Transfer, rules.SkipBuild, rules.DeferBuild:
 		return append(out, *e.BuildId)
 	case rules.MarkSeen:
 		return append(out, *e.Key)
