@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
@@ -105,6 +105,10 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
   const pending = file("download-pending.json");
   const write = (name: string, value: unknown) =>
     fs.writeFile(name, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+  const digestOf = async (name: string) =>
+    createHash("sha256")
+      .update(await fs.readFile(name))
+      .digest("hex");
   const present = (name: string) =>
     fs.lstat(name).then(
       () => true,
@@ -188,9 +192,12 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     if (!said.ok && said.recoveryRequired !== false) throw uncertain(said.code);
     if (said.ok && said.update) {
       const { handle, manifest, notes } = said.update;
+      const { downloadId } = await record("ready.json");
       return {
         outcome: "ready",
         handle,
+        ...(downloadId ? { downloadId } : {}),
+        record: await digestOf(file("ready.json")),
         manifest,
         ...(notes ? { notes } : {}),
       };
@@ -274,7 +281,7 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       });
       await discard();
       await fs.unlink(pending);
-      return {};
+      return { record: await digestOf(file("ready.json")) };
     },
     verify: async (body) => {
       if (opened) throw new Failed("UPDATE_PACKAGE_MISMATCH", false);

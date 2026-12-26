@@ -27,6 +27,8 @@ import (
 	transfer "github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 )
 
 const fixtures = "../../../../../../../tests/fixtures/"
@@ -336,9 +338,9 @@ func (m *settleMachine) Booted() (int64, bool) {
 	written := time.Now()
 	switch m.row.Written {
 	case "before the boot":
-		return written.Add(27 * time.Hour).UnixMilli(), true
+		return written.Add(11 * time.Minute).UnixMilli(), true
 	case "near the boot":
-		return written.Add(25 * time.Hour).UnixMilli(), true
+		return written.Add(9 * time.Minute).UnixMilli(), true
 	}
 	return written.Add(-time.Hour).UnixMilli(), true
 }
@@ -449,6 +451,16 @@ func TestAStartOfTheTable(t *testing.T) {
 				t.Errorf("answer = %s (%s), want %s (%s)", answer, blockedBy, row.Answer, row.blockedBy)
 			}
 			sameFolder(t, folder.seen(t), want)
+			if blockedBy == "" {
+				return
+			}
+			// The owner is asked at every later start as well, until he says so.
+			for range 2 {
+				if answer, blockedBy := newSettleMachine(row, folder).start(t, New()); answer != "ready" || blockedBy != row.blockedBy {
+					t.Errorf("a later start: %s (%s)", answer, blockedBy)
+				}
+			}
+			sameFolder(t, folder.seen(t), want)
 		})
 	}
 }
@@ -483,6 +495,12 @@ func killed(changes int, taken *int) *Repo {
 		}
 		return whole.unlink(at, name, flags)
 	}
+	r.system.clear = func(held *os.Root, name string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.clear(held, name)
+	}
 	return r
 }
 
@@ -506,7 +524,7 @@ func TestAStartThatIsCutOffIsEndedByTheNext(t *testing.T) {
 					return
 				}
 				cuts++
-				answer, _ := newSettleMachine(row, folder).start(t, New())
+				answer, blockedBy := newSettleMachine(row, folder).start(t, New())
 				allowed := []string{row.Answer}
 				switch row.Answer {
 				case "UPDATE_ROLLED_BACK", "UPDATE_DOWNLOAD_INTERRUPTED":
@@ -514,6 +532,9 @@ func TestAStartThatIsCutOffIsEndedByTheNext(t *testing.T) {
 				}
 				if !slices.Contains(allowed, answer) {
 					t.Errorf("cut at change %d: %s, want one of %v", changes, answer, allowed)
+				}
+				if blockedBy != row.blockedBy {
+					t.Errorf("cut at change %d: blocked by %q, want %q", changes, blockedBy, row.blockedBy)
 				}
 				sameFolder(t, folder.seen(t), want)
 				if t.Failed() {
@@ -547,6 +568,159 @@ func TestTheMarkerStaysInAnotherRootAndOnceItChanged(t *testing.T) {
 	}
 	if err := r.DropMarker(root, *marker, is); err != nil || names(t, root) != "" {
 		t.Error(names(t, root), err)
+	}
+}
+
+// Another folder takes the name right before the removal. It holds the same, and
+// nobody has checked it.
+func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
+	source, _ := settleBuild("source")
+	target, _ := settleBuild("target")
+	op := release.Operation{ID: operationID, Source: source, Target: target}
+	binding, ok := slot.Bytes(op, false)
+	if !ok {
+		t.Fatal("no binding")
+	}
+	raw := []byte(`{"schema":"farol.update-package-cleanup/1","handle":"/a"}`)
+	fill := func(root string) {
+		at := filepath.Join(root, operationID)
+		if err := errors.Join(os.MkdirAll(filepath.Join(at, settled.Copy, "Contents"), 0o700), os.WriteFile(filepath.Join(at, settled.Binding), binding, 0o600),
+			os.WriteFile(filepath.Join(root, fenceFile), raw, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+	t.Run("the folder of an operation", func(t *testing.T) {
+		r, root := New(), updateRoot(t)
+		fill(root)
+		at, aside := filepath.Join(root, operationID), filepath.Join(root, "aside")
+		clear := r.system.clear
+		r.system.clear = func(held *os.Root, name string) error {
+			if err := os.Rename(at, aside); err != nil {
+				t.Fatal(err)
+			}
+			fill(root)
+			return clear(held, name)
+		}
+		if err := r.DropCopy(root, op, false); !errors.Is(err, errChanged) {
+			t.Errorf("it is said to be done: %v", err)
+		}
+		if !there(filepath.Join(at, settled.Copy, "Contents")) || there(filepath.Join(aside, settled.Copy)) {
+			t.Error("the wrong copy was removed")
+		}
+	})
+	t.Run("the update root", func(t *testing.T) {
+		r, root := New(), updateRoot(t)
+		fill(root)
+		marker, err := r.Marker(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		is, aside, unlink := placeOf(root), root+"-aside", r.system.unlink
+		r.system.unlink = func(at int, name string, flags int) error {
+			if err := errors.Join(os.Rename(root, aside), os.Mkdir(root, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+			fill(root)
+			return unlink(at, name, flags)
+		}
+		if err := r.DropMarker(root, *marker, is); err != nil {
+			t.Error(err)
+		}
+		if !there(filepath.Join(root, fenceFile)) || there(filepath.Join(aside, fenceFile)) {
+			t.Error("the wrong marker was removed")
+		}
+	})
+}
+
+func TestACopyStaysInAFolderThatIsNotWhatARestartMade(t *testing.T) {
+	source, _ := settleBuild("source")
+	target, _ := settleBuild("target")
+	op := release.Operation{ID: operationID, Source: source, Target: target}
+	binding, _ := slot.Bytes(op, false)
+	for name, change := range map[string]func(at string) error{
+		"another place": func(at string) error {
+			shared, _ := slot.Bytes(op, true)
+			return os.WriteFile(filepath.Join(at, settled.Binding), shared, 0o600)
+		},
+		"no binding":        func(at string) error { return os.Remove(filepath.Join(at, settled.Binding)) },
+		"something more":    func(at string) error { return os.WriteFile(filepath.Join(at, "journal.json"), nil, 0o600) },
+		"others may enter":  func(at string) error { return os.Chmod(at, 0o755) },
+		"a link to another": func(at string) error { return errors.Join(os.Rename(at, at+"-real"), os.Symlink(at+"-real", at)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, root := New(), updateRoot(t)
+			at := filepath.Join(root, operationID)
+			if err := errors.Join(os.MkdirAll(filepath.Join(at, settled.Copy), 0o700), os.WriteFile(filepath.Join(at, settled.Binding), binding, 0o600), change(at)); err != nil {
+				t.Fatal(err)
+			}
+			if r.DropCopy(root, op, false) == nil {
+				t.Error("it is said to be done")
+			}
+			if _, err := os.Stat(filepath.Join(at, settled.Copy)); err != nil {
+				t.Error("the copy is gone")
+			}
+		})
+	}
+}
+
+func TestARefusalHoldsOnlyItsOwnPackage(t *testing.T) {
+	source, _ := settleBuild("source")
+	target, _ := settleBuild("target")
+	other, _ := settleBuild("other")
+	op := release.Operation{ID: operationID, Source: source, Target: target}
+	for name, row := range map[string]struct {
+		write func(r *Repo, root string) error
+		want  bool
+	}{
+		"nothing":      {func(*Repo, string) error { return nil }, false},
+		"this package": {func(r *Repo, root string) error { return r.KeepRefusal(root, op, settled.NotStarted) }, true},
+		"another code": {func(r *Repo, root string) error { return r.KeepRefusal(root, op, "process_identity") }, false},
+		"another package": {func(r *Repo, root string) error {
+			return r.KeepRefusal(root, release.Operation{ID: op.ID, Source: source, Target: other}, settled.NotStarted)
+		}, false},
+		"one of two": {func(r *Repo, root string) error {
+			return errors.Join(r.KeepRefusal(root, release.Operation{ID: earlierID, Source: source, Target: other}, settled.NotStarted), r.KeepRefusal(root, op, settled.NotStarted))
+		}, true},
+		"one that nobody can read": {func(_ *Repo, root string) error {
+			return os.WriteFile(filepath.Join(root, operationID+"-refusal.json"), []byte("{"), 0o600)
+		}, true},
+		"another name": {func(_ *Repo, root string) error {
+			return os.WriteFile(filepath.Join(root, "x-refusal.json"), []byte("{"), 0o600)
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, root := New(), updateRoot(t)
+			if err := row.write(r, root); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := r.Refused(root, target, settled.NotStarted); err != nil || got != row.want {
+				t.Error(got, err)
+			}
+		})
+	}
+	if _, err := New().Refused("/none/installed-updates", target, settled.NotStarted); err == nil {
+		t.Error("nobody looked, and nothing is said to be refused")
+	}
+}
+
+func TestARecordThatIsALinkIsDamaged(t *testing.T) {
+	r, root := New(), updateRoot(t)
+	for _, name := range []string{readyFile, receiptFile, restoreFile, fenceFile} {
+		if err := os.Symlink("/elsewhere", filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, ready := r.Ready(root)
+	_, _, receipt := r.Receipt(root)
+	_, restore := r.Restore(root)
+	_, marker := r.Marker(root)
+	for _, err := range []error{ready, receipt, restore, marker} {
+		var failure *delivery.Failure
+		if !errors.As(err, &failure) || failure.Code != settled.RecordInvalid {
+			t.Error(err)
+		}
 	}
 }
 

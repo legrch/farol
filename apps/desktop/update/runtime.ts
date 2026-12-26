@@ -10,7 +10,7 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
@@ -120,6 +120,7 @@ import {
   readRecord,
   readRestoreIntent,
   repairDirectoryIdentity,
+  recordBytes,
   writeRecord,
 } from "./records";
 import { installedUpdateStartupDecision, startupHelperState } from "./decision";
@@ -1463,6 +1464,28 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const adoptedFile = path.join(root, ADOPTED_BASELINE_FILE);
   const restoreFile = path.join(root, "restore-pending.json");
   let declinedBuildId: string | null = null;
+  // The digest of the ready record that this start admitted, or wrote since. Any
+  // other content is somebody else's, and a restart does not write over it.
+  let readyDigest: string | null = null;
+  const writeReady = async (beforeEffect?: () => void) => {
+    readyDigest = null;
+    const digest = createHash("sha256")
+      .update(recordBytes(retained))
+      .digest("hex");
+    await writeRecord(readyFile, retained, beforeEffect);
+    readyDigest = digest;
+  };
+  const readReady = (file: string) =>
+    readRecord(file, true, (digest) => {
+      readyDigest = digest;
+    });
+  const readyUnchanged = async (): Promise<boolean> => {
+    let digest: string | null = null;
+    await readRecord(readyFile, true, (value) => {
+      digest = value;
+    }).catch(() => undefined);
+    return digest !== null && digest === readyDigest;
+  };
 
   const runTrusted = async (
     entry: string,
@@ -2103,7 +2126,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         recordAbsent,
       );
       pending = await readRestoreIntent(restoreFile, readRecord, recordAbsent);
-      raw = await readReadyRecord(readyFile, readRecord, recordAbsent);
+      raw = await readReadyRecord(readyFile, readReady, recordAbsent);
     } catch (error) {
       // Keep the classified code: the updater would otherwise collapse it
       // into the generic recovery-unavailable outcome.
@@ -2224,7 +2247,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return known("UPDATE_PREPARATION_UNRECONCILED");
       await removePreparedCopy(op);
       retained = { ...retained, preparation: undefined };
-      await writeRecord(readyFile, retained);
+      await writeReady();
     }
     // The startup fence settles after this point has run, not before it.
     if (stopAfterPreparation) return { ok: true as const, update: null };
@@ -2474,7 +2497,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       });
     }
     if (!settled.ok) return known(settled.code);
-    const { outcome, phase, blockedBy } = settled.value;
+    const { outcome, phase, blockedBy, record } = settled.value;
+    // It has been told all there is, and is not asked a third time.
+    if (outcome === "source") return known("UPDATE_RECOVERY_UNAVAILABLE");
     declinedBuildId = settled.value.declinedBuildId ?? null;
     if (outcome === "interrupted" || phase === "rolled_back")
       return {
@@ -2486,15 +2511,24 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         recoveryRequired: false,
       };
     if (outcome !== "ready") return { ok: true, update: null };
-    // The restart begins from the record that Go has just admitted.
-    const kept = Retained.parse(
-      await readReadyRecord(readyFile, readRecord, recordAbsent),
-    );
-    const parsed = parseRetainedGithubReleaseManifest(kept);
-    if (!parsed.ok || kept.handle !== settled.value.handle)
+    // The restart begins from what Go has just admitted, not from another reading.
+    const { handle, manifest, notes, downloadId: id } = settled.value;
+    const admitted = Retained.safeParse({
+      schema: "farol.ready-update/1",
+      handle,
+      manifest,
+      ...(notes === undefined ? {} : { notes }),
+      operation: null,
+      ...(id === undefined ? {} : { downloadId: id }),
+    });
+    if (!admitted.success || record === undefined)
       return known("UPDATE_RETAINED_MANIFEST_INVALID");
+    const kept = admitted.data;
+    const parsed = parseRetainedGithubReleaseManifest(kept);
+    if (!parsed.ok) return known("UPDATE_RETAINED_MANIFEST_INVALID");
     await selectDownload(kept.downloadId);
     retained = kept;
+    readyDigest = record;
     return {
       ok: true,
       update: {
@@ -2977,7 +3011,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       };
       if (delivery) {
         const offered = await delivery.retain(update.handle);
-        if (offered.ok) return undefined;
+        if (offered.ok) {
+          readyDigest = offered.value.record;
+          return undefined;
+        }
         if (offered.code === "UPDATE_READY_COMMIT_UNKNOWN")
           return {
             ok: false as const,
@@ -2989,7 +3026,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return known(offered.code);
       }
       try {
-        await writeRecord(readyFile, retained);
+        await writeReady();
       } catch (error) {
         // A lost acknowledgment may have committed ready.json. Keep that archive
         // for startup reconciliation; do not reclaim it as a failed write.
@@ -3131,6 +3168,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     } catch {
       return { status: "blocked", code: "UPDATE_RESTORE_NOT_READY" };
     }
+    // Nor may a restart begin from a record that nobody admitted.
+    try {
+      if (!(await wait(readyUnchanged)))
+        return { status: "blocked", code: "UPDATE_ORIGINAL_READY_CHANGED" };
+    } catch {
+      return { status: "blocked", code: "UPDATE_ORIGINAL_READY_CHANGED" };
+    }
     // Nor may an image be on its way out. The core itself has to say that none
     // is: the answer to a call may have been lost while it goes on.
     imagesFenced = true;
@@ -3220,7 +3264,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // The package is that of the release, so the release names it.
         const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
-        if (!firstRecheck.ok) {
+        // The check of the package took its time, and nothing is written yet.
+        const refused = !firstRecheck.ok
+          ? firstRecheck.code
+          : (await wait(readyUnchanged))
+            ? null
+            : "UPDATE_ORIGINAL_READY_CHANGED";
+        if (refused !== null) {
           // The next Restart of this launch unpacks the package again.
           if (
             !(await wait(() =>
@@ -3231,7 +3281,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               status: "unknown",
               code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
             };
-          return { status: "blocked", code: firstRecheck.code };
+          return { status: "blocked", code: refused };
         }
         const operationId = randomBytes(16).toString("hex");
         const operationRoot = path.join(root, operationId);
@@ -3258,7 +3308,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         ensureActive();
         if (quitContext) keepAdmission = true;
         retained = { ...retained, preparation: preparing };
-        await wait(() => writeRecord(readyFile, retained, ensureActive));
+        await wait(() => writeReady(ensureActive));
         if (quitContext)
           await wait(() =>
             writeRecord(
@@ -3283,7 +3333,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           try {
             await wait(() => removePreparedCopy(preparing, ensureActive));
             retained = { ...retained, preparation: undefined };
-            await wait(() => writeRecord(readyFile, retained, ensureActive));
+            await wait(() => writeReady(ensureActive));
           } catch {
             ensureActive();
             await wait(() =>
@@ -3327,10 +3377,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
           retained = { ...retained, operation: null, preparation: preparing };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           await wait(() => removePreparedCopy(preparing, ensureActive));
           retained = { ...retained, preparation: undefined };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           keepAdmission = false;
           return { status: "blocked", code: finalRecheck.code };
         }
@@ -3343,7 +3393,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // Durable dispatch intent precedes launch. A failed commit may already
         // have persisted dispatch, so keep admission even when its sync fails.
         keepAdmission = true;
-        await wait(() => writeRecord(readyFile, retained, ensureActive));
+        await wait(() => writeReady(ensureActive));
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),
         );
@@ -3403,9 +3453,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                   ...retained!,
                   helper: { pid: spawned.pid, processStart: null },
                 };
-                await wait(() =>
-                  writeRecord(readyFile, retained, ensureActive),
-                );
+                await wait(() => writeReady(ensureActive));
                 retained = {
                   ...retained,
                   helper: {
@@ -3415,9 +3463,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                     ),
                   },
                 };
-                await wait(() =>
-                  writeRecord(readyFile, retained, ensureActive),
-                );
+                await wait(() => writeReady(ensureActive));
               },
             },
           ).then((handoff) => {
@@ -3453,10 +3499,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             helper: null,
             preparation: preparing,
           };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           await wait(() => removePreparedCopy(preparing, ensureActive));
           retained = { ...retained, preparation: undefined };
-          await wait(() => writeRecord(readyFile, retained, ensureActive));
+          await wait(() => writeReady(ensureActive));
           operation = null;
           keepAdmission = false;
           return {

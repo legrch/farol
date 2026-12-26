@@ -326,12 +326,15 @@ export function diskFull(error: unknown): boolean {
   return code === "ENOSPC" || code === "EDQUOT";
 }
 
+/** A record as `writeRecord` leaves it. */
+export const recordBytes = (value: unknown) => `${JSON.stringify(value)}\n`;
+
 export async function writeRecord(
   file: string,
   value: unknown,
   beforeEffect: () => void = () => undefined,
 ): Promise<void> {
-  const bytes = `${JSON.stringify(value)}\n`;
+  const bytes = recordBytes(value);
   if (Buffer.byteLength(bytes) > MAX_RECORD_BYTES)
     throw new Error("UPDATE_RECORD_OVERSIZED");
   const temporary = `${file}.${randomBytes(12).toString("hex")}`;

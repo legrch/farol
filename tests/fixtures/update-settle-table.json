@@ -450,6 +450,33 @@
       "after": {}
     },
     {
+      "name": "step 0, the marker names an operation whose folder is gone",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation"
+      },
+      "answer": "ready",
+      "after": {
+        "package-cleanup-pending.json": null
+      },
+      "closed": {
+        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        "after": {}
+      }
+    },
+    {
+      "name": "step 0, the marker names an operation that is no folder",
+      "files": {
+        "ready.json": "ready",
+        "package-cleanup-pending.json": "cleanup of an archive and an operation",
+        "operation": {
+          "raw": "{}\n"
+        }
+      },
+      "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      "after": {}
+    },
+    {
       "name": "step 0, the marker and an extraction that was kept",
       "cleanup": "kept",
       "files": {
@@ -564,6 +591,14 @@
       "after": {
         "ready.json": "ready, helper refused",
         "operation/staged.app/": null
+      },
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {
+          "ready.json": "ready, helper refused",
+          "operation/staged.app/": null
+        }
       }
     },
     {
@@ -574,7 +609,12 @@
         "operation-refusal.json": "refusal of a helper that never began"
       },
       "answer": "ready",
-      "after": {}
+      "after": {},
+      "core": {
+        "answer": "ready",
+        "blockedBy": "UPDATE_HELPER_NOT_STARTED",
+        "after": {}
+      }
     },
     {
       "name": "a preparation that has a journal",

@@ -41,8 +41,8 @@ func TestASettlementSaysOnlyWhatItHas(t *testing.T) {
 	for want, settled := range map[string]*owner.SettleResult{
 		`{"outcome":"idle"}`: {Outcome: owner.Idle},
 		`{"outcome":"settled","phase":"rolled_back","declinedBuildId":"` + digest + `"}`: {Outcome: owner.Ended, Phase: "rolled_back", Declined: digest},
-		`{"outcome":"ready","handle":"/h","manifest":{"a":1},"blockedBy":"UPDATE_HELPER_NOT_STARTED"}`: {
-			Outcome: owner.Offered, Handle: "/h", Manifest: []byte(`{"a":1}`), BlockedBy: "UPDATE_HELPER_NOT_STARTED",
+		`{"outcome":"ready","handle":"/h","downloadId":"cccccccccccccccccccccccccccccccc","record":"` + digest + `","manifest":{"a":1},"blockedBy":"UPDATE_HELPER_NOT_STARTED"}`: {
+			Outcome: owner.Offered, Handle: "/h", ID: "cccccccccccccccccccccccccccccccc", Record: digest, Manifest: []byte(`{"a":1}`), BlockedBy: "UPDATE_HELPER_NOT_STARTED",
 		},
 	} {
 		got, err := json.Marshal(settledOf(settled))

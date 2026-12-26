@@ -104,7 +104,7 @@ func (machine) Pending(string) (*delivery.Intent, error)       { return nil, nil
 func (machine) Begin(string, delivery.Intent) error            { return nil }
 func (machine) Settle(string) error                            { return nil }
 func (machine) Interrupt(string, delivery.Intent, int64) error { return nil }
-func (machine) Offer(string, delivery.Ready) error             { return nil }
+func (machine) Offer(string, delivery.Ready) (string, error)   { return digest, nil }
 func (machine) Publisher(string) installdomain.SignedRecords {
 	return installdomain.SignedRecords{}
 }
@@ -127,9 +127,11 @@ func (machine) Booted() (int64, bool)            { return 0, false }
 // restarts are the records of restarts, of which there are none.
 type restarts struct{ repo.SettlementRecords }
 
-func (restarts) Marker(string) (*settled.Marker, error)           { return nil, nil }
-func (restarts) Restore(string) (*settled.Restore, error)         { return nil, nil }
-func (restarts) Ready(string) (*settled.Kept, int64, error)       { return nil, 0, nil }
+func (restarts) Marker(string) (*settled.Marker, error)   { return nil, nil }
+func (restarts) Restore(string) (*settled.Restore, error) { return nil, nil }
+func (restarts) Ready(string) (*settled.Kept, settled.Record, error) {
+	return nil, settled.Record{}, nil
+}
 func (restarts) Receipt(string) (*settled.Receipt, []byte, error) { return nil, nil, nil }
 
 func newWorld() *world {

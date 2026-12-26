@@ -21,7 +21,7 @@ var kept = RetainCommand{Root: root, Handle: at + "/handle"}
 func TestRetainOffersBeforeItLetsAnythingGo(t *testing.T) {
 	m := newMachine()
 	s := m.downloaded(t)
-	if _, err := s.Retain(t.Context(), kept); err != nil {
+	if got, err := s.Retain(t.Context(), kept); err != nil || got.Record != "the offer" {
 		t.Fatal(err)
 	}
 	m.took(t, "offer", "remove package", "settle")

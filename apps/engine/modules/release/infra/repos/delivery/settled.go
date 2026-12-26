@@ -46,7 +46,8 @@ const (
 var (
 	_ repo.SettlementRecords = (*Repo)(nil)
 
-	controls = regexp.MustCompile("[\x00-\x1f\x7f]")
+	controls    = regexp.MustCompile("[\x00-\x1f\x7f]")
+	refusalForm = regexp.MustCompile(`^[0-9a-f]{32}-refusal\.json$`)
 )
 
 func operationOf(op codec.Operation) release.Operation {
@@ -84,7 +85,10 @@ func keptOf(r codec.Retained) settled.Kept {
 // find reads a record. One that is no record at all is a failure with a code; none
 // is nil without an error.
 func (r *Repo) find(root, name string) ([]byte, time.Time, error) {
-	data, written, err := r.read(root, name)
+	return judged(r.read(root, name))
+}
+
+func judged(data []byte, written time.Time, err error) ([]byte, time.Time, error) {
 	if errors.Is(err, codec.Invalid) || err == nil && data != nil && codec.Damaged(data) {
 		return nil, time.Time{}, delivery.Uncertain(settled.RecordInvalid)
 	}
@@ -92,17 +96,17 @@ func (r *Repo) find(root, name string) ([]byte, time.Time, error) {
 }
 
 // Ready reads the update that waits for the owner.
-func (r *Repo) Ready(root string) (*settled.Kept, int64, error) {
+func (r *Repo) Ready(root string) (*settled.Kept, settled.Record, error) {
 	data, written, err := r.find(root, readyFile)
 	if err != nil || data == nil {
-		return nil, 0, err
+		return nil, settled.Record{}, err
 	}
 	record, err := codec.DecodeRetained(data)
 	if err != nil {
-		return nil, 0, err
+		return nil, settled.Record{}, err
 	}
 	kept := keptOf(*record)
-	return &kept, written.UnixMilli(), nil
+	return &kept, settled.Record{Digest: digestOf(data), Written: written.UnixMilli()}, nil
 }
 
 // Receipt reads that of the last settled update.
@@ -187,9 +191,43 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 
 // Bound compares the whole binding.
 func (r *Repo) Bound(root string, op release.Operation, shared bool) bool {
-	want, ok := slot.Bytes(op, shared)
 	data, _, err := r.read(filepath.Join(root, op.ID), settled.Binding)
-	return ok && err == nil && bytes.Equal(data, want)
+	return err == nil && binds(data, op, shared)
+}
+
+func binds(data []byte, op release.Operation, shared bool) bool {
+	want, ok := slot.Bytes(op, shared)
+	return ok && bytes.Equal(data, want)
+}
+
+// Refused looks at every refusal beside the folders of the operations.
+func (r *Repo) Refused(root string, target release.Build, code string) (bool, error) {
+	directory, err := stage.Private(root)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = directory.Close() }()
+	names, err := directory.Readdirnames(-1)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range names {
+		if !refusalForm.MatchString(name) {
+			continue
+		}
+		data, _, err := judged(Read(int(directory.Fd()), name))
+		var is struct {
+			Schema, Action, Code string
+			Operation            codec.Operation
+		}
+		if err != nil || json.Unmarshal(data, &is) != nil {
+			return true, nil
+		}
+		if is.Schema == refusalSchema && is.Action == "apply" && is.Code == code && operationOf(is.Operation).Target == target {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Entries lists the folder of an operation.
@@ -279,11 +317,13 @@ func (r *Repo) keep(root, name string, value any, read func([]byte) error) error
 }
 
 // Keep writes the update that waits for the owner.
-func (r *Repo) Keep(root string, kept settled.Kept) error {
-	return r.keep(root, readyFile, keptFields(kept), func(data []byte) error {
+func (r *Repo) Keep(root string, kept settled.Kept) (digest string, err error) {
+	err = r.keep(root, readyFile, keptFields(kept), func(data []byte) error {
+		digest = digestOf(data)
 		_, err := codec.DecodeRetained(data)
 		return err
 	})
+	return digest, err
 }
 
 // KeepReceipt writes that of a settled update over the last one.
@@ -364,21 +404,30 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 	return r.system.sync(directory)
 }
 
-// DropCopy removes the copy through the folder that has it.
-func (r *Repo) DropCopy(root string, op release.Operation) error {
-	path := filepath.Join(root, op.ID)
-	directory, err := stage.Private(path)
+// DropCopy checks the folder and removes the copy through one handle on it, so what
+// takes its place meanwhile keeps its own.
+func (r *Repo) DropCopy(root string, op release.Operation, shared bool) error {
+	held, err := hold(root, op.ID)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = directory.Close() }()
-	held, err := os.OpenRoot(path)
+	defer held.close()
+	names, err := held.itself.Readdirnames(-1)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = held.Close() }()
+	binding, _, err := Read(int(held.itself.Fd()), settled.Binding)
+	if err != nil || !binds(binding, op, shared) || !settled.Removable(names) {
+		return errors.Join(errChanged, err)
+	}
 	trace.Step("rm " + settled.Copy)
-	return held.RemoveAll(settled.Copy)
+	if err := r.system.clear(held.below, settled.Copy); err != nil {
+		return err
+	}
+	if err := r.system.sync(held.itself); err != nil {
+		return err
+	}
+	return held.placed()
 }
 
 // DropReady removes the update that waited for the owner.
@@ -387,12 +436,9 @@ func (r *Repo) DropReady(root string) error { return r.remove(root, readyFile) }
 // DropRestore removes a way back.
 func (r *Repo) DropRestore(root string) error { return r.remove(root, restoreFile) }
 
-// DropMarker reads the marker again, as strictly as before, right before it goes.
+// DropMarker reads the marker again, as strictly as before, and removes it through
+// the same handle on its folder.
 func (r *Repo) DropMarker(root string, marker settled.Marker, is lease.Place) error {
-	again, _, err := r.find(root, fenceFile)
-	if err != nil || !bytes.Equal(again, marker.Raw) {
-		return errors.Join(errChanged, err)
-	}
 	directory, err := stage.Private(root)
 	if err != nil {
 		return err
@@ -402,5 +448,9 @@ func (r *Repo) DropMarker(root string, marker settled.Marker, is lease.Place) er
 	if err := unix.Fstat(int(directory.Fd()), &held); err != nil || !Leads(held, delivery.Identity{Device: strconv.FormatUint(is.Device, 10), Inode: strconv.FormatUint(is.Inode, 10)}) {
 		return errors.Join(errChanged, err)
 	}
-	return r.remove(root, fenceFile)
+	again, _, err := judged(Read(int(directory.Fd()), fenceFile))
+	if err != nil || !bytes.Equal(again, marker.Raw) {
+		return errors.Join(errChanged, err)
+	}
+	return r.drop(directory, fenceFile)
 }

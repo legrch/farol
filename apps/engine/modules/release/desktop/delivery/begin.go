@@ -146,8 +146,11 @@ func (a *Adapter) byHandle(b wire.ReleaseDeliveryBegin) run {
 	}
 	return func(ctx context.Context, _ *work) (any, error) {
 		if b.Kind == "retain" {
-			_, err := a.service.Retain(ctx, owner.RetainCommand{Root: b.Root, Handle: body.Handle})
-			return struct{}{}, err
+			retained, err := a.service.Retain(ctx, owner.RetainCommand{Root: b.Root, Handle: body.Handle})
+			if err != nil {
+				return nil, err
+			}
+			return wire.ReleaseDeliveryRetained{Record: retained.Record}, nil
 		}
 		_, err := a.service.Discard(ctx, owner.DiscardCommand{Handle: body.Handle})
 		return struct{}{}, err

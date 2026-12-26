@@ -166,12 +166,12 @@ func (m *machine) Settle(string) error {
 
 func (m *machine) Interrupt(string, delivery.Intent, int64) error { return m.step("interrupted") }
 
-func (m *machine) Offer(_ string, ready delivery.Ready) error {
+func (m *machine) Offer(_ string, ready delivery.Ready) (string, error) {
 	if err := m.step("offer"); err != nil {
-		return err
+		return "", err
 	}
 	m.ready = &ready
-	return nil
+	return "the offer", nil
 }
 
 func (m *machine) Publisher(at string) installdomain.SignedRecords {

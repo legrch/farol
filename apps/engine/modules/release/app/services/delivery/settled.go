@@ -44,12 +44,14 @@ const (
 )
 
 // SettleResult is what a start found. Phase is that of a restart that ended just
-// now, Declined the build a restart did not leave installed, BlockedBy why a ready
+// now, Declined the build a restart did not leave installed. The rest is of a ready
+// update: Record is the digest of the record that was admitted, and BlockedBy why the
 // update is still here though a restart was asked for.
 type SettleResult struct {
 	Outcome         Outcome
 	Phase, Declined string
 	Handle, Notes   string
+	ID, Record      string
 	Manifest        []byte
 	BlockedBy       delivery.Code
 }
@@ -63,9 +65,14 @@ type start struct {
 	raw     []byte
 	// ready is whether kept is offered, and not what a receipt remembers.
 	ready    bool
-	written  int64
+	record   settled.Record
 	kept     settled.Kept
 	manifest selection.Manifest
+}
+
+// target is the build of the update.
+func (at *start) target() release.Build {
+	return release.Build{Digest: at.manifest.ArtifactSha256, Version: at.manifest.Version, BuildID: at.manifest.BuildID}
 }
 
 // Settle ends what an earlier process of Farol left of an update, first of all
@@ -112,8 +119,13 @@ func (s *Service) unfence(root string, marker settled.Marker) error {
 		return unknown
 	}
 	if id != "" {
-		if left, err := s.Folders.Look(root+"/"+id, settled.Copy); err != nil || left != nil {
+		// The folder of an operation that is gone holds no copy.
+		if folder, err := s.Folders.Look(root, id); err != nil {
 			return unknown
+		} else if folder != nil {
+			if left, err := s.Folders.Look(root+"/"+id, settled.Copy); err != nil || left != nil {
+				return unknown
+			}
 		}
 	}
 	if err := s.Updates.DropMarker(root, marker, *s.cleanup.Root); err != nil {
@@ -186,12 +198,12 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 	if at.pending, err = s.Updates.Restore(at.Root); err != nil {
 		return false, unread(err)
 	}
-	kept, written, err := s.Updates.Ready(at.Root)
+	kept, record, err := s.Updates.Ready(at.Root)
 	if err != nil {
 		return false, unread(err)
 	}
 	if kept != nil {
-		at.ready, at.written, at.kept = true, written, *kept
+		at.ready, at.record, at.kept = true, record, *kept
 		return false, nil
 	}
 	if at.intent != nil {
@@ -248,8 +260,7 @@ func (s *Service) admit(at *start) error {
 		return delivery.Uncertain(delivery.Code(refusal))
 	}
 	at.manifest = read.Manifest
-	target := release.Build{Digest: at.manifest.ArtifactSha256, Version: at.manifest.Version, BuildID: at.manifest.BuildID}
-	if first != nil && (first.Target != target || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
+	if first != nil && (first.Target != at.target() || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
 		return delivery.Uncertain(settled.IdentityMismatch)
 	}
 	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
@@ -322,16 +333,20 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 // withdraw removes the copy, and then the word that one was being made.
 func (s *Service) withdraw(at *start, op release.Operation) error {
 	unknown := delivery.Uncertain(settled.Unavailable)
-	entries, err := s.Updates.Entries(at.Root, op)
-	if err != nil || !settled.Removable(entries) || s.Updates.DropCopy(at.Root, op) != nil ||
-		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) {
+	if s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot) != nil {
 		return unknown
 	}
 	at.kept.Preparation = nil
-	if s.Updates.Keep(at.Root, at.kept) != nil {
+	if s.keep(at) != nil {
 		return unknown
 	}
 	return nil
+}
+
+// keep writes the record of the ready update, which is then the one that counts.
+func (s *Service) keep(at *start) (err error) {
+	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept)
+	return err
 }
 
 // end settles a restart whose helper may have done anything between nothing and
@@ -397,21 +412,17 @@ func (s *Service) end(ctx context.Context, at *start) (*SettleResult, error) {
 // last start of the Mac.
 func (s *Service) undispatched(at *start) bool {
 	boot, known := s.Processes.Booted()
-	return known && settled.Undispatched(at.kept, at.written, boot)
+	return known && settled.Undispatched(at.kept, at.record.Written, boot)
 }
 
-// refuse ends a restart that did not begin as that of a helper which refused it.
+// refuse ends a restart that did not begin as that of a helper which refused it. The
+// refusal stays, and holds the update for the owner at every later start.
 func (s *Service) refuse(at *start, op release.Operation) error {
 	at.kept.Operation, at.kept.Named, at.kept.Helper, at.kept.Preparation = nil, true, nil, &op
-	if s.Updates.KeepRefusal(at.Root, op, settled.NotStarted) != nil || s.Updates.Keep(at.Root, at.kept) != nil {
+	if s.Updates.KeepRefusal(at.Root, op, settled.NotStarted) != nil || s.keep(at) != nil {
 		return delivery.Uncertain(settled.Unavailable)
 	}
-	if err := s.withdraw(at, op); err != nil {
-		return err
-	}
-	// The source may still have to be asked for, and the word must outlast that.
-	s.blockedBy = settled.HelperNotStarted
-	return nil
+	return s.withdraw(at, op)
 }
 
 // close writes how a restart ended. The record it began with goes last.
@@ -501,7 +512,12 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 	if at.intent != nil && s.Records.Settle(at.Root) != nil {
 		return nil, unknown
 	}
-	result := &SettleResult{Outcome: Offered, Handle: at.kept.Handle, Manifest: at.kept.Manifest, BlockedBy: s.blockedBy}
+	result := &SettleResult{Outcome: Offered, Handle: at.kept.Handle, ID: at.kept.ID, Record: at.record.Digest, Manifest: at.kept.Manifest}
+	if refused, err := s.Updates.Refused(at.Root, at.target(), settled.NotStarted); err != nil {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	} else if refused {
+		result.BlockedBy = settled.HelperNotStarted
+	}
 	if at.kept.Notes != nil {
 		result.Notes = *at.kept.Notes
 	}

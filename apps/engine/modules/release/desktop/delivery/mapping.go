@@ -62,7 +62,7 @@ func foundOf(candidate *selection.Candidate) (any, error) {
 func settledOf(settled *owner.SettleResult) wire.ReleaseDeliverySettled {
 	return wire.ReleaseDeliverySettled{
 		Outcome: string(settled.Outcome), Phase: some(settled.Phase), DeclinedBuildId: some(settled.Declined),
-		Handle: some(settled.Handle), Manifest: settled.Manifest, Notes: some(settled.Notes), BlockedBy: some(string(settled.BlockedBy)),
+		Handle: some(settled.Handle), DownloadId: some(settled.ID), Record: some(settled.Record), Manifest: settled.Manifest, Notes: some(settled.Notes), BlockedBy: some(string(settled.BlockedBy)),
 	}
 }
 

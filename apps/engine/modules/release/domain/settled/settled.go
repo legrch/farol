@@ -11,7 +11,6 @@ import (
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -59,6 +58,13 @@ type Kept struct {
 	// Named is whether the record says anything of a helper, Helper what.
 	Named  bool
 	Helper *release.Helper
+}
+
+// Record is a record as it lies on the disk: the digest of its exact content, and
+// when it was written, in milliseconds.
+type Record struct {
+	Digest  string
+	Written int64
 }
 
 // ArchiveGone is whether the archive holds no bytes any more.
@@ -207,8 +213,14 @@ const (
 	Log     = "helper.log.jsonl"
 )
 
+// clockStep is by how much the clock may have been set between a record and the
+// start of the Mac. Both are instants, so no zone comes into it.
+const clockStep = 10 * 60_000
+
 // Undispatched is whether nothing can have come of an operation whose helper has
-// no name: what started it was over before the Mac last started.
+// no name: what started it was over before the Mac last started. Such a helper did
+// nothing, whether it ran or not: its request is sent only once its process id is on
+// the disk.
 func Undispatched(kept Kept, written, boot int64) bool {
-	return kept.Helper == nil && lease.Before(written, boot)
+	return kept.Helper == nil && boot-written > clockStep
 }

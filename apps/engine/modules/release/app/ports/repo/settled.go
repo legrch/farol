@@ -12,9 +12,8 @@ import (
 // damaged is a *delivery.Failure, any other error one that says nothing. An error
 // of a write leaves open whether it took place.
 type SettlementRecords interface {
-	// Ready is the update that was offered, and when its record was written, in
-	// milliseconds.
-	Ready(root string) (kept *settled.Kept, written int64, err error)
+	// Ready is the update that was offered, and its record.
+	Ready(root string) (kept *settled.Kept, record settled.Record, err error)
 	// Receipt is that of the last settled update, with its exact content.
 	Receipt(root string) (receipt *settled.Receipt, raw []byte, err error)
 	// Restore is that of a way back.
@@ -30,8 +29,13 @@ type SettlementRecords interface {
 	// Entries are the names in the folder of the operation.
 	Entries(root string, op release.Operation) ([]string, error)
 
-	// Keep writes the record of the ready update, KeepReceipt that of a settled one.
-	Keep(root string, kept settled.Kept) error
+	// Refused is whether KeepRefusal, or a Farol before it, left this code for a
+	// restart into this very build. One that says nothing legible counts as well.
+	Refused(root string, target release.Build, code string) (bool, error)
+
+	// Keep writes the record of the ready update and gives the digest of its content,
+	// KeepReceipt writes that of a settled one.
+	Keep(root string, kept settled.Kept) (digest string, err error)
 	KeepReceipt(root string, receipt settled.Receipt, at int64) error
 	// KeepRefusal says that the helper of the operation did nothing, KeepExit the
 	// same of the helper of a way back.
@@ -43,10 +47,11 @@ type SettlementRecords interface {
 	// Archive keeps the exact content of a receipt in the folder of its operation.
 	Archive(root string, op release.Operation, raw []byte) error
 
-	// DropCopy removes the copy in the folder of an operation. DropReady and
+	// DropCopy removes the copy in the folder of an operation, if the folder is bound
+	// to the slot and holds only what may be there while a copy is made. DropReady and
 	// DropRestore remove a record, DropMarker one whose content is still that, in the
 	// very root that a cleanup saw.
-	DropCopy(root string, op release.Operation) error
+	DropCopy(root string, op release.Operation, shared bool) error
 	DropReady(root string) error
 	DropRestore(root string) error
 	DropMarker(root string, marker settled.Marker, is lease.Place) error

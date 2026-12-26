@@ -7327,6 +7327,16 @@
         "downloadId": { "type": "string", "pattern": "^[a-f0-9]{32}$" }
       }
     },
+    "ReleaseDeliveryRetained": {
+      "type": "object",
+      "fields": {
+        "record": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "The digest of the record of the ready update."
+        }
+      }
+    },
     "ReleaseDeliveryOpened": {
       "type": "object",
       "fields": {
@@ -7393,6 +7403,18 @@
           "minBytes": 1,
           "maxBytes": 16384,
           "optional": true
+        },
+        "downloadId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$",
+          "optional": true,
+          "description": "The download that brought the ready update in. An old one has none."
+        },
+        "record": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true,
+          "description": "The digest of the record of the ready update. A restart writes over this one alone."
         },
         "manifest": { "type": "json", "optional": true },
         "notes": { "type": "string", "maxBytes": 16384, "optional": true },

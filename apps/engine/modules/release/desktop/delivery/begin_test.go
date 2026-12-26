@@ -29,7 +29,7 @@ func TestAnUpdateIsBroughtIn(t *testing.T) {
 		{"settle", `{"outcome":"idle"}`, starting},
 		{"find", string(found), installed},
 		{"download", `{"handle":"` + kept["handle"].(string) + `","downloadId":"cccccccccccccccccccccccccccccccc"}`, chosen},
-		{"retain", `{}`, kept},
+		{"retain", `{"record":"` + digest + `"}`, kept},
 		{"verify", `{"app":"/unpacked/Farol.app"}`, again},
 		{"discard", `{}`, map[string]any{"handle": "/h"}},
 		{"reclaim", `{}`, pack},

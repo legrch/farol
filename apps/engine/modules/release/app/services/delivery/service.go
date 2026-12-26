@@ -50,8 +50,6 @@ type Service struct {
 	opened *opened
 	// cleanup is what the cleanup of this start said.
 	cleanup *lease.Report
-	// blockedBy is why the update this start found ready was not installed.
-	blockedBy delivery.Code
 }
 
 type opened struct {

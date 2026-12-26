@@ -78,9 +78,21 @@ func TestOnlyWhatARestartMakesFirstIsUntouched(t *testing.T) {
 }
 
 func TestAHelperWithoutANameIsOverOnlyBehindABoot(t *testing.T) {
-	const day = 24 * 60 * 60 * 1000
-	if !Undispatched(Kept{}, 1, 2*day) || Undispatched(Kept{}, 1, day) || Undispatched(Kept{Helper: &release.Helper{PID: 5}}, 1, 2*day) {
-		t.Error("the margin of the leases does not hold")
+	const minute = 60_000
+	for _, row := range []struct {
+		helper        *release.Helper
+		written, boot int64
+		want          bool
+	}{
+		{nil, minute, 11*minute + 1, true},
+		{nil, minute, 11 * minute, false},
+		{nil, minute, minute, false},
+		{nil, 11 * minute, minute, false},
+		{&release.Helper{PID: 5}, minute, 100 * minute, false},
+	} {
+		if Undispatched(Kept{Helper: row.helper}, row.written, row.boot) != row.want {
+			t.Errorf("%+v", row)
+		}
 	}
 }
 

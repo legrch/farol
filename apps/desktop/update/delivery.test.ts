@@ -82,7 +82,7 @@ describe("the update that Go brings in", () => {
       done({ outcome: "settled", phase: "completed" }),
       done({ manifest, notes: "notes" }),
       done({ handle: "/h", downloadId: id }),
-      done({}),
+      done({ record: digest }),
       done({ app: "/a" }),
       done({}),
       done({}),
@@ -100,7 +100,10 @@ describe("the update that Go brings in", () => {
       ok: true,
       value: { handle: "/h", downloadId: id },
     });
-    await delivery.retain("/h");
+    expect(await delivery.retain("/h")).toEqual({
+      ok: true,
+      value: { record: digest },
+    });
     const archive = { handle: "/h", downloadId: id, manifest };
     expect(await delivery.verify(archive)).toEqual({
       ok: true,

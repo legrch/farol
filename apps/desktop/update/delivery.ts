@@ -12,6 +12,7 @@ import {
   type ReleaseDeliveryFound,
   type ReleaseDeliveryImage,
   type ReleaseDeliveryOpened,
+  type ReleaseDeliveryRetained,
   type ReleaseDeliverySettle,
   type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
@@ -125,7 +126,7 @@ export class UpdateDelivery {
   }
 
   /** Offers the package that download returned. */
-  retain(handle: string): Promise<Delivered<unknown>> {
+  retain(handle: string): Promise<Delivered<ReleaseDeliveryRetained>> {
     return this.run("retain", { handle });
   }
 
@@ -246,7 +247,7 @@ export class UpdateDelivery {
 const results = {
   find: "ReleaseDeliveryFound",
   download: "ReleaseDeliveryStaged",
-  retain: "Empty",
+  retain: "ReleaseDeliveryRetained",
   verify: "ReleaseDeliveryOpened",
   discard: "Empty",
   reclaim: "Empty",

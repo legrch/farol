@@ -36,7 +36,9 @@ type settling struct {
 	steps   []string
 	ready   *settled.Kept
 	receipt *settled.Receipt
-	written int64
+	record  settled.Record
+	// refused is whether a refusal is on the disk.
+	refused bool
 	booted  int64
 	slot    farol.Build
 	journal *farol.Journal
@@ -63,17 +65,17 @@ func (s *settling) Restore(string) (*settled.Restore, error) { return nil, nil }
 func (s *settling) Receipt(string) (*settled.Receipt, []byte, error) {
 	return s.receipt, nil, nil
 }
-func (s *settling) Ready(string) (*settled.Kept, int64, error) {
+func (s *settling) Ready(string) (*settled.Kept, settled.Record, error) {
 	if s.ready == nil {
-		return nil, 0, nil
+		return nil, settled.Record{}, nil
 	}
 	is := *s.ready
-	return &is, s.written, nil
+	return &is, s.record, nil
 }
 func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { return s.journal, nil }
 func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool     { return shared == s.shared }
 func (s *settling) Entries(string, farol.Operation) ([]string, error)       { return s.entries, nil }
-func (s *settling) Keep(_ string, is settled.Kept) error {
+func (s *settling) Keep(_ string, is settled.Kept) (string, error) {
 	step := "ready"
 	if is.Operation != nil {
 		step += " operation"
@@ -82,22 +84,26 @@ func (s *settling) Keep(_ string, is settled.Kept) error {
 		step += " preparation"
 	}
 	if err := s.step(step); err != nil {
-		return err
+		return "", err
 	}
-	s.ready = &is
-	return nil
+	s.ready, s.record.Digest = &is, step
+	return step, nil
 }
 func (s *settling) KeepReceipt(_ string, is settled.Receipt, _ int64) error {
 	return s.step("receipt " + is.Phase)
 }
 func (s *settling) KeepRefusal(_ string, _ farol.Operation, code string) error {
+	s.refused = true
 	return s.step("refusal " + code)
+}
+func (s *settling) Refused(_ string, target farol.Build, code string) (bool, error) {
+	return s.refused && target == after && code == settled.NotStarted, nil
 }
 func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, phase string) error {
 	return s.step("journal " + phase)
 }
-func (s *settling) DropCopy(string, farol.Operation) error { return s.step("drop copy") }
-func (s *settling) DropReady(string) error                 { s.ready = nil; return s.step("drop ready") }
+func (s *settling) DropCopy(string, farol.Operation, bool) error { return s.step("drop copy") }
+func (s *settling) DropReady(string) error                       { s.ready = nil; return s.step("drop ready") }
 
 func (s *settling) Holds(_ context.Context, _ string, build farol.Build) (bool, error) {
 	held := s.slot == build
@@ -111,7 +117,7 @@ func (s *settling) Holds(_ context.Context, _ string, build farol.Build) (bool, 
 func restarted(helper *farol.Helper) *machine {
 	m := newMachine()
 	m.update = settling{
-		slot: before, written: 1, entries: []string{settled.Binding, settled.Copy},
+		slot: before, record: settled.Record{Digest: "restart", Written: 1}, entries: []string{settled.Binding, settled.Copy},
 		ready: &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Operation: &restart, Named: true, Helper: helper},
 	}
 	return m
@@ -134,31 +140,46 @@ func (s *settling) wrote(t *testing.T, want ...string) {
 var refused = []string{"refusal helper_not_started", "ready preparation", "drop copy", "ready"}
 
 func TestARestartThatDidNotBeginIsReadyAgain(t *testing.T) {
-	const day = 24 * 60 * 60 * 1000
+	const minute = 60_000
 	for name, row := range map[string]struct {
 		helper *farol.Helper
 		booted int64
+		slot   string
 	}{
-		"its helper ended":                          {&farol.Helper{PID: 5}, 0},
-		"it named no helper, and the Mac restarted": {nil, 2 * day},
+		"its helper ended":                          {&farol.Helper{PID: 5}, 0, userSlot},
+		"it named no helper, and the Mac restarted": {nil, 11 * minute, userSlot},
+		"the same in the shared slot":               {nil, 11 * minute, sharedSlot},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := restarted(row.helper)
-			m.update.booted = row.booted
+			m.update.booted, m.update.shared = row.booted, row.slot == sharedSlot
+			start := func(source *Source) SettleCommand {
+				command := starting(before, source)
+				command.Slot = row.slot
+				return command
+			}
 			s := m.service()
-			got, err := s.Settle(t.Context(), starting(before, nil))
+			got, err := s.Settle(t.Context(), start(nil))
 			if err != nil || got.Outcome != Asked {
 				t.Fatalf("%+v %v", got, err)
 			}
 			m.update.wrote(t, refused...)
-			got, err = s.Settle(t.Context(), starting(before, &Source{Digest: "f"}))
-			if err != nil || got.Outcome != Offered || got.BlockedBy != settled.HelperNotStarted || got.Handle != "/handle" {
+			got, err = s.Settle(t.Context(), start(&Source{Digest: "f"}))
+			if err != nil || got.Outcome != Offered || got.BlockedBy != settled.HelperNotStarted || got.Handle != "/handle" || got.Record != "ready" {
 				t.Fatalf("%+v %v", got, err)
 			}
 			m.update.wrote(t, refused...)
 			if m.cleaned != 1 {
 				t.Errorf("cleaned %d times", m.cleaned)
 			}
+			// The refusal outlives the process that wrote it.
+			for range 2 {
+				got, err = m.service().Settle(t.Context(), start(&Source{Digest: "f"}))
+				if err != nil || got.Outcome != Offered || got.BlockedBy != settled.HelperNotStarted || got.Record != "ready" {
+					t.Fatalf("a later start: %+v %v", got, err)
+				}
+			}
+			m.update.wrote(t, refused...)
 		})
 	}
 }

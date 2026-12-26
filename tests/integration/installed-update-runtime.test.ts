@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -1770,6 +1771,10 @@ describe("installed updater composition (disposable filesystem and mocked native
   // Go plays only its part of the exchange here: it asks for one effect, and does
   // each work of an update as its test says, or at once.
   function scriptedCore(results: Record<string, object> = {}) {
+    const nothing: Record<string, object> = {
+      settle: { outcome: "idle" },
+      retain: { record: "0".repeat(64) },
+    };
     const methods: string[] = [];
     const answers: unknown[] = [];
     const works: { kind: string; body: unknown }[] = [];
@@ -1798,7 +1803,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         return ok(
           results[works.at(-1)!.kind] ?? {
             state: "done",
-            result: works.at(-1)!.kind === "settle" ? { outcome: "idle" } : {},
+            result: nothing[works.at(-1)!.kind] ?? {},
           },
         );
       const method = name.slice("release.update.".length);
@@ -1887,8 +1892,19 @@ describe("installed updater composition (disposable filesystem and mocked native
 
   /** Go's answer at a start behind the ready record that is there. */
   const stillReady = async () => {
-    const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
-    return { state: "done", result: { outcome: "ready", handle, manifest } };
+    const bytes = await fs.readFile(ready, "utf8");
+    const { handle, downloadId } = JSON.parse(bytes);
+    const record = createHash("sha256").update(bytes).digest("hex");
+    return {
+      state: "done",
+      result: {
+        outcome: "ready",
+        handle,
+        ...(downloadId ? { downloadId } : {}),
+        record,
+        manifest,
+      },
+    };
   };
 
   it("reads one profile's records in a start each owner decides", async () => {
@@ -2005,7 +2021,12 @@ describe("installed updater composition (disposable filesystem and mocked native
     const go = scriptedCore({
       settle: { state: "done", result: { outcome: "source" } },
     });
-    await recovered(go);
+    // It is told once: a second question for the source is no answer.
+    expect(await recovered(go)).toMatchObject({
+      ok: false,
+      code: "UPDATE_RECOVERY_UNAVAILABLE",
+      recoveryRequired: true,
+    });
     const [first, second, ...more] = go.works.map(
       ({ body }) => body as Record<string, unknown>,
     );
@@ -2021,13 +2042,11 @@ describe("installed updater composition (disposable filesystem and mocked native
 
   it("keeps an update whose restart did not begin, and says why", async () => {
     await (await prepared()).close();
-    const { handle } = JSON.parse(await fs.readFile(ready, "utf8"));
+    const { state, result } = await stillReady();
+    const { handle } = result;
     const blockedBy = "UPDATE_HELPER_NOT_STARTED";
     const go = scriptedCore({
-      settle: {
-        state: "done",
-        result: { outcome: "ready", handle, manifest, blockedBy },
-      },
+      settle: { state, result: { ...result, blockedBy } },
     });
     expect(await recovered(go)).toMatchObject({
       ok: true,
@@ -2035,6 +2054,77 @@ describe("installed updater composition (disposable filesystem and mocked native
       blockedBy,
     });
   });
+
+  it("reads no record of an update that Go has admitted", async () => {
+    await (await prepared()).close();
+    const settle = await stillReady();
+    await fs.unlink(ready);
+    expect(await recovered(scriptedCore({ settle }))).toMatchObject({
+      ok: true,
+      update: { handle: settle.result.handle, manifest },
+    });
+  });
+
+  it.each(["handle", "record", "manifest"])(
+    "takes no ready update without its %s",
+    async (missing) => {
+      await (await prepared()).close();
+      const { state, result } = await stillReady();
+      const go = scriptedCore({
+        settle: {
+          state,
+          result: Object.fromEntries(
+            Object.entries(result).filter(([name]) => name !== missing),
+          ),
+        },
+      });
+      expect(await recovered(go)).toMatchObject({
+        ok: false,
+        code: "UPDATE_RETAINED_MANIFEST_INVALID",
+        recoveryRequired: true,
+      });
+    },
+  );
+
+  // Another record under the same handle, which nobody has admitted.
+  it.each(["before the Restart", "while its package is checked"] as const)(
+    "writes over no record that was exchanged %s",
+    async (when) => {
+      await (await prepared()).close();
+      const root = path.dirname(ready);
+      const other = JSON.stringify({
+        ...JSON.parse(await fs.readFile(ready, "utf8")),
+        notes: "Another one",
+      });
+      const go = scriptedCore({
+        settle: await stillReady(),
+        get verify() {
+          if (when !== "before the Restart") writeFileSync(ready, other);
+          return { state: "done", result: { app: staging } };
+        },
+      });
+      const controller = (await overCore(go.core))!;
+      await controller.initialize();
+      expect(controller.snapshot().phase).toBe("ready");
+      if (when === "before the Restart") await fs.writeFile(ready, other);
+      const before = await fs.readdir(root);
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "ready",
+        blockedBy: "UPDATE_ORIGINAL_READY_CHANGED",
+      });
+      expect(await fs.readFile(ready, "utf8")).toBe(other);
+      expect(await fs.readdir(root)).toEqual(before);
+      expect(go.works.map(({ kind }) => kind)).toStrictEqual(
+        when === "before the Restart"
+          ? ["settle"]
+          : ["settle", "verify", "discard"],
+      );
+      expect(mocks.copyApp).not.toHaveBeenCalled();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
 
   it("has Go find, download and offer an update", async () => {
     const downloadId = "9".repeat(32);
