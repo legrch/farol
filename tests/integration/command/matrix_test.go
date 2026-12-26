@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 )
 
-// Without the native fixture, the seven commands that refuse every pre-effect
+// Without the native fixture, the eight commands that refuse every pre-effect
 // input in the same way (see command_test.go) still differ in how far a
 // well-formed frame of their own schema travels. This matrix feeds each of them
 // the minimal frame of every schema and records what came back. A frame of the
@@ -23,7 +23,7 @@ import (
 // at a /nonexistent root, which fails with that command's own diagnostic; a
 // foreign frame is refused earlier by the canonical-field check (exit 2, no
 // bytes). Nothing is created, read or opened outside /nonexistent, and
-// publish-installed-slot-binding is never given a valid build id, which would
+// publish-installed-slot-binding and place-verified-update are never given a valid build id, which would
 // make it read descriptor 3.
 
 const matrixRoot = "/nonexistent"
@@ -75,7 +75,8 @@ const (
 )
 
 var (
-	matrixForeign = matrixCell{2, ""}
+	invalidPlacement = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
+	matrixForeign    = matrixCell{2, ""}
 	// Frames in matrixFrames order: preserved, empty, installed-empty, prepared, bare.
 	matrixWant = map[string]struct {
 		root      string
@@ -93,19 +94,23 @@ var (
 		"inspect-prepared-empty-recovery": {applicationDevRoot, 0, true, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, {1, matrixPrepared}, {1, matrixPrepared}}},
 		// Takes no stdin: every frame is left unread.
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
+		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
 	}
 )
 
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {
 			t.Fatal("the build id of this binary would make the command read descriptor 3")
 		}
 		args = []string{"--build-id", build}
+		if command == "place-verified-update" {
+			args = append(args, "--ready-sha256", strings.Repeat("a", 64))
+		}
 	}
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "/") && !strings.HasPrefix(arg, matrixRoot+"/") {

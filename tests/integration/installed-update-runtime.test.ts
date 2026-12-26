@@ -108,6 +108,26 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   captureInstalledProcessStart: mocks.captureStart,
   startInstalledUpdateHelper: mocks.helper,
   publishInstalledOperationBinding: mocks.publishBinding,
+  placeVerifiedUpdate: async (
+    _go: unknown,
+    op: { operationId: string },
+    _location: unknown,
+    before: () => void,
+    app: string,
+    digest: string,
+  ) => {
+    before();
+    expect(
+      createHash("sha256")
+        .update(await fs.readFile(ready))
+        .digest("hex"),
+    ).toBe(digest);
+    await mocks.copyApp(
+      app,
+      path.join(path.dirname(ready), op.operationId, "staged.app"),
+    );
+    before();
+  },
 }));
 import {
   composeInstalledUpdates,
@@ -416,7 +436,7 @@ beforeEach(async () => {
   }));
   mocks.copyApp.mockImplementation(
     async (source: string, destination: string) =>
-      source.includes(".verified-")
+      source === staging || source.includes(".verified-")
         ? fs.rename(source, destination)
         : fs.cp(source, destination, {
             recursive: true,
@@ -5780,7 +5800,8 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           operation.operationId,
           "staged.app",
         );
-        await fs.rename(staged, `${staged}.original`);
+        if (boundary !== "copy failure")
+          await fs.rename(staged, `${staged}.original`);
         await fs.mkdir(staged, { mode: 0o700 });
         await fs.writeFile(path.join(staged, "sentinel"), "foreign");
       };
@@ -5788,7 +5809,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       if (boundary === "copy failure") {
         mocks.copyApp.mockImplementationOnce(async () => {
           await replaceStage();
-          throw new Error("fixture copy failure");
+          await fs.rename(staging, staged);
         });
       } else if (boundary === "final denial") {
         recheck
@@ -5830,6 +5851,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         recoveryRequired: true,
       });
       expect(staged).not.toBe("");
+      expect(await fs.readdir(staged)).toEqual(["sentinel"]);
       const bytes = await fs.readFile(ready, "utf8");
       expect(JSON.parse(bytes).stagedIdentity).toBeDefined();
       await first.restart();

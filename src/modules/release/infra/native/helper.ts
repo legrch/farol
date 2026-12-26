@@ -788,7 +788,41 @@ export async function publishInstalledOperationBinding(
   installLocation: InstalledAppLocation,
   beforeEffect: () => void = () => undefined,
 ): Promise<void> {
-  const bytes = installedSlotBindingBytes(operation, installLocation);
+  return runSlotCommand(go, operation, installLocation, beforeEffect);
+}
+
+export async function placeVerifiedUpdate(
+  go: InstalledGoSlotBindingHelper,
+  operation: InstalledBoundOperation,
+  installLocation: InstalledAppLocation,
+  beforeEffect: () => void,
+  source: string,
+  record: string,
+): Promise<void> {
+  const name = path.basename(path.dirname(source));
+  if (
+    path.basename(source) !== "Farol.app" ||
+    !/^farol-update-verify-[a-zA-Z0-9]{6}$/u.test(name) ||
+    !sha.test(record)
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(go, operation, installLocation, beforeEffect, {
+    name,
+    record,
+  });
+}
+
+async function runSlotCommand(
+  go: InstalledGoSlotBindingHelper,
+  operation: InstalledBoundOperation,
+  installLocation: InstalledAppLocation,
+  beforeEffect: () => void,
+  placement?: Readonly<{ name: string; record: string }>,
+): Promise<void> {
+  const binding = installedSlotBindingBytes(operation, installLocation);
+  const bytes = placement
+    ? Buffer.concat([Buffer.from(placement.name + "\n", "ascii"), binding])
+    : binding;
   const home = os.userInfo();
   if (
     home.uid !== process.geteuid?.() ||
@@ -858,7 +892,15 @@ export async function publishInstalledOperationBinding(
     // Inherit only the pinned operation directory; all writes occur relative to fd4.
     const child = spawn(
       executable,
-      ["publish-installed-slot-binding", "--build-id", go.buildId],
+      placement
+        ? [
+            "place-verified-update",
+            "--build-id",
+            go.buildId,
+            "--ready-sha256",
+            placement.record,
+          ]
+        : ["publish-installed-slot-binding", "--build-id", go.buildId],
       {
         cwd: "/",
         env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
@@ -906,7 +948,7 @@ export async function publishInstalledOperationBinding(
       });
     const deadline = setTimeout(
       () => stop(new Error("UPDATE_SLOT_BINDING_UNCONFIRMED")),
-      5000,
+      placement ? 605000 : 5000,
     );
     try {
       beforeEffect();
@@ -922,7 +964,8 @@ export async function publishInstalledOperationBinding(
       result.code !== 0 ||
       result.signal !== null ||
       Buffer.concat(stderr).length !== 0 ||
-      Buffer.concat(stdout).toString() !== "SLOT_BINDING_OK\n"
+      Buffer.concat(stdout).toString() !==
+        (placement ? "UPDATE_PLACED\n" : "SLOT_BINDING_OK\n")
     )
       throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
     if ((await go.qualify()) !== executable)

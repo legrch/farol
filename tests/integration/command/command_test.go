@@ -54,6 +54,7 @@ var applicationCommands = []string{
 	"observe-preserved-profile",
 	"prepare-preserved-recovery",
 	"publish-installed-slot-binding",
+	"place-verified-update",
 	"prepare-empty-recovery",
 	"inspect-empty-recovery",
 	"inspect-prepared-empty-recovery",
@@ -168,6 +169,12 @@ func applicationCases() []applicationCase {
 	refuse("publish-installed-slot-binding", silent, silentExtra, nil,
 		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2},
 		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2},
+	)
+	const badPlacement = "UPDATE_PLACEMENT_INPUT_INVALID\n"
+	invalidPlacement := &applicationCase{code: 2, diagnostics: badPlacement}
+	refuse("place-verified-update", invalidPlacement, invalidPlacement, invalidPlacement,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64), "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development", "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
 	)
 	refuse("inspect-empty-recovery",
 		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"},
@@ -289,7 +296,7 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 }
 
 func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
-	// Each of the 16 names is dispatched to its command, never to the usage
+	// Each of the 17 names is dispatched to its command, never to the usage
 	// refusal of an unknown first token. One extra argument keeps every command
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
@@ -306,8 +313,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 16 {
-		t.Errorf("commands = %d, want 16", len(applicationCommands))
+	if len(applicationCommands) != 17 {
+		t.Errorf("commands = %d, want 17", len(applicationCommands))
 	}
 }
 

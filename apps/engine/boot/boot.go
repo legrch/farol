@@ -90,6 +90,7 @@ func commandTable() (command.Table, error) {
 		deferred(recoverycommand.NewObserve, preservation),
 		deferred(recoverycommand.NewPreserve, preservation),
 		deferred(slotcommand.New, slot),
+		deferred(slotcommand.NewPlacement, func() slotcommand.Placement { return container.ReleasePlacement(BuildID) }),
 		deferred(recoverycommand.NewPrepare, recovery),
 		deferred(recoverycommand.NewInspect, recovery),
 		deferred(recoverycommand.NewInspectPrepared, recovery),

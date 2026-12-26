@@ -12,6 +12,7 @@ vi.mock("node:child_process", async (original) => ({
 }));
 import {
   publishInstalledOperationBinding,
+  placeVerifiedUpdate,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
 
@@ -266,3 +267,42 @@ it("waits for the original selected Go child after timeout and retains an unknow
   expect(fake.spawn).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
 });
+
+it.each(["UPDATE_PLACED\n", "SLOT_BINDING_OK\n", ""])(
+  "requires an exact placement response %j",
+  async (reply) => {
+    const helper = goHelper();
+    const record = "c".repeat(64);
+    const pending = placeVerifiedUpdate(
+      helper,
+      operation,
+      "shared",
+      () => undefined,
+      "/private/source/farol-update-verify-a12345/Farol.app",
+      record,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "place-verified-update",
+      "--build-id",
+      helper.buildId,
+      "--ready-sha256",
+      record,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 42]);
+    expect(Buffer.concat(request)).toEqual(
+      Buffer.concat([
+        Buffer.from("farol-update-verify-a12345\n"),
+        installedSlotBindingBytes(operation, "shared"),
+      ]),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "UPDATE_PLACED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).toHaveBeenCalledOnce();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);

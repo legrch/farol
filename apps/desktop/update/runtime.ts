@@ -49,6 +49,7 @@ import {
   installedSlotBindingBytes,
   INSTALLED_SLOT_BINDING_FILE,
   publishInstalledOperationBinding,
+  placeVerifiedUpdate,
   type InstalledAppLocation,
   startInstalledUpdateHelper,
   type InstalledUpdateOperation,
@@ -3263,6 +3264,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           handle: update.handle,
           stagedAppPath: check.stagedAppPath,
         };
+        const localBundle =
+          !delivery && check.stagedAppPath
+            ? await wait(() => fs.lstat(check.stagedAppPath!, { bigint: true }))
+            : null;
         // The package is that of the release, so the release names it.
         const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
@@ -3370,10 +3375,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         } else {
           keepAdmission = true;
           if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          const stage = path.join(operationRoot, "staged.app");
-          await wait(() => fs.mkdir(stage, { mode: 0o700 }));
-          const metadata = await wait(() => fs.lstat(stage, { bigint: true }));
+          const metadata = localBundle;
           if (
+            !metadata ||
             !metadata.isDirectory() ||
             (metadata.mode & 0o722n) !== 0o700n ||
             Number(metadata.uid) !== process.getuid?.()
@@ -3420,28 +3424,22 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             );
           const sourcePath = verified?.stagedAppPath;
           if (!sourcePath) throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          const stage = path.join(operationRoot, "staged.app");
-          const witness = retained.stagedIdentity;
-          const sourceDirectory = await wait(() => fs.lstat(sourcePath));
-          if (!witness || !sourceDirectory.isDirectory())
+          const record = readyDigest;
+          if (!record || !retained.stagedIdentity)
             throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          const entries = await wait(() => fs.readdir(sourcePath));
-          if (!entries.length)
-            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          for (const name of entries) {
-            const now = await wait(() => fs.lstat(stage, { bigint: true }));
-            if (
-              !now.isDirectory() ||
-              downloadStageIdentityChanged(now, witness)
-            )
-              throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-            await wait(() =>
-              options.copyApp(
-                path.join(sourcePath, name),
-                path.join(stage, name),
-              ),
-            );
-          }
+          preparationUnanswered = true;
+          await wait(async () =>
+            placeVerifiedUpdate(
+              await selectBindingHelper(source, ensureActive),
+              preparing,
+              installLocation,
+              ensureActive,
+              sourcePath,
+              record,
+            ),
+          );
+          ensureActive();
+          preparationUnanswered = false;
           if (
             !(await wait(() =>
               discardVerifiedStage(update.handle, ensureActive),

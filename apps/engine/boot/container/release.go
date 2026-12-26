@@ -65,6 +65,11 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 // ReleaseLiveHelper is the role of the live updater helper.
 func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
 
+// ReleasePlacement builds only the standalone staging operation.
+func ReleasePlacement(buildID string) slotcommand.Placement {
+	return slotcommand.Placement{BuildID: buildID, Place: deliveryrepo.New().PlaceLocal}
+}
+
 // ReleaseSlot is the role of the slot publication command; buildID is the
 // compiled identity the host must repeat.
 func ReleaseSlot(buildID string) slotcommand.Dependencies[*slotnative.Publisher] {

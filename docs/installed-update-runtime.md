@@ -544,11 +544,13 @@ log. A no-process refusal requires an untouched directory. The engine records
 preparation before reclaiming the witnessed copy. Losing the response keeps
 the operation blocked until recovery.
 
-The separate supervised importer creates a private staged directory and
-records its identity before copying the verified contents. The standalone
-controller cannot reclaim an existing staged directory by name. A failed
-copy, refusal after staging or changed directory retains evidence for the
-next engine owner. An interrupted attempt stays blocked pending recovery.
+The supervised importer records the verified bundle identity before calling
+the attested Go command `place-verified-update`. Under the profile claim the
+command checks the ready digest, binding, extraction lease and bundle, then
+moves only the bundle between held directories without replacing a target.
+It checks the contents again after the move. A conflict or missing reply
+blocks dispatch and preserves evidence. Recovery can clear an absent copy,
+but an existing copy requires the original durable identity even at startup.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
@@ -960,8 +962,8 @@ settlement, from the same report; and only then the existing
 
 The desktop reads no record for this. It gives the slot and the build that runs,
 and, when the engine asks, the accepted source, and shows the answer. Behind a closed
-app there is no engine: the supervised route settles an unfinished copy or an ended
-operation itself, never the marker.
+app the standalone supervisor leaves a present staged bundle for engine
+recovery. It cannot remove a copy or settle the cleanup marker itself.
 
 **A restart that did not begin.** `ready.json` names an operation, and the helper it
 names has ended, the source is in the slot, and the operation's folder holds neither
