@@ -2022,11 +2022,12 @@ describe("installed updater composition (disposable filesystem and mocked native
       settle: { state: "done", result: { outcome: "source" } },
     });
     // It is told once: a second question for the source is no answer.
-    expect(await recovered(go)).toMatchObject({
+    const said = await recovered(go);
+    expect(said).toMatchObject({
       ok: false,
       code: "UPDATE_RECOVERY_UNAVAILABLE",
-      recoveryRequired: true,
     });
+    expect(said).not.toHaveProperty("recoveryRequired", false);
     const [first, second, ...more] = go.works.map(
       ({ body }) => body as Record<string, unknown>,
     );
@@ -2078,11 +2079,12 @@ describe("installed updater composition (disposable filesystem and mocked native
           ),
         },
       });
-      expect(await recovered(go)).toMatchObject({
+      const said = await recovered(go);
+      expect(said).toMatchObject({
         ok: false,
         code: "UPDATE_RETAINED_MANIFEST_INVALID",
-        recoveryRequired: true,
       });
+      expect(said).not.toHaveProperty("recoveryRequired", false);
     },
   );
 

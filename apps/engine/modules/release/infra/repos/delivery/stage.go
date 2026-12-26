@@ -124,21 +124,21 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 	return r.system.sync(held.in)
 }
 
-// folder is a private folder of the update root that is held: what is read and
+// holding is a private folder of the update root that is held: what is read and
 // removed through it is in this very one, whatever takes its name.
-type folder struct {
+type holding struct {
 	in, itself *os.File
 	below      *os.Root
 	name       string
 	is         delivery.Identity
 }
 
-func hold(root, name string) (*folder, error) {
+func hold(root, name string) (*holding, error) {
 	in, err := stage.Private(root)
 	if err != nil {
 		return nil, err
 	}
-	f := &folder{in: in, name: name}
+	f := &holding{in: in, name: name}
 	if f.below, err = os.OpenRoot(filepath.Join(root, name)); err == nil {
 		f.itself, err = f.below.Open(".")
 	}
@@ -161,7 +161,7 @@ func hold(root, name string) (*folder, error) {
 }
 
 // placed is nil while the name still leads to the held folder.
-func (f *folder) placed() error {
+func (f *holding) placed() error {
 	var opened unix.Stat_t
 	found, err := look(int(f.in.Fd()), f.name)
 	if err != nil || found == nil || found.Identity != f.is || unix.Fstat(int(f.itself.Fd()), &opened) != nil || !Leads(opened, f.is) {
@@ -170,7 +170,7 @@ func (f *folder) placed() error {
 	return nil
 }
 
-func (f *folder) close() {
+func (f *holding) close() {
 	if f.itself != nil {
 		_ = f.itself.Close()
 	}
