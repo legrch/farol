@@ -28,6 +28,7 @@ import {
   parseRetainedGithubReleaseManifest,
 } from "../../../src/modules/release/app/github-release";
 import type {
+  GithubReleasePorts,
   Outcome,
   VerifiedPackage,
   ReleaseManifest,
@@ -2020,7 +2021,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const stageSelectedUpdate = async (
     manifest: ReleaseManifest,
     produce: (
-      verify: typeof transport.verifyPackage,
+      verify: GithubReleasePorts["verifyPackage"],
     ) => Promise<Outcome<VerifiedPackage & Readonly<{ handle: string }>>>,
   ): ReturnType<InstalledUpdaterPorts["download"]> => {
     let processStart: string;

@@ -1172,7 +1172,10 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         code: "UPDATE_DOWNLOAD_INTERRUPTED",
         recoveryRequired: false,
       });
-      expect(await listed()).toEqual(["last-interrupted-download.json"]);
+      expect(await listed()).toEqual([
+        "last-interrupted-download.json",
+        "notice-preferences.json",
+      ]);
       expect(
         JSON.parse(
           await fs.readFile(
@@ -4764,6 +4767,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("retains an uncertain download across restart and never compensates with another download", async () => {
     mocks.download.mockRejectedValue(new Error("lost stage cleanup receipt"));
+    mocks.reconcile.mockResolvedValue("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
     const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
@@ -7227,8 +7231,12 @@ describe("automatic update preference (disposable files; native/provider ports d
           ok: false,
           code: "checksum_mismatch",
         });
-      if (fault === "unknown")
+      if (fault === "unknown") {
         mocks.download.mockRejectedValue(new Error("lost staging ACK"));
+        mocks.reconcile.mockResolvedValue(
+          "UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED",
+        );
+      }
       await controller.scheduledCheck();
       const code =
         fault === "offline"

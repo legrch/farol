@@ -24,7 +24,6 @@ const tag = `v${version}`;
 const archiveName = `Farol-${version}-darwin-arm64.zip`;
 const assetUrl = (name: string, releaseTag = tag) =>
   `https://github.com/legrch/farol/releases/download/${releaseTag}/${name}`;
-const cdn = "https://release-assets.githubusercontent.com/asset?token=opaque";
 const manifest: ReleaseManifest = {
   schema: "farol.github-release/1",
   repository: "legrch/farol",
