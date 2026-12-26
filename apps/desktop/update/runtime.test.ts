@@ -836,6 +836,94 @@ describe("installed updater startup correlation (pure ports only)", () => {
       expect(captureMock).toHaveBeenCalledTimes(1);
     },
   );
+  // Every start of an installed copy asks first what a signed one left, and asks
+  // again under the lease.
+  describe.each([
+    ["publisher.json", { schema: "farol.publisher/1" }],
+    ["adopted-baseline.json", { schema: "farol.adopted-baseline/2" }],
+  ])("over the %s of a signed copy", (name, record) => {
+    const refused = "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED";
+    const custodyFile = path.join(
+      home,
+      "Library/Application Support/io.github.legrch.farol-installer/current.json",
+    );
+    const relaunch = (kind: "shared" | "private" | "legacy") => {
+      const f = fixture();
+      if (kind === "legacy") return f;
+      const app =
+        kind === "shared"
+          ? "/Applications/Farol.app"
+          : path.join(opRoot, "launch-Farol.app");
+      const resources = path.join(app, "Contents/Resources/app");
+      f.records.set(
+        path.join(opRoot, "slot-binding.json"),
+        JSON.parse(installedSlotBindingBytes(operation, "shared").toString()),
+      );
+      f.records.set(path.join(resources, "build-identity.json"), targetBuild);
+      f.builds.set("/Applications/Farol.app", target);
+      captureMock.mockResolvedValue({
+        app: "/fixture-private/image",
+        directory: "/fixture-private/resources",
+        executable: "/fixture-private/executable",
+        digest: target.digest,
+        recheck: vi.fn().mockResolvedValue(undefined),
+      });
+      return {
+        ...f,
+        options: {
+          ...f.options,
+          directory: resources,
+          physicalFiles: fs,
+          copyApp: vi.fn().mockResolvedValue(undefined),
+        },
+      };
+    };
+
+    it.each(["shared", "private", "legacy"] as const)(
+      "refuses the %s relaunch before anything else, and again under the lease",
+      async (kind) => {
+        const before = relaunch(kind);
+        before.records.set(path.join(root, name), record);
+        // Settling it would write.
+        before.records.set(custodyFile, { phase: "pending" });
+        const bytes = structuredClone([...before.records]);
+        await expect(
+          waitForInstalledUpdateRelaunch(before.options),
+        ).rejects.toThrow(refused);
+        expect([...before.records]).toEqual(bytes);
+        expect(before.events).toEqual([
+          "record:publisher.json",
+          "record:adopted-baseline.json",
+        ]);
+        expect(captureMock).not.toHaveBeenCalled();
+
+        const f = relaunch(kind);
+        const guard = await waitForInstalledUpdateRelaunch(f.options);
+        await guard!.recheck();
+        f.records.set(path.join(root, name), record);
+        await expect(guard!.recheck()).rejects.toThrow(refused);
+      },
+    );
+
+    it("refuses an ordinary start in the user slot, and leaves a development folder alone", async () => {
+      const f = fixture();
+      const options = { ...f.options, args: [] };
+      expect(await waitForInstalledUpdateRelaunch(options)).toBeNull();
+      f.records.set(path.join(root, name), record);
+      await expect(waitForInstalledUpdateRelaunch(options)).rejects.toThrow(
+        refused,
+      );
+      expect(
+        await waitForInstalledUpdateRelaunch({
+          ...options,
+          directory: "/checkout",
+        }),
+      ).toBeNull();
+      expect(captureMock).not.toHaveBeenCalled();
+      expect(f.observation.readProcess).not.toHaveBeenCalled();
+    });
+  });
+
   it("refuses normal private reopen without a settled current receipt", async () => {
     const f = fixture();
     f.records.set(

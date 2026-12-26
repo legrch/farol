@@ -166,6 +166,35 @@ export type StartupPorts = Readonly<{
   readProcess: ProcessRead;
 }>;
 
+/**
+ * The one admission step of every start of an installed copy, by hand or by the
+ * helper: before anything is written, asked or captured, an unsigned copy does
+ * not go on in the profile of a signed one.
+ */
+export async function confirmStart(
+  options: InstalledUpdateRelaunchOptions,
+  slot: string,
+  profile: string,
+): Promise<void> {
+  await confirmPublisher({
+    root: path.join(profile, "installed-updates"),
+    slot,
+    userData: profile,
+    read: options.observation?.readRecord ?? readRecord,
+    absent: options.observation?.recordAbsent ?? recordAbsent,
+  });
+}
+
+/** An ordinary start in ~/Applications. Any other directory is no concern of it. */
+export async function confirmUserSlotStart(
+  options: InstalledUpdateRelaunchOptions,
+): Promise<null> {
+  const slot = path.join(os.userInfo().homedir, "Applications/Farol.app");
+  if (options.directory === path.join(slot, "Contents/Resources/app"))
+    await confirmStart(options, slot, options.userData);
+  return null;
+}
+
 export function createStartup(ports: StartupPorts) {
   async function readOperationBinding(
     root: string,
@@ -398,13 +427,7 @@ export function createStartup(ports: StartupPorts) {
     }
     // Before anything is written or asked: an unsigned copy never starts over the
     // profile of a signed one, whatever else is on disk.
-    await confirmPublisher({
-      root,
-      slot: SHARED_SLOT,
-      userData: profile,
-      read,
-      absent: options.observation?.recordAbsent ?? recordAbsent,
-    });
+    await confirmStart(options, app, profile);
     // Every startup observes installer custody, including a fresh profile or an
     // unchanged OTA build. Pending placement must not be bypassed by another
     // baseline path, and a completed matching placement works offline.
@@ -783,13 +806,7 @@ export function createStartup(ports: StartupPorts) {
       throw new Error("UPDATE_RELAUNCH_IDENTITY_MISMATCH");
     await readOperationBinding(root, operation, "shared", read);
     const settled = async () => {
-      await confirmPublisher({
-        root,
-        slot: SHARED_SLOT,
-        userData: profile,
-        read,
-        absent: options.observation?.recordAbsent ?? recordAbsent,
-      });
+      await confirmStart(options, SHARED_SLOT, profile);
       await readInstallerManifestForStartup(options, profile, build);
       for (const [directory, privateMode] of [
         [profile, true],

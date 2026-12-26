@@ -128,6 +128,8 @@ import { createPreferences } from "./preference";
 import { observeHelper } from "./process";
 import { createRelaunchWait } from "./wait";
 import {
+  confirmStart,
+  confirmUserSlotStart,
   createStartup,
   type InstalledUpdateRelaunchGuard,
   type InstalledUpdateRelaunchOptions,
@@ -353,7 +355,8 @@ export async function waitForInstalledUpdateRelaunch(
   if (hint === null)
     return (
       (await observeSharedSlotStartup(options)) ??
-      observeCompletedPrivateLaunch(options)
+      (await observeCompletedPrivateLaunch(options)) ??
+      confirmUserSlotStart(options)
     );
   const build = BuildIdentitySchema.parse(options.build);
   const profile = path.join(
@@ -433,6 +436,7 @@ export async function waitForInstalledUpdateRelaunch(
 
   const observe = async (wait: boolean): Promise<void> => {
     const { remaining, bounded, awaitHelper } = budgets.begin();
+    await bounded(() => confirmStart(options, slot, profile));
     if (slot === "/Applications/Farol.app")
       await bounded(() =>
         readInstallerManifestForStartup(options, profile, build),
