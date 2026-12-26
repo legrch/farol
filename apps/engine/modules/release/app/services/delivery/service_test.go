@@ -173,7 +173,7 @@ func (m *machine) Offer(_ string, ready delivery.Ready) error {
 }
 
 func (m *machine) Publisher(at string) installdomain.SignedRecords {
-	if at != root {
+	if at != root && at != "/elsewhere" {
 		return installdomain.SignedRecords{Publisher: installdomain.SignedFile{Present: true}}
 	}
 	return m.records
@@ -299,10 +299,13 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 	passed := signed
 	passed.BuildVersion = "100"
 	pin := signature.Of("TESTTEAM00")
+	unread := installdomain.SignedFile{Present: true}
+	older := installdomain.SignedFile{Present: true, Data: []byte(`{"schema":"farol.adopted-baseline/1"}`)}
 	for name, row := range map[string]struct {
 		pin      signature.Pin
 		records  installdomain.SignedRecords
 		slot     string
+		root     string
 		manifest selection.Manifest
 		reason   installdomain.SignedRefusal
 	}{
@@ -312,7 +315,11 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 		"no newer one":                   {pin: pin, records: signedRecords(slot), manifest: passed, slot: slot, reason: installdomain.PublisherPassed},
 		"another slot":                   {pin: pin, records: signedRecords("/Applications/Other.app"), manifest: signed, slot: slot, reason: installdomain.PublisherUnconfirmed},
 		"nobody says where the slot is":  {pin: pin, records: signedRecords(slot), manifest: signed, reason: installdomain.PublisherUnconfirmed},
-		"a record that cannot be read":   {records: installdomain.SignedRecords{Baseline: installdomain.SignedFile{Present: true}}, manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"nobody says whose profile":      {pin: pin, manifest: signed, slot: slot, root: "/elsewhere", reason: installdomain.PublisherUnconfirmed},
+		"that, and an older baseline":    {pin: pin, records: installdomain.SignedRecords{Baseline: older}, manifest: signed, slot: slot, root: "/elsewhere", reason: installdomain.PublisherUnconfirmed},
+		"a publisher that is not read":   {records: installdomain.SignedRecords{Publisher: unread}, manifest: release, slot: slot, reason: installdomain.PublisherLost},
+		"signed, a baseline not read":    {pin: pin, records: installdomain.SignedRecords{Baseline: unread}, manifest: signed, slot: slot, reason: installdomain.PublisherUnconfirmed},
+		"unsigned, a baseline not read":  {records: installdomain.SignedRecords{Baseline: unread}, manifest: release, slot: slot},
 		"a newer one of the publisher":   {pin: pin, records: signedRecords(slot), manifest: signed, slot: slot},
 		"the first one, with no records": {pin: pin, manifest: signed, slot: slot},
 	} {
@@ -323,8 +330,11 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 			chosen.Manifest = row.manifest
 			m.search = selection.Result{Candidate: &chosen}
 			s := m.found(t)
-			image := delivery.Image{Slot: row.slot}
-			_, downloaded := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: release.BuildID, Image: image})
+			image, in := delivery.Image{Slot: row.slot}, root
+			if row.root != "" {
+				in = row.root
+			}
+			_, downloaded := s.Download(t.Context(), DownloadCommand{Root: in, BuildID: release.BuildID, Image: image})
 			if row.reason == "" {
 				if downloaded != nil {
 					t.Fatal(downloaded)
@@ -333,7 +343,7 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 				m.took(t)
 			}
 			m.steps, m.ready = nil, nil
-			_, verified := m.service().Verify(t.Context(), VerifyCommand{Root: root, Handle: "handle", Manifest: row.manifest, Image: image})
+			_, verified := m.service().Verify(t.Context(), VerifyCommand{Root: in, Handle: "handle", Manifest: row.manifest, Image: image})
 			if row.reason == "" {
 				if verified != nil {
 					t.Fatal(verified)
@@ -349,4 +359,21 @@ func TestAPackageThatMayNotFollowIsNotTouched(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A signed copy may take the profile over while the archive comes in.
+func TestThePackageIsNotOpenedAfterTheRecordsChanged(t *testing.T) {
+	const slot = "/Applications/Farol.app"
+	m := newMachine()
+	m.during = func() { m.records = signedRecords(slot) }
+	s := m.found(t)
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: release.BuildID, Image: delivery.Image{Slot: slot}})
+	var failure *delivery.Failure
+	if !errors.As(err, &failure) || *failure != (delivery.Failure{Code: delivery.PackageRefused, Reason: string(installdomain.PublisherLost)}) {
+		t.Errorf("%+v", err)
+	}
+	if slices.ContainsFunc(m.steps, func(step string) bool { return strings.HasPrefix(step, "open ") || step == "select" || step == "offer" }) || s.opened != nil || m.ready != nil {
+		t.Errorf("it was opened: %q", m.steps)
+	}
+	m.clean(t)
 }

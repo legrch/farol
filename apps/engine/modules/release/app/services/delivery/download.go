@@ -116,6 +116,10 @@ func (s *Service) receive(ctx context.Context, command DownloadCommand, intent d
 	if err := s.Records.Begin(command.Root, intent); err != nil {
 		return "", nil, s.unwritten(err)
 	}
+	// The records may have changed while the archive came in.
+	if err := s.follows(command.Root, command.Image, m); err != nil {
+		return "", nil, err
+	}
 	s.Image.Select(command.Image)
 	_, unpacked, err := s.Packages.Open(ctx, in, handle, m)
 	if err != nil {
