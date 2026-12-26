@@ -68,7 +68,7 @@ func (s *Service) acquire(ctx context.Context, command DownloadCommand, m select
 	if err != nil {
 		return nil, s.release(command.Root, *made, err)
 	}
-	s.opened = &opened{root: command.Root, handle: handle, id: made.ID, release: m, notes: notes, extraction: unpacked}
+	s.opened = &opened{intent: intent, root: command.Root, handle: handle, id: made.ID, release: m, notes: notes, extraction: unpacked}
 	return &DownloadResult{Handle: handle, ID: made.ID}, nil
 }
 

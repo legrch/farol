@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -47,11 +48,31 @@ func (h localImportHost) BringLocal(_ context.Context, folder, path string, arch
 	return at + "/handle", h.step("local")
 }
 
-func (h localImportHost) OfferNew(root string, value delivery.Ready) (string, error) {
-	if h.ready != nil {
+func (h localImportHost) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
+	if h.ready != nil || !reflect.DeepEqual(h.pending, &expected) {
 		return "", errDisk
 	}
 	return h.Offer(root, value)
+}
+
+func (h localImportHost) SettleNew(root string, expected delivery.Intent, record string) error {
+	if !reflect.DeepEqual(h.pending, &expected) || record != "the offer" {
+		return errDisk
+	}
+	return h.Settle(root)
+}
+
+func TestImportDoesNotConsumeAnotherIntent(t *testing.T) {
+	for _, step := range []string{"pin archive", "remove package"} {
+		t.Run(step, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			m.replaceAt = step
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			if got != nil || err == nil || m.pending == nil || m.pending.BuildID != "replacement" || (m.ready != nil) != (step == "remove package") || slices.Contains(m.steps, "settle") {
+				t.Fatalf("got %+v err %v steps %v", got, err, m.steps)
+			}
+		})
+	}
 }
 
 func localImportMachine() (*machine, *Service, SettleCommand) {

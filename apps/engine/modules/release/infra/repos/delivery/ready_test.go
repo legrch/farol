@@ -44,15 +44,28 @@ func TestAnUpdateMayBeOfferedWhereNothingCanBeRead(t *testing.T) {
 	}
 }
 
+func localPending(t *testing.T, root string) delivery.Intent {
+	t.Helper()
+	v := began
+	f := *v.Folder
+	f.Step = delivery.Verifying
+	f.Identity = &delivery.Identity{Device: "1", Inode: "2", Birth: "3"}
+	v.Folder = &f
+	if err := New().Begin(root, v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 func TestOfferNewPublishesTheSameRecordAsOffer(t *testing.T) {
-	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}, Notes: "notes"}
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}, Notes: "notes"}
 	baseline, root := updateRoot(t), updateRoot(t)
 	r := New()
 	wantDigest, err := r.Offer(baseline, value)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotDigest, err := r.OfferNew(root, value)
+	gotDigest, err := r.OfferNew(root, value, localPending(t, root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +76,7 @@ func TestOfferNewPublishesTheSameRecordAsOffer(t *testing.T) {
 }
 
 func TestOfferNewDoesNotOverwriteExistingRecords(t *testing.T) {
-	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}}
 	for _, scenario := range []string{"identical", "different", "symlink"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := updateRoot(t), New()
@@ -89,7 +102,7 @@ func TestOfferNewDoesNotOverwriteExistingRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, err := r.OfferNew(root, value); err == nil || got != "" {
+			if got, err := r.OfferNew(root, value, localPending(t, root)); err == nil || got != "" {
 				t.Fatalf("existing record accepted: %q %v", got, err)
 			}
 			after, err := os.ReadFile(ready)
@@ -108,7 +121,7 @@ func TestOfferNewDoesNotOverwriteExistingRecords(t *testing.T) {
 
 func TestOfferNewDoesNotOverwriteARecordPublishedDuringSync(t *testing.T) {
 	root, r := updateRoot(t), New()
-	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}}
 	syncFile := r.system.sync
 	calls := 0
 	r.system.sync = func(file *os.File) error {
@@ -121,7 +134,7 @@ func TestOfferNewDoesNotOverwriteARecordPublishedDuringSync(t *testing.T) {
 		}
 		return nil
 	}
-	got, err := r.OfferNew(root, value)
+	got, err := r.OfferNew(root, value, localPending(t, root))
 	if err == nil || got != "" {
 		t.Fatalf("accepted concurrent record: %q %v", got, err)
 	}
@@ -137,7 +150,7 @@ func TestOfferNewDoesNotOverwriteARecordPublishedDuringSync(t *testing.T) {
 // accept it without relaxing the single-link requirement or retrying the offer.
 func TestOfferNewLostSyncLeavesOneReadableName(t *testing.T) {
 	root, r := updateRoot(t), New()
-	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}}
 	syncFile := r.system.sync
 	r.system.sync = func(file *os.File) error {
 		info, err := file.Stat()
@@ -149,14 +162,14 @@ func TestOfferNewLostSyncLeavesOneReadableName(t *testing.T) {
 		}
 		return syncFile(file)
 	}
-	if digest, err := r.OfferNew(root, value); err == nil || digest != "" {
+	if digest, err := r.OfferNew(root, value, localPending(t, root)); err == nil || digest != "" {
 		t.Fatal("unconfirmed offer reported success")
 	}
 	held, _, err := New().Ready(root)
 	if err != nil || held == nil || held.Handle != value.Handle {
 		t.Fatalf("fresh ready: %+v %v", held, err)
 	}
-	if names(t, root) != readyFile {
+	if names(t, root) != intentFile+" "+readyFile {
 		t.Fatalf("extra name after atomic publication: %s", names(t, root))
 	}
 }
@@ -183,5 +196,55 @@ func checkExclusivePublication(t *testing.T) {
 	}
 	if content(t, root, readyFile) != "original" || content(t, root, "next") != "next" {
 		t.Fatal("a collision changed the files")
+	}
+}
+
+func TestOfferNewProtectsPendingDuringSyncAndSettlement(t *testing.T) {
+	for _, when := range []string{"sync", "settle", "confirmed"} {
+		t.Run(when, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			expected := localPending(t, root)
+			value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}}
+			other := began
+			replace := func() {
+				if err := New().Begin(root, other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			syncFile := r.system.sync
+			r.system.sync = func(file *os.File) error {
+				if when == "sync" {
+					replace()
+				}
+				return syncFile(file)
+			}
+			record, err := r.OfferNew(root, value, expected)
+			if when == "sync" {
+				if err == nil || record != "" || r.Offered(root) {
+					t.Fatal("published despite changed intent")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if when == "settle" {
+					replace()
+				}
+				err = r.SettleNew(root, expected, record)
+				if when == "confirmed" {
+					if err != nil || names(t, root) != readyFile {
+						t.Fatal("not settled", err)
+					}
+					return
+				}
+				if err == nil {
+					t.Fatal("removed replacement")
+				}
+			}
+			want, _ := encode(intentOf(other))
+			if content(t, root, intentFile) != string(want) {
+				t.Fatal("changed replacement")
+			}
+		})
 	}
 }

@@ -79,11 +79,11 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	if !admitted() || !held.extraction.SameBundle() || !pin.Unchanged() {
 		return nil, unknown
 	}
-	record, err := s.Fresh.OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m})
+	record, err := s.Fresh.OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m}, held.intent)
 	if err != nil || record == "" || !pin.Unchanged() {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
-	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || s.Records.Settle(start.Root) != nil {
+	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || s.Fresh.SettleNew(start.Root, held.intent, record) != nil {
 		return nil, unknown
 	}
 	return &ImportResult{Record: record}, nil

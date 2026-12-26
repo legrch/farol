@@ -26,10 +26,11 @@ import (
 
 // system is the steps that a test can make fail.
 type system struct {
-	create func(dir int, name string) (*os.File, error)
-	rename func(fromDir int, from string, toDir int, to string) error
-	sync   func(*os.File) error
-	unlink func(dir int, name string, flags int) error
+	exclusive func(int, string, string) error
+	create    func(dir int, name string) (*os.File, error)
+	rename    func(fromDir int, from string, toDir int, to string) error
+	sync      func(*os.File) error
+	unlink    func(dir int, name string, flags int) error
 	// clear removes a name with all that is below it.
 	clear func(held *os.Root, name string) error
 }
@@ -44,7 +45,7 @@ var (
 
 // New uses the disk of this machine.
 func New() *Repo {
-	return &Repo{system: system{create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
+	return &Repo{system: system{exclusive: exclusive, create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
 }
 
 // ID is a new name of 32 hexadecimal digits.

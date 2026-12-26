@@ -61,6 +61,7 @@ type opened struct {
 	// checked is present only after Verify, not after a download. It may
 	// authorize at most one preparation while this extraction is held.
 	checked          *verifiedCopy
+	intent           delivery.Intent
 	preparing        bool
 	root, handle, id string
 	release          selection.Manifest

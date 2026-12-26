@@ -15,7 +15,7 @@ import (
 
 func TestRetireLocal(t *testing.T) {
 	const archive = "3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip"
-	for _, scenario := range []string{"empty", "empty archive", "swapped folder", "foreign extraction", "nonempty archive", "bad digest", "wrong producer"} {
+	for _, scenario := range []string{"empty", "empty archive", "swapped folder", "foreign extraction", "nonempty archive", "bad digest", "wrong producer", "swap before move", "swap before unlink", "replace intent"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, disk := updateRoot(t), New()
 			name := "download-" + id
@@ -43,7 +43,7 @@ func TestRetireLocal(t *testing.T) {
 			if scenario == "bad digest" {
 				witness = strings.Repeat("0", 64)
 			}
-			if scenario == "empty archive" || scenario == "nonempty archive" {
+			if scenario == "empty archive" || scenario == "nonempty archive" || strings.HasPrefix(scenario, "swap before") {
 				sub := filepath.Join(directory, "github-updates")
 				if err := os.Mkdir(sub, 0700); err != nil {
 					t.Fatal(err)
@@ -81,6 +81,47 @@ func TestRetireLocal(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			file := filepath.Join(directory, "github-updates", archive)
+			swap := func() {
+				if err := os.Rename(file, file+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte("foreign"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "swap before move" {
+				original := disk.system.exclusive
+				disk.system.exclusive = func(fd int, from, to string) error {
+					if from == archive {
+						swap()
+					}
+					return original(fd, from, to)
+				}
+			}
+			if scenario == "swap before unlink" {
+				original := disk.system.unlink
+				disk.system.unlink = func(fd int, entry string, flags int) error {
+					if strings.HasPrefix(entry, ".retiring-") {
+						if err := os.WriteFile(file, []byte("foreign"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return original(fd, entry, flags)
+				}
+			}
+			if scenario == "replace intent" {
+				original := disk.system.sync
+				disk.system.sync = func(dir *os.File) error {
+					if _, err := os.Lstat(directory); errors.Is(err, os.ErrNotExist) {
+						pending = []byte("foreign")
+						if err := os.WriteFile(filepath.Join(root, intentFile), pending, 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return original(dir)
+				}
+			}
 			err = disk.retireLocal(context.Background(), root, parent, name, witness, os.Getppid())
 			success := scenario == "empty" || scenario == "empty archive"
 			if success {
@@ -94,7 +135,7 @@ func TestRetireLocal(t *testing.T) {
 				if err == nil {
 					t.Fatal("unproved retirement accepted")
 				}
-				if _, err := os.Stat(directory); err != nil {
+				if _, err := os.Stat(directory); err != nil && scenario != "replace intent" {
 					t.Fatalf("directory lost: %v", err)
 				}
 				switch scenario {
@@ -109,14 +150,17 @@ func TestRetireLocal(t *testing.T) {
 					if got, err := os.ReadFile(filepath.Join(directory, "farol-update-verify-Ab1234", "sentinel")); err != nil || string(got) != "foreign" {
 						t.Fatalf("extraction: %q %v", got, err)
 					}
-				case "nonempty archive":
+				case "nonempty archive", "swap before move", "swap before unlink":
 					if got, err := os.ReadFile(filepath.Join(directory, "github-updates", archive)); err != nil || string(got) != "foreign" {
 						t.Fatalf("archive: %q %v", got, err)
 					}
 				}
 			}
 			after, err := os.ReadFile(filepath.Join(root, intentFile))
-			if err != nil || string(after) != string(pending) {
+			if success && errors.Is(err, os.ErrNotExist) {
+				return
+			}
+			if success || err != nil || string(after) != string(pending) {
 				t.Fatalf("pending changed: %q %v", after, err)
 			}
 		})

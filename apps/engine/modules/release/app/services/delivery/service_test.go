@@ -34,8 +34,9 @@ var (
 // machine stands for everything outside the service. Every step it is asked for
 // is written down, and one that fails holds is refused.
 type machine struct {
-	steps []string
-	fails map[string]error
+	replaceAt string
+	steps     []string
+	fails     map[string]error
 
 	search  selection.Result
 	pending *delivery.Intent
@@ -76,6 +77,9 @@ func (m *machine) found(t *testing.T) *Service {
 
 func (m *machine) step(name string) error {
 	m.steps = append(m.steps, name)
+	if name == m.replaceAt {
+		m.pending = &delivery.Intent{BuildID: "replacement"}
+	}
 	return m.fails[name]
 }
 

@@ -34,7 +34,8 @@ type DeliveryRecords interface {
 
 // FreshOffers publishes only when the profile has no previous offer.
 type FreshOffers interface {
-	OfferNew(root string, ready delivery.Ready) (string, error)
+	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
+	SettleNew(root string, expected delivery.Intent, record string) error
 }
 
 // DeliveryFound is what a name in the update root leads to.

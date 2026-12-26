@@ -346,6 +346,7 @@ beforeEach(async () => {
       )
         throw new Error("fixture stage or intent changed");
       await fs.rmdir(directory);
+      await fs.unlink(path.join(parent, "download-pending.json"));
     },
   );
   mocks.captureStart.mockResolvedValue("fixture-start");
@@ -977,7 +978,13 @@ describe("supervised installed updater (native files/lease, mocked package/proce
           () => true,
           () => false,
         );
-      it.each(["failure", "replacement", "lost reply"] as const)(
+      it.each([
+        "failure",
+        "replacement",
+        "lost reply",
+        "new intent",
+        "lost after settle",
+      ] as const)(
         "keeps the original and pending evidence after a %s at the handoff",
         async (kind) => {
           mocks.importLocal.mockResolvedValue({
@@ -1007,8 +1014,15 @@ describe("supervised installed updater (native files/lease, mocked package/proce
                 await fs.writeFile(path.join(stage, "sentinel"), "keep");
                 return retire(go, held, directory, digest);
               }
-              if (kind === "lost reply")
+              if (kind === "lost reply") await fs.rmdir(directory);
+              if (kind === "lost after settle" || kind === "new intent") {
                 await retire(go, held, directory, digest);
+                if (kind === "new intent") {
+                  pending = Buffer.from("other producer");
+                  await fs.writeFile(pendingFile(), pending);
+                  return;
+                }
+              }
               throw new Error("fixture lost retirement result");
             },
           );
@@ -1026,19 +1040,23 @@ describe("supervised installed updater (native files/lease, mocked package/proce
             phase: "failed",
             recoveryRequired: true,
           });
-          expect(await fs.readFile(pendingFile())).toEqual(pending);
+          if (kind === "lost after settle")
+            expect(await exists(pendingFile())).toBe(false);
+          else expect(await fs.readFile(pendingFile())).toEqual(pending);
           if (kind === "replacement") {
             expect(
               await fs.readFile(path.join(stage, "sentinel"), "utf8"),
             ).toBe("keep");
             expect(await exists(`${stage}.away`)).toBe(true);
-          } else expect(await exists(stage)).toBe(kind !== "lost reply");
+          } else expect(await exists(stage)).toBe(kind === "failure");
           await controller.prepareLocal();
           await controller.restart();
           expect(mocks.retireLocalDownload).toHaveBeenCalledTimes(1);
           expect(mocks.helper).not.toHaveBeenCalled();
           expect(removeDirectory).not.toHaveBeenCalled();
-          expect(await fs.readFile(pendingFile())).toEqual(pending);
+          if (kind === "lost after settle")
+            expect(await exists(pendingFile())).toBe(false);
+          else expect(await fs.readFile(pendingFile())).toEqual(pending);
           await controller.close();
         },
       );

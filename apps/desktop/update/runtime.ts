@@ -1880,6 +1880,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     await canonicalOwnedDirectory(stage, true);
     if (!download.identity) {
+      if (settled) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
       // Interrupted allocation cannot have received bytes. rmdir refuses any
       // contents rather than claiming an unrecorded directory is disposable.
       await fs.rmdir(stage);
@@ -1907,11 +1908,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     } finally {
       await fd.close();
     }
-    let current: string | null = null;
-    await readRecord(pendingDownloadFile, true, (value) => {
-      current = value;
-    });
-    if (current !== digest) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
+    // Go settled the exact pending record under its claim. A new one is
+    // somebody else's, even if it appeared before the reply arrived.
+    if (await lstatOrNull(pendingDownloadFile))
+      throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
   };
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
@@ -2103,7 +2103,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // returned a result (an unknown or lost one returned above) and any
       // staged extraction was discarded. That is the settlement proof.
       await removeDownloadStage(download, true);
-      await fs.unlink(pendingDownloadFile);
       return known(downloadFailureCode(downloaded.code), downloaded.retryAt);
     }
     verified = downloaded.value;
@@ -3085,8 +3084,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (!cleanup.ok) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
         // The verified stage's extraction was just discarded and its archive
         // released above: this lifetime's own call has settled.
-        if (pending.download) await removeDownloadStage(pending.download, true);
-        await fs.unlink(pendingDownloadFile);
+        if (!pending.download)
+          throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+        await removeDownloadStage(pending.download, true);
         stagedDownloadHandle = null;
         retained = null;
         return known(

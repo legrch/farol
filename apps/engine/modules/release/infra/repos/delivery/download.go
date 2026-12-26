@@ -4,6 +4,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -19,7 +20,7 @@ import (
 var emptyLocalArchive = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.zip$`)
 
 // RetireLocal accepts only a drained download from the calling producer.
-// Its pending intent remains the caller's responsibility after confirmation.
+// The claim covers both retirement and settlement of the producer's exact intent.
 func (r *Repo) RetireLocal(ctx context.Context, parent *os.File, name, digest string) error {
 	account, err := user.Current()
 	if err != nil || !filepath.IsAbs(account.HomeDir) {
@@ -49,7 +50,7 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 		return errChanged
 	}
 	at := int(folder.in.Fd())
-	current := func() bool {
+	authorized := func() bool {
 		raw, _, err := Read(at, intentFile)
 		if err != nil || raw == nil || digestOf(raw) != digest {
 			return false
@@ -72,8 +73,9 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 				return false
 			}
 		}
-		return ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil) && folder.placed() == nil
+		return ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil)
 	}
+	current := func() bool { return authorized() && folder.placed() == nil }
 	if !current() {
 		return errChanged
 	}
@@ -104,11 +106,7 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 				return errChanged
 			}
 			fd := int(sub.itself.Fd())
-			data, _, err := ReadUpTo(fd, file, 0)
-			if err != nil || data == nil || !current() || sub.placed() != nil {
-				return errChanged
-			}
-			if err = r.system.unlink(fd, file, 0); err != nil {
+			if err := r.takeEmpty(fd, file, func() bool { return current() && sub.placed() == nil }); err != nil {
 				return err
 			}
 		}
@@ -125,5 +123,32 @@ func (r *Repo) retireLocal(ctx context.Context, root string, parent *os.File, na
 	if err = r.system.unlink(at, name, unix.AT_REMOVEDIR); err != nil {
 		return err
 	}
-	return r.system.sync(folder.in)
+	if r.system.sync(folder.in) != nil || !authorized() || !r.absentIn(at, name) {
+		return errChanged
+	}
+	return r.drop(folder.in, intentFile)
+}
+
+// Never unlink the public archive name. Move it exclusively to a fresh name
+// under the same held directory, then prove it is still our empty file.
+func (r *Repo) takeEmpty(at int, name string, current func() bool) error {
+	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	var before unix.Stat_t
+	if unix.Fstat(fd, &before) != nil || before.Mode&unix.S_IFMT != unix.S_IFREG || before.Mode&0077 != 0 || before.Size != 0 || before.Nlink != 1 || int(before.Uid) != os.Getuid() || !current() {
+		return errChanged
+	}
+	temporary := ".retiring-" + r.ID()
+	if err = r.system.exclusive(at, name, temporary); err != nil {
+		return err
+	}
+	var moved, named unix.Stat_t
+	if !current() || !r.absentIn(at, name) || unix.Fstat(fd, &moved) != nil || unix.Fstatat(at, temporary, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !same(moved, named) || moved.Dev != before.Dev || moved.Ino != before.Ino || moved.Mode != before.Mode || moved.Uid != before.Uid || moved.Nlink != 1 || moved.Size != 0 {
+		// Restore only if the previous name remains vacant.
+		return errors.Join(errChanged, r.system.exclusive(at, temporary, name))
+	}
+	return r.system.unlink(at, temporary, 0)
 }

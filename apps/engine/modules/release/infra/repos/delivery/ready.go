@@ -3,6 +3,7 @@
 package delivery
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -52,7 +53,10 @@ func readyBytes(value delivery.Ready) ([]byte, error) {
 
 // OfferNew never replaces a prior offer, even one that appeared during sync.
 // Losing confirmation after publication keeps the download for recovery.
-func (r *Repo) OfferNew(root string, value delivery.Ready) (string, error) {
+func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
+	if expected.Folder == nil || expected.Folder.ID != value.ID || !expected.For(value.Manifest) {
+		return "", errChanged
+	}
 	data, err := readyBytes(value)
 	if err != nil {
 		return "", err
@@ -69,7 +73,11 @@ func (r *Repo) OfferNew(root string, value delivery.Ready) (string, error) {
 		return "", err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		err = publishFresh(at, temporary)
+		if !sameIntent(at, expected) {
+			err = errChanged
+		} else {
+			err = publishFresh(at, temporary)
+		}
 	}
 	if err != nil {
 		return "", errors.Join(err, r.system.unlink(at, temporary, 0))
@@ -87,3 +95,31 @@ func (r *Repo) OfferNew(root string, value delivery.Ready) (string, error) {
 
 // Offered is whether there may be such a record.
 func (r *Repo) Offered(root string) bool { return !r.absent(root, readyFile) }
+
+// Compare the entire record written by Begin, including producer, phase and folder.
+func sameIntent(at int, expected delivery.Intent) bool {
+	if expected.Folder == nil || expected.Folder.Step != delivery.Verifying || expected.Folder.Identity == nil {
+		return false
+	}
+	want, err := encode(intentOf(expected))
+	if err != nil {
+		return false
+	}
+	raw, _, err := Read(at, intentFile)
+	return err == nil && bytes.Equal(raw, want)
+}
+
+// SettleNew runs under the same exclusive claim as publication.
+func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) error {
+	dir, err := stage.Private(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	at := int(dir.Fd())
+	raw, _, err := Read(at, readyFile)
+	if err != nil || raw == nil || digestOf(raw) != record || !sameIntent(at, expected) {
+		return errChanged
+	}
+	return r.drop(dir, intentFile)
+}
