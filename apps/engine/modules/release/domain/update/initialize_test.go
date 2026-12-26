@@ -74,4 +74,11 @@ func TestARestartThatDidNotBeginNeedsTheOwnerToRepeatIt(t *testing.T) {
 	h.sent()
 	h.do(Command{Kind: ConfirmRestart, Version: packageA.Version})
 	h.sent(Apply)
+	// Nor does a Quit repeat it, with everything automatic.
+	h = initialized(t, full, Restored{Retained: true, Package: packageA, BlockedBy: helperNotStarted})
+	h.do(quit(2_000))
+	h.sent()
+	if got := receipt(t, h); got != (Receipt{ReceiptBlocked, helperNotStarted}) {
+		t.Fatalf("%+v", got)
+	}
 }
