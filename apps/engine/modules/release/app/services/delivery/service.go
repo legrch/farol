@@ -92,8 +92,11 @@ func failureOf(err error) error {
 
 // follows refuses a package that may not come after the copies this profile had.
 func (s *Service) follows(root string, image delivery.Image, m selection.Manifest) error {
-	// Without its known name the root is of no profile, and no record fits it.
-	profile, _ := strings.CutSuffix(root, "/installed-updates")
+	// Without its known name the root is of no profile, and no signed package fits.
+	profile, known := strings.CutSuffix(root, "/installed-updates")
+	if !known {
+		profile = ""
+	}
 	refusal := s.Records.Publisher(root).Judge(s.Pin,
 		installdomain.SignedPlace{Slot: image.Slot, Profile: profile},
 		installdomain.Manifest{Version: m.Version, BuildVersion: m.BuildVersion, ArtifactSha256: m.ArtifactSha256, BuildID: m.BuildID, TeamID: m.TeamID})
