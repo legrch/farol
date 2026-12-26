@@ -24,6 +24,13 @@ type LeaseChild = Readonly<{
   processStart: string | null;
   startedAtMs: number | null;
 }>;
+/**
+ * How far the owner is with its children; no outcome of an operation.
+ * `spawning` is written before a child exists; `spawned` once its pid is
+ * recorded, which happens right after the spawn, before its start is read.
+ * Only `spawning` can have a child the lease does not list.
+ */
+type LeasePhase = "created" | "spawning" | "spawned";
 export type ExtractionLease = Readonly<{
   schema: typeof LEASE_SCHEMA;
   ownerPid: number;
@@ -34,10 +41,7 @@ export type ExtractionLease = Readonly<{
   // `TZ` override does not change but does change how this process parses that
   // text, so a reader under another `TZ` cannot trust an ordering of starts.
   zone: string | null;
-  // `spawning` is written before a child exists; `spawned` once its pid is
-  // recorded, which happens right after the spawn, before its start is read.
-  // Only `spawning` can have a child the lease does not list.
-  phase: "created" | "spawning" | "spawned";
+  phase: LeasePhase;
   createdAt: number;
   updatedAt: number;
   children: readonly LeaseChild[];
