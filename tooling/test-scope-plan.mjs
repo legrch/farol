@@ -68,6 +68,8 @@ export const propertyUnitFiles = Object.freeze([
 // Their legacy integration-directory names do not establish a real boundary.
 export const unitIntegrationFiles = Object.freeze([
   "tests/e2e/current-react-setup-action.test.mjs",
+  "tests/e2e/real-update/github.test.mjs",
+  "tests/e2e/real-update/mac.test.mjs",
   "tests/e2e/setup-config-error-child.test.mjs",
   "tests/integration/build-identity-contract.test.mjs",
   "tests/integration/candidate-contract.test.mjs",
