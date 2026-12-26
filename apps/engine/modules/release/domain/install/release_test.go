@@ -118,7 +118,7 @@ func TestValuesAgreeWithTheParsedManifest(t *testing.T) {
 	} {
 		changed := m
 		change(&changed)
-		if _, ok := Values(changed); ok {
+		if _, ok := Values(changed, publisher.Pin{}); ok {
 			t.Fatalf("inconsistent manifest admitted: %+v", changed)
 		}
 	}

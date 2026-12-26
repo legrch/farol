@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/publisher"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -23,7 +24,7 @@ func TestSearchAsksOnceAndCarriesTheRefusal(t *testing.T) {
 	}}
 	for _, own := range []bool{false, true} {
 		limited.asked = nil
-		result, err := New(limited).Search(context.Background(), SearchQuery{
+		result, err := New(limited, publisher.Pin{}).Search(context.Background(), SearchQuery{
 			Installed: selection.Installed{Version: "0.5.0", BuildVersion: "5"}, Channel: selection.Stable, Own: own,
 		})
 		if err != nil || result.Refusal != selection.RateLimited || result.RetryAt != 7 || len(limited.asked) != 1 {
@@ -37,18 +38,18 @@ func TestSearchTellsNoUpdateFromNoRelease(t *testing.T) {
 		return selection.Answer{Body: []byte("[]"), FinalURL: read.URL}
 	}}
 	query := SearchQuery{Installed: selection.Installed{Version: "0.5.0", BuildVersion: "5"}, Channel: selection.Stable}
-	if result, _ := New(empty).Search(context.Background(), query); result.Refusal != "" || result.Candidate != nil {
+	if result, _ := New(empty, publisher.Pin{}).Search(context.Background(), query); result.Refusal != "" || result.Candidate != nil {
 		t.Fatalf("newer = %+v", result)
 	}
 	query.Own = true
-	if result, _ := New(empty).Search(context.Background(), query); result.Refusal != selection.ReleaseNotFound {
+	if result, _ := New(empty, publisher.Pin{}).Search(context.Background(), query); result.Refusal != selection.ReleaseNotFound {
 		t.Fatalf("own = %+v", result)
 	}
 }
 
 func TestSearchAsksForNothingWithoutAnInstalledVersion(t *testing.T) {
 	none := &reader{}
-	if result, _ := New(none).Search(context.Background(), SearchQuery{Channel: selection.Stable}); result.Refusal != selection.InstalledInvalid || len(none.asked) != 0 {
+	if result, _ := New(none, publisher.Pin{}).Search(context.Background(), SearchQuery{Channel: selection.Stable}); result.Refusal != selection.InstalledInvalid || len(none.asked) != 0 {
 		t.Fatalf("result = %+v after %d requests", result, len(none.asked))
 	}
 }
