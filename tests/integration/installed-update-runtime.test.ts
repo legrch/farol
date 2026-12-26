@@ -7056,6 +7056,80 @@ describe("selected local update composition (disposable state, native ports doub
     await controller!.close();
   });
 
+  it.each([
+    ["a full disk", "before the import", 1, "ENOSPC", "UPDATE_DISK_FULL"],
+    [
+      "a full disk",
+      "while its folder is recorded",
+      2,
+      "ENOSPC",
+      "UPDATE_DISK_FULL",
+    ],
+    ["a full disk", "before the verification", 3, "ENOSPC", "UPDATE_DISK_FULL"],
+    [
+      "a refused write",
+      "before the import",
+      1,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
+    [
+      "a refused write",
+      "before the verification",
+      3,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
+  ])(
+    "keeps %s %s a known failure that leaves nothing",
+    async (_name, _when, refused, errno, code) => {
+      const open = fs.open.bind(fs);
+      let writes = 0;
+      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (
+          String(args[0]).includes("/download-pending.json.") &&
+          ++writes === refused
+        )
+          throw Object.assign(new Error(errno), { code: errno });
+        return open(...args);
+      });
+      const controller = (await createClassRuntime(localOptions()))!;
+      await controller.initialize();
+      await controller.prepareLocal();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        code,
+        recoveryRequired: false,
+      });
+      expect(mocks.importLocal).toHaveBeenCalledTimes(refused === 3 ? 1 : 0);
+      expect(mocks.verify).not.toHaveBeenCalled();
+      const left = await fs.readdir(path.join(userData, "installed-updates"));
+      expect(left.filter((name) => name.startsWith("download-"))).toEqual([]);
+      await controller.close();
+    },
+  );
+
+  it("imports nothing when a close races the durable allocation", async () => {
+    const controller = (await createClassRuntime(localOptions()))!;
+    await controller.initialize();
+    const pending = path.join(
+      userData,
+      "installed-updates/download-pending.json",
+    );
+    const rename = fs.rename.bind(fs);
+    let closing: Promise<void> | null = null;
+    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      await rename(from, to);
+      if (to === pending) closing ??= controller.close();
+    });
+    await controller.prepareLocal();
+    expect(closing).not.toBeNull();
+    await closing;
+    expect(mocks.importLocal).not.toHaveBeenCalled();
+    const left = await fs.readdir(path.join(userData, "installed-updates"));
+    expect(left.filter((name) => name.startsWith("download-"))).toEqual([]);
+  });
+
   it("cleans only this known failed staging attempt after a checksum mismatch", async () => {
     mocks.importLocal.mockResolvedValue({
       ok: true,
