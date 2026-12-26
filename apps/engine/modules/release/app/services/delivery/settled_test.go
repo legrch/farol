@@ -435,3 +435,25 @@ func TestALostWithdrawalLeavesThePreparationForAStart(t *testing.T) {
 		})
 	}
 }
+
+func TestStartupChangedReadyDuringMeasurement(t *testing.T) {
+	m := restarted(nil)
+	d := &m.update
+	d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+	d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
+	d.measured = func(int) {
+		other := *d.ready
+		other.Handle = "/another"
+		d.ready = &other
+		d.record.Digest = "another"
+	}
+	got, err := m.service().Settle(t.Context(), starting(before, nil))
+	if got != nil {
+		t.Fatalf("got %+v", got)
+	}
+	fails(t, err, settled.PreparationUnknown, true)
+	d.wrote(t)
+	if d.ready.Handle != "/another" || d.record.Digest != "another" {
+		t.Fatalf("replacement changed: %+v %+v", d.ready, d.record)
+	}
+}

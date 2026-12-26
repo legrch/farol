@@ -457,12 +457,38 @@ func sameFolder(t *testing.T, got, want map[string]string) {
 	}
 }
 
+// The shared rows describe the effect. Successful removal requires the
+// actual on-disk identity, which a portable JSON fixture cannot supply.
+func witnessedTableFolder(t *testing.T, table settleTable, row settleRow) settleFolder {
+	t.Helper()
+	f := newSettleFolder(t, table, row)
+	const copyPath = "operation/staged.app/"
+	_, exists := row.Files[copyPath]
+	if _, removed := row.After[copyPath]; !removed || !exists {
+		return f
+	}
+	disk := New()
+	entry, err := disk.Look(filepath.Join(f.root, operationID), settled.Copy)
+	if err != nil || entry == nil {
+		t.Fatal(entry, err)
+	}
+	kept, record, err := disk.Ready(f.root)
+	if err != nil || kept == nil {
+		t.Fatal(kept, err)
+	}
+	kept.Staged = &entry.Identity
+	if _, err := disk.Keep(f.root, *kept, record.Digest); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
 // The desktop's TypeScript plays the same table for the route that has no engine.
 func TestAStartOfTheTable(t *testing.T) {
 	table := readSettleTable(t)
 	for _, row := range table.rows {
 		t.Run(row.Name, func(t *testing.T) {
-			folder := newSettleFolder(t, table, row)
+			folder := witnessedTableFolder(t, table, row)
 			want := folder.left(t, row, folder.seen(t))
 			answer, blockedBy := newSettleMachine(row, folder).start(t, New())
 			if answer != row.Answer || blockedBy != row.blockedBy {
@@ -534,7 +560,7 @@ func TestAStartThatIsCutOffIsEndedByTheNext(t *testing.T) {
 		}
 		t.Run(row.Name, func(t *testing.T) {
 			for changes := 0; ; changes++ {
-				folder := newSettleFolder(t, table, row)
+				folder := witnessedTableFolder(t, table, row)
 				want := folder.left(t, row, folder.seen(t))
 				taken := 0
 				newSettleMachine(row, folder).start(t, killed(changes, &taken))
@@ -613,6 +639,10 @@ func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
 		r, root := New(), updateRoot(t)
 		fill(root)
 		at, aside := filepath.Join(root, operationID), filepath.Join(root, "aside")
+		found, err := r.Look(at, settled.Copy)
+		if err != nil || found == nil {
+			t.Fatalf("copy witness: %+v %v", found, err)
+		}
 		clear := r.system.clear
 		r.system.clear = func(held *os.Root, name string) error {
 			if err := os.Rename(at, aside); err != nil {
@@ -621,7 +651,7 @@ func TestWhatTakesTheNameOfACheckedFolderKeepsItsContent(t *testing.T) {
 			fill(root)
 			return clear(held, name)
 		}
-		if err := r.DropCopy(root, op, false, settled.AtStartup, nil); !errors.Is(err, errChanged) {
+		if err := r.DropCopy(root, op, false, settled.AtStartup, &found.Identity); !errors.Is(err, errChanged) {
 			t.Errorf("it is said to be done: %v", err)
 		}
 		if !there(filepath.Join(at, settled.Copy, "Contents")) || names(t, filepath.Join(aside, settled.Copy)) != "" {
@@ -1085,7 +1115,7 @@ func TestRecoveryExcludesAnEarlierWriterUntilProcessExit(t *testing.T) {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		return
 	}
-	m, disk, cmd := liveCopy(t)
+	m, disk, cmd := witnessedCopy(t)
 	original := m.folder.seen(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -1155,7 +1185,7 @@ func (d delayedClaim) Claim(root string) (repo.DeliveryOwner, error) {
 }
 
 func TestAStoppedWorkerCannotCatchUpAfterRecovery(t *testing.T) {
-	m, disk, cmd := liveCopy(t)
+	m, disk, cmd := witnessedCopy(t)
 	old := m.service(disk)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -1283,7 +1313,7 @@ func TestOnlyThePreparedBundleCanBeRemoved(t *testing.T) {
 // but before its operation became a preparation again. Boot time is a fixture.
 func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 	for _, when := range []string{"before pid", "after refusal"} {
-		for _, what := range []string{"owned", "foreign"} {
+		for _, what := range []string{"owned", "foreign", "stripped"} {
 			t.Run(when+"/"+what, func(t *testing.T) {
 				m, disk, cmd := liveCopy(t)
 				parent := filepath.Join(cmd.Root, cmd.OperationID)
@@ -1310,7 +1340,17 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 				if _, err := disk.Keep(cmd.Root, *kept, record.Digest); err != nil {
 					t.Fatal(err)
 				}
-				if what == "foreign" {
+				if what == "stripped" {
+					current, at, err := disk.Ready(cmd.Root)
+					if err != nil || current == nil || current.Staged == nil {
+						t.Fatal("missing initial witness")
+					}
+					current.Staged = nil
+					if _, err := disk.Keep(cmd.Root, *current, at.Digest); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if what != "owned" {
 					if err := os.Rename(path, filepath.Join(filepath.Dir(cmd.Root), "original.app")); err != nil {
 						t.Fatal(err)
 					}
@@ -1339,6 +1379,12 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 					t.Fatalf("foreign entry changed: %v", err)
 				}
 				again, _, err := disk.Ready(cmd.Root)
+				if what == "stripped" {
+					if err != nil || again == nil || again.Staged != nil {
+						t.Fatal("replacement was adopted")
+					}
+					return
+				}
 				if err != nil || again == nil || again.Staged == nil || *again.Staged != found.Identity {
 					t.Fatalf("lost witness: %+v %v", again, err)
 				}
@@ -1998,5 +2044,38 @@ func TestRecordSpawnSyncFailureIsUnknown(t *testing.T) {
 	var failure *delivery.Failure
 	if got != nil || !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("sync outcome: %+v %v", got, err)
+	}
+}
+
+// Legacy records remain readable, but cannot prove ownership of a present copy.
+func TestStartupCopyWithoutWitness(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		t.Run(strconv.FormatBool(present), func(t *testing.T) {
+			_, disk, cmd := witnessedCopy(t)
+			kept, _, err := disk.Ready(cmd.Root)
+			if err != nil || kept == nil || kept.Preparation == nil {
+				t.Fatalf("preparation: %+v %v", kept, err)
+			}
+			path := filepath.Join(cmd.Root, cmd.OperationID, settled.Copy)
+			if present {
+				if err := os.WriteFile(filepath.Join(path, "sentinel"), []byte("preserve"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			err = disk.DropCopy(cmd.Root, *kept.Preparation, false, settled.AtStartup, nil)
+			if present {
+				if err == nil {
+					t.Fatal("removed a copy without a witness")
+				}
+				data, readErr := os.ReadFile(filepath.Join(path, "sentinel"))
+				if readErr != nil || string(data) != "preserve" {
+					t.Fatalf("sentinel changed: %q %v", data, readErr)
+				}
+			} else if err != nil {
+				t.Fatalf("absent copy: %v", err)
+			}
+		})
 	}
 }

@@ -705,10 +705,10 @@ func (s *Service) unprepare(ctx context.Context, at *start, how settled.Removal)
 		if err != nil || !how.Allows(entries) || ctx.Err() != nil {
 			return delivery.Uncertain(settled.PreparationUnknown)
 		}
-		still, current, err := s.Updates.Ready(at.Root)
-		if err != nil || still == nil || current.Digest != at.record.Digest || ctx.Err() != nil {
-			return delivery.Uncertain(settled.PreparationUnknown)
-		}
+	}
+	still, current, err := s.Updates.Ready(at.Root)
+	if err != nil || still == nil || current.Digest != at.record.Digest || ctx.Err() != nil {
+		return delivery.Uncertain(settled.PreparationUnknown)
 	}
 	return s.withdraw(at, op, how)
 }

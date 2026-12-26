@@ -580,11 +580,9 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 		// Never call RemoveAll on an absent name: a stranger may take it.
 		return confirm()
 	}
-	// Old startup records predate the durable witness. Pin what was
-	// observed here so a later replacement cannot inherit the deletion.
+	// A legacy record can prove absence, never ownership of a present copy.
 	if staged == nil {
-		first := actual
-		staged = &first
+		return errChanged
 	}
 	if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
 		return errChanged
