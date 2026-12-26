@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -468,4 +469,101 @@ func TestFailureClassifiesForTheUpdater(t *testing.T) {
 			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
 		}
 	}
+}
+
+func TestPromotionTransferHoldsAcrossParentClose(t *testing.T) {
+	const flag = "FAROL_TEST_TRANSFER_FD5"
+	if os.Getenv(flag) == "borrow" {
+		f := os.NewFile(5, "lease")
+		if f == nil {
+			os.Exit(90)
+		}
+		if _, err := f.Stat(); err != nil {
+			os.Exit(91)
+		}
+		if _, err := os.Stdout.Write([]byte{1}); err != nil {
+			os.Exit(92)
+		}
+		var signal [1]byte
+		if _, err := os.Stdin.Read(signal[:]); err != nil || signal[0] != 1 {
+			os.Exit(93)
+		}
+		if f.Close() != nil {
+			os.Exit(94)
+		}
+		os.Exit(0)
+	}
+	f := setup(t)
+	f.put(t, "promotion.lease", 0600)
+	lease := f.acquire(t, true, hooks{})
+	copy := *lease
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPromotionTransferHoldsAcrossParentClose$")
+	cmd.Env = append(os.Environ(), flag+"=borrow")
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	started := false
+	defer func() {
+		if started {
+			cancel()
+			_ = cmd.Wait()
+		}
+	}()
+	err = lease.StartWithPromotion(ctx, func(file *os.File, id Identity) error {
+		if id != lease.owner.filePin.identity() || file == lease.owner.file {
+			return errors.New("wrong lease")
+		}
+		cmd.ExtraFiles = []*os.File{nil, nil, file}
+		err := cmd.Start()
+		started = err == nil
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ready [1]byte
+	if _, err = output.Read(ready[:]); err != nil || ready[0] != 1 {
+		t.Fatal("child did not acquire fd5", err)
+	}
+	if copy.StartWithPromotion(ctx, func(*os.File, Identity) error { t.Fatal("second transfer"); return nil }) == nil {
+		t.Fatal("replayed transfer")
+	}
+	if err = lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+	probe(t, f, "promotion.lease", true)
+	if _, err = input.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	err = cmd.Wait()
+	started = false
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe(t, f, "promotion.lease", false)
+}
+
+func TestPromotionTransferIsSpentEvenOnLostReply(t *testing.T) {
+	f := setup(t)
+	f.put(t, "promotion.lease", 0600)
+	l := f.acquire(t, true, hooks{})
+	calls := 0
+	start := func(*os.File, Identity) error { calls++; return errors.New("reply lost") }
+	failure(t, l.StartWithPromotion(t.Context(), start), "lock_callback", true, true)
+	failure(t, l.StartWithPromotion(t.Context(), start), "lock_input", false, false)
+	update := f.acquire(t, false, hooks{})
+	failure(t, update.StartWithPromotion(t.Context(), start), "lock_input", false, false)
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+	probe(t, f, "promotion.lease", true)
 }

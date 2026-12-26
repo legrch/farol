@@ -63,10 +63,10 @@ func (c *ClosedCommand) Route(engine EnginePresence) ClosedRoute {
 }
 
 // ClosedOwnership records observations made under the profile lifetime lock,
-// then the common installation lease. Neither replaces the delivery claim
+// then the profile promotion lease and independent installation slot claim. Neither replaces the delivery claim
 // taken inside Settle. A previous helper may outlive its engine.
 type ClosedOwnership struct {
-	ProfileHeld, PromotionHeld             bool
+	ProfileHeld, PromotionHeld, SlotHeld   bool
 	Engine                                 EnginePresence
 	PreviousWriterGone, PreviousHelperGone bool
 }
@@ -76,7 +76,7 @@ func (c *ClosedCommand) MaySettleLocally(o ClosedOwnership) bool {
 		return false
 	}
 	c.step = stopped
-	if !o.ProfileHeld || !o.PromotionHeld || o.Engine != EngineAbsent || !o.PreviousWriterGone || !o.PreviousHelperGone {
+	if !o.ProfileHeld || !o.PromotionHeld || !o.SlotHeld || o.Engine != EngineAbsent || !o.PreviousWriterGone || !o.PreviousHelperGone {
 		return false
 	}
 	c.step = observing

@@ -9,7 +9,7 @@ import (
 
 // These are measured facts supplied to pure rules, not real locks or exits.
 func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
-	held := ClosedOwnership{ProfileHeld: true, PromotionHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
+	held := ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
 	var ordinary ClosedCommand
 	if ordinary.Route(EngineAbsent) != NoRoute || ordinary.MaySettleLocally(held) {
 		t.Fatal("ordinary Quit started an update")
@@ -21,7 +21,8 @@ func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
 		}
 	}
 	for name, change := range map[string]func(*ClosedOwnership){
-		"another profile owns the slot":   func(o *ClosedOwnership) { o.PromotionHeld = false },
+		"another profile owns the slot":   func(o *ClosedOwnership) { o.SlotHeld = false },
+		"profile promotion busy":          func(o *ClosedOwnership) { o.PromotionHeld = false },
 		"busy profile":                    func(o *ClosedOwnership) { o.ProfileHeld = false },
 		"engine appeared":                 func(o *ClosedOwnership) { o.Engine = EngineRunning },
 		"unanswered probe":                func(o *ClosedOwnership) { o.Engine = EngineUnknown },
@@ -40,7 +41,7 @@ func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
 func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 	command := func() *ClosedCommand {
 		c := RequestClosedUpdate()
-		if c.Route(EngineAbsent) != ClaimProfile || !c.MaySettleLocally(ClosedOwnership{ProfileHeld: true, PromotionHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+		if c.Route(EngineAbsent) != ClaimProfile || !c.MaySettleLocally(ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
 			t.Fatal("claim failed")
 		}
 		return c

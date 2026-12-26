@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Identity contains canonical unsigned 64-bit decimal device/inode values.
@@ -49,6 +51,7 @@ type owner struct {
 	file               *os.File
 	parentPin, filePin fingerprint
 	promotion          bool
+	lent               bool // guarded by gate, shared across all copies
 	until              time.Time
 	hooks              hooks
 	gate               chan struct{}
@@ -177,6 +180,55 @@ func (l *Lease) WithFile(ctx context.Context, fn func(*os.File, Identity) error)
 		// Verify even after a callback failure or cancellation; all checks remain
 		// synchronous. Cancellation does not let an active callback escape custody.
 		return combine(callback, r.check(), r.verify())
+	})
+}
+
+// StartWithPromotion lends a duplicate of the original open description for
+// one synchronous child start. The callback maps it to fd5 and must neither
+// close it nor retain it. The parent's original stays locked until Close.
+// Once start has been entered, an error cannot prove that no child exists.
+func (l *Lease) StartWithPromotion(ctx context.Context, start func(*os.File, Identity) error) error {
+	if start == nil {
+		return refusal("lock_input")
+	}
+	return l.run(ctx, func(r *runner) (result error) {
+		o := r.o
+		if !o.promotion || o.lent {
+			return refusal("lock_input")
+		}
+		if err := r.verify(); err != nil {
+			return err
+		}
+		var duplicate *os.File
+		err := r.control(o.file, func(fd int) error {
+			n, e := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
+			if e != nil {
+				return native(e)
+			}
+			duplicate = os.NewFile(uintptr(n), "promotion.lease")
+			return nil
+		})
+		if duplicate == nil {
+			return combine(err, refusal("lock_input"))
+		}
+		defer func() {
+			if e := duplicate.Close(); e != nil {
+				result = combine(result, &Failure{Code: "lock_cleanup", Internal: true, Uncertain: true, cause: e})
+			}
+		}()
+		if err != nil {
+			return err
+		}
+		if err = r.verify(); err != nil {
+			return err
+		}
+		o.lent = true
+		r.effected = true
+		var failed error
+		if e := start(duplicate, o.filePin.identity()); e != nil {
+			failed = &Failure{Code: "lock_callback", Internal: true, Uncertain: true, cause: e}
+		}
+		return combine(failed, r.verify())
 	})
 }
 
