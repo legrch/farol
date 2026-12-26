@@ -8,3 +8,7 @@ func publishFresh(fd int, temporary string) error { return exclusive(fd, tempora
 func exclusive(fd int, temporary, target string) error {
 	return unix.RenameatxNp(fd, temporary, fd, target, unix.RENAME_EXCL)
 }
+
+func exchange(fd int, left, right string) error {
+	return unix.RenameatxNp(fd, left, fd, right, unix.RENAME_SWAP)
+}

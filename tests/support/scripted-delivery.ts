@@ -14,7 +14,10 @@ import {
   newDownloadStage,
   stageIdentityOf,
 } from "../../apps/desktop/update/intent";
-import { downloadFailureCode } from "../../apps/desktop/update/stage";
+import {
+  downloadFailureCode,
+  downloadIntentConflicts,
+} from "../../apps/desktop/update/stage";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
 import type {
@@ -250,6 +253,39 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         throw uncertain("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
       if (cleaned.complete !== true)
         throw uncertain("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
+    }
+    // A verified, committed pair is settled by the engine. The standalone
+    // supervisor deliberately refuses to retire another producer's record.
+    if (kept && (await present(pending))) {
+      const intent = await record("download-pending.json");
+      if (
+        !intent?.download ||
+        !kept.manifest ||
+        kept.preparation ||
+        downloadIntentConflicts(intent, kept, kept.manifest)
+      )
+        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
+      const prior = await digestOf(pending);
+      const ready = await digestOf(file("ready.json"));
+      const judged = await script.verify(kept.handle, kept.manifest);
+      if (!judged.ok) throw lost(judged);
+      if (!packageMatchesRelease(judged.value.identity, kept.manifest))
+        throw uncertain("UPDATE_PACKAGE_MISMATCH");
+      await script.discard(kept.handle);
+      if (
+        prior !== (await digestOf(pending)) ||
+        ready !== (await digestOf(file("ready.json")))
+      )
+        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
+      await fs.unlink(pending);
+      return {
+        outcome: "ready",
+        handle: kept.handle,
+        downloadId: kept.downloadId,
+        record: ready,
+        manifest: kept.manifest,
+        ...(kept.notes ? { notes: kept.notes } : {}),
+      };
     }
     const said = await recover();
     if (!said.ok && said.recoveryRequired !== false) throw uncertain(said.code);

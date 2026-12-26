@@ -16,6 +16,7 @@ import {
   discardVerifiedExtraction,
   retireLocalDownload,
   settleLocalDownload,
+  retireInterruptedDownload,
   publishLocalRecord,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
@@ -525,5 +526,38 @@ it.each([
       ),
     ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
     expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["INTERRUPTED_DOWNLOAD_RETIRED\n", "DOWNLOAD_SETTLED\n", ""])(
+  "checks interrupted retirement reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      pending = "c".repeat(64),
+      receipt = "d".repeat(64);
+    const running = retireInterruptedDownload(
+      helper,
+      { fd: 93 },
+      pending,
+      receipt,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "retire-interrupted-download",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 93]);
+    expect(Buffer.concat(request).toString()).toBe(
+      [pending, receipt].join("\n"),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "INTERRUPTED_DOWNLOAD_RETIRED\n") await running;
+    else
+      await expect(running).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
   },
 );

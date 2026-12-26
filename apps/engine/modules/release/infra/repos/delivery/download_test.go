@@ -242,7 +242,7 @@ func TestSettleLocalRequiresBothOriginalRecords(t *testing.T) {
 }
 
 func TestPublishLocalRecords(t *testing.T) {
-	for _, scenario := range []string{"new", "replace", "withdrawn", "swap prior", "race in gap", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
+	for _, scenario := range []string{"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := updateRoot(t), New()
 			parent, err := os.Open(root)
@@ -301,8 +301,13 @@ func TestPublishLocalRecords(t *testing.T) {
 			put(temp, raw)
 			previous := "-"
 			switch scenario {
-			case "replace", "withdrawn", "swap prior", "race in gap":
+			case "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange":
 				value.Notes = "prior"
+				value.ID = strings.Repeat("b", 32)
+				if value.ID == id {
+					t.Fatal("prior id reused")
+				}
+				value.Handle = filepath.Join(root, "download-"+value.ID, "github-updates", filepath.Base(handle))
 				previous, err = r.Offer(root, value)
 				if err != nil {
 					t.Fatal(err)
@@ -312,11 +317,20 @@ func TestPublishLocalRecords(t *testing.T) {
 					put(readyFile, []byte(prior))
 					previous = digestOf([]byte(prior))
 				}
-				r.system.exclusive = func(fd int, from, to string) error {
-					if scenario == "swap prior" && from == readyFile || scenario == "race in gap" && to == readyFile {
+				r.system.exchange = func(fd int, from, to string) error {
+					if scenario == "interrupted before exchange" {
+						return errChanged
+					}
+					if scenario == "swap prior" {
 						put(readyFile, []byte("foreign"))
 					}
-					return exclusive(fd, from, to)
+					if err := exchange(fd, from, to); err != nil {
+						return err
+					}
+					if scenario == "interrupted after exchange" {
+						return errChanged
+					}
+					return nil
 				}
 			case "foreign ready":
 				put(readyFile, []byte("foreign"))
@@ -329,14 +343,32 @@ func TestPublishLocalRecords(t *testing.T) {
 			err = r.publishLocal(t.Context(), root, parent, temp, record, pending, previous)
 			switch scenario {
 			case "new", "replace", "withdrawn", "changed after sync", "new pending after sync":
-				if err != nil || content(t, root, readyFile) != string(raw) {
+				if err != nil || !r.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) {
 					t.Fatal("not published", err)
 				}
-			case "swap prior":
-				if err == nil || content(t, root, temp+".previous") != "foreign" || !r.absent(root, readyFile) || content(t, root, intentFile) == "" {
-					t.Fatal("lost displaced offer")
+			case "swap prior", "interrupted before exchange", "interrupted after exchange":
+				if err == nil || content(t, root, intentFile) == "" {
+					t.Fatal("confirmed interrupted exchange")
 				}
-			case "foreign ready", "race in gap":
+				if owner, e := New().Claim(root); e == nil {
+					owner.Release()
+					t.Fatal("unfenced fresh owner")
+				}
+				fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
+				if got, _ := fresh.start(t, New()); got != "UPDATE_RECOVERY_UNAVAILABLE" || digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+					t.Fatalf("fresh recovery crossed exchange fence: %s", got)
+				}
+				visible, displaced := record, previous
+				if scenario == "swap prior" {
+					displaced = digestOf([]byte("foreign"))
+				}
+				if scenario == "interrupted before exchange" {
+					visible, displaced = previous, record
+				}
+				if digestOf([]byte(content(t, root, readyFile))) != visible || digestOf([]byte(content(t, root, exchangeFile))) != displaced {
+					t.Fatal("lost offer")
+				}
+			case "foreign ready":
 				if err == nil || content(t, root, readyFile) != "foreign" {
 					t.Fatal("overwrote foreign ready")
 				}

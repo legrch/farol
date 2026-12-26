@@ -26,6 +26,7 @@ import (
 
 // system is the steps that a test can make fail.
 type system struct {
+	exchange  func(int, string, string) error
 	exclusive func(int, string, string) error
 	create    func(dir int, name string) (*os.File, error)
 	rename    func(fromDir int, from string, toDir int, to string) error
@@ -45,7 +46,7 @@ var (
 
 // New uses the disk of this machine.
 func New() *Repo {
-	return &Repo{system: system{exclusive: exclusive, create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
+	return &Repo{system: system{exchange: exchange, exclusive: exclusive, create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
 }
 
 // ID is a new name of 32 hexadecimal digits.

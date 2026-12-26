@@ -70,6 +70,11 @@ func ReleaseLocalPublication(buildID string) slotcommand.LocalPublication {
 	return slotcommand.LocalPublication{BuildID: buildID, Publish: deliveryrepo.New().PublishLocal}
 }
 
+// ReleaseInterruptedRetirement builds the interrupted download owner.
+func ReleaseInterruptedRetirement(buildID string) slotcommand.InterruptedRetirement {
+	return slotcommand.InterruptedRetirement{BuildID: buildID, Retire: deliveryrepo.New().RetireInterrupted}
+}
+
 // ReleaseSettlement builds the local download settlement owner.
 func ReleaseSettlement(buildID string) slotcommand.Settlement {
 	return slotcommand.Settlement{BuildID: buildID, Settle: deliveryrepo.New().SettleLocal}

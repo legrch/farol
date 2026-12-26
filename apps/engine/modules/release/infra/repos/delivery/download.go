@@ -209,6 +209,8 @@ func localArchive(ready []byte, pending *codec.DownloadIntent, directory string)
 		downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}, true
 }
 
+const exchangeFile = ".ready-exchange"
+
 var localTemporary = regexp.MustCompile(`^(ready|download-pending)\.json\.[a-f0-9]{24}$`)
 
 // PublishLocal admits only a caller-owned initial intent or the ready record
@@ -300,14 +302,15 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") || !current() {
 			return errChanged
 		}
-		// Never overwrite an entry that arrived after the digest check. Keep
-		// the displaced bytes alongside the pending intent on interruption.
-		// Only the verified prior offer permits publishing into the empty name.
-		saved := temporary + ".previous"
-		if r.system.exclusive(at, target, saved) != nil || r.system.sync(parent) != nil || !matches(saved, previous) || !matches(temporary, digest) || !current() {
+		// Keep ready continuously bound. The fixed exchange name fences
+		// every later claimant until both sides are proven and synced.
+		if r.system.exclusive(at, temporary, exchangeFile) != nil || r.system.sync(parent) != nil || !matches(exchangeFile, digest) || !matches(target, previous) || !current() {
 			return errChanged
 		}
-		err = r.system.exclusive(at, temporary, target)
+		if r.system.exchange(at, exchangeFile, target) != nil || r.system.sync(parent) != nil || !matches(target, digest) || !current() || !matches(exchangeFile, previous) {
+			return errChanged
+		}
+		err = r.system.unlink(at, exchangeFile, 0)
 	}
 	if err != nil || r.system.sync(parent) != nil || !current() || !matches(target, digest) {
 		return errChanged

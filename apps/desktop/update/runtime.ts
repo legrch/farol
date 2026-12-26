@@ -52,6 +52,7 @@ import {
   placeVerifiedUpdate,
   discardVerifiedExtraction,
   retireLocalDownload,
+  retireInterruptedDownload,
   settleLocalDownload,
   publishLocalRecord,
   type InstalledAppLocation,
@@ -1979,18 +1980,25 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     await unchanged();
     await finishDownloadStage(download, false);
     await unchanged();
+    const receipt = interruptedDownloadRecord(intent, new Date().toISOString());
     await writeRecord(
       path.join(root, "last-interrupted-download.json"),
-      interruptedDownloadRecord(intent, new Date().toISOString()),
+      receipt,
     );
     await unchanged();
-    await fs.unlink(pendingDownloadFile);
     const parent = await fs.open(
       root,
       constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
     );
     try {
-      await parent.sync();
+      await retireInterruptedDownload(
+        localCleanupHelper(),
+        parent,
+        expectedDigest,
+        createHash("sha256").update(recordBytes(receipt)).digest("hex"),
+      );
+      if (await lstatOrNull(pendingDownloadFile))
+        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
     } finally {
       await parent.close();
     }
@@ -2179,6 +2187,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     let pending: z.infer<typeof RestoreIntent> | null;
     let raw: unknown;
     try {
+      if (
+        (await lstatOrNull(path.join(root, ".ready-exchange"))) ||
+        (await lstatOrNull(path.join(root, ".retiring-interrupted")))
+      )
+        return stagingUnknown();
       downloadRaw = await readDownloadPending(
         pendingDownloadFile,
         (file) =>
@@ -2499,15 +2512,15 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       )
     )
       return known("UPDATE_RETAINED_VERSION_MISMATCH");
+    // This supervisor did not create an earlier producer's intent. Only the
+    // normal engine can settle the pair under its recovery claim.
+    if (downloadIntent) return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
     const check = await verifyKept(retained.handle, parsed.value);
     const verification = classifyPackageVerification(check, check.matches);
     if (verification !== "verified")
       return known(verificationRefusalCode(verification));
     if (!(await discardVerifiedStage(retained.handle)))
       return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    // This supervisor did not create an earlier producer's intent. Only the
-    // normal engine can settle the pair under its recovery claim.
-    if (downloadIntent) return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
     return {
       ok: true,
       update: {

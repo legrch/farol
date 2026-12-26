@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   copyApp: vi.fn(),
   publishBinding: vi.fn(),
   retireLocalDownload: vi.fn(),
+  retireInterruptedDownload: vi.fn(),
   settleLocalDownload: vi.fn(),
   publishLocalRecord: vi.fn(),
   captureExecution: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   startInstalledUpdateHelper: mocks.helper,
   publishInstalledOperationBinding: mocks.publishBinding,
   retireLocalDownload: mocks.retireLocalDownload,
+  retireInterruptedDownload: mocks.retireInterruptedDownload,
   settleLocalDownload: mocks.settleLocalDownload,
   publishLocalRecord: mocks.publishLocalRecord,
   placeVerifiedUpdate: async (
@@ -382,6 +384,24 @@ beforeEach(async () => {
       )
         throw new Error("fixture stage or records changed");
       await fs.unlink(path.join(parent, "download-pending.json"));
+    },
+  );
+  mocks.retireInterruptedDownload.mockImplementation(
+    async (_go, held: { fd: number }, pending: string, receipt: string) => {
+      const parent = path.join(userData, "installed-updates");
+      const file = path.join(parent, "download-pending.json");
+      const hash = async (name: string) =>
+        createHash("sha256")
+          .update(await fs.readFile(name))
+          .digest("hex");
+      if (
+        fstatSync(held.fd).ino !== (await fs.lstat(parent)).ino ||
+        (await hash(file)) !== pending ||
+        (await hash(path.join(parent, "last-interrupted-download.json"))) !==
+          receipt
+      )
+        throw new Error("fixture interrupted records changed");
+      await fs.unlink(file);
     },
   );
   mocks.publishLocalRecord.mockImplementation(
@@ -1548,6 +1568,20 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       expect(mocks.helper).not.toHaveBeenCalled();
       return view;
     }
+    it.each([".ready-exchange", ".retiring-interrupted"])(
+      "blocks startup on unresolved %s",
+      async (name) => {
+        await left(async () => another);
+        const file = path.join(updates(), name);
+        await fs.writeFile(file, "held", { mode: 0o600 });
+        expect(await start()).toMatchObject({
+          phase: "failed",
+          recoveryRequired: true,
+        });
+        expect(await fs.readFile(file, "utf8")).toBe("held");
+        expect(mocks.retireInterruptedDownload).not.toHaveBeenCalled();
+      },
+    );
     const listed = async () => (await fs.readdir(updates())).sort();
     const another = { dev: "1", ino: "2", birthtimeNs: "3" };
     const unrecorded = async () => {

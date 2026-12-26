@@ -75,6 +75,7 @@ const (
 )
 
 var (
+	invalidInterrupted = matrixCell{2, "INTERRUPTED_DOWNLOAD_INPUT_INVALID\n"}
 	invalidPublication = matrixCell{2, "LOCAL_RECORD_INPUT_INVALID\n"}
 	invalidSettlement  = matrixCell{2, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"}
 	invalidRetirement  = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
@@ -100,6 +101,7 @@ var (
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
 		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
 		"publish-local-record":           {"", 0, false, [5]matrixCell{invalidPublication, invalidPublication, invalidPublication, invalidPublication, invalidPublication}},
+		"retire-interrupted-download":    {"", 0, false, [5]matrixCell{invalidInterrupted, invalidInterrupted, invalidInterrupted, invalidInterrupted, invalidInterrupted}},
 		"settle-local-download":          {"", 0, false, [5]matrixCell{invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement}},
 		"retire-local-download":          {"", 0, false, [5]matrixCell{invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement}},
 		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
@@ -109,7 +111,7 @@ var (
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" || command == "publish-local-record" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" || command == "publish-local-record" || command == "retire-interrupted-download" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {

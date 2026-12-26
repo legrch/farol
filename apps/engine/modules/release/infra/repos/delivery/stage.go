@@ -24,7 +24,7 @@ type ownership struct{ profile, updates *os.File }
 
 // Claim takes no queue position: a successor that finds a live writer must
 // report an uncertain outcome, even if the old desktop has already gone.
-func (*Repo) Claim(root string) (repo.DeliveryOwner, error) {
+func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return nil, err
@@ -39,7 +39,9 @@ func (*Repo) Claim(root string) (repo.DeliveryOwner, error) {
 		held.Release()
 		return nil, err
 	}
-	if !held.Current(nil) {
+	// Do not run ordinary cleanup against one half of an interrupted exchange.
+	at := int(directory.Fd())
+	if !held.Current(nil) || !r.absentIn(at, exchangeFile) || !r.absentIn(at, retiringInterrupted) {
 		held.Release()
 		return nil, errChanged
 	}

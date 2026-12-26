@@ -127,6 +127,28 @@ func NewLocalPublication(d LocalPublication) command.Command {
 	}}
 }
 
+// InterruptedRetirement owns retirement of a previously interrupted download.
+type InterruptedRetirement struct {
+	BuildID string
+	Retire  func(context.Context, *os.File, string, string) error
+}
+
+// NewInterruptedRetirement accepts exactly the pending and receipt digests on fd3.
+func NewInterruptedRetirement(d InterruptedRetirement) command.Command {
+	return command.Command{Name: "retire-interrupted-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Retire == nil {
+			_, _ = io.WriteString(diagnostics, "INTERRUPTED_DOWNLOAD_INPUT_INVALID\n")
+			return 2
+		}
+		return perform(out, "INTERRUPTED_DOWNLOAD_RETIRED\n", func(ctx context.Context, parent *os.File, pending string, payload []byte) error {
+			if !identity(pending) || !identity(string(payload)) {
+				return io.ErrUnexpectedEOF
+			}
+			return d.Retire(ctx, parent, pending, string(payload))
+		})
+	}}
+}
+
 func localDownload(name string, payload []byte) (string, bool) {
 	if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !identity(string(payload)) {
 		return "", false
