@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, powerMonitor } from "electron";
+import os from "node:os";
 import { promises as rawFs } from "original-fs";
 import { createInstalledUpdateRuntime } from "../update/runtime";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
@@ -9,6 +10,7 @@ import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
+import { desktopCodexConfigPath } from "../host/settings";
 import { retainedRoutes } from "../host/stop";
 import { createUpdateDockAttention } from "../update/attention";
 import { createInstalledUpdateHost } from "../update/host";
@@ -36,6 +38,7 @@ export function composeServices(
   const {
     buildIdentity,
     buildEnvironment,
+    activeDesktopIdentity,
     runtimeEnvironment,
     isolatedE2EHome,
     statePaths,
@@ -112,6 +115,12 @@ export function composeServices(
     createHelperLifetime: parts.createDesktopHelperLifetime,
     operations: done.operationsStore,
     userData: () => app.getPath("userData"),
+    codexConfig: () =>
+      desktopCodexConfigPath(
+        buildEnvironment,
+        activeDesktopIdentity,
+        os.homedir(),
+      ),
     quit: () => app.quit(),
     publish: (view) => {
       cells.view.window

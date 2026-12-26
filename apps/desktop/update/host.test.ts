@@ -102,6 +102,7 @@ function fixture(
       ({}) as ReturnType<InstalledUpdateHostPorts["createHelperLifetime"]>,
     operations: () => ({ record: vi.fn() }),
     userData: () => "/scripted/state",
+    codexConfig: () => "/scripted/home/.codex/config.toml",
     quit: vi.fn(),
     publish: vi.fn(),
     configurationChanged: vi.fn(),

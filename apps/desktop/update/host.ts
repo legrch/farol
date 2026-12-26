@@ -86,6 +86,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   >;
   operations(): OperationsRecorder;
   userData(): string;
+  /** The Codex configuration file the running build uses. */
+  codexConfig(): string;
   quit(): void;
   publish(view: InstalledUpdateView): void;
   /** Optional: a background cue for a newly available or ready update. */
@@ -225,6 +227,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
         operations: host.operations(),
         directory: host.directory,
         userData: host.userData(),
+        codexConfig: host.codexConfig(),
         build: host.build,
         ...(host.goCoreArtifact === null
           ? {}

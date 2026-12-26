@@ -1524,6 +1524,126 @@ describe("installed updater composition (disposable filesystem and mocked native
     };
   }
 
+  /** An app image under the update root, by its operation or its digest. */
+  const image = async (...name: string[]) => {
+    const at = path.join(userData, "installed-updates", ...name);
+    await fs.mkdir(path.dirname(at), { recursive: true, mode: 0o700 });
+    await fs.mkdir(at, { recursive: true, mode: 0o700 });
+    return at;
+  };
+  const gone = (file: string) =>
+    fs.lstat(file).then(
+      () => false,
+      () => true,
+    );
+  /** The images may go: nothing names them and no process holds them. */
+  const releasing = async <T extends object>(from: T) => {
+    const state = path.join(userData, "farol-state");
+    await fs.mkdir(state, { recursive: true, mode: 0o700 });
+    await fs.writeFile(path.join(state, "config.json"), "{}", { mode: 0o600 });
+    return {
+      ...from,
+      codexConfig: path.join(root, ".codex/config.toml"),
+      processPaths: vi.fn(async (): Promise<readonly string[] | null> => []),
+    };
+  };
+
+  it("keeps nothing of an earlier version once an update has settled", async () => {
+    const { updatedOptions, receipt, receiptFile } =
+      await completedOtaHistory();
+    const { operation: op } = JSON.parse(receipt.toString());
+    const previous = await image(op.operationId, "previous.app");
+    const old = await image("installed-execution", source.digest, "Farol.app");
+    const own = await image("installed-execution", target.digest, "Farol.app");
+    const updated = (await createClassRuntime(
+      await releasing(updatedOptions),
+    ))!;
+    await updated.initialize();
+    await vi.waitFor(async () => {
+      expect(await gone(path.dirname(old))).toBe(true);
+      expect(await gone(previous)).toBe(true);
+    });
+    expect(await gone(own)).toBe(false);
+    expect(await gone(slot)).toBe(false);
+    expect(await fs.readFile(receiptFile)).toEqual(receipt);
+    expect(
+      (await fs.readdir(path.dirname(previous))).filter((name) =>
+        /app/u.test(name),
+      ),
+    ).toEqual([]);
+    await updated.close();
+  });
+
+  it("keeps every image while a start is not settled", async () => {
+    const { updatedOptions, receipt } = await completedOtaHistory();
+    const { operation: op } = JSON.parse(receipt.toString());
+    const previous = await image(op.operationId, "previous.app");
+    await fs.writeFile(
+      path.join(userData, "installed-updates/restore-pending.json"),
+      validRestoreIntentText,
+      { mode: 0o600 },
+    );
+    const asked = await releasing(updatedOptions);
+    const updated = (await createClassRuntime(asked))!;
+    await updated.initialize();
+    expect(updated.snapshot()).toMatchObject({
+      phase: "failed",
+      recoveryRequired: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked.processPaths).not.toHaveBeenCalled();
+    expect(await gone(previous)).toBe(false);
+    await updated.close();
+  });
+
+  it("waits for a removal under way before an update, and begins none after it", async () => {
+    const previous: string[] = [];
+    for (const operationId of ["7".repeat(32), "8".repeat(32)]) {
+      previous.push(await image(operationId, "previous.app"));
+      await fs.writeFile(
+        path.join(userData, "installed-updates", operationId, "journal.json"),
+        JSON.stringify({
+          schema: "farol.installed-update-journal/1",
+          operationId,
+          source: target,
+          target: source,
+          phase: "completed",
+        }),
+        { mode: 0o600 },
+      );
+    }
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const removing = vi.fn();
+    const asked = await releasing(options());
+    const controller = (await createClassRuntime({
+      ...asked,
+      removeDirectory: async (directory, force) => {
+        if (directory.includes(".spent-")) {
+          removing();
+          await held;
+        }
+        await fs.rm(directory, { recursive: true, force });
+      },
+    }))!;
+    await controller.initialize();
+    await vi.waitFor(() => expect(removing).toHaveBeenCalledOnce());
+    await controller.check();
+    await controller.download();
+    const restart = controller.restart();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mocks.helper).not.toHaveBeenCalled();
+    release();
+    await restart;
+    expect(mocks.helper).toHaveBeenCalledOnce();
+    expect(removing).toHaveBeenCalledOnce();
+    expect((await Promise.all(previous.map(gone))).sort()).toEqual([
+      false,
+      true,
+    ]);
+    await controller.close();
+  });
+
   // Go plays only its part of the exchange here: it asks for one effect, and does
   // each work of an update as its test says, or at once.
   function scriptedCore(results: Record<string, object> = {}) {
