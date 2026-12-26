@@ -29,9 +29,11 @@ retains its legacy selection. Native updater requests carry the closed
 The helper mutates and relaunches that same slot. Each modern operation has an
 immutable private `installed-updates/<operationId>/slot-binding.json` record,
 using `farol.installed-operation-slot/1`. Its canonical ASCII JSON bytes bind the
-operation ID, `installLocation`, and exact source/target build pair. Desktop
-publishes it through a pinned directory descriptor with atomic no-overwrite
-placement before durable preparation or helper dispatch. Every explicit-slot
+operation ID, `installLocation`, and exact source/target build pair. The engine
+creates a fresh private directory and publishes the binding through its held
+descriptor before recording preparation. Even a matching directory from an
+earlier attempt blocks allocation. The supervised local archive route uses
+the standalone Go publisher. Both use atomic no-overwrite placement. Every explicit-slot
 helper request verifies it before handoff, journal writes and mutation fences.
 Runtime journal/recovery/relaunch readback also verifies the exact slot binding.
 Missing, noncanonical, displaced, unsafe or differently bound records stay fenced
@@ -452,8 +454,7 @@ filename remains `update-archive.py` for package compatibility; it is executed
 directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
 helper is the attested Go `farol-backend` too: the runtime selects it with
-`selectUpdateHelper` (the same private execution image and adapter as slot-binding
-publication) and spawns `run-closed-release-helper` under a transferred promotion lease
+`selectUpdateHelper` from the verified execution image and spawns `run-closed-release-helper` under a transferred promotion lease
 or `run-live-release-helper` otherwise. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
@@ -507,6 +508,20 @@ intent and blocks another download.
 The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
 
 The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. The supervised local archive route retains its original copy procedure. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+
+Desktop captures the private execution image before preparation. A failure at
+that step cannot leave a dispatch record waiting for a helper that never ran.
+The apply request carries the prepared device, inode and birth time. The
+helper checks the directory before its first journal write and again before
+exchange.
+
+Live cancellation requires the saved identity. Only startup recovery can
+reclaim a legacy preparation without it. In that case the first observation
+pins the directory for removal but cannot prove its earlier identity. Go
+clears children through the open bundle and checks the binding and remaining
+entries again after syncing the parent. A mismatch preserves the ready record
+for reconciliation. The final empty-directory removal relies on exclusive
+profile ownership because the name check and removal are separate calls.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
@@ -596,9 +611,9 @@ Anything else stays, with one line in the log: another file, a missing one, one 
 cannot be read. Such an image is measured again at every start. A `.DS_Store` file is
 allowed beside `Farol.app` in a capture, where the digest does not reach, and nowhere
 else. That keeps for good what the updater itself refused after the exchange: its
-`failed.app` does not have the target's content. A copy into `staged.app` that was stopped has no journal,
-so it was never removed here: the desktop removes it with the preparation that it
-belongs to. An image with more
+`failed.app` does not have the target's content. An interrupted preparation has no journal.
+The engine reconciles it separately, using the binding and the recorded
+identity of the staged application when present. An image with more
 than 10,000 entries stays too. All of this is asked for each image again, right before
 it is taken away. A start that finds nothing to remove lists no processes and measures
 nothing.
