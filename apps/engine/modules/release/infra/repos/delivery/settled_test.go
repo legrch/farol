@@ -713,12 +713,12 @@ func TestARefusalHoldsOnlyItsOwnPackage(t *testing.T) {
 			if err := row.write(r, root); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := r.Refused(root, target, settled.NotStarted); err != nil || got != row.want {
+			if got, err := r.Refused(root, target); err != nil || got != row.want {
 				t.Error(got, err)
 			}
 		})
 	}
-	if _, err := New().Refused("/none/installed-updates", target, settled.NotStarted); err == nil {
+	if _, err := New().Refused("/none/installed-updates", target); err == nil {
 		t.Error("nobody looked, and nothing is said to be refused")
 	}
 }
@@ -1660,5 +1660,80 @@ func TestDispatchIntentConsumesOnlyTheAdmittedPreparation(t *testing.T) {
 				t.Fatal("withdrew dispatch")
 			}
 		})
+	}
+}
+
+func TestSavedLaunchRefusalHoldsOnlyTheSameTargetAcrossStarts(t *testing.T) {
+	for _, step := range []string{"before withdrawal", "ready", "another target", "helper refused"} {
+		t.Run(step, func(t *testing.T) {
+			m, disk, cmd := liveCopy(t)
+			kept, record, err := disk.Ready(cmd.Root)
+			if err != nil || kept == nil {
+				t.Fatal(err)
+			}
+			op := *kept.Preparation
+			found, err := disk.Look(filepath.Join(cmd.Root, cmd.OperationID), settled.Copy)
+			if err != nil || found == nil {
+				t.Fatal(err)
+			}
+			kept.Staged = &found.Identity
+			kept.Named = true
+			if _, err := disk.Keep(cmd.Root, *kept, record.Digest); err != nil {
+				t.Fatal(err)
+			}
+			code, want := "helper_spawn_failed", string(settled.HelperNotStarted)
+			switch step {
+			case "another target":
+				op.Target.BuildID = op.Source.BuildID
+				want = ""
+			case "helper refused":
+				code, want = "process_identity", ""
+			}
+			if step != "before withdrawal" {
+				if answer, block := m.start(t, New()); answer != "ready" || block != "" {
+					t.Fatalf("initial withdrawal: %s %s", answer, block)
+				}
+			}
+			if err := disk.KeepRefusal(cmd.Root, op, code); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				answer, block := newSettleMachine(m.row, m.folder).start(t, New())
+				if answer != "ready" || block != want {
+					t.Fatalf("fresh start: %s %q, want ready %q", answer, block, want)
+				}
+			}
+		})
+	}
+}
+
+func TestLaunchRefusalWithoutACompletedWithdrawalDoesNotProveExit(t *testing.T) {
+	m, disk, cmd := liveCopy(t)
+	kept, record, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil {
+		t.Fatal(err)
+	}
+	found, err := disk.Look(filepath.Join(cmd.Root, cmd.OperationID), settled.Copy)
+	if err != nil || found == nil {
+		t.Fatal(err)
+	}
+	kept.Staged = &found.Identity
+	kept.Operation, kept.Preparation = kept.Preparation, nil
+	if _, err := disk.Keep(cmd.Root, *kept, record.Digest); err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.KeepRefusal(cmd.Root, *kept.Operation, "helper_spawn_failed"); err != nil {
+		t.Fatal(err)
+	}
+	before := m.folder.seen(t)
+	for range 2 {
+		if got, _ := newSettleMachine(m.row, m.folder).start(t, New()); got != string(settled.HelperUnconfirmed) {
+			t.Fatalf("unproven helper exit: %s", got)
+		}
+		sameFolder(t, m.folder.seen(t), before)
+	}
+	m.row.Written = "before the boot"
+	if got, block := m.start(t, New()); got != "ready" || block != string(settled.HelperNotStarted) {
+		t.Fatalf("prior boot: %s %q", got, block)
 	}
 }

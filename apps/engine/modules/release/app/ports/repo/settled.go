@@ -36,9 +36,9 @@ type SettlementRecords interface {
 	// Entries are the names in the folder of the operation.
 	Entries(root string, op release.Operation) ([]string, error)
 
-	// Refused is whether KeepRefusal, or a Farol before it, left this code for a
+	// Refused is whether KeepRefusal, or a Farol before it, left a no-process refusal for a
 	// restart into this very build. One that says nothing legible counts as well.
-	Refused(root string, target release.Build, code string) (bool, error)
+	Refused(root string, target release.Build) (bool, error)
 
 	// Keep replaces the ready record only if its digest is still expected and
 	// returns the new digest. KeepReceipt writes the record of a settled update.

@@ -778,7 +778,7 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		return nil, unknown
 	}
 	result := &SettleResult{Outcome: Offered, Handle: at.kept.Handle, ID: at.kept.ID, Record: at.record.Digest, Manifest: at.kept.Manifest}
-	if refused, err := s.Updates.Refused(at.Root, at.target(), settled.NotStarted); err != nil {
+	if refused, err := s.Updates.Refused(at.Root, at.target()); err != nil {
 		return nil, delivery.Uncertain(settled.Unavailable)
 	} else if refused {
 		result.BlockedBy = settled.HelperNotStarted

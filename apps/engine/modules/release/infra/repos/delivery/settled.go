@@ -256,7 +256,7 @@ func binds(data []byte, op release.Operation, shared bool) bool {
 }
 
 // Refused looks at every refusal beside the folders of the operations.
-func (r *Repo) Refused(root string, target release.Build, code string) (bool, error) {
+func (r *Repo) Refused(root string, target release.Build) (bool, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return false, err
@@ -278,7 +278,7 @@ func (r *Repo) Refused(root string, target release.Build, code string) (bool, er
 		if err != nil || json.Unmarshal(data, &is) != nil {
 			return true, nil
 		}
-		if is.Schema == refusalSchema && is.Action == "apply" && is.Code == code && operationOf(is.Operation).Target == target {
+		if is.Schema == refusalSchema && settled.HoldsRestart(target, operationOf(is.Operation), is.Action, is.Code) {
 			return true, nil
 		}
 	}

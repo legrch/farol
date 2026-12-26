@@ -102,8 +102,8 @@ func (s *settling) KeepRefusal(_ string, _ farol.Operation, code string) error {
 	s.refused = true
 	return s.step("refusal " + code)
 }
-func (s *settling) Refused(_ string, target farol.Build, code string) (bool, error) {
-	return s.refused && target == after && code == settled.NotStarted, nil
+func (s *settling) Refused(_ string, target farol.Build) (bool, error) {
+	return s.refused && target == after, nil
 }
 func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, phase string) error {
 	return s.step("journal " + phase)
