@@ -240,3 +240,106 @@ func TestSettleLocalRequiresBothOriginalRecords(t *testing.T) {
 		})
 	}
 }
+
+func TestPublishLocalRecords(t *testing.T) {
+	for _, scenario := range []string{"new", "replace", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
+		t.Run(scenario, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			parent, err := os.Open(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			producer := release.Producer{PID: int64(os.Getppid()), Start: "Fri Nov 20 10:00:00 2026"}
+			intent := release.Intent{BuildID: digest, ArchiveSHA256: digestOf([]byte("archive")), Folder: &release.Folder{Step: release.Downloading, ID: id, Producer: producer}}
+			raw, err := encode(intentOf(intent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			temp := intentFile + "." + r.ID()[:24]
+			put := func(name string, data []byte) {
+				if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put(temp, raw)
+			if err := r.publishLocal(t.Context(), root, parent, temp, digestOf(raw), "-", "-"); err != nil {
+				t.Fatal(err)
+			}
+			put(temp, raw)
+			if err := r.publishLocal(t.Context(), root, parent, temp, digestOf(raw), "-", "-"); err == nil {
+				t.Fatal("overwrote prior allocation")
+			}
+			folder := filepath.Join(root, intent.Folder.Name())
+			identity, err := r.Make(root, intent.Folder.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			intent.Folder.Identity = &identity
+			intent.Folder.Step = release.Verifying
+			if err := r.Begin(root, intent); err != nil {
+				t.Fatal(err)
+			}
+			pending := digestOf([]byte(content(t, root, intentFile)))
+			handle := filepath.Join(folder, "github-updates", "3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip")
+			if err := os.Mkdir(filepath.Dir(handle), 0700); err != nil {
+				t.Fatal(err)
+			}
+			data := []byte("archive")
+			if scenario == "changed archive" {
+				data = []byte("foreign")
+			}
+			if err := os.WriteFile(handle, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			value := release.Ready{ID: id, Handle: handle, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: intent.ArchiveSHA256, ArchiveSize: 7}}
+			raw, err = readyBytes(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			temp = readyFile + "." + r.ID()[:24]
+			put(temp, raw)
+			previous := "-"
+			switch scenario {
+			case "replace":
+				value.Notes = "prior"
+				previous, err = r.Offer(root, value)
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "foreign ready":
+				put(readyFile, []byte("foreign"))
+			case "foreign pending":
+				put(intentFile, []byte("foreign"))
+			case "foreign temporary":
+				put(temp, []byte("foreign"))
+			}
+			record := digestOf(raw)
+			err = r.publishLocal(t.Context(), root, parent, temp, record, pending, previous)
+			switch scenario {
+			case "new", "replace", "changed after sync", "new pending after sync":
+				if err != nil || content(t, root, readyFile) != string(raw) {
+					t.Fatal("not published", err)
+				}
+			case "foreign ready":
+				if err == nil || content(t, root, readyFile) != "foreign" {
+					t.Fatal("overwrote foreign ready")
+				}
+			default:
+				if err == nil || !r.absent(root, readyFile) {
+					t.Fatal("unexpected offer")
+				}
+			}
+			if strings.HasSuffix(scenario, "after sync") {
+				target := readyFile
+				if scenario == "new pending after sync" {
+					target = intentFile
+				}
+				r.system.sync = func(dir *os.File) error { put(target, []byte("foreign")); return dir.Sync() }
+				if err := r.SettleNew(root, intent, record); err == nil || content(t, root, target) != "foreign" {
+					t.Fatal("confirmed replacement")
+				}
+			}
+		})
+	}
+}

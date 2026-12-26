@@ -75,11 +75,12 @@ const (
 )
 
 var (
-	invalidSettlement = matrixCell{2, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"}
-	invalidRetirement = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
-	invalidExtraction = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
-	invalidPlacement  = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
-	matrixForeign     = matrixCell{2, ""}
+	invalidPublication = matrixCell{2, "LOCAL_RECORD_INPUT_INVALID\n"}
+	invalidSettlement  = matrixCell{2, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"}
+	invalidRetirement  = matrixCell{2, "LOCAL_DOWNLOAD_INPUT_INVALID\n"}
+	invalidExtraction  = matrixCell{2, "UPDATE_EXTRACTION_INPUT_INVALID\n"}
+	invalidPlacement   = matrixCell{2, "UPDATE_PLACEMENT_INPUT_INVALID\n"}
+	matrixForeign      = matrixCell{2, ""}
 	// Frames in matrixFrames order: preserved, empty, installed-empty, prepared, bare.
 	matrixWant = map[string]struct {
 		root      string
@@ -98,6 +99,7 @@ var (
 		// Takes no stdin: every frame is left unread.
 		"publish-installed-slot-binding": {"", 0, false, [5]matrixCell{matrixForeign, matrixForeign, matrixForeign, matrixForeign, matrixForeign}},
 		"place-verified-update":          {"", 0, false, [5]matrixCell{invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement, invalidPlacement}},
+		"publish-local-record":           {"", 0, false, [5]matrixCell{invalidPublication, invalidPublication, invalidPublication, invalidPublication, invalidPublication}},
 		"settle-local-download":          {"", 0, false, [5]matrixCell{invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement, invalidSettlement}},
 		"retire-local-download":          {"", 0, false, [5]matrixCell{invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement, invalidRetirement}},
 		"discard-verified-extraction":    {"", 0, false, [5]matrixCell{invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction, invalidExtraction}},
@@ -107,7 +109,7 @@ var (
 func matrixArgs(t *testing.T, command, root string) []string {
 	t.Helper()
 	args := applicationBinding(root)
-	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" {
+	if command == "publish-installed-slot-binding" || command == "place-verified-update" || command == "discard-verified-extraction" || command == "retire-local-download" || command == "settle-local-download" || command == "publish-local-record" {
 		// A build id that is not this binary's: refused before descriptor 3.
 		build := strings.Repeat("0", 64)
 		if build == boot.BuildID {

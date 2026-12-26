@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => ({
   publishBinding: vi.fn(),
   retireLocalDownload: vi.fn(),
   settleLocalDownload: vi.fn(),
+  publishLocalRecord: vi.fn(),
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   publishInstalledOperationBinding: mocks.publishBinding,
   retireLocalDownload: mocks.retireLocalDownload,
   settleLocalDownload: mocks.settleLocalDownload,
+  publishLocalRecord: mocks.publishLocalRecord,
   placeVerifiedUpdate: async (
     _go: unknown,
     op: { operationId: string },
@@ -380,6 +382,62 @@ beforeEach(async () => {
       )
         throw new Error("fixture stage or records changed");
       await fs.unlink(path.join(parent, "download-pending.json"));
+    },
+  );
+  mocks.publishLocalRecord.mockImplementation(
+    async (
+      _go,
+      held: { fd: number },
+      temporary: string,
+      digest: string,
+      pending: string,
+      previous: string,
+    ) => {
+      const parent = path.join(userData, "installed-updates");
+      const match = /^(ready|download-pending)\.json\.[a-f0-9]{24}$/u.exec(
+        temporary,
+      );
+      const sha = /^[a-f0-9]{64}$/u;
+      if (
+        !match ||
+        !sha.test(digest) ||
+        !(pending === "-" || sha.test(pending)) ||
+        !(previous === "-" || sha.test(previous)) ||
+        (match[1] === "download-pending" &&
+          (pending !== "-" || previous !== "-")) ||
+        (match[1] === "ready" && !sha.test(pending))
+      )
+        throw new Error("fixture invalid publication");
+      const named = await fs.lstat(parent, { bigint: true });
+      const original = fstatSync(held.fd, { bigint: true });
+      if (
+        !named.isDirectory() ||
+        named.dev !== original.dev ||
+        named.ino !== original.ino
+      )
+        throw new Error("fixture root changed");
+      const hash = async (file: string) =>
+        createHash("sha256")
+          .update(await fs.readFile(file))
+          .digest("hex");
+      const destination = path.join(parent, `${match[1]}.json`);
+      const temp = path.join(parent, temporary);
+      if (
+        (await hash(temp)) !== digest ||
+        (match[1] === "ready" &&
+          (await hash(path.join(parent, "download-pending.json"))) !== pending)
+      )
+        throw new Error("fixture publication changed");
+      if (previous === "-") {
+        try {
+          await fs.lstat(destination);
+          throw new Error("fixture destination already exists");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      } else if ((await hash(destination)) !== previous)
+        throw new Error("fixture previous record changed");
+      await fs.rename(temp, destination);
     },
   );
   mocks.captureStart.mockResolvedValue("fixture-start");
@@ -1130,6 +1188,83 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       expect(removeDirectory).not.toHaveBeenCalled();
       expect(await fs.readFile(pendingFile())).toEqual(replacement);
       await controller.close();
+    });
+
+    it.each([false, true])(
+      "preserves the original Ready when pending changes during verification, replacing=%s",
+      async (replacing) => {
+        const controller = (await createSupervisedInstalledUpdateRuntime(
+          await selected(),
+        ))!;
+        await controller.initialize();
+        let original: Buffer | undefined;
+        if (replacing) {
+          await controller.prepareLocal();
+          expect(controller.snapshot().phase).toBe("ready");
+          original = await fs.readFile(ready);
+        }
+        const verify = mocks.verify.getMockImplementation()!;
+        let replacement: Buffer | undefined;
+        mocks.verify.mockImplementationOnce(async (...args) => {
+          replacement = Buffer.concat([
+            await fs.readFile(pendingFile()),
+            Buffer.from(" "),
+          ]);
+          await fs.writeFile(pendingFile(), replacement);
+          return verify(...args);
+        });
+        await controller.prepareLocal(replacing ? manifest.buildId : undefined);
+        expect(replacement).toBeDefined();
+        expect(await fs.readFile(pendingFile())).toEqual(replacement);
+        if (original) expect(await fs.readFile(ready)).toEqual(original);
+        else
+          await expect(fs.lstat(ready)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+        expect(controller.snapshot()).toMatchObject({
+          phase: "failed",
+          recoveryRequired: true,
+        });
+        expect(mocks.helper).not.toHaveBeenCalled();
+        await controller.close();
+      },
+    );
+
+    it("keeps replaced pending bytes when fresh supervised startup discards a verified Ready", async () => {
+      const input = await selected();
+      mocks.settleLocalDownload.mockRejectedValueOnce(
+        new Error("fixture lost settlement"),
+      );
+      const first = (await createSupervisedInstalledUpdateRuntime(input))!;
+      await first.initialize();
+      await first.prepareLocal();
+      const originalPending = await fs.readFile(pendingFile());
+      const originalReady = await fs.readFile(ready);
+      expect(JSON.parse(originalPending.toString()).download.id).toBe(
+        JSON.parse(originalReady.toString()).downloadId,
+      );
+      await first.close();
+      const replacement = Buffer.concat([originalPending, Buffer.from(" ")]);
+      let discarded = false;
+      mocks.discardPackage.mockImplementationOnce(async () => {
+        discarded = true;
+        await fs.writeFile(pendingFile(), replacement);
+      });
+      await releasePromotionLease(input.lease);
+      held = null;
+      const second = (await createSupervisedInstalledUpdateRuntime(
+        await selected(),
+      ))!;
+      await second.initialize();
+      expect(discarded).toBe(true);
+      expect(await fs.readFile(pendingFile())).toEqual(replacement);
+      expect(await fs.readFile(ready)).toEqual(originalReady);
+      expect(second.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+      });
+      expect(mocks.helper).not.toHaveBeenCalled();
+      await second.close();
     });
 
     const knownFailures: [string, () => void, string][] = [

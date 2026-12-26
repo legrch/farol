@@ -90,20 +90,11 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 			if ready == nil || digestOf(ready) != readyDigest || d.Phase != string(delivery.Verifying) {
 				return false
 			}
-			kept, err := codec.DecodeRetained(ready)
-			if err != nil || kept.DownloadID != id || kept.Operation != nil || kept.Preparation != nil || kept.HelperPresent || kept.ArchiveReleased != nil || filepath.Dir(kept.Handle) != filepath.Join(root, name, "github-updates") || !emptyLocalArchive.MatchString(filepath.Base(kept.Handle)) || filepath.Clean(kept.Handle) != kept.Handle {
+			var valid bool
+			handle, archive, valid = localArchive(ready, pending, filepath.Join(root, name))
+			if !valid {
 				return false
 			}
-			var manifest struct {
-				BuildID string `json:"buildId"`
-				Archive string `json:"archiveSha256"`
-				Size    int64  `json:"archiveSize"`
-			}
-			if json.Unmarshal(kept.Manifest, &manifest) != nil || manifest.BuildID != pending.BuildID || manifest.Archive != pending.ArchiveSHA256 {
-				return false
-			}
-			handle = kept.Handle
-			archive = downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}
 		} else if ready != nil {
 			kept, err := codec.DecodeRetained(ready)
 			if err != nil || kept.DownloadID == id || strings.HasPrefix(kept.Handle, filepath.Join(root, name)+"/") {
@@ -122,7 +113,7 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 			return errChanged
 		}
 		defer held.Close()
-		if !current() || !held.Unchanged() || r.drop(folder.in, intentFile) != nil || !held.Unchanged() || !owner.Current(nil) || !r.absentIn(at, intentFile) {
+		if !current() || !held.Unchanged() || r.drop(folder.in, intentFile) != nil || !held.Unchanged() || !owner.Current(nil) || !r.settledPair(at, readyDigest) {
 			return errChanged
 		}
 		return nil
@@ -199,4 +190,120 @@ func (r *Repo) takeEmpty(at int, name string, current func() bool) error {
 		return errors.Join(errChanged, r.system.exclusive(at, temporary, name))
 	}
 	return r.system.unlink(at, temporary, 0)
+}
+
+func localArchive(ready []byte, pending *codec.DownloadIntent, directory string) (string, downloaddomain.Archive, bool) {
+	kept, err := codec.DecodeRetained(ready)
+	if err != nil || kept.DownloadID != pending.Download.ID || kept.Operation != nil || kept.Preparation != nil || kept.HelperPresent || kept.ArchiveReleased != nil || filepath.Dir(kept.Handle) != filepath.Join(directory, "github-updates") || !emptyLocalArchive.MatchString(filepath.Base(kept.Handle)) || filepath.Clean(kept.Handle) != kept.Handle {
+		return "", downloaddomain.Archive{}, false
+	}
+	var manifest struct {
+		BuildID string `json:"buildId"`
+		Archive string `json:"archiveSha256"`
+		Size    int64  `json:"archiveSize"`
+	}
+	if json.Unmarshal(kept.Manifest, &manifest) != nil || manifest.BuildID != pending.BuildID || manifest.Archive != pending.ArchiveSHA256 {
+		return "", downloaddomain.Archive{}, false
+	}
+	return kept.Handle,
+		downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}, true
+}
+
+var localTemporary = regexp.MustCompile(`^(ready|download-pending)\.json\.[a-f0-9]{24}$`)
+
+// PublishLocal admits only a caller-owned initial intent or the ready record
+// of its verifying download. The caller has synced the temporary file.
+func (r *Repo) PublishLocal(ctx context.Context, parent *os.File, temporary, digest, pending, previous string) error {
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) {
+		return errChanged
+	}
+	root := filepath.Join(account.HomeDir, "Library/Application Support/io.github.legrch.farol/installed-updates")
+	return r.publishLocal(ctx, root, parent, temporary, digest, pending, previous)
+}
+
+func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, temporary, digest, pending, previous string) error {
+	pid := os.Getppid()
+	if parent == nil || pid <= 1 || !localTemporary.MatchString(temporary) || ctx.Err() != nil {
+		return errChanged
+	}
+	owner, err := r.Claim(root)
+	if err != nil {
+		return err
+	}
+	defer owner.Release()
+	at := int(parent.Fd())
+	current := func() bool {
+		pinned, e := parent.Stat()
+		named, err := os.Lstat(root)
+		return e == nil && err == nil && named.IsDir() && os.SameFile(pinned, named) && ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil)
+	}
+	matches := func(name, want string) bool {
+		data, _, err := Read(at, name)
+		return err == nil && data != nil && digestOf(data) == want
+	}
+	if !current() {
+		return errChanged
+	}
+	raw, _, err := Read(at, temporary)
+	if err != nil || raw == nil || digestOf(raw) != digest {
+		return errChanged
+	}
+	target := intentFile
+	if strings.HasPrefix(temporary, intentFile+".") {
+		v, err := codec.DecodeDownload(raw)
+		if err != nil || pending != "-" || previous != "-" || v.Download == nil || v.Download.Phase != "downloading" || v.Download.Producer.PID != int64(pid) || v.Download.Producer.ProcessStart == nil || v.Download.Device != "" {
+			return errChanged
+		}
+	} else {
+		target = readyFile
+		data, _, err := Read(at, intentFile)
+		if err != nil || data == nil || digestOf(data) != pending {
+			return errChanged
+		}
+		v, err := codec.DecodeDownload(data)
+		if err != nil || v.Download == nil || v.Download.Phase != "verifying" || v.Download.Producer.PID != int64(pid) || v.Download.Producer.ProcessStart == nil {
+			return errChanged
+		}
+		f := v.Download
+		name := delivery.FolderPrefix + f.ID
+		folder, err := hold(root, name)
+		if err != nil {
+			return err
+		}
+		defer folder.close()
+		if f.Device != folder.is.Device || f.Inode != folder.is.Inode || f.BirthtimeNS != folder.is.Birth {
+			return errChanged
+		}
+		handle, want, ok := localArchive(raw, v, filepath.Join(root, name))
+		if !ok {
+			return errChanged
+		}
+		held, err := stage.New().Open(filepath.Join(root, name), handle, want)
+		if err != nil {
+			return err
+		}
+		defer held.Close()
+		prior := current
+		current = func() bool {
+			return prior() && folder.placed() == nil && held.Unchanged() && matches(intentFile, pending)
+		}
+	}
+	if !matches(temporary, digest) || !current() {
+		return errChanged
+	}
+	if previous == "-" {
+		err = r.system.exclusive(at, temporary, target)
+	} else {
+		before, _, readErr := Read(at, readyFile)
+		kept, parseErr := codec.DecodeRetained(before)
+		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.HelperPresent || kept.ArchiveReleased != nil || !current() {
+			return errChanged
+		}
+		err = r.system.rename(at, temporary, at, target)
+	}
+	if err != nil || r.system.sync(parent) != nil || !current() || !matches(target, digest) {
+		return errChanged
+	}
+	return nil
 }

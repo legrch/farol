@@ -961,6 +961,38 @@ export async function settleLocalDownload(
   );
 }
 
+// Publish a temporary local record through the held updates directory.
+export async function publishLocalRecord(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  temporary: string,
+  digest: string,
+  pending: string,
+  previous: string,
+): Promise<void> {
+  const match = /^(ready|download-pending)\.json\.[a-f0-9]{24}$/u.exec(
+    temporary,
+  );
+  if (
+    !match ||
+    !sha.test(digest) ||
+    !(pending === "-" || sha.test(pending)) ||
+    !(previous === "-" || sha.test(previous)) ||
+    (match[1] === "download-pending" &&
+      (pending !== "-" || previous !== "-")) ||
+    (match[1] === "ready" && !sha.test(pending))
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from([temporary, digest, pending, previous].join("\n")),
+    () => undefined,
+    async () => undefined,
+    { kind: "publish" },
+  );
+}
+
 async function runSlotCommand(
   go: InstalledGoSlotBindingHelper,
   fd: Readonly<{ fd: number }>,
@@ -968,7 +1000,7 @@ async function runSlotCommand(
   beforeEffect: () => void,
   recheck: () => Promise<void>,
   command: Readonly<
-    | { kind: "bind" | "clean" | "retire" }
+    | { kind: "bind" | "clean" | "retire" | "publish" }
     | { kind: "place" | "settle"; record: string }
   >,
 ): Promise<void> {
@@ -984,27 +1016,29 @@ async function runSlotCommand(
   // Pass the original directory on fd4 for the command's ownership check.
   const child = spawn(
     executable,
-    command.kind === "settle"
-      ? [
-          "settle-local-download",
-          "--build-id",
-          go.buildId,
-          "--ready-sha256",
-          command.record,
-        ]
-      : command.kind === "retire"
-        ? ["retire-local-download", "--build-id", go.buildId]
-        : command.kind === "clean"
-          ? ["discard-verified-extraction", "--build-id", go.buildId]
-          : command.kind === "place"
-            ? [
-                "place-verified-update",
-                "--build-id",
-                go.buildId,
-                "--ready-sha256",
-                command.record,
-              ]
-            : ["publish-installed-slot-binding", "--build-id", go.buildId],
+    command.kind === "publish"
+      ? ["publish-local-record", "--build-id", go.buildId]
+      : command.kind === "settle"
+        ? [
+            "settle-local-download",
+            "--build-id",
+            go.buildId,
+            "--ready-sha256",
+            command.record,
+          ]
+        : command.kind === "retire"
+          ? ["retire-local-download", "--build-id", go.buildId]
+          : command.kind === "clean"
+            ? ["discard-verified-extraction", "--build-id", go.buildId]
+            : command.kind === "place"
+              ? [
+                  "place-verified-update",
+                  "--build-id",
+                  go.buildId,
+                  "--ready-sha256",
+                  command.record,
+                ]
+              : ["publish-installed-slot-binding", "--build-id", go.buildId],
     {
       cwd: "/",
       env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
@@ -1069,15 +1103,17 @@ async function runSlotCommand(
     result.signal !== null ||
     Buffer.concat(stderr).length !== 0 ||
     Buffer.concat(stdout).toString() !==
-      (command.kind === "settle"
-        ? "DOWNLOAD_SETTLED\n"
-        : command.kind === "retire"
-          ? "DOWNLOAD_RETIRED\n"
-          : command.kind === "clean"
-            ? "EXTRACTION_CLEARED\n"
-            : command.kind === "place"
-              ? "UPDATE_PLACED\n"
-              : "SLOT_BINDING_OK\n")
+      (command.kind === "publish"
+        ? "LOCAL_RECORD_PUBLISHED\n"
+        : command.kind === "settle"
+          ? "DOWNLOAD_SETTLED\n"
+          : command.kind === "retire"
+            ? "DOWNLOAD_RETIRED\n"
+            : command.kind === "clean"
+              ? "EXTRACTION_CLEARED\n"
+              : command.kind === "place"
+                ? "UPDATE_PLACED\n"
+                : "SLOT_BINDING_OK\n")
   )
     throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
   if ((await go.qualify()) !== executable)

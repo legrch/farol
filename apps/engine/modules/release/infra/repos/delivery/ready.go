@@ -121,5 +121,16 @@ func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) e
 	if err != nil || (record == "" && raw != nil) || (record != "" && (raw == nil || digestOf(raw) != record)) || !sameIntent(at, expected) {
 		return errChanged
 	}
-	return r.drop(dir, intentFile)
+	if err := r.drop(dir, intentFile); err != nil {
+		return err
+	}
+	if !r.settledPair(at, record) {
+		return errChanged
+	}
+	return nil
+}
+
+func (r *Repo) settledPair(at int, record string) bool {
+	raw, _, err := Read(at, readyFile)
+	return err == nil && ((record == "" && raw == nil) || (raw != nil && digestOf(raw) == record)) && r.absentIn(at, intentFile)
 }

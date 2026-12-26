@@ -80,7 +80,7 @@ type Settlement struct {
 	Settle  func(context.Context, *os.File, string, string, string) error
 }
 
-// NewSettlement retires a download only after checking its published ready record.
+// NewSettlement confirms a download only after checking its published ready record.
 func NewSettlement(d Settlement) command.Command {
 	return command.Command{Name: "settle-local-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || args[2] != "--ready-sha256" || !identity(args[3]) || d.Settle == nil {
@@ -93,6 +93,36 @@ func NewSettlement(d Settlement) command.Command {
 				return io.ErrUnexpectedEOF
 			}
 			return d.Settle(ctx, directory, name, digest, args[3])
+		})
+	}}
+}
+
+// LocalPublication holds the owner of the record publication effect.
+type LocalPublication struct {
+	BuildID string
+	Publish func(context.Context, *os.File, string, string, string, string) error
+}
+
+// NewLocalPublication accepts a pinned parent and the expected record identities.
+func NewLocalPublication(d LocalPublication) command.Command {
+	return command.Command{Name: "publish-local-record", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Publish == nil {
+			_, _ = io.WriteString(diagnostics, "LOCAL_RECORD_INPUT_INVALID\n")
+			return 2
+		}
+		return perform(out, "LOCAL_RECORD_PUBLISHED\n", func(ctx context.Context, parent *os.File, name string, payload []byte) error {
+			parts := strings.Split(string(payload), "\n")
+			ready, pendingRecord := strings.HasPrefix(name, "ready.json."), strings.HasPrefix(name, "download-pending.json.")
+			prefix := "ready.json."
+			if pendingRecord {
+				prefix = "download-pending.json."
+			}
+			if (!ready && !pendingRecord) || len(name) != len(prefix)+24 || !lowerHex(name[len(prefix):]) || len(parts) != 3 || !identity(parts[0]) ||
+				(parts[1] != "-" && !identity(parts[1])) || (parts[2] != "-" && !identity(parts[2])) ||
+				(pendingRecord && (parts[1] != "-" || parts[2] != "-")) || (ready && !identity(parts[1])) {
+				return io.ErrUnexpectedEOF
+			}
+			return d.Publish(ctx, parent, name, parts[0], parts[1], parts[2])
 		})
 	}}
 }

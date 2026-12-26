@@ -53,6 +53,7 @@ import {
   discardVerifiedExtraction,
   retireLocalDownload,
   settleLocalDownload,
+  publishLocalRecord,
   type InstalledAppLocation,
   startInstalledUpdateHelper,
   type InstalledUpdateOperation,
@@ -1503,12 +1504,44 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   // The digest of the ready record that this start admitted, or wrote since. Any
   // other content is somebody else's, and a restart does not write over it.
   let readyDigest: string | null = null;
-  const writeReady = async (beforeEffect?: () => void, expected?: string) => {
+  const publishLocal =
+    (digest: string, pending: string, previous: string) =>
+    async (temporary: string) => {
+      const parent = await fs.open(
+        root,
+        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+      );
+      try {
+        await publishLocalRecord(
+          localCleanupHelper(),
+          parent,
+          path.basename(temporary),
+          digest,
+          pending,
+          previous,
+        );
+      } finally {
+        await parent.close();
+      }
+    };
+  const writeReady = async (
+    beforeEffect?: () => void,
+    expected?: string,
+    pending?: string,
+  ) => {
     readyDigest = null;
     const digest = createHash("sha256")
       .update(recordBytes(retained))
       .digest("hex");
-    await writeRecord(readyFile, retained, beforeEffect, expected);
+    await writeRecord(
+      readyFile,
+      retained,
+      beforeEffect,
+      expected,
+      pending === undefined
+        ? undefined
+        : publishLocal(digest, pending, expected ?? "-"),
+    );
     readyDigest = digest;
     return digest;
   };
@@ -1859,7 +1892,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
   };
   // A prior producer's recorded stage belongs to engine recovery.
-  const removeDownloadStage = async (
+  const finishDownloadStage = async (
     download: z.infer<typeof DownloadStage>,
     settled: boolean,
     record?: string,
@@ -1934,7 +1967,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       !(await originalHelperEnded({ helper: download.producer }))
     )
       throw new Error("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
-    await removeDownloadStage(download, false);
+    await finishDownloadStage(download, false);
     await writeRecord(
       path.join(root, "last-interrupted-download.json"),
       interruptedDownloadRecord(intent, new Date().toISOString()),
@@ -2031,7 +2064,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       const allocated = createHash("sha256")
         .update(recordBytes(intent))
         .digest("hex");
-      await writeRecord(pendingDownloadFile, intent);
+      await writeRecord(
+        pendingDownloadFile,
+        intent,
+        undefined,
+        undefined,
+        publishLocal(allocated, "-", "-"),
+      );
       await fs.mkdir(directory, { mode: 0o700 });
       await canonicalOwnedDirectory(directory, true);
       const metadata = await fs.lstat(directory, { bigint: true });
@@ -2044,7 +2083,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // including EEXIST where this request never created the directory.
       try {
         if (createdStages.has(download.id))
-          await removeDownloadStage(download, true);
+          await finishDownloadStage(download, true);
         else if (await lstatOrNull(pendingDownloadFile))
           return stagingUnknown();
       } catch {
@@ -2059,7 +2098,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (downloadsCancelled) {
       // No request or extraction has begun. Do not revive a cancelled lifetime
       // by replacing its transport after Quit raced durable allocation.
-      await removeDownloadStage(download, true);
+      await finishDownloadStage(download, true);
       return known("UPDATE_DOWNLOAD_CANCELLED");
     }
     let downloaded: Awaited<ReturnType<typeof produce>>;
@@ -2105,7 +2144,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // A known failed request has drained all its native work: the producer
       // returned a result (an unknown or lost one returned above) and any
       // staged extraction was discarded. That is the settlement proof.
-      await removeDownloadStage(download, true);
+      await finishDownloadStage(download, true);
       return known(downloadFailureCode(downloaded.code), downloaded.retryAt);
     }
     verified = downloaded.value;
@@ -2448,9 +2487,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return known(verificationRefusalCode(verification));
     if (!(await discardVerifiedStage(retained.handle)))
       return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    // A matching durable ready record plus fresh physical verification proves
-    // retain completed even if its final intent unlink was interrupted.
-    if (downloadIntent) await fs.unlink(pendingDownloadFile);
+    // This supervisor did not create an earlier producer's intent. Only the
+    // normal engine can settle the pair under its recovery claim.
+    if (downloadIntent) return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
     return {
       ok: true,
       update: {
@@ -3045,7 +3084,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         return known(offered.code);
       }
       try {
-        await writeReady();
+        const pending = downloadId && createdStages.get(downloadId);
+        if (!pending) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+        await writeReady(
+          undefined,
+          supervised?.replaceReady?.recordSha256,
+          pending,
+        );
       } catch (error) {
         // A lost acknowledgment may have committed ready.json. Keep that archive
         // for startup reconciliation; do not reclaim it as a failed write.
@@ -3062,6 +3107,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           code: "UPDATE_READY_COMMIT_UNKNOWN",
           recoveryRequired: true,
         };
+        if (
+          error instanceof Error &&
+          error.message === "UPDATE_SLOT_BINDING_UNCONFIRMED"
+        )
+          return commitUnknown;
         let committed: unknown;
         try {
           committed = await readReadyRecord(
@@ -3089,7 +3139,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // released above: this lifetime's own call has settled.
         if (!pending.download)
           throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        await removeDownloadStage(pending.download, true);
+        await finishDownloadStage(pending.download, true);
         stagedDownloadHandle = null;
         retained = null;
         return known(
@@ -3107,7 +3157,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         !readyDigest
       )
         throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      await removeDownloadStage(pending.download, true, readyDigest);
+      await finishDownloadStage(pending.download, true, readyDigest);
       return undefined;
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),

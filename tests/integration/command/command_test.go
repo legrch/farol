@@ -55,6 +55,7 @@ var applicationCommands = []string{
 	"observe-preserved-profile",
 	"prepare-preserved-recovery",
 	"publish-installed-slot-binding",
+	"publish-local-record",
 	"settle-local-download",
 	"retire-local-download",
 	"discard-verified-extraction",
@@ -185,6 +186,12 @@ func applicationCases() []applicationCase {
 	refuse("discard-verified-extraction", invalidExtraction, invalidExtraction, invalidExtraction,
 		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badExtraction},
 		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badExtraction},
+	)
+	const badPublication = "LOCAL_RECORD_INPUT_INVALID\n"
+	invalidPublication := &applicationCase{code: 2, diagnostics: badPublication}
+	refuse("publish-local-record", invalidPublication, invalidPublication, invalidPublication,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badPublication},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badPublication},
 	)
 	const badSettlement = "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"
 	invalidSettlement := &applicationCase{code: 2, diagnostics: badSettlement}
@@ -336,8 +343,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 20 {
-		t.Errorf("commands = %d, want 20", len(applicationCommands))
+	if len(applicationCommands) != 21 {
+		t.Errorf("commands = %d, want 21", len(applicationCommands))
 	}
 }
 
@@ -1319,6 +1326,97 @@ func TestSettleLocalDownloadInheritedProtocol(t *testing.T) {
 			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestSettleLocalDownloadInheritedProtocol$")
 			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_SETTLE_DIR="+dir)
+			cmd.ExtraFiles = []*os.File{read, parent}
+			var out, diagnostics bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			err = cmd.Run()
+			code := 0
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			if code != row.code || out.String() != row.output || diagnostics.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
+}
+
+// The inherited directory is disposable and publication is a mock.
+func TestPublishLocalRecordInheritedProtocol(t *testing.T) {
+	const modeKey = "FAROL_TEST_LOCAL_PUBLICATION_CHILD"
+	build, digest, pending, previous := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+	ready := "ready.json." + strings.Repeat("e", 24)
+	pendingName := "download-pending.json." + strings.Repeat("f", 24)
+	if mode := os.Getenv(modeKey); mode != "" {
+		calls := 0
+		command := slotcommand.NewLocalPublication(slotcommand.LocalPublication{BuildID: build, Publish: func(_ context.Context, parent *os.File, name, gotDigest, gotPending, gotPrevious string) error {
+			calls++
+			actual, err := parent.Stat()
+			expected, wantErr := os.Stat(os.Getenv("FAROL_TEST_LOCAL_PUBLICATION_DIR"))
+			wantName, wantPending, wantPrevious := ready, pending, previous
+			if mode == "pending" {
+				wantName, wantPending, wantPrevious = pendingName, "-", "-"
+			}
+			if mode == "ready first" {
+				wantPrevious = "-"
+			}
+			if err != nil || wantErr != nil || !os.SameFile(actual, expected) || name != wantName || gotDigest != digest || gotPending != wantPending || gotPrevious != wantPrevious {
+				os.Exit(91)
+			}
+			if mode == "failure" {
+				return errors.New("refused")
+			}
+			return nil
+		}})
+		code := command.Run([]string{"--build-id", build}, nil, os.Stdout, os.Stderr)
+		if (mode == "ready" || mode == "ready first" || mode == "pending" || mode == "failure") != (calls == 1) {
+			os.Exit(92)
+		}
+		os.Exit(code)
+	}
+	for _, row := range []struct {
+		name, input string
+		code        int
+		output      string
+	}{
+		{"ready", ready + "\n" + digest + "\n" + pending + "\n" + previous, 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"ready first", ready + "\n" + digest + "\n" + pending + "\n-", 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"pending", pendingName + "\n" + digest + "\n-\n-", 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"failure", ready + "\n" + digest + "\n" + pending + "\n" + previous, 75, ""},
+		{"trailing newline", ready + "\n" + digest + "\n" + pending + "\n-\n", 75, ""},
+		{"missing field", ready + "\n" + digest + "\n" + pending, 75, ""},
+		{"invalid digest", ready + "\n" + strings.Repeat("B", 64) + "\n" + pending + "\n-", 75, ""},
+		{"missing pending", ready + "\n" + digest + "\n-\n-", 75, ""},
+		{"invalid previous", ready + "\n" + digest + "\n" + pending + "\nwrong", 75, ""},
+		{"pending with pending", pendingName + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+		{"pending with previous", pendingName + "\n" + digest + "\n-\n" + previous, 75, ""},
+		{"wrong name", "../" + ready + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+		{"uppercase name", "ready.json." + strings.Repeat("E", 24) + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			parent, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			read, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer read.Close()
+			if _, err := io.WriteString(write, row.input); err != nil {
+				t.Fatal(err)
+			}
+			if err := write.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestPublishLocalRecordInheritedProtocol$")
+			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_LOCAL_PUBLICATION_DIR="+dir)
 			cmd.ExtraFiles = []*os.File{read, parent}
 			var out, diagnostics bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &diagnostics

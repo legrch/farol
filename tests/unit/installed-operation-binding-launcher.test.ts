@@ -16,6 +16,7 @@ import {
   discardVerifiedExtraction,
   retireLocalDownload,
   settleLocalDownload,
+  publishLocalRecord,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
 
@@ -430,6 +431,98 @@ it.each([
   async (directory, digest, ready) => {
     await expect(
       settleLocalDownload(goHelper(), { fd: 92 }, directory, digest, ready),
+    ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
+    expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["LOCAL_RECORD_PUBLISHED\n", "DOWNLOAD_SETTLED\n", ""])(
+  "checks local record publication reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      temporary = "ready.json." + "a".repeat(24),
+      digest = "b".repeat(64),
+      pending = "c".repeat(64),
+      previous = "d".repeat(64);
+    const running = publishLocalRecord(
+      helper,
+      { fd: 93 },
+      temporary,
+      digest,
+      pending,
+      previous,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "publish-local-record",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 93]);
+    expect(Buffer.concat(request).toString()).toBe(
+      [temporary, digest, pending, previous].join("\n"),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "LOCAL_RECORD_PUBLISHED\n") await running;
+    else
+      await expect(running).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it("publishes a pending record with absent prior digests", async () => {
+  const temporary = "download-pending.json." + "a".repeat(24),
+    digest = "b".repeat(64);
+  const running = publishLocalRecord(
+    goHelper(),
+    { fd: 93 },
+    temporary,
+    digest,
+    "-",
+    "-",
+  );
+  await started();
+  expect(Buffer.concat(request).toString()).toBe(
+    [temporary, digest, "-", "-"].join("\n"),
+  );
+  child.stdout.write("LOCAL_RECORD_PUBLISHED\n");
+  child.emit("close", 0, null);
+  await running;
+});
+
+it.each([
+  ["/ready.json." + "a".repeat(24), "b".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "A".repeat(24), "b".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "a".repeat(24), "B".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "a".repeat(24), "b".repeat(64), "-", "-"],
+  ["ready.json." + "a".repeat(24), "b".repeat(64), "c".repeat(64), "bad"],
+  [
+    "download-pending.json." + "a".repeat(24),
+    "b".repeat(64),
+    "c".repeat(64),
+    "-",
+  ],
+  [
+    "download-pending.json." + "a".repeat(24),
+    "b".repeat(64),
+    "-",
+    "d".repeat(64),
+  ],
+])(
+  "rejects invalid publication before spawn",
+  async (temporary, digest, pending, previous) => {
+    await expect(
+      publishLocalRecord(
+        goHelper(),
+        { fd: 93 },
+        temporary,
+        digest,
+        pending,
+        previous,
+      ),
     ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
     expect(fake.spawn).not.toHaveBeenCalled();
   },
