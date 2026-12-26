@@ -4,6 +4,7 @@
 package protocol
 
 import (
+	"bytes"
 	"context"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
@@ -341,4 +342,45 @@ func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, se
 		return nil, err
 	}
 	return result.Arguments, nil
+}
+
+// ContinueEncoder is the sender side of the existing helper protocol.
+type ContinueEncoder interface {
+	EncodeContinue(client.HelperContinueFrame) ([]byte, error)
+}
+
+type ConfirmClosedQuery struct{ Frame []byte }
+type ConfirmClosedResult struct{ Continuation []byte }
+
+// ConfirmClosed compares the complete EOF-sealed ACK with the original,
+// immutable request. The caller must still check both leases, the original
+// child and ready record, close the parent descriptors and send only once.
+// No partial, refused, replayed-for-another-operation or late frame qualifies.
+func (s *Service) ConfirmClosed(ctx context.Context, query ConfirmClosedQuery) (*ConfirmClosedResult, error) {
+	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	r := s.request
+	if r.Action != "apply" || r.Relaunch || r.RelaunchPresentation != nil || r.Predecessor == nil || r.Predecessor.Kind != "confirmed_closed" || r.LeaseIdentity == nil || r.InstallLocation == nil || len(query.Frame) == 0 || len(query.Frame) > 4096 {
+		return nil, failure("handoff_phase")
+	}
+	expected, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: ClosedPredecessorReady})
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(expected.Frame, query.Frame) {
+		return nil, failure("continue_identity")
+	}
+	encoder, ok := s.codec.(ContinueEncoder)
+	if !ok {
+		return nil, internal()
+	}
+	data, err := encoder.EncodeContinue(client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)})
+	if err != nil {
+		return nil, internal()
+	}
+	if _, err = s.ValidateContinuation(ctx, ValidateContinuationQuery{Frame: data}); err != nil {
+		return nil, err
+	}
+	return &ConfirmClosedResult{Continuation: append([]byte(nil), data...)}, nil
 }
