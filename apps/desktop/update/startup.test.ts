@@ -1688,6 +1688,20 @@ describe("observeCompletedPrivateLaunch", () => {
     expect(f.observation.readRecord).not.toHaveBeenCalled();
   });
 
+  it("does not go on, at the start or later, where a signed copy was", async () => {
+    for (const name of ["publisher.json", "adopted-baseline.json"]) {
+      const before = settled();
+      before.records.set(path.join(root, name), { schema: "of a signed copy" });
+      await rejectsWith(run(before), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(captureMock).not.toHaveBeenCalled();
+      const f = settled();
+      const guard = await run(f);
+      f.records.set(path.join(root, name), { schema: "of a signed copy" });
+      await rejectsWith(guard!.recheck(), "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
+      expect(f.observation.writeRecord).not.toHaveBeenCalled();
+    }
+  });
+
   it("accepts a settled generation and re-observes it on every recheck", async () => {
     const f = settled();
     const guard = await run(f);
