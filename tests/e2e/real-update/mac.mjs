@@ -463,6 +463,23 @@ export function sayRecords() {
   visit(updates, 1);
 }
 
+/** The end of the log of operations, which holds no content of the work. */
+export function sayOperations() {
+  const folder = path.join(profile, "farol-state/operations");
+  const names = unlessGone(() => fs.readdirSync(folder), []);
+  if (!names.length) return say("operations: none");
+  for (const name of names) {
+    const file = path.join(folder, name);
+    const text = unlessGone(
+      () => (fs.lstatSync(file).isFile() ? fs.readFileSync(file, "utf8") : ""),
+      "",
+    );
+    say(`operations: ${name}`);
+    for (const line of text.trim().split("\n").slice(-25))
+      say(`  ${line.slice(0, 600)}`);
+  }
+}
+
 /** Every archive that Farol keeps or is writing, by its path, with its size.
  * Each search has a download folder of its own. */
 export function archivesOnDisk(folder = updates) {

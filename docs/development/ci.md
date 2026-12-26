@@ -624,8 +624,9 @@ It takes exactly three packages and makes three updates: A from the published
 0.5.34, whose archive digest is pinned, to the first; B to the second; C to the
 third, with a `SIGKILL` of the desktop during the download, one when the helper
 has just started and, if the old version is still there, one when the helper
-waits for the exit. C fails if no kill met the restart. After each of them it
-goes on with what the window offers. It installs with
+waits for the exit. A restart that the published version refuses is pressed
+again; a refusal of a new version fails. C fails if no kill met the restart.
+After each of them it goes on with what the window offers. It installs with
 `scripts/install-release.sh`, presses the buttons a person presses, through the
 accessibility interface, and prints the time of each step with the windows,
 processes, records and requests. An update passes when the new version runs from

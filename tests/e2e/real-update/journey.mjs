@@ -134,9 +134,14 @@ async function runs(window, version, except) {
   return app;
 }
 
+const REFUSED = "Installation has not started";
+
 /** Shows every change of Farol's processes and of what its window says, until
- * another desktop runs. */
+ * another desktop runs. Where Farol refuses the restart and still offers it, the
+ * button is pressed again, as a person would, at most five times. Only the
+ * published version may refuse: nothing works in this profile. */
 async function watchRestart(window, before, seconds = 900) {
+  let refusals = 0;
   let shown = "";
   let said = "";
   const from = Date.now();
@@ -155,6 +160,17 @@ async function watchRestart(window, before, seconds = 900) {
     const words = app ? mac.aboutUpdates(window.tree()).join(" | ") : "";
     if (words && words !== said) say(`  says ${words.replaceAll("\t", " ")}`);
     said = words || said;
+    if (words.includes(REFUSED)) {
+      refusals += 1;
+      say(`the restart was refused, time ${refusals}`);
+      mac.sayOperations();
+      if (!mac.installedVersion().startsWith(`${OLD.tag.slice(1)} `))
+        throw new Error("REFUSED_WITHOUT_WORK");
+      if (refusals === 5) throw new Error("ALWAYS_REFUSED");
+      await mac.pause(10_000);
+      await window.press("AXButton", "Install and Relaunch");
+      await mac.pause(500);
+    }
     if (Date.now() - from > seconds * 1000) return null;
     await mac.pause(250);
   }
