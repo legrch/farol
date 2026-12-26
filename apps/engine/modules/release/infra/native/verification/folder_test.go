@@ -71,7 +71,7 @@ func TestRemoveLeavesAFolderThatTookTheName(t *testing.T) {
 }
 
 func TestTheBundleStaysHeldUntilRemoval(t *testing.T) {
-	for _, change := range []string{"same", "new directory", "link back", "writable", "extraction moved", "linked at entry"} {
+	for _, change := range []string{"same", "private", "group writable", "new directory", "link back", "writable", "extraction moved", "linked at entry"} {
 		t.Run(change, func(t *testing.T) {
 			b := newBench(t, []byte("archive"), wrote, "")
 			x := b.begin(t)
@@ -87,7 +87,19 @@ func TestTheBundleStaysHeldUntilRemoval(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if change == "linked at entry" {
+			if change == "private" {
+				if err := os.Chmod(entry, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if change == "group writable" {
+				if err := os.Chmod(entry, 0o775); err != nil {
+					t.Fatal(err)
+				}
+				if x.PinBundle() == nil {
+					t.Fatal("admitted a group-writable bundle")
+				}
+			} else if change == "linked at entry" {
 				replace()
 				if x.PinBundle() == nil {
 					t.Fatal("pinned through a link")
@@ -122,7 +134,7 @@ func TestTheBundleStaysHeldUntilRemoval(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if x.SameBundle() != (change == "same" || change == "extraction moved") {
+				if x.SameBundle() != (change == "same" || change == "private" || change == "extraction moved") {
 					t.Fatal("wrong bundle verdict")
 				}
 			}

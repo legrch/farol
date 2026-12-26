@@ -155,7 +155,7 @@ func (e *Extractions) empty(f *folder, above ...*folder) error {
 }
 
 // PinBundle opens only the application under the extraction we just made.
-// Holding its descriptor prevents inode reuse across verification and restart.
+// Holding its descriptor prevents inode reuse through preparation.
 func (x *extraction) PinBundle() error {
 	mismatch := download.Refuse(selection.PackageMismatch, download.ReasonVerify)
 	if x.bundle != nil || x.loose || unchanged(x.parent, x.folder) != nil {
@@ -178,7 +178,7 @@ func (x *extraction) SameBundle() bool {
 		return false
 	}
 	pinned, err := x.bundle.Stat()
-	if err != nil || !pinned.IsDir() || pinned.Mode().Perm()&0022 != 0 {
+	if err != nil || !pinned.IsDir() || pinned.Mode().Perm()&0o722 != 0o700 {
 		return false
 	}
 	named, err := x.folder.root.Lstat(verification.App)
