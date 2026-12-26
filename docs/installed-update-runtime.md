@@ -928,14 +928,27 @@ operation itself, never the marker.
 **A restart that did not begin.** `ready.json` names an operation, and the helper it
 names has ended, the source is in the slot, and the operation's folder holds neither
 `journal.json` nor `helper.log.jsonl`, nor anything but the binding and the copy:
-nothing was exchanged. The start keeps `operation-refusal.json` with
-`UPDATE_HELPER_NOT_STARTED`, puts the operation back to `preparation`, removes the
+nothing was exchanged. The start keeps `<operationId>-refusal.json` with the code
+`helper_not_started`, puts the operation back to `preparation`, removes the
 copy, drops the preparation and checks the archive again. The update is Ready with
-that code; the owner may confirm it again, no timer does. A record that names no helper is
-treated the same only if it was written before the last start of the Mac, less the
-clock skew of a lease; otherwise it stays `UPDATE_HELPER_EXIT_UNCONFIRMED`. A start
-that was cut off in between is ended by the next one, which offers the update without
-the code.
+`UPDATE_HELPER_NOT_STARTED`; the owner may confirm it again, neither the timer nor a
+Quit does. That holds at every later start too: a refusal with this code whose target is
+the ready package is the evidence, and one that cannot be read counts as such. A start
+that was cut off in between is ended by the next one.
+
+A record that names no helper is treated the same only if it was written more than ten
+minutes before the last start of the Mac, which is room for a step of the clock; both are
+instants, so no zone comes into it. Such a helper cannot have begun anything: its request
+is sent only once its process id is on the disk. Otherwise the restart stays
+`UPDATE_HELPER_EXIT_UNCONFIRMED`. In `/Applications` the desktop checks the running copy
+before the engine lives, and admits this one case by the same facts (the source is
+installed and runs, no way back is pending, the folder holds the binding and at most the
+copy), so that the engine can come up and judge it in full.
+
+**One reading of the ready record.** The engine's answer carries what a Restart needs, and
+the digest of the record it admitted. The desktop does not read `ready.json` again for it.
+Before the first write of a Restart the record must still have that digest; otherwise the
+Restart is refused with `UPDATE_ORIGINAL_READY_CHANGED` and nothing is written.
 
 **Ready recovery and a kept extraction.** Only a normal Quit writes the cleanup
 marker, so a manual Restart interrupted after the verifier spawned its
@@ -963,11 +976,12 @@ scanned, immediately before the unlink. It is cleared only when it has exactly t
 normalized absolute path inside the update root, every `farol-update-verify-*`
 entry in every staging parent is absent or was reclaimed (a staging parent that
 cannot be scanned counts as unknown), and a named operation root holds no
-`staged.app`. A corrupt marker, a handle outside the root, or any extraction
+`staged.app` or is itself gone. A corrupt marker, a handle outside the root, or any extraction
 that cannot be proved ended keeps the fence. Marker content never selects what
 the reclaim scans. Only a verified absence (ENOENT) is "no marker": a present
 file holding JSON `null`, like any unreadable one, is `UPDATE_RECORD_INVALID`,
-keeps the fence and is never settled, the same rule as the restore intent.
+keeps the fence and is never settled, the same rule as the restore intent. A record that
+is a symbolic link is as invalid.
 Every update record goes through one decoder (`readRecord`) that decodes as the
 repair tool's `strict_json` does: invalid UTF-8, a leading byte-order mark, a
 top-level JSON `null` (every writer emits an object, and a present `null` would

@@ -157,11 +157,14 @@ and `infra/repos/delivery` its writes, in the order and form that the desktop ga
 Every step may repeat; an outcome that is not proven stays and holds updates back. It
 answers `idle`, `ready`, `settled`, `interrupted`, or `source` when its answer needs the
 accepted source of the running build, which only the desktop reads; the desktop then
-asks again with it. The desktop shows the answer and judges no record.
+asks again with it, once. The desktop shows the answer and judges no record. A `ready`
+answer names the digest of the record it admitted, and `retain` that of the one it wrote:
+a Restart writes over no other.
 [Its table of folders](../../../../tests/fixtures/update-settle-table.json) is played
 by Go and, for the route whose app is closed, by the desktop's own recovery:
 `recoverFromRecords` with `startupSettlement` serves nothing else. `decision.ts`
-also tells the startup guard, before there is an engine, whether to wait for a helper.
+also tells the startup guard, before there is an engine, whether to wait for a helper,
+and whether a restart that names none can only be ended by the engine.
 
 The records and folders keep their form, so an older Farol reads what this one
 left and the other way round. The producer in `download-pending.json` is the
