@@ -36,6 +36,13 @@ type ArchiveStage interface {
 	Reclaim(root, handle string, archive download.Archive) error
 }
 
+// LocalArchiveStage keeps the selected source open through readback.
+type LocalArchiveStage interface {
+	Create(root string) (ArchiveFile, error)
+	OpenLocal(ctx context.Context, path string, size int64) (ArchiveBody, error)
+	Recheck(ctx context.Context, root, handle string, archive download.Archive) error
+}
+
 // ArchiveFile is a file this process has just made. Exactly one of Keep and
 // Empty ends it.
 type ArchiveFile interface {

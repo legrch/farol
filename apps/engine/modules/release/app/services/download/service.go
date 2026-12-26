@@ -48,7 +48,13 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	}
 	// The body is only read: its bytes are judged, not its close.
 	defer func() { _ = body.Close() }()
-	file, err := s.stage.Create(command.Root)
+	return save(ctx, body, s.stage, command)
+}
+
+func save(ctx context.Context, body client.ArchiveBody, stage interface {
+	Create(string) (client.ArchiveFile, error)
+}, command DownloadCommand) (*DownloadResult, error) {
+	file, err := stage.Create(command.Root)
 	if err != nil {
 		return nil, err
 	}

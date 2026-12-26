@@ -3,7 +3,7 @@
 package stage
 
 import (
-	"encoding/hex"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -137,29 +137,5 @@ func (a *archive) is(before unix.Stat_t) bool {
 
 // judge reads the opened file to its end; nil says that it is the archive.
 func (a *archive) judge(before unix.Stat_t, want download.Archive) error {
-	unknown := download.Uncertain(download.ReasonCleanup)
-	if !a.is(before) {
-		return unknown
-	}
-	if before.Size != want.Size {
-		return download.Refuse(selection.PackageMismatch, download.ReasonVerify)
-	}
-	digest := newDigest()
-	buffer := make([]byte, 64*1024)
-	for at := int64(0); at < want.Size; {
-		part := buffer[:min(int64(len(buffer)), want.Size-at)]
-		count, err := interrupted(func() (int, error) { return a.system.read(int(a.file.Fd()), part, at) })
-		if err != nil || count < 1 {
-			return unknown
-		}
-		_, _ = digest.Write(part[:count])
-		at += int64(count)
-	}
-	if !a.is(before) {
-		return unknown
-	}
-	if hex.EncodeToString(digest.Sum(nil)) != want.SHA256 {
-		return download.Refuse(selection.PackageMismatch, download.ReasonVerify)
-	}
-	return nil
+	return a.recheck(context.Background(), before, want)
 }
