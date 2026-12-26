@@ -483,6 +483,30 @@ describe("operation binding and journal under a real directory", () => {
     expect(absent).toHaveBeenCalledWith(path.join(opDir(), "journal.json"));
   });
 
+  it("reads the first journal of a helper that wrote it between the two looks", async () => {
+    await bound();
+    const journal = {
+      schema: "farol.installed-update-journal/1",
+      ...operation,
+      phase: "completed",
+    };
+    const absent = vi.fn(async () => {
+      await write("journal.json", journal);
+      return false;
+    });
+    expect(
+      await st.readStartupOperationJournal(
+        dir,
+        operation,
+        "shared",
+        undefined,
+        "update",
+        absent,
+      ),
+    ).toMatchObject({ phase: "completed" });
+    expect(absent).toHaveBeenCalledOnce();
+  });
+
   it("refuses a malformed journal and one of another operation", async () => {
     await bound();
     await write("journal.json", { schema: "wrong" });
