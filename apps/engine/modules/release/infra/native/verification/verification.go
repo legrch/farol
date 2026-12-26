@@ -127,13 +127,14 @@ func rejection(err error) error {
 // extraction is one folder, and the archive it is made from.
 type extraction struct {
 	*Extractions
-	path   string
-	folder *folder
-	bundle *os.File
-	parent *folder
-	held   *stage.Held
-	tools  Tools
-	lease  *writer
+	path      string
+	folder    *folder
+	bundle    *os.File
+	attempted bool
+	parent    *folder
+	held      *stage.Held
+	tools     Tools
+	lease     *writer
 	// loose says that a child may still write here.
 	loose bool
 }
