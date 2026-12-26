@@ -3125,6 +3125,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return { status: "blocked", code: "UPDATE_CONFIRMATION_STALE" };
     let keepAdmission = false;
     let bindingPublicationUnknown = false;
+    let preparationUnanswered = false;
     // A timer can end a millisecond before Date.now reaches the deadline, so a
     // wait that timed out has spent the Quit's time whatever the clock says.
     let timedOut = false;
@@ -3312,6 +3313,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (delivery) {
           readyDigest = null;
           if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          // A manual restart can lose the channel too. The engine may still
+          // own the extraction when the desktop stops receiving replies.
+          keepAdmission = true;
+          preparationUnanswered = true;
           const written = await wait(() =>
             delivery.prepare({
               slot,
@@ -3326,6 +3331,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           ensureActive();
           if (!written.ok) throw new Error(written.code);
           readyDigest = written.value.record;
+          preparationUnanswered = false;
+          keepAdmission = priorAdmission || !!quitContext;
         } else {
           await wait(() => writeReady(ensureActive));
         }
@@ -3425,6 +3432,12 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         } catch {
           keepAdmission = true;
           return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
+        }
+        // A successful browser recheck does not admit a replacement record.
+        // Leave the stage intact for its actual owner.
+        if (!(await wait(readyUnchanged))) {
+          keepAdmission = true;
+          return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
         }
         // Durable dispatch intent precedes launch. A failed commit may already
         // have persisted dispatch, so keep admission even when its sync fails.
@@ -3563,6 +3576,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (!supervised && !quitContext) options.quit();
         return { status: "accepted" };
       } catch {
+        if (preparationUnanswered)
+          return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
         if (bindingPublicationUnknown)
           return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
         if (quitContext && expired()) return quitFailureHandoff(keepAdmission);
