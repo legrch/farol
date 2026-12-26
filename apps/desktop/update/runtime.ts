@@ -2553,14 +2553,18 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   // itself; neither removes anything.
   let imagesAsked = false;
   let imagesFenced = false;
+  // Until a call has answered, what it began may still be removing.
+  let imagesUnanswered = false;
   const releaseImages = async (owner: UpdateDelivery, codexConfig: string) => {
     let digest: string | undefined;
     for (let more = true; more && !imagesFenced;) {
+      imagesUnanswered = true;
       const swept = await owner.sweep({
         codexConfig,
         buildId: options.build.buildId,
         ...(digest === undefined ? {} : { digest }),
       });
+      imagesUnanswered = false;
       if (imagesFenced) return;
       if (!swept.ok) throw new Error(swept.code);
       const { kept } = swept.value;
@@ -3171,6 +3175,19 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     } catch {
       return { status: "blocked", code: "UPDATE_RESTORE_NOT_READY" };
     }
+    // Nor may an image be on its way out. The core itself has to say that none
+    // is: the answer to a call may have been lost while it goes on.
+    imagesFenced = true;
+    try {
+      if (
+        imagesUnanswered &&
+        delivery &&
+        !(await wait(() => delivery.endSweep()))
+      )
+        return { status: "blocked", code: "UPDATE_WORK_PENDING" };
+    } catch {
+      return { status: "blocked", code: "UPDATE_WORK_PENDING" };
+    }
     let admission: InstalledUpdateAdmission;
     try {
       admission = await wait(async () => {
@@ -3194,11 +3211,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       if (!retained || retained.handle !== update.handle)
         return { status: "blocked", code: "UPDATE_PACKAGE_NOT_READY" };
       try {
-        imagesFenced = true;
-        // The core itself has to say that none runs: the answer to a call may
-        // have been lost while it goes on.
-        if (imagesAsked && delivery && !(await wait(() => delivery.endSweep())))
-          return { status: "blocked", code: "UPDATE_WORK_PENDING" };
         if (!(await wait(() => drained(ensureActive))))
           return { status: "blocked", code: "UPDATE_WORK_PENDING" };
         const source = await wait(() => readAcceptedSource(ensureActive));

@@ -1628,17 +1628,20 @@ describe("installed updater composition (disposable filesystem and mocked native
 
     describe.each(["Restart", "Quit"])("end for a %s", (way) => {
       /** A ready update while a sweep hangs, whether or not the desktop knows. */
-      const during = async (lost: boolean) => {
+      const during = async (lost: boolean, answered = false) => {
         const said = vi.spyOn(console, "warn").mockImplementation(() => {});
         let end = () => {};
         const ended = new Promise<void>((resolve) => (end = resolve));
         mocks.loseSweep.mockReturnValue(lost);
         mocks.sweep.mockImplementation(async () => {
+          if (answered) return swept(false);
           await ended;
           throw new Error("stopped");
         });
+        const admit = vi.fn(async () => ({ ok: true as const, release }));
         const controller = (await createClassRuntime({
           ...options(),
+          acquireAdmission: admit,
           codexConfig,
         }))!;
         await controller.initialize();
@@ -1654,14 +1657,15 @@ describe("installed updater composition (disposable filesystem and mocked native
                 kind: "ordinary-quit",
                 deadlineAt: Date.now() + budget,
               });
-        return { controller, apply, ended, end, said };
+        return { controller, apply, admit, ended, end, said };
       };
 
       it.each([
         ["known", false],
         ["whose begin was not answered", true],
       ])("which waits for the real end of one %s", async (_name, lost) => {
-        const { controller, apply, ended, end, said } = await during(lost);
+        const { controller, apply, admit, ended, end, said } =
+          await during(lost);
         mocks.endSweep.mockImplementation(async () => {
           await ended;
           return true;
@@ -1670,6 +1674,8 @@ describe("installed updater composition (disposable filesystem and mocked native
         await vi.waitFor(() => expect(mocks.endSweep).toHaveBeenCalledOnce());
         await settle();
         expect(mocks.helper).not.toHaveBeenCalled();
+        // Until then nothing of the desktop is let go.
+        expect(admit).not.toHaveBeenCalled();
         end();
         await applied;
         expect(mocks.helper).toHaveBeenCalledOnce();
@@ -1680,7 +1686,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       });
 
       it("which is refused while one does not end", async () => {
-        const { controller, apply, end } = await during(true);
+        const { controller, apply, admit, end } = await during(true);
         // The core says so within its bound; a Quit may have less time than that.
         mocks.endSweep.mockImplementation(() =>
           way === "Restart" ? Promise.resolve(false) : new Promise(() => {}),
@@ -1693,9 +1699,20 @@ describe("installed updater composition (disposable filesystem and mocked native
           });
         else expect(outcome).toMatchObject({ status: "blocked" });
         await settle();
+        expect(admit).not.toHaveBeenCalled();
         expect(mocks.helper).not.toHaveBeenCalled();
         expect(mocks.sweep).toHaveBeenCalledOnce();
         end();
+        await controller.close();
+      });
+
+      it("without a question once the last one has answered", async () => {
+        const { controller, apply, admit } = await during(false, true);
+        mocks.endSweep.mockResolvedValue(false);
+        await apply();
+        expect(mocks.endSweep).not.toHaveBeenCalled();
+        expect(admit).toHaveBeenCalledOnce();
+        expect(mocks.helper).toHaveBeenCalledOnce();
         await controller.close();
       });
     });
