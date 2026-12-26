@@ -354,6 +354,9 @@ func bodies() map[string]map[string]any {
 	out["open"]["ports"] = every()
 	out["status"] = map[string]any{}
 	out["check"]["manual"] = true
+	for _, choice := range []string{"download", "skip", "later"} {
+		out[choice]["offer"] = "shown.1"
+	}
 	out["confirm"]["version"] = "2.0.0"
 	out["acknowledge"]["key"] = "noticed"
 	out["automatic"]["enabled"] = true

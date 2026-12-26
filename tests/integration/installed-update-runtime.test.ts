@@ -3860,15 +3860,19 @@ describe("installed updater composition (disposable filesystem and mocked native
       await controller!.initialize();
       await controller!.check();
       await controller!.download();
+      let lostDispatch = 0;
       if (scenario === "apply-unknown") {
-        const rename = fs.rename.bind(fs);
-        vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-          await rename(from, to);
+        const write = fs.writeFile.bind(fs);
+        vi.spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+          await write(...args);
+          const to = args[0];
           if (
             to === ready &&
             JSON.parse(await fs.readFile(ready, "utf8")).operation
-          )
+          ) {
+            lostDispatch++;
             throw new Error("fixture lost dispatch commit acknowledgment");
+          }
         });
       }
       setFlagsFromString("--expose_gc");
@@ -3893,6 +3897,10 @@ describe("installed updater composition (disposable filesystem and mocked native
             ? { phase: "applying" }
             : { phase: "failed", recoveryRequired: true },
         );
+        if (scenario === "apply-unknown") {
+          expect(lostDispatch).toBe(1);
+          expect(mocks.helper).not.toHaveBeenCalled();
+        }
         for (const closing of [false, true]) {
           if (closing) await controller!.close();
           for (let cycle = 0; cycle < 5; cycle += 1) {

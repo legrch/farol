@@ -115,11 +115,13 @@ const updateCodes = mappedOperationCodes.filter(
 );
 const available = {
   phase: "available",
+  offer: "shown.available",
   version: "0.1.9",
   deferred: false,
 } as const;
 const ready = {
   phase: "ready",
+  offer: "shown.ready",
   version: "0.1.9",
   deferred: false,
   blockedBy: null,
