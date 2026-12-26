@@ -4,8 +4,8 @@
 `SIGNED_DERIVATIVE_SCHEMA = "farol.signed-derivative/1"`,
 `parseSignedDerivativeProvenance(value)` and
 `assertSignedDerivativeBinding(declaration, context)`. Both return a fresh,
-deep-frozen DTO. This additive contract is unwired: no producer, package verifier,
-Release consumer, installer or updater accepts it as a package format. Existing
+deep-frozen DTO. The [signing stage](reference/modules/release/signed-package.md)
+writes it; no package verifier, Release consumer, installer or updater accepts it. Existing
 package generations 5/6/7 and `farol.github-release/1` remain unchanged.
 
 Parsing validates closed data shapes. Binding compares a declaration with three
@@ -32,7 +32,12 @@ type TreeDigest = {
 type ContentDigest = FileDigest | TreeDigest;
 type RawComponent = {
   path: string;
-  role: "bootstrap" | "backend" | "archive-helper" | "electron-code";
+  role:
+    | "bootstrap"
+    | "backend"
+    | "archive-helper"
+    | "tunnel-client"
+    | "electron-code";
   raw: ContentDigest;
 };
 type TrustedRaw = {

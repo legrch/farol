@@ -1,0 +1,548 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { treeDigest } from "../../src/pkg/artifact-tree-digest/digest.ts";
+import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
+import { SCRIPT_LAUNCHER } from "../../tooling/native-launcher.mjs";
+import {
+  rewriteHostDeclarations,
+  signPackage,
+} from "../../tooling/sign-package.mjs";
+import {
+  INNER_COMPONENTS,
+  LAUNCHER,
+  RESOURCES,
+  RUNTIME,
+  SIGNING_TEAM_ID,
+} from "../../tooling/signing-policy.mjs";
+import { SUBMISSION, scriptedSigner } from "../support/scripted-signer.mjs";
+
+const TEAM = "TESTTEAM01";
+const IDENTITY = `Developer ID Application: Nobody (${TEAM})`;
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const readJSON = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
+
+function program(name) {
+  const bytes = Buffer.alloc(160);
+  bytes.writeUInt32LE(0xfeedfacf, 0);
+  bytes.writeUInt32LE(0x0100000c, 4);
+  bytes.writeUInt32LE(2, 12);
+  bytes.write(sha256(name), 32);
+  return bytes;
+}
+
+let root;
+let source;
+let app;
+let work;
+let output;
+let vendor;
+beforeEach(async () => {
+  root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-sign-package-")),
+  );
+  source = path.join(root, "package");
+  app = path.join(source, "Farol.app");
+  work = path.join(root, "signing");
+  output = path.join(root, "signed");
+  await writePackage();
+});
+afterEach(() => fs.rm(root, { recursive: true, force: true }));
+
+async function put(name, bytes, mode = 0o644) {
+  const file = path.join(app, name);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, bytes, { mode });
+}
+
+// A small package with every program of the policy, in the real places.
+async function writePackage() {
+  for (const { executable } of INNER_COMPONENTS)
+    await put(executable, program(executable), 0o755);
+  for (const name of [
+    "Electron Framework",
+    "Mantle",
+    "ReactiveObjC",
+    "Squirrel",
+  ])
+    await fs.symlink(
+      "A",
+      path.join(
+        app,
+        `${RUNTIME}/Contents/Frameworks/${name}.framework/Versions/Current`,
+      ),
+    );
+  await put(LAUNCHER, program(LAUNCHER), 0o755);
+  await put("Contents/Info.plist", "plist");
+  await seal();
+}
+
+/** Writes the manifests and digests that a build gives these bytes. */
+async function seal(change = {}) {
+  const resources = path.join(app, RESOURCES);
+  const read = (name) => fs.readFile(path.join(resources, name));
+  const identity = createBuildIdentity({
+    version: "0.6.0",
+    buildVersion: "70",
+    updateChannel: "github-stable",
+    builtAt: "2026-12-26T10:00:00.000Z",
+    sourceCommit: "a".repeat(40),
+    sourceTreeDigest: "b".repeat(64),
+    sourceDirty: false,
+  });
+  const declared = async (name) => {
+    const bytes = await read(name);
+    return { path: name, size: bytes.length, sha256: sha256(bytes) };
+  };
+  const core = {
+    schema: "farol-core-artifact/1",
+    build: {
+      buildId: identity.buildId,
+      sourceSHA: identity.sourceCommit,
+      sourceTreeDigest: identity.sourceTreeDigest,
+      platform: { goos: "darwin", goarch: "arm64" },
+    },
+    binary: await declared("farol-backend"),
+  };
+  const at = (name) => `${RESOURCES}/${name}`;
+  await put(at("core-artifact.json"), json(core), 0o600);
+  await put(at("build-identity.json"), json(identity));
+  await put(at("shell.html"), "<html>");
+  const row = async (name) => {
+    const { size, sha256: digest } = await declared(name);
+    return `{ path: "${name}", size: ${size}, sha256: "${digest}" }`;
+  };
+  const tunnel = await declared("tunnel-client");
+  const archive = await declared("update-archive.py");
+  await put(
+    at("main.cjs"),
+    change.host ??
+      `var core = { binary: ${await row("farol-backend")} };
+var files = [${await row("core-artifact.json")}, ${await row("farol-backend")}, ${await row("shell.html")}, ${await row("tunnel-client")}, ${await row("update-archive.py")}];
+var TUNNEL = {
+  entry: "tunnel-client",
+  size: ${tunnel.size},
+  sha256: "${tunnel.sha256}"
+};
+var REVIEWED = ["${tunnel.sha256}"];
+var UPDATE_ARCHIVE_HELPER_SHA256 = "${archive.sha256}";
+`,
+  );
+  const entries = [
+    "build-identity.json",
+    "core-artifact.json",
+    "farol-backend",
+    "main.cjs",
+    "shell.html",
+    "tunnel-client",
+    "update-archive.py",
+  ];
+  const launcher = await fs.readFile(path.join(app, LAUNCHER));
+  await put(
+    at("build-manifest.json"),
+    json({
+      schema: 4,
+      buildId: identity.buildId,
+      inputLedgerSha256: "c".repeat(64),
+      core,
+      launcher: {
+        path: LAUNCHER,
+        size: launcher.length,
+        sha256: sha256(launcher),
+      },
+      entries,
+      entrySha256: Object.fromEntries(
+        await Promise.all(
+          entries.map(async (name) => [name, sha256(await read(name))]),
+        ),
+      ),
+    }),
+  );
+  vendor ??= {
+    runtimeTree: await treeDigest(path.join(app, RUNTIME)),
+    "tunnel-client": tunnel.sha256,
+    "update-archive.py": archive.sha256,
+  };
+  await fs.writeFile(
+    path.join(source, "artifact.json"),
+    json({
+      schema: 7,
+      buildId: identity.buildId,
+      artifactPath: app,
+      artifactSha256: await treeDigest(app),
+      sourceDirty: false,
+      signing: { kind: "unsigned", runtimeBytes: "unmodified-vendor-bundle" },
+      notarized: false,
+      ...change.artifact,
+    }),
+  );
+}
+afterEach(() => {
+  vendor = undefined;
+});
+
+const stage = (signer, options = {}) =>
+  signPackage({
+    source,
+    work,
+    output,
+    identity: IDENTITY,
+    notaryProfile: "farol-notary",
+    team: TEAM,
+    vendor,
+    run: signer.run,
+    ...options,
+  });
+async function refused(signer, code, options) {
+  await expect(stage(signer, options)).rejects.toThrow(code);
+  await expect(fs.lstat(output)).rejects.toMatchObject({ code: "ENOENT" });
+}
+
+describe("the signing stage", () => {
+  it("signs inside out, notarizes once, staples, and every hash is true", async () => {
+    const before = await treeDigest(source);
+    const signer = scriptedSigner();
+    const artifact = await stage(signer);
+
+    expect(signer.signed()).toEqual([
+      ...INNER_COMPONENTS.map(({ path: name }) =>
+        path.join(work, "Farol.app", name),
+      ),
+      path.join(work, "Farol.app"),
+    ]);
+    const outside = signer.calls
+      .filter(([tool]) => tool !== "codesign")
+      .map(([tool, first]) => `${tool} ${first}`);
+    expect(outside).toEqual([
+      "ditto -c",
+      "notarytool submit",
+      "notarytool wait",
+      "notarytool info",
+      "stapler staple",
+      "stapler validate",
+    ]);
+    expect(signer.calls.at(-1)[0]).toBe("codesign");
+
+    const signed = path.join(output, "Farol.app");
+    expect((await fs.readdir(output)).sort()).toEqual([
+      "Farol.app",
+      "artifact.json",
+      "signed-derivative.json",
+    ]);
+    expect(await readJSON(path.join(output, "artifact.json"))).toEqual(
+      artifact,
+    );
+    const derivative = await fs.readFile(
+      path.join(output, "signed-derivative.json"),
+    );
+    expect(artifact).toMatchObject({
+      schema: 8,
+      artifactPath: signed,
+      artifactSha256: await treeDigest(signed),
+      notarized: true,
+      signing: {
+        kind: "developer-id",
+        teamId: TEAM,
+        identifier: "io.github.legrch.farol",
+        runtimeBytes: "signed-vendor-derivative",
+        derivativeSha256: sha256(derivative),
+        notarySubmissionId: SUBMISSION,
+      },
+    });
+    await fs.access(path.join(signed, "Contents/CodeResources"));
+
+    const resources = path.join(signed, RESOURCES);
+    const manifest = await readJSON(
+      path.join(resources, "build-manifest.json"),
+    );
+    for (const [name, digest] of Object.entries(manifest.entrySha256))
+      expect(sha256(await fs.readFile(path.join(resources, name)))).toBe(
+        digest,
+      );
+    expect(await readJSON(path.join(resources, "core-artifact.json"))).toEqual(
+      manifest.core,
+    );
+    const host = await fs.readFile(path.join(resources, "main.cjs"), "utf8");
+    for (const name of [
+      "farol-backend",
+      "update-archive.py",
+      "tunnel-client",
+      "core-artifact.json",
+    ]) {
+      const bytes = await fs.readFile(path.join(resources, name));
+      const raw = await fs.readFile(path.join(app, RESOURCES, name));
+      expect(bytes.equals(raw)).toBe(false);
+      expect(host).toContain(
+        `path: "${name}", size: ${bytes.length}, sha256: "${sha256(bytes)}"`,
+      );
+      expect(host).not.toContain(sha256(raw));
+    }
+    // The launcher's signature covers this manifest, so it keeps the raw digest.
+    expect(manifest.launcher.sha256).toBe(sha256(program(LAUNCHER)));
+
+    const declaration = JSON.parse(derivative);
+    const rights = Object.fromEntries(
+      declaration.signed.components.map((component) => [
+        path.basename(component.path),
+        Object.keys(component.signature.entitlements.values),
+      ]),
+    );
+    const jit = "com.apple.security.cs.allow-jit";
+    expect(rights).toMatchObject({
+      Farol: [],
+      "farol-backend": [],
+      "update-archive.py": [],
+      "tunnel-client": [],
+      "Electron Helper.app": [jit],
+      "Electron Helper (GPU).app": [jit],
+      "Electron Helper (Renderer).app": [jit],
+      "Electron Helper (Plugin).app": [],
+      "Electron Runtime.app": [jit, "com.apple.security.device.audio-input"],
+    });
+    expect(
+      declaration.signed.components.every(
+        ({ signature }) => signature.hardenedRuntime,
+      ),
+    ).toBe(true);
+    // The unsigned package stays as it was, and nothing unfinished stays.
+    expect(await treeDigest(source)).toBe(before);
+    await expect(fs.lstat(work)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("does nothing without the pinned team and its Developer ID", async () => {
+    expect(SIGNING_TEAM_ID).toBe("");
+    for (const [code, options] of [
+      ["SIGNING_TEAM_UNPINNED", { team: undefined }],
+      ["SIGNING_TEAM_UNPINNED", { team: "testteam01" }],
+      ["SIGNING_IDENTITY_REFUSED", { identity: undefined }],
+      ["SIGNING_IDENTITY_REFUSED", { identity: "-" }],
+      [
+        "SIGNING_IDENTITY_REFUSED",
+        { identity: "Developer ID Application: Other (OTHERTEAM1)" },
+      ],
+      [
+        "SIGNING_IDENTITY_REFUSED",
+        { identity: `Apple Development: Nobody (${TEAM})` },
+      ],
+      ["NOTARY_PROFILE_INVALID", { notaryProfile: "--password" }],
+    ]) {
+      const signer = scriptedSigner();
+      await refused(signer, code, options);
+      expect(signer.calls).toEqual([]);
+    }
+  });
+
+  it("refuses as a command while no team is pinned", () => {
+    const result = spawnSync(
+      process.execPath,
+      ["tooling/sign-package.mjs", `--identity=${IDENTITY}`],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("SIGNING_TEAM_UNPINNED\n");
+  });
+
+  it.each([
+    ["SIGNATURE_TEAM_REFUSED", { team: "OTHERTEAM1" }],
+    ["SIGNATURE_IDENTIFIER_REFUSED", { identifier: "com.example.other" }],
+    ["SIGNATURE_AD_HOC", { adhoc: true, team: "not set" }],
+    ["SIGNATURE_MISSING", null],
+    ["SIGNATURE_RUNTIME_MISSING", { flags: "none" }],
+    ["SIGNATURE_TIMESTAMP_MISSING", { timestamp: false }],
+    ["SIGNATURE_INVALID", { requirement: 'identifier "x"' }],
+    [
+      "SIGNATURE_ENTITLEMENTS_REFUSED",
+      {
+        entitlements:
+          '<plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>',
+      },
+    ],
+  ])("refuses %s, inside and outside", async (code, facts) => {
+    for (const name of ["farol-backend", "Farol.app"]) {
+      const signer = scriptedSigner({
+        sign: (target) => (target.endsWith(`/${name}`) ? facts : undefined),
+      });
+      await refused(signer, code);
+      expect(signer.count("notarytool", "submit")).toBe(0);
+    }
+  });
+
+  it.each([
+    ["the seal", "codesign", "Farol.app", 0],
+    ["the submission", "notarytool", "submit", 1],
+    ["the notary's answer", "notarytool", "info", 1],
+  ])(
+    "refuses a file that changed after %s",
+    async (_name, tool, what, sent) => {
+      for (const name of ["shell.html", "farol-backend"]) {
+        await fs.rm(work, { recursive: true, force: true });
+        let done = false;
+        const signer = scriptedSigner({
+          after: (called, arguments_) => {
+            const signedNow =
+              called === "codesign"
+                ? arguments_[0] === "--force" &&
+                  arguments_.at(-1).endsWith(`/${what}`)
+                : arguments_[0] === what;
+            if (done || called !== tool || !signedNow) return;
+            done = true;
+            const file = path.join(work, "Farol.app", RESOURCES, name);
+            const bytes = readFileSync(file);
+            bytes[4] ^= 1;
+            writeFileSync(file, bytes);
+          },
+        });
+        await refused(signer, /SIGN|GO_CORE_ARTIFACT_INVALID/u);
+        expect(done).toBe(true);
+        expect(signer.count("notarytool", "submit")).toBe(sent);
+        expect(signer.count("stapler", "staple")).toBe(0);
+      }
+    },
+  );
+
+  it("never sends a lost submission again", async () => {
+    for (const submit of [
+      { status: 1, stdout: "", stderr: "connection lost" },
+      { status: null, stdout: null, stderr: null },
+      { status: 0, stdout: "not json", stderr: "" },
+    ]) {
+      await fs.rm(work, { recursive: true, force: true });
+      const first = scriptedSigner({ submit });
+      await refused(first, "NOTARY_SUBMISSION_UNKNOWN");
+      expect(first.count("notarytool", "submit")).toBe(1);
+      const second = scriptedSigner();
+      await refused(second, "NOTARY_SUBMISSION_UNKNOWN");
+      expect(second.calls).toEqual([]);
+    }
+  });
+
+  it("goes on with a pending submission, and sends it once", async () => {
+    await refused(
+      scriptedSigner({ notary: ["In Progress"] }),
+      "NOTARY_PENDING",
+    );
+    const offline = scriptedSigner({ notary: [null] });
+    await refused(offline, "NOTARY_STATUS_UNKNOWN");
+    const later = scriptedSigner();
+    const artifact = await stage(later);
+    expect(artifact.signing.notarySubmissionId).toBe(SUBMISSION);
+    for (const signer of [offline, later]) {
+      expect(signer.signed()).toEqual([]);
+      expect(signer.count("notarytool", "submit")).toBe(0);
+    }
+  });
+
+  it("keeps a submission from standing for another package", async () => {
+    await refused(
+      scriptedSigner({ notary: ["In Progress"] }),
+      "NOTARY_PENDING",
+    );
+    await put(`${RESOURCES}/THIRD_PARTY_NOTICES.txt`, "another build");
+    await seal();
+    const signer = scriptedSigner();
+    await refused(signer, "NOTARY_RECORD_OF_ANOTHER_PACKAGE");
+    expect(signer.calls).toEqual([]);
+  });
+
+  it("does not staple what the notary refused", async () => {
+    const signer = scriptedSigner({ notary: ["Invalid"] });
+    await refused(signer, "NOTARY_REFUSED:Invalid");
+    expect(signer.count("stapler", "staple")).toBe(0);
+  });
+
+  it("is not signed until it is stapled, and staples again without a new submission", async () => {
+    await refused(
+      scriptedSigner({ staple: { status: 65, stdout: "", stderr: "" } }),
+      "STAPLE_FAILED",
+    );
+    await refused(
+      scriptedSigner({ staple: { status: 0, stdout: "", stderr: "" } }),
+      "STAPLE_TICKET_MISSING",
+    );
+    await refused(
+      scriptedSigner({
+        after: (tool, [verb, target]) => {
+          if (tool === "stapler" && verb === "staple")
+            writeFileSync(path.join(target, "Contents/extra"), "x");
+        },
+      }),
+      "STAPLE_CHANGED_THE_APP",
+    );
+    const signer = scriptedSigner();
+    await stage(signer);
+    expect(signer.count("notarytool", "submit")).toBe(0);
+  });
+
+  it("replaces no earlier result", async () => {
+    await fs.mkdir(output);
+    const signer = scriptedSigner();
+    await expect(stage(signer)).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
+    expect(signer.calls).toEqual([]);
+  });
+});
+
+describe("the unsigned package that is to be signed", () => {
+  it.each([
+    [
+      "SIGNING_NATIVE_LAUNCHER_REQUIRED",
+      () => put(LAUNCHER, SCRIPT_LAUNCHER, 0o755),
+    ],
+    [
+      "SIGNING_VENDOR_RUNTIME_MISMATCH",
+      () => put(`${RUNTIME}/Contents/Info.plist`, "other"),
+    ],
+    [
+      "SIGNING_VENDOR_BYTES_MISMATCH:tunnel-client",
+      () => put(`${RESOURCES}/tunnel-client`, program("other"), 0o700),
+    ],
+    [
+      "SIGNING_PROGRAM_UNLISTED:Contents/Resources/app/extra",
+      () => put(`${RESOURCES}/extra`, program("extra"), 0o700),
+    ],
+    ["SIGNING_HOST_DECLARATION_MISSING", () => ({ host: "nothing" })],
+    [
+      "SIGNING_SOURCE_NOT_UNSIGNED",
+      () => ({ artifact: { signing: { kind: "developer-id" } } }),
+    ],
+    [
+      "SIGNING_SOURCE_NOT_UNSIGNED",
+      () => ({ artifact: { sourceDirty: true } }),
+    ],
+    [
+      "SIGNING_SOURCE_DIGEST_MISMATCH",
+      () => ({ artifact: { artifactSha256: "0".repeat(64) } }),
+    ],
+  ])("is refused: %s", async (code, change) => {
+    await seal((await change()) ?? {});
+    const signer = scriptedSigner();
+    await refused(signer, code);
+    expect(signer.count("notarytool", "submit")).toBe(0);
+  });
+});
+
+describe("the digests compiled into the host", () => {
+  const raw = { size: 21099522, sha256: "a".repeat(64) };
+  const signed = { size: 21109000, sha256: "b".repeat(64) };
+  const row = ({ size, sha256: digest }) =>
+    `{ size: ${size}, sha256: "${digest}" }`;
+  it("change with their sizes, alone and in pairs", () => {
+    const text = (value) => `x = ${row(value)}; y = "${value.sha256}";`;
+    expect(rewriteHostDeclarations(text(raw), [{ raw, signed }])).toBe(
+      text(signed),
+    );
+  });
+  it.each([
+    ["MISSING", `y = "${raw.sha256}"`],
+    ["UNKNOWN", `x = ${row(raw)}; limit = ${raw.size};`],
+    ["AMBIGUOUS", `x = ${row(raw)}; y = "${signed.sha256}"`],
+  ])("are refused when one is %s", (code, text) => {
+    expect(() => rewriteHostDeclarations(text, [{ raw, signed }])).toThrow(
+      `SIGNING_HOST_DECLARATION_${code}`,
+    );
+  });
+});

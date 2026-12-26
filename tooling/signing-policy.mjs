@@ -1,0 +1,136 @@
+// Who signs Farol, what is signed and with which rights. The reasons are in
+// docs/reference/modules/release/signed-package.md.
+
+// The owner's Developer ID team. While it is empty, nothing can be signed and
+// nothing passes as signed.
+export const SIGNING_TEAM_ID = "";
+export const BUNDLE_ID = "io.github.legrch.farol";
+
+const TEAM = /^[A-Z0-9]{10}$/u;
+const JIT = "com.apple.security.cs.allow-jit";
+const MICROPHONE = "com.apple.security.device.audio-input";
+
+export const RUNTIME = "Contents/Frameworks/Electron Runtime.app";
+export const RESOURCES = "Contents/Resources/app";
+export const LAUNCHER = "Contents/MacOS/Farol";
+const frameworks = `${RUNTIME}/Contents/Frameworks`;
+const chromium = `${frameworks}/Electron Framework.framework`;
+
+const electron = (path, executable, identifier, entitlements = []) => ({
+  path,
+  role: "electron-code",
+  executable,
+  identifier,
+  entitlements,
+});
+const loose = (path, identifier) => electron(path, path, identifier);
+const framework = (name, identifier) =>
+  electron(
+    `${frameworks}/${name}.framework`,
+    `${frameworks}/${name}.framework/Versions/A/${name}`,
+    identifier,
+  );
+const helper = (kind, entitlements) =>
+  electron(
+    `${frameworks}/Electron Helper${kind}.app`,
+    `${frameworks}/Electron Helper${kind}.app/Contents/MacOS/Electron Helper${kind}`,
+    "com.github.Electron.helper",
+    entitlements,
+  );
+const program = (name, role, identifier) => ({
+  path: `${RESOURCES}/${name}`,
+  role,
+  executable: `${RESOURCES}/${name}`,
+  identifier: `${BUNDLE_ID}.${identifier}`,
+  entitlements: [],
+});
+
+/** Everything inside the app that is signed, in the order of signing. */
+export const INNER_COMPONENTS = Object.freeze([
+  loose(`${chromium}/Versions/A/Libraries/libffmpeg.dylib`, "libffmpeg"),
+  loose(
+    `${chromium}/Versions/A/Libraries/libvk_swiftshader.dylib`,
+    "libvk_swiftshader",
+  ),
+  loose(
+    `${chromium}/Versions/A/Helpers/chrome_crashpad_handler`,
+    "chrome_crashpad_handler",
+  ),
+  loose(
+    `${frameworks}/Squirrel.framework/Versions/A/Resources/ShipIt`,
+    "ShipIt",
+  ),
+  framework("Electron Framework", "com.github.Electron.framework"),
+  framework("Mantle", "com.electron.mantle"),
+  framework("ReactiveObjC", "com.electron.reactive"),
+  framework("Squirrel", "com.github.Squirrel"),
+  helper("", [JIT]),
+  helper(" (Renderer)", [JIT]),
+  helper(" (GPU)", [JIT]),
+  helper(" (Plugin)", []),
+  electron(
+    RUNTIME,
+    `${RUNTIME}/Contents/MacOS/Electron`,
+    "com.github.Electron",
+    [JIT, MICROPHONE],
+  ),
+  program("farol-backend", "backend", "backend"),
+  program("update-archive.py", "archive-helper", "archive"),
+  program("tunnel-client", "tunnel-client", "tunnel"),
+]);
+
+/** The app itself. Its signature is also the signature of the launcher. */
+export const OUTER_COMPONENT = Object.freeze({
+  path: LAUNCHER,
+  role: "bootstrap",
+  executable: LAUNCHER,
+  identifier: BUNDLE_ID,
+  entitlements: [],
+});
+
+export function pinnedTeam(team) {
+  if (!TEAM.test(team)) throw new Error("SIGNING_TEAM_UNPINNED");
+  return team;
+}
+
+/** The identity has to say Developer ID and the pinned team. */
+export function signingIdentity(name, team) {
+  const named = /^Developer ID Application: [^\n]+ \(([A-Z0-9]{10})\)$/u.exec(
+    name ?? "",
+  );
+  if (named?.[1] !== pinnedTeam(team))
+    throw new Error("SIGNING_IDENTITY_REFUSED");
+  return name;
+}
+
+export function designatedRequirement(identifier, team) {
+  return (
+    `identifier "${identifier}" and anchor apple generic` +
+    " and certificate 1[field.1.2.840.113635.100.6.2.6]" +
+    " and certificate leaf[field.1.2.840.113635.100.6.1.13]" +
+    ` and certificate leaf[subject.OU] = "${pinnedTeam(team)}"`
+  );
+}
+
+/** What a component's signature has to be, in the declaration's words. */
+export function expectedSignature({ identifier, entitlements }, team) {
+  return {
+    teamId: pinnedTeam(team),
+    identifier,
+    designatedRequirement: designatedRequirement(identifier, team),
+    hardenedRuntime: true,
+    entitlements: Object.fromEntries(
+      [...entitlements].sort().map((key) => [key, true]),
+    ),
+  };
+}
+
+export function entitlementsPlist(entitlements) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+${entitlements.map((key) => `  <key>${key}</key>\n  <true/>\n`).join("")}</dict>
+</plist>
+`;
+}

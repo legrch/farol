@@ -94,6 +94,10 @@ Two holders decide the order:
   digest and size of the signed programs and of `core-artifact.json`. Putting the raw
   values back must give the raw `main.cjs` byte for byte, otherwise signing stops.
 
+`update-package.mjs`, the verifier that judges the next package, keeps the raw pins
+too: for a signed package it has to compare them with the raw side of the declaration
+**[part 2]**.
+
 One pin cannot be rewritten: `farol-backend` has the raw digest of the extractor
 compiled in (`infra/native/verification/verification.go:33`). Until **[part 2]** a
 signed copy therefore refuses its own extractor and installs no update. The digest
@@ -128,10 +132,10 @@ digest, the signed digest and the observed signature of each component. The word
 
 ## Words of a signed release
 
-| Document             | Unsigned **[today]**                                              | Signed                                                                                                                                     |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `artifact.json`      | schema 7, `signing.kind: unsigned`, `notarized: false`            | schema 8, `signing: {kind: developer-id, teamId, identifier, runtimeBytes: signed-vendor-derivative, derivativeSha256}`, `notarized: true` |
-| `farol-release.json` | `farol.github-release/1`, `signing: unsigned`, `notarized: false` | `farol.github-release/2`, `signing: developer-id`, `teamId`, `notarized: true`                                                             |
+| Document             | Unsigned **[today]**                                              | Signed                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifact.json`      | schema 7, `signing.kind: unsigned`, `notarized: false`            | schema 8, `signing: {kind: developer-id, teamId, identifier, runtimeBytes: signed-vendor-derivative, derivativeSha256, notarySubmissionId}`, `notarized: true` |
+| `farol-release.json` | `farol.github-release/1`, `signing: unsigned`, `notarized: false` | `farol.github-release/2`, `signing: developer-id`, `teamId`, `notarized: true`                                                                                 |
 
 Format 1 is always unsigned and format 2 is always signed and notarized; any other
 combination is invalid. Format 2 rather than a new word in format 1, because released
