@@ -12,7 +12,8 @@ import (
 // with that child only, and returns its complete EOF-sealed acknowledgement.
 // Confirm must correlate the ACK and recheck the original process, closure,
 // ready bytes and named route. Callbacks must honor the supplied context
-// for all blocking I/O and may not reenter either owner.
+// for all blocking I/O and may not reenter either owner. Send must finish
+// the entire frame and close the channel, checking both errors before return.
 //
 // The child is blocked on fd6 until both original descriptions have passed
 // post-callback verification and the parent has closed them. Failure never

@@ -305,3 +305,6 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 		close(release)
 	})
 }
+
+func (machine) PendingRecord(string) (*delivery.Intent, string, error)      { return nil, "", nil }
+func (machine) SettlePair(string, string, string, repo.DeliveryOwner) error { return nil }

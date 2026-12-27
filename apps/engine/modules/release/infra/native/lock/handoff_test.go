@@ -260,3 +260,47 @@ func TestOwnedHandoffConsumesEveryUncertainAttempt(t *testing.T) {
 		})
 	}
 }
+
+// A callback queued while promotion is transferred must not enter after the
+// transfer and hold the owner's gate while StartOwned closes the original.
+func TestPromotionWithFileCannotEnterAfterTransfer(t *testing.T) {
+	state := setup(t)
+	state.put(t, "promotion.lease", 0600)
+	promotion := state.acquire(t, true, hooks{})
+	defer promotion.Close()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	transfer := make(chan error, 1)
+	go func() {
+		transfer <- promotion.StartWithPromotion(t.Context(), func(*os.File, Identity) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	<-entered
+	callback := make(chan struct{}, 1)
+	borrowed := make(chan error, 1)
+	copy := *promotion
+	go func() {
+		borrowed <- copy.WithFile(t.Context(), func(*os.File, Identity) error {
+			callback <- struct{}{}
+			return nil
+		})
+	}()
+	close(release)
+	if err := <-transfer; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-borrowed; err == nil {
+		t.Fatal("borrowed promotion after transfer")
+	}
+	select {
+	case <-callback:
+		t.Fatal("callback entered after transfer")
+	default:
+	}
+	if err := promotion.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

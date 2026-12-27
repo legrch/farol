@@ -12,6 +12,9 @@ import (
 type DeliveryRecords interface {
 	// Pending is the download that began; nil only when there is no record.
 	Pending(root string) (*delivery.Intent, error)
+	// PendingRecord preserves the original digest even for earlier encodings.
+	PendingRecord(root string) (*delivery.Intent, string, error)
+	SettlePair(root, pending, ready string, owner DeliveryOwner) error
 	// Begin writes the record of a download, over the one that is there.
 	Begin(root string, intent delivery.Intent) error
 	// Settle removes the record of the download.
@@ -37,7 +40,7 @@ type FreshOffers interface {
 	ReserveNew(root string, next delivery.Intent) error
 	OwnsNew(root string, expected delivery.Intent) bool
 	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
-	SettleNew(root string, expected delivery.Intent, record string) error
+	SettleNew(root string, expected delivery.Intent, record string, owner DeliveryOwner) error
 }
 
 // DeliveryFound is what a name in the update root leads to.

@@ -4,15 +4,18 @@ package delivery
 
 import (
 	"bytes"
+	"errors"
+
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
-	"github.com/legrch/farol/pkg/durable"
-
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+	"github.com/legrch/farol/pkg/durable"
+	"golang.org/x/sys/unix"
 )
 
 const readyFile = "ready.json"
@@ -110,28 +113,50 @@ func sameIntent(at int, expected delivery.Intent) bool {
 }
 
 // SettleNew runs under the same exclusive claim as publication.
-func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) error {
-	dir, err := stage.Private(root)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	at := int(dir.Fd())
-	raw, _, err := Read(at, readyFile)
-	if err != nil || (record == "" && raw != nil) || (record != "" && (raw == nil || digestOf(raw) != record)) || !sameIntent(at, expected) {
+func (r *Repo) SettleNew(root string, expected delivery.Intent, record string, owner repo.DeliveryOwner) error {
+	if expected.Folder == nil || expected.Folder.Identity == nil {
 		return errChanged
 	}
 	want, err := encode(intentOf(expected))
 	if err != nil {
 		return err
 	}
-	if err := r.retireWitness(dir, intentFile, digestOf(want), func() bool { return r.readyMatches(at, record) }); err != nil {
+	return r.settleRecord(root, digestOf(want), record, owner)
+}
+
+// SettlePair retires exactly the bytes admitted on startup, including legacy JSON.
+func (r *Repo) SettlePair(root, pending, ready string, owner repo.DeliveryOwner) error {
+	// An empty ready digest requires its continued absence after interruption.
+	return r.settleRecord(root, pending, ready, owner)
+}
+
+func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwner) error {
+	if owner == nil || pending == "" {
+		return errChanged
+	}
+	dir, err := stage.Private(root)
+	if err != nil {
 		return err
 	}
-	if err := r.system.sync(dir); err != nil {
+	defer dir.Close()
+	at := int(dir.Fd())
+	var st unix.Stat_t
+	if unix.Fstat(at, &st) != nil {
+		return errChanged
+	}
+	place := &lease.Place{Path: root, Device: uint64(st.Dev), Inode: st.Ino}
+	current := func() bool { return owner.Current(place) && r.readyMatches(at, record) }
+	raw, _, err := Read(at, intentFile)
+	if err != nil || raw == nil || digestOf(raw) != pending || !current() {
+		return errChanged
+	}
+	if err = r.retireWitness(dir, intentFile, pending, current); err != nil {
 		return err
 	}
-	if !r.settledPair(at, record) {
+	if err = r.system.sync(dir); err != nil {
+		return err
+	}
+	if !r.settledPair(at, record) || !owner.Current(place) {
 		return errChanged
 	}
 	return nil

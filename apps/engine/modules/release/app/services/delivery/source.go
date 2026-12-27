@@ -83,7 +83,7 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	if err != nil || record == "" || !pin.Unchanged() {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
-	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || s.Fresh.SettleNew(start.Root, held.intent, record) != nil || !pin.Unchanged() {
+	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || s.Fresh.SettleNew(start.Root, held.intent, record, s.owner) != nil || !pin.Unchanged() {
 		return nil, unknown
 	}
 	return &ImportResult{Record: record}, nil

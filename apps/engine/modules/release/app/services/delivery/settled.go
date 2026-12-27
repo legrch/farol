@@ -63,10 +63,11 @@ type SettleResult struct {
 // start is one reading of the records.
 type start struct {
 	SettleCommand
-	pending *settled.Restore
-	intent  *delivery.Intent
-	receipt *settled.Receipt
-	raw     []byte
+	pending      *settled.Restore
+	intent       *delivery.Intent
+	intentDigest string
+	receipt      *settled.Receipt
+	raw          []byte
 	// ready is whether kept is offered, and not what a receipt remembers.
 	ready    bool
 	record   settled.Record
@@ -227,7 +228,7 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 
 // read reads the records and ends a download that no ready update came of.
 func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err error) {
-	if at.intent, err = s.Records.Pending(at.Root); err != nil {
+	if at.intent, at.intentDigest, err = s.Records.PendingRecord(at.Root); err != nil {
 		return false, unread(err)
 	}
 	if at.pending, err = s.Updates.Restore(at.Root); err != nil {
@@ -245,7 +246,7 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 		if at.pending != nil {
 			return false, delivery.Uncertain(settled.RestoreUnknown)
 		}
-		if _, err := s.Reconcile(ctx, ReconcileCommand{Root: at.Root}); err != nil {
+		if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest); err != nil {
 			// These three say why the folder was kept.
 			var failure *delivery.Failure
 			if errors.As(err, &failure) {
@@ -902,7 +903,7 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 	}
 	// The record and the package together prove that the download was complete, even
 	// if its own record outlived it.
-	if at.intent != nil && s.Records.Settle(at.Root) != nil {
+	if at.intent != nil && s.Records.SettlePair(at.Root, at.intentDigest, at.record.Digest, s.owner) != nil {
 		return nil, unknown
 	}
 	result := &SettleResult{Outcome: Offered, Handle: at.kept.Handle, ID: at.kept.ID, Record: at.record.Digest, Manifest: at.kept.Manifest}

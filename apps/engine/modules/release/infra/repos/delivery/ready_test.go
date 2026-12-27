@@ -243,7 +243,12 @@ func TestOfferNewProtectsPendingDuringSyncAndSettlement(t *testing.T) {
 					}
 					return unlink(fd, name, flags)
 				}
-				err = r.SettleNew(root, expected, record)
+				owner, err := r.Claim(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer owner.Release()
+				err = r.SettleNew(root, expected, record, owner)
 				if when == "confirmed" {
 					if err != nil || names(t, root) != readyFile {
 						t.Fatal("not settled", err)
@@ -257,6 +262,63 @@ func TestOfferNewProtectsPendingDuringSyncAndSettlement(t *testing.T) {
 			want, _ := encode(intentOf(other))
 			if content(t, root, intentFile) != string(want) {
 				t.Fatal("changed replacement")
+			}
+		})
+	}
+}
+
+func TestSettlementUsesClaimAndOriginalLegacyBytes(t *testing.T) {
+	for _, when := range []string{"unchanged", "ready changed", "pending changed", "before open", "during sync"} {
+		t.Run(when, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			put := func(name, value string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(root, name), []byte(value), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			legacy := `{"archiveSha256":"` + digest + `","buildId":"` + digest + `","schema":"farol.update-download-intent/1"}`
+			put(intentFile, legacy)
+			put(readyFile, "offer")
+			owner, err := r.Claim(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer owner.Release()
+			intent, pending, err := r.PendingRecord(root)
+			if err != nil || intent == nil || intent.Folder != nil || pending != digestOf([]byte(legacy)) {
+				t.Fatal(intent, pending, err)
+			}
+			swap := func() {
+				if err := os.Rename(root, root+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(root, 0700); err != nil {
+					t.Fatal(err)
+				}
+				put(intentFile, legacy)
+				put(readyFile, "offer")
+			}
+			want, ready := legacy, "offer"
+			switch when {
+			case "ready changed":
+				ready = "other"
+				put(readyFile, ready)
+			case "pending changed":
+				want = legacy + "\n"
+				put(intentFile, want)
+			case "before open":
+				swap()
+			case "during sync":
+				r.system.sync = func(dir *os.File) error { swap(); return dir.Sync() }
+			}
+			err = r.SettlePair(root, pending, digestOf([]byte("offer")), owner)
+			if when == "unchanged" {
+				if err != nil || names(t, root) != readyFile {
+					t.Fatal(err, names(t, root))
+				}
+			} else if err == nil || content(t, root, intentFile) != want || content(t, root, readyFile) != ready {
+				t.Fatal("confirmed or changed replacement")
 			}
 		})
 	}

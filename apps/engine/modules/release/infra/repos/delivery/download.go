@@ -69,6 +69,17 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 	at := int(folder.in.Fd())
 	var handle string
 	var archive downloaddomain.Archive
+	compatibleReady := func() bool {
+		ready, _, err := Read(at, readyFile)
+		if err != nil {
+			return false
+		}
+		if ready == nil {
+			return true
+		}
+		kept, err := codec.DecodeRetained(ready)
+		return err == nil && kept.DownloadID != id && !strings.HasPrefix(kept.Handle, filepath.Join(root, name)+"/")
+	}
 	authorized := func() bool {
 		raw, _, err := Read(at, intentFile)
 		if err != nil || raw == nil || digestOf(raw) != digest {
@@ -95,11 +106,8 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 			if !valid {
 				return false
 			}
-		} else if ready != nil {
-			kept, err := codec.DecodeRetained(ready)
-			if err != nil || kept.DownloadID == id || strings.HasPrefix(kept.Handle, filepath.Join(root, name)+"/") {
-				return false
-			}
+		} else if !compatibleReady() {
+			return false
 		}
 		return ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil)
 	}
@@ -169,7 +177,7 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 	if r.system.sync(folder.in) != nil || !authorized() || !r.absentIn(at, name) {
 		return errChanged
 	}
-	keep := func() bool { return owned() && r.absentIn(at, name) }
+	keep := func() bool { return owned() && r.absentIn(at, name) && compatibleReady() }
 	if err := r.retireWitness(folder.in, intentFile, digest, keep); err != nil {
 		return err
 	}

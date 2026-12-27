@@ -156,12 +156,16 @@ func (l *Lease) Verify(ctx context.Context) error {
 
 // WithFile synchronously lends the same authoritative owned File, with pre/post
 // verification. The callback must not close, reconfigure, retain or reenter the
-// lease/File, including through duplicates. Its errors remain behind closed text.
+// lease/File, including through duplicates. Once a promotion has been lent to
+// a child, no further callback may enter. Its errors remain behind closed text.
 func (l *Lease) WithFile(ctx context.Context, fn func(*os.File, Identity) error) error {
 	if fn == nil {
 		return refusal("lock_input")
 	}
 	return l.run(ctx, func(r *runner) error {
+		if r.o.promotion && r.o.lent {
+			return refusal("lock_input")
+		}
 		if e := r.verify(); e != nil {
 			return e
 		}

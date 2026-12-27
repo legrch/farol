@@ -241,6 +241,81 @@ func TestSettleLocalRequiresBothOriginalRecords(t *testing.T) {
 	}
 }
 
+func TestRetireLocalChecksReadyThroughoutSettlement(t *testing.T) {
+	for _, scenario := range []string{"prior ready", "conflict during move", "conflict after sync"} {
+		t.Run(scenario, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			name := "download-" + id
+			folder := filepath.Join(root, name)
+			if err := os.Mkdir(folder, 0700); err != nil {
+				t.Fatal(err)
+			}
+			found, err := r.Look(root, name)
+			if err != nil || found == nil {
+				t.Fatal(err)
+			}
+			intent := release.Intent{BuildID: digest, ArchiveSHA256: digest, Folder: &release.Folder{Step: release.Downloading, ID: id, Producer: release.Producer{PID: int64(os.Getppid()), Start: "Fri Nov 20 10:00:00 2026"}, Identity: &found.Identity}}
+			if err := r.Begin(root, intent); err != nil {
+				t.Fatal(err)
+			}
+			pending := content(t, root, intentFile)
+			parent, err := os.Open(folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			readyID := id
+			if scenario == "prior ready" {
+				readyID = "fedcba9876543210fedcba9876543210"
+			}
+			if _, err := r.Offer(root, release.Ready{ID: readyID, Handle: "/prior", Manifest: selection.Manifest{Version: "1.0.0", ArchiveSize: 7}}); err != nil {
+				t.Fatal(err)
+			}
+			ready := content(t, root, readyFile)
+			if scenario != "prior ready" {
+				if err := os.Remove(filepath.Join(root, readyFile)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			inject := func() {
+				if err := os.WriteFile(filepath.Join(root, readyFile), []byte(ready), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "conflict during move" {
+				original := r.system.exclusive
+				r.system.exclusive = func(fd int, from, to string) error {
+					err := original(fd, from, to)
+					if from == intentFile && err == nil {
+						inject()
+					}
+					return err
+				}
+			}
+			if scenario == "conflict after sync" {
+				original := r.system.sync
+				r.system.sync = func(dir *os.File) error {
+					err := original(dir)
+					if r.absent(root, name) && r.absent(root, intentFile) {
+						inject()
+					}
+					return err
+				}
+			}
+			err = r.retireLocal(t.Context(), root, parent, name, digestOf([]byte(pending)), os.Getppid())
+			if (err == nil) != (scenario == "prior ready") {
+				t.Fatalf("retirement: %v", err)
+			}
+			if content(t, root, readyFile) != ready {
+				t.Fatal("ready changed")
+			}
+			if scenario == "conflict during move" && content(t, root, intentFile) != pending {
+				t.Fatal("pending not restored")
+			}
+		})
+	}
+}
+
 func TestPublishLocalRecords(t *testing.T) {
 	for _, scenario := range []string{"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -383,7 +458,12 @@ func TestPublishLocalRecords(t *testing.T) {
 					target = intentFile
 				}
 				r.system.sync = func(dir *os.File) error { put(target, []byte("foreign")); return dir.Sync() }
-				if err := r.SettleNew(root, intent, record); err == nil || content(t, root, target) != "foreign" {
+				owner, err := r.Claim(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer owner.Release()
+				if err := r.SettleNew(root, intent, record, owner); err == nil || content(t, root, target) != "foreign" {
 					t.Fatal("confirmed replacement")
 				}
 			}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -93,7 +94,7 @@ func (h localImportHost) OfferNew(root string, value delivery.Ready, expected de
 	return h.Offer(root, value)
 }
 
-func (h localImportHost) SettleNew(root string, expected delivery.Intent, record string) error {
+func (h localImportHost) SettleNew(root string, expected delivery.Intent, record string, _ repo.DeliveryOwner) error {
 	if !reflect.DeepEqual(h.pending, &expected) || (record != "the offer" && !(record == "" && h.ready == nil)) {
 		return errDisk
 	}

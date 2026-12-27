@@ -393,3 +393,17 @@ func TestThePackageIsNotOpenedAfterTheRecordsChanged(t *testing.T) {
 	}
 	m.clean(t)
 }
+
+func (m *machine) PendingRecord(root string) (*delivery.Intent, string, error) {
+	v, e := m.Pending(root)
+	if v == nil {
+		return nil, "", e
+	}
+	return v, v.BuildID, e
+}
+func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwner) error {
+	if m.pending == nil || m.pending.BuildID != pending || owner == nil || m.update.record.Digest != ready {
+		return errDisk
+	}
+	return m.Settle(root)
+}

@@ -164,7 +164,7 @@ func (s *Service) release(command DownloadCommand, intent delivery.Intent, why e
 		if !s.Fresh.OwnsNew(root, intent) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
-		settle = func(root string) error { return s.Fresh.SettleNew(root, intent, "") }
+		settle = func(root string) error { return s.Fresh.SettleNew(root, intent, "", s.owner) }
 	}
 	// Everything this call started has ended, which is what allows it to remove
 	// the folder without a cleanup having judged it.

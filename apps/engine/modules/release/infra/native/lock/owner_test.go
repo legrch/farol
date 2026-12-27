@@ -47,18 +47,27 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 			os.Exit(94)
 		}
 		want := []byte("continue")
-		if mode != "ok" {
+		if mode != "ok" && mode != "delayed" {
 			want = nil
 		}
 		if !bytes.Equal(got, want) {
 			os.Exit(95)
+		}
+		// Witness EOF and retain both locks until the parent explicitly releases us.
+		release, observed := os.NewFile(3, "release"), os.NewFile(4, "observed")
+		if _, e := observed.Write([]byte{1}); e != nil {
+			os.Exit(98)
+		}
+		var signal [1]byte
+		if _, e := io.ReadFull(release, signal[:]); e != nil || signal[0] != 1 {
+			os.Exit(99)
 		}
 		if promotion.Close() != nil || slot.Close() != nil {
 			os.Exit(96)
 		}
 		os.Exit(0)
 	}
-	for _, mode := range []string{"ok", "wrong", "trailing", "stalled"} {
+	for _, mode := range []string{"ok", "wrong", "trailing", "stalled", "delayed"} {
 		t.Run(mode, func(t *testing.T) {
 			profile, installation := setup(t), setup(t)
 			profile.put(t, "promotion.lease", 0600)
@@ -71,7 +80,7 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 			}
 			defer promotion.Close()
 			slotUntil := until
-			if mode == "stalled" {
+			if mode == "stalled" || mode == "delayed" {
 				slotUntil = time.Now().Add(time.Second)
 			}
 			slot, err := AcquireSlot(ctx, installation.dir, slotUntil)
@@ -91,6 +100,19 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer output.Close()
+			releaseRead, releaseWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer releaseRead.Close()
+			defer releaseWrite.Close()
+			observedRead, observedWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer observedRead.Close()
+			defer observedWrite.Close()
+			inputClosed := false
 			started := false
 			defer func() {
 				if started {
@@ -111,11 +133,17 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 			err = StartOwned(ctx, promotion, slot,
 				func(effective context.Context, p, s *os.File) ([]byte, error) {
 					starts++
-					cmd.ExtraFiles = []*os.File{nil, nil, p, nil, nil, nil, s}
+					cmd.ExtraFiles = []*os.File{releaseRead, observedWrite, p, nil, nil, nil, s}
 					if e := cmd.Start(); e != nil {
 						return nil, e
 					}
 					started = true
+					if e := releaseRead.Close(); e != nil {
+						return nil, e
+					}
+					if e := observedWrite.Close(); e != nil {
+						return nil, e
+					}
 					deadline, ok := effective.Deadline()
 					if !ok {
 						return nil, errors.New("missing deadline")
@@ -140,13 +168,21 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 					}
 					return []byte("continue"), nil
 				},
-				func(_ context.Context, frame []byte) error {
+				func(effective context.Context, frame []byte) error {
 					sends++
 					// StartOwned has closed the originals before this callback; exclusion
 					// therefore comes from the child, not the parent.
 					checkHeld()
-					_, e := input.Write(frame)
-					return e
+					n, writeErr := input.Write(frame)
+					if writeErr == nil && n != len(frame) {
+						writeErr = io.ErrShortWrite
+					}
+					if mode == "delayed" {
+						<-effective.Done()
+					}
+					closeErr := input.Close()
+					inputClosed = true
+					return errors.Join(writeErr, closeErr)
 				})
 			expectedConfirms := 1
 			if mode == "stalled" {
@@ -155,9 +191,13 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 			if starts != 1 || confirms != expectedConfirms {
 				t.Fatalf("starts=%d confirms=%d", starts, confirms)
 			}
-			if mode == "stalled" {
+			if mode == "stalled" || mode == "delayed" {
 				var failure *Failure
-				if !errors.As(err, &failure) || !failure.Uncertain || sends != 0 {
+				expectedSends := 0
+				if mode == "delayed" {
+					expectedSends = 1
+				}
+				if !errors.As(err, &failure) || !failure.Uncertain || sends != expectedSends {
 					t.Fatalf("stalled: err=%v sends=%d", err, sends)
 				}
 				if ctx.Err() != nil {
@@ -167,7 +207,7 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 					func(context.Context, *os.File, *os.File) ([]byte, error) { starts++; return nil, nil },
 					func(context.Context, []byte) ([]byte, error) { confirms++; return nil, nil },
 					func(context.Context, []byte) error { sends++; return nil })
-				if replay == nil || starts != 1 || confirms != 0 || sends != 0 {
+				if replay == nil || starts != 1 || confirms != expectedConfirms || sends != expectedSends {
 					t.Fatalf("replay: err=%v starts=%d confirms=%d sends=%d", replay, starts, confirms, sends)
 				}
 			}
@@ -175,7 +215,7 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 				if err != nil || sends != 1 {
 					t.Fatalf("success: err=%v sends=%d", err, sends)
 				}
-			} else {
+			} else if mode != "delayed" {
 				if err == nil || sends != 0 {
 					t.Fatalf("wrong ack: err=%v sends=%d", err, sends)
 				}
@@ -188,7 +228,20 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 				}
 			}
 			checkHeld()
-			if e := input.Close(); e != nil {
+			if !inputClosed {
+				if e := input.Close(); e != nil {
+					t.Fatal(e)
+				}
+			}
+			if e := observedRead.SetReadDeadline(time.Now().Add(5 * time.Second)); e != nil {
+				t.Fatal(e)
+			}
+			var observed [1]byte
+			if _, e := io.ReadFull(observedRead, observed[:]); e != nil || observed[0] != 1 {
+				t.Fatalf("child did not witness EOF: %v", e)
+			}
+			checkHeld()
+			if _, e := releaseWrite.Write([]byte{1}); e != nil {
 				t.Fatal(e)
 			}
 			err = cmd.Wait()

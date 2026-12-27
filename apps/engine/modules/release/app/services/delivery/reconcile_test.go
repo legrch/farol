@@ -179,3 +179,13 @@ func TestReconcileNeedsTheCleanupOfThisStart(t *testing.T) {
 	fails(t, err, delivery.ExtractionUnconfirmed, true)
 	m.took(t)
 }
+
+func TestReconcileKeepsReplacementAfterInterruption(t *testing.T) {
+	m := abandoned()
+	m.replaceAt = "interrupted"
+	fails(t, m.reconcile(t), delivery.StagingUnknown, true)
+	if m.pending == nil || m.pending.BuildID != "replacement" {
+		t.Fatal("lost replacement")
+	}
+	m.took(t, "retire", "interrupted")
+}

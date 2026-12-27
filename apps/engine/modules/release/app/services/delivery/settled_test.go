@@ -457,3 +457,22 @@ func TestStartupChangedReadyDuringMeasurement(t *testing.T) {
 		t.Fatalf("replacement changed: %+v %+v", d.ready, d.record)
 	}
 }
+
+func TestFreshSettleAdmitsOnlyTheOriginalLegacyPair(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		m := restarted(nil)
+		m.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest)}
+		m.pending = &delivery.Intent{BuildID: sixtyFour, ArchiveSHA256: sixtyFour}
+		if replace {
+			m.replaceAt = "remove package"
+		}
+		got, err := m.service().Settle(t.Context(), starting(before, &Source{Digest: "f"}))
+		if replace {
+			if err == nil || got != nil || m.pending == nil || m.pending.BuildID != "replacement" {
+				t.Fatal("lost changed pending", got, err, m.steps)
+			}
+		} else if err != nil || got == nil || got.Outcome != Offered || m.pending != nil {
+			t.Fatal("legacy recovery", got, err, m.steps)
+		}
+	}
+}

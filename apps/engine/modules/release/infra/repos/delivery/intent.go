@@ -74,25 +74,30 @@ var separators = regexp.MustCompile(`\\(?:u[0-9a-f]{4}|.)`)
 
 // Pending is the record of the download that began.
 func (r *Repo) Pending(root string) (*delivery.Intent, error) {
+	value, _, err := r.PendingRecord(root)
+	return value, err
+}
+
+func (r *Repo) PendingRecord(root string) (*delivery.Intent, string, error) {
 	data, written, err := r.find(root, intentFile)
 	if err != nil || data == nil {
-		return nil, err
+		return nil, "", err
 	}
 	record, err := codec.DecodeDownload(data)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	out := &delivery.Intent{BuildID: record.BuildID, ArchiveSHA256: record.ArchiveSHA256, Written: written.UnixMilli()}
 	if d := record.Download; d != nil {
 		if d.Producer.ProcessStart == nil {
-			return nil, codec.Invalid
+			return nil, "", codec.Invalid
 		}
 		out.Folder = &delivery.Folder{Step: delivery.Step(d.Phase), ID: d.ID, Producer: delivery.Producer{PID: d.Producer.PID, Start: *d.Producer.ProcessStart}}
 		if d.Device != "" {
 			out.Folder.Identity = &delivery.Identity{Device: d.Device, Inode: d.Inode, Birth: d.BirthtimeNS}
 		}
 	}
-	return out, nil
+	return out, digestOf(data), nil
 }
 
 // Begin writes that record. One that could not be read back is not written.
