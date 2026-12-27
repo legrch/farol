@@ -139,19 +139,28 @@ func TestClosedSenderComposition(t *testing.T) {
 			t.Fatal(err)
 		}
 		continuation, err := channels.AwaitContinue(ctx, until)
-		if mode == "success" {
+		if mode == "success" || mode == "wrong-terminal" {
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err = bound.ValidateContinuation(ctx, continuation); err != nil {
 				t.Fatal(err)
 			}
+			id := strings.Repeat("1", 32)
+			if mode == "wrong-terminal" {
+				id = strings.Repeat("9", 32)
+			}
+			if _, err = fmt.Fprintf(os.Stdout, "{\"phase\": \"verified\", \"operationId\": \"%s\"}\n", id); err != nil {
+				t.Fatal(err)
+			}
+			// This is the disposable reexec. Do not append the test runner's PASS line.
+			os.Exit(0)
 		} else if err == nil || len(continuation) != 0 {
 			t.Fatal("unexpected continuation")
 		}
 		return
 	}
-	for _, mode := range []string{"success", "stale", "changed"} {
+	for _, mode := range []string{"success", "stale", "changed", "wrong-terminal"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
@@ -228,7 +237,9 @@ func TestClosedSenderComposition(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestClosedSenderComposition$")
 			cmd.Env = append(os.Environ(), childEnv+"="+mode)
 			var output bytes.Buffer
-			cmd.Stdout = &output
+			child := updaternative.NewChildExit()
+			cmd.Stdout = child.Output()
+			cmd.WaitDelay = time.Second
 			cmd.Stderr = &output
 			starts := 0
 			native := updaternative.OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
@@ -237,7 +248,8 @@ func TestClosedSenderComposition(t *testing.T) {
 				if err := cmd.Start(); err != nil {
 					return release.HelperSelfIdentity{}, err
 				}
-				return release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture-child"}, nil
+				id := release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture-child"}
+				return id, child.Retain(cmd, id)
 			}}
 			checks := &compositionChecks{closure: closure, changed: mode == "changed"}
 			sender := updaterapp.Sender{Protocols: binder, Checks: checks, Exchange: native}
@@ -245,24 +257,28 @@ func TestClosedSenderComposition(t *testing.T) {
 			if starts != 1 {
 				t.Fatalf("starts=%d send=%v", starts, sendErr)
 			}
-			done := make(chan error, 1)
-			go func() { done <- cmd.Wait() }()
-			select {
-			case err := <-done:
-				if err != nil {
-					t.Fatalf("child: %v: %s", err, output.String())
-				}
-			case <-time.After(7 * time.Second):
-				_ = cmd.Process.Kill()
-				<-done
-				t.Fatal("child timed out")
-			}
-			if mode == "success" {
+			if mode == "success" || mode == "wrong-terminal" {
 				if sendErr != nil || result == nil || result.Record != strings.Repeat("c", 64) {
-					t.Fatalf("result=%+v err=%v", result, sendErr)
+					t.Fatalf("send: %+v %v", result, sendErr)
+				}
+				copy := *result
+				if err := result.Finish(ctx, child, checks); (err == nil) != (mode == "success") {
+					t.Fatalf("finish %s: %v", mode, err)
+				}
+				if err := copy.Finish(ctx, child, checks); err == nil {
+					t.Fatal("second completion")
 				}
 			} else if sendErr == nil || result != nil {
 				t.Fatalf("unexpected result=%+v err=%v", result, sendErr)
+			}
+			if err := child.Join(ctx); err != nil {
+				t.Fatal("child did not finish", err)
+			}
+			if !cmd.ProcessState.Success() {
+				t.Fatalf("child: %s", output.String())
+			}
+			if checks.installed != (mode == "success") {
+				t.Fatal("measured target without exact terminal frame")
 			}
 			if checks.records != 2 || checks.inspections != map[bool]int{true: 2, false: 3}[mode == "stale"] {
 				t.Fatalf("records=%d inspections=%d", checks.records, checks.inspections)
@@ -275,6 +291,7 @@ func TestClosedSenderComposition(t *testing.T) {
 }
 
 type compositionChecks struct {
+	installed            bool
 	closure              updaterdomain.Closure
 	changed              bool
 	records, inspections int
@@ -315,4 +332,12 @@ func (f *compositionChecks) Inspect(_ context.Context, req release.HelperRequest
 		result.Receipt.LastQuitSHA256 = strings.Repeat("7", 64)
 	}
 	return result, nil
+}
+
+func (f *compositionChecks) Installed(_ context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+	if f.installed || op.ID != strings.Repeat("1", 32) || record != strings.Repeat("c", 64) || child != f.helper {
+		return updaterdomain.Closure{}, errors.New("wrong completion")
+	}
+	f.installed = true
+	return f.closure, nil
 }

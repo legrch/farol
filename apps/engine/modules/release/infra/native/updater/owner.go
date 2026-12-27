@@ -2,13 +2,18 @@ package updater
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
+	"os/exec"
+	"sync"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/channel"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 	"golang.org/x/sys/unix"
 )
 
@@ -114,4 +119,120 @@ func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected rele
 		func(active context.Context, frame []byte) error { return parent.Continue(active, frame) },
 	)
 	return join(started, err)
+}
+
+var _ client.ClosedProcess = (*ChildExit)(nil)
+
+// ChildExit owns one already-started process independently of startup
+// cancellation. Copies share its original waiter and single delivery attempt.
+type ChildExit struct{ state *childExitState }
+
+type childExitState struct {
+	mu        sync.Mutex
+	output    *probe.Output
+	done      chan struct{}
+	requested bool
+	helper    release.HelperSelfIdentity
+	retained  bool
+	reaped    bool
+	exit      client.ClosedExit
+}
+
+func NewChildExit() *ChildExit {
+	return &ChildExit{state: &childExitState{output: probe.NewOutput()}}
+}
+
+// Output attaches to stdout before Start. Keep diagnostics separate.
+func (c *ChildExit) Output() io.Writer { return c.state.output }
+
+// Retain takes sole responsibility for Wait even if measuring the start
+// token failed. No identity or protocol failure may orphan the original child.
+// The trusted launcher uses a non-cancelling command and bounds pipe cleanup.
+func (c *ChildExit) Retain(cmd *exec.Cmd, helper release.HelperSelfIdentity) error {
+	if c == nil || c.state == nil || cmd == nil || cmd.Process == nil {
+		return fail(true)
+	}
+	s := c.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done != nil {
+		return fail(true)
+	}
+	s.done = make(chan struct{})
+	s.helper = helper
+	s.retained = cmd.Stdout == s.output && cmd.Cancel == nil && cmd.WaitDelay > 0 &&
+		helper.PID > 1 && int64(cmd.Process.Pid) == helper.PID && helper.ProcessStart != ""
+	go s.reap(cmd)
+	if !s.retained {
+		return fail(true)
+	}
+	return nil
+}
+
+func (s *childExitState) reap(cmd *exec.Cmd) {
+	defer close(s.done)
+	err := cmd.Wait()
+	s.reaped = cmd.ProcessState != nil
+	if !s.retained || !s.reaped || !cmd.ProcessState.Exited() || int64(cmd.ProcessState.Pid()) != s.helper.PID {
+		return
+	}
+	var exited *exec.ExitError
+	if err != nil && !errors.As(err, &exited) {
+		return
+	}
+	data, ok := s.output.Bytes()
+	if !ok {
+		return
+	}
+	code := cmd.ProcessState.ExitCode()
+	s.exit = client.ClosedExit{Helper: s.helper, Code: &code, Output: data}
+}
+
+// Join can wait for cleanup after a lost response. It never returns a late
+// protocol result, restarts a wait or terminates the child.
+func (c *ChildExit) Join(ctx context.Context) error {
+	if c == nil || c.state == nil || ctx == nil || ctx.Err() != nil {
+		return fail(true)
+	}
+	s := c.state
+	s.mu.Lock()
+	done := s.done
+	s.mu.Unlock()
+	if done == nil {
+		return fail(true)
+	}
+	select {
+	case <-ctx.Done():
+		return fail(true, ctx.Err())
+	case <-done:
+		if !s.reaped || ctx.Err() != nil {
+			return fail(true, ctx.Err())
+		}
+		return nil
+	}
+}
+
+func (c *ChildExit) WaitClosed(ctx context.Context, helper release.HelperSelfIdentity) (client.ClosedExit, error) {
+	if c == nil || c.state == nil {
+		return client.ClosedExit{}, fail(true)
+	}
+	s := c.state
+	s.mu.Lock()
+	allowed := !s.requested && s.retained && s.helper == helper
+	s.requested = true
+	s.mu.Unlock()
+	if !allowed || ctx == nil {
+		return client.ClosedExit{}, fail(true)
+	}
+	until, ok := ctx.Deadline()
+	if !ok || !time.Now().Before(until) {
+		return client.ClosedExit{}, fail(true)
+	}
+	if err := c.Join(ctx); err != nil {
+		return client.ClosedExit{}, err
+	}
+	if s.exit.Code == nil || ctx.Err() != nil || !time.Now().Before(until) {
+		return client.ClosedExit{}, fail(true)
+	}
+	return s.exit, nil
 }

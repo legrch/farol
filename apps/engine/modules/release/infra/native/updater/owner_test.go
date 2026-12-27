@@ -364,3 +364,151 @@ func TestOwnedSenderBoundsFirstInspectionBySlot(t *testing.T) {
 		t.Fatalf("unbounded inspection %d: %v", observations, err)
 	}
 }
+
+// TestChildExitProcess is a disposable copy of the test executable. The gate
+// is owned by the test and lets it observe timeout before allowing child exit.
+func TestChildExitProcess(t *testing.T) {
+	mode := os.Getenv("FAROL_TEST_CHILD_EXIT")
+	if mode == "" {
+		return
+	}
+	switch mode {
+	case "ok":
+		_, _ = os.Stdout.Write([]byte("exact output\x00\n"))
+	case "long":
+		_, _ = os.Stdout.Write(make([]byte, 4097))
+	case "nonzero":
+		os.Exit(17)
+	case "gate":
+		var b [1]byte
+		if _, err := io.ReadFull(os.Stdin, b[:]); err != nil || b[0] != 1 {
+			os.Exit(19)
+		}
+	default:
+		os.Exit(20)
+	}
+	os.Exit(0)
+}
+
+func childExitFixture(t *testing.T, mode string) (*ChildExit, release.HelperSelfIdentity, io.WriteCloser) {
+	t.Helper()
+	holder := NewChildExit()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestChildExitProcess$")
+	cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT="+mode)
+	cmd.Stdout = holder.Output()
+	cmd.WaitDelay = time.Second
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		in.Close()
+		t.Fatal(err)
+	}
+	identity := release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "symbolic birth"}
+	t.Cleanup(func() {
+		_ = in.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := holder.Join(ctx); err != nil {
+			t.Errorf("join child: %v", err)
+		}
+	})
+	if err := holder.Retain(cmd, identity); err != nil {
+		t.Fatal(err)
+	}
+	return holder, identity, in
+}
+
+func TestChildExitResultAndReplay(t *testing.T) {
+	for _, tc := range []struct {
+		mode    string
+		wantErr bool
+	}{{"ok", false}, {"long", true}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			holder, identity, _ := childExitFixture(t, tc.mode)
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			got, err := holder.WaitClosed(ctx, identity)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("WaitClosed: %+v, %v", got, err)
+			}
+			if !tc.wantErr && (got.Helper != identity || got.Code == nil || *got.Code != 0 || got.Signal != "" || string(got.Output) != "exact output\x00\n") {
+				t.Fatalf("unexpected result: %+v", got)
+			}
+			copy := *holder
+			if _, err := copy.WaitClosed(ctx, identity); err == nil {
+				t.Fatal("replay through copy succeeded")
+			}
+		})
+	}
+}
+
+func TestChildExitNonzero(t *testing.T) {
+	holder, identity, _ := childExitFixture(t, "nonzero")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	got, err := holder.WaitClosed(ctx, identity)
+	if err != nil || got.Helper != identity || got.Code == nil || *got.Code != 17 || got.Signal != "" {
+		t.Fatalf("lost nonzero exit: %+v, %v", got, err)
+	}
+}
+
+func TestChildExitWrongIdentityConsumesAttempt(t *testing.T) {
+	holder, identity, _ := childExitFixture(t, "ok")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	wrong := identity
+	wrong.ProcessStart = "other birth"
+	if _, err := holder.WaitClosed(ctx, wrong); err == nil {
+		t.Fatal("accepted wrong identity")
+	}
+	copy := *holder
+	if _, err := copy.WaitClosed(ctx, identity); err == nil {
+		t.Fatal("wrong identity permitted replay")
+	}
+}
+
+func TestChildExitTimeoutStillReaps(t *testing.T) {
+	holder, identity, gate := childExitFixture(t, "gate")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := holder.WaitClosed(ctx, identity); err == nil {
+		t.Fatal("wait succeeded while child held gate")
+	}
+	if _, err := gate.Write([]byte{1}); err != nil {
+		t.Fatalf("child was killed or gate closed: %v", err)
+	}
+	joinCtx, joinCancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer joinCancel()
+	if err := holder.Join(joinCtx); err != nil {
+		t.Fatalf("late join: %v", err)
+	}
+	copy := *holder
+	if _, err := copy.WaitClosed(joinCtx, identity); err == nil {
+		t.Fatal("timed-out attempt replayed")
+	}
+}
+
+func TestChildExitWrongRetainedPIDStillReaps(t *testing.T) {
+	holder := NewChildExit()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestChildExitProcess$")
+	cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT=ok")
+	cmd.Stdout = holder.Output()
+	cmd.WaitDelay = time.Second
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	wrong := release.HelperSelfIdentity{PID: int64(cmd.Process.Pid) + 1, ProcessStart: "symbolic birth"}
+	if err := holder.Retain(cmd, wrong); err == nil {
+		t.Error("accepted a different PID")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := holder.Join(ctx); err != nil {
+		t.Fatalf("failed to reap after rejected identity: %v", err)
+	}
+	if cmd.ProcessState == nil {
+		t.Fatal("original child was not reaped")
+	}
+}

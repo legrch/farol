@@ -94,3 +94,20 @@ func startToken(raw []byte) (string, bool) {
 	}
 	return token, true
 }
+
+// Output uses the process probe's bounded, EOF-observing pipe drain for
+// another command. Overflow never interrupts a live updater.
+type Output struct{ stream *drainWitness }
+
+func NewOutput() *Output                              { return &Output{stream: newDrain(nil)} }
+func (o *Output) Write(b []byte) (int, error)         { return o.stream.Write(b) }
+func (o *Output) ReadFrom(r io.Reader) (int64, error) { return o.stream.ReadFrom(r) }
+
+// Bytes is for use after the original command's Wait has returned. A prefix,
+// even with a complete-looking line, is never a terminal observation.
+func (o *Output) Bytes() ([]byte, bool) {
+	if o == nil || o.stream == nil || !o.stream.drained() || o.stream.exceeded() {
+		return nil, false
+	}
+	return o.stream.bytes(), true
+}
