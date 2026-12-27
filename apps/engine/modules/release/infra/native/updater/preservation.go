@@ -183,7 +183,7 @@ func (b *Backup) Observe(ctx context.Context, child release.HelperSelfIdentity) 
 	if err := handoff.CheckSettings(active, l.state, s.pair.SettingsSHA256()); err != nil {
 		return zero, fail(true, err)
 	}
-	expiry, err := l.readers.InspectAfterDrain(active, l.state)
+	expiry, err := l.readers.InspectAfterDrain(active, l.state, s.pair.SettingsSHA256())
 	if err != nil {
 		return zero, fail(true, err)
 	}

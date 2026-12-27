@@ -79,11 +79,12 @@ func savedWrite(t *testing.T, root, name, data string) {
 
 func savedInspect(t *testing.T, root *os.File, allow bool, wantError bool) {
 	t.Helper()
-	inspect := savedReaders().Inspect
+	var err error
 	if allow {
-		inspect = savedReaders().InspectAfterDrain
+		_, err = savedReaders().InspectAfterDrain(t.Context(), root, "")
+	} else {
+		_, err = savedReaders().Inspect(t.Context(), root)
 	}
-	_, err := inspect(context.Background(), root)
 	if (err != nil) != wantError {
 		t.Fatalf("Inspect error = %v, wantError %v", err, wantError)
 	}
@@ -138,7 +139,7 @@ func TestSavedWorkChangedBetweenScans(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, state := savedState(t)
 			savedWrite(t, dir, tc.path, tc.before)
-			_, err := savedReaders().inspect(context.Background(), state, false, func() {
+			_, err := savedReaders().inspect(context.Background(), state, nil, func() {
 				p := filepath.Join(dir, tc.path)
 				if tc.replace {
 					tmp := p + ".replacement"
@@ -239,7 +240,7 @@ func TestSavedWorkCancellationKeepsBorrowedState(t *testing.T) {
 				}
 				return journal(raw, attempt, allow)
 			}
-			expiry, err := r.inspect(ctx, state, false, func() {
+			expiry, err := r.inspect(ctx, state, nil, func() {
 				if when == "between" {
 					cancel()
 				}
@@ -361,5 +362,44 @@ func TestCheckSettings(t *testing.T) {
 				t.Fatal("borrowed state closed", err)
 			}
 		})
+	}
+}
+
+func TestSavedWorkBindsExpiryToPreservedSettings(t *testing.T) {
+	dir, state := savedState(t)
+	expected := settingsDigest("active")
+	readers := savedReaders()
+	reads := 0
+	readers.Settings = func(data []byte) (*int64, error) {
+		reads++
+		expiry := int64(1000)
+		if string(data) == "expired" {
+			expiry = 1
+		}
+		return &expiry, nil
+	}
+	// Both enclosing checks see A. The two scans in between agree on B.
+	savedWrite(t, dir, "config.json", "active")
+	if err := CheckSettings(t.Context(), state, expected); err != nil {
+		t.Fatal(err)
+	}
+	savedWrite(t, dir, "config.json", "expired")
+	expiry, err := readers.InspectAfterDrain(t.Context(), state, expected)
+	savedWrite(t, dir, "config.json", "active")
+	if err := CheckSettings(t.Context(), state, expected); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(err, ErrStateChanged) || expiry != nil || reads != 2 {
+		t.Fatal("foreign expiry accepted", expiry, err, reads)
+	}
+	if expiry, err := readers.InspectAfterDrain(t.Context(), state, expected); err != nil || expiry == nil || *expiry != 1000 {
+		t.Fatal("original route refused", expiry, err)
+	}
+	if expiry, err := readers.InspectAfterDrain(t.Context(), state, ""); err == nil || expiry != nil {
+		t.Fatal("unexpected route accepted")
+	}
+	_, empty := savedState(t)
+	if expiry, err := readers.InspectAfterDrain(t.Context(), empty, expected); err == nil || expiry != nil {
+		t.Fatal("missing route accepted")
 	}
 }

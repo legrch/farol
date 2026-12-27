@@ -3,6 +3,7 @@
 package startup_test
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ func TestReleaseSavedWorkUsesTheOwnersDecoders(t *testing.T) {
 			if _, err := readers.Inspect(t.Context(), state); err == nil {
 				t.Fatal("outer admission accepted retained result")
 			}
-			_, err := readers.InspectAfterDrain(t.Context(), state)
+			_, err := readers.InspectAfterDrain(t.Context(), state, "")
 			want := status == "completed" || status == "failed_before_submit" || status == "not_authenticated"
 			if (err == nil) != want {
 				t.Fatal("after drain", err)
@@ -104,7 +105,7 @@ func TestReleaseSavedWorkComparesBytesAcrossValidProjections(t *testing.T) {
 				}
 				return expiry, nil
 			}
-			if expiry, err := readers.InspectAfterDrain(t.Context(), state); err == nil || expiry != nil || count != 2 {
+			if expiry, err := readers.InspectAfterDrain(t.Context(), state, fmt.Sprintf("%x", sha256.Sum256(document.File(routed)))); err == nil || expiry != nil || count != 2 {
 				t.Fatal("mixed observations", expiry, err, count)
 			}
 		})

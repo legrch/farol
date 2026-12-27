@@ -32,24 +32,27 @@ const (
 )
 
 type workObservation struct {
-	sum    [sha256.Size]byte
-	routed bool
-	expiry int64
+	sum      [sha256.Size]byte
+	settings string
+	routed   bool
+	expiry   int64
 }
 
 // Inspect only checks saved desktop work. The caller must independently
 // own the profile, fence Computer, and confirm the same closed lifetime.
 func (r WorkReaders) Inspect(ctx context.Context, state *os.File) (*int64, error) {
-	return r.inspect(ctx, state, false, nil)
+	return r.inspect(ctx, state, nil, nil)
 }
 
 // InspectAfterDrain is reserved for the inner updater after Computer
-// has drained. The outer command and backup always use strict Inspect.
-func (r WorkReaders) InspectAfterDrain(ctx context.Context, state *os.File) (*int64, error) {
-	return r.inspect(ctx, state, true, nil)
+// has drained. Bind the route to the exact settings saved in the backup,
+// even if the original settings are restored before the next observation.
+// Empty means the file was absent. The outer command uses strict Inspect.
+func (r WorkReaders) InspectAfterDrain(ctx context.Context, state *os.File, settingsSHA256 string) (*int64, error) {
+	return r.inspect(ctx, state, &settingsSHA256, nil)
 }
 
-func (r WorkReaders) inspect(ctx context.Context, state *os.File, allowSettled bool, between func()) (*int64, error) {
+func (r WorkReaders) inspect(ctx context.Context, state *os.File, saved *string, between func()) (*int64, error) {
 	if state == nil || r.Settings == nil || r.Tasks == nil || r.Journal == nil {
 		return nil, ErrDependency
 	}
@@ -63,14 +66,14 @@ func (r WorkReaders) inspect(ctx context.Context, state *os.File, allowSettled b
 	var first, second workObservation
 	var observed error
 	err = raw.Control(func(fd uintptr) {
-		first, observed = r.scan(ctx, int(fd), allowSettled)
+		first, observed = r.scan(ctx, int(fd), saved != nil)
 		if observed != nil {
 			return
 		}
 		if between != nil {
 			between()
 		}
-		second, observed = r.scan(ctx, int(fd), allowSettled)
+		second, observed = r.scan(ctx, int(fd), saved != nil)
 	})
 	if err != nil {
 		return nil, nativeFailure(ctx, ErrDescriptor, err, observed)
@@ -78,7 +81,7 @@ func (r WorkReaders) inspect(ctx context.Context, state *os.File, allowSettled b
 	if observed != nil {
 		return nil, observed
 	}
-	if first != second {
+	if first != second || saved != nil && first.settings != *saved {
 		return nil, ErrStateChanged
 	}
 	if err = canceled(ctx); err != nil {
@@ -143,6 +146,7 @@ func (r WorkReaders) scan(ctx context.Context, state int, allowSettled bool) (wo
 		return out, err
 	}
 	if data != nil {
+		out.settings = settingsSHA256(data)
 		expiry, err := r.Settings(data)
 		if err != nil {
 			return out, err
@@ -245,8 +249,12 @@ func observeSettings(ctx context.Context, state int) ([sha256.Size]byte, string,
 	if data == nil {
 		return result, "", canceled(ctx)
 	}
+	return result, settingsSHA256(data), canceled(ctx)
+}
+
+func settingsSHA256(data []byte) string {
 	digest := sha256.Sum256(data)
-	return result, hex.EncodeToString(digest[:]), canceled(ctx)
+	return hex.EncodeToString(digest[:])
 }
 
 // ErrWorkPending means a valid record still needs a running owner.
