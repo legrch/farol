@@ -373,7 +373,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
+	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +384,6 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(), r.conversations.Methods(),
-		envelope.When(r.retirement != nil, r.retirementMethods),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }), envelope.When(r.document != nil && r.support != nil, r.support),
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
