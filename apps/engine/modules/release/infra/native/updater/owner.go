@@ -18,15 +18,48 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
 // OwnedCustody is only for the explicit closed entry point whose initiator
 // already holds both the promotion lease and the installation directory.
-// Legacy closed and live entry points never inspect descriptor 9.
+// Legacy closed and live entry points never inspect descriptors 7–9.
 type OwnedCustody struct{ Custody }
 
-const installationFD = 9
+const (
+	profileFD      = 7
+	memberFD       = 8
+	installationFD = 9
+)
+
+// Only the dedicated one-shot command inherits these two extra lifetime
+// references. They are retained until process exit, never adopted as an
+// authority to act. The trusted launcher checks both named claims again
+// before request exposure and continuation. Do not flock or unlock them.
+func retainProfile() error {
+	promotion, err := descriptor.Stat(leaseFD)
+	if err != nil {
+		return fail(false, err)
+	}
+	var first unix.Stat_t
+	for _, fd := range []int{profileFD, memberFD} {
+		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
+		if err != nil || flags&unix.FD_CLOEXEC != 0 {
+			return fail(false, err)
+		}
+		st, err := descriptor.Stat(fd)
+		if err != nil || !descriptor.Private(st, unix.S_IFREG, 0600, uint32(os.Geteuid())) ||
+			descriptor.Same(st, promotion) || fd == memberFD && descriptor.Same(st, first) {
+			return fail(false, err)
+		}
+		if err = setCloseOnExec(uintptr(fd)); err != nil {
+			return fail(false, err)
+		}
+		first = st
+	}
+	return nil
+}
 
 type ownedInput struct {
 	client.UpdaterInput
@@ -45,7 +78,7 @@ func (c OwnedCustody) TakeClosed() (client.UpdaterInput, client.UpdaterChannels,
 	// by the runtime when the launcher failed to supply the slot.
 	var st unix.Stat_t
 	flags, e := unix.FcntlInt(installationFD, unix.F_GETFD, 0)
-	if e != nil || flags&unix.FD_CLOEXEC != 0 || unix.Fstat(installationFD, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || setCloseOnExec(installationFD) != nil {
+	if e != nil || flags&unix.FD_CLOEXEC != 0 || retainProfile() != nil || unix.Fstat(installationFD, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || setCloseOnExec(installationFD) != nil {
 		// Transfer the request, ACK and continuation to the common close
 		// path even on refusal. No request byte is read and fd5 is borrowed.
 		input, channels, held, err := c.Custody.TakeClosed()
@@ -264,7 +297,7 @@ func NewOwnedProcess(image *verification.HelperImage) *OwnedProcess {
 	return &OwnedProcess{state: &ownedProcessState{image: image, exit: NewChildExit(), started: make(chan struct{})}}
 }
 
-// Only the dedicated owned command accepts both fd5 and fd9. Keep the helper
+// Only the dedicated owned command accepts all four locks. Keep the helper
 // detached from the terminal and do not inherit ambient launch configuration.
 func ownedCommand(executable string, files []*os.File, stdout io.Writer) *exec.Cmd {
 	cmd := exec.Command(executable, "run-owned-release-helper")
@@ -283,7 +316,7 @@ func (p *OwnedProcess) Start(ctx context.Context, target release.Build, files []
 	}
 	s := p.state
 	defer close(s.started)
-	if runtime.GOOS != "darwin" || ctx == nil || s.image == nil || len(files) != 7 || files[0] == nil || files[1] == nil || files[2] == nil || files[3] == nil || files[4] != nil || files[5] != nil || files[6] == nil {
+	if runtime.GOOS != "darwin" || ctx == nil || s.image == nil || len(files) != 7 || files[0] == nil || files[1] == nil || files[2] == nil || files[3] == nil || files[4] == nil || files[5] == nil || files[6] == nil {
 		return release.HelperSelfIdentity{}, fail(false)
 	}
 	until, ok := ctx.Deadline()

@@ -94,14 +94,27 @@ func releaseDrain(ctx context.Context, state string, current func() error) (upda
 	if err != nil {
 		return nil, err
 	}
-	return lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
+	held, err := lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
 		files, err := fencerepo.ForDrain(root, func() error { return errors.Join(current(), check()) })
 		if err != nil {
 			return nil, err
 		}
 		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &releaseExclusion{Closed: held, lifetime: claim}, nil
 }
+
+// Closed owns the claim and releases it after the execution drain. Boot
+// lends the same lock to the one child without passing a file into app.
+type releaseExclusion struct {
+	*lifecyclesvc.Closed
+	lifetime *lifecyclerepo.Claim
+}
+
+func (h *releaseExclusion) Duplicate() (*os.File, error) { return h.lifetime.Duplicate() }
 
 // ReleaseWorkReaders composes only the pure decoders of the saved records.
 func ReleaseWorkReaders() handoffnative.WorkReaders {

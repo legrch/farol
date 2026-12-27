@@ -17,6 +17,7 @@ import (
 // ProfileClaim is the existing lifetime lock held by a running engine.
 // Boot wires the same non-creating lock to the one-shot initiator.
 type ProfileClaim interface {
+	Duplicate() (*os.File, error)
 	Check() error
 	Close() error
 }
@@ -24,6 +25,7 @@ type ProfileClaim interface {
 // ComputerDrain excludes new Computer effects and checks both live markers
 // and records from previous releases for the duration of a local command.
 type ComputerDrain interface {
+	Duplicate() (*os.File, error)
 	Check(context.Context) error
 	Close() error
 }
@@ -116,6 +118,7 @@ type localOwnership struct {
 	readers                        handoff.WorkReaders
 	state, applications            *os.File
 	drain                          ComputerDrain
+	claim                          ProfileClaim
 	process                        *OwnedProcess
 	root, slotPath                 string
 	origin                         context.Context
@@ -212,7 +215,7 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	entered := false
 	defer func() { result = join(entered, result, claim.Close()) }()
-	o := &LocalOwners{local: &localOwnership{origin: ctx, applications: p.Applications, checkProfile: func(active context.Context) error {
+	o := &LocalOwners{local: &localOwnership{origin: ctx, applications: p.Applications, claim: claim, checkProfile: func(active context.Context) error {
 		if err := bound(active, until, time.Now); err != nil {
 			return err
 		}
@@ -295,7 +298,44 @@ func (o *LocalOwners) Sender(process *OwnedProcess) client.OwnedExchange {
 		return localExchange{owners: o}
 	}
 	owned := *process
-	return localExchange{owners: o, process: &owned, start: owned.Start}
+	return localExchange{owners: o, process: &owned, start: func(active context.Context, build release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+		if err := o.CheckProfile(active); err != nil {
+			return release.HelperSelfIdentity{}, err
+		}
+		return startWithProfile(active, o.local.claim, o.local.drain, files, func(inherited []*os.File) (release.HelperSelfIdentity, error) {
+			if err := o.CheckProfile(active); err != nil {
+				return release.HelperSelfIdentity{}, err
+			}
+			return owned.Start(active, build, inherited)
+		})
+	}}
+}
+
+type heldClaim interface{ Duplicate() (*os.File, error) }
+
+// startWithProfile duplicates only the already held descriptions. The
+// initiator keeps both originals through ACK and Wait. A child surviving
+// the initiator keeps exclusion by its own references, without any unlock.
+func startWithProfile(ctx context.Context, profile, members heldClaim, files []*os.File,
+	start func([]*os.File) (release.HelperSelfIdentity, error)) (child release.HelperSelfIdentity, result error) {
+	if ctx == nil || ctx.Err() != nil || profile == nil || members == nil || start == nil || len(files) != 7 || files[4] != nil || files[5] != nil {
+		return child, fail(false)
+	}
+	inherited := append([]*os.File(nil), files...)
+	started := false
+	for i, claim := range []heldClaim{profile, members} {
+		file, err := claim.Duplicate()
+		if err != nil || file == nil {
+			return child, fail(false, err)
+		}
+		defer func() { result = join(started, result, file.Close()) }()
+		inherited[i+4] = file
+	}
+	if ctx.Err() != nil {
+		return child, fail(false, ctx.Err())
+	}
+	started = true
+	return start(inherited)
 }
 
 type localExchange struct {

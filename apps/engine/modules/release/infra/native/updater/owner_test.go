@@ -17,6 +17,7 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
+	"golang.org/x/sys/unix"
 )
 
 func TestTransferredAdmissionNeverFallsBack(t *testing.T) {
@@ -64,8 +65,96 @@ func TestTransferredAdmissionNeverFallsBack(t *testing.T) {
 	}
 }
 
+type heldFixture struct{ file *os.File }
+
+func (h heldFixture) Duplicate() (*os.File, error) {
+	if h.file == nil {
+		return nil, errors.New("lost claim")
+	}
+	fd, err := unix.FcntlInt(h.file.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), "inherited lifetime"), nil
+}
+func fixtureClaim(t *testing.T, root, name string) heldFixture {
+	t.Helper()
+	f, err := os.OpenFile(filepath.Join(root, name), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	return heldFixture{f}
+}
+func (h heldFixture) excluded(t *testing.T, want bool) {
+	t.Helper()
+	f, err := os.Open(h.file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB)
+	if want && !errors.Is(err, unix.EWOULDBLOCK) || !want && err != nil {
+		t.Fatalf("exclusion=%v: %v", want, err)
+	}
+}
+
+func TestProfileLaunchRefusesMissingSecondClaim(t *testing.T) {
+	access := fixtureClaim(t, t.TempDir(), "access")
+	files := make([]*os.File, 7)
+	_, err := startWithProfile(t.Context(), access, heldFixture{}, files, func([]*os.File) (release.HelperSelfIdentity, error) {
+		t.Fatal("started without both claims")
+		return release.HelperSelfIdentity{}, nil
+	})
+	if err == nil || files[4] != nil || files[5] != nil {
+		t.Fatal("accepted a partial transfer")
+	}
+	access.excluded(t, true)
+	if err := access.file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	access.excluded(t, false)
+}
+
+// The isolated child checks the fixed descriptor roles before request I/O.
+// Missing, non-file and aliased inputs must never enter the exchange.
+func TestInheritedProfileRoles(t *testing.T) {
+	const flag = "FAROL_TEST_INHERITED_PROFILE_ROLES"
+	if os.Getenv(flag) == "child" {
+		if retainProfile() == nil {
+			os.Exit(81)
+		}
+		os.Exit(0)
+	}
+	root := t.TempDir()
+	promotion := fixtureClaim(t, root, "promotion").file
+	access := fixtureClaim(t, root, "access").file
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	for name, pair := range map[string][2]*os.File{
+		"missing": {access, nil}, "alias": {access, access}, "promotion": {promotion, access}, "directory": {access, dir},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestInheritedProfileRoles$")
+			cmd.Env = append(os.Environ(), flag+"=child")
+			cmd.ExtraFiles = []*os.File{nil, nil, promotion, nil, pair[0], pair[1]}
+			if err := cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // TestOwnedSender uses a disposable reexecuted test process, not an installed helper.
-// Its request and continuation reads require EOF, and it keeps both inherited
+// Its request and continuation reads require EOF, and it keeps all four inherited
 // descriptions until the parent has checked exclusion after closing its owners.
 func TestOwnedSender(t *testing.T) {
 	const flag = "FAROL_TEST_OWNED_SENDER_CHILD"
@@ -76,6 +165,12 @@ func TestOwnedSender(t *testing.T) {
 		}
 		defer input.Close()
 		defer channels.Close()
+		for _, fd := range []int{profileFD, memberFD} {
+			flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
+			if err != nil || flags&unix.FD_CLOEXEC == 0 {
+				os.Exit(90)
+			}
+		}
 		if err = held.Borrow(func() error { return nil }); err != nil {
 			os.Exit(82)
 		}
@@ -174,17 +269,21 @@ func TestOwnedSender(t *testing.T) {
 					_ = cmd.Wait()
 				}
 			}()
+			access := fixtureClaim(t, profilePath, "access")
+			members := fixtureClaim(t, profilePath, "members")
 			starts, befores, confirms := 0, 0, 0
 			var startup context.Context
 			sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
 				starts++
 				startup = active
-				cmd.ExtraFiles = files
-				if err := cmd.Start(); err != nil {
-					return release.HelperSelfIdentity{}, err
-				}
-				started = true
-				return release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture"}, nil
+				return startWithProfile(active, access, members, files, func(inherited []*os.File) (release.HelperSelfIdentity, error) {
+					cmd.ExtraFiles = inherited
+					if err := cmd.Start(); err != nil {
+						return release.HelperSelfIdentity{}, err
+					}
+					started = true
+					return release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture"}, nil
+				})
 			}}
 			before := func(_ context.Context, self release.HelperSelfIdentity) error {
 				befores++
@@ -218,6 +317,11 @@ func TestOwnedSender(t *testing.T) {
 				t.Fatalf("starts=%d before=%d confirm=%d", starts, befores, confirms)
 			}
 			if mode != "wrong-lease" {
+				if err = errors.Join(access.file.Close(), members.file.Close()); err != nil {
+					t.Fatal(err)
+				}
+				access.excluded(t, true)
+				members.excluded(t, true)
 				if startup == nil || startup.Err() == nil {
 					t.Fatal("expected expired startup context before observing live child")
 				}
@@ -260,6 +364,8 @@ func TestOwnedSender(t *testing.T) {
 					t.Fatal(err)
 				}
 				started = false
+				access.excluded(t, false)
+				members.excluded(t, false)
 			}
 		})
 	}
@@ -534,8 +640,8 @@ func TestChildExitInvalidCustodyStillReaps(t *testing.T) {
 }
 
 // Inspect the exact argv without executing a package or installed helper.
-func TestOwnedCommandHasOneRoleAndTwoLeases(t *testing.T) {
-	files := []*os.File{new(os.File), new(os.File), new(os.File), new(os.File), nil, nil, new(os.File)}
+func TestOwnedCommandHasOneRoleAndFourLocks(t *testing.T) {
+	files := []*os.File{new(os.File), new(os.File), new(os.File), new(os.File), new(os.File), new(os.File), new(os.File)}
 	want := slices.Clone(files)
 	output := NewChildExit().Output()
 	path := "/fixture/Farol.app/Contents/Resources/app/farol-backend"

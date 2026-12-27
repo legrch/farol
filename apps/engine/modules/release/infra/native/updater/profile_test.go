@@ -23,6 +23,7 @@ type lifetimeFixture struct {
 	closeErr error
 }
 
+func (f *lifetimeFixture) Duplicate() (*os.File, error) { return nil, errors.New("no profile file") }
 func (f *lifetimeFixture) Check() error {
 	if f.closed != 0 || f.changed {
 		return errors.New("profile changed")
@@ -337,6 +338,7 @@ type drainFixture struct {
 	closed       int
 }
 
+func (d *drainFixture) Duplicate() (*os.File, error) { return nil, errors.New("no lifetime file") }
 func (d *drainFixture) Check(context.Context) error {
 	if d.closed != 0 {
 		return errors.New("drain ended")
