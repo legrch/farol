@@ -849,25 +849,73 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 	})
 }
 
-// recoveryWaitsForLedger reports whether a goroutine running the named
-// recovery operation is blocked on a mutex.
+// recoveryWaitsForLedger reports whether the named recovery operation has
+// reached the ledger's own mutex, rather than an earlier authority mutex.
 func recoveryWaitsForLedger(operation string) bool {
 	buffer := make([]byte, 1<<20)
 	for {
 		n := runtime.Stack(buffer, true)
 		if n < len(buffer) {
-			buffer = buffer[:n]
-			break
+			return recoveryStackWaitsForLedger(string(buffer[:n]), operation)
 		}
 		buffer = make([]byte, 2*len(buffer))
 	}
-	for _, g := range strings.Split(string(buffer), "\n\n") {
+}
+
+func recoveryStackWaitsForLedger(stack, operation string) bool {
+	ledgerMethod := ""
+	switch operation {
+	case "ReserveRecovery":
+		ledgerMethod = "ReserveRecovery"
+	case "CheckRecovery":
+		ledgerMethod = "RecoveryDisposition"
+	default:
+		return false
+	}
+	for _, g := range strings.Split(stack, "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
-		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) && strings.Contains(g, operation+"(") {
+		if !strings.Contains(header, "[sync.Mutex.Lock") && !strings.Contains(header, "[semacquire") {
+			continue
+		}
+		wrapper, ledger := false, false
+		for _, line := range strings.Split(g, "\n") {
+			wrapper = wrapper || strings.Contains(line, "/app/services/session.Fixture[") && strings.Contains(line, "]."+operation+"(")
+			ledger = ledger || strings.Contains(line, "/app/services/operation.(*Ledger[") && strings.Contains(line, "])."+ledgerMethod+"(")
+		}
+		if wrapper && ledger {
 			return true
 		}
 	}
 	return false
+}
+
+func TestRecoveryWaitsForLedger(t *testing.T) {
+	for _, tc := range []struct{ wrapper, method string }{
+		{"ReserveRecovery", "ReserveRecovery"},
+		{"CheckRecovery", "RecoveryDisposition"},
+	} {
+		t.Run(tc.wrapper, func(t *testing.T) {
+			blocked := "goroutine 42 [sync.Mutex.Lock]:\n"
+			wrapper := "github.com/legrch/farol/apps/engine/modules/computer/app/services/session.Fixture[...]." + tc.wrapper + "(\n"
+			ledger := "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation.(*Ledger[...])." + tc.method + "(\n"
+			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation.(*Ledger[...]).ReleaseRecovery(\n"
+			for _, test := range []struct {
+				name, stack string
+				want        bool
+			}{
+				{"earlier mutex", blocked + wrapper, false},
+				{"wrong ledger method", blocked + wrong + wrapper, false},
+				{"separate goroutines", blocked + wrapper + "\n" + blocked + ledger, false},
+				{"ledger mutex", blocked + ledger + wrapper, true},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					if got := recoveryStackWaitsForLedger(test.stack, tc.wrapper); got != test.want {
+						t.Fatalf("ledger wait = %v, want %v", got, test.want)
+					}
+				})
+			}
+		})
+	}
 }
 
 // Lock order: recovery reads consent under the approval projection, the Store,
