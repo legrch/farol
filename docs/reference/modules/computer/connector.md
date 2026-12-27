@@ -1407,8 +1407,10 @@ and the owed Stop.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package
-replaced. They are frozen: the Go package replays them and nothing records them
-again.
+replaced, and nothing records them again. The Go package replays them. Only the
+`configure` and `refusedCommand` rows of `tunnel-command.json` are not that
+recording: they state the engine's own MCP command, which TypeScript never
+configured.
 
 ### Causes Farol cannot tell
 

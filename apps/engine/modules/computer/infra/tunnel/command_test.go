@@ -13,7 +13,8 @@ import (
 )
 
 // golden reads a fixture of the exact commands. The rows of the run command and
-// of the generation were taken from the TypeScript the desktop once ran.
+// of the generation were taken from the TypeScript the desktop once ran; those
+// of the configuration hold the engine's own MCP command.
 func golden(t *testing.T, name string, into any) {
 	t.Helper()
 	content, err := os.ReadFile("../../../../../../tests/fixtures/" + name)
@@ -86,7 +87,7 @@ func TestAbsoluteRefusesRelativeAndNul(t *testing.T) {
 	}
 }
 
-func TestConfigureAndDoctorCommandsMatchTypeScript(t *testing.T) {
+func TestConfigureAndDoctorCommands(t *testing.T) {
 	type mcp struct{ ProgramPath, Command, LaunchContractPath string }
 	selected := func(m mcp) client.TunnelMCP {
 		return client.TunnelMCP{Program: m.ProgramPath, Command: m.Command, LaunchContract: m.LaunchContractPath}

@@ -33,6 +33,7 @@ import {
   assertSetupOverview,
   reviewSetupWithoutChanges,
 } from "./current-react-setup.mjs";
+import { configuredMcp } from "./lib/configured-mcp.mjs";
 import { createRequire } from "node:module";
 
 const uncheckedOverview = {
@@ -205,19 +206,18 @@ async function fixtureVerification(challenge, settings) {
     launch.opened.endpoint.binding.connectorGeneration,
     String(settings.connectors.secureMcp.generation),
   );
+  const mcp = await configuredMcp(
+    command,
+    path.join(path.dirname(entry), "farol-backend"),
+  );
   const transport = new StdioClientTransport({
-    command: executable,
-    args: [
-      path.join(path.dirname(entry), "computer-mcp.cjs"),
-      "--launch-contract",
-      launchFile,
-    ],
+    command: mcp.command,
+    args: mcp.args,
     cwd: root,
     env: {
       HOME: activeFixtureProfile.home,
       TMPDIR: os.tmpdir(),
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-      ELECTRON_RUN_AS_NODE: "1",
     },
     stderr: "pipe",
   });

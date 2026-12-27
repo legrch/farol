@@ -16,6 +16,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/ipc"
 )
 
 // mcpClient is the far end of the model's side: one JSON-RPC message a line, to
@@ -70,8 +73,9 @@ func (c *mcpClient) tool(id int, name string, arguments map[string]any) (string,
 }
 
 // modelClient starts a connector whose client runs its MCP command, and requires
-// that the command is the engine's own and that it serves.
-func modelClient(t *testing.T) (*fixture, *engine, *mcpClient) {
+// that the command is the engine's own and that it serves. before is called with
+// the launch file when the command is configured and not yet run.
+func modelClient(t *testing.T, before func(contract string)) (*fixture, *engine, *mcpClient) {
 	t.Helper()
 	fx := newFixture(t)
 	fx.write(t, "workspace/notes.md", "engine notes\n")
@@ -94,12 +98,16 @@ func modelClient(t *testing.T) (*fixture, *engine, *mcpClient) {
 		address, _, _ = strings.Cut(after, "\n")
 		return found && strings.Contains(after, "\n")
 	})
+	contracts := fx.contracts(t)
+	contract := contracts[len(contracts)-1]
+	if before != nil {
+		before(contract)
+	}
 	stream, err := net.Dial("tcp", address)
 	must(t, err)
 	t.Cleanup(func() { _ = stream.Close() })
 	must(t, stream.SetDeadline(time.Now().Add(answerBound)))
-	contracts := fx.contracts(t)
-	c := &mcpClient{t: t, stream: stream, lines: bufio.NewReader(stream), contract: contracts[len(contracts)-1]}
+	c := &mcpClient{t: t, stream: stream, lines: bufio.NewReader(stream), contract: contract}
 
 	c.send(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-06-18",
 		"capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "stand-in", "version": "1.0.0"}}})
@@ -120,6 +128,57 @@ func modelClient(t *testing.T) (*fixture, *engine, *mcpClient) {
 		t.Fatalf("the MCP process: %q", running)
 	}
 	return fx, e, c
+}
+
+// relay takes the connector's address before the command is run and passes on
+// what both ends say. It names each request once the engine's end has its frame.
+func relay(t *testing.T, contract string) <-chan string {
+	t.Helper()
+	raw, err := os.ReadFile(contract)
+	must(t, err)
+	var launch struct{ Opened wire.ComputerConnectorOpened }
+	must(t, json.Unmarshal(raw, &launch))
+	address := launch.Opened.Endpoint.SocketPath
+	must(t, os.Rename(address, address+".far"))
+	listener, err := net.Listen("unix", address)
+	must(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	passed := make(chan string, 64)
+	go func() {
+		near, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer near.Close()
+		// The engine serves nobody while another socket stands at its address.
+		_ = listener.Close()
+		if os.Rename(address+".far", address) != nil {
+			return
+		}
+		far, err := net.Dial("unix", address)
+		if err != nil {
+			return
+		}
+		defer far.Close()
+		go func() {
+			_, _ = io.Copy(near, far)
+			_ = near.Close()
+		}()
+		for {
+			frame, err := ipc.ReadFrame(near)
+			if err != nil || ipc.WriteFrame(far, frame) != nil {
+				return
+			}
+			var request wire.Request
+			if json.Unmarshal(frame, &request) == nil && request.Method != "" {
+				select {
+				case passed <- request.Method:
+				default:
+				}
+			}
+		}
+	}()
+	return passed
 }
 
 func resolved(t *testing.T, path string) string {
@@ -159,7 +218,7 @@ func (c *mcpClient) ended() {
 // server.
 func TestTheConfiguredMCPCommandServesTheApprovedFolderAndEndsWithTheConnector(t *testing.T) {
 	t.Parallel()
-	fx, e, c := modelClient(t)
+	fx, e, c := modelClient(t, nil)
 	c.send(map[string]any{"id": 2, "method": "tools/list"})
 	if listed := string(c.answer(2)); !strings.Contains(listed, `"computer_workspace_read"`) {
 		t.Fatalf("the tools: %s", listed)
@@ -189,11 +248,11 @@ func TestAnEngineStoppedDuringAnMCPCallLeavesNoMCPProcess(t *testing.T) {
 	for name, stop := range map[string]func(*testing.T, *engine){
 		"killed": func(t *testing.T, e *engine) { e.kill(t) },
 		"its desktop gone": func(t *testing.T, e *engine) {
-			e.ended = true
 			must(t, e.input.Close())
 			must(t, e.command.Process.Signal(syscall.SIGCONT))
 			select {
 			case <-e.exited:
+				e.ended = true
 			case <-time.After(answerBound):
 				t.Fatal("the engine did not leave")
 			}
@@ -201,15 +260,29 @@ func TestAnEngineStoppedDuringAnMCPCallLeavesNoMCPProcess(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			fx, e, c := modelClient(t)
+			var passed <-chan string
+			fx, e, c := modelClient(t, func(contract string) { passed = relay(t, contract) })
+			// For a case that fails: a held engine would not end.
+			t.Cleanup(func() {
+				if !e.ended {
+					_ = e.command.Process.Signal(syscall.SIGCONT)
+					e.kill(t)
+				}
+			})
 			must(t, e.command.Process.Signal(syscall.SIGSTOP))
-			// Also for a case that fails: a held engine would not end.
-			t.Cleanup(func() { _ = e.command.Process.Signal(syscall.SIGCONT) })
 			c.send(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "computer_workspace_read",
 				"arguments": map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}}})
-			// The server read the call before it answers what came after it.
-			c.send(map[string]any{"id": 3, "method": "ping"})
-			c.answer(3)
+			for bound := time.After(answerBound); ; {
+				select {
+				case method := <-passed:
+					if method != "computer.workspace.read" {
+						continue
+					}
+				case <-bound:
+					t.Fatal("the call does not reach the engine")
+				}
+				break
+			}
 			stop(t, e)
 			gone(t, fx.runs(t)[0])
 			c.ended()

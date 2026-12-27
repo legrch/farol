@@ -21,7 +21,7 @@ import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
 import {
   connectStandIn,
-  launchFiles,
+  mcpCommands,
   restoreLaunch,
   standIn,
 } from "../support/connect.ts";
@@ -36,6 +36,7 @@ import { ProductSettingsStore } from "../../apps/desktop/configuration/product.t
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
+import { configuredMcp } from "./lib/configured-mcp.mjs";
 import { createOrdinaryGitEnvironment } from "../fixtures/ordinary-git-environment.mjs";
 import {
   runGitShellJourney,
@@ -121,20 +122,13 @@ export async function run(input: {
     terminal: "not-exposed-by-host",
   };
   input.report.go = go;
-  const spawnPeer = (launch: string) => {
-    const child = spawn(
-      process.execPath,
-      [
-        path.join(input.artifactRoot, "computer-mcp.cjs"),
-        "--launch-contract",
-        launch,
-      ],
-      {
-        cwd: home,
-        env: { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: home },
-        stdio: "pipe",
-      },
-    );
+  // The command the connector was configured with, run as tunnel-client runs it.
+  const spawnPeer = (mcp: { command: string; args: string[] }) => {
+    const child = spawn(mcp.command, mcp.args, {
+      cwd: home,
+      env: { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: home },
+      stdio: "pipe",
+    });
     const peer = new Peer(child, diagnostics);
     peers.push(peer);
     return peer;
@@ -406,7 +400,7 @@ export async function run(input: {
     diagnostics.step("CONNECTOR_CONNECT");
     // Go alone opens a session: it is connected as the owner's Connect does.
     const core = host.operationsLink as unknown as Pick<Client, "request">;
-    const { challenge, launchFile } = await diagnostics.stage(
+    const { challenge, launchFile, mcp } = await diagnostics.stage(
       "go-connector-open",
       BUDGETS.initialize,
       "HOST_OPEN_UNKNOWN",
@@ -427,9 +421,13 @@ export async function run(input: {
           },
         );
         await host!.documents.refresh();
-        const files = await launchFiles(connection);
-        assert.equal(files.length, 1);
-        return { challenge, launchFile: files[0]! };
+        const commands = await mcpCommands(connection);
+        assert.equal(commands.length, 1);
+        const mcp = await configuredMcp(
+          commands[0]!,
+          path.join(input.artifactRoot, artifact.binary.path),
+        );
+        return { challenge, launchFile: mcp.launchFile, mcp };
       },
     );
     diagnostics.step("CONNECTOR_LAUNCH");
@@ -446,7 +444,7 @@ export async function run(input: {
     });
     const connect = async () => {
       await diagnostics.checkpoint("mcp-spawn-before");
-      const peer = spawnPeer(launchFile);
+      const peer = spawnPeer(mcp);
       await diagnostics.checkpoint("mcp-spawn-after");
       await peer.initialize();
       await diagnostics.checkpoint("mcp-initialize-returned", {
@@ -868,7 +866,7 @@ export async function run(input: {
     // the adapter ends where nothing serves the address, and a listener of the
     // journey's own shows that it comes that far, once, and tries nothing else.
     const endsAtOnce = async (stage: string) => {
-      const again = spawnPeer(launchFile);
+      const again = spawnPeer(mcp);
       await diagnostics.stage(
         stage,
         BUDGETS.initialize,

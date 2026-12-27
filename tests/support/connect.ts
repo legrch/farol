@@ -55,16 +55,23 @@ export async function standIn(
   };
 }
 
-/** The launch files the connectors of this root were started with, in order. */
-export async function launchFiles(root: string): Promise<string[]> {
+/** The MCP commands the connectors of this root were configured with, in order. */
+export async function mcpCommands(root: string): Promise<string[]> {
   const given = await fs
     .readFile(path.join(root, contracts), "utf8")
     .catch(() => "");
   return [
     ...given.matchAll(
-      /'--launch-contract' '([^']*\/farol-mcp-[A-Za-z0-9-]+\/[^'/]+)'/gu,
+      /'[^']+' '[^']+' '--launch-contract' '[^']*\/farol-mcp-[A-Za-z0-9-]+\/[^'/]+'/gu,
     ),
-  ].map((match) => match[1]!);
+  ].map((match) => match[0]);
+}
+
+/** The launch files the connectors of this root were started with, in order. */
+export async function launchFiles(root: string): Promise<string[]> {
+  return (await mcpCommands(root)).map(
+    (command) => /'([^']+)'$/u.exec(command)![1]!,
+  );
 }
 
 /**
