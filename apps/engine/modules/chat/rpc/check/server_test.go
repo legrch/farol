@@ -204,16 +204,26 @@ func TestAFailureKeepsItsKind(t *testing.T) {
 	}
 }
 
-// A caller that left permits no Send and leaves nothing behind.
+// A caller that left permits no Send and changes nothing of the held check.
 func TestACallerThatLeftWritesNothing(t *testing.T) {
 	h, _ := started(t, private(t))
 	ctx, leave := context.WithCancel(t.Context())
 	leave()
-	for method, body := range map[string]string{"chat.check.begin": begins, "chat.check.intent": key, "chat.check.finish": unsent} {
+	abandoned := func(method, body string) {
+		t.Helper()
 		out, err := h.methods[method].Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
 		if err != nil || out.Status != "refused" || out.Code != failed {
 			t.Fatal(method, out, err)
 		}
 	}
+	abandoned("chat.check.begin", begins)
 	h.begun()
+	abandoned("chat.check.intent", key)
+	if !h.granted() {
+		t.Fatal("the intent was spent by a caller that left")
+	}
+	abandoned("chat.check.finish", ended)
+	if held := h.finished(ended); held.Phase != "result_retained" {
+		t.Fatal(held)
+	}
 }

@@ -195,3 +195,27 @@ func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
 		t.Fatal(turns.said)
 	}
 }
+
+// A turn that may have been sent is not answered as queued.
+func TestAFailureIsAnsweredDuringTheStepOfAnotherTurn(t *testing.T) {
+	lost := errors.New("lost")
+	turns := &page{next: "first", sendErr: lost}
+	service := sender(t, turns)
+	if _, err := service.Send(ctx, SendCommand{Handle: "first"}); err != lost {
+		t.Fatal(err)
+	}
+	asked := 0
+	turns.next, turns.sendErr = "second", nil
+	turns.asking = func() {
+		asked++
+		if out, err := service.Send(ctx, SendCommand{Handle: "first"}); out != nil || err != lost {
+			t.Error(out, err)
+		}
+	}
+	if out, err := service.Send(ctx, SendCommand{Handle: "second"}); err != nil || !out.Sent || asked == 0 {
+		t.Fatal(out, err, asked)
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "send first", "next", "send second"}) {
+		t.Fatal(turns.said)
+	}
+}

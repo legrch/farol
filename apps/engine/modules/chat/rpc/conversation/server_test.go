@@ -28,9 +28,14 @@ type shelf struct {
 	record *conversation.Record
 	answer repo.SavedConversationWrite
 	err    error
+	// reached counts the reads and the removals.
+	reached int
 }
 
-func (s *shelf) Load(context.Context) (*conversation.Record, error) { return s.record, s.err }
+func (s *shelf) Load(context.Context) (*conversation.Record, error) {
+	s.reached++
+	return s.record, s.err
+}
 
 func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
 	s.record, s.err = nil, nil
@@ -46,7 +51,10 @@ func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedCo
 	return s.answer
 }
 
-func (s *shelf) Clear(context.Context) repo.SavedConversationWrite { return s.answer }
+func (s *shelf) Clear(context.Context) repo.SavedConversationWrite {
+	s.reached++
+	return s.answer
+}
 
 // idle is a ledger with no shared operation.
 type idle struct{}
@@ -113,15 +121,21 @@ func TestSavedNamesNoPlace(t *testing.T) {
 	}
 }
 
-// A caller that left changes nothing.
+// A caller that left does not reach the record.
 func TestACallerThatLeftWritesNothing(t *testing.T) {
-	records := &shelf{answer: repo.SavedConversationUnproven}
+	record := &conversation.Record{State: conversation.RecordRetained, OperationID: savedOperation, Address: savedAddress}
+	records := &shelf{record: record, answer: repo.SavedConversationWritten}
+	methods := savedMethods(t, records)
 	ctx, leave := context.WithCancel(t.Context())
 	leave()
-	for name, method := range savedMethods(t, records) {
-		out, err := method.Handle(ctx, envelope.Request{OperationID: "effect", Body: json.RawMessage(`{}`)})
-		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_CONVERSATION_STATE_FAILED" {
-			t.Error(name, out, err)
+	for _, name := range []string{"recover", "remove"} {
+		out, err := methods["chat.conversation."+name].Handle(ctx, envelope.Request{OperationID: "effect", Body: json.RawMessage(`{}`)})
+		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_CONVERSATION_STATE_FAILED" || records.reached != 0 {
+			t.Error(name, out, err, records.reached)
 		}
+		if status, code, _ := ask(t, methods, name, `{}`); status != "ok" || records.reached == 0 {
+			t.Error(name, status, code)
+		}
+		records.reached = 0
 	}
 }

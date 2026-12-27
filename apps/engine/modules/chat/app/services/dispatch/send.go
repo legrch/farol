@@ -88,10 +88,14 @@ func (a attempt) result() (*SendResult, error) {
 }
 
 // enter answers the earlier attempt of the turn or takes the page. While another
-// step is under way it does neither.
+// step is under way it takes nothing and answers only a failure, which is final:
+// an attempt without one may be the step under way.
 func (s *Service) enter(handle string) (known *attempt, free bool) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
+	if err := s.attempts[handle]; err != nil {
+		return &attempt{err}, false
+	}
 	if s.busy {
 		return nil, false
 	}
