@@ -1843,15 +1843,19 @@ describe("closed replacement after ordinary OTA", () => {
     for (const name of [
       "AcceptedBuild",
       "Operation",
+      "FileNumber",
+      "StoredUpdate",
       "Retained",
       "Journal",
       "SavedReceipt",
     ]) {
       const pattern = new RegExp(
-        "^const " + name + " = [\\s\\S]*?^\\}\\);",
+        "^const " + name + " = [\\s\\S]*?^(?:\\}\\)|  \\)|\\));",
         "m",
       );
-      expect(tool.match(pattern)?.[0]).toBe(owner.match(pattern)?.[0]);
+      const declared = owner.match(pattern)?.[0];
+      expect(declared, name).toBeDefined();
+      expect(tool.match(pattern)?.[0]).toBe(declared);
     }
   });
 });
