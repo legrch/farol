@@ -69,6 +69,39 @@ describe("desktop graceful signals", () => {
     },
   );
 
+  it("remembers a held signal and asks once when the drain is there", () => {
+    const signals = new EventEmitter();
+    const requestQuit = vi.fn();
+    let quitting = false;
+    const create = () =>
+      createGracefulQuitSignals({
+        signals,
+        requestQuit,
+        isQuitting: () => quitting,
+      });
+    const bridge = create();
+    bridge.hold();
+    bridge.hold();
+    expect(signals.listenerCount("SIGTERM")).toBe(1);
+    signals.emit("SIGTERM");
+    signals.emit("SIGINT");
+    expect(requestQuit).not.toHaveBeenCalled();
+    bridge.ready();
+    bridge.ready();
+    expect(requestQuit).toHaveBeenCalledTimes(1);
+    expect(signals.listenerCount("SIGTERM")).toBe(1);
+    bridge.dispose();
+    // A Quit that began another way already is the answer.
+    const late = create();
+    late.hold();
+    signals.emit("SIGTERM");
+    quitting = true;
+    late.ready();
+    expect(requestQuit).toHaveBeenCalledTimes(1);
+    late.dispose();
+    expect(signals.listenerCount("SIGTERM")).toBe(0);
+  });
+
   it("does not install listeners if startup was disposed before becoming ready", () => {
     const signals = new EventEmitter();
     const requestQuit = vi.fn();

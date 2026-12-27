@@ -6,8 +6,11 @@ type SignalSource = Readonly<{
 }>;
 
 export type GracefulQuitSignals = Readonly<{
-  // Install only once before-quit is listening. Until then preserve native
-  // termination instead of swallowing a signal behind a stalled startup.
+  // From here a signal is remembered. Install no earlier than the run marker,
+  // which invites the signal: before it native termination is preserved.
+  hold(): void;
+  // Before-quit is listening, or startup has failed: a remembered signal and
+  // every later one ask to quit.
   ready(): void;
   dispose(): void;
 }>;
@@ -21,6 +24,7 @@ export function createGracefulQuitSignals(
     observe?(signal: QuitSignal, ignored: boolean): void;
   }>,
 ): GracefulQuitSignals {
+  let listening = false;
   let ready = false;
   let requested = false;
   let disposed = false;
@@ -33,16 +37,23 @@ export function createGracefulQuitSignals(
     }
     if (ignored) return;
     requested = true;
-    ports.requestQuit();
+    if (ready) ports.requestQuit();
   };
   const onSigint = () => handle("SIGINT");
   const onSigterm = () => handle("SIGTERM");
+  const hold = () => {
+    if (disposed || listening) return;
+    listening = true;
+    ports.signals.on("SIGINT", onSigint);
+    ports.signals.on("SIGTERM", onSigterm);
+  };
   return {
+    hold,
     ready: () => {
       if (disposed || ready) return;
+      hold();
       ready = true;
-      ports.signals.on("SIGINT", onSigint);
-      ports.signals.on("SIGTERM", onSigterm);
+      if (requested && !ports.isQuitting()) ports.requestQuit();
     },
     dispose: () => {
       if (disposed) return;

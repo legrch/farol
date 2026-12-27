@@ -86,10 +86,10 @@ describe("main startup update ordering", () => {
   it("wires main's real observer and startup callback through the fence", () => {
     const main = source.slice(source.indexOf("async function admitStartup("));
     expect(source).toContain(
-      "admit: () => admitStartup(base, done, primaryInstanceLock),",
+      "admit: () => admitStartup(base, done, quitSignals, primaryInstanceLock),",
     );
     expect(main).toMatch(
-      /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*startup\.admit,\s*\)/,
+      /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*async \([\s\S]*?await startup\.admit\(\.\.\.lent\);[\s\S]*?quitSignals\.hold\(\);/,
     );
     const startup = readFileSync(
       path.resolve("apps/desktop/host/startup.ts"),
@@ -126,13 +126,13 @@ describe("main startup update ordering", () => {
         "await app.whenReady();",
         "presentLaunch({",
         "await admitBehindSplash({",
-        "armQuit(",
+        "armQuit(base, done, startup, admission);\n  quitSignals.ready();",
         "await openConfiguration(",
         "await startOwners(",
         "await recoverChat(",
         "await presentDesktop(",
         "warmBrowser(",
-        "armSignals(",
+        "armUpdates(",
         "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
         "resumeConnector(",
       ],
@@ -143,19 +143,17 @@ describe("main startup update ordering", () => {
     );
     const armed = quit.slice(
       quit.indexOf("export function armQuit("),
-      quit.indexOf("export function armSignals("),
+      quit.indexOf("export function armUpdates("),
     );
     // The window is followed from before it is first shown.
     inOrder(
       readFileSync(path.resolve("apps/desktop/boot/present.ts"), "utf8"),
       ["followMainWindow({", "done.ensureWindow);"],
     );
-    // Quit is armed before the window; signals keep waiting for it.
+    // Quit is armed before the window, and signals with it.
     expect(armed).toContain("assembleQuit({");
-    expect(armed).not.toContain("quitSignals");
-    inOrder(quit.slice(quit.indexOf("export function armSignals(")), [
+    inOrder(quit.slice(quit.indexOf("export function armUpdates(")), [
       'cells.quit.tracePhase.set("running");',
-      "quitSignals.ready();",
       "void done.installedUpdates.initialize();",
     ]);
   });

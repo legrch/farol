@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import {
   mkdtemp,
@@ -40,6 +41,7 @@ import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import { createInstance } from "../../apps/desktop/host/instance";
+import { createGracefulQuitSignals } from "../../apps/desktop/quit/signal";
 import { createShellRequests } from "../../apps/desktop/shell/request";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { mainWindow } from "../../apps/desktop/window/main";
@@ -75,6 +77,8 @@ const host = vi.hoisted(() => {
     fenced: false,
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
+    /** The release of the startup lease, after the run marker was published. */
+    releasing: Promise.resolve() as Promise<void>,
     activates: [] as (() => void)[],
     splashes: 0,
     /** Native windows that exist, and who listens for the last one closing. */
@@ -149,7 +153,12 @@ vi.mock("../../apps/desktop/update/host", () => ({
     ]
   ) => {
     host.state.log.push("admission");
-    return host.state.admitting.then(() => args[4](null, async () => true, {}));
+    return host.state.admitting.then(async () => {
+      const clean = await args[4](null, async () => true, {});
+      host.state.log.push("marked");
+      await host.state.releasing;
+      return clean;
+    });
   },
 }));
 vi.mock("../../apps/desktop/configuration/service", () => ({
@@ -256,6 +265,7 @@ beforeEach(async () => {
   host.state.activates = [];
   host.state.splashes = 0;
   host.state.admitting = Promise.resolve();
+  host.state.releasing = Promise.resolve();
   host.state.windows = new Set();
   host.state.allClosed = [];
   host.state.moved = [];
@@ -732,7 +742,14 @@ function fixture(
       )
     : null;
   if (real) Object.assign(done, real.steps);
-  const signals = { ready: vi.fn(), dispose: vi.fn() };
+  // The real bridge over signals that only the test sends.
+  const sent = new EventEmitter();
+  const bridge = createGracefulQuitSignals({
+    signals: sent,
+    requestQuit: () => host.app.quit(),
+    isQuitting: () => desktopAdmission.quitInProgress,
+  });
+  const signals = { ...bridge, ready: vi.fn(bridge.ready) };
   const start = () =>
     startDesktop(base as never, done as never, signals, () => true);
 
@@ -806,6 +823,8 @@ function fixture(
     operationLedger: done.operationLedger,
     retainedConversation: done.retainedConversation,
     signals,
+    /** False when nobody listens: the system would end the process there. */
+    signal: () => sent.emit("SIGTERM"),
     start,
     run,
     receipt,
@@ -975,6 +994,65 @@ describe("a launch of the app while it is still being admitted", () => {
   });
 });
 
+// A closed update takes the startup lease as soon as it is free and signals the
+// process that the marker names.
+describe("a signal between the run marker and the armed Quit", () => {
+  it("is remembered and becomes the ordinary Quit", async () => {
+    const released = deferred();
+    host.state.releasing = released.promise;
+    const f = fixture();
+    const started = f.start();
+    await until(logged("marked"));
+    expect(await f.marked()).toBe(true);
+    expect(f.signal()).toBe(true);
+    await idle();
+    // Quit is not armed: nothing would drain or write the receipt.
+    expect(f.signals.ready).not.toHaveBeenCalled();
+    expect(host.state.log).not.toContain("native-exit");
+    released.resolve();
+    await started;
+    await cleanQuit(f);
+    expect(host.state.log).not.toContain("native-exit");
+    expect(host.state.log).not.toContain("configuration");
+    expect(host.state.log).not.toContain("core-starting");
+  });
+
+  it("ends a startup whose lease could not be released", async () => {
+    const released = deferred();
+    host.state.releasing = released.promise;
+    const f = fixture();
+    const started = f.start();
+    await until(logged("marked"));
+    expect(f.signal()).toBe(true);
+    released.reject(new Error("STARTUP_PROMOTION_LEASE_RELEASE_FAILED"));
+    await expect(started).rejects.toThrow("RELEASE_FAILED");
+    expect(host.state.log).toContain("native-exit");
+    expect(await f.marked()).toBe(true);
+  });
+
+  it("leaves a signal before the marker to the system", async () => {
+    const admitted = deferred();
+    host.state.admitting = admitted.promise;
+    const f = fixture();
+    const started = f.start();
+    await until(logged("admission"));
+    expect(f.signal()).toBe(false);
+    admitted.resolve();
+    await started;
+  });
+
+  it("drains a signal while the window load hangs", async () => {
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const started = f.start();
+    await until(logged("window"));
+    expect(f.signal()).toBe(true);
+    window.resolve();
+    await started;
+    await cleanQuit(f);
+  });
+});
+
 describe("Quit during startup", () => {
   it("drains a Quit from the menu while the window load hangs", async () => {
     const window = deferred();
@@ -992,7 +1070,6 @@ describe("Quit during startup", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
-    expect(f.signals.ready).not.toHaveBeenCalled();
     expect(host.state.log).not.toContain("update-check");
     expect(host.state.log).not.toContain("drift");
   });
