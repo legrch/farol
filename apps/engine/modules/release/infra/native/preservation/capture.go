@@ -15,6 +15,7 @@ import (
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
 	"github.com/legrch/farol/pkg/descriptor"
 )
@@ -29,10 +30,10 @@ const (
 // and Computer exclusions. None of these handles comes from a wire request.
 // The caller retains them and the approved Source through the last Verify.
 type Request struct {
-	Application, Profile, Parent, Mutation *os.File
-	Source                                 release.Build
-	Proof                                  updater.Closure
-	Observe                                func(context.Context) (updater.Closure, error)
+	Applications, Application, Profile, Parent, Mutation *os.File
+	Source                                               release.Build
+	Proof                                                updater.Closure
+	Observe                                              func(context.Context) (updater.Closure, error)
 }
 
 // Partial identifies evidence to preserve, never a successful capture.
@@ -50,12 +51,36 @@ func sameDirectory(a, b unix.Stat_t) bool {
 	return descriptor.Same(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Gid == b.Gid && a.Mode&unix.S_IFMT == unix.S_IFDIR
 }
 
+// Only the already admitted installation parent may use the shared
+// Applications exception. It never applies to a profile or backup parent.
+func permittedParent(path, dir string, app bool, held, named unix.Stat_t) bool {
+	if app && path == "/Applications/Farol.app" && dir == "/Applications" {
+		return route.SameSharedApplications(held, named)
+	}
+	return named.Mode&unix.S_IFMT == unix.S_IFDIR &&
+		(int(named.Uid) == os.Geteuid() || dir != path && named.Uid == 0) &&
+		(named.Mode&0022 == 0 || dir != path && named.Uid == 0 && named.Mode&unix.S_ISVTX != 0)
+}
+
+func (p roots) application(r Request) bool {
+	held, err := descriptor.Stat(int(r.Applications.Fd()))
+	if err != nil || !sameDirectory(held, p[filepath.Dir(r.Application.Name())]) {
+		return false
+	}
+	st, ok := descriptor.Named(int(r.Applications.Fd()), appName, int(r.Application.Fd()))
+	return ok && sameDirectory(st, p[r.Application.Name()])
+}
+
 // Remember path identities, not timestamps of shared ancestors. A sticky
 // temporary ancestor is allowed above a private directory only.
 func pinRoots(r Request) (roots, error) {
 	pins := make(roots)
-	if r.Application == nil || r.Profile == nil || r.Parent == nil || r.Mutation == nil || r.Observe == nil ||
+	if r.Applications == nil || r.Application == nil || r.Profile == nil || r.Parent == nil || r.Mutation == nil || r.Observe == nil ||
 		filepath.Base(r.Application.Name()) != appName || filepath.Base(r.Profile.Name()) != "io.github.legrch.farol" {
+		return nil, errInventory
+	}
+	apps, err := descriptor.Stat(int(r.Applications.Fd()))
+	if err != nil {
 		return nil, errInventory
 	}
 	for _, f := range []*os.File{r.Application, r.Profile, r.Parent} {
@@ -65,9 +90,7 @@ func pinRoots(r Request) (roots, error) {
 		}
 		for dir := path; ; dir = filepath.Dir(dir) {
 			var st unix.Stat_t
-			if unix.Lstat(dir, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR ||
-				int(st.Uid) != os.Geteuid() && (dir == path || st.Uid != 0) ||
-				st.Mode&0022 != 0 && (dir == path || st.Uid != 0 || st.Mode&unix.S_ISVTX == 0) {
+			if unix.Lstat(dir, &st) != nil || !permittedParent(path, dir, f == r.Application, apps, st) {
 				return nil, errInventory
 			}
 			if previous, ok := pins[dir]; ok && !sameDirectory(st, previous) {
@@ -82,6 +105,9 @@ func pinRoots(r Request) (roots, error) {
 		if err != nil || !sameDirectory(held, pins[path]) || f != r.Application && held.Mode&07777 != 0700 {
 			return nil, errInventory
 		}
+	}
+	if !pins.application(r) {
+		return nil, errInventory
 	}
 	// Compare physical ancestors, including on case-insensitive volumes.
 	for _, f := range []*os.File{r.Parent, r.Profile, r.Application} {
@@ -127,6 +153,9 @@ func (p roots) check(ctx context.Context, r Request) error {
 		if unix.Lstat(name, &current) != nil || !sameDirectory(initial, current) {
 			return errInventory
 		}
+	}
+	if !p.application(r) {
+		return errInventory
 	}
 	var mutation unix.Stat_t
 	if unix.Lstat(r.Mutation.Name(), &mutation) != nil || !stableInventory(mutation, p[r.Mutation.Name()]) {
@@ -264,7 +293,7 @@ func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
 	if err != nil {
 		return nil, err
 	}
-	item := entry{stat: unix.Stat_t{Mode: unix.S_IFREG | 0600, Nlink: 1, Size: int64(len(raw))}}
+	item := entry{stat: unix.Stat_t{Mode: unix.S_IFREG | 0400, Nlink: 1, Size: int64(len(raw))}}
 	s.record, s.sum, err = writeFile(ctx, int(wrapper.Fd()), receiptName, item, guard, func(w io.Writer) ([32]byte, error) {
 		_, e := w.Write(raw)
 		return sha256.Sum256(raw), e

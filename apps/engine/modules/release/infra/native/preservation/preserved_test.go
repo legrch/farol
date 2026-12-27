@@ -38,6 +38,9 @@ func TestPreservedRejectsChangedLockAndLateRecord(t *testing.T) {
 				if path != "" {
 					count++
 					if count == 2 && name == "late receipt" {
+						if err := os.Chmod(path, 0600); err != nil {
+							t.Fatal(err)
+						}
 						if err := os.WriteFile(path, []byte("altered"), 0600); err != nil {
 							t.Fatal(err)
 						}

@@ -85,7 +85,7 @@ func TestReleaseDrainPreservesAReusableProfile(t *testing.T) {
 		Drained: true, MarkerAbsent: true, ProcessGone: true,
 	}
 	pair, err := preservation.Capture(t.Context(), preservation.Request{
-		Parent: open(parent), Application: open(app), Profile: open(profile), Mutation: mutation, Proof: proof,
+		Parent: open(parent), Applications: open(filepath.Dir(app)), Application: open(app), Profile: open(profile), Mutation: mutation, Proof: proof,
 		Source:  release.Build{Version: "1.2.3", BuildID: strings.Repeat("a", 64), Digest: "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"},
 		Observe: func(ctx context.Context) (updater.Closure, error) { return proof, drain.Check(ctx) },
 	})

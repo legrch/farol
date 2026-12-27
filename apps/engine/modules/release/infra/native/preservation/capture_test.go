@@ -67,7 +67,7 @@ func captureFixture(t *testing.T) (Request, string) {
 		t.Fatal(err)
 	}
 	proof := updater.Closure{Desktop: release.HelperSelfIdentity{PID: 42, ProcessStart: "start"}, Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-12-27T03:00:00.000Z", LastQuitSHA256: strings.Repeat("c", 64), StateIdentity: release.HelperIdentity{Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10)}}, MarkerAbsent: true, Drained: true, ProcessGone: true}
-	return Request{Application: open(app), Profile: open(profile), Parent: open(parent), Mutation: open(mutation), Source: release.Build{Digest: "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13", Version: "1.2.3", BuildID: strings.Repeat("b", 64)}, Proof: proof, Observe: func(context.Context) (updater.Closure, error) { return proof, nil }}, profile
+	return Request{Applications: open(filepath.Dir(app)), Application: open(app), Profile: open(profile), Parent: open(parent), Mutation: open(mutation), Source: release.Build{Digest: "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13", Version: "1.2.3", BuildID: strings.Repeat("b", 64)}, Proof: proof, Observe: func(context.Context) (updater.Closure, error) { return proof, nil }}, profile
 }
 
 func TestCaptureRoundTrip(t *testing.T) {
@@ -112,7 +112,7 @@ func TestCaptureRoundTrip(t *testing.T) {
 }
 
 func TestCaptureTamperRevokes(t *testing.T) {
-	for _, kind := range []string{"profile", "receipt"} {
+	for _, kind := range []string{"profile", "receipt", "mode only"} {
 		t.Run(kind, func(t *testing.T) {
 			req, _ := captureFixture(t)
 			pair, err := Capture(context.Background(), req)
@@ -126,6 +126,21 @@ func TestCaptureTamperRevokes(t *testing.T) {
 			original, e := os.ReadFile(path)
 			if e != nil {
 				t.Fatal(e)
+			}
+			if kind != "profile" {
+				info, e := os.Stat(path)
+				if e != nil || info.Mode().Perm() != 0400 {
+					t.Fatal("receipt mode", e)
+				}
+				if err := os.Chmod(path, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind == "mode only" {
+				if e = pair.Verify(t.Context()); e == nil {
+					t.Fatal("accepted writable receipt")
+				}
+				return
 			}
 			if e = os.WriteFile(path, append(original, ' '), 0600); e != nil {
 				t.Fatal(e)
@@ -151,5 +166,25 @@ func TestCaptureChangedClosure(t *testing.T) {
 	pair, err := Capture(context.Background(), req)
 	if err == nil || pair != nil {
 		t.Fatal("changed closure produced usable pair")
+	}
+}
+
+func TestCaptureScopesSharedParentToThePhysicalSlot(t *testing.T) {
+	parent := unix.Stat_t{Dev: 1, Ino: 2, Mode: unix.S_IFDIR | 0775, Gid: 80}
+	const app = "/Applications/Farol.app"
+	if !permittedParent(app, "/Applications", true, parent, parent) {
+		t.Fatal("shared installation refused")
+	}
+	if permittedParent(app, "/Applications", false, parent, parent) || permittedParent("/else/Applications/Farol.app", "/else/Applications", true, parent, parent) {
+		t.Fatal("relaxed an ordinary parent")
+	}
+	parent.Gid = 20
+	if permittedParent(app, "/Applications", true, parent, parent) {
+		t.Fatal("unapproved group")
+	}
+	r, _ := captureFixture(t)
+	r.Applications = r.Parent
+	if got, err := Capture(t.Context(), r); err == nil || got != nil {
+		t.Fatal("accepted unrelated slot descriptor")
 	}
 }
