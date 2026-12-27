@@ -14,13 +14,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// CheckVacant inspects only the two borrowed parents. The profile graph,
+// CheckVacant inspects only the three borrowed parents. The profile graph,
 // promotion lease and shared slot must still be the originals on return.
 func (o *LocalOwners) CheckVacant(ctx context.Context, root, slot string) error {
 	if _, err := o.OfflineOwnership(ctx, root, slot); err != nil {
 		return err
 	}
-	if err := checkVacant(ctx, o.local.update, o.local.applications); err != nil {
+	if err := checkVacant(ctx, o.local.state, o.local.update, o.local.applications); err != nil {
 		return err
 	}
 	return o.Check(ctx)
@@ -28,8 +28,8 @@ func (o *LocalOwners) CheckVacant(ctx context.Context, root, slot string) error 
 
 // This is the first-import policy. Merely seeing an intent blocks admission,
 // even if it is unreadable, malformed, or a link to a missing file.
-func checkVacant(ctx context.Context, update, applications *os.File) (result error) {
-	if ctx == nil || ctx.Err() != nil || update == nil || applications == nil {
+func checkVacant(ctx context.Context, state, update, applications *os.File) (result error) {
+	if ctx == nil || ctx.Err() != nil || state == nil || update == nil || applications == nil {
 		return fail(false)
 	}
 	var info unix.Stat_t
@@ -73,7 +73,9 @@ func checkVacant(ctx context.Context, update, applications *os.File) (result err
 	}
 	// Match the existing installer sidecar for the same slot in either location.
 	repair := filepath.Base(install.Slot) + ".repair.json"
-	if !absent(update, "ready.json", "restore-pending.json", "download-pending.json", "package-cleanup-pending.json", ".ready-exchange", ".retiring-interrupted") ||
+	// A replacement that maintenance began outside this command stands in the state.
+	if !absent(state, "installed-replacement.pending") ||
+		!absent(update, "ready.json", "restore-pending.json", "download-pending.json", "package-cleanup-pending.json", ".ready-exchange", ".retiring-interrupted") ||
 		!absent(applications, repair, ".farol-closed-repair.json") || ctx.Err() != nil {
 		return fail(false)
 	}

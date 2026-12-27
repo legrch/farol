@@ -62,7 +62,7 @@ func (t *site) Pending(ctx context.Context) error {
 	if err := t.held(ctx); err != nil {
 		return err
 	}
-	if err := checkVacant(ctx, t.parents.Update, t.parents.Applications); err != nil {
+	if err := checkVacant(ctx, t.parents.State, t.parents.Update, t.parents.Applications); err != nil {
 		return coded(delivery.OperationPending, err)
 	}
 	expiry, err := savedWork(ctx, t.readers, t.parents.State)

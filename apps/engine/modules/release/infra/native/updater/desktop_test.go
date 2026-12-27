@@ -278,6 +278,7 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 		{mode: "reused PID", code: delivery.DesktopUnconfirmed},
 		{mode: "PID reused before the signal", code: delivery.DesktopChanged},
 		{mode: "marker replaced before the signal", code: delivery.DesktopChanged},
+		{mode: "replacement by maintenance", code: delivery.OperationPending},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			f := newHome(t)
@@ -289,6 +290,8 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 			switch tc.mode {
 			case "reused PID":
 				f.mark(t, pid, "Mon Jan  5 10:00:00 2026")
+			case "replacement by maintenance":
+				requireBindingSetup(t, os.WriteFile(f.state+"/installed-replacement.pending", []byte("original"), 0600))
 			case "PID reused before the signal":
 				open := f.s.open
 				f.s.open = func(pid int) (client.UpdaterProbe, error) {
@@ -395,6 +398,10 @@ func TestSiteRefusesWhatWasReplaced(t *testing.T) {
 		path := f.state + "/go-core/profile.json"
 		requireBindingSetup(t, errors.Join(os.WriteFile(path+".new", []byte(bindingV2), 0600), os.Rename(path+".new", path)))
 	}
+	// It stands beside the original slot and a clean receipt, and nobody owns it.
+	replacement := func(t *testing.T, f *homeFixture) {
+		requireBindingSetup(t, os.WriteFile(f.state+"/installed-replacement.pending", []byte("original"), 0600))
+	}
 	source := func(t *testing.T, f *homeFixture) {
 		requireBindingSetup(t, os.WriteFile(f.app+"/Contents/added", []byte("x"), 0600))
 	}
@@ -409,6 +416,7 @@ func TestSiteRefusesWhatWasReplaced(t *testing.T) {
 		{"source", "under the lease", source, delivery.SourceChanged, 0},
 		{"ready record", "under the lease", record("ready.json"), delivery.OperationPending, 0},
 		{"download record", "under the lease", record("download-pending.json"), delivery.OperationPending, 0},
+		{"replacement by maintenance", "under the lease", replacement, delivery.OperationPending, 0},
 		{"profile.json", "under the lease", binding, delivery.ProfileChanged, 0},
 		{"profile.json", "under the claim", binding, delivery.ProfileChanged, 1},
 	} {
@@ -436,6 +444,27 @@ func TestSiteRefusesWhatWasReplaced(t *testing.T) {
 				t.Fatal(err, codeOf(err), f.signals, f.claims)
 			}
 		})
+	}
+}
+
+// The same check runs under every claim, before the first write.
+func TestReplacementUnderTheClaimsIsNotVacant(t *testing.T) {
+	f := newHome(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	entered := false
+	if err := f.local(ctx, quitOnce(time.Second), func(active context.Context, o *LocalOwners) error {
+		entered = true
+		if err := o.CheckVacant(active, f.updates, f.app); err != nil {
+			return err
+		}
+		requireBindingSetup(t, os.WriteFile(f.state+"/installed-replacement.pending", []byte("original"), 0600))
+		if o.CheckVacant(active, f.updates, f.app) == nil {
+			t.Error("the replacement was accepted")
+		}
+		return nil
+	}); err != nil || !entered {
+		t.Fatal(err, entered)
 	}
 }
 

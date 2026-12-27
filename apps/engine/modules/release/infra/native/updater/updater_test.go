@@ -35,8 +35,8 @@ func TestClosedUpdateParityRecordsRefuseVacancy(t *testing.T) {
 		}
 		seeded++
 		t.Run(row.ID, func(t *testing.T) {
-			update, applications := vacantDirectories(t)
-			if err := checkVacant(context.Background(), update, applications); err != nil {
+			state, update, applications := vacantDirectories(t)
+			if err := checkVacant(context.Background(), state, update, applications); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range row.Seed {
@@ -44,7 +44,7 @@ func TestClosedUpdateParityRecordsRefuseVacancy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if checkVacant(context.Background(), update, applications) == nil {
+			if checkVacant(context.Background(), state, update, applications) == nil {
 				t.Fatal("record accepted")
 			}
 			for _, name := range row.Seed {
