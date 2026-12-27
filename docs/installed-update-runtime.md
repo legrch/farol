@@ -507,7 +507,7 @@ intent and blocks another download.
 
 The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
 
-The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. The supervised local archive route retains its original copy procedure. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. For supervised local archives the controller calls `place-verified-update`. Go checks the ready digest, binding, extraction lease and staged identity under the update claim, then moves the bundle exclusively between the held directories. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
@@ -756,6 +756,20 @@ with the existing installed updater. It is prepared source, not an accepted
 public installer or an installed-upgrade result. Its bundled entry has been
 compiled and exercised with `--help` outside the checkout; apply remains subject
 to native helper, accepted-package, state and recovery qualification.
+
+The separate Go command `apply-closed-release` is still outside the command
+table. Its private launch adapter pins the original `profile.json` and sends
+a digest of its device, inode and exact bytes in the request. Go compares the
+marker before acquiring the profile lifetime lock and rechecks the pinned
+file under ownership. Replacing the file with identical bytes or changing
+the Computer in place invalidates admission.
+
+The adapter requires the caller to record the exact private recovery location
+before spawning the child. A deadline can make the result unknown while that
+child is still running. The caller retains the target resources until
+`settled`, which reports the end of the loan only. Neither a timeout nor a
+late reply authorizes a second launch. These checks cover the proposed
+handoff. The existing external entry still uses the controller below.
 
 One private, hash-bound selection names the exact source, target, manifest and
 local archive. The controller attests resources without executing candidate code,
