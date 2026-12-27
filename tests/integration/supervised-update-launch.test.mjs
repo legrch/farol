@@ -349,6 +349,31 @@ it("lends only the selected inputs and accepts a bound result after close", asyn
   expect(mocks.spawn).toHaveBeenCalledOnce();
 });
 
+it.each(["exit", "eof"])(
+  "keeps the result pending across a full turn before close with %s first",
+  async (first) => {
+    const f = await fixture();
+    const published = vi.fn();
+    const settled = vi.fn();
+    f.pending.then(published, published);
+    f.settled.then(settled);
+    const eof = once(f.child.stdout, "end");
+    if (first === "exit") f.child.emit("exit", 0, null);
+    f.child.stdout.end(reply);
+    await eof;
+    if (first === "eof") f.child.emit("exit", 0, null);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(published).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    f.held();
+    f.child.emit("close", 0, null);
+    await expect(f.pending).resolves.toStrictEqual(record);
+    await f.settled;
+    expect(published).toHaveBeenCalledExactlyOnceWith(record);
+    expect(settled).toHaveBeenCalledOnce();
+  },
+);
+
 it("leaves a bound result unconfirmed when closing the held attempt throws", async () => {
   const evidence = {
     file: request.recoveryParent + "/farol-closed-attempt-" + recoveryId,
