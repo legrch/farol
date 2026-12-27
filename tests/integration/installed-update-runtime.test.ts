@@ -2852,6 +2852,82 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  it.each(["lost wait reply", "busy before begin"] as const)(
+    "distinguishes Quit verification ownership on %s",
+    async (outcome) => {
+      await (await prepared()).close();
+      const settle = await stillReady();
+      const go = scriptedCore({ settle });
+      const attempts: string[] = [];
+      const controller = (await overCore({
+        async request(name, body) {
+          if (name === "release.delivery.begin") {
+            const { kind } = body as { kind: string };
+            attempts.push(kind);
+            if (kind === "verify" && outcome === "busy before begin")
+              return {
+                status: "refused",
+                code: "update_delivery_busy",
+              } as Outcome;
+          }
+          const reply = await go.core.request(name, body);
+          if (
+            name === "release.delivery.wait" &&
+            go.works.at(-1)?.kind === "verify"
+          )
+            throw new BridgeError("unknown", "invalid_response");
+          return reply;
+        },
+      }))!;
+      await controller.initialize();
+      expect(await controller.setInstallOnQuitPreference(true)).toMatchObject({
+        status: "confirmed",
+      });
+      const request = {
+        kind: "ordinary-quit" as const,
+        deadlineAt: Date.now() + 10_000,
+      };
+      const receipt = await controller.applyOnNormalQuit(request);
+      const marker = path.join(
+        path.dirname(ready),
+        "package-cleanup-pending.json",
+      );
+      if (outcome === "lost wait reply") {
+        expect(receipt).toMatchObject({
+          status: "unknown",
+          code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        });
+        expect(controller.snapshot()).toMatchObject({
+          phase: "failed",
+          recoveryRequired: true,
+        });
+        expect(JSON.parse(await fs.readFile(marker, "utf8"))).toEqual({
+          schema: "farol.update-package-cleanup/1",
+          handle: settle.result.handle,
+        });
+        expect(release).not.toHaveBeenCalled();
+        await controller.restart();
+      } else {
+        expect(receipt).toMatchObject({
+          status: "blocked",
+          code: "UPDATE_PREPARE_FAILED",
+        });
+        await expect(fs.lstat(marker)).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+        expect(release).toHaveBeenCalledOnce();
+      }
+      expect(await controller.applyOnNormalQuit(request)).toEqual(receipt);
+      expect(attempts).toEqual(["settle", "verify"]);
+      expect(go.works.map(({ kind }) => kind)).toEqual(
+        outcome === "lost wait reply" ? ["settle", "verify"] : ["settle"],
+      );
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
   it.each(["is discarded", "cannot be discarded"] as const)(
     "blocks a Restart before the copy, whose package %s",
     async (end) => {

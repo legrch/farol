@@ -48,7 +48,12 @@ export function increasingRelease(
 }
 
 export type PackageVerification =
-  "verified" | "outcome_unknown" | "capacity" | "disk_full" | "invalid";
+  | "verified"
+  | "outcome_unknown"
+  | "not_started"
+  | "capacity"
+  | "disk_full"
+  | "invalid";
 
 /**
  * Classify a physical package verification. `matchesRelease` is whether the
@@ -60,6 +65,7 @@ export function classifyPackageVerification(
   matchesRelease: boolean,
 ): PackageVerification {
   if (!check.ok && check.certainty === "unknown") return "outcome_unknown";
+  if (!check.ok && check.reason === "not_started") return "not_started";
   if (!check.ok && check.reason === "stage_capacity") return "capacity";
   if (!check.ok && check.reason === "disk_full") return "disk_full";
   if (!check.ok || !matchesRelease) return "invalid";
@@ -73,6 +79,7 @@ export function classifyPackageVerification(
 export function verificationRefusalCode(
   verification: PackageVerification,
 ): string {
+  if (verification === "not_started") return "UPDATE_PREPARE_FAILED";
   return verification === "outcome_unknown"
     ? "UPDATE_STAGING_OUTCOME_UNKNOWN"
     : verification === "capacity"

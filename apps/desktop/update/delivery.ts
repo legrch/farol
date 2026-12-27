@@ -215,7 +215,8 @@ export class UpdateDelivery {
     progress?: DeliveryProgress,
   ): Promise<Delivered<T>> {
     const { core } = this;
-    const begun = await this.begin(core, { kind, root: this.root, body });
+    const begun = await this.begin(core, kind, body);
+    if (typeof begun !== "string") return begun;
     let stage: string | undefined;
     for (;;) {
       const state = await this.wait(core, begun);
@@ -242,8 +243,35 @@ export class UpdateDelivery {
     }
   }
 
-  private async begin(core: Core, body: Json): Promise<string> {
-    const outcome = await once(core, "release.delivery.begin", body);
+  private async begin(
+    core: Core,
+    kind: keyof typeof results,
+    body: Json,
+  ): Promise<string | DeliveryFailure> {
+    const outcome = await once(core, "release.delivery.begin", {
+      kind,
+      root: this.root,
+      body,
+    }).catch((error: unknown) => {
+      if (kind === "verify" && error instanceof RequestNotSentError)
+        return null;
+      throw error;
+    });
+    // Only a refusal before Go starts Verify can release the admission.
+    // Backpressure on wait says nothing about the extraction already begun.
+    if (
+      kind === "verify" &&
+      (outcome === null ||
+        (outcome.status === "refused" &&
+          (outcome.code === "update_delivery_busy" ||
+            outcome.code === "update_delivery_unavailable")))
+    )
+      return {
+        ok: false,
+        code: "UPDATE_PREPARE_FAILED",
+        unknown: false,
+        reason: "not_started",
+      };
     if (
       outcome?.status !== "ok" ||
       !validate("ReleaseDeliveryBegun", outcome.data)
