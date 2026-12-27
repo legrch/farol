@@ -100,15 +100,21 @@ type server struct {
 
 func serve(session *dispatch.Session, signalled <-chan struct{}, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
 	s := &server{session: session, diagnostics: diagnostics, calls: map[string]*dispatch.Call{}}
-	s.queue = newQueue(out, s.broken)
+	full := make(chan struct{})
+	// Put runs under the server's lock, so this takes none.
+	s.queue = newQueue(out, s.broken, func() {
+		s.trouble()
+		close(full)
+	})
 	s.protocol = &protocol{schemas: newSchemas(), listed: string(session.Tools()),
-		send: func(line string) { s.queue.put([]byte(line)) }, trouble: s.trouble, call: s.call, cancel: s.cancel}
+		send: func(line string, lost func()) { s.queue.put([]byte(line), lost) }, trouble: s.trouble, call: s.call, cancel: s.cancel}
 	drained := make(chan struct{})
 	go s.read(newReader(in, maximumLine), drained)
 	select {
 	case <-drained:
 	case <-signalled:
 	case <-session.Over():
+	case <-full:
 	}
 	return s.close(in)
 }
@@ -124,7 +130,11 @@ func (s *server) close(in io.Closer) int {
 	s.mu.Lock()
 	s.protocol.end()
 	s.mu.Unlock()
+	// The leave says which effects have no known outcome, those whose answer the
+	// client did not get among them, so the answers go out first. That the stream
+	// took one is the most this process can know, not that the client read it.
 	s.queue.close()
+	s.queue.flush(flushWithin)
 	departure := s.session.Leave()
 	code := 0
 	switch {
@@ -137,7 +147,6 @@ func (s *server) close(in io.Closer) int {
 	if departure.Lost {
 		code = 1
 	}
-	s.queue.flush(flushWithin)
 	_ = in.Close()
 	return code
 }
@@ -154,7 +163,7 @@ func (s *server) read(lines *reader, drained chan<- struct{}) {
 		if long == nil {
 			s.take(line)
 		} else if id, ok := long.id(); ok {
-			s.queue.put([]byte(failed(id, invalidRequest, "The request is larger than 10 MiB.", "")))
+			s.queue.put([]byte(failed(id, invalidRequest, "The request is larger than 10 MiB.", "")), nil)
 		} else {
 			// Its client waits for an answer that nobody can address. Nothing
 			// after it is taken, not even what came in the same read.
@@ -204,16 +213,17 @@ func (s *server) call(id, name string, arguments []byte, current bool) {
 		// Nobody waits for the answer of a cancelled request.
 		switch {
 		case call.Cancelled():
+			call.Undelivered()
 		case errors.Is(err, capability.ErrUnknownTool):
-			s.protocol.fail(id, invalidParams, "Tool "+name+" not found", "")
+			s.protocol.fail(id, invalidParams, "Tool "+name+" not found", "", call.Undelivered)
 		case errors.Is(err, capability.ErrArguments):
-			s.protocol.fail(id, invalidParams, "Invalid tools/call request: the arguments are not a JSON object", "")
+			s.protocol.fail(id, invalidParams, "Invalid tools/call request: the arguments are not a JSON object", "", call.Undelivered)
 		case err != nil:
-			s.protocol.fail(id, internalError, "Internal error", "")
+			s.protocol.fail(id, internalError, "Internal error", "", call.Undelivered)
 		case current:
-			s.protocol.result(id, stamped(string(result), false))
+			s.protocol.result(id, stamped(string(result), false), call.Undelivered)
 		default:
-			s.protocol.result(id, string(result))
+			s.protocol.result(id, string(result), call.Undelivered)
 		}
 		call.Cancel()
 	})

@@ -299,3 +299,33 @@ func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
 	close(asked.returns)
 	<-out
 }
+
+// An answer that the client did not get hides the outcome of an effect that may
+// have happened, and of nothing else.
+func TestAnUndeliveredEffectHasNoKnownOutcome(t *testing.T) {
+	for name, c := range map[string]struct {
+		effect     bool
+		status     string
+		unresolved bool
+	}{
+		"an effect":   {true, "ok", true},
+		"a read":      {false, "ok", false},
+		"refused":     {true, "refused", false},
+		"unavailable": {true, "unavailable", false},
+		"unsupported": {true, "unsupported", false},
+	} {
+		session, e, _ := started(t)
+		e.call = func(ctx context.Context, _ []byte) []byte {
+			return shown(e.session.Gate.Pass(ctx, &work{effect: c.effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
+				return said(c.status, "")
+			}}))
+		}
+		call := session.Enter("tool", nil)
+		run(call)
+		call.Undelivered()
+		session.Answer()
+		if got := session.Leave(); got.Unresolved != c.unresolved {
+			t.Error(name, got)
+		}
+	}
+}

@@ -37,7 +37,7 @@ type protocol struct {
 	// listed is the result of tools/list.
 	listed string
 
-	send func(line string)
+	send func(line string, lost func())
 	// trouble says that a message could not be taken.
 	trouble func()
 	// call starts a tool; cancel withdraws the latest request of an ID.
@@ -87,7 +87,7 @@ func (p *protocol) open(m message) {
 		}
 		key, problem := string(quote(nil, issues[0].key)), string(quote(nil, issues[0].problem))
 		p.fail(m.id, invalidParams, "Invalid _meta envelope for protocol revision "+currentVersion+": "+issues[0].key+": "+issues[0].problem,
-			`{"envelope":{"key":`+key+`,"problem":`+problem+`}}`)
+			`{"envelope":{"key":`+key+`,"problem":`+problem+`}}`, nil)
 	case version != currentVersion:
 		p.trouble()
 		if m.kind == request {
@@ -133,26 +133,26 @@ func (p *protocol) deliver(m message) {
 		p.initialize(m)
 		return
 	case !current && m.method == "ping":
-		p.result(m.id, `{}`)
+		p.result(m.id, `{}`, nil)
 		return
 	case m.method == "tools/list", m.method == "tools/call", current && m.method == "server/discover":
 	default:
-		p.fail(m.id, methodNotFound, "Method not found", "")
+		p.fail(m.id, methodNotFound, "Method not found", "", nil)
 		return
 	}
 	if current {
 		if problem := p.unenveloped(m); problem != "" {
-			p.fail(m.id, invalidParams, problem, "")
+			p.fail(m.id, invalidParams, problem, "", nil)
 			return
 		}
 	}
 	switch m.method {
 	case "server/discover":
-		p.result(m.id, `{"supportedVersions":["`+currentVersion+`"],"capabilities":`+capabilities+stamp(true)+`}`)
+		p.result(m.id, `{"supportedVersions":["`+currentVersion+`"],"capabilities":`+capabilities+stamp(true)+`}`, nil)
 	case "tools/list":
 		if len(m.raw) != 0 {
 			if issues := p.schemas.list(m.raw, []string{`"params"`}); len(issues) > 0 {
-				p.fail(m.id, internalError, spelled(issues), "")
+				p.fail(m.id, internalError, spelled(issues), "", nil)
 				return
 			}
 		}
@@ -160,7 +160,7 @@ func (p *protocol) deliver(m message) {
 		if current {
 			listed = stamped(listed, true)
 		}
-		p.result(m.id, listed)
+		p.result(m.id, listed, nil)
 	case "tools/call":
 		p.callTool(m, current)
 	}
@@ -182,14 +182,14 @@ func stamped(result string, cached bool) string {
 
 func (p *protocol) initialize(m message) {
 	if issues := p.schemas.initialize(m.raw, []string{`"params"`}); len(issues) > 0 {
-		p.fail(m.id, internalError, spelled(issues), "")
+		p.fail(m.id, internalError, spelled(issues), "", nil)
 		return
 	}
 	version, _ := text(m.params["protocolVersion"])
 	if known := versions(); !slices.Contains(known, version) {
 		version = known[0]
 	}
-	p.result(m.id, `{"protocolVersion":"`+version+`","capabilities":`+capabilities+`,"serverInfo":`+serverInfo+`}`)
+	p.result(m.id, `{"protocolVersion":"`+version+`","capabilities":`+capabilities+`,"serverInfo":`+serverInfo+`}`, nil)
 }
 
 func (p *protocol) callTool(m message, current bool) {
@@ -198,11 +198,11 @@ func (p *protocol) callTool(m message, current bool) {
 		check = p.schemas.current
 	}
 	if issues := check(m.raw, []string{`"params"`}); len(issues) > 0 {
-		p.fail(m.id, invalidParams, "Invalid tools/call request: "+spelled(issues), "")
+		p.fail(m.id, invalidParams, "Invalid tools/call request: "+spelled(issues), "", nil)
 		return
 	}
 	if state, present := m.params["requestState"]; present && kindOf(state) != "string" {
-		p.fail(m.id, invalidParams, "Invalid or expired requestState", `{"reason":"invalid_request_state"}`)
+		p.fail(m.id, invalidParams, "Invalid or expired requestState", `{"reason":"invalid_request_state"}`, nil)
 		return
 	}
 	name, _ := text(m.params["name"])
@@ -284,16 +284,16 @@ func (p *protocol) subscribe(m message) {
 	version, _ := text(m.meta[keyVersion])
 	switch {
 	case len(issues) > 0:
-		p.fail(m.id, invalidParams, "Invalid _meta envelope: "+issues[0].key+": "+issues[0].problem, "")
+		p.fail(m.id, invalidParams, "Invalid _meta envelope: "+issues[0].key+": "+issues[0].problem, "", nil)
 		return
 	case version != currentVersion:
 		p.unsupported(m.id, version, true)
 		return
 	case len(p.subscriptions) >= maximumSubscriptions:
-		p.fail(m.id, internalError, "Subscription limit reached", "")
+		p.fail(m.id, internalError, "Subscription limit reached", "", nil)
 		return
 	case len(p.schemas.filter(m.params["notifications"], nil)) > 0:
-		p.fail(m.id, invalidParams, "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter", "")
+		p.fail(m.id, invalidParams, "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter", "", nil)
 		return
 	}
 	filter, _ := members(m.params["notifications"])
@@ -304,7 +304,7 @@ func (p *protocol) subscribe(m message) {
 	if !slices.Contains(p.subscriptions, m.id) {
 		p.subscriptions = append(p.subscriptions, m.id)
 	}
-	p.send(`{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"notifications":` + honored + `,"_meta":{"` + keySubscription + `":` + m.id + `}}}`)
+	p.send(`{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"notifications":`+honored+`,"_meta":{"`+keySubscription+`":`+m.id+`}}}`, nil)
 }
 
 func (p *protocol) unsubscribe(m message) bool {
@@ -320,17 +320,17 @@ func (p *protocol) unsubscribe(m message) bool {
 // end answers every listener that is left.
 func (p *protocol) end() {
 	for _, id := range p.subscriptions {
-		p.send(`{"jsonrpc":"2.0","id":` + id + `,"result":{"resultType":"complete","_meta":{"` + keySubscription + `":` + id + `,"` + keyServer + `":` + serverInfo + `}}}`)
+		p.send(`{"jsonrpc":"2.0","id":`+id+`,"result":{"resultType":"complete","_meta":{"`+keySubscription+`":`+id+`,"`+keyServer+`":`+serverInfo+`}}}`, nil)
 	}
 	p.subscriptions = nil
 }
 
-func (p *protocol) result(id, body string) {
-	p.send(`{"result":` + body + `,"jsonrpc":"2.0","id":` + id + `}`)
+func (p *protocol) result(id, body string, lost func()) {
+	p.send(`{"result":`+body+`,"jsonrpc":"2.0","id":`+id+`}`, lost)
 }
 
-func (p *protocol) fail(id string, code int, words, data string) {
-	p.send(failed(id, code, words, data))
+func (p *protocol) fail(id string, code int, words, data string, lost func()) {
+	p.send(failed(id, code, words, data), lost)
 }
 
 func (p *protocol) unsupported(id, requested string, named bool) {
@@ -339,5 +339,5 @@ func (p *protocol) unsupported(id, requested string, named bool) {
 		words = "Unsupported protocol version: " + requested
 		data += `,"requested":` + string(quote(nil, requested))
 	}
-	p.fail(id, unsupportedVersion, words, data+"}")
+	p.fail(id, unsupportedVersion, words, data+"}", nil)
 }

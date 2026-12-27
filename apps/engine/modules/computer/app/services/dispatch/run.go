@@ -40,6 +40,8 @@ type Call struct {
 	number uint64
 	// overdue says that the work goes on behind an answer that did not wait.
 	overdue bool
+	// effected says that the call was sent as an effect that may have happened.
+	effected bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -62,6 +64,14 @@ func (s *Session) Enter(name string, arguments []byte) *Call {
 // also cancels each call that it has answered, which lets the one whose
 // outcome came next be answered.
 func (c *Call) Cancel() { c.cancel() }
+
+// Undelivered is told of a call that has run and whose answer the client did
+// not get: nobody then knows the outcome of an effect that may have happened.
+func (c *Call) Undelivered() {
+	if c.effected {
+		c.session.doubt()
+	}
+}
 
 // Cancelled reports whether nobody waits for the answer.
 func (c *Call) Cancelled() bool { return c.ctx.Err() != nil }
@@ -124,10 +134,13 @@ func (c *Call) pass(work capability.ToolWork) *document.Object {
 	if effect.Effect && dispatched && answer.Text("status") == statusUnknown {
 		s.doubt()
 	}
+	// Set before Finish, so that a panic there leaves the effect counted.
+	c.effected = effect.Effect && dispatched
 	answer = work.Finish(s.ctx, attempt, answer)
 	switch answer.Text("status") {
 	case statusRefused, statusUnavailable, statusUnsupported:
 		// It had no effect that a later call could point at.
+		c.effected = false
 		s.unmark(effect, marked)
 	}
 	return answer

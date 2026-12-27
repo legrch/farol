@@ -20,7 +20,7 @@ type spoken struct {
 func speaking() *spoken {
 	s := &spoken{}
 	s.protocol = &protocol{schemas: newSchemas(), listed: `{"tools":[]}`,
-		send: func(line string) { s.sent = append(s.sent, line) }, trouble: func() { s.troubles++ },
+		send: func(line string, _ func()) { s.sent = append(s.sent, line) }, trouble: func() { s.troubles++ },
 		call: func(id, name string, arguments []byte, current bool) {
 			s.called = append(s.called, fmt.Sprint(id, name, string(arguments), current))
 		},

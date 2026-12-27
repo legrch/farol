@@ -30,6 +30,8 @@ type engine struct {
 	fails error
 	held  chan struct{}
 	begun chan string
+	// listed, where set, is the result of tools/list.
+	listed []byte
 }
 
 func (e *engine) Load(string) (client.MemberLaunch, error) { return client.MemberLaunch{}, e.fails }
@@ -59,7 +61,12 @@ func (t tools) Open(_ context.Context, session capability.ToolSession) (capabili
 	return tools{t.engine, session.Gate}, func(context.Context) {}, nil
 }
 
-func (tools) List() []byte { return []byte(`{"tools":[{"name":"a"}]}`) }
+func (t tools) List() []byte {
+	if t.listed != nil {
+		return t.listed
+	}
+	return []byte(`{"tools":[{"name":"a"}]}`)
+}
 
 // Call fails as its tool is named.
 func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
@@ -73,19 +80,27 @@ func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte,
 	case "panics":
 		panic("secret")
 	}
-	return document.Compact(t.gate.Pass(ctx, work{t.engine, arguments})), nil
+	return document.Compact(t.gate.Pass(ctx, work{t.engine, arguments, name})), nil
 }
 
 type work struct {
 	engine *engine
 	body   []byte
+	tool   string
 }
 
-func (work) Effect() capability.ToolEffect { return capability.ToolEffect{} }
+// The tools "effect" and "refused" change something.
+func (w work) Effect() capability.ToolEffect {
+	return capability.ToolEffect{Effect: w.tool == "effect" || w.tool == "refused"}
+}
 func (w work) Run(context.Context, capability.ToolAttempt) *document.Object {
 	w.engine.begun <- string(w.body)
 	<-w.engine.held
-	return document.New(document.Pair{Key: "status", Value: "ok"}, document.Pair{Key: "asked", Value: string(w.body)})
+	status := "ok"
+	if w.tool == "refused" {
+		status = "refused"
+	}
+	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "asked", Value: string(w.body)})
 }
 func (work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
 	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
@@ -205,13 +220,94 @@ func TestNothingIsTakenAfterALineThatCannotBeAnswered(t *testing.T) {
 		"with one":      {`{"id":7,"x":"` + long + `"}`, 1},
 	} {
 		calls := 0
-		s := &server{queue: newQueue(io.Discard, func() {})}
-		s.protocol = &protocol{schemas: newSchemas(), send: func(string) {}, trouble: func() {},
+		s := &server{queue: newQueue(io.Discard, func() {}, func() {})}
+		s.protocol = &protocol{schemas: newSchemas(), send: func(string, func()) {}, trouble: func() {},
 			call: func(string, string, []byte, bool) { calls++ }, cancel: func(string) {}}
 		s.read(newReader(strings.NewReader(c.first+"\n"+call+"\n"), 180), make(chan struct{}))
 		s.queue.flush(time.Minute)
 		if calls != c.calls {
 			t.Error(name, calls)
 		}
+	}
+}
+
+// The leave says that an effect has no known outcome where its answer never got
+// into the client's stream.
+func TestAnAnswerThatWasNotTakenLeavesTheEffectUnresolved(t *testing.T) {
+	for name, c := range map[string]struct {
+		tool       string
+		reads      bool
+		unresolved bool
+	}{
+		"an effect":        {"effect", false, true},
+		"an effect taken":  {"effect", true, false},
+		"a refused effect": {"refused", false, false},
+		"a read":           {"a", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEngine()
+			close(e.held)
+			in, stdin := io.Pipe()
+			stdout, out := io.Pipe()
+			t.Cleanup(func() { _ = stdout.Close() })
+			taken := make(chan struct{})
+			if c.reads {
+				go func() {
+					_, _ = bufio.NewReader(stdout).ReadString('\n')
+					close(taken)
+				}()
+			}
+			var diagnostics bytes.Buffer
+			code := make(chan int, 1)
+			go func() { code <- e.run([]string{"--launch-contract", "file"}, in, out, &diagnostics) }()
+			if _, err := io.WriteString(stdin, said("1", "tools/call", `"name":"`+c.tool+`"`)+"\n"); err != nil {
+				t.Fatal(err)
+			}
+			<-e.begun
+			if c.reads {
+				<-taken
+			}
+			_ = stdin.Close()
+			if got := <-code; got != 0 || diagnostics.String() != fmt.Sprintf(wordsDrained, c.unresolved) {
+				t.Fatal(got, diagnostics.String())
+			}
+		})
+	}
+}
+
+// A client that reads nothing while answers pile up is given up: the server
+// says so and ends by itself.
+func TestAFullQueueEndsTheServer(t *testing.T) {
+	e := newEngine()
+	close(e.held)
+	// Nine of these are more than the queue holds.
+	e.listed = []byte(`{"tools":[],"v":"` + strings.Repeat("x", maximumQueued/8) + `"}`)
+	in, stdin := io.Pipe()
+	stdout, out := io.Pipe()
+	t.Cleanup(func() { _, _ = stdout.Close(), stdin.Close() })
+	var diagnostics bytes.Buffer
+	code := make(chan int, 1)
+	go func() { code <- e.run([]string{"--launch-contract", "file"}, in, out, &diagnostics) }()
+	go func() {
+		// One effect, whose answer is queued first, then the lists.
+		lines := said("1", "tools/call", `"name":"effect"`) + "\n"
+		if _, err := io.WriteString(stdin, lines); err != nil {
+			return
+		}
+		<-e.begun
+		for i := range 9 {
+			if _, err := io.WriteString(stdin, said(fmt.Sprint(i+2), "tools/list", "")+"\n"); err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case got := <-code:
+		if got != 0 || diagnostics.String() != wordsTrouble+fmt.Sprintf(wordsDrained, true) {
+			t.Fatal(got, diagnostics.String())
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the server goes on")
 	}
 }
