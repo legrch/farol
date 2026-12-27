@@ -256,15 +256,15 @@ func ReleaseClosedInstallation(buildID string) updatercommand.InstallationDepend
 		if err != nil {
 			return deliverysvc.Installation{}, err
 		}
-		return ReleaseInstallation(buildID, request.ProfileMarkerSHA256, loan), nil
+		return ReleaseInstallation(buildID, request, loan), nil
 	})
 }
 
 // ReleaseInstallation borrows the same trusted selection for one command.
 // All claims and I/O are deferred until the local route has been consumed.
-func ReleaseInstallation(buildID, markerSHA256 string, loan updaternative.PackageLoan) deliverysvc.Installation {
+func ReleaseInstallation(buildID string, request updaterdomain.Installation, loan updaternative.PackageLoan) deliverysvc.Installation {
 	borrow := loan.Bind(buildID)
-	initiator := ReleaseInitiator(markerSHA256)
+	initiator := ReleaseInitiator(request.ProfileMarkerSHA256)
 	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
 		return borrow(ctx, manifest, func(pkg updaternative.LocalPackage) error {
 			return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {

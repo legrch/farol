@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { promotionUserData } from "../../tooling/promotion-obligations.mjs";
+import { prepareClosedUpdate } from "../../tooling/supervised-update-launch.mjs";
 import { qualifyClosedProfile } from "../../tooling/supervised-update-profile.mjs";
 
 // Real existing-only storage reader over disposable markers. The OS account
@@ -11,6 +12,25 @@ import { qualifyClosedProfile } from "../../tooling/supervised-update-profile.mj
 const qualify = vi.hoisted(() => vi.fn());
 vi.mock("../../apps/desktop/bridge/profile.ts", () => ({
   qualifyProfileLaunch: qualify,
+}));
+
+const launch = vi.hoisted(() => ({
+  capture: vi.fn(),
+  directories: vi.fn(),
+  verifyExecutable: vi.fn(),
+  spawn: vi.fn(),
+}));
+vi.mock("node:child_process", () => ({ spawn: launch.spawn }));
+vi.mock("../../tooling/supervised-update-resources.mjs", () => ({
+  captureClosedUpdateResources: launch.capture,
+}));
+vi.mock("../../tooling/supervised-update-directories.mjs", () => ({
+  withClosedDirectories: launch.directories,
+}));
+vi.mock("../../src/pkg/kernel/infra/artifact.ts", () => ({
+  createCoreArtifactVerifier: () => ({
+    verifyCoreExecutable: launch.verifyExecutable,
+  }),
 }));
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform");
@@ -74,8 +94,11 @@ it.each([1, 2])(
   (version) => {
     writeMarker({ schema: `farol-native-profile/${version}` });
     const original = fs.readFileSync(marker);
-    const owner = qualifyClosedProfile();
     const { dev, ino } = fs.lstatSync(marker, { bigint: true });
+    const opened = vi.spyOn(fs, "openSync");
+    const release = vi.spyOn(fs, "closeSync");
+    const owner = qualifyClosedProfile();
+    const fd = retainedMarker(opened);
     const expected = createHash("sha256")
       .update(
         Buffer.concat([
@@ -92,14 +115,18 @@ it.each([1, 2])(
       state: "qualified",
       binding: { ...selection, ...identity },
     });
+    expect(fs.fstatSync(fd, { bigint: true })).toMatchObject({ dev, ino });
     expect(owner.beforeSpawn()).toMatchObject({
       code: "PROFILE_LAUNCH_CONSUMED",
     });
+    expect(fs.fstatSync(fd, { bigint: true })).toMatchObject({ dev, ino });
+    expect(release).not.toHaveBeenCalledWith(fd);
     expect(beforeSpawn).toHaveBeenCalledTimes(1);
     expect(close).not.toHaveBeenCalled();
     const closed = owner.close();
     expect(closed).toEqual({ state: "closed" });
     expect(owner.close()).toBe(closed);
+    expectReleasedOnce(release, fd);
     expect(close).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync(marker)).toEqual(original);
     expect(fs.readdirSync(path.join(root, "computer"))).toEqual([]);
@@ -312,6 +339,64 @@ function retainedMarker(opened) {
   );
   return opened.mock.results[index].value;
 }
+
+function expectReleasedOnce(release, fd) {
+  expect(release.mock.calls.filter(([value]) => value === fd)).toHaveLength(1);
+  expect(() => fs.fstatSync(fd)).toThrow(
+    expect.objectContaining({ code: "EBADF" }),
+  );
+}
+
+it("refuses a marker swapped during remember before the supervisor can spawn", async () => {
+  const build = { buildId: "a".repeat(64) };
+  const request = {
+    privateDirectory: "/fixture/private",
+    recoveryParent: "/fixture/recovery",
+  };
+  const check = vi.fn();
+  launch.capture.mockResolvedValueOnce({
+    app: "/fixture/Farol.app",
+    verify: async () => true,
+    withClosedUpdate(input, profileMarkerSha256, use) {
+      return use({
+        frame: JSON.stringify({
+          ...input,
+          selection: { expected: build },
+          profileMarkerSha256,
+        }),
+        recoveryRoot: "/fixture/recovery/pair",
+        goCoreBuild: build,
+        goCoreArtifact: { build, binary: { path: "farol-backend" } },
+      });
+    },
+  });
+  launch.directories.mockImplementationOnce(async (_, __, use) =>
+    use({ check }),
+  );
+  launch.verifyExecutable.mockReturnValueOnce("/fixture/farol-backend");
+  const run = await prepareClosedUpdate({ expected: build });
+  const { dev, ino } = fs.lstatSync(marker, { bigint: true });
+  const opened = vi.spyOn(fs, "openSync");
+  const release = vi.spyOn(fs, "closeSync");
+  const remember = vi.fn(() => {
+    replaceMarker();
+    return true;
+  });
+  const { result, settled } = run(request, remember);
+  await expect(result).rejects.toThrow(/^UPDATE_CLOSED_LAUNCH_REFUSED$/u);
+  await settled;
+  expect(remember).toHaveBeenCalledExactlyOnceWith("/fixture/recovery/pair");
+  expect(fs.lstatSync(marker, { bigint: true })).not.toMatchObject({
+    dev,
+    ino,
+  });
+  expect(launch.verifyExecutable).toHaveBeenCalledOnce();
+  expect(check).toHaveBeenCalledOnce();
+  expect(beforeSpawn).not.toHaveBeenCalled();
+  expect(launch.spawn).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+  expectReleasedOnce(release, retainedMarker(opened));
+});
 
 it("releases the descriptor on refusal even when the bridge loses custody", () => {
   const opened = vi.spyOn(fs, "openSync");

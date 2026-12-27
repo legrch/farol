@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -82,29 +83,8 @@ func TestInstallationTransport(t *testing.T) {
 			metadata := []byte("{\"fixture\":true}\n")
 			must(os.WriteFile(filepath.Join(root, "artifact.json"), metadata, 0600))
 			app, artifact := open("Farol.app"), open("artifact.json")
-			identity := func(f *os.File) map[string]string {
-				st, err := descriptor.Stat(int(f.Fd()))
-				must(err)
-				return map[string]string{"device": fmt.Sprint(st.Dev), "inode": fmt.Sprint(st.Ino)}
-			}
-			m := selection.Manifest{
-				Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.OwnerBeta,
-				Product: "Farol", BundleID: "io.github.legrch.farol", Version: "0.2.0-owner.beta.1", BuildVersion: "15",
-				SourceCommit: strings.Repeat("c", 40), SourceTreeDigest: strings.Repeat("d", 64),
-				BuildID: strings.Repeat("b", 64), ArtifactSha256: strings.Repeat("e", 64), ArchiveSha256: strings.Repeat("f", 64),
-				ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
-			}
-			wire := map[string]any{
-				"profileMarkerSha256": strings.Repeat("5", 64),
-				"schema":              "farol.closed-update/1", "recoveryId": strings.Repeat("4", 32), "archivePath": filepath.Join(root, m.ArchiveName),
-				"manifest": m, "privateDirectory": filepath.Join(root, "private"), "recoveryParent": filepath.Join(root, "recovery"),
-				"expectedSource": map[string]string{"version": transportSource.Version, "buildId": transportSource.BuildID, "digest": transportSource.Digest},
-				"selection": map[string]any{
-					"schema": "farol.closed-package/1", "appPath": app.Name(), "artifactFile": artifact.Name(),
-					"appIdentity": identity(app), "artifactIdentity": identity(artifact), "metadataSha256": fmt.Sprintf("%x", sha256.Sum256(metadata)),
-					"expected": map[string]string{"version": m.Version, "buildVersion": m.BuildVersion, "buildId": m.BuildID, "sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "artifactSha256": m.ArtifactSha256},
-				},
-			}
+			m := transportManifest()
+			wire := installationFrame(t, root, strings.Repeat("5", 64), m, app, artifact, metadata)
 			if tc.name == "crossed metadata" {
 				must(os.WriteFile(filepath.Join(root, "other.json"), metadata, 0600))
 				artifact = open("other.json")
@@ -118,7 +98,7 @@ func TestInstallationTransport(t *testing.T) {
 			must(err)
 			defer reader.Close()
 			defer writer.Close()
-			id := identity(open("."))
+			id := transportFileID(t, open("."))
 			flags := []string{"--profile", "fixture", "--profile-root", root, "--profile-device", id["device"], "--profile-inode", id["inode"], "--expected-build", m.BuildID}
 			if tc.name == "bad flags" {
 				flags = append(flags, "--profile", "other")
@@ -252,4 +232,138 @@ func runInstallationChild(args []string) {
 		}
 	}
 	os.Exit(code)
+}
+
+func transportManifest() selection.Manifest {
+	return selection.Manifest{
+		Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.OwnerBeta,
+		Product: "Farol", BundleID: "io.github.legrch.farol", Version: "0.2.0-owner.beta.1", BuildVersion: "15",
+		SourceCommit: strings.Repeat("c", 40), SourceTreeDigest: strings.Repeat("d", 64),
+		BuildID: strings.Repeat("b", 64), ArtifactSha256: strings.Repeat("e", 64), ArchiveSha256: strings.Repeat("f", 64),
+		ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
+	}
+}
+
+func transportFileID(t *testing.T, f *os.File) map[string]string {
+	t.Helper()
+	st, err := descriptor.Stat(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{"device": fmt.Sprint(st.Dev), "inode": fmt.Sprint(st.Ino)}
+}
+
+func installationFrame(t *testing.T, root, marker string, m selection.Manifest, app, artifact *os.File, metadata []byte) map[string]any {
+	return map[string]any{
+		"profileMarkerSha256": marker,
+		"schema":              "farol.closed-update/1", "recoveryId": strings.Repeat("4", 32), "archivePath": filepath.Join(root, m.ArchiveName),
+		"manifest": m, "privateDirectory": filepath.Join(root, "private"), "recoveryParent": filepath.Join(root, "recovery"),
+		"expectedSource": map[string]string{"version": transportSource.Version, "buildId": transportSource.BuildID, "digest": transportSource.Digest},
+		"selection": map[string]any{
+			"schema": "farol.closed-package/1", "appPath": app.Name(), "artifactFile": artifact.Name(),
+			"appIdentity": transportFileID(t, app), "artifactIdentity": transportFileID(t, artifact), "metadataSha256": fmt.Sprintf("%x", sha256.Sum256(metadata)),
+			"expected": map[string]string{"version": m.Version, "buildVersion": m.BuildVersion, "buildId": m.BuildID, "sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "artifactSha256": m.ArtifactSha256},
+		},
+	}
+}
+
+// The fixture owns the real Computer lock. EWOULDBLOCK distinguishes an
+// unchanged marker reaching the nonblocking claim from an earlier refusal.
+// No app, profile or archive outside the disposable home is selected.
+func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
+	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
+		t.Setenv("TMPDIR", dir)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	must(err)
+	for dir := home; ; dir = filepath.Dir(dir) {
+		var st unix.Stat_t
+		must(unix.Lstat(dir, &st))
+		if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
+			t.Skip("host temporary directory ancestry does not permit the physical profile walk")
+		}
+		if dir == "/" {
+			break
+		}
+	}
+	state := filepath.Join(home, "Library/Application Support/io.github.legrch.farol/farol-state")
+	root := filepath.Join(state, "go-core")
+	for _, name := range []string{
+		filepath.Join(home, "Applications/Farol.app"), filepath.Join(home, "Farol.app"),
+		filepath.Join(home, "private"), filepath.Join(home, "recovery"),
+		filepath.Join(filepath.Dir(state), "installed-updates"),
+		filepath.Join(root, "computer"), filepath.Join(root, "task"), filepath.Join(root, "chat"),
+	} {
+		must(os.MkdirAll(name, 0700))
+	}
+	open := func(path string) *os.File {
+		f, err := os.Open(path)
+		must(err)
+		t.Cleanup(func() { _ = f.Close() })
+		return f
+	}
+	lockPath := filepath.Join(root, "computer", "computer-access.lock")
+	must(os.WriteFile(lockPath, nil, 0600))
+	lock, err := os.OpenFile(lockPath, os.O_RDWR, 0)
+	must(err)
+	defer lock.Close()
+	must(unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB))
+	var rs unix.Stat_t
+	must(unix.Stat(root, &rs))
+	binding := profile.Binding{Root: root, ProfileID: "fixture", Device: uint64(rs.Dev), Inode: rs.Ino}
+	marker := filepath.Join(root, "profile.json")
+	data := []byte("{\"schema\":\"farol-native-profile/2\",\"profileId\":\"fixture\",\"computerId\":\"original\"}\n")
+	must(os.WriteFile(marker, data, 0600))
+	pin := open(marker)
+	id := transportFileID(t, pin)
+	digest := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "farol.profile-marker/1\n%s\n%s\n%s", id["device"], id["inode"], data)))
+	metadata := []byte("{\"fixture\":true}\n")
+	artifactFile := filepath.Join(home, "artifact.json")
+	must(os.WriteFile(artifactFile, metadata, 0600))
+	app, artifact := open(filepath.Join(home, "Farol.app")), open(artifactFile)
+	archive := bytes.Repeat([]byte{1}, 123)
+	m := transportManifest()
+	m.ArchiveSha256 = fmt.Sprintf("%x", sha256.Sum256(archive))
+	must(os.WriteFile(filepath.Join(home, m.ArchiveName), archive, 0600))
+	raw, err := json.Marshal(installationFrame(t, home, digest, m, app, artifact, metadata))
+	must(err)
+	request, err := inputnative.DecodeClosedUpdate(raw, m.BuildID)
+	must(err)
+	files := native.PackageFiles{Home: home, Location: "legacy", Binding: binding, Application: app, Metadata: artifact,
+		Private: open(request.PrivateDirectory), Recovery: open(request.RecoveryParent), RecoveryID: request.RecoveryID, Selection: request.Selection}
+	check := func(wantClaim bool) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		var result error
+		if runtime.GOOS == "darwin" {
+			service := container.ReleaseInstallation(m.BuildID, request, native.NewPackageLoan(files))
+			result = service.WithOwner(ctx, request.Source, request.ArchivePath, request.Manifest, func(context.Context, deliverysvc.LocalUpdate) error {
+				t.Fatal("entered installation while Computer was held")
+				return nil
+			})
+		} else {
+			// The package path is Darwin only. Exercise the same physical
+			// lifetime composition without the preceding package checks.
+			result = container.ReleaseInitiator(request.ProfileMarkerSHA256).Local(ctx, home, "legacy", binding, func(context.Context, *native.LocalOwners) error {
+				t.Fatal("entered local owner while Computer was held")
+				return nil
+			})
+		}
+		if result == nil || errors.Is(result, unix.EWOULDBLOCK) != wantClaim || ctx.Err() != nil {
+			t.Fatalf("want claim=%t, result=%v, context=%v", wantClaim, result, ctx.Err())
+		}
+	}
+	check(true)
+	must(os.WriteFile(marker, bytes.Replace(data, []byte("original"), []byte("different"), 1), 0600))
+	check(false)
+	must(os.WriteFile(marker+".new", data, 0600))
+	must(os.Rename(marker+".new", marker))
+	check(false)
 }
