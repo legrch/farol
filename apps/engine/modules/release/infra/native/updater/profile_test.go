@@ -434,3 +434,155 @@ func TestLocalDrainHeldInsideAllOwners(t *testing.T) {
 		})
 	}
 }
+
+// A transferred helper remains the owner even when the caller can no longer
+// accept its result. The symbolic protocol uses real pipes and a real child.
+func TestLocalOwnersJoinRetainedChildBeforeRelease(t *testing.T) {
+	for _, mode := range []string{"cancel after continue", "final drain check"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			p, _ := localFixture(t)
+			child, identity, gate := childExitFixture(t, "gate")
+			claim := &lifetimeFixture{}
+			drainClosed := make(chan struct{})
+			changed := false
+			refused := make(chan struct{}, 1)
+			drain := &drainFixture{check: func() error {
+				if changed {
+					select {
+					case refused <- struct{}{}:
+					default:
+					}
+					return errors.New("drain changed")
+				}
+				return nil
+			}, close: func() error {
+				select {
+				case <-child.state.done:
+				default:
+					t.Error("released before the original Wait completed")
+				}
+				close(drainClosed)
+				return nil
+			}}
+			i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
+			transferred := make(chan error, 1)
+			done := make(chan error, 1)
+			frames := make(chan string, 1)
+			go func() {
+				done <- i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+					o.local.drain = drain
+					id, err := o.LeaseIdentity(active)
+					if err != nil {
+						return err
+					}
+					process := NewOwnedProcess(nil)
+					x := o.Sender(process).(localExchange)
+					starts := 0
+					x.start = func(_ context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+						starts++
+						process.state.attempted.Store(true)
+						process.state.launched = true
+						process.state.exit = child
+						close(process.state.started)
+						copies := make([]*os.File, 0, 3)
+						for _, index := range []int{0, 1, 3} {
+							fd, e := unix.FcntlInt(files[index].Fd(), unix.F_DUPFD_CLOEXEC, 3)
+							if e != nil {
+								for _, copy := range copies {
+									_ = copy.Close()
+								}
+								return release.HelperSelfIdentity{}, e
+							}
+							copies = append(copies, os.NewFile(uintptr(fd), "symbolic child"))
+						}
+						go func() {
+							defer copies[0].Close()
+							defer copies[1].Close()
+							defer copies[2].Close()
+							request, e := io.ReadAll(copies[0])
+							if e != nil || string(request) != "request" {
+								frames <- "bad request"
+								return
+							}
+							_, _ = copies[1].Write([]byte("ack"))
+							_ = copies[1].Close()
+							frame, e := io.ReadAll(copies[2])
+							if e != nil {
+								frames <- "read error"
+								return
+							}
+							frames <- string(frame)
+						}()
+						return identity, nil
+					}
+					send := func() error {
+						return x.Exchange(active, []byte("request"), id, release.Build{}, func(context.Context) error { return nil }, func(context.Context, release.HelperSelfIdentity) error { return nil }, func(_ context.Context, _ release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+							if string(ack) != "ack" {
+								return nil, errors.New("bad ack")
+							}
+							return []byte("continue"), nil
+						})
+					}
+					err = send()
+					if err == nil && (send() == nil || starts != 1) {
+						err = errors.New("replayed exchange")
+					}
+					if mode == "cancel after continue" {
+						cancel()
+					} else {
+						changed = true
+					}
+					transferred <- err
+					return err
+				})
+			}()
+			timeout := time.After(7 * time.Second)
+			select {
+			case err := <-transferred:
+				if err != nil {
+					t.Fatal("exchange", err)
+				}
+			case err := <-done:
+				t.Fatal("returned before transfer", err)
+			case <-timeout:
+				t.Fatal("no transfer")
+			}
+			select {
+			case frame := <-frames:
+				if frame != "continue" {
+					t.Fatal("continuation", frame)
+				}
+			case <-timeout:
+				t.Fatal("no continuation")
+			}
+			if mode == "final drain check" {
+				select {
+				case <-refused:
+				case <-timeout:
+					t.Fatal("final drain check was skipped")
+				}
+			}
+			select {
+			case <-drainClosed:
+				t.Fatal("drain released while child alive")
+			case err := <-done:
+				t.Fatal("owners released while child alive", err)
+			default:
+			}
+			if _, err := gate.Write([]byte{1}); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				var unknown interface{ Uncertain() bool }
+				if !errors.As(err, &unknown) || !unknown.Uncertain() || claim.closed != 1 || drain.closed != 1 {
+					t.Fatal("cleanup", err, claim.closed, drain.closed)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("child was not joined")
+			}
+		})
+	}
+}
