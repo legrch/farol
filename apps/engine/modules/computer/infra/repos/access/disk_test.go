@@ -402,3 +402,85 @@ func TestClaimExistingConcurrentCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Duplicate shares the held open file description, without reopening the path.
+func TestClaimDuplicateRetainsLock(t *testing.T) {
+	root := privateAccessRoot(t)
+	if err := os.WriteFile(filepath.Join(root, lockName), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := ClaimExisting(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := claim.Duplicate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags, err := unix.FcntlInt(duplicate.Fd(), unix.F_GETFD, 0)
+	if err != nil || flags&unix.FD_CLOEXEC == 0 {
+		t.Fatal("duplicate lacks close-on-exec", err)
+	}
+	if err := claim.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := ClaimExisting(context.Background(), root); err == nil {
+		other.Close()
+		t.Fatal("duplicate did not retain lock")
+	}
+	if err := duplicate.Close(); err != nil {
+		t.Fatal(err)
+	}
+	other, err := ClaimExisting(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaimDuplicateRejectsInvalid(t *testing.T) {
+	for _, claim := range []*Claim{nil, {}, {state: &claimState{}}} {
+		if file, err := claim.Duplicate(); err == nil || file != nil {
+			t.Fatal("invalid claim accepted")
+		}
+	}
+	for _, replacement := range []string{"closed", "lock", "directory"} {
+		t.Run(replacement, func(t *testing.T) {
+			root := privateAccessRoot(t)
+			lock := filepath.Join(root, lockName)
+			if err := os.WriteFile(lock, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			claim, err := ClaimExisting(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer claim.Close()
+			switch replacement {
+			case "closed":
+				if err := claim.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "lock":
+				if err := os.Rename(lock, lock+"-old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(lock, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "directory":
+				if err := os.Rename(root, root+"-old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(root, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if file, err := claim.Duplicate(); err == nil || file != nil {
+				t.Fatal("invalid identity accepted")
+			}
+		})
+	}
+}

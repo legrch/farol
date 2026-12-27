@@ -5,6 +5,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -86,6 +87,27 @@ func (c *Claim) Check() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.check()
+}
+
+// Duplicate retains the exclusive lifetime lock until the caller closes the file.
+func (c *Claim) Duplicate() (*os.File, error) {
+	if c == nil || c.state == nil {
+		return nil, domain.ErrLock
+	}
+	s := c.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.check(); err != nil {
+		return nil, err
+	}
+	fd, err := unix.FcntlInt(uintptr(s.lock), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, domain.Unverified(err)
+	}
+	if err := s.check(); err != nil {
+		return nil, errors.Join(err, unix.Close(fd))
+	}
+	return os.NewFile(uintptr(fd), domain.Lock), nil
 }
 
 func (s *claimState) close() error {

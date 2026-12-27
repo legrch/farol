@@ -100,6 +100,31 @@ func (c *Claim) Check() error {
 	return c.state.disk.check()
 }
 
+// Duplicate returns a close-on-exec duplicate of the held lock description.
+// The caller owns the returned file and must close it without unlocking it.
+func (c *Claim) Duplicate() (*os.File, error) {
+	if c == nil || c.state == nil {
+		return nil, refuse()
+	}
+	c.state.mu.Lock()
+	defer c.state.mu.Unlock()
+	d := c.state.disk
+	if d == nil {
+		return nil, refuse()
+	}
+	if err := d.check(); err != nil {
+		return nil, err
+	}
+	fd, err := unix.FcntlInt(uintptr(d.lock), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, refuse(err)
+	}
+	if err := d.check(); err != nil {
+		return nil, refuse(err, unix.Close(fd))
+	}
+	return os.NewFile(uintptr(fd), lockName), nil
+}
+
 // Close releases the claim once, including when called through copies.
 func (c *Claim) Close() error {
 	if c == nil || c.state == nil {
