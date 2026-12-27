@@ -323,3 +323,30 @@ func TestSettlementUsesClaimAndOriginalLegacyBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestOfferNewCannotFollowCopiedPendingIntoReplacementRoot(t *testing.T) {
+	root, r := updateRoot(t), New()
+	expected := localPending(t, root)
+	prior := content(t, root, intentFile)
+	owner, err := r.Claim(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Release()
+	r.system.sync = func(file *os.File) error {
+		if err := os.Rename(root, root+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, intentFile), []byte(prior), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return file.Sync()
+	}
+	value := delivery.Ready{Handle: "/h", ID: id, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: digest, Version: "1.0.0", ArchiveSize: 7}}
+	if record, err := r.ForOwner(owner).OfferNew(root, value, expected); err == nil || record != "" || names(t, root) != intentFile || names(t, root+".old") != intentFile || content(t, root, intentFile) != prior {
+		t.Fatal("published after replacement", record, err)
+	}
+}

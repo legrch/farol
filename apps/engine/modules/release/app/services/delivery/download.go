@@ -33,6 +33,17 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	if chosen == nil || chosen.Manifest.BuildID != command.BuildID {
 		return nil, delivery.Refuse(delivery.CandidateMissing)
 	}
+	if ctx.Err() != nil {
+		return nil, delivery.Refuse(delivery.Cancelled)
+	}
+	leave, err := s.enter(ctx, command.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	if s.Fresh == nil || s.Records.Offered(command.Root) {
+		return nil, delivery.Uncertain(delivery.StagingUnknown)
+	}
 	return s.acquire(ctx, command, chosen.Manifest, chosen.Notes, func(folder string, archive download.Archive) (string, error) {
 		return s.Archives.Bring(ctx, folder, chosen.ArchiveAsset.URL, archive, command.Received)
 	})
@@ -75,35 +86,51 @@ func (s *Service) acquire(ctx context.Context, command DownloadCommand, m select
 
 // allocate writes the record, makes the folder and writes which one it is.
 func (s *Service) allocate(root string, intent delivery.Intent, local bool) error {
-	begin := s.Records.Begin
-	if local {
-		begin = s.Fresh.ReserveNew
-	}
+	fresh := s.Fresh.ForOwner(s.owner)
 	made := intent.Folder
+	begin := fresh.ReserveNew
 	err := begin(root, intent)
 	if err == nil {
 		var identity delivery.Identity
-		if identity, err = s.Folders.Make(root, made.Name()); err == nil {
+		_, initialDigest, readErr := s.Records.PendingRecord(root)
+		if readErr != nil || !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(root, intent) {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if identity, err = s.Folders.GuardFolders(s.owner, initialDigest).Make(root, made.Name()); err == nil {
 			made.Identity = &identity
 			err = begin(root, intent)
 		}
 	}
 	if err == nil {
+		if !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(root, intent) {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
 		return nil
 	}
 	if local {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	// Nothing was asked and no child was started, so what is there is this
-	// call's own and empty.
-	if s.Folders.Drop(root, made.Name()) != nil {
+	// A failed allocation can have left either the initial intent or its
+	// successor. Never remove a folder when its creation was not confirmed.
+	pending, digest, unread := s.Records.PendingRecord(root)
+	if unread != nil || !s.owner.Current(s.priorRoot()) {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	pending, unread := s.Records.Pending(root)
-	if unread != nil {
-		return delivery.Uncertain(delivery.StagingUnknown)
-	}
-	if pending != nil && pending.Folder != nil && pending.Folder.ID == made.ID && s.Records.Settle(root) != nil {
+	if pending != nil {
+		prior := *made
+		prior.Identity = nil
+		initial := intent
+		initial.Folder = &prior
+		if !fresh.OwnsNew(root, initial) && !fresh.OwnsNew(root, intent) {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if made.Identity != nil && s.Folders.GuardFolders(s.owner, digest).Drop(root, made.Name()) != nil {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if s.Records.SettlePair(root, digest, "", s.owner) != nil {
+			return delivery.Uncertain(delivery.StagingUnknown)
+		}
+	} else if made.Identity != nil {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return s.unwritten(err)
@@ -129,15 +156,18 @@ func (s *Service) receive(ctx context.Context, command DownloadCommand, intent d
 	// A child may leave something in the folder from here on, so the record says
 	// so first.
 	intent.Folder.Step = delivery.Verifying
-	begin := s.Records.Begin
-	if command.local {
-		begin = s.Fresh.ReserveNew
-	}
-	if err := begin(command.Root, intent); err != nil {
+	fresh := s.Fresh.ForOwner(s.owner)
+	if err := fresh.ReserveNew(command.Root, intent); err != nil {
 		if command.local {
 			return "", nil, delivery.Uncertain(delivery.StagingUnknown)
 		}
+		if !fresh.OwnsNew(command.Root, intent) {
+			intent.Folder.Step = delivery.Downloading
+		}
 		return "", nil, s.unwritten(err)
+	}
+	if !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(command.Root, intent) {
+		return "", nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	// The records may have changed while the archive came in.
 	if err := s.follows(command.Root, command.Image, m); err != nil {
@@ -159,19 +189,11 @@ func (s *Service) release(command DownloadCommand, intent delivery.Intent, why e
 	if !errors.As(why, &failure) || failure.Unknown {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	settle := s.Records.Settle
-	retire := s.Folders.Retire
-	if command.local {
-		_, digest, err := s.Records.PendingRecord(root)
-		if err != nil || !s.owner.Current(s.priorRoot()) || !s.Fresh.OwnsNew(root, intent) {
-			return delivery.Uncertain(delivery.StagingUnknown)
-		}
-		retire = s.Folders.GuardFolders(s.owner, digest).Retire
-		settle = func(root string) error { return s.Fresh.SettleNew(root, intent, "", s.owner) }
+	_, digest, err := s.Records.PendingRecord(root)
+	if err != nil || !s.owner.Current(s.priorRoot()) || !s.Fresh.OwnsNew(root, intent) {
+		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	// Everything this call started has ended, which is what allows it to remove
-	// the folder without a cleanup having judged it.
-	if retire(root, made.Name(), *made.Identity) != nil || settle(root) != nil {
+	if s.Folders.GuardFolders(s.owner, digest).Retire(root, made.Name(), *made.Identity) != nil || s.Fresh.SettleNew(root, intent, "", s.owner) != nil {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return failure

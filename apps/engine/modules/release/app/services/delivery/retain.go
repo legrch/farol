@@ -14,15 +14,27 @@ type RetainResult struct{ Record string }
 
 // Retain records the downloaded update as ready. The archive stays and is
 // verified again before it is installed; the unpacked package goes.
-func (s *Service) Retain(_ context.Context, command RetainCommand) (*RetainResult, error) {
+func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainResult, error) {
 	held := s.opened
 	if held == nil || held.preparing || held.id == "" || held.root != command.Root || held.handle != command.Handle {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
-	record, err := s.Records.Offer(held.root, delivery.Ready{Handle: held.handle, ID: held.id, Manifest: held.release, Notes: held.notes})
+	if ctx.Err() != nil {
+		return nil, delivery.Refuse(delivery.Cancelled)
+	}
+	if s.Fresh == nil {
+		return nil, unknown
+	}
+	leave, err := s.enter(ctx, held.root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	current := func() bool { return ctx.Err() == nil && s.owner.Current(s.priorRoot()) }
+	record, err := s.Fresh.ForOwner(s.owner).OfferNew(held.root, delivery.Ready{Handle: held.handle, ID: held.id, Manifest: held.release, Notes: held.notes}, held.intent)
 	if err == nil {
-		if s.discard() != nil || s.Records.Settle(held.root) != nil {
+		if record == "" || !current() || s.discard() != nil || !current() || s.Fresh.SettleNew(held.root, held.intent, record, s.owner) != nil || !current() {
 			return nil, unknown
 		}
 		return &RetainResult{Record: record}, nil
@@ -32,11 +44,11 @@ func (s *Service) Retain(_ context.Context, command RetainCommand) (*RetainResul
 	if s.Records.Offered(held.root) {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
-	pending, unread := s.Records.Pending(held.root)
-	if unread != nil || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
+	pending, digest, unread := s.Records.PendingRecord(held.root)
+	if unread != nil || pending == nil || pending.Folder == nil || !current() || !s.Fresh.OwnsNew(held.root, held.intent) || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
 		return nil, unknown
 	}
-	if s.Folders.Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Records.Settle(held.root) != nil {
+	if !current() || !s.Fresh.OwnsNew(held.root, held.intent) || s.Folders.GuardFolders(s.owner, digest).Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Fresh.SettleNew(held.root, held.intent, "", s.owner) != nil || !current() {
 		return nil, unknown
 	}
 	if s.Records.NoRoom(err) {

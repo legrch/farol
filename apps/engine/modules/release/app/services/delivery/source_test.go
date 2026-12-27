@@ -63,6 +63,7 @@ func (h localImportHost) BringLocal(_ context.Context, folder, path string, arch
 	return at + "/handle", h.step("local")
 }
 
+func (h localImportHost) ForOwner(repo.DeliveryOwner) repo.FreshOffers { return h }
 func (h localImportHost) ReserveNew(root string, next delivery.Intent) error {
 	f := *next.Folder
 	if f.Identity == nil {
@@ -88,7 +89,11 @@ func (h localImportHost) OwnsNew(_ string, expected delivery.Intent) bool {
 }
 
 func (h localImportHost) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
-	if h.ready != nil || !reflect.DeepEqual(h.pending, &expected) {
+	if h.ready != nil {
+		_ = h.step("offer")
+		return "", errDisk
+	}
+	if !reflect.DeepEqual(h.pending, &expected) {
 		return "", errDisk
 	}
 	return h.Offer(root, value)

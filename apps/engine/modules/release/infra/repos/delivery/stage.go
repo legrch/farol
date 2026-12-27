@@ -81,7 +81,8 @@ func (r *Repo) Make(root, name string) (delivery.Identity, error) {
 		return delivery.Identity{}, err
 	}
 	defer func() { _ = directory.Close() }()
-	trace.Step("mkdir download")
+	if !r.admitted(directory){return delivery.Identity{},errChanged}
+ trace.Step("mkdir download")
 	if err := unix.Mkdirat(int(directory.Fd()), name, 0o700); err != nil {
 		return delivery.Identity{}, err
 	}

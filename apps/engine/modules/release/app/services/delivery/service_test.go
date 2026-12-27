@@ -60,7 +60,7 @@ func newMachine() *machine {
 
 func (m *machine) service() *Service {
 	return New(Dependencies{
-		Search: m, Archives: m, Packages: m, Records: m, Updates: &m.update, Folders: m, Processes: m, Image: m, Slot: &m.update, Clock: m, ID: func() string { return name }, Pin: m.pin,
+		Search: m, Fresh: localImportHost{m}, Archives: m, Packages: m, Records: m, Updates: &m.update, Folders: m, Processes: m, Image: m, Slot: &m.update, Clock: m, ID: func() string { return name }, Pin: m.pin,
 	})
 }
 
@@ -410,4 +410,4 @@ func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwn
 	return m.Settle(root)
 }
 
-func (m *machine) GuardFolders(repo.DeliveryOwner, string) repo.DeliveryRemoval { return m }
+func (m *machine) GuardFolders(repo.DeliveryOwner, string) repo.PendingFolders { return m }

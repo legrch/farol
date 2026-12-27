@@ -71,13 +71,16 @@ func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Int
 	}
 	defer func() { _ = directory.Close() }()
 	at := int(directory.Fd())
+	if !r.admitted(directory) {
+		return "", errChanged
+	}
 	temporary := readyFile + "." + r.ID()[:24]
 	file, err := r.system.create(at, temporary)
 	if err != nil {
 		return "", err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		if !sameIntent(at, expected) {
+		if !sameIntent(at, expected) || !r.admitted(directory) {
 			err = errChanged
 		} else {
 			err = publishFresh(at, temporary)

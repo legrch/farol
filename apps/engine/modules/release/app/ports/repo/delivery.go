@@ -15,14 +15,8 @@ type DeliveryRecords interface {
 	// PendingRecord preserves the original digest even for earlier encodings.
 	PendingRecord(root string) (*delivery.Intent, string, error)
 	SettlePair(root, pending, ready string, owner DeliveryOwner) error
-	// Begin writes the record of a download, over the one that is there.
-	Begin(root string, intent delivery.Intent) error
-	// Settle removes the record of the download.
-	Settle(root string) error
-	// Interrupt keeps the record of a download whose folder was removed.
+	// InterruptPending keeps the record of a download whose folder was removed.
 	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending string) error
-	// Offer writes the update that is ready.
-	Offer(root string, ready delivery.Ready) (digest string, err error)
 	// Offered is false only when there is no record of a ready update.
 	Offered(root string) bool
 	// Fence records that an unpacked package could not be removed. A fence that
@@ -37,6 +31,7 @@ type DeliveryRecords interface {
 
 // FreshOffers publishes only when the profile has no previous offer.
 type FreshOffers interface {
+	ForOwner(DeliveryOwner) FreshOffers
 	ReserveNew(root string, next delivery.Intent) error
 	OwnsNew(root string, expected delivery.Intent) bool
 	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
@@ -61,16 +56,15 @@ type DeliveryOwner interface {
 type DeliveryFolders interface {
 	// Claim excludes startup recovery and preparation without waiting.
 	Claim(root string) (DeliveryOwner, error)
-	// Make makes the folder and says which one it is.
-	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.
 	Look(root, name string) (*DeliveryFound, error)
-	DeliveryRemoval
-	GuardFolders(owner DeliveryOwner, pending string) DeliveryRemoval
+	GuardFolders(owner DeliveryOwner, pending string) PendingFolders
 }
 
-// DeliveryRemoval can be restricted to a single pending download.
-type DeliveryRemoval interface {
+// PendingFolders permits changes only while the original intent is current.
+type PendingFolders interface {
+	// Make makes the folder and says which one it is.
+	Make(root, name string) (delivery.Identity, error)
 	// Drop removes a folder that is empty, or not there.
 	Drop(root, name string) error
 	// Retire renames the folder and removes it if it is still that one. One that

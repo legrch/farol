@@ -1,7 +1,10 @@
 package delivery
 
 import (
+	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 )
@@ -76,4 +79,88 @@ func TestDiscardIsForTheUnpackedPackageOnly(t *testing.T) {
 		}
 	}
 	m.took(t, "remove package")
+}
+
+// A different pending record must not be settled when unpacked cleanup returns.
+func TestRetainDoesNotSettleAReplacedPending(t *testing.T) {
+	for _, offerFails := range []bool{false, true} {
+		t.Run(map[bool]string{false: "offered", true: "offer refused"}[offerFails], func(t *testing.T) {
+			m := newMachine()
+			s := m.downloaded(t)
+			m.replaceAt = "remove package"
+			if offerFails {
+				m.fails["offer"] = errDisk
+			}
+			_, err := s.Retain(t.Context(), kept)
+			fails(t, err, delivery.StagingUnknown, true)
+			if m.pending == nil || m.pending.BuildID != "replacement" {
+				t.Errorf("replacement pending was settled: %+v", m.pending)
+			}
+			if len(m.folders) != 1 {
+				t.Errorf("archive was removed: %v", m.folders)
+			}
+		})
+	}
+}
+
+func TestCancelledRetainDoesNotMutateTheDownload(t *testing.T) {
+	m := newMachine()
+	s := m.downloaded(t)
+	pending := m.pending
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := s.Retain(ctx, kept)
+	fails(t, err, delivery.Cancelled, false)
+	m.took(t)
+	if m.pending != pending || m.ready != nil || len(m.folders) != 1 {
+		t.Errorf("cancelled retain changed download: pending=%+v ready=%+v folders=%v", m.pending, m.ready, m.folders)
+	}
+}
+
+type stalledRemoval struct {
+	unpacked
+	during func()
+}
+
+func (u stalledRemoval) Remove() error {
+	u.during()
+	return u.unpacked.Remove()
+}
+
+type exclusiveProfile struct {
+	*machine
+	active bool
+}
+
+func (p *exclusiveProfile) Claim(string) (repo.DeliveryOwner, error) {
+	if p.active {
+		return nil, errDisk
+	}
+	p.active = true
+	return p, nil
+}
+func (p *exclusiveProfile) Release() { p.active = false }
+
+func TestRetainKeepsClaimThroughCancelledDiscard(t *testing.T) {
+	m := newMachine()
+	s := m.downloaded(t)
+	profile := &exclusiveProfile{machine: m}
+	s.Folders = profile
+	next := m.service()
+	next.Folders = profile
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.opened.extraction = stalledRemoval{unpacked{machine: m}, func() {
+		cancel()
+		if got, err := next.Settle(t.Context(), starting(before, nil)); err == nil || got != nil {
+			t.Fatal("successor admitted while discarding")
+		}
+		m.pending = &delivery.Intent{BuildID: "new"}
+		m.ready = &delivery.Ready{ID: "new"}
+	}}
+	got, err := s.Retain(ctx, kept)
+	if got != nil || err == nil || profile.active || m.pending == nil || m.pending.BuildID != "new" || m.ready == nil || m.ready.ID != "new" || len(m.folders) != 1 {
+		t.Fatal(got, err, m.steps)
+	}
+	m.took(t, "offer", "remove package")
 }

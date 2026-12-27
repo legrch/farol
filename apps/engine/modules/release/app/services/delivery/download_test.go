@@ -87,7 +87,7 @@ func TestADownloadThatIsGivenUpAsksNothing(t *testing.T) {
 	_, err := s.Download(ctx, DownloadCommand{Root: root, BuildID: "build"})
 	fails(t, err, delivery.Cancelled, false)
 	m.clean(t)
-	m.took(t, "begin downloading", "make", "begin downloading made", "retire", "settle")
+	m.took(t)
 }
 
 func TestAProducerThatCannotNameItselfDownloadsNothing(t *testing.T) {
@@ -142,5 +142,21 @@ func TestADownloadWaitsForTheOpenedPackage(t *testing.T) {
 	m.took(t)
 	if s.opened != held {
 		t.Error("the opened package is no longer held")
+	}
+}
+
+func TestFailedDownloadDoesNotSettleAReplacedPending(t *testing.T) {
+	m := newMachine()
+	s := m.found(t)
+	replacement := &delivery.Intent{BuildID: "replacement"}
+	m.during = func() { m.pending = replacement }
+	m.fails["bring"] = download.Refuse(selection.NetworkFailure, "")
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+	fails(t, err, delivery.StagingUnknown, true)
+	if m.pending != replacement {
+		t.Errorf("replacement pending was settled: %+v", m.pending)
+	}
+	if len(m.folders) != 1 {
+		t.Errorf("archive was removed: %v", m.folders)
 	}
 }

@@ -130,7 +130,7 @@ func (r *Repo) guarded(owner repo.DeliveryOwner, pending string) *Repo {
 	return &copy
 }
 
-func (r *Repo) GuardFolders(owner repo.DeliveryOwner, pending string) repo.DeliveryRemoval {
+func (r *Repo) GuardFolders(owner repo.DeliveryOwner, pending string) repo.PendingFolders {
 	return r.guarded(owner, pending)
 }
 
@@ -165,6 +165,14 @@ func (r *Repo) Fence(root, handle string) error {
 		return err
 	}
 	return r.write(root, fenceFile, data)
+}
+
+func (r *Repo) ForOwner(owner repo.DeliveryOwner) repo.FreshOffers {
+	scoped := *r
+	scoped.guard = func(dir *os.File) bool {
+		return owner != nil && claimed(dir, owner) && r.readyMatches(int(dir.Fd()), "")
+	}
+	return &scoped
 }
 
 // ReserveNew advances an import only from its own preceding durable state.

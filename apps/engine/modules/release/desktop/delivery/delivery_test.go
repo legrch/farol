@@ -161,7 +161,7 @@ func (w *world) desktop(t *testing.T) *desktop {
 	t.Helper()
 	m := machine{}
 	return &desktop{t: t, Adapter: New(owner.New(owner.Dependencies{
-		Search: w, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
+		Search: w, Fresh: m, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
 	}), sweep.New(images{w: w}))}
 }
@@ -311,4 +311,14 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 func (machine) PendingRecord(string) (*delivery.Intent, string, error)      { return nil, "", nil }
 func (machine) SettlePair(string, string, string, repo.DeliveryOwner) error { return nil }
 
-func (m machine) GuardFolders(repo.DeliveryOwner, string) repo.DeliveryRemoval { return m }
+func (m machine) GuardFolders(repo.DeliveryOwner, string) repo.PendingFolders { return m }
+
+func (m machine) ForOwner(repo.DeliveryOwner) repo.FreshOffers        { return m }
+func (m machine) ReserveNew(root string, value delivery.Intent) error { return m.Begin(root, value) }
+func (machine) OwnsNew(string, delivery.Intent) bool                  { return true }
+func (m machine) OfferNew(root string, value delivery.Ready, _ delivery.Intent) (string, error) {
+	return m.Offer(root, value)
+}
+func (m machine) SettleNew(root string, _ delivery.Intent, _ string, _ repo.DeliveryOwner) error {
+	return m.Settle(root)
+}
