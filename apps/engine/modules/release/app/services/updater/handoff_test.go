@@ -79,7 +79,10 @@ func (f *senderFixture) Record(_ context.Context, op release.Operation, record s
 	}
 	return strings.Repeat("c", 64), nil
 }
-func (f *senderFixture) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
+func (f *senderFixture) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
+	if err := inspect(ctx); err != nil {
+		return err
+	}
 	f.exchangeCount++
 	f.events = append(f.events, "launch")
 	if string(request) != "request" || f.request.LeaseIdentity == nil || lease != *f.request.LeaseIdentity {
@@ -113,7 +116,7 @@ func senderSetup(t *testing.T) (*senderFixture, *updaterdomain.ClosedCommand) {
 	receipt := release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "start", LastQuitSHA256: "fresh", StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}
 	closure := updaterdomain.Closure{Receipt: receipt, Desktop: desktop, MarkerAbsent: true, Drained: true, ProcessGone: true}
 	lease := release.HelperIdentity{Device: "3", Inode: "4"}
-	location := "/Applications/Farol.app"
+	location := "shared"
 	req := release.HelperRequest{Action: "apply", InstallLocation: &location, OperationID: strings.Repeat("1", 32), Source: release.HelperBuild{Version: "1", BuildID: "source", Digest: "source"}, Target: release.HelperBuild{Version: "2", BuildID: "target", Digest: "target"}, PID: desktop.PID, ProcessStart: desktop.ProcessStart, Predecessor: &receipt, LeaseIdentity: &lease, StagedIdentity: release.HelperIdentity{Device: "5", Inode: "6"}, StagedBirth: "birth"}
 	c := updaterdomain.RequestClosedUpdate()
 	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) || !c.RequestQuit(desktop, "old") || !c.AdmitClosure(desktop, updaterdomain.Closure{}, closure) {
@@ -162,6 +165,9 @@ func TestSenderRejectsChangedProofAndNeverReplays(t *testing.T) {
 			command := SendCommand{Session: c, Input: []byte("request"), Record: strings.Repeat("a", 64)}
 			if _, err := s.Send(context.Background(), command); err == nil {
 				t.Fatal("expected refusal")
+			}
+			if (tc.changed == 1 || tc.mutate != nil) && (f.exchangeCount != 0 || f.records != 0) {
+				t.Fatal("started or wrote PID before admission", f.events)
 			}
 			for _, event := range f.events {
 				if event == "send" && (tc.changed == 1 || tc.changed == 2 || tc.fail == "record" || tc.fail == "duplicate digest" || tc.mutate != nil) {

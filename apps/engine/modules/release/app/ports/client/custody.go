@@ -100,11 +100,12 @@ type UpdaterCustody interface {
 }
 
 // OwnedExchange lends the promotion and installation locks to one measured
-// child. Before runs after the start but before the first request byte.
+// child. Inspect runs under both original deadlines before any launch.
+// Before runs after the start but before the first request byte.
 // Confirm receives the same child and its EOF-sealed ACK. Success proves
 // continuation was written and closed, never that the helper exited.
 type OwnedExchange interface {
 	Exchange(ctx context.Context, request []byte, lease release.HelperIdentity,
-		before func(context.Context, release.HelperSelfIdentity) error,
+		inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
 		confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error
 }

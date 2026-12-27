@@ -199,7 +199,7 @@ func TestOwnedSender(t *testing.T) {
 				}
 				return []byte("continue"), nil
 			}
-			err = sender.Exchange(ctx, []byte("request"), expected, before, confirm)
+			err = sender.Exchange(ctx, []byte("request"), expected, func(context.Context) error { return nil }, before, confirm)
 			if (mode == "ok") != (err == nil) {
 				t.Fatalf("mode %s: %v", mode, err)
 			}
@@ -245,7 +245,7 @@ func TestOwnedSender(t *testing.T) {
 					t.Fatalf("child did not observe sealed streams: %v", e)
 				}
 			}
-			if retry := sender.Exchange(ctx, []byte("request"), expected, before, confirm); retry == nil || starts != wantStarts {
+			if retry := sender.Exchange(ctx, []byte("request"), expected, func(context.Context) error { return nil }, before, confirm); retry == nil || starts != wantStarts {
 				t.Fatalf("unexpected replay: %v, starts=%d", retry, starts)
 			}
 			if started {
@@ -311,8 +311,56 @@ func TestOwnedSenderBoundsPromotionQueueBySlot(t *testing.T) {
 		t.Fatal("started")
 		return release.HelperSelfIdentity{}, nil
 	}}
-	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), func(context.Context, release.HelperSelfIdentity) error { return nil }, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
+	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), func(context.Context) error { t.Fatal("inspected before gate"); return nil }, func(context.Context, release.HelperSelfIdentity) error { return nil }, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
 	if err == nil || time.Now().Before(until) || time.Since(until) > time.Second || ctx.Err() != nil {
 		t.Fatal("missed slot deadline", err)
+	}
+}
+
+func TestOwnedSenderBoundsFirstInspectionBySlot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	state, slotPath := t.TempDir(), t.TempDir()
+	if os.Chmod(state, 0700) != nil || os.Chmod(slotPath, 0700) != nil || os.WriteFile(filepath.Join(state, "promotion.lease"), nil, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	profile, pi := borrowedState(t, state)
+	app, ai := borrowedState(t, slotPath)
+	p, err := lock.AcquirePromotion(ctx, lock.Directory{File: profile, Identity: lock.Identity(pi)}, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	var expected lock.Identity
+	if err := p.WithFile(ctx, func(_ *os.File, id lock.Identity) error { expected = id; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(200 * time.Millisecond)
+	slot, err := lock.AcquireSlot(ctx, lock.Directory{File: app, Identity: lock.Identity(ai)}, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer slot.Close()
+	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, []*os.File) (release.HelperSelfIdentity, error) {
+		t.Fatal("launched after inspection timed out")
+		return release.HelperSelfIdentity{}, nil
+	}}
+	observations := 0
+	inspect := func(active context.Context) error {
+		observations++
+		if deadline, ok := active.Deadline(); !ok || !deadline.Equal(until) {
+			t.Fatalf("inspection deadline %v, want %v", deadline, until)
+		}
+		<-active.Done()
+		return active.Err()
+	}
+	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), inspect,
+		func(context.Context, release.HelperSelfIdentity) error { t.Fatal("recorded PID"); return nil },
+		func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+			t.Fatal("sent continuation")
+			return nil, nil
+		})
+	if err == nil || observations != 1 || time.Now().Before(until) || time.Since(until) > time.Second || ctx.Err() != nil {
+		t.Fatalf("unbounded inspection %d: %v", observations, err)
 	}
 }

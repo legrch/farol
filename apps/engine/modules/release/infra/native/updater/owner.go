@@ -80,9 +80,9 @@ type OwnedSender struct {
 }
 
 func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected release.HelperIdentity,
-	before func(context.Context, release.HelperSelfIdentity) error,
+	inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
 	confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) (result error) {
-	if ctx == nil || s.Promotion == nil || s.Slot == nil || s.Start == nil || before == nil || confirm == nil {
+	if ctx == nil || s.Promotion == nil || s.Slot == nil || s.Start == nil || inspect == nil || before == nil || confirm == nil {
 		return fail(false)
 	}
 	parent, err := channel.NewParent()
@@ -94,6 +94,9 @@ func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected rele
 	var identity release.HelperSelfIdentity
 	err = lock.StartOwned(ctx, s.Promotion, s.Slot, lock.Identity(expected),
 		func(active context.Context, promotion, slot *os.File) ([]byte, error) {
+			if err := inspect(active); err != nil {
+				return nil, err
+			}
 			return parent.Exchange(active, request, func(req, ack, continuation *os.File) error {
 				started = true
 				var err error

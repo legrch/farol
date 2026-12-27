@@ -91,12 +91,21 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		}
 		return nil
 	}
-	if err = inspect(ctx, false); err != nil {
-		return nil, err
+	inspected, ready := false, false
+	preflight := func(active context.Context) error {
+		if inspected {
+			return fail(false)
+		}
+		inspected = true
+		if e := inspect(active, false); e != nil {
+			return e
+		}
+		ready = true
+		return nil
 	}
 	attempted, admitted, confirmed := false, false, false
 	before := func(active context.Context, child release.HelperSelfIdentity) error {
-		if attempted || child.PID <= 1 || child.ProcessStart == "" {
+		if !ready || attempted || child.PID <= 1 || child.ProcessStart == "" {
 			return fail(true)
 		}
 		attempted = true
@@ -135,8 +144,8 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		confirmed = true
 		return frame, nil
 	}
-	if err = s.Exchange.Exchange(ctx, input, lease, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
-		return nil, fail(true, err, ctx.Err())
+	if err = s.Exchange.Exchange(ctx, input, lease, preflight, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
+		return nil, fail(ready || attempted, err, ctx.Err())
 	}
 	return &SendResult{Helper: helper, Record: record}, nil
 }
