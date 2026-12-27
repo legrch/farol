@@ -37,7 +37,7 @@ bundle built here accepts as the parent). The server gets
 - `tools-list/<set>.json`: the result of `tools/list` for one set of engine
   capabilities; the sets are in the runner (`toolSets`). The order of the tools
   is part of it.
-- `transcripts/<name>.json`: one record, or records by case name, one server
+- `sessions/<name>.json`: one record, or records by case name, one server
   process each.
 - `failure-words.json`: the `status`, `code` and `message` a model gets for each
   code and outcome the engine can give.

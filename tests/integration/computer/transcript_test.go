@@ -26,13 +26,13 @@ import (
 )
 
 // The transcripts hold the Go Computer MCP server to the JavaScript one it
-// replaces: testdata/mcp/transcripts.json is what the shipped JavaScript wrote
+// replaces: testdata/mcp/sessions.json is what the shipped JavaScript wrote
 // for the scripts below, and the Go server must write the same bytes for the
 // same bytes against the same engine peer. Only request IDs are normalised.
 //
 // FAROL_MCP_RECORD=1 runs the JavaScript server again and rewrites the file; it
 // needs the pinned Node and node_modules.
-const transcriptFile = "testdata/mcp/transcripts.json"
+const transcriptFile = "testdata/mcp/sessions.json"
 
 // serverVariable makes this test binary the Go server under test.
 const serverVariable = "FAROL_MCP_SERVER_UNDER_TEST"

@@ -81,7 +81,7 @@ async function cases(
     records[label] = await run();
     while (cleanup.length) await cleanup.pop()!();
   }
-  await golden(`transcripts/${name}.json`, records);
+  await golden(`sessions/${name}.json`, records);
 }
 
 const named = (prefix: string, names: string) =>
@@ -322,7 +322,7 @@ it("answers messages outside the usual exchange", async () => {
 
 it("answers a good call of every tool", async () => {
   await golden(
-    "transcripts/tools-success.json",
+    "sessions/tools-success.json",
     await callAll(await session(full())),
   );
 });
@@ -406,7 +406,7 @@ it("says why it refuses arguments", async () => {
   const record = await s.record();
   // Nothing refused for its arguments reaches the engine or the log.
   expect(record.log).toEqual([]);
-  await golden("transcripts/validation.json", record);
+  await golden("sessions/validation.json", record);
 });
 
 const isAdapter = (method: string) =>
@@ -427,7 +427,7 @@ it("passes on what the engine refuses", async () => {
     "task.handoff.create": "TASK_PROJECT_BUSY",
   };
   await golden(
-    "transcripts/engine-refusal.json",
+    "sessions/engine-refusal.json",
     await callAll(
       await session(
         full((asked) =>
@@ -466,12 +466,12 @@ it("names a Read only workspace in a refused change", async () => {
     expectedSha256: hash,
   });
   s.end();
-  await golden("transcripts/read-only.json", await s.record());
+  await golden("sessions/read-only.json", await s.record());
 });
 
 it("says what an unavailable engine leaves", async () => {
   await golden(
-    "transcripts/engine-unavailable.json",
+    "sessions/engine-unavailable.json",
     await callAll(
       await session(
         full(
@@ -713,7 +713,7 @@ it("says of a repeated operationId that the first may have run", async () => {
   for (let n = 0; n < 3; n++)
     await s.call("computer_workspace_write", writeArgs("write-1"));
   s.end();
-  await golden("transcripts/resent.json", await s.record());
+  await golden("sessions/resent.json", await s.record());
 });
 
 it("handles a cancelled request before and after dispatch", async () => {
@@ -1221,7 +1221,7 @@ it("keeps what the engine and the model are told apart from receipts", async () 
       message: "Synthetic correction.",
     });
   s.end();
-  await golden("transcripts/task-receipts.json", await s.record());
+  await golden("sessions/task-receipts.json", await s.record());
 });
 
 // Runs last: a file that no scenario writes is left over.
