@@ -10,7 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
+	hostcommand "github.com/legrch/farol/apps/engine/modules/computer/command/host"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
@@ -115,6 +117,7 @@ func commandTable() (command.Table, error) {
 		deferred(installcommand.New, container.ReleaseInstall),
 		deferred(evidencecommand.New, container.SupportReport),
 		deferred(servercommand.New, container.ComputerServer),
+		deferred(hostcommand.New, func() *run.Service { return container.ComputerHost(BuildID) }),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
 		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {

@@ -165,6 +165,9 @@ func tunnelClient() int {
 		return 1
 	}
 	go leavesChild()
+	if !servesMCP() {
+		return 1
+	}
 	started := time.Now()
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.String() {
@@ -181,6 +184,63 @@ func tunnelClient() int {
 		}
 	}))
 	return 0
+}
+
+// mcpName is the file in HOME that makes a running stand-in run its MCP command
+// for a test, bridgesPrefix the line of its log that names where.
+const (
+	mcpName       = "mcp-client"
+	bridgesPrefix = "bridges "
+)
+
+// servesMCP does, once a test asks for it, what the vendor's client does with
+// the command it was configured with: it gives the line to a shell and speaks
+// to it over stdio. A test connects on loopback and is given those streams. The
+// command gets a process group of its own, so that ending the client's group
+// does not end it: only the end of its streams or of the engine does.
+func servesMCP() bool {
+	home := os.Getenv("HOME")
+	if _, err := os.Lstat(filepath.Join(home, mcpName)); err != nil {
+		return true
+	}
+	log, err := os.ReadFile(filepath.Join(home, "tunnel-client.log"))
+	if err != nil {
+		return false
+	}
+	var line string
+	for noted := range strings.Lines(string(log)) {
+		if _, after, found := strings.Cut(strings.TrimSuffix(noted, "\n"), " --mcp-command "); found {
+			line = after
+		}
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil || line == "" || !noted(bridgesPrefix+listener.Addr().String()+"\n") {
+		return false
+	}
+	go func() {
+		connection, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer connection.Close()
+		command := exec.Command("/bin/sh", "-c", line)
+		// Nothing to find Electron, node or anything else by.
+		command.Env = []string{"HOME=" + home, "PATH=/nonexistent"}
+		command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		input, inputErr := command.StdinPipe()
+		output, outputErr := command.StdoutPipe()
+		if inputErr != nil || outputErr != nil || command.Start() != nil {
+			noted("no MCP command\n")
+			return
+		}
+		go func() {
+			_, _ = io.Copy(input, connection)
+			_ = input.Close()
+		}()
+		_, _ = io.Copy(connection, output)
+		_ = command.Wait()
+	}()
+	return true
 }
 
 // report is the health of a client whose last poll succeeded at its start.

@@ -12,6 +12,7 @@ export const EXACT_PACKAGE_WITNESSES = Object.freeze([
       "tests/e2e/go-computer-mcp.e2e.entry.ts",
       "tests/e2e/go-computer-mcp.diagnostics.ts",
       "tests/e2e/go-git-shell-journey.ts",
+      "tests/e2e/lib/configured-mcp.mjs",
       "tests/fixtures/ordinary-git-environment.mjs",
       "tests/support/connect.ts",
       "tests/support/settings.ts",

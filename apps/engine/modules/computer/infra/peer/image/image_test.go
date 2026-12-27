@@ -84,7 +84,23 @@ func captured(t *testing.T) capability.Image {
 		}
 		must(t, os.Chmod(path, os.FileMode(mode)))
 	}
-	return capability.Image{Directory: app + code, Executable: filepath.Join(app, "Contents", "MacOS", "Sample"), Digest: table.Digest}
+	return capability.Image{Directory: app + code, Executable: filepath.Join(app, "Contents", "MacOS", "Sample"), Digest: table.Digest, Program: programOf(t, app)}
+}
+
+// programOf is one of the fixture's files below the code of app.
+func programOf(t *testing.T, app string) string {
+	t.Helper()
+	var found string
+	must(t, filepath.WalkDir(app+code, func(path string, entry os.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			found = path
+		}
+		return err
+	}))
+	if found == "" {
+		t.Fatal("the fixture has no file below its code")
+	}
+	return found
 }
 
 // release is Release's real verification over its real measure.
@@ -125,6 +141,10 @@ func TestWhatIsNotKnownRefuses(t *testing.T) {
 			i.Directory = app(told) + "/Contents/Resources"
 		},
 		"an executable outside the copy": func(i *capability.Image) { i.Executable = "/bin/sh" },
+		"no program":                     func(i *capability.Image) { i.Program = "" },
+		"a program outside the copy":     func(i *capability.Image) { i.Program = "/bin/sh" },
+		"a program beside the code":      func(i *capability.Image) { i.Program = i.Executable },
+		"a program that is not there":    func(i *capability.Image) { i.Program = i.Directory + "/none" },
 		"an unclean path": func(i *capability.Image) {
 			i.Executable = app(told) + "/Contents/../Contents/MacOS/Sample"
 		},

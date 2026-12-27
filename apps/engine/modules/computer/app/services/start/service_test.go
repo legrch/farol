@@ -68,8 +68,10 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
-	// entry is where the app now has what the client runs, /entry where empty.
-	entry string
+	// directory is where the app now has its resources, /code where empty.
+	directory string
+	// configured is the MCP command the client was last configured with.
+	configured client.TunnelMCP
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared  bool
 	binding *connector.Binding
@@ -100,6 +102,7 @@ func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
+		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
 		Held:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
@@ -435,6 +438,7 @@ func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*
 }
 func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
 func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+	c.w.configured = configuration.MCP
 	switch answer := c.w.call("configure"); answer {
 	case "":
 	case "refused":
@@ -564,11 +568,11 @@ func (w *world) Fresh() bool                 { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
+func (w *world) Resources(ctx context.Context) (client.TunnelResources, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelMCP{Electron: "/electron", Entry: cmp.Or(w.entry, "/entry")}, errors.Join(err, ctx.Err())
+	return client.TunnelResources{Executable: "/run", Directory: cmp.Or(w.directory, "/code")}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

@@ -556,15 +556,16 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	// Reading what the client runs has no effect and may read a whole app
-	// image: a withdrawal ends it.
-	mcp, err := deps.Desktop.Resources(a.ctx)
+	// Reading the resources has no effect and may read a whole app image: a
+	// withdrawal ends it.
+	told, err := deps.Desktop.Resources(a.ctx)
 	if err != nil {
 		return unreachable("configure", connector.RefusedConfigure)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
 	}
+	mcp := deps.MCP
 	mcp.LaunchContract = opened.LaunchFile
 	if err := deps.Tunnel.Configure(a.kept, client.TunnelConfiguration{
 		Executable: selected, TunnelID: *held.Connector.TunnelID, CredentialReference: reference, MCP: mcp,
@@ -593,12 +594,11 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	s.sending()
-	// The tunnel may wait for an earlier client first: what the client was
-	// configured to run is then read again, and has to be where it was.
+	// The tunnel may wait for an earlier client first: the resources are then
+	// read again, and have to be where they were.
 	recheck := func(context.Context) error {
 		now, err := deps.Desktop.Resources(a.ctx)
-		now.LaunchContract = mcp.LaunchContract
-		if err == nil && now != mcp {
+		if err == nil && now != told {
 			return errResourcesMoved
 		}
 		return err

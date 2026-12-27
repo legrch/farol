@@ -336,6 +336,17 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "a.order.executable",
       "confined-user-command",
     ),
+    // The host of an engine without a desktop: this application's own binary as
+    // its engine.
+    launch(
+      "computer.go-host-engine",
+      "apps/engine/modules/computer/infra/child/child.go",
+      "Entry.Start",
+      "go.Command",
+      "executable",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
     // The Go connector tunnel: this application's own binary as the group
     // anchor, and the tunnel-client it runs.
     launch(

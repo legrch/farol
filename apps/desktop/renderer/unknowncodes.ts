@@ -589,4 +589,7 @@ export const unknownCodes = [
   // be at work.
   "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
   "UPDATE_PREDECESSOR_EXIT_UNCONFIRMED",
+  // The host of an engine without a desktop.
+  "RUN_END_UNCONFIRMED",
+  "RUN_ANSWER_INVALID",
 ] as const;

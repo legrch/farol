@@ -32,7 +32,10 @@ type queue struct {
 	writing func()
 	// closed refuses further lines, stopped ends the writer.
 	closed, stopped bool
-	done            chan struct{} // closed when the writer has returned
+	// telling is there once the writer took what a broken stream lost, and
+	// closed when each function of it was called.
+	telling chan struct{}
+	done    chan struct{} // closed when the writer has returned
 }
 
 type queued struct {
@@ -103,11 +106,14 @@ func (q *queue) write() {
 		}
 		behind := q.lines
 		q.closed, q.lines = true, nil
+		telling := make(chan struct{})
+		q.telling = telling
 		q.mu.Unlock()
 		tell(lost)
 		for _, one := range behind {
 			tell(one.lost)
 		}
+		close(telling)
 		q.broken()
 		return
 	}
@@ -122,7 +128,9 @@ func (q *queue) close() {
 
 // flush waits until the stream has taken every line, for a time at most. What it
 // has not taken then is given up. The line being written may still get out: it
-// counts as not taken, which claims less than may have happened.
+// counts as not taken, which claims less than may have happened. Every loss was
+// told when it returns, those that the writer tells included: only the stream is
+// waited for no longer than the bound.
 func (q *queue) flush(bound time.Duration) {
 	q.mu.Lock()
 	q.closed, q.stopped = true, true
@@ -136,9 +144,12 @@ func (q *queue) flush(bound time.Duration) {
 	case <-timer.C:
 	}
 	q.mu.Lock()
-	lost, behind := q.writing, q.lines
+	lost, behind, telling := q.writing, q.lines, q.telling
 	q.writing, q.lines = nil, nil
 	q.mu.Unlock()
+	if telling != nil {
+		<-telling
+	}
 	tell(lost)
 	for _, one := range behind {
 		tell(one.lost)

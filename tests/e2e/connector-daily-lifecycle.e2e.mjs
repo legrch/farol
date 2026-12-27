@@ -31,6 +31,7 @@ import {
   refreshNativePreviewIsolation,
   readOwnedStartupMarker,
 } from "./native-preview-admission.mjs";
+import { configuredMcp } from "./lib/configured-mcp.mjs";
 
 assert.deepEqual(process.argv.slice(2), [], "DAILY_ARGUMENTS_INVALID");
 assert.equal(process.platform, "darwin", "DAILY_MACOS_REQUIRED");
@@ -499,7 +500,11 @@ async function captureLaunch(run, current) {
     "DAILY_SOCKET_ROOT_REUSED",
   );
   run.socketRoots.push(ownedRoot);
-  return { file, launch };
+  const mcp = await configuredMcp(
+    command,
+    path.join(resources, "farol-backend"),
+  );
+  return { file, launch, mcp };
 }
 async function initialVerify(run, current, selected) {
   assert.equal(
@@ -515,21 +520,13 @@ async function initialVerify(run, current, selected) {
     "DAILY_VERIFIED_WORKSPACE_MISSING",
   );
   const transport = new StdioClientTransport({
-    command: path.join(
-      appPath,
-      "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
-    ),
-    args: [
-      path.join(resources, "computer-mcp.cjs"),
-      "--launch-contract",
-      selected.file,
-    ],
+    command: selected.mcp.command,
+    args: selected.mcp.args,
     cwd: root,
     env: {
       HOME: run.home.path,
       TMPDIR: temporaryRoot,
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-      ELECTRON_RUN_AS_NODE: "1",
     },
     stderr: "pipe",
   });

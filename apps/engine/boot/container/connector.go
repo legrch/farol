@@ -178,7 +178,7 @@ type connectionOwners struct {
 // private copy of the installed image has the copy rechecked over images before
 // each start.
 func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.Slot) {
-	return hostservice.New(hostservice.Dependencies{Image: image.New(images)}), new(admission.Slot)
+	return hostservice.New(hostservice.Dependencies{Image: image.New(images), Program: connectorMCP().Program}), new(admission.Slot)
 }
 
 // startConnection composes the change of the authority and the life of the

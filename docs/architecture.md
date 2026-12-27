@@ -18,11 +18,11 @@ See the [bounded packaged startup/reopen witness](desktop-core.md#normal-startup
 and the remaining cutover limits there.
 
 `apps/desktop` and the remaining `src/apps/desktop` sources own the Electron
-main/preload host adapters. The desktop-owned Computer MCP child entry and its
-socket clients live under `apps/desktop/mcp`; the Go launch route uses
-the adjacent bridge without constructing a second Computer owner. Its packaged
-entry remains `computer-mcp.cjs`. The explicit legacy launch route remains
-transitional and is never selected after a failed Go launch.
+main/preload host adapters. The tunnel client runs the Computer MCP server as
+the engine's own command, `farol computer-mcp`, which needs neither Electron nor
+JavaScript. The JavaScript server under `apps/desktop/mcp` is still packaged as
+`computer-mcp.cjs`, but nothing starts it: it stays until one check with a real
+tunnel, and there is no fallback to it.
 
 Farol starts no runtime child. The local runtime step of startup
 (`apps/desktop/runtime/start.ts`) rechecks the installed execution resources and

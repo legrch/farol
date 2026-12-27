@@ -126,4 +126,7 @@ export const failedCodes = [
   "check-failed",
   // An update from outside the application that ended in a known state.
   "UPDATE_SUPERVISOR_FAILED",
+  // The host of an engine without a desktop.
+  "RUN_ENGINE_ENDED",
+  "RUN_OUTPUT_UNWRITTEN",
 ] as const;

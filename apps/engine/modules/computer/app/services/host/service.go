@@ -32,7 +32,7 @@ type Snapshot struct {
 	Configuring bool
 	// Fresh: this session never owned a tunnel an earlier run left.
 	Fresh bool
-	// Resources names what the tunnel client runs, nil where none is told.
+	// Resources names the app's execution resources, nil where none is told.
 	Resources *Resources
 }
 
@@ -42,6 +42,9 @@ type Dependencies struct {
 	// image; nil where this process has no such owner, and then nothing is run
 	// from one.
 	Image capability.InstalledImage
+	// Program is this engine's own executable, which the tunnel client runs. A
+	// private copy that does not contain it is refused.
+	Program string
 }
 
 // gate is a lock held by filling it.

@@ -32,7 +32,7 @@ type TunnelStart struct {
 	// that the start's own withdrawal ends the wait: Confirm is asked once.
 	// Nil asks nothing.
 	Wait func(context.Context) error
-	// Recheck confirms again what the client runs from. It is asked after that
+	// Recheck confirms the app's execution resources again. It is asked after that
 	// wait, right before the spawn: an error spawns nothing. Nil asks nothing.
 	Recheck func(context.Context) error
 	// Confirm is asked once, after everything else, right before the spawn. It
@@ -40,9 +40,14 @@ type TunnelStart struct {
 	Confirm func(context.Context) error
 }
 
-// TunnelMCP names the MCP command the configured client runs: the runtime, its
-// entry script and the launch contract file.
-type TunnelMCP struct{ Electron, Entry, LaunchContract string }
+// TunnelMCP names the MCP command the configured client runs: the program, the
+// name of its command and the launch contract file.
+type TunnelMCP struct{ Program, Command, LaunchContract string }
+
+// TunnelResources is where the running app has what the desktop told of its
+// execution resources. A start goes on only while they are confirmed and in
+// place.
+type TunnelResources struct{ Executable, Directory string }
 
 // TunnelConfiguration writes the client's one profile. CredentialReference is
 // the absolute file: reference to the key; the key itself never passes here.

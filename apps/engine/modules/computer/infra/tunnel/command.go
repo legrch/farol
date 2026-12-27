@@ -72,10 +72,10 @@ func validateProfile(tunnelID, credentialReference string) error {
 
 // mcpCommand is the one line the client gives a shell to run the MCP server.
 func mcpCommand(mcp client.TunnelMCP) (string, error) {
-	if !absolute(mcp.Electron) || !absolute(mcp.Entry) || !absolute(mcp.LaunchContract) {
+	if !absolute(mcp.Program) || mcp.Command == "" || !absolute(mcp.LaunchContract) {
 		return "", errMCPCommand
 	}
-	words := []string{"/usr/bin/env", "ELECTRON_RUN_AS_NODE=1", mcp.Electron, mcp.Entry, "--launch-contract", mcp.LaunchContract}
+	words := []string{mcp.Program, mcp.Command, "--launch-contract", mcp.LaunchContract}
 	for i, word := range words {
 		if strings.ContainsAny(word, "\n\r") {
 			return "", errMCPCommand

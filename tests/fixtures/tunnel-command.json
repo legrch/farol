@@ -5,8 +5,8 @@
       "tunnelId": "tun_1",
       "credentialReference": "file:/private/state/connector/control-plane-api-key",
       "mcp": {
-        "electronPath": "/opt/host app/electron",
-        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "programPath": "/opt/host app/farol",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/launch-contract.json"
       },
       "arguments": [
@@ -25,7 +25,7 @@
         "--health-listen-addr",
         "127.0.0.1:0",
         "--mcp-command",
-        "'/usr/bin/env' 'ELECTRON_RUN_AS_NODE=1' '/opt/host app/electron' '/opt/host app/computer-mcp.cjs' '--launch-contract' '/private/state/launch-contract.json'"
+        "'/opt/host app/farol' 'computer-mcp' '--launch-contract' '/private/state/launch-contract.json'"
       ],
       "doctor": [
         "doctor",
@@ -42,8 +42,8 @@
       "tunnelId": "A.b:c-9_",
       "credentialReference": "file:/it's/key",
       "mcp": {
-        "electronPath": "/Applications/Host App.app/Contents/MacOS/Host App",
-        "entryPath": "/a/it's/computer-mcp.cjs",
+        "programPath": "/a/it's/Host App.app/Contents/Resources/app/farol-backend",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/$HOME `x` \"y\"/launch.json"
       },
       "arguments": [
@@ -62,7 +62,7 @@
         "--health-listen-addr",
         "127.0.0.1:0",
         "--mcp-command",
-        "'/usr/bin/env' 'ELECTRON_RUN_AS_NODE=1' '/Applications/Host App.app/Contents/MacOS/Host App' '/a/it'\\''s/computer-mcp.cjs' '--launch-contract' '/private/state/$HOME `x` \"y\"/launch.json'"
+        "'/a/it'\\''s/Host App.app/Contents/Resources/app/farol-backend' 'computer-mcp' '--launch-contract' '/private/state/$HOME `x` \"y\"/launch.json'"
       ],
       "doctor": [
         "doctor",
@@ -78,49 +78,81 @@
   "refusedCommand": [
     {
       "mcp": {
-        "electronPath": "electron",
-        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "programPath": "farol",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/launch-contract.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     },
     {
       "mcp": {
-        "electronPath": "/opt/host app/electron",
-        "entryPath": "",
+        "programPath": "",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/launch-contract.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     },
     {
       "mcp": {
-        "electronPath": "/opt/host app/electron",
-        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "programPath": "/opt/host app/farol",
+        "command": "computer-mcp",
         "launchContractPath": "./launch.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     },
     {
       "mcp": {
-        "electronPath": "/a\u0000b",
-        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "programPath": "/opt/host app/farol",
+        "command": "computer-mcp",
+        "launchContractPath": ""
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "programPath": "/a\u0000b",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/launch-contract.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     },
     {
       "mcp": {
-        "electronPath": "/opt/host app/electron",
-        "entryPath": "/a\nb",
+        "programPath": "/opt/host app/farol",
+        "command": "computer-mcp",
+        "launchContractPath": "/a\u0000b"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "programPath": "/a\nb",
+        "command": "computer-mcp",
         "launchContractPath": "/private/state/launch-contract.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     },
     {
       "mcp": {
-        "electronPath": "/opt/host app/electron",
-        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "programPath": "/opt/host app/farol",
+        "command": "computer-mcp",
         "launchContractPath": "/a\rb"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "programPath": "/opt/host app/farol",
+        "command": "",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "programPath": "/opt/host app/farol",
+        "command": "a\nb",
+        "launchContractPath": "/private/state/launch-contract.json"
       },
       "code": "CONNECTOR_MCP_COMMAND_INVALID"
     }

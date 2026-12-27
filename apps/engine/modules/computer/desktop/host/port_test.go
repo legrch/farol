@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -49,7 +50,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if desktop.Fence() != launch.fence || (Desktop{Owner: owner}).Fence() != nil {
 		t.Fatal("not the concluded fence")
 	}
-	if named, err := desktop.Resources(context.Background()); err != nil || named.Entry != "/app/code/computer-mcp.cjs" {
+	if named, err := desktop.Resources(context.Background()); err != nil || named != (client.TunnelResources{Executable: "/app/run", Directory: "/app/code"}) {
 		t.Fatal(named, err)
 	}
 	release, ok := desktop.Quiet()
@@ -96,6 +97,20 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 			t.Fatal("work under an update")
 		}
 		release()
+	}
+}
+
+type moved struct{}
+
+func (moved) Recheck(context.Context, capability.Image) error { return errors.New("moved") }
+
+// A pinned copy that fails its recheck names nothing, so nothing starts from it.
+func TestAPinnedImageThatFailsItsRecheckNamesNothing(t *testing.T) {
+	owner := app.New(app.Dependencies{Image: moved{}})
+	pushed(t, owner, 1, app.Snapshot{Resources: &app.Resources{Executable: "/app/run", Directory: "/app/code", Pinned: true, Digest: "digest"}})
+	named, err := Desktop{Owner: owner}.Resources(context.Background())
+	if !errors.Is(err, app.ErrResources) || named != (client.TunnelResources{}) {
+		t.Fatal(named, err)
 	}
 }
 

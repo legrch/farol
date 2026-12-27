@@ -192,7 +192,7 @@ type StartDesktop interface {
 	// Fresh reports a session that never owned a tunnel an earlier run left.
 	Fresh() bool
 	LaunchRecovery
-	// Resources rechecks the installed image and names what the tunnel client
-	// runs from it.
-	Resources(context.Context) (client.TunnelMCP, error)
+	// Resources rechecks the installed image and names where the desktop told
+	// its execution resources are.
+	Resources(context.Context) (client.TunnelResources, error)
 }

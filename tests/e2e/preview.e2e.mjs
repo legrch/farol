@@ -42,6 +42,7 @@ import { qualifyGoBuild } from "./qualified-go-build.mjs";
 import { predecessorPackagePaths } from "./predecessor-package-path.mjs";
 import { packageLayout } from "../../tooling/package-layout.mjs";
 import { unregisteredAppCopyName } from "./lib/unregistered-app-copy.mjs";
+import { configuredLine, configuredMcp } from "./lib/configured-mcp.mjs";
 import {
   startChatGptFixture,
   stopChatGptFixture,
@@ -9519,7 +9520,7 @@ n09ConnectorSegment: {
 // production MCP server records a write-once receipt, and
 // `connector.check-attachment` decides the verdict from that receipt. This
 // segment plays the connector's part by speaking MCP over stdio to the same
-// `computer-mcp` entry, under the same launch contract Farol itself wrote,
+// `farol computer-mcp`, under the same launch contract Farol itself wrote,
 // with the challenge read off the card the owner would read it from.
 //
 // So what this proves is exact and bounded: Farol mints a challenge, shows
@@ -9590,57 +9591,34 @@ n09ConnectorAttachmentSegment: {
     );
     assert.match(challengeValue, /^[a-z0-9][a-z0-9-]*$/u);
 
-    // The peer. It runs the production MCP entry under the launch contract
-    // Farol wrote for this connector generation — no stub, no fake receipt.
-    // `loadReadonlyComputerLaunchContract` refuses a path that is not
-    // canonical, and the harness's isolated home sits under the symlinked
-    // `/var/folders` form of the temporary directory — so the peer must be
-    // handed the resolved path, exactly as the tunnel client would be.
-    const launchContract = await fs.realpath(
-      path.join(
-        attaching.userData,
-        "farol-state",
-        "secure-mcp-connector",
-        "computer-authority",
-        "computer-launch.json",
+    // The peer. It runs the MCP command Farol configured the tunnel client with,
+    // over the launch contract of this connector generation: no stub, no fake
+    // receipt.
+    const mcp = await configuredMcp(
+      configuredLine(
+        JSON.parse(
+          await fs.readFile(tunnelInitRecordPath(attaching.userData), "utf8"),
+        ),
       ),
+      development
+        ? path.join(root, "_output/build/app/farol-backend")
+        : path.join(appPath, "Contents/Resources/app/farol-backend"),
     );
+    const launchContract = mcp.launchFile;
+    const launched = JSON.parse(await fs.readFile(launchContract, "utf8"));
     assert.equal(
-      JSON.parse(await fs.readFile(launchContract, "utf8"))
-        .connectorVerification.challengeSha256,
+      launched.challengeSha256,
       createHash("sha256").update(challengeValue).digest("hex"),
       "the challenge on the card is the one the launch contract pinned",
     );
     const { Client } = await import("@modelcontextprotocol/client");
     const { StdioClientTransport } =
       await import("@modelcontextprotocol/client/stdio");
-    const peerCommand = development
-      ? {
-          command: process.execPath,
-          args: [path.join(root, "_output/build/app/computer-mcp.cjs")],
-          env: undefined,
-        }
-      : {
-          command: path.join(
-            appPath,
-            "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
-          ),
-          args: [path.join(appPath, "Contents/Resources/app/computer-mcp.cjs")],
-          env: {
-            ELECTRON_RUN_AS_NODE: "1",
-            ...Object.fromEntries(
-              ["HOME", "PATH", "TMPDIR"]
-                .map((name) => [name, process.env[name]])
-                .filter(([, value]) => value !== undefined),
-            ),
-          },
-        };
     const transport = new StdioClientTransport({
-      command: peerCommand.command,
-      args: [...peerCommand.args, "--launch-contract", launchContract],
+      command: mcp.command,
+      args: mcp.args,
       cwd: root,
       stderr: "pipe",
-      ...(peerCommand.env ? { env: peerCommand.env } : {}),
     });
     // The peer's own child refuses an untrusted launch on stderr and then
     // exits, which reaches the client only as "Connection closed". Keep its
@@ -9678,7 +9656,7 @@ n09ConnectorAttachmentSegment: {
     });
     assert.equal(verified.isError ?? false, false);
     const receiptPath = path.join(
-      path.dirname(launchContract),
+      launched.lifecycleRoot,
       "connector-verification-receipt.json",
     );
     const receipt = JSON.parse(await fs.readFile(receiptPath, "utf8"));

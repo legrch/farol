@@ -92,6 +92,10 @@ type pending struct {
 	arrived func()
 	// withdrawn, once closed, keeps a request that is not written from being so.
 	withdrawn <-chan struct{}
+	// after, once closed, lets the request take its place, and placed, where set,
+	// is told that it has it.
+	after  <-chan struct{}
+	placed func()
 }
 
 func newPending(method, operationID string) *pending {
@@ -163,6 +167,7 @@ func (s *session) Call(ctx context.Context, call client.MemberCall) (client.Memb
 	}
 	entry := newPending(call.Method, call.OperationID)
 	entry.arrived, entry.withdrawn = call.Arrived, call.Withdrawn
+	entry.after, entry.placed = call.After, call.Placed
 	if err := s.send(ctx, entry, call.Body); err != nil {
 		return client.MemberAnswer{}, err
 	}

@@ -12,8 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// golden reads a fixture that the TypeScript tests keep equal to the functions
-// the desktop runs today.
+// golden reads a fixture of the exact commands. The rows of the run command and
+// of the generation were taken from the TypeScript the desktop once ran; those
+// of the configuration hold the engine's own MCP command.
 func golden(t *testing.T, name string, into any) {
 	t.Helper()
 	content, err := os.ReadFile("../../../../../../tests/fixtures/" + name)
@@ -86,10 +87,10 @@ func TestAbsoluteRefusesRelativeAndNul(t *testing.T) {
 	}
 }
 
-func TestConfigureAndDoctorCommandsMatchTypeScript(t *testing.T) {
-	type mcp struct{ ElectronPath, EntryPath, LaunchContractPath string }
+func TestConfigureAndDoctorCommands(t *testing.T) {
+	type mcp struct{ ProgramPath, Command, LaunchContractPath string }
 	selected := func(m mcp) client.TunnelMCP {
-		return client.TunnelMCP{Electron: m.ElectronPath, Entry: m.EntryPath, LaunchContract: m.LaunchContractPath}
+		return client.TunnelMCP{Program: m.ProgramPath, Command: m.Command, LaunchContract: m.LaunchContractPath}
 	}
 	var rows struct {
 		Configure []struct {
