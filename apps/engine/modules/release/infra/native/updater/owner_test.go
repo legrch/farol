@@ -208,6 +208,11 @@ func TestOwnedSender(t *testing.T) {
 		if _, err = io.ReadFull(os.Stdin, release[:]); err != nil || release[0] != 1 {
 			os.Exit(89)
 		}
+		if os.Getenv("FAROL_TEST_OWNER_EXIT") != "" {
+			if _, err := os.Stdout.Write([]byte{2}); err != nil {
+				os.Exit(91)
+			}
+		}
 		os.Exit(0)
 	}
 	for _, mode := range []string{"ok", "before", "bad", "wrong-lease"} {
@@ -498,6 +503,9 @@ func TestOwnedSenderSurvivesInitiatorExit(t *testing.T) {
 				t.Fatal(err)
 			}
 			gate.Close()
+			if _, err := io.ReadFull(output, observed[:]); err != nil || observed[0] != 2 {
+				t.Fatalf("helper did not consume the release byte: %v", err)
+			}
 			if _, err := output.Read(observed[:]); !errors.Is(err, io.EOF) {
 				t.Fatalf("helper did not exit: %v", err)
 			}

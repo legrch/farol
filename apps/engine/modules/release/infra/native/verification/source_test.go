@@ -241,3 +241,25 @@ func TestTargetToolsKeepTheirOriginalIdentity(t *testing.T) {
 		})
 	}
 }
+
+// Ordinary build output may be world-readable. It must not be used as
+// the execution directory. Only a separate, privately held image qualifies.
+func TestTargetRequiresAPrivateExecutionImage(t *testing.T) {
+	app, approved, raw := targetFixture(t)
+	if err := os.Chmod(filepath.Dir(app), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := captureTarget(t.Context(), app, "/Applications/Farol.app", approved, raw, targetExtractorDigest); err == nil {
+		got.Close()
+		t.Fatal("admitted public-readable build output for execution")
+	}
+	private, _, _ := targetFixture(t)
+	held, err := captureTarget(t.Context(), private, "/Applications/Farol.app", approved, raw, targetExtractorDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := held.Recheck(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
