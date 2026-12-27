@@ -45,7 +45,7 @@ const (
 	liveReleaseHelperCommand   = "run-live-release-helper"
 )
 
-const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, or serve --profile <id>\n"
+const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, serve --profile <id>, or run --state-directory <path> [--home <path>]\n"
 
 // applicationCommands lists every one-shot command in dispatch order.
 var applicationCommands = []string{
@@ -74,6 +74,7 @@ var applicationCommands = []string{
 	"run-install-release-swap",
 	"export-support",
 	"computer-mcp",
+	"run",
 }
 
 // applicationUntouched fails the test run if a stream is used at all.
@@ -351,8 +352,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 25 {
-		t.Errorf("commands = %d, want 25", len(applicationCommands))
+	if len(applicationCommands) != 26 {
+		t.Errorf("commands = %d, want 26", len(applicationCommands))
 	}
 }
 
