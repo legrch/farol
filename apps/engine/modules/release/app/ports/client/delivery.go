@@ -5,6 +5,7 @@ import (
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
@@ -30,6 +31,13 @@ type DeliverySlot interface {
 
 // DeliveryImage holds the image whose tools judge the next package.
 type DeliveryImage interface{ Select(delivery.Image) }
+
+// ImportImage also holds the independent approval for this exact archive.
+// The running desktop image cannot authorize local import.
+type ImportImage interface {
+	DeliveryImage
+	Approves(context.Context, delivery.Image, selection.Manifest) bool
+}
 
 // OfflineOwner borrows a single existing profile, its promotion lease and
 // the application slot. Matching paths alone are not evidence of ownership.

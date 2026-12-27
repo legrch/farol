@@ -263,3 +263,120 @@ func TestTargetRequiresAPrivateExecutionImage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
+	for _, change := range []string{"none", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed"} {
+		t.Run(change, func(t *testing.T) {
+			app, approved, raw := targetFixture(t)
+			packageDir := filepath.Dir(app)
+			if err := os.Chmod(packageDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			top := filepath.Dir(packageDir)
+			private := filepath.Join(top, "private-copy")
+			installed := filepath.Join(top, "Applications", "Farol.app")
+			if err := os.MkdirAll(installed, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if change == "installed" {
+				installed = app
+			}
+			if change == "inside slot" {
+				private = filepath.Join(installed, "private-copy")
+			}
+			if err := os.Mkdir(private, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if change == "shared" {
+				if err := os.Chmod(private, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open := func(path string) *os.File {
+				f, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = f.Close() })
+				return f
+			}
+			metadata := filepath.Join(packageDir, "artifact.json")
+			document := encode(t, map[string]any{
+				"schema": 7, "product": "Farol", "bundleId": "io.github.legrch.farol", "version": approved.Version,
+				"buildVersion": approved.BuildVersion, "buildId": approved.BuildID, "sourceCommit": approved.SourceCommit,
+				"sourceTreeDigest": approved.SourceTreeDigest, "artifactSha256": approved.Artifact, "sourceDirty": false,
+				"notarized": false, "updateChannel": "github-owner-beta", "signing": map[string]string{"kind": "unsigned"},
+			})
+			if change == "approval" {
+				approved.BuildID = strings.Repeat("3", 64)
+			}
+			if change == "malformed" {
+				document = []byte("{}")
+			}
+			if err := os.WriteFile(metadata, document, 0644); err != nil {
+				t.Fatal(err)
+			}
+			input := TargetInput{Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
+			target, err := captureSupervised(t.Context(), input, targetExtractorDigest)
+			if change != "none" && change != "artifact" && change != "during" {
+				if target != nil || err == nil {
+					t.Fatal("accepted invalid provenance")
+				}
+				if names, e := os.ReadDir(private); e != nil || len(names) != 0 {
+					t.Fatal("wrote before admission", names, e)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			alias := *target
+			defer target.Close()
+			if target.Image().App != filepath.Join(private, "Farol.app") || target.Image().Slot != installed {
+				t.Fatal(target.Image())
+			}
+			expected, ok := selection.ReadSupervised(raw, approved, signature.Pinned())
+			other := expected
+			other.ArchiveSize++
+			if !ok || !target.Approves(t.Context(), target.Image(), expected) || target.Approves(t.Context(), target.Image(), other) {
+				t.Fatal("unbound selection")
+			}
+			target.Select(target.Image())
+			tools, err := target.Tools(t.Context())
+			if err != nil || tools.Recheck(t.Context()) != nil {
+				t.Fatal("tools refused", err)
+			}
+			replace := func() {
+				if err := os.Rename(metadata, metadata+".original"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(metadata, document, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if change == "artifact" {
+				replace()
+			}
+			calls := 0
+			err = alias.WithExecutable(t.Context(), release.Build{Version: approved.Version, BuildID: approved.BuildID, Digest: approved.Artifact}, func(name string) error {
+				calls++
+				if name != filepath.Join(private, helperEntry) {
+					t.Fatal("wrong execution path", name)
+				}
+				if change == "during" {
+					replace()
+				}
+				return nil
+			})
+			if (err == nil) != (change == "none") || (calls == 0) != (change == "artifact") {
+				t.Fatal(calls, err)
+			}
+			if change != "none" && tools.Recheck(t.Context()) == nil {
+				t.Fatal("accepted different artifact")
+			}
+			if alias.Close() != nil || target.Close() != nil || tools.Recheck(t.Context()) == nil {
+				t.Fatal("unexpected close result")
+			}
+		})
+	}
+}

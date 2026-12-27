@@ -122,12 +122,46 @@ func TestImportDoesNotConsumeAnotherIntent(t *testing.T) {
 	}
 }
 
+type localImage struct {
+	*machine
+	expected selection.Manifest
+}
+
+func (h *localImage) Approves(ctx context.Context, image delivery.Image, m selection.Manifest) bool {
+	return ctx.Err() == nil && image == (delivery.Image{Slot: userSlot}) && m == h.expected
+}
+
+func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
+	for _, change := range []string{"desktop", "archive", "image", "during"} {
+		t.Run(change, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			target := s.Image.(*localImage)
+			switch change {
+			case "desktop":
+				s.Image = m
+			case "archive":
+				target.expected.ArchiveSha256 = strings.Repeat("b", 64)
+			case "image":
+				start.Source.Image.Node = "/other"
+			case "during":
+				m.during = func() { target.expected.ArchiveSize++ }
+			}
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			if got != nil || err == nil || m.ready != nil || (m.pending != nil) != (change == "during") || (change != "during" && len(m.steps) != 0) {
+				t.Fatal(got, err, m.pending, m.ready, m.steps)
+			}
+		})
+	}
+}
+
 func localImportMachine() (*machine, *Service, SettleCommand) {
 	m := newMachine()
 	m.update.slot = before
 	s := m.service()
 	h := localImportHost{m}
 	s.Local, s.Fresh = h, h
+	manifest, _ := selection.ReadPublished([]byte(readyManifest), s.Pin)
+	s.Image = &localImage{m, manifest}
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 

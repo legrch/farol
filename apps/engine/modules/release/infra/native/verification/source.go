@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"golang.org/x/sys/unix"
@@ -18,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 )
 
@@ -26,13 +28,17 @@ import (
 type Target struct{ state *targetState }
 type targetState struct {
 	helper            *HelperImage
+	artifact          *heldArtifact
+	closeOnce         sync.Once
+	closeErr          error
 	image             delivery.Image
+	manifest          selection.Manifest
 	parents           []unix.Stat_t
 	tools             map[string]unix.Stat_t
 	selected, refused atomic.Bool
 }
 
-var _ client.DeliveryImage = (*Target)(nil)
+var _ client.ImportImage = (*Target)(nil)
 
 const (
 	extractorEntry = verification.Resources + "/update-archive.py"
@@ -40,11 +46,97 @@ const (
 	runtimeEntry   = verification.App + "/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron"
 )
 
-// CaptureTarget takes an already trusted package and independent selection.
-// Neither an extracted download nor an installed app supplies this authority.
-// The external artifact and backup guards remain the caller's responsibility.
-func CaptureTarget(ctx context.Context, app, installed string, approved selection.Running, rawManifest []byte) (*Target, error) {
-	return captureTarget(ctx, app, installed, approved, rawManifest, extractorPin())
+// TargetInput describes a separately approved package. The caller retains
+// both handles through capture, and owns cleanup of the private directory.
+// Installed is the known source slot and must never supply the update tools.
+type TargetInput struct {
+	Application, Private *os.File
+	Artifact, Installed  string
+	Approved             selection.Running
+	Manifest             []byte
+}
+
+// CaptureTarget copies the approved package before selecting any executable.
+// Package-content attestation by trusted tooling remains a prerequisite.
+func CaptureTarget(ctx context.Context, in TargetInput) (*Target, error) {
+	return captureSupervised(ctx, in, extractorPin())
+}
+
+func captureSupervised(ctx context.Context, in TargetInput, extractor string) (*Target, error) {
+	if ctx == nil || ctx.Err() != nil || in.Application == nil || in.Private == nil || !filepath.IsAbs(in.Installed) ||
+		filepath.Clean(in.Installed) != in.Installed || filepath.Base(in.Installed) != verification.App {
+		return nil, errFile
+	}
+	slot, err := os.Lstat(in.Installed)
+	if err != nil || !slot.IsDir() {
+		return nil, errFile
+	}
+	for _, root := range []*os.File{in.Application, in.Private} {
+		if !filepath.IsAbs(root.Name()) || filepath.Clean(root.Name()) != root.Name() {
+			return nil, errFile
+		}
+		for name := root.Name(); ; name = filepath.Dir(name) {
+			info, err := os.Lstat(name)
+			if err != nil || !info.IsDir() || os.SameFile(info, slot) {
+				return nil, errFile
+			}
+			if name == "/" {
+				break
+			}
+		}
+	}
+	raw := append([]byte(nil), in.Manifest...)
+	m, ok := selection.ReadSupervised(raw, in.Approved, signature.Pinned())
+	if !ok {
+		return nil, errFile
+	}
+	artifact, err := holdArtifact(ctx, in.Artifact, m)
+	if err != nil {
+		return nil, err
+	}
+	var target *Target
+	check := func(ctx context.Context) error {
+		now, err := os.Lstat(in.Installed)
+		if err != nil || !os.SameFile(slot, now) || ctx.Err() != nil {
+			return errChanged
+		}
+		return nil
+	}
+	err = preservation.CopyImage(ctx, in.Application, in.Private, in.Approved.Artifact, check, func(saved *os.File) error {
+		if err := artifact.check(ctx); err != nil {
+			return err
+		}
+		var err error
+		target, err = captureTarget(ctx, saved.Name(), in.Installed, in.Approved, raw, extractor)
+		if err != nil {
+			return err
+		}
+		s := target.state.helper.state
+		dir, err := saved.Stat()
+		if err != nil || !os.SameFile(dir, s.dirs[0]) {
+			return errChanged
+		}
+		parent, err := in.Private.Stat()
+		if err != nil {
+			return err
+		}
+		got, err := s.parent.file.Stat()
+		if err != nil || !os.SameFile(got, parent) {
+			return errChanged
+		}
+		return nil
+	})
+	if err == nil {
+		err = artifact.check(ctx)
+	}
+	if err != nil {
+		if target != nil {
+			err = errors.Join(err, target.Close())
+		}
+		return nil, errors.Join(err, artifact.close())
+	}
+	target.state.artifact = artifact
+	return target, nil
 }
 
 func captureTarget(ctx context.Context, app, installed string, approved selection.Running, rawManifest []byte, extractor string) (*Target, error) {
@@ -80,7 +172,7 @@ func captureTarget(ctx context.Context, app, installed string, approved selectio
 	}
 	path := func(name string) string { return filepath.Join(state.parent.path, name) }
 	image := delivery.Image{App: app, Slot: installed, Digest: approved.Artifact, Extractor: path(extractorEntry), Verifier: path(verifierEntry), Node: path(runtimeEntry)}
-	t.image = image
+	t.image, t.manifest = image, m
 	return &Target{state: t}, nil
 }
 
@@ -167,6 +259,13 @@ func (t *Target) Image() delivery.Image {
 	return t.state.image
 }
 
+// Approves binds the archive as well as the build and tool selection.
+// A different zip of the same version was never authorized.
+func (t *Target) Approves(ctx context.Context, image delivery.Image, manifest selection.Manifest) bool {
+	return t != nil && t.state != nil && t.state.artifact != nil && image == t.state.image &&
+		manifest == t.state.manifest && t.Recheck(ctx) == nil
+}
+
 // Select acknowledges only this target's own tool paths and installation.
 func (t *Target) Select(image delivery.Image) {
 	if t == nil || t.state == nil {
@@ -186,13 +285,13 @@ func (t *Target) WithExecutable(ctx context.Context, target release.Build, fn fu
 	}
 	s := t.state
 	err := s.helper.WithExecutable(ctx, target, func(path string) error {
-		if s.refused.Load() || !s.sameTools() {
+		if s.refused.Load() || !s.sameTools() || s.artifact != nil && s.artifact.check(ctx) != nil {
 			return errChanged
 		}
 		if err := fn(path); err != nil {
 			return err
 		}
-		if !s.sameTools() {
+		if !s.sameTools() || s.artifact != nil && s.artifact.check(ctx) != nil {
 			return errChanged
 		}
 		return nil
@@ -229,5 +328,14 @@ func (t *Target) Close() error {
 		return errFile
 	}
 	t.state.refused.Store(true)
-	return t.state.helper.Close()
+	s := t.state
+	s.closeOnce.Do(func() {
+		// Closing waits for the helper's gate. All artifact checks run
+		// under the same gate and cannot reenter after that point.
+		s.closeErr = s.helper.Close()
+		if s.artifact != nil {
+			s.closeErr = errors.Join(s.closeErr, s.artifact.close())
+		}
+	})
+	return s.closeErr
 }

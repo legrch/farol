@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
@@ -26,6 +27,12 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	start := command.Start
 	m, ok := selection.ReadPublished(command.Manifest, s.Pin)
 	if !ok || command.Path == "" || start.Source == nil || start.Source.Digest == "" || start.Slot == "" || start.Source.Image.Slot != start.Slot || m.Channel != start.Running.Channel || !start.Running.Installed.Precedes(m) || s.Fresh == nil || s.Local == nil {
+		return nil, delivery.Refuse(delivery.PackageRefused)
+	}
+	chosen := *start.Source
+	start.Source = &chosen
+	target, known := s.Image.(client.ImportImage)
+	if !known || !target.Approves(ctx, chosen.Image, m) {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
 	leave, err := s.enter(ctx, start.Root)
@@ -79,7 +86,7 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 		return nil, unknown
 	}
 	defer pin.Close()
-	if !admitted() || !held.extraction.SameBundle() || !pin.Unchanged() {
+	if !target.Approves(ctx, chosen.Image, m) || !admitted() || !held.extraction.SameBundle() || !pin.Unchanged() {
 		return nil, unknown
 	}
 	record, err := s.Fresh.ForOwner(s.owner).OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m}, held.intent)

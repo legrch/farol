@@ -231,17 +231,13 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 	}
 }
 
-type releaseImage interface {
+func composeDelivery(image interface {
 	client.DeliveryImage
 	Tools(context.Context) (verificationnative.Tools, error)
-}
-
-type releaseTransport interface {
+}, source interface {
 	client.ReleaseReader
 	client.ArchiveSource
-}
-
-func composeDelivery(image releaseImage, source releaseTransport) *deliverysvc.Service {
+}) *deliverysvc.Service {
 	archives, disk := stagenative.New(), deliveryrepo.New()
 	packages := verificationnative.New(archives, image.Tools)
 	return deliverysvc.New(deliverysvc.Dependencies{
