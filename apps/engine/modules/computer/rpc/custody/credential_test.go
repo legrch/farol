@@ -69,6 +69,11 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 			t.Fatal(label, answer.Status, said(answer.Code))
 		}
 	}
+	// A setup that names no recovery is still a setup.
+	_, answer = r.call("computer.custody.configure", "named-none", wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key, Setup: &wire.ComputerCustodySetup{}})
+	if answer.Status != "refused" || answer.Recovery == nil || !file.saved.Flag("setup.connect.outcomeUnknown") {
+		t.Fatal("no recovery named", answer.Status, said(answer.Code))
+	}
 	_, answer = r.call("computer.custody.configure", "named-exactly", named(func(*wire.ComputerCustodyRecovery) {}))
 	if answer.Status != "done" || answer.Recovery != nil || file.saved.Flag("setup.connect.outcomeUnknown") || len(r.keys.saved) != 1 {
 		t.Fatal("the named settlement", answer.Status, said(answer.Code))

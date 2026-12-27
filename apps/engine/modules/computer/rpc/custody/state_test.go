@@ -18,6 +18,19 @@ func full() wire.SettingsDocumentState {
 		Unproven: &wire.SettingsDocumentUnproven{ExecutablePath: "/codex", ExecutableSha256: "sha"}}
 }
 
+// A member that the full state leaves out would go unproven below.
+func TestTheFullStateHasEveryMember(t *testing.T) {
+	state := full()
+	for _, part := range []any{state, *state.Publication, *state.Unproven} {
+		value := reflect.ValueOf(part)
+		for i := range value.NumField() {
+			if value.Field(i).IsZero() {
+				t.Error(value.Type().Name(), value.Type().Field(i).Name)
+			}
+		}
+	}
+}
+
 func TestAStateSurvivesBothWaysUnchanged(t *testing.T) {
 	for name, state := range map[string]wire.SettingsDocumentState{"full": full(), "minimal": {Sequence: "0", Served: "none"}} {
 		if got := shownState(message(state)); !reflect.DeepEqual(got, state) {

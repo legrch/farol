@@ -29,4 +29,14 @@ func TestARecordedAttachmentAnswersItsEvidence(t *testing.T) {
 	if file.saved.Text("connectors.secureMcp.attachment.receiptSha256") != waitingReceipt {
 		t.Fatal("no attachment was saved")
 	}
+	// What is attached proved a folder: it is no evidence where none is wanted,
+	// and it is where the request does not say.
+	_, answer = r.call("computer.custody.attach", "attach-2", wire.ComputerCustodyAttach{Wanted: &wire.ComputerCustodyWanted{}})
+	if answer.Evidence != nil {
+		t.Fatal("evidence of a folder nobody wanted", answer.Status, said(answer.Code), answer.Evidence)
+	}
+	_, answer = r.call("computer.custody.attach", "attach-3", wire.ComputerCustodyAttach{})
+	if answer.Status != "done" || !reflect.DeepEqual(answer.Evidence, want) {
+		t.Fatal("the attachment", answer.Status, said(answer.Code), answer.Evidence)
+	}
 }
