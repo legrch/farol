@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
-	"github.com/legrch/farol/pkg/server"
 	"github.com/legrch/netgex/command"
 )
 
@@ -154,7 +154,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 // the reason its handshake is answered with.
 func refuse(reason error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
 	fmt.Fprintln(diagnostics, "farol backend:", reason)
-	_ = server.Refuse(in, out, reason.Error())
+	_ = ipc.Refuse(in, out, reason.Error())
 	return 1
 }
 

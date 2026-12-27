@@ -181,7 +181,7 @@ export const stores = {
       `${desktop}/bridge/storage.ts`,
       "pkg/profile/open.go",
       "pkg/profile/marker.go",
-      "pkg/profile/provision.go",
+      "pkg/profile/prepare.go",
     ],
   },
   // Every name of a file the product creates or reads, wherever it is written.

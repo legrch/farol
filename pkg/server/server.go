@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -71,24 +70,6 @@ func New(config Config) (*Server, error) {
 	}
 	config.Methods = methods
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
-}
-
-// Refuse answers the first request, which is the peer's handshake, with why
-// this backend cannot serve. It serves nothing and reads nothing further.
-func Refuse(in io.Reader, out io.Writer, code string) error {
-	data, err := ipc.ReadFrame(in)
-	if err != nil {
-		return err
-	}
-	var request wire.Request
-	if err := json.Unmarshal(data, &request); err != nil {
-		return err
-	}
-	encoded, err := responseJSON(fault(request.Id, -32001, code))
-	if err != nil {
-		return err
-	}
-	return ipc.WriteFrame(out, encoded)
 }
 
 type invocation struct {
