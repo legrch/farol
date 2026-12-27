@@ -85,8 +85,33 @@ func (at *start) target() release.Build {
 // profile while this worker still holds the update folders. Cancellation after
 // acquiring the claim also catches a worker scheduled only after that transfer.
 func (s *Service) enter(ctx context.Context, root string) (func(), error) {
+	if s.spanned != "" {
+		// A step under the claim of its whole command is admitted as under a
+		// claim of its own, and leaves that one in place.
+		if root != s.spanned || ctx.Err() != nil || s.owner == nil || !s.owner.Current(s.priorRoot()) || !s.owner.Whole() {
+			return nil, delivery.Uncertain(settled.Unavailable)
+		}
+		return func() {}, nil
+	}
 	owner, err := s.Folders.Claim(root)
 	return s.own(ctx, owner, err)
+}
+
+// span claims the root for all the steps of one command. Between them nobody
+// else may bring anything in, and nor may anybody while a helper works on them.
+func (s *Service) span(ctx context.Context, root string) (func(), error) {
+	if root == "" || s.owner != nil || s.spanned != "" {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	leave, err := s.enter(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	s.spanned = root
+	return func() {
+		s.spanned = ""
+		leave()
+	}, nil
 }
 
 // own keeps a claim for the command that made it.

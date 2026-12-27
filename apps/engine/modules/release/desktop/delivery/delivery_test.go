@@ -120,6 +120,7 @@ func (m machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOw
 	return m, nil
 }
 func (machine) Current(*lease.Place) bool { return true }
+func (machine) Whole() bool               { return true }
 func (machine) Release()                  {}
 
 func (machine) Make(string, string) (delivery.Identity, error)   { return delivery.Identity{}, nil }

@@ -431,10 +431,8 @@ it.each([
     f.child.emit("error", new Error("transport lost"));
   if (failure === "overflow") f.child.stdout.write(Buffer.alloc(513, 32));
   if (failure === "timeout") {
-    await vi.advanceTimersByTimeAsync(604999);
-    expect(f.child.kill).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    // The original process still joins its helper: only the answer is over.
+    await vi.advanceTimersByTimeAsync(605000);
   }
   await vi.advanceTimersByTimeAsync(0);
   f.held();
@@ -457,6 +455,7 @@ it.each([
   expect(f.releaseDirectories).toHaveBeenCalledOnce();
   expect(f.releaseResources).toHaveBeenCalledOnce();
   expect(mocks.spawn).toHaveBeenCalledOnce();
+  expect(f.child.kill).not.toHaveBeenCalled();
 });
 
 it("refuses an incompatible target before accessing the profile", async () => {
@@ -505,7 +504,7 @@ it("keeps the original loan through asynchronous spawn failure without stdio", a
   expect(mocks.spawn).toHaveBeenCalledOnce();
 });
 
-it.each(["failed signal", "exit without close"])(
+it.each(["no exit", "exit without close"])(
   "reports UNKNOWN at the deadline and retains custody after %s",
   async (scenario) => {
     const f = await fixture();
@@ -513,22 +512,21 @@ it.each(["failed signal", "exit without close"])(
     const unwound = vi.fn();
     const notice = f.pending.catch(reported);
     f.settled.then(unwound);
-    if (scenario === "failed signal") f.child.kill.mockReturnValue(false);
-    else f.child.emit("exit", 0, null);
+    if (scenario !== "no exit") f.child.emit("exit", 0, null);
     await vi.advanceTimersByTimeAsync(605000);
     expect(reported).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ message: unknown }),
     );
     await notice;
-    expect(f.child.kill).toHaveBeenCalledTimes(
-      scenario === "failed signal" ? 1 : 0,
-    );
+    // A helper can outlive the answer by the whole of its own budget.
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(f.child.kill).not.toHaveBeenCalled();
     expect(unwound).not.toHaveBeenCalled();
     f.held();
     expect(() => f.run(request, f.remember)).toThrow(
       "UPDATE_CLOSED_LAUNCH_SPENT",
     );
-    if (scenario === "failed signal") f.child.emit("exit", 0, null);
+    if (scenario === "no exit") f.child.emit("exit", 0, null);
     const eof = once(f.child.stdout, "end");
     f.child.stdout.end(reply);
     await eof;

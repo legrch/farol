@@ -234,10 +234,10 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "repair during marker", "prior intent", "intent during backup", "intent before import", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "repair during marker", "prior intent", "intent during backup", "intent before import", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement", "not enclosed", "half record"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
-			if fault == "missing measurement" || fault == "different measurement" || fault == "backup changed" {
+			if fault == "missing measurement" || fault == "different measurement" || fault == "backup changed" || fault == "not enclosed" {
 				h.bad = fault
 			}
 			r := &applyRecords{handoffRecords: &handoffRecords{settling: &h.update, valid: true}, host: h}
@@ -311,6 +311,9 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				if r.ready.Preparation == nil || r.ready.Operation != nil {
 					t.Fatal("published dispatch before encoding")
 				}
+				if owner, err := h.Claim(root); owner != nil || err == nil {
+					t.Fatal("another writer entered between two steps")
+				}
 				switch fault {
 				case "encode":
 					return nil, errDisk
@@ -320,6 +323,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 					return make([]byte, 8193), nil
 				case "canceled":
 					cancel()
+				case "half record":
+					h.broken = true
 				case "mutated request":
 					req.Predecessor.LastQuitSHA256 = "other"
 				}
@@ -329,6 +334,11 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			copy := *session
 			cmd := ApplyCommand{RecoveryID: savedRecoveryID, Session: session, Source: before, Path: "/archive", Manifest: []byte(readyManifest)}
 			got, err := flow.Apply(ctx, cmd)
+			// The helper can still be at work: the claim stays with the owner.
+			if h.held != (h.enclosed != nil) || h.claims > 1 {
+				t.Fatal("the command gave its claim up or made another", h.held, h.claims)
+			}
+			h.end()
 			if fault != "none" {
 				var failure *d.Failure
 				calls, checks := 1, 1
@@ -355,12 +365,17 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 						t.Fatal("invalid recovery evidence reached import", h.steps)
 					}
 					calls, checks = 0, 0
+				case "not enclosed":
+					if h.claims != 1 || h.held || h.releases != 1 || h.saves != 0 || len(h.update.steps) != 0 {
+						t.Fatal("a claim without an owner was used", h.claims, h.releases)
+					}
+					calls, checks = 0, 0
 				case "missing measurement", "different measurement":
 					if h.claims != 0 || h.saves != 0 || len(h.update.steps) != 0 {
 						t.Fatal("incomplete source reached recovery")
 					}
 					calls, checks = 0, 0
-				case "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request":
+				case "encode", "empty", "oversize", "canceled", "half record", "invalid request", "changed request", "mutated request":
 					calls, checks = 0, 0
 					if r.ready.Operation != nil || r.ready.Preparation == nil || *r.ready.Preparation != restart || r.ready.Staged == nil || *r.ready.Staged != made || slices.Contains(h.update.steps, "ready operation") {
 						t.Fatal("failed encoding left an ambiguous launch", r.ready, h.update.steps)
@@ -532,6 +547,7 @@ type bridgeExchange struct {
 	fault                        string
 	calls, continuations, waits  int
 	confirmCalled, confirmFailed bool
+	entered                      bool
 	child                        release.HelperSelfIdentity
 }
 
@@ -544,9 +560,11 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 		return err
 	}
 	x.child = release.HelperSelfIdentity{PID: 47, ProcessStart: "helper"}
+	x.rival()
 	if err := before(ctx, x.child); err != nil {
 		return err
 	}
+	x.rival()
 	p, err := x.binder.Bind(ctx, input)
 	if err != nil {
 		return err
@@ -567,6 +585,7 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 	}
 	x.host.events = append(x.host.events, "ack")
 	frame, err := confirm(ctx, x.child, ack)
+	x.rival()
 	x.confirmCalled, x.confirmFailed = true, err != nil
 	if len(frame) > 0 {
 		x.host.events = append(x.host.events, "continue")
@@ -580,9 +599,18 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 	}
 	return nil
 }
+
+// rival is another writer that asks for the claim while the helper is started,
+// is let go on, and works.
+func (x *bridgeExchange) rival() {
+	if owner, err := x.host.Claim(root); owner != nil || err == nil {
+		x.entered = true
+	}
+}
 func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfIdentity) (client.ClosedExit, error) {
 	x.host.events = append(x.host.events, "wait")
 	x.waits++
+	x.rival()
 	x.slot.installed = true
 	x.records.journal = &release.Journal{Operation: x.records.operation, Phase: "verified"}
 	code := 0
@@ -651,6 +679,7 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			opens := 0
 			installation := Installation{WithOwner: func(active context.Context, actual release.Build, path string, raw []byte, run func(context.Context, LocalUpdate) error) error {
 				opens++
+				defer h.end()
 				if actual != source || path != cmd.Path || string(raw) != readyManifest {
 					t.Fatal("wrong selection")
 				}
@@ -671,8 +700,11 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 				return nil
 			}}
 			got, err := installation.Run(ctx, cmd)
-			if h.held || h.claims != h.releases || host.onInventory != nil {
+			if h.held || h.claims != 1 || h.releases != 1 || host.onInventory != nil {
 				t.Fatal("incomplete inventory or leaked delivery claim", h.claims, h.releases)
+			}
+			if exchange.entered || h.rivals != 3+exchange.waits {
+				t.Fatal("another writer entered during the installation", h.rivals)
 			}
 			if !exchange.confirmCalled {
 				t.Fatal("missed ACK observation")

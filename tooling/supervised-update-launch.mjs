@@ -104,15 +104,11 @@ async function exchange(
   });
   const deadline = setTimeout(
     () => {
+      // Only the answer is over. The original process still joins its helper
+      // and holds the claims for it, so it is never asked to end: its close
+      // alone releases the borrowed handles.
       fail();
       expire();
-      if (!exited) {
-        try {
-          child.kill("SIGTERM");
-        } catch {
-          // Only close, never a signal request, releases the borrowed handles.
-        }
-      }
     },
     Math.max(0, end - performance.now()),
   );

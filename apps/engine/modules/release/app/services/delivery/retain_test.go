@@ -140,7 +140,8 @@ func (p *exclusiveProfile) Claim(string) (repo.DeliveryOwner, error) {
 	p.active = true
 	return p, nil
 }
-func (p *exclusiveProfile) Release() { p.active = false }
+func (p *exclusiveProfile) Whole() bool { return true }
+func (p *exclusiveProfile) Release()    { p.active = false }
 
 func TestRetainKeepsClaimThroughCancelledDiscard(t *testing.T) {
 	m := newMachine()

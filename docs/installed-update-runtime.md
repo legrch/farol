@@ -792,9 +792,19 @@ this first-import command.
 
 The adapter requires the caller to record the exact private recovery location
 before spawning the child. A deadline can make the result unknown while that
-child is still running. The caller retains the target resources until
-`settled`, which reports the end of the loan only. Neither a timeout nor a
-late reply authorizes a second launch.
+child is still running. The supervisor never signals the child: it is the
+process that waits for the helper and holds the claims meanwhile. The caller
+retains the target resources until `settled`, which reports the end of the loan
+only. Neither a timeout nor a late reply authorizes a second launch.
+
+The Go command holds the profile, the promotion lease, the installation slot and
+the delivery claim from admission until the original helper has ended and the
+final checks are over. No desktop can start and no other import can enter in
+between, also when the command has already given up on the answer. If the command
+itself dies, the helper goes on under its inherited duplicates of the profile
+claim, the Computer drain, the promotion lease and the slot. The delivery claim
+is not among them: an engine takes the profile claim first. The loan of the
+supervisor ends in that case, and the result stays unknown.
 
 The trusted caller can retain a private attempt file and its exact digest
 before handing control to the launch adapter. The file binds a random
@@ -837,9 +847,11 @@ IDs or handles and verifies the records before retiring the displaced record.
 
 A lost final sync after retirement leaves the outcome unknown. A fresh start
 can verify the published candidate and settle its matching pending record
-without publishing again. A remaining exchange or retirement witness blocks
-recovery and preserves the evidence. The separate Go import still requires
-the absence of an existing offer.
+without publishing again. A remaining exchange or retirement witness makes
+every ordinary command refuse. Only the engine's startup settlement recovers a
+single one that it recognises, and preserves the evidence of any other; see "A
+retirement or an exchange that was cut off". The separate Go import still
+requires the absence of an existing offer.
 
 The preservation adapter copies the closed app and profile into a private root.
 It retains file bytes, POSIX modes and literal symlinks under bounded inventory,
@@ -1189,6 +1201,7 @@ this design, like the residual path window of the reclaim's own removals.
 **A retirement or an exchange that was cut off.** A record is retired by moving it to
 a private name, checking it there and only then removing it. The private name says
 which record it was: `.retiring-record-download-pending-<id>`,
+`.retiring-record-ready-<id>`, `.retiring-record-restore-pending-<id>`,
 `.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
 where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
 `.retiring-interrupted` for the intent of an interrupted download, and
@@ -1208,7 +1221,8 @@ the step, and the ordinary settlement decides again:
 
 The two states of an exchange are told apart by the download ID of the pending
 `verifying` intent and by both offers. A move never replaces a file, and the folder is
-synced after it. If the recovery is cut off as well, the next start continues it.
+synced after it. So `ready.json` and `restore-pending.json` go back only while
+nothing has their name and the record can still be read as an offer or a repair. If the recovery is cut off as well, the next start continues it.
 
 Everything else stays fenced and untouched: more than one of these names, a name
 without a known origin (older builds wrote `.retiring-record-<id>`), an occupied

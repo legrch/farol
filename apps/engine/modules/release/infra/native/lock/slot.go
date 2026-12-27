@@ -81,33 +81,11 @@ func (s *Slot) Retain(ctx context.Context) (*Slot, error) {
 	if s == nil {
 		return nil, refusal("lock_input")
 	}
-	var held *Slot
-	err := s.lease.run(ctx, func(r *runner) error {
-		if r.o.lent {
-			return refusal("lock_input")
-		}
-		if err := verifySlot(r); err != nil {
-			return err
-		}
-		if err := r.control(r.o.file, func(fd int) error {
-			duplicate, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
-			if err != nil {
-				return native(err)
-			}
-			held = newSlot(os.NewFile(uintptr(duplicate), "Applications"), r.o.filePin, r.until, true)
-			return nil
-		}); err != nil {
-			return err
-		}
-		return verifySlot(r)
-	})
+	held, err := s.lease.retain(ctx, verifySlot)
 	if err != nil {
-		if held != nil {
-			return nil, combine(err, held.Close())
-		}
 		return nil, err
 	}
-	return held, nil
+	return &Slot{lease: *held}, nil
 }
 
 func (s *Slot) Verify(ctx context.Context) error {

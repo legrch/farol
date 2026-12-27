@@ -51,6 +51,9 @@ type DeliveryFound struct {
 // previous core can still be draining when its successor opens the profile.
 type DeliveryOwner interface {
 	Current(started *lease.Place) bool
+	// Whole is what Claim requires as well: no record is half retired or half
+	// exchanged.
+	Whole() bool
 	Release()
 }
 
