@@ -118,8 +118,19 @@ try {
   const recovery = await fs.open(recoveryParent, "r");
   try {
     let calls = 0;
-    const launch = async ({ frame, applicationFD, metadataFD }) => {
+    const launch = async ({
+      frame,
+      applicationFD,
+      metadataFD,
+      recoveryRoot,
+    }) => {
       calls++;
+      const { recoveryId } = JSON.parse(frame);
+      assert.match(recoveryId, /^[0-9a-f]{32}$/u);
+      assert.equal(
+        recoveryRoot,
+        path.join(recoveryParent, "farol-closed-pair-" + recoveryId),
+      );
       const child = spawn(binary, args, {
         cwd: root,
         stdio: [

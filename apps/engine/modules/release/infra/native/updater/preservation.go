@@ -24,6 +24,7 @@ type Backup struct{ state *backupState }
 type backupState struct {
 	owner                   *LocalOwners
 	parent                  *os.File
+	recoveryID              string
 	origin                  context.Context
 	app, profile, mutation  *os.File
 	pair                    *preservation.Pair
@@ -34,20 +35,21 @@ var _ client.LocalBackup = (*Backup)(nil)
 
 // WithPreservation is called only after the explicit local route is claimed.
 // The caller retains the empty or previously used destination parent. Each
-// capture creates a new wrapper. Unknown outcomes never reopen this owner.
-func (o *LocalOwners) WithPreservation(ctx context.Context, parent *os.File, run func(*Backup) error) (result error) {
+// capture exclusively creates the wrapper named before host launch. A lost
+// response leaves that locator unchanged and never reopens this owner.
+func (o *LocalOwners) WithPreservation(ctx context.Context, parent *os.File, recoveryID string, run func(*Backup) error) (result error) {
 	if o == nil || o.local == nil || o.local.preservationStarted {
 		return fail(true)
 	}
 	o.local.preservationStarted = true
-	if ctx == nil || ctx.Err() != nil || run == nil || parent == nil || o.local.state == nil || o.local.drain == nil || o.local.applications == nil || o.local.observation == nil {
+	if ctx == nil || ctx.Err() != nil || run == nil || parent == nil || !updater.ID(recoveryID) || o.local.state == nil || o.local.drain == nil || o.local.applications == nil || o.local.observation == nil {
 		return fail(false)
 	}
 	if err := o.Check(ctx); err != nil {
 		return err
 	}
 	held := *o
-	s := &backupState{owner: &held, parent: parent, origin: ctx}
+	s := &backupState{owner: &held, parent: parent, recoveryID: recoveryID, origin: ctx}
 	defer func() {
 		s.closed = true
 		for _, file := range []*os.File{s.mutation, s.profile, s.app} {
@@ -146,9 +148,9 @@ func (b *Backup) Preserve(ctx context.Context, root, slot string, source release
 	if err != nil {
 		return err
 	}
-	s.pair, err = preservation.Capture(active, preservation.Request{
+	s.pair, err = preservation.CaptureFor(active, preservation.Request{
 		Applications: l.applications, Application: s.app, Profile: s.profile, Parent: s.parent, Mutation: s.mutation, Source: source, Proof: proof, Observe: confirm,
-	})
+	}, s.recoveryID)
 	if err != nil || s.pair == nil {
 		return errors.Join(fail(true), err)
 	}

@@ -92,7 +92,7 @@ func TestInstallationTransport(t *testing.T) {
 				ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
 			}
 			wire := map[string]any{
-				"schema": "farol.closed-update/1", "archivePath": filepath.Join(root, m.ArchiveName),
+				"schema": "farol.closed-update/1", "recoveryId": strings.Repeat("4", 32), "archivePath": filepath.Join(root, m.ArchiveName),
 				"manifest": m, "privateDirectory": filepath.Join(root, "private"), "recoveryParent": filepath.Join(root, "recovery"),
 				"expectedSource": map[string]string{"version": transportSource.Version, "buildId": transportSource.BuildID, "digest": transportSource.Digest},
 				"selection": map[string]any{
@@ -205,12 +205,15 @@ func runInstallationChild(args []string) {
 			target := release.Build{Version: "0.2.0-owner.beta.1", BuildID: buildID, Digest: strings.Repeat("e", 64)}
 			if !ok || binding != want || in.Source != transportSource || in.Target != target ||
 				in.ArchivePath != filepath.Join(binding.Root, "Farol-0.2.0-owner.beta.1-darwin-arm64.zip") ||
-				in.PrivateDirectory != filepath.Join(binding.Root, "private") || in.RecoveryParent != filepath.Join(binding.Root, "recovery") {
+				in.RecoveryID != strings.Repeat("4", 32) || in.PrivateDirectory != filepath.Join(binding.Root, "private") || in.RecoveryParent != filepath.Join(binding.Root, "recovery") {
 				os.Exit(22)
 			}
-			loan := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, Selection: in.Selection})
+			loan := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, RecoveryID: in.RecoveryID, Selection: in.Selection})
 			err := loan.Bind(buildID)(ctx, in.Manifest, func(p native.LocalPackage) error {
 				record("borrow")
+				if p.RecoveryID != in.RecoveryID {
+					os.Exit(25)
+				}
 				for f, path := range map[*os.File]string{p.Private: in.PrivateDirectory, p.Recovery: in.RecoveryParent} {
 					actual, err := f.Stat()
 					expected, statErr := os.Stat(path)

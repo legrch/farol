@@ -27,7 +27,7 @@ type PackageFiles struct {
 	Binding               profile.Binding
 	Private, Recovery     *os.File
 	Application, Metadata *os.File
-	Selection             string
+	Selection, RecoveryID string
 }
 
 // PackageLoan owns one invocation, including all copies and repeated Bind
@@ -99,7 +99,7 @@ func (l PackageFiles) withSelection(ctx context.Context, buildID string, manifes
 		return fail(false)
 	}
 	entered = true
-	err = run(LocalPackage{Home: l.Home, Location: l.Location, Binding: l.Binding, Private: l.Private, Recovery: l.Recovery,
+	err = run(LocalPackage{Home: l.Home, Location: l.Location, Binding: l.Binding, Private: l.Private, Recovery: l.Recovery, RecoveryID: l.RecoveryID,
 		Application: app, Artifact: p.ArtifactFile, MetadataSHA256: p.MetadataSHA256, Approved: p.Approved})
 	if !current() {
 		return fail(true, err)

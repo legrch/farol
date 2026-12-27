@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -72,7 +72,7 @@ function plainRecord(value, keys) {
   return value;
 }
 
-function closedUpdateFrame(selection, request) {
+function closedUpdateTransport(selection, request) {
   const {
     expectedSource,
     archivePath,
@@ -108,6 +108,7 @@ function closedUpdateFrame(selection, request) {
     ),
     "REQUEST_INVALID",
   );
+  const recoveryId = randomBytes(16).toString("hex");
   const frame = JSON.stringify({
     schema: "farol.closed-update/1",
     selection,
@@ -116,9 +117,14 @@ function closedUpdateFrame(selection, request) {
     manifest,
     privateDirectory: canonicalPath(privateDirectory),
     recoveryParent: canonicalPath(recoveryParent),
+    recoveryId,
   });
   requireValue(Buffer.byteLength(frame) <= 65536, "REQUEST_SIZE");
-  return frame;
+  // The launcher can retain this locator before dispatch even if the reply is lost.
+  return {
+    frame,
+    recoveryRoot: path.join(recoveryParent, `farol-closed-pair-${recoveryId}`),
+  };
 }
 
 function expectedClaims(value) {
@@ -435,7 +441,7 @@ export async function captureSupervisedUpdateResources({
     const selection = JSON.stringify(selected);
     requireValue(Buffer.byteLength(selection) <= 32768, "SELECTION_SIZE");
     const transport = update
-      ? { frame: closedUpdateFrame(selected, update.request) }
+      ? closedUpdateTransport(selected, update.request)
       : { selection };
     let application, metadata;
     let entered = false;

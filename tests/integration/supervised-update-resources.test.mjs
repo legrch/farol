@@ -569,8 +569,17 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
         id(metadata),
       );
       expect(typeof item.frame).toBe("string");
-      expect(JSON.parse(item.frame)).toEqual({
+      const frame = JSON.parse(item.frame);
+      expect(frame.recoveryId).toMatch(/^[a-f0-9]{32}$/u);
+      expect(item.recoveryRoot).toBe(
+        path.join(
+          expected.recoveryParent,
+          `farol-closed-pair-${frame.recoveryId}`,
+        ),
+      );
+      expect(frame).toEqual({
         schema: "farol.closed-update/1",
+        recoveryId: frame.recoveryId,
         selection: {
           schema: "farol.closed-package/1",
           appPath: f.appPath,
@@ -585,6 +594,8 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       return "complete";
     });
     const pending = resources.withClosedUpdate(request, use);
+    expect(request).toEqual(expected);
+    request.recoveryParent = "/changed";
     request.expectedSource.digest = "0".repeat(64);
     request.manifest.version = "different";
     request.archivePath = "/different";
@@ -598,11 +609,44 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
     );
     expect(use).toHaveBeenCalledTimes(1);
     expect(verifyPackageContent).toHaveBeenCalledTimes(3);
+    expect(resources).not.toHaveProperty("recoveryRoot");
+    expect(resources).not.toHaveProperty("recoveryId");
+  });
+
+  it("keeps the lost attempt's private locator distinct from an earlier pair", async () => {
+    const { f, resources } = await closedPackage();
+    const request = updateRequest(f);
+    const previous = await capture(f);
+    let priorRoot;
+    await previous.withClosedUpdate(request, (item) => {
+      priorRoot = item.recoveryRoot;
+    });
+    let locator;
+    const launch = vi.fn((item) => {
+      locator = item.recoveryRoot;
+      throw new Error("lost reply");
+    });
+    await expect(resources.withClosedUpdate(request, launch)).rejects.toThrow(
+      /^SUPERVISED_RESOURCES_SELECTION_UNKNOWN$/u,
+    );
+    expect(locator).toBe(
+      path.join(
+        request.recoveryParent,
+        `farol-closed-pair-${JSON.parse(launch.mock.calls[0][0].frame).recoveryId}`,
+      ),
+    );
+    expect(locator).not.toBe(priorRoot);
+    await expect(resources.withClosedUpdate(request, launch)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    expect(launch).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ["replaceReady", { replaceReady: {} }],
     ["selection", { selection: {} }],
+    ["recoveryId", { recoveryId: "a".repeat(32) }],
+    ["recoveryRoot", { recoveryRoot: "/previous" }],
     ["symbol", { [Symbol("extra")]: true }],
     ["missing path", { archivePath: undefined }],
     ["noncanonical archive", { archivePath: "/archive/../other" }],
@@ -698,6 +742,8 @@ describe("one closed package loan (mocked verifier, no process launch)", () => {
     const use = async (item) => {
       calls++;
       expect(Object.isFrozen(item)).toBe(true);
+      expect(item).not.toHaveProperty("recoveryRoot");
+      expect(item).not.toHaveProperty("frame");
       expect(item.goCoreBuild).toEqual(build);
       expect(item.goCoreArtifact).toEqual(core);
       expect(JSON.parse(item.selection)).toEqual({

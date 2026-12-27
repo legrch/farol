@@ -201,7 +201,20 @@ func (p roots) observeMode(ctx context.Context, r Request, savedOnly bool) error
 
 // Capture creates an independently measured application/profile pair. The
 // record is written last. Its presence alone never qualifies a partial tree.
-func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
+func Capture(ctx context.Context, r Request) (*Pair, error) {
+	return capture(ctx, r, "")
+}
+
+// CaptureFor uses a fresh recovery ID chosen by the trusted caller before
+// launch, independently of the update operation ID. A collision stops capture.
+func CaptureFor(ctx context.Context, r Request, recoveryID string) (*Pair, error) {
+	if !updater.ID(recoveryID) {
+		return nil, errInventory
+	}
+	return capture(ctx, r, recoveryID)
+}
+
+func capture(ctx context.Context, r Request, recoveryID string) (pair *Pair, err error) {
 	if ctx == nil || ctx.Err() != nil || r.Proof.Desktop.PID == int64(os.Getpid()) {
 		return nil, errInventory
 	}
@@ -236,9 +249,13 @@ func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
 	if err = pins.observe(ctx, r); err != nil {
 		return nil, err
 	}
-	name, err := descriptor.Name("farol-closed-pair-", 16, "")
-	if err != nil {
-		return nil, err
+	const prefix = "farol-closed-pair-"
+	name := prefix + recoveryID
+	if recoveryID == "" {
+		name, err = descriptor.Name(prefix, 16, "")
+		if err != nil {
+			return nil, err
+		}
 	}
 	root := filepath.Join(r.Parent.Name(), name)
 	if len(root) > inventoryPathBytes {
@@ -246,8 +263,8 @@ func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
 	}
 	check := func() error { return pins.check(ctx, r) }
 	fd := int(r.Parent.Fd())
-	// The wrapper has an unpredictable name already. Report that name on
-	// every later failure, including a failed first open.
+	// Report the wrapper on every failure after exclusive creation,
+	// including a failed first open.
 	if err = check(); err != nil {
 		return nil, err
 	}

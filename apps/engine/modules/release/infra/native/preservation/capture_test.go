@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -186,5 +187,102 @@ func TestCaptureScopesSharedParentToThePhysicalSlot(t *testing.T) {
 	r.Applications = r.Parent
 	if got, err := Capture(t.Context(), r); err == nil || got != nil {
 		t.Fatal("accepted unrelated slot descriptor")
+	}
+}
+
+func TestCaptureForExactRootAndCollision(t *testing.T) {
+	req, _ := captureFixture(t)
+	previous, err := Capture(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "0123456789abcdef0123456789abcdef"
+	want := filepath.Join(req.Parent.Name(), "farol-closed-pair-"+id)
+	pair, err := CaptureFor(t.Context(), req, id)
+	if err != nil || pair.Root() != want || pair.ProfileDigest() != previous.ProfileDigest() || pair.SettingsSHA256() != previous.SettingsSHA256() {
+		t.Fatalf("capture at %q, profile digest %q, error %v", pair.Root(), pair.ProfileDigest(), err)
+	}
+	var partial *Partial
+	if got, err := CaptureFor(t.Context(), req, id); got != nil || !errors.Is(err, os.ErrExist) || errors.As(err, &partial) {
+		t.Fatalf("collision claimed an existing pair: %v, %v", got, err)
+	}
+	for _, saved := range []*Pair{previous, pair} {
+		if err := saved.Verify(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if entries, err := os.ReadDir(req.Parent.Name()); err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected wrappers: %v, %v", entries, err)
+	}
+}
+
+func TestCaptureForRejectsInvalidIDBeforeObservation(t *testing.T) {
+	req, _ := captureFixture(t)
+	req.Observe = func(context.Context) (updater.Closure, error) {
+		t.Fatal("observed state before validating recovery ID")
+		return updater.Closure{}, errInventory
+	}
+	for _, id := range []string{"", strings.Repeat("a", 31), strings.Repeat("a", 33), strings.Repeat("A", 32), strings.Repeat("g", 32), "../" + strings.Repeat("a", 29)} {
+		if pair, err := CaptureFor(t.Context(), req, id); pair != nil || err != errInventory {
+			t.Fatalf("invalid ID %q: %v, %v", id, pair, err)
+		}
+	}
+	if entries, err := os.ReadDir(req.Parent.Name()); err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected wrappers: %v, %v", entries, err)
+	}
+}
+
+func TestCaptureForPartialAfterCreation(t *testing.T) {
+	req, _ := captureFixture(t)
+	id := strings.Repeat("c", 32)
+	want := filepath.Join(req.Parent.Name(), "farol-closed-pair-"+id)
+	lost := errors.New("observation lost")
+	req.Observe = func(context.Context) (updater.Closure, error) {
+		if _, err := os.Lstat(want); err == nil {
+			return updater.Closure{}, lost
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return req.Proof, nil
+	}
+	pair, err := CaptureFor(t.Context(), req, id)
+	var partial *Partial
+	if pair != nil || !errors.As(err, &partial) || partial.Root != want || !errors.Is(err, lost) {
+		t.Fatalf("partial evidence: %v, %v", pair, err)
+	}
+	entries, err := os.ReadDir(req.Parent.Name())
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(want) || !entries[0].IsDir() {
+		t.Fatalf("unexpected wrappers: %v, %v", entries, err)
+	}
+	if _, err := os.Lstat(filepath.Join(want, receiptName)); !os.IsNotExist(err) {
+		t.Fatalf("unexpected receipt: %v", err)
+	}
+}
+
+func TestCaptureForLostReply(t *testing.T) {
+	req, _ := captureFixture(t)
+	previous, err := Capture(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("d", 32)
+	want := filepath.Join(req.Parent.Name(), "farol-closed-pair-"+id)
+	// Discard the response. The caller knows only its preassigned location.
+	if _, err := CaptureFor(t.Context(), req, id); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := receipt(req.Source, req.Proof, previous.ProfileDigest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(want, receiptName))
+	if err != nil || string(got) != string(raw) {
+		t.Fatalf("missing or changed attempt receipt: %v", err)
+	}
+	if err := previous.Verify(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(req.Parent.Name()); err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected wrappers: %v, %v", entries, err)
 	}
 }

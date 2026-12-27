@@ -94,7 +94,7 @@ func TestLocalPreservation(t *testing.T) {
 					Journal:  func([]byte, string, bool) (bool, error) { return true, nil },
 				}
 				o.local.observation = &observation{closure: func(context.Context, handoff.ProcessObserver) (du.Closure, error) { return proof, nil }}
-				return o.WithPreservation(ctx, parent, func(b *Backup) error {
+				return o.WithPreservation(ctx, parent, strings.Repeat("3", 32), func(b *Backup) error {
 					escaped = b
 					owners := b.Owners()
 					if owners == nil || owners.local != o.local {
@@ -135,7 +135,7 @@ func TestLocalPreservation(t *testing.T) {
 					if err := b.Verify(ctx); err != nil {
 						t.Fatalf("Verify: %v", err)
 					}
-					if b.Root() == "" {
+					if b.Root() != filepath.Join(saved, "farol-closed-pair-"+strings.Repeat("3", 32)) {
 						t.Fatal("missing backup root")
 					}
 					sum := sha256.Sum256([]byte(`{"enabled":true}`))

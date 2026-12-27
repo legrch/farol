@@ -16,13 +16,13 @@ func DecodeClosedUpdate(raw []byte, buildID string) (updater.Installation, error
 	if len(raw) == 0 || len(raw) > updater.InstallationLimit || !utf8.Valid(raw) || !safeEscapes(raw) {
 		return zero, errInput
 	}
-	root, ok := object(raw, []string{"schema", "selection", "expectedSource", "archivePath", "manifest", "privateDirectory", "recoveryParent"}, nil)
+	root, ok := object(raw, []string{"schema", "selection", "expectedSource", "archivePath", "manifest", "privateDirectory", "recoveryParent", "recoveryId"}, nil)
 	var schema string
 	var source release.HelperBuild
 	var i updater.Installation
 	if !ok || !texts(root, map[string]*string{
-		"schema": &schema, "archivePath": &i.ArchivePath, "privateDirectory": &i.PrivateDirectory, "recoveryParent": &i.RecoveryParent,
-	}) || schema != "farol.closed-update/1" || !build(root["expectedSource"], &source) {
+		"schema": &schema, "recoveryId": &i.RecoveryID, "archivePath": &i.ArchivePath, "privateDirectory": &i.PrivateDirectory, "recoveryParent": &i.RecoveryParent,
+	}) || schema != "farol.closed-update/1" || !updater.ID(i.RecoveryID) || !build(root["expectedSource"], &source) {
 		return zero, errInput
 	}
 	if !profile.ValidPath(i.ArchivePath) || !profile.ValidPath(i.PrivateDirectory) || !profile.ValidPath(i.RecoveryParent) ||

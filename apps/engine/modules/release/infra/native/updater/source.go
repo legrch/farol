@@ -24,6 +24,7 @@ type LocalPackage struct {
 	Binding                        profile.Binding
 	Application, Private, Recovery *os.File
 	Artifact, MetadataSHA256       string
+	RecoveryID                     string
 	Approved                       selection.Running
 }
 
@@ -109,7 +110,7 @@ func (i *Initiator) WithPackage(ctx context.Context, p LocalPackage, source rele
 		if last, err := o.ObserveOffline(active, release.HelperSelfIdentity{}); err != nil || !last.Confirms(first) {
 			return fail(true, err)
 		}
-		return o.WithPreservation(active, p.Recovery, func(backup *Backup) error {
+		return o.WithPreservation(active, p.Recovery, p.RecoveryID, func(backup *Backup) error {
 			if err := run(active, target, backup); err != nil {
 				return err
 			}

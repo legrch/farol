@@ -12,7 +12,7 @@ import (
 type Installation struct {
 	Source, Target                                release.Build
 	ArchivePath, PrivateDirectory, RecoveryParent string
-	Selection                                     string
+	Selection, RecoveryID                         string
 	Manifest                                      []byte
 }
 

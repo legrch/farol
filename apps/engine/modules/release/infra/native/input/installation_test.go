@@ -34,14 +34,14 @@ func closedUpdateFrame(t *testing.T) (string, updater.Installation) {
 	want := updater.Installation{
 		Source:      release.Build{Version: "0.1.0-owner.beta.9", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)},
 		Target:      release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256},
-		ArchivePath: "/archive/" + m.ArchiveName, PrivateDirectory: "/scratch", RecoveryParent: "/recovery",
+		ArchivePath: "/archive/" + m.ArchiveName, PrivateDirectory: "/scratch", RecoveryParent: "/recovery", RecoveryID: strings.Repeat("3", 32),
 		Selection: strings.Replace(string(record), "{", "{\n  ", 1),
 		Manifest:  []byte(strings.Replace(string(marshal(t, m)), "{", "{\n\t", 1)),
 	}
 	source := marshal(t, map[string]string{"version": want.Source.Version, "buildId": want.Source.BuildID, "digest": want.Source.Digest})
 	frame := `{"schema":"farol.closed-update/1","selection":` + want.Selection +
 		`,"expectedSource":` + string(source) + `,"archivePath":"` + want.ArchivePath +
-		`","manifest":` + string(want.Manifest) + `,"privateDirectory":"/scratch","recoveryParent":"/recovery"}`
+		`","manifest":` + string(want.Manifest) + `,"privateDirectory":"/scratch","recoveryParent":"/recovery","recoveryId":"` + want.RecoveryID + `"}`
 	return frame, want
 }
 
@@ -69,6 +69,9 @@ func TestDecodeClosedUpdateRefusesPartialResults(t *testing.T) {
 	refuse(t, "", want.Target.BuildID)
 	for name, change := range map[string][2]string{
 		"schema":                 {"farol.closed-update/1", "farol.closed-update/2"},
+		"missing recovery ID":    {"recoveryId", "otherId"},
+		"invalid recovery ID":    {want.RecoveryID, strings.Repeat("F", 32)},
+		"recovery as path":       {want.RecoveryID, "../saved"},
 		"duplicate root":         {`{"schema":`, `{"sch\u0065ma":null,"schema":`},
 		"duplicate source":       {`"expectedSource":{`, `"expectedSource":{"build\u0049d":null,`},
 		"duplicate selection":    {`"expected":{`, `"expected":{"vers\u0069on":null,`},
