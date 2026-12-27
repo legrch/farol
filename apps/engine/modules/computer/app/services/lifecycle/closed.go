@@ -15,6 +15,7 @@ import (
 type Closed struct{ state *closedState }
 
 type closedState struct {
+	origin   context.Context
 	owner    *Service
 	lifetime repo.CheckedLifetime
 	drain    capability.ExecutionDrain
@@ -31,7 +32,7 @@ func HoldClosed(ctx context.Context, files repo.Lifecycle, lifetime repo.Checked
 	if ctx == nil || files == nil || take == nil {
 		return nil, errors.Join(domain.ErrMember, lifetime.Release())
 	}
-	s := &closedState{owner: &Service{files: files}, lifetime: lifetime}
+	s := &closedState{origin: ctx, owner: &Service{files: files}, lifetime: lifetime}
 	current := func() error { return s.current(ctx) }
 	if err := current(); err != nil {
 		return nil, errors.Join(err, lifetime.Release())
@@ -49,10 +50,10 @@ func HoldClosed(ctx context.Context, files repo.Lifecycle, lifetime repo.Checked
 }
 
 func (s *closedState) current(ctx context.Context) error {
-	if ctx == nil || ctx.Err() != nil || s.lifetime == nil {
+	if ctx == nil || ctx.Err() != nil || s.origin.Err() != nil || s.lifetime == nil {
 		return domain.ErrMember
 	}
-	for _, step := range []func() error{s.lifetime.Check, s.owner.settled, s.owner.marked, s.owner.inactive, s.owner.clean, s.lifetime.Check, ctx.Err} {
+	for _, step := range []func() error{s.lifetime.Check, s.owner.settled, s.owner.marked, s.owner.inactive, s.owner.clean, s.lifetime.Check, s.origin.Err, ctx.Err} {
 		if err := step(); err != nil {
 			return domain.Refused(err)
 		}
@@ -85,7 +86,10 @@ func (c *Closed) Close() error {
 		return domain.ErrMember
 	}
 	s := c.state
+	// Even a successful last observation may have preceded a replacement
+	// of the Stop or a new maintenance claim. Always release both locks.
+	last := c.Check(s.origin)
 	d, l := s.drain, s.lifetime
 	s.drain, s.lifetime = nil, nil
-	return errors.Join(d.Close(), l.Release())
+	return errors.Join(last, d.Close(), l.Release())
 }

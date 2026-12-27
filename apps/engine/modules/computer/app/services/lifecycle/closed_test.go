@@ -17,7 +17,7 @@ import (
 )
 
 func TestClosedUpdateHoldsTheMembersThroughDrain(t *testing.T) {
-	for _, mode := range []string{"normal", "no stop", "busy", "outstanding", "changed", "retired"} {
+	for _, mode := range []string{"normal", "no stop", "busy", "outstanding", "changed", "retired", "stop lost on exit", "maintenance on exit"} {
 		t.Run(mode, func(t *testing.T) {
 			s, markers, root := fixture(t)
 			member, err := markers.Lock(ctx, false, 0)
@@ -66,7 +66,7 @@ func TestClosedUpdateHoldsTheMembersThroughDrain(t *testing.T) {
 				}
 				return fence.DrainClosed(ctx, repo, mutation.Retired{Root: root}, time.Now)
 			})
-			want := mode == "normal" || mode == "changed"
+			want := mode == "normal" || mode == "changed" || mode == "stop lost on exit" || mode == "maintenance on exit"
 			if (err == nil) != want || entered != (want || mode == "retired") {
 				t.Fatal("wrong admission", err, entered)
 			}
@@ -79,10 +79,20 @@ func TestClosedUpdateHoldsTheMembersThroughDrain(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if err := held.Check(ctx); (err == nil) != (mode == "normal") {
+				if err := held.Check(ctx); (err == nil) != (mode != "changed") {
 					t.Fatal("changed Stop", err)
 				}
-				if err := held.Close(); err != nil {
+				switch mode {
+				case "stop lost on exit":
+					if err := markers.Resume(); err != nil {
+						t.Fatal(err)
+					}
+				case "maintenance on exit":
+					if _, err := markers.Mark("reconciling-prior"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := held.Close(); (err == nil) != (mode == "normal") {
 					t.Fatal(err)
 				}
 				if held.Check(ctx) == nil {
