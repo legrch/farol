@@ -31,7 +31,18 @@ type InstallationFiles struct {
 	Application, Metadata, Private, Recovery *os.File
 }
 
+// InstallationDependencies represents one invocation. Wrapping a copy in
+// another command cannot reopen its descriptors after any refusal.
 type InstallationDependencies struct {
+	ports   InstallationPorts
+	started *atomic.Bool
+}
+
+func BindInstallation(ports InstallationPorts) InstallationDependencies {
+	return InstallationDependencies{ports: ports, started: new(atomic.Bool)}
+}
+
+type InstallationPorts struct {
 	BuildID string
 	Decode  func([]byte, string) (domain.Installation, error)
 	Apply   func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (*delivery.ApplyResult, error)
@@ -44,7 +55,7 @@ func VacantInstallation(buildID string, decode func([]byte, string) (domain.Inst
 	bind func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (delivery.Installation, error)) InstallationDependencies {
 	// Even multiple command wrappers around this one binding get only one loan.
 	var spent atomic.Bool
-	return InstallationDependencies{BuildID: buildID, Decode: decode,
+	return BindInstallation(InstallationPorts{BuildID: buildID, Decode: decode,
 		Apply: func(ctx context.Context, b profile.Binding, i domain.Installation, files InstallationFiles) (*delivery.ApplyResult, error) {
 			if !spent.CompareAndSwap(false, true) || bind == nil || ctx == nil || ctx.Err() != nil ||
 				!profile.ValidBinding(b) || !i.Advances(buildID) || !domain.ID(i.RecoveryID) {
@@ -61,16 +72,19 @@ func VacantInstallation(buildID string, decode func([]byte, string) (domain.Inst
 			}
 			return service.Run(ctx, cmd)
 		},
-	}
+	})
 }
 
 // NewInstallation accepts a single explicit launch. Merely receiving an
 // instruction does not prove that no Engine is running. The injected owner
 // must establish the route, custody and closure before applying anything.
-func NewInstallation(d InstallationDependencies) command.Command {
-	var spent atomic.Bool
+func NewInstallation(invocation InstallationDependencies) command.Command {
+	d := invocation.ports
 	return command.Command{Name: InstallationName, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, _ io.Writer) (exit int) {
-		if !spent.CompareAndSwap(false, true) {
+		if invocation.started == nil {
+			return 2
+		}
+		if !invocation.started.CompareAndSwap(false, true) {
 			return exitUnknown
 		}
 		start := time.Now()
@@ -99,7 +113,7 @@ func NewInstallation(d InstallationDependencies) command.Command {
 // Claim all inputs before reading the frame. An fd reused by this process
 // already has CLOEXEC and must be left alone. All claimed descriptors close
 // before the result is exposed, even when the owner fails or panics.
-func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationDependencies, out io.Writer) (id string, request domain.Installation, exit int) {
+func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationPorts, out io.Writer) (id string, request domain.Installation, exit int) {
 	var raw [4]int
 	var files [4]*os.File
 	entered := false

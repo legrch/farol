@@ -34,7 +34,7 @@ func TestClosedHostTransport(t *testing.T) {
 			source.Digest = "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
 		}
 		const buildID = "46e9de5303a0a5121f6c69a335f48a6c61d638595ed95ac585066eea29f67393"
-		entry := command.NewInstallation(command.InstallationDependencies{
+		entry := command.NewInstallation(command.BindInstallation(command.InstallationPorts{
 			BuildID: buildID, Decode: input.DecodeClosedUpdate,
 			Apply: func(ctx context.Context, b profile.Binding, i domain.Installation, files command.InstallationFiles) (*service.ApplyResult, error) {
 				if b.ProfileID != "fixture" || i.Source != source || files.Private.Name() != filepath.Join(b.Root, "private") || files.Recovery.Name() != filepath.Join(b.Root, "recovery") {
@@ -72,7 +72,7 @@ func TestClosedHostTransport(t *testing.T) {
 				}
 				return &service.ApplyResult{Operation: release.Operation{ID: strings.Repeat("3", 32), Source: i.Source, Target: i.Target}, Helper: release.HelperSelfIdentity{PID: 45, ProcessStart: "fixture"}}, nil
 			},
-		})
+		}))
 		os.Exit(entry.Run(os.Args[4:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	binary, err := os.Executable()

@@ -200,7 +200,7 @@ func runInstallationChild(args []string) {
 			os.Exit(21)
 		}
 	}
-	command := updatercommand.NewInstallation(updatercommand.InstallationDependencies{
+	command := updatercommand.NewInstallation(updatercommand.BindInstallation(updatercommand.InstallationPorts{
 		BuildID: buildID, Decode: inputnative.DecodeClosedUpdate,
 		Apply: func(ctx context.Context, binding profile.Binding, in updaterdomain.Installation, files updatercommand.InstallationFiles) (*deliverysvc.ApplyResult, error) {
 			record("apply")
@@ -238,7 +238,7 @@ func runInstallationChild(args []string) {
 			}
 			return &deliverysvc.ApplyResult{Operation: op, Helper: release.HelperSelfIdentity{PID: 42, ProcessStart: "fixture"}}, nil
 		},
-	})
+	}))
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "unrelated site" {
 		command = updatercommand.NewInstallation(container.ReleaseClosedInstallation(buildID))
 	}

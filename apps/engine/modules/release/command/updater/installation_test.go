@@ -16,7 +16,7 @@ import (
 )
 
 func TestInstallationSpendsInvalidLaunch(t *testing.T) {
-	command := NewInstallation(InstallationDependencies{
+	deps := BindInstallation(InstallationPorts{
 		BuildID: strings.Repeat("a", 64),
 		Decode: func([]byte, string) (domain.Installation, error) {
 			t.Fatal("decoded invalid launch")
@@ -27,16 +27,34 @@ func TestInstallationSpendsInvalidLaunch(t *testing.T) {
 			return nil, nil
 		},
 	})
+	command := NewInstallation(deps)
 	if command.Name != "apply-closed-release" {
 		t.Fatal(command.Name)
 	}
-	alias := command
+	alias := NewInstallation(deps)
 	var out output
 	if code := command.Run([]string{"--allow"}, untouched{t}, &out, io.Discard); code != 2 {
 		t.Fatal(code)
 	}
 	if code := alias.Run(nil, untouched{t}, &out, io.Discard); code != exitUnknown || out.Len() != 0 {
 		t.Fatal(code, out.String())
+	}
+}
+
+func TestVacantInstallationCannotReopenAfterEarlyRefusal(t *testing.T) {
+	deps := VacantInstallation(strings.Repeat("a", 64), nil, nil)
+	copy := deps
+	first, second := NewInstallation(deps), NewInstallation(copy)
+	var out output
+	if first.Run(nil, untouched{t}, &out, io.Discard) != 2 {
+		t.Fatal("invalid command unexpectedly accepted")
+	}
+	if second.Run(nil, untouched{t}, &out, io.Discard) != exitUnknown || out.Len() != 0 {
+		t.Fatal("another wrapper entered after refusal")
+	}
+	empty := NewInstallation(InstallationDependencies{})
+	if empty.Name != InstallationName || empty.Run(nil, untouched{t}, &out, io.Discard) != 2 {
+		t.Fatal("invalid deferred lookup")
 	}
 }
 
@@ -89,7 +107,7 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 					t.Fatal("request changed or routed twice")
 				}
 				alias := entry
-				if result, err := alias.Apply(ctx, b, i, files); result != nil || err == nil {
+				if result, err := alias.ports.Apply(ctx, b, i, files); result != nil || err == nil {
 					t.Fatal("reentered while binding")
 				}
 				if fault == "account" {
@@ -113,10 +131,10 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 			if fault == "missing recovery" {
 				i.RecoveryID = ""
 			}
-			if got, err := entry.Apply(ctx, b, i, InstallationFiles{}); got != nil || err == nil {
+			if got, err := entry.ports.Apply(ctx, b, i, InstallationFiles{}); got != nil || err == nil {
 				t.Fatal("unconfirmed installation")
 			}
-			if got, err := entry.Apply(t.Context(), b, request, InstallationFiles{}); got != nil || err == nil {
+			if got, err := entry.ports.Apply(t.Context(), b, request, InstallationFiles{}); got != nil || err == nil {
 				t.Fatal("replay")
 			}
 			wantBinds, wantClaims := 1, 1
