@@ -430,9 +430,15 @@ launching user to own the slot.
 
 A durable ready record binds the verified archive to an operation before helper
 dispatch. Only the helper's exact readiness acknowledgment permits normal Quit.
-Unknown acknowledgment or completion never permits another apply. The same child
-handle remains observable while the original app is alive, including after a
-process metadata readback failure. The actual helper PID is persisted on the spawn
+Unknown acknowledgment or completion never permits another apply. The engine
+starts the helper of an ordinary update, in one operation (`delivery.launch`),
+and holds its child handle while the engine lives, including after a process
+metadata readback failure. When the engine ends, the helper goes on: the durable
+record names it, and the launcher keeps its life. The engine asks the launcher
+whether it can keep a helper before it hands an installation to the desktop, and
+again right before the start: a lost launcher is
+`UPDATE_HELPER_LIFETIME_UNAVAILABLE`, with nothing released, staged or written.
+The actual helper PID is persisted on the spawn
 event, before sending the request bytes or waiting for readiness, then
 enriched with its start time.
 Failure or timeout while recording closes only the unsent pipes; it never sends
@@ -453,9 +459,12 @@ The archive helper is an attested, offline-built native executable. Its resource
 filename remains `update-archive.py` for package compatibility; it is executed
 directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
-helper is the attested Go `farol-backend` too: the runtime selects it with
-`selectUpdateHelper` from the verified execution image and spawns `run-closed-release-helper` under a transferred promotion lease
-or `run-live-release-helper` otherwise. A build without the compiled Go core refuses
+helper is the attested Go `farol-backend` too. For an ordinary update the engine
+qualifies its own executable in the execution image and spawns
+`run-live-release-helper`. Only the maintainer's supervised controller still goes
+through the desktop's launcher: `selectUpdateHelper` picks the helper from the
+verified execution image and spawns `run-closed-release-helper` under a
+transferred promotion lease, or `run-live-release-helper` without one. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
 refuses with the existing not-started outcome. Neither ever falls back to Python, and slot-binding publication has no Python path

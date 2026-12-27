@@ -180,7 +180,6 @@ type Ports = Parameters<Parameters<typeof composeInstalledUpdates>[1]>[0];
 async function launch(engine = true) {
   let ports: Ports | undefined;
   const options: InstalledUpdateRuntimeOptions = {
-    helperLifetime: true,
     directory: path.join(slot, "Contents/Resources/app"),
     userData,
     build: builds[side],

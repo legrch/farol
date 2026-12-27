@@ -234,7 +234,7 @@ func (a *releaseArea) images() *imagect.Contract {
 // the desktop opens it, so this opens and starts nothing.
 func (a *releaseArea) updates() *updatedesktop.Adapter {
 	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
-		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
+		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers})
 	})
 }
 
@@ -346,7 +346,8 @@ func (u *installedUpdates) methods() map[string]envelope.Method {
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then
-// stops what was being brought in: no child of it outlives the core.
+// stops what was being brought in: no child of it outlives the core but an
+// installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
 	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
 }

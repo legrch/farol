@@ -1002,11 +1002,16 @@ type serviceMachine struct {
 	completions       chan Completion
 }
 
+// kept is a launcher that can keep a helper.
+type kept struct{}
+
+func (kept) Available() bool { return true }
+
 func newServiceMachine(t *testing.T, ports Ports) machine {
 	clock, timers := &scriptClock{}, &scriptTimers{}
 	return &serviceMachine{
 		t: t, clock: clock, timers: timers,
-		service:     service.New(ports, clock, timers, &sync.Mutex{}),
+		service:     service.New(ports, clock, timers, &sync.Mutex{}, kept{}),
 		bounds:      map[uint64]scriptTimer{},
 		handed:      map[uint64]bool{},
 		completions: make(chan Completion, 64),

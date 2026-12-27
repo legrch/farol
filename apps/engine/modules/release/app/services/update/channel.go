@@ -60,6 +60,7 @@ const (
 	recoveryUnavailable  = "UPDATE_RECOVERY_UNAVAILABLE"
 	automaticUnavailable = "UPDATE_AUTOMATIC_PREFERENCE_UNAVAILABLE"
 	onQuitUnavailable    = "UPDATE_QUIT_PREFERENCE_UNAVAILABLE"
+	helperUnkept         = "UPDATE_HELPER_LIFETIME_UNAVAILABLE"
 )
 
 // unsent is the answer of the rules that says an effect of this kind did not

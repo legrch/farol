@@ -100,7 +100,6 @@ function fixture(
       captured = options;
       return updater as unknown as InstalledUpdateOwner;
     }),
-    helperLifetime: () => true,
     operations: () => ({ record: vi.fn() }),
     userData: () => "/scripted/state",
     codexConfig: () => "/scripted/home/.codex/config.toml",

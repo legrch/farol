@@ -381,7 +381,8 @@ export function retainedReadyReclaimable(
 
 /**
  * The first refusal that applies before an apply takes admission, in the
- * order the checks have always run. `lifetimeAvailable` is read lazily.
+ * order the checks have always run. The engine already knows that the launcher
+ * can keep the helper: it hands out no installation otherwise.
  */
 export function applyEntryRefusal(
   input: Readonly<{
@@ -392,8 +393,6 @@ export function applyEntryRefusal(
     retainedPreparation: boolean;
     packageReady: boolean;
     goCoreRequired: boolean;
-    supervised: boolean;
-    lifetimeAvailable(): boolean;
   }>,
 ): HandoffRefusal | null {
   if (input.releaseUnconfirmed)
@@ -409,8 +408,6 @@ export function applyEntryRefusal(
     return { status: "blocked", code: "UPDATE_PACKAGE_NOT_READY" };
   if (input.goCoreRequired)
     return { status: "blocked", code: "UPDATE_HELPER_GO_CORE_REQUIRED" };
-  if (!input.supervised && !input.lifetimeAvailable())
-    return { status: "blocked", code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE" };
   return null;
 }
 

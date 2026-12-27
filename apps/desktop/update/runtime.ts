@@ -788,9 +788,6 @@ const LAUNCH_MS = 180_000;
 export type InstalledUpdateRuntimeOptions = Readonly<{
   /** Explicit test presentation from trusted process argv only. */
   relaunchPresentation?: "sidecar-only";
-  /** The desktop launcher passed the pipes over which the engine has it keep an
-   * installer helper alive. */
-  helperLifetime?: boolean;
   operations?: OperationsRecorder;
   directory: string;
   userData: string;
@@ -3252,8 +3249,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       retainedPreparation: !!retained?.preparation,
       packageReady: !!retained && retained.handle === update.handle,
       goCoreRequired: options.goCoreArtifact === undefined,
-      supervised: !!supervised,
-      lifetimeAvailable: () => options.helperLifetime === true,
     });
     if (entryRefusal) return entryRefusal;
     const confirmedManifest = confirmation

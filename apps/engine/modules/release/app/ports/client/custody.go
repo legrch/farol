@@ -143,10 +143,13 @@ type LiveProcess interface {
 	Close() error
 }
 
+// HelperKeeper says whether the launcher could keep a helper now.
+type HelperKeeper interface{ Available() bool }
+
 // HelperLifetime keeps what outlives the desktop, its launcher, for the helper:
 // macOS may otherwise end the helper together with the application that quits.
 type HelperLifetime interface {
-	Available() bool
+	HelperKeeper
 	// Retain returns once the launcher confirmed this very helper.
 	Retain(context.Context, release.HelperRequest, release.HelperSelfIdentity) error
 }

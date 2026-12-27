@@ -36,3 +36,35 @@ func TestConfirmRestartCarriesTheConfirmedVersion(t *testing.T) {
 		t.Fatalf("confirmed %q", effect.Confirmed)
 	}
 }
+
+func TestAnInstallationNobodyCanKeepNeverReachesTheDesktop(t *testing.T) {
+	const code = "UPDATE_HELPER_LIFETIME_UNAVAILABLE"
+	t.Run("restart", func(t *testing.T) {
+		f := setup(t, rules.Ports{})
+		f.retained()
+		p := f.call(f.restart)
+		f.reply(rules.Publish, rules.Done{})
+		// The launcher goes after the updater was opened and the restart was asked for.
+		f.keeper.gone = true
+		if shown := f.reply(rules.Publish, rules.Done{}).View; shown.Phase != rules.Ready || shown.BlockedBy != code {
+			t.Fatalf("shown %+v", shown)
+		}
+		p.succeeds()
+		f.nothing()
+		if f.status().Pending != 0 {
+			t.Fatal("the installation is still outstanding")
+		}
+	})
+	t.Run("quit", func(t *testing.T) {
+		f := setup(t, rules.Ports{ReadOnQuit: true, ApplyOnQuit: true})
+		f.retained()
+		f.keeper.gone = true
+		var receipt rules.Receipt
+		p := f.quit(&receipt, 9_000)
+		f.nothing()
+		p.succeeds()
+		if receipt.Status != rules.ReceiptBlocked || receipt.Code != code {
+			t.Fatalf("receipt %+v", receipt)
+		}
+	})
+}
