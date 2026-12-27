@@ -1,7 +1,6 @@
-package discover
+package codex
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -12,31 +11,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
-
-type answering struct {
-	result *app.DiscoverResult
-	err    error
-	looked int
-}
-
-func (a *answering) Discover(context.Context, app.DiscoverQuery) (*app.DiscoverResult, error) {
-	a.looked++
-	return a.result, a.err
-}
-
-func call(t *testing.T, discovery Discovery, request envelope.Request) *envelope.Outcome {
-	t.Helper()
-	methods := Methods(discovery)
-	method := methods["task.codex.discover"]
-	if len(methods) != 1 || !method.Concurrent {
-		t.Fatal("the one read must run beside the other calls")
-	}
-	outcome, err := method.Handle(context.Background(), request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return outcome
-}
 
 func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 	digest := strings.Repeat("a", 64)
@@ -57,21 +31,6 @@ func TestAnUnfinishedSearchSaysSo(t *testing.T) {
 	outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 	if outcome.Status != "ok" || string(outcome.Data) != `{"candidates":[],"searched":[],"incomplete":true}` {
 		t.Fatal(outcome.Status, string(outcome.Data))
-	}
-}
-
-func TestAReadWithAPathOrAnEffectIsRefusedBeforeLooking(t *testing.T) {
-	found := &answering{}
-	for _, request := range []envelope.Request{
-		{Body: json.RawMessage(`{"path":"/tmp/codex"}`)},
-		{Body: json.RawMessage(`{}`), OperationID: "effect"},
-	} {
-		if outcome := call(t, found, request); outcome.Status != "refused" {
-			t.Fatal(outcome)
-		}
-	}
-	if found.looked != 0 {
-		t.Fatal("looked for a refused request")
 	}
 }
 

@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"log"
-	"maps"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/continuity"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -44,7 +44,6 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/discover"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/model"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -71,18 +70,22 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 )
 
 // TaskMethods is the Task half of the serve registry: model policy, model
 // catalogue and the search for Codex. They need no native runtime, so a
 // launch-less serve registers them too.
-func TaskMethods() map[string]envelope.Method {
+func TaskMethods() (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
 	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
-	maps.Copy(methods, discover.Methods(codexDiscovery()))
-	return methods
+	typed, err := invocation.Open(bind.Codex(codexDiscovery()))
+	if err != nil {
+		return nil, err
+	}
+	return envelope.Merge(methods, typed)
 }
 
 // codexDiscovery looks for Codex in this account's places.

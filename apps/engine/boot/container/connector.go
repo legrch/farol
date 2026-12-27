@@ -47,10 +47,10 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
-	routedesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/route"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -168,7 +168,7 @@ type connectionOwners struct {
 	judge      tunneldesktop.Judge
 	authority  authoritydesktop.Calls
 	connecting connectiondesktop.Calls
-	codexRoute routedesktop.Calls
+	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
 	log auditdesktop.Log
 }
@@ -214,7 +214,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	})
 	r.judge = r.connection
 	r.authority = area.calls(r.connectionCommanded)
-	r.codexRoute = routedesktop.Calls{Routes: area.codexRoutes(r.connectionCommanded), Claim: r.document.Claim}
+	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
 	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, HandedOff: r.handedOff(), Claim: r.document.Claim}

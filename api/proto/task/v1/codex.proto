@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package farol.task.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
+
+// The local Codex. api/desktop/v1/schema.json decides which bodies are admitted. A
+// message has the name of its shape there without the word Task, and a request
+// the same JSON fields.
+service CodexService {
+  // Looks once for the Codex executables of this account. It carries no path in:
+  // where to look is Task's own.
+  rpc Discover(CodexDiscover) returns (CodexDiscovered) {
+    option (farol.method.v1.outer_name) = "task.codex.discover";
+  }
+}
+
+// The one approved route to the local Codex.
+service RouteService {
+  // Asks Codex for up to half a minute and saves the route that it proved.
+  rpc Approve(CodexRouteApprove) returns (CodexRouteAnswer) {
+    option (farol.method.v1.outer_name) = "task.codex.route.approve";
+  }
+  // Forgets the route.
+  rpc Revoke(CodexRouteRevoke) returns (CodexRouteAnswer) {
+    option (farol.method.v1.outer_name) = "task.codex.route.revoke";
+  }
+}
+
+message CodexDiscover {}
+
+message CodexDiscovered {
+  repeated CodexCandidate candidates = 1;
+  repeated string searched = 2;
+  // The search ended before every place was looked at.
+  bool incomplete = 3;
+}
+
+message CodexCandidate {
+  string requested_path = 1;
+  string path = 2;
+  string source = 3;
+  optional uint64 bytes = 4;
+  optional string sha256 = 5;
+  string origin = 6;
+  string verdict = 7;
+  optional string refusal_reason = 8;
+}
+
+message CodexRouteApprove {
+  string workspace_id = 1;
+  optional string project_id = 2;
+  optional string thread_id = 3;
+  optional string turn_id = 4;
+  string sandbox = 5;
+}
+
+message CodexRouteRevoke {}
+
+message CodexRouteAnswer {
+  // done, refused or unknown.
+  string status = 1;
+  optional string code = 2;
+  optional string detail = 3;
+  // These three only for an approval that was saved.
+  optional string project_id = 4;
+  optional string project_root = 5;
+  // When the approval ends, as Unix milliseconds.
+  optional int64 expires_at_millis = 6;
+}
