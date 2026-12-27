@@ -207,6 +207,33 @@ func TestAStartThatIsRefusedGivesTheEnginesCode(t *testing.T) {
 	}
 }
 
+// An engine that refuses and does not leave may still hold the profile, which
+// is said in place of the refusal, whether the kill was seen to end it or not.
+func TestARefusedStartThatDoesNotLeaveIsUnconfirmed(t *testing.T) {
+	for name, fired := range map[string][]int{"killed": {0}, "never reaped": {0, 1}} {
+		engine := newScripted()
+		engine.leaves = false
+		engine.greet = func(context.Context) error { return failure.New(failure.Refused, "PROFILE_PATH_REFUSED") }
+		var entry client.EngineEntry = engine
+		if len(fired) == 2 {
+			entry = immortal{engine}
+		}
+		timers := &fake.Timers{}
+		fire(t, timers, fired...)
+		started, err := New(Dependencies{Engines: entry, Timers: timers}).Start(context.Background(), StartCommand{})
+		if started != nil || code(err) != CodeUnconfirmed || len(timers.Durations()) != 2 {
+			t.Error(name, started, err, timers.Durations())
+		}
+	}
+}
+
+// immortal starts an engine that survives its kill.
+type immortal struct{ *scripted }
+
+func (i immortal) Start(client.EngineLaunch) (client.Engine, error) {
+	return unkillable{i.scripted}, nil
+}
+
 // A start that is given up closes the input and nothing else.
 func TestAStartThatIsGivenUp(t *testing.T) {
 	for name, c := range map[string]struct {

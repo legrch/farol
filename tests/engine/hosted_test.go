@@ -151,14 +151,67 @@ func engines(t *testing.T, state string) []int {
 	must(t, err)
 	found := []int{}
 	for line := range strings.Lines(string(out)) {
-		fields := strings.Fields(line)
-		if len(fields) > 3 && !strings.HasPrefix(fields[1], "Z") && fields[3] == "serve" && strings.Contains(line, "--state-directory="+state) {
-			pid, err := strconv.Atoi(fields[0])
-			must(t, err)
+		if pid, serves := servesState(line, state); serves {
 			found = append(found, pid)
 		}
 	}
 	return found
+}
+
+// servesState reads one line of ps, "pid stat args", and reports whether it is
+// this test's binary serving exactly state, whose directory no other test has.
+func servesState(line, state string) (pid int, serves bool) {
+	id, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+	stat, args, _ := strings.Cut(strings.TrimSpace(rest), " ")
+	pid, err := strconv.Atoi(id)
+	args, ours := strings.CutPrefix(strings.TrimSpace(args), binary+" serve --startup-mode=fresh ")
+	return pid, err == nil && ours && !strings.HasPrefix(stat, "Z") && strings.Contains(args, " --state-directory="+state+" --owner=")
+}
+
+func TestOnlyTheEngineOfTheStateIsFound(t *testing.T) {
+	const flags = " serve --startup-mode=fresh --host-lifetime=a --child-launch=b --state-directory="
+	for line, want := range map[string]bool{
+		" 12 Ss   " + binary + flags + "/a b/state --owner=o --home=/h\n":  true,
+		" 12 Z    " + binary + flags + "/a b/state --owner=o --home=/h\n":  false,
+		" 12 Ss   " + binary + flags + "/a b/state2 --owner=o --home=/h\n": false,
+		" 12 Ss   /other" + flags + "/a b/state --owner=o --home=/h\n":     false,
+	} {
+		if pid, serves := servesState(line, "/a b/state"); serves != want || pid != 12 {
+			t.Errorf("%q: %d %t", line, pid, serves)
+		}
+	}
+}
+
+// The first signal ends the engine also while nobody takes the line that says it
+// serves: stdout is a pipe that is full and stays open.
+func TestHostWithABlockedReaderEndsAtTheFirstSignal(t *testing.T) {
+	fx := newFixture(t)
+	state := fx.empty(t)
+	receive, send, err := os.Pipe()
+	must(t, err)
+	defer receive.Close()
+	must(t, send.SetWriteDeadline(time.Now().Add(200*time.Millisecond)))
+	for err = nil; err == nil; {
+		_, err = send.Write(make([]byte, 1))
+	}
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal(err)
+	}
+	h := &host{command: fx.hosting(state), state: state, lines: make(chan string), exited: make(chan struct{})}
+	close(h.lines)
+	h.command.Stdout, h.command.Stderr = send, &h.stderr
+	must(t, h.command.Start())
+	must(t, send.Close())
+	go func() { _ = h.command.Wait(); close(h.exited) }()
+	t.Cleanup(func() { _ = h.command.Process.Kill(); <-h.exited })
+	for deadline := time.Now().Add(answerBound); len(engines(t, state)) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no engine")
+		}
+	}
+	// It served by now, or is still starting: the end is orderly either way.
+	time.Sleep(time.Second)
+	h.stop(t)
 }
 
 // vacated waits until no process serves state.

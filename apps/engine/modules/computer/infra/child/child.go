@@ -182,7 +182,9 @@ func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
 	}
 	var identity wire.Identity
 	if response.Result == nil || response.Result.Status != "ok" || wire.Validate("Identity", response.Result.Data) != nil ||
-		json.Unmarshal(response.Result.Data, &identity) != nil || identity.BuildId != e.buildID {
+		json.Unmarshal(response.Result.Data, &identity) != nil || identity.BuildId != e.buildID ||
+		identity.ProtocolMajor != wire.ProtocolMajor || identity.ProtocolMinor != wire.ProtocolMinor ||
+		response.Result.Context != (wire.Context{ProfileId: identity.ProfileId, BackendGeneration: identity.BackendGeneration}) {
 		return none, failure.New(failure.Refused, codeAnswer)
 	}
 	e.context = &response.Result.Context
@@ -253,13 +255,27 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 			if ipc.ValidateJSON(frame) != nil || wire.Validate("Response", frame) != nil || json.Unmarshal(frame, &response) != nil {
 				return none, failure.New(failure.Unknown, codeAnswer)
 			}
-			if response.Id != nil && *response.Id == id {
-				return response, nil
+			if response.Id == nil || *response.Id != id {
+				continue
 			}
+			if response.Result != nil && !e.answers(*response.Result, id, operation) {
+				return none, failure.New(failure.Unknown, codeAnswer)
+			}
+			return response, nil
 		case <-ctx.Done():
 			return none, ctx.Err()
 		}
 	}
+}
+
+// answers reports whether an outcome is that of this request to this backend, as
+// the desktop judges it. Another one proves nothing of what was asked.
+func (e *engine) answers(outcome wire.Outcome, id, operation string) bool {
+	given := ""
+	if outcome.OperationId != nil {
+		given = *outcome.OperationId
+	}
+	return outcome.RequestId == id && given == operation && (e.context == nil || outcome.Context == *e.context)
 }
 
 // pad is a time in milliseconds in the 13 digits a writer's name begins with.

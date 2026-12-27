@@ -74,11 +74,13 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	if err == nil {
 		return &StartResult{Session: session, ProfileID: identity.ProfileID, BuildID: identity.BuildID}, nil
 	}
-	clean := session.leave()
-	if ctx.Err() != nil {
-		if !clean {
-			return nil, failure.New(failure.Unknown, CodeUnconfirmed)
-		}
+	left := session.leave()
+	switch {
+	// An engine that had to be killed may have held the profile: why it did not
+	// serve says less than that.
+	case left == forced, ctx.Err() != nil && left != clean:
+		return nil, failure.New(failure.Unknown, CodeUnconfirmed)
+	case ctx.Err() != nil:
 		return nil, nil
 	}
 	return nil, failure.Wrap(failure.Refused, refusal(err, engine), err)
@@ -137,7 +139,7 @@ func (s *Session) End(ctx context.Context, _ EndCommand) (*EndResult, error) {
 	// A flush that fails holds nothing back, as in the desktop.
 	_ = s.within(ctx, flushLimit, s.engine.Flush)
 	drained := s.within(ctx, drainLimit, s.engine.Drain)
-	if left := s.leave(); drained != nil || !left {
+	if left := s.leave(); drained != nil || left != clean {
 		return nil, failure.New(failure.Unknown, CodeUnconfirmed)
 	}
 	return &EndResult{}, nil
@@ -160,17 +162,30 @@ func (s *Session) within(ctx context.Context, limit time.Duration, request func(
 	}
 }
 
-// leave ends the engine's input and waits for it, and kills it at the limit. It
-// reports whether the engine left by itself with success.
-func (s *Session) leave() bool {
+// departure is how an engine left once its input ended.
+type departure int
+
+const (
+	// clean: by itself with success.
+	clean departure = iota
+	// failed: by itself, with another exit code or by a signal.
+	failed
+	// forced: it was killed at the limit, and may not even be gone.
+	forced
+)
+
+// leave ends the engine's input and waits for it, and kills it at the limit.
+func (s *Session) leave() departure {
 	s.engine.CloseInput()
 	if s.exited(exitLimit) {
-		exit := s.engine.Exit()
-		return exit.Code == 0 && !exit.Signalled
+		if exit := s.engine.Exit(); exit.Code != 0 || exit.Signalled {
+			return failed
+		}
+		return clean
 	}
 	s.engine.Kill()
 	s.exited(reapLimit)
-	return false
+	return forced
 }
 
 // exited waits for the engine to leave for at most limit.

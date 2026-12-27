@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -21,8 +23,14 @@ type engine struct {
 	// gone: it leaves as soon as it has served.
 	gone   bool
 	closed int
-	exited chan struct{}
+	// greeted is called as it answers the handshake.
+	greeted func()
+	exited  chan struct{}
+	once    sync.Once
 }
+
+// leave ends the process, once.
+func (e *engine) leave() { e.once.Do(func() { close(e.exited) }) }
 
 func (e *engine) Start(launch client.EngineLaunch) (client.Engine, error) {
 	e.launches = append(e.launches, launch)
@@ -31,16 +39,18 @@ func (e *engine) Start(launch client.EngineLaunch) (client.Engine, error) {
 }
 func (e *engine) Greet(context.Context) (client.EngineIdentity, error) {
 	if e.gone {
-		close(e.exited)
+		e.leave()
+	}
+	if e.greeted != nil {
+		e.greeted()
 	}
 	return client.EngineIdentity{ProfileID: "p", BuildID: "b"}, e.refusal
 }
 func (e *engine) Flush(context.Context) error { return nil }
 func (e *engine) Drain(context.Context) error { return nil }
 func (e *engine) CloseInput() {
-	if e.closed++; !e.gone {
-		close(e.exited)
-	}
+	e.closed++
+	e.leave()
 }
 func (e *engine) Exited() <-chan struct{} { return e.exited }
 func (e *engine) Exit() client.EngineExit { return client.EngineExit{} }
@@ -50,11 +60,16 @@ func (e *engine) Kill()                   {}
 type output struct {
 	bytes.Buffer
 	gone bool
+	// wrote is called after a write that was taken.
+	wrote func()
 }
 
 func (o *output) Write(data []byte) (int, error) {
 	if o.gone {
 		return 0, errors.New("broken pipe")
+	}
+	if o.wrote != nil {
+		defer o.wrote()
 	}
 	return o.Buffer.Write(data)
 }
@@ -112,8 +127,9 @@ func TestHomeIsTheUsersWhereNotGiven(t *testing.T) {
 }
 
 func TestOneLineSaysItServesAndAnEngineThatLeavesIsAFailure(t *testing.T) {
-	out := &output{}
-	code, diagnostics := execute(&engine{gone: true}, out, "--state-directory=/s", "--home=/h")
+	e := &engine{}
+	out := &output{wrote: func() { e.leave() }}
+	code, diagnostics := execute(e, out, "--state-directory=/s", "--home=/h")
 	if code != 1 || diagnostics != "farol run: RUN_ENGINE_ENDED\n" || out.String() != `{"schema":1,"status":"serving","profileId":"p","buildId":"b"}`+"\n" {
 		t.Fatal(code, diagnostics, out.String())
 	}
@@ -134,6 +150,26 @@ func TestAnUnwrittenLineEndsTheEngine(t *testing.T) {
 	code, diagnostics := execute(e, &output{gone: true}, "--state-directory=/s", "--home=/h")
 	if code != 1 || diagnostics != "farol run: RUN_OUTPUT_UNWRITTEN\n" || e.closed != 1 {
 		t.Fatal(code, diagnostics, e.closed)
+	}
+}
+
+// stuck is a stdout whose reader takes nothing.
+type stuck struct{ released chan struct{} }
+
+func (s stuck) Write([]byte) (int, error) { <-s.released; return 0, errors.New("released") }
+
+func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
+	out := stuck{make(chan struct{})}
+	defer close(out.released)
+	fail := func(code int, word string) int { t.Log(word); return code }
+	service := func(e *engine) *run.Service { return run.New(run.Dependencies{Engines: e, Timers: clock.System{}}) }
+	if code := host(service(&engine{gone: true}), run.StartCommand{}, context.Background(), out, fail); code != 1 {
+		t.Fatal("an engine that left:", code)
+	}
+	signalled, ask := context.WithCancel(context.Background())
+	e := &engine{greeted: func() { time.AfterFunc(50*time.Millisecond, ask) }}
+	if code := host(service(e), run.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
+		t.Fatal("a signal:", code, e.closed)
 	}
 }
 

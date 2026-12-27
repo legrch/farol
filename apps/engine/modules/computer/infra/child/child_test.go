@@ -67,6 +67,19 @@ func play(part string) int {
 		default:
 			outcome.Data = json.RawMessage(`{"saved":true,"drained":true}`)
 		}
+		if crossed, method, _ := strings.Cut(part, " at "); method == request.Method {
+			other := "other"
+			switch crossed {
+			case "request":
+				outcome.RequestId = other
+			case "operation":
+				outcome.OperationId = &other
+			case "profile":
+				outcome.Context.ProfileId = other
+			case "generation":
+				outcome.Context.BackendGeneration = other
+			}
+		}
 		if part == "refusing" {
 			response.Error = &wire.Fault{Code: -32001, Message: "PROFILE_BINDING_INVALID"}
 		} else {
@@ -173,6 +186,28 @@ func TestALateAnswerIsPassedOver(t *testing.T) {
 	}
 	if err := engine.Drain(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An outcome of another request, operation, profile or backend confirms nothing,
+// though it comes under the ID that was asked.
+func TestACrossedAnswerIsNotTaken(t *testing.T) {
+	invalid := func(err error) bool {
+		said, ok := err.(*failure.Error)
+		return ok && said.Code() == codeAnswer
+	}
+	for _, crossed := range []string{"request", "operation", "profile", "generation"} {
+		engine, _ := start(t, crossed+" at core.handshake")
+		if _, err := engine.Greet(within(t)); !invalid(err) {
+			t.Error(crossed, "handshake:", err)
+		}
+		engine, _ = start(t, crossed+" at core.fresh.close")
+		if _, err := engine.Greet(within(t)); err != nil {
+			t.Fatal(err)
+		}
+		if err := engine.Drain(within(t)); !invalid(err) {
+			t.Error(crossed, "close:", err)
+		}
 	}
 }
 

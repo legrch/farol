@@ -78,15 +78,23 @@ func host(service *run.Service, start run.StartCommand, signalled context.Contex
 	}
 	var unwritten bool
 	if signalled.Err() == nil {
-		line, err := json.Marshal(serving{Schema: 1, Status: "serving", ProfileID: started.ProfileID, BuildID: started.BuildID})
-		if err == nil {
-			_, err = out.Write(append(line, '\n'))
-		}
-		// Nobody can be told that it serves, so it does not stay.
-		if unwritten = err != nil; !unwritten {
+		line, unspelled := json.Marshal(serving{Schema: 1, Status: "serving", ProfileID: started.ProfileID, BuildID: started.BuildID})
+		// A reader that takes nothing blocks the write for good. It must not hold
+		// back the end, so the write is left to the process's own.
+		written := make(chan error, 1)
+		go func() {
+			_, err := out.Write(append(line, '\n'))
+			written <- errors.Join(unspelled, err)
+		}()
+		for waiting := true; waiting; {
 			select {
+			case err := <-written:
+				// Nobody can be told that it serves, so it does not stay.
+				unwritten, waiting, written = err != nil, err == nil, nil
 			case <-signalled.Done():
+				waiting = false
 			case <-started.Session.Over():
+				waiting = false
 			}
 		}
 	}
