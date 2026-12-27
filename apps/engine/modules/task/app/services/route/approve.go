@@ -31,25 +31,23 @@ func (s *Service) Approve(ctx context.Context, command ApproveCommand) (*Approve
 	if !command.Valid() {
 		return &ApproveResult{Outcome: refused(codex.InputInvalid)}, nil
 	}
+	// Everything before the save has one budget, the first look included.
+	checking, cancel := s.d.WithTimeout(ctx, budget)
+	defer cancel()
+	// Read before the lane is taken, so that an approval which is under way always
+	// has its revision: whatever is cleared meanwhile moves the settings past it.
+	shown, err := s.d.Settings.Facts(checking)
+	if err != nil {
+		return &ApproveResult{Outcome: refused(codex.SettingsUnavailable)}, nil
+	}
 	leave := s.enter()
 	if leave == nil {
 		return &ApproveResult{Outcome: refused(codex.ChangeInProgress)}, nil
 	}
 	defer leave()
-	// The first thing that is read: whatever is cleared from here on moves the
-	// revision that this approval is saved over.
-	shown, err := s.d.Settings.Facts(ctx)
-	if err != nil {
-		return &ApproveResult{Outcome: refused(codex.SettingsUnavailable)}, nil
-	}
-	if code, err := s.d.Settings.Admits(ctx); err != nil {
-		return &ApproveResult{Outcome: refused(codex.SettingsUnavailable)}, nil
-	} else if code != "" {
-		return &ApproveResult{Outcome: refused(code)}, nil
-	}
-	proven, err := s.prove(ctx, command.Choice, shown)
-	if err == nil && ctx.Err() != nil {
-		err = ctx.Err()
+	proven, err := s.prove(checking, command.Choice, shown)
+	if err == nil {
+		err = checking.Err()
 	}
 	if err != nil {
 		var failed *codex.Failure
@@ -73,11 +71,17 @@ type proof struct {
 	revision uint64
 }
 
-// prove makes every check that needs no write, within the budget. Its error is a
-// *codex.Failure, or what ended the call.
+// prove makes every check that needs no write. Its error is a *codex.Failure, or
+// what ended the call.
 func (s *Service) prove(ctx context.Context, choice codex.Choice, shown peer.RouteFacts) (*proof, error) {
-	ctx, cancel := s.d.WithTimeout(ctx, budget)
-	defer cancel()
+	if code, err := s.d.Settings.Admits(ctx); err != nil {
+		return nil, &codex.Failure{Code: codex.SettingsUnavailable}
+	} else if code != "" {
+		return nil, &codex.Failure{Code: code}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	facts, err := s.d.Decoder.Decode(slices.Clone(shown.Settings))
 	if err != nil || facts.Status != "parsed" {
 		return nil, &codex.Failure{Code: codex.SettingsUnavailable}

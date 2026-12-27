@@ -181,16 +181,21 @@ func TestACancelledApprovalSavesNothing(t *testing.T) {
 	}
 }
 
-// What takes longer than the budget is refused as well, and saves nothing.
+// What takes longer than the budget is refused as well, and saves nothing. The
+// first look at the settings is part of it.
 func TestApproveIsBounded(t *testing.T) {
 	s, w := open(t)
+	var checking context.Context
 	s.d.WithTimeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
-		if d != budget {
-			t.Error("bounded by ", d)
+		if d != budget || len(w.asked) != 0 {
+			t.Error("bounded by ", d, " after ", w.asked)
 		}
-		return context.WithDeadline(ctx, time.Now().Add(-time.Second))
+		bounded, cancel := context.WithCancel(ctx)
+		checking, w.on["facts"] = bounded, cancel
+		return bounded, cancel
 	}
-	if got := approve(t, s, chosen()); got.Outcome != refused(codex.RouteUnavailable) || len(w.saved) != 0 {
-		t.Error(got)
+	got := approve(t, s, chosen())
+	if got.Outcome != refused(codex.RouteUnavailable) || checking.Err() == nil || !slices.Equal(w.asked, []string{"facts", "admits"}) {
+		t.Error(got, w.asked)
 	}
 }

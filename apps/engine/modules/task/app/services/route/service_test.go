@@ -66,7 +66,9 @@ func (w *world) Facts(context.Context) (peer.RouteFacts, error) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return peer.RouteFacts{Revision: w.revision, Settings: raw}, w.reached("facts")
+	// What was read is of the moment before anything that a test does here.
+	read := peer.RouteFacts{Revision: w.revision, Settings: raw}
+	return read, w.reached("facts")
 }
 func (w *world) Admits(context.Context) (string, error) { return w.admits, w.reached("admits") }
 func (w *world) Record(_ context.Context, route peer.Route, revision uint64) (peer.RouteAnswer, error) {
@@ -177,10 +179,24 @@ func TestOneApprovalAtATime(t *testing.T) {
 	}
 }
 
+// An approval that has not read the settings holds nothing: one that is under way
+// can never read what a clear has left behind.
+func TestAnApprovalReadsBeforeItIsUnderWay(t *testing.T) {
+	s, w := open(t)
+	var other *ApproveResult
+	w.on["facts"] = func() {
+		delete(w.on, "facts")
+		other = approve(t, s, chosen())
+	}
+	if first := approve(t, s, chosen()); first.Status != Done || other.Status != Done || len(w.saved) != 2 {
+		t.Error(first, other, w.asked)
+	}
+}
+
 // Whenever the route is cleared, an approval that began before is offered over the
 // settings that were there before, which their owner refuses.
 func TestAClearIsNotHeldOffAndEndsAnApproval(t *testing.T) {
-	for _, during := range []string{"admits", "model", "same", "close"} {
+	for _, during := range []string{"facts", "admits", "model", "same", "close"} {
 		s, w := open(t)
 		var revocation *RevokeResult
 		w.on["clear"] = func() { w.revision++ }

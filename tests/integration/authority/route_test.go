@@ -64,7 +64,7 @@ type approving struct {
 	routes                *route.Service
 	mu                    sync.Mutex
 	methods               []string
-	listing               func()
+	read, listing         func()
 }
 
 func approves(t *testing.T) *approving {
@@ -81,7 +81,7 @@ func approves(t *testing.T) *approving {
 	a.listen()
 	a.configure()
 	a.contract = routect.New(a.saved, a.changes)
-	a.routes = route.New(route.Dependencies{Settings: routepeer.Settings{Contract: a.contract}, Decoder: decoder.JSONDecoder{}, Models: publication.Models(taskModels),
+	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: decoder.JSONDecoder{}, Models: publication.Models(taskModels),
 		Folders: codex.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codex.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a
