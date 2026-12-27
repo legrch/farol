@@ -7,10 +7,6 @@ import (
 	"errors"
 	"io"
 
-	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-
-	"github.com/legrch/netgex/command"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
@@ -19,6 +15,7 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
@@ -29,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/netgex/command"
 )
 
 // BuildID is set by the build via -ldflags; it cannot be overridden by a client.
