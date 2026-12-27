@@ -124,6 +124,7 @@ type localOwnership struct {
 	root, slotPath                 string
 	origin                         context.Context
 	spent, exchanging, transferred bool
+	preservationStarted            bool
 	observation                    *observation
 	child                          release.HelperSelfIdentity
 	checkProfile                   func(context.Context) error

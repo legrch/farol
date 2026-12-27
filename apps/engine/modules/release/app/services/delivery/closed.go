@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
@@ -17,6 +18,7 @@ import (
 type Offline struct {
 	Service *Service
 	Owner   client.OfflineOwner
+	Backup  client.OfflinePreservation
 	Work    func(ctx context.Context, root string) (expiresMS *int64, err error)
 }
 
@@ -35,7 +37,7 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 		}
 	}()
 	s := o.Service
-	if ctx == nil || ctx.Err() != nil || s == nil || s.owner != nil || s.cleanup != nil || s.opened != nil || o.Owner == nil || o.Work == nil ||
+	if ctx == nil || ctx.Err() != nil || s == nil || s.owner != nil || s.cleanup != nil || s.opened != nil || o.Owner == nil || o.Work == nil || o.Backup == nil ||
 		cmd.Root == "" || cmd.Slot == "" || cmd.Source == nil || cmd.Source.Image.Slot != cmd.Slot || cmd.Source.Digest == "" ||
 		cmd.Running.Version == "" || cmd.Running.BuildID == "" || cmd.Running.BuildVersion == "" {
 		return nil, unknown
@@ -124,12 +126,35 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if !session.MaySettleLocally(held) || !last.Confirms(first) {
 		return nil, unknown
 	}
+	// The package archive and the profile can both be changed by startup
+	// recovery. Save their original state under the delivery claim. Do not
+	// infer that the old observations survived a potentially long copy.
+	if err := o.Backup.Preserve(ctx, cmd.Root, cmd.Slot, build, first); err != nil {
+		return nil, errors.Join(unknown, err)
+	}
+	if !current() {
+		return nil, unknown
+	}
+	fresh, err := observe()
+	if err != nil || !fresh.Confirms(first) {
+		return nil, unknown
+	}
+	if _, ok := owners(); !ok || !current() {
+		return nil, unknown
+	}
+	again, err = s.previous(ctx, &start{SettleCommand: cmd}, true)
+	if err != nil || again != prior || !current() {
+		return nil, unknown
+	}
 	got, err := s.settleOwned(ctx, cmd, &prior)
 	if err != nil {
 		return nil, err
 	}
 	if got == nil || got.Outcome == Asked || s.cleanup == nil || s.cleanup.Root == nil || !s.cleanup.Complete() || !current() {
 		return nil, unknown
+	}
+	if err := o.Backup.Verify(ctx); err != nil || !current() {
+		return nil, errors.Join(unknown, err)
 	}
 	after, err := observe()
 	if err != nil || after != first || !current() {

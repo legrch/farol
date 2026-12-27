@@ -38,3 +38,10 @@ type OfflineOwner interface {
 	LegacyTasks(context.Context) (count int, newestNanos int64, err error)
 	ObserveOffline(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
 }
+
+// OfflinePreservation saves the source and confirmed closed profile once,
+// before recovery can change either. Verify checks the very same saved pair.
+type OfflinePreservation interface {
+	Preserve(ctx context.Context, root, slot string, source release.Build, proof updater.Closure) error
+	Verify(context.Context) error
+}

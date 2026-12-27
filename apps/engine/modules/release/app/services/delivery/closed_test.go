@@ -21,6 +21,8 @@ type offlineHost struct {
 	held, lost                               bool
 	bad                                      string
 	onObserve                                func(int)
+	onSave                                   func()
+	saves, verified                          int
 }
 
 func (o *offlineHost) Claim(string) (repo.DeliveryOwner, error) {
@@ -36,7 +38,7 @@ func (o *offlineHost) Release()                  { o.releases++; o.held = false 
 func (o *offlineHost) OfflineOwnership(_ context.Context, r, slot string) (updater.ClosedOwnership, error) {
 	o.checks++
 	held := updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}
-	if r != root || slot != userSlot || o.bad == "lost owner" && o.checks >= 2 || o.bad == "late owner" && o.checks >= 3 {
+	if r != root || slot != userSlot || o.bad == "lost owner" && o.checks >= 2 || o.bad == "late owner" && o.cleaned > 0 {
 		return held, errDisk
 	}
 	switch o.bad {
@@ -66,14 +68,14 @@ func (o *offlineHost) ObserveOffline(_ context.Context, h release.HelperSelfIden
 	if o.bad == "new marker" && o.observed == 2 {
 		proof.MarkerAbsent = false
 	}
-	if o.bad == "new receipt" && o.observed == 2 || o.bad == "late receipt" && o.observed == 3 {
+	if o.bad == "new receipt" && o.observed == 2 || o.bad == "late receipt" && o.cleaned > 0 {
 		proof.Receipt.LastQuitSHA256 = "other"
 	}
 	return proof, nil
 }
 func (o *offlineHost) idle(_ context.Context, r string) (*int64, error) {
 	o.work++
-	if r != root || !o.held || o.bad == "pending" || o.bad == "late work" && o.work >= 3 {
+	if r != root || !o.held || o.bad == "pending" || o.bad == "late work" && o.cleaned > 0 {
 		return nil, errDisk
 	}
 	if o.bad == "route" && o.work == 2 {
@@ -99,6 +101,27 @@ func (o *offlineHost) CleanUp(ctx context.Context, r string) lease.Report {
 	return o.machine.CleanUp(ctx, r)
 }
 
+func (o *offlineHost) Preserve(_ context.Context, r, slot string, b release.Build, proof updater.Closure) error {
+	o.saves++
+	if o.saves != 1 || !o.held || o.cleaned != 0 || r != root || slot != userSlot || b != o.update.slot || proof.Desktop.PID != 45 || !proof.Confirms(proof) {
+		return errDisk
+	}
+	if o.onSave != nil {
+		o.onSave()
+	}
+	if o.bad == "lost backup" {
+		return errDisk
+	}
+	return nil
+}
+func (o *offlineHost) Verify(context.Context) error {
+	o.verified++
+	if !o.held || o.saves != 1 || o.cleaned == 0 || o.bad == "backup changed" {
+		return errDisk
+	}
+	return nil
+}
+
 func offlineFixture(t *testing.T) (Offline, *offlineHost, SettleCommand, *updater.ClosedCommand) {
 	t.Helper()
 	m := newMachine()
@@ -111,7 +134,7 @@ func offlineFixture(t *testing.T) (Offline, *offlineHost, SettleCommand, *update
 	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
 		t.Fatal("route")
 	}
-	return Offline{Service: s, Owner: host, Work: host.idle}, host, cmd, session
+	return Offline{Service: s, Owner: host, Backup: host, Work: host.idle}, host, cmd, session
 }
 
 func TestOfflineSettlementRequiresOriginalOwnersAndProof(t *testing.T) {
@@ -158,7 +181,7 @@ func TestOfflineSettlementRequiresOriginalOwnersAndProof(t *testing.T) {
 			}
 			accepted, ok := copy.BeginHandoff()
 			if fault == "none" {
-				if err != nil || got == nil || got.Outcome != Idle || !ok || accepted.Desktop.PID != 45 || h.observed != 3 || h.work != 3 {
+				if err != nil || got == nil || got.Outcome != Idle || !ok || accepted.Desktop.PID != 45 || h.observed != 4 || h.work != 4 || h.saves != 1 || h.verified != 1 {
 					t.Fatal(got, err, accepted, h.observed, h.work)
 				}
 			} else if err == nil || got != nil || ok {
@@ -435,5 +458,56 @@ func TestOfflineRetainsReadyChangedDuringReclaim(t *testing.T) {
 	got, err := o.Settle(t.Context(), cmd, c)
 	if _, ok := c.BeginHandoff(); got != nil || err == nil || ok || h.update.ready == nil || h.update.record.Digest != "replacement" || len(h.update.steps) != 0 {
 		t.Fatal(err, ok, h.update.record, h.update.steps)
+	}
+}
+
+func TestOfflinePreservesBeforeRecoveryAndOnlyOnce(t *testing.T) {
+	for _, fault := range []string{"missing backup", "lost backup", "new work", "new record", "lost claim", "backup changed", "previous owner alive", "stale receipt"} {
+		t.Run(fault, func(t *testing.T) {
+			o, h, cmd, c := offlineFixture(t)
+			copy := *c
+			h.bad = fault
+			wantSave, wantCleanup := 1, 0
+			switch fault {
+			case "missing backup":
+				o.Backup = nil
+				wantSave = 0
+			case "previous owner alive":
+				h.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Operation: &restart, Helper: &release.Helper{PID: 46}}
+				h.update.record = settled.Record{Digest: "before", Written: 1}
+				wantSave = 0
+			case "new work":
+				h.onSave = func() { h.bad = "pending" }
+			case "new record":
+				h.onSave = func() {
+					h.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Preparation: &restart}
+					h.update.record = settled.Record{Digest: "changed", Written: 2}
+				}
+			case "stale receipt":
+				h.onSave = func() {
+					h.onObserve = func(at int) {
+						if at == 3 {
+							h.bad = "no predecessor"
+						}
+					}
+				}
+			case "lost claim":
+				h.onSave = func() { h.lost = true }
+			case "backup changed":
+				wantCleanup = 1
+			}
+			if got, err := o.Settle(t.Context(), cmd, c); got != nil || err == nil {
+				t.Fatal(got, err)
+			}
+			if _, ok := copy.BeginHandoff(); ok {
+				t.Fatal("admitted failed backup")
+			}
+			if _, err := o.Settle(t.Context(), cmd, &copy); err == nil {
+				t.Fatal("retried")
+			}
+			if h.saves != wantSave || h.cleaned != wantCleanup || h.held || len(h.update.steps) > 0 || len(h.steps) > 0 {
+				t.Fatal(h.saves, h.cleaned, h.held, h.update.steps, h.steps)
+			}
+		})
 	}
 }
