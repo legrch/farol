@@ -58,6 +58,7 @@ export async function withClosedDirectories(
   const held = [];
   let entered = false;
   let lost = false;
+  let cleanupFailed = false;
   function check() {
     try {
       if (lost || held.length !== 2) throw new Error(invalid);
@@ -98,14 +99,17 @@ export async function withClosedDirectories(
       check();
       return result;
     } finally {
-      try {
-        if (held.length === 2) closeSync(held[1].fd);
-      } finally {
-        if (held.length > 0) closeSync(held[0].fd);
-        lost = true;
+      lost = true;
+      for (const { fd } of held.reverse()) {
+        try {
+          closeSync(fd);
+        } catch {
+          cleanupFailed = true;
+        }
       }
+      if (cleanupFailed) throw new Error(unknown);
     }
   } catch {
-    throw new Error(entered ? unknown : invalid);
+    throw new Error(entered || cleanupFailed ? unknown : invalid);
   }
 }

@@ -1,5 +1,7 @@
 import {
   chmodSync,
+  openSync,
+  closeSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +16,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withClosedDirectories } from "../../tooling/supervised-update-directories.mjs";
+
+vi.mock("node:fs", async (load) => {
+  const actual = await load();
+  return {
+    ...actual,
+    openSync: vi.fn(actual.openSync),
+    closeSync: vi.fn(actual.closeSync),
+  };
+});
 
 // Disposable directories only. No Go command or installed profile is involved.
 describe("closed update directory ownership", () => {
@@ -123,6 +134,37 @@ describe("closed update directory ownership", () => {
         withClosedDirectories(privateDirectory, recoveryParent, use),
       ).rejects.toThrow(invalid);
       expect(use).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    "closes the first pin once if the second open fails, uncertain cleanup %s",
+    async (uncertain) => {
+      const actual = await vi.importActual("node:fs");
+      let held;
+      openSync
+        .mockImplementationOnce((...args) => {
+          held = actual.openSync(...args);
+          return held;
+        })
+        .mockImplementationOnce(() => {
+          throw new Error(recoveryParent);
+        });
+      closeSync.mockClear();
+      if (uncertain)
+        closeSync.mockImplementationOnce((fd) => {
+          actual.closeSync(fd);
+          throw new Error(privateDirectory);
+        });
+      const use = vi.fn();
+      await expect(
+        withClosedDirectories(privateDirectory, recoveryParent, use),
+      ).rejects.toThrow(uncertain ? unknown : invalid);
+      expect(use).not.toHaveBeenCalled();
+      expect(closeSync).toHaveBeenCalledExactlyOnceWith(held);
+      expect(() => fstatSync(held)).toThrow(
+        expect.objectContaining({ code: "EBADF" }),
+      );
     },
   );
 

@@ -210,3 +210,35 @@ it.each([
     expect(os.userInfo).not.toHaveBeenCalled();
   },
 );
+
+it("preserves uncertainty from initial qualification without exposing details", () => {
+  qualify.mockReturnValueOnce({
+    state: "unknown",
+    code: "PROFILE_CLEANUP_UNKNOWN",
+    retry: "never",
+  });
+  expect(qualifyClosedProfile).toThrow(/^UPDATE_CLOSED_PROFILE_UNKNOWN$/u);
+  expect(beforeSpawn).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it.each(["reported", "thrown"])(
+  "preserves %s cleanup failure after marker change",
+  (mode) => {
+    qualify.mockImplementationOnce(() => {
+      writeMarker({ computerId: "changed" });
+      return { state: "qualified", profile: { beforeSpawn, close } };
+    });
+    close.mockImplementationOnce(() => {
+      if (mode === "thrown") throw new Error(root);
+      return {
+        state: "unknown",
+        code: "PROFILE_CLEANUP_UNKNOWN",
+        retry: "never",
+      };
+    });
+    expect(qualifyClosedProfile).toThrow(/^UPDATE_CLOSED_PROFILE_UNKNOWN$/u);
+    expect(beforeSpawn).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  },
+);

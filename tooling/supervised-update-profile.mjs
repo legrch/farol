@@ -16,6 +16,7 @@ function refuse() {
 // pins until the child exits, including when its outcome is unknown.
 export function qualifyClosedProfile() {
   let owner;
+  let uncertain = false;
   try {
     const uid = process.getuid?.();
     if (
@@ -35,6 +36,7 @@ export function qualifyClosedProfile() {
     if (!computer) refuse();
     const { profileId } = openExistingNativeProfileStorage(state, computer);
     const selected = qualifyProfileLaunch({ profileId, root, home });
+    uncertain = selected.state === "unknown";
     if (selected.state !== "qualified") refuse();
     owner = selected.profile;
     const check = () => {
@@ -86,7 +88,12 @@ export function qualifyClosedProfile() {
       },
     });
   } catch {
-    owner?.close();
+    try {
+      if (owner && owner.close().state !== "closed") uncertain = true;
+    } catch {
+      uncertain = true;
+    }
+    if (uncertain) throw new Error("UPDATE_CLOSED_PROFILE_UNKNOWN");
     refuse();
   }
 }
