@@ -93,7 +93,8 @@ export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
     hostLifetimeId: randomUUID(),
     childLaunchId: randomUUID(),
   });
-  const generation = client.verifiedContext.backendGeneration;
+  // A closed client answers no context.
+  const { profileId, backendGeneration } = client.verifiedContext;
   try {
     // The core serves the saved approval into its own profile.
     const documents = new SettingsDocuments(client, () => {});
@@ -104,8 +105,8 @@ export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
   assert.equal(client.cleanupState, "confirmed");
   return {
     workspaceId: settings.computer.workspaces[0]!.workspaceId,
-    profileId: client.verifiedContext.profileId,
-    oldGeneration: generation,
+    profileId,
+    oldGeneration: backendGeneration,
     originalChildCleanup: client.cleanupState,
     originalLifecycle: client.lifecycleObservations,
     settingsRevision: settings.revision,

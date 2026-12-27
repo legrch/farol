@@ -2,7 +2,6 @@
 // what each side does at a first run, between two callers, over a file it
 // cannot read, without a core, and beside an installed update.
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -27,6 +26,7 @@ import {
   approving,
   OwnerConfigurationService,
   tellCore,
+  profileParent,
 } from "../support/settings";
 
 const roots: string[] = [];
@@ -39,7 +39,7 @@ afterEach(async () => {
 
 async function directory(): Promise<string> {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-switch-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-switch-")),
   );
   roots.push(root);
   return root;

@@ -1,10 +1,9 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
-import { writeSettings } from "../support/settings";
+import { writeSettings, profileParent } from "../support/settings";
 import {
   ApprovedProductWorkspaceSchema,
   ProductSettingsSchema,
@@ -20,7 +19,7 @@ const roots: string[] = [];
 
 async function fixture() {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-continuity-readers-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-continuity-readers-")),
   );
   roots.push(root);
   await fs.chmod(root, 0o700);

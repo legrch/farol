@@ -161,7 +161,8 @@ export class RuledConfigurationService extends OwnerConfigurationService {
 
   override async initialize(): Promise<void> {
     await super.initialize();
-    if (this.core) return;
+    // The desktop starts no core over settings it cannot read.
+    if (this.core || this.snapshot().status !== "ready") return;
     await this.startCore();
     this.attachDocuments({
       change: (kind, now, input, revision) => {
@@ -228,7 +229,11 @@ export class RuledConfigurationService extends OwnerConfigurationService {
       input: JSON.stringify({ kind, now, input, revision }),
       encoding: "utf8",
     });
-    await this.startCore();
+    // The engine refuses to start over a file this change found unreadable.
+    await this.startCore().catch((error: unknown) => {
+      if (!String(error).includes("native_profile_storage_invalid"))
+        throw error;
+    });
     return JSON.parse(answer) as SettingsReply;
   }
 

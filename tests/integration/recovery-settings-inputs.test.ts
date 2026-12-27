@@ -1,21 +1,26 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import { profileParent } from "../support/settings";
 
 // Real disposable filesystem and original Settings schema. No Go process,
 // Electron, authority, provider, migration or installed profile is exercised.
 const roots: string[] = [];
 async function fixture(seed = true) {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-recovery-settings-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-recovery-settings-")),
   );
   roots.push(root);
   await fs.chmod(root, 0o700);
   const store = new ProductSettingsStore({ root });
-  if (seed) await new ProductConfigurationService(store).initialize();
+  if (seed) {
+    const service = new ProductConfigurationService(store);
+    await service.initialize();
+    // Ending the core removes its profile: only the settings stay.
+    await service.stopCore();
+  }
   return { root, store, file: path.join(root, "config.json") };
 }
 afterEach(async () => {

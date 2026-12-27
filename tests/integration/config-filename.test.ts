@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 async function fixture() {
   const userData = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-config-name-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-config-name-")),
   );
   roots.push(userData);
   const root = path.join(userData, "farol-state");
@@ -25,6 +25,8 @@ async function fixture() {
 }
 it("uses one config.json in the existing isolated state root", async () => {
   const f = await fixture();
+  // The engine's profile lies beside the file while a core runs.
+  await f.service.stopCore();
   expect(await fs.readdir(f.root)).toEqual(["config.json"]);
   expect(f.service.snapshot().status).toBe("ready");
   expect((await fs.stat(f.file)).mode & 0o777).toBe(0o600);
@@ -32,6 +34,7 @@ it("uses one config.json in the existing isolated state root", async () => {
 it("does not reset an older config or reinterpret it as a fresh installation", async () => {
   const f = await fixture();
   const before = await fs.readFile(f.file);
+  await f.service.stopCore();
   await fs.rename(f.file, f.legacy);
   const next = new ProductConfigurationService(f.store);
   await next.initialize();

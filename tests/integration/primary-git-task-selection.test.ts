@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it } from "vitest";
@@ -8,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
+import { profileParent } from "../support/settings";
 
 const execute = promisify(execFile);
 const roots: string[] = [];
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 async function repository() {
   const base = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-primary-task-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-primary-task-")),
   );
   roots.push(base);
   const root = path.join(base, "project");

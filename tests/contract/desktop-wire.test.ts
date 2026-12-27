@@ -7,7 +7,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
@@ -30,11 +29,12 @@ import {
   validate,
   type Status,
 } from "../../apps/desktop/bridge/wire.ts";
+import { profileParent } from "../support/settings.ts";
 
 let directory: string;
 let executable: string;
 beforeAll(() => {
-  directory = mkdtempSync(join(tmpdir(), "farol-core-"));
+  directory = mkdtempSync(join(profileParent(), "farol-core-"));
   executable = join(directory, "farol");
   execFileSync(
     "go",

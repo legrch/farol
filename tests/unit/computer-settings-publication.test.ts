@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
@@ -9,6 +8,7 @@ import {
   ProductSettingsSchema,
 } from "../../src/pkg/product-settings/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
+import { profileParent } from "../support/settings";
 
 // The file policy and folder choices over the real Go writer. The order around
 // a write (withdraw, save, readback, publish) is Go's own and tested there.
@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  const root = await mkdtemp(path.join(tmpdir(), "farol-publication-"));
+  const root = await mkdtemp(path.join(profileParent(), "farol-publication-"));
   roots.push(root);
   const service = new RuledConfigurationService(
     new ProductSettingsStore({ root }),
