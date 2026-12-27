@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -321,6 +322,9 @@ export async function captureSupervisedUpdateResources({
   return Object.freeze({
     app,
     artifact: retained.artifact,
+    metadataSha256: createHash("sha256")
+      .update(retained.artifactRead.bytes)
+      .digest("hex"),
     // `{ core, identity }` from the verified package, or null without a core.
     goCore: retained.goCore,
     verify() {

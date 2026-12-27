@@ -192,3 +192,75 @@ func TestLocalPropagatesCloseFailure(t *testing.T) {
 		t.Fatal("lost close failure")
 	}
 }
+
+func TestCheckLocalReadOnly(t *testing.T) {
+	for _, scenario := range []string{"valid", "group writable", "digest mismatch", "cancelled", "cancel on close", "close failure", "identity change"} {
+		t.Run(scenario, func(t *testing.T) {
+			root := privateRoot(t)
+			path := filepath.Join(root, "archive")
+			data := []byte("selected archive")
+			if err := os.WriteFile(path, data, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0644); err != nil {
+				t.Fatal(err)
+			}
+			want := archiveOf(string(data))
+			s := New()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			switch scenario {
+			case "group writable":
+				if err := os.Chmod(path, 0664); err != nil {
+					t.Fatal(err)
+				}
+			case "digest mismatch":
+				want.SHA256 = archiveOf("different bytes").SHA256
+			case "cancelled":
+				cancel()
+			case "cancel on close":
+				s.system.close = func(file *os.File) error { cancel(); return file.Close() }
+			case "close failure":
+				s.system.close = func(file *os.File) error { _ = file.Close(); return os.ErrInvalid }
+			case "identity change":
+				originalRead := s.system.read
+				s.system.read = func(fd int, buf []byte, offset int64) (int, error) {
+					n, err := originalRead(fd, buf, offset)
+					if chmodErr := os.Chmod(path, 0600); chmodErr != nil {
+						t.Fatal(chmodErr)
+					}
+					return n, err
+				}
+			}
+			err := s.CheckLocal(ctx, path, want)
+			if (err == nil) != (scenario == "valid") {
+				t.Fatalf("CheckLocal: %v", err)
+			}
+			entries, readErr := os.ReadDir(root)
+			if readErr != nil || len(entries) != 1 || entries[0].Name() != "archive" {
+				t.Fatalf("directory changed: %v %v", entries, readErr)
+			}
+			got, readErr := os.ReadFile(path)
+			if readErr != nil || !bytes.Equal(got, data) {
+				t.Fatalf("archive changed: %q %v", got, readErr)
+			}
+		})
+	}
+}
+
+func TestLocalRejectsGroupWritableArchive(t *testing.T) {
+	path := filepath.Join(privateRoot(t), "archive")
+	if err := os.WriteFile(path, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0664); err != nil {
+		t.Fatal(err)
+	}
+	body, err := New().OpenLocal(t.Context(), path, 3)
+	if body != nil {
+		_ = body.Close()
+	}
+	if err == nil {
+		t.Fatal("accepted group writable source")
+	}
+}

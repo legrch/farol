@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -155,6 +156,21 @@ describe("supervised resources (native FS, mocked package verifier)", () => {
       "Farol.app",
       "artifact.json",
     ]);
+  });
+
+  it("retains the digest of the exact verified metadata bytes", async () => {
+    const f = await fixture();
+    const noncanonical = JSON.stringify(f.artifact, null, 2) + "\n";
+    await fs.writeFile(f.artifactFile, noncanonical);
+    const result = await capture(f);
+    const digest = createHash("sha256").update(noncanonical).digest("hex");
+    expect(result.metadataSha256).toBe(digest);
+    expect(digest).not.toBe(createHash("sha256").update(f.bytes).digest("hex"));
+    expect(await result.verify()).toBe(true);
+    await fs.rename(f.artifactFile, path.join(f.root, "original.json"));
+    await fs.writeFile(f.artifactFile, f.bytes, { mode: 0o600 });
+    expect(await result.verify()).toBe(false);
+    expect(result.metadataSha256).toBe(digest);
   });
 
   it("accepts the exact 64 KiB read bound without changing artifact bytes", async () => {
