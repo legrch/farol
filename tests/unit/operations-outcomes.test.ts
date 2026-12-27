@@ -292,6 +292,10 @@ it("clamps a long rejection path to the persisted schema bound", async () => {
   expect(() => OperationsDiagnosticsSchema.parse(diagnostics)).not.toThrow();
 });
 
+it("refuses an update while saved work still needs an owner", () => {
+  expect(mappedOperationOutcome("closed_work_pending")).toBe("refused");
+});
+
 it("keeps a changed desktop closure uncertain", () => {
   for (const code of [
     "QUIT_RECEIPT_CHANGED",
