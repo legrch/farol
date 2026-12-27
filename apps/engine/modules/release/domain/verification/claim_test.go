@@ -163,7 +163,7 @@ func TestDescribesOnlyTheRunningBuild(t *testing.T) {
 	whole := map[string]any{"product": "Farol", "bundleId": "io.github.legrch.farol", "version": running.Version, "buildId": running.BuildID,
 		"sourceCommit": strings.Repeat("c", 40), "sourceTreeDigest": strings.Repeat("e", 64)}
 	bytesOf := func(m map[string]any) []byte { data, _ := json.Marshal(m); return data }
-	if m, ok := Describes(bytesOf(whole), running); !ok || m.ArtifactSha256 != running.Digest || m.BuildID != running.BuildID || m.Version != running.Version || m.Platform != "darwin" || m.Arch != "arm64" {
+	if m, ok := Describes(bytesOf(whole), running, "darwin", "arm64"); !ok || m.ArtifactSha256 != running.Digest || m.BuildID != running.BuildID || m.Version != running.Version || m.Platform != "darwin" || m.Arch != "arm64" {
 		t.Fatalf("%+v %v", m, ok)
 	}
 	for name := range whole {
@@ -171,13 +171,13 @@ func TestDescribesOnlyTheRunningBuild(t *testing.T) {
 			changed := maps.Clone(whole)
 			changed[name] = value
 			identity := name == "version" || name == "buildId"
-			if _, ok := Describes(bytesOf(changed), running); ok && (value != "other" || identity) {
+			if _, ok := Describes(bytesOf(changed), running, "darwin", "arm64"); ok && (value != "other" || identity) {
 				t.Errorf("%s = %v describes the build", name, value)
 			}
 		}
 	}
 	for _, other := range []release.Build{{}, {Version: running.Version, BuildID: running.BuildID}, {Version: "0.5.36", BuildID: running.BuildID, Digest: running.Digest}} {
-		if _, ok := Describes(bytesOf(whole), other); ok {
+		if _, ok := Describes(bytesOf(whole), other, "darwin", "arm64"); ok {
 			t.Errorf("describes %+v", other)
 		}
 	}

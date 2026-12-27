@@ -109,13 +109,13 @@ func ToolDigests(manifest []byte) (string, string, bool) {
 
 // Describes is what the build manifest inside an application says of it, if that
 // is the running build. It is only as good as the measurement of the application.
-func Describes(manifest []byte, running release.Build) (selection.Manifest, bool) {
+func Describes(manifest []byte, running release.Build, goos, goarch string) (selection.Manifest, bool) {
 	e := read(manifest)
 	member := func(name string) string { text, _ := e[name].(string); return text }
 	m := selection.Manifest{
 		Product: member("product"), BundleID: member("bundleId"), Version: member("version"), BuildID: member("buildId"),
 		SourceCommit: member("sourceCommit"), SourceTreeDigest: member("sourceTreeDigest"),
-		ArtifactSha256: running.Digest, Platform: "darwin", Arch: "arm64",
+		ArtifactSha256: running.Digest, Platform: goos, Arch: goarch,
 	}
 	return m, running.Digest != "" && running.Version != "" && running.BuildID != "" && m.Version == running.Version && m.BuildID == running.BuildID &&
 		m.Product != "" && m.BundleID != "" && m.SourceCommit != "" && m.SourceTreeDigest != ""

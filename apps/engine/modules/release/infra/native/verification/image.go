@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 // Image is the source of the tools: the image that the desktop captured of the
@@ -149,7 +150,8 @@ func (i *Image) Helper(ctx context.Context, running release.Build) (*HelperImage
 	}
 	// The digest of the whole image vouches for this manifest once captureHelper
 	// has measured it, and captureHelper reads the same manifest again.
-	m, ok := verification.Describes(data, running)
+	goos, goarch := enginePlatform()
+	m, ok := verification.Describes(data, running, goos, goarch)
 	if !ok {
 		return nil, errFile
 	}
@@ -163,7 +165,7 @@ const helperEntry = verification.Resources + "/farol-backend"
 // captureHelper retains the verified engine of a separately admitted image.
 // Each subsequent measurement sees the same held parent.
 func captureHelper(ctx context.Context, app string, m selection.Manifest, observe func(context.Context, *folder, release.Build) bool) (result *HelperImage, err error) {
-	if ctx == nil || ctx.Err() != nil || observe == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
+	if ctx == nil || ctx.Err() != nil || observe == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" && !trace.On || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
 		return nil, errFile
 	}
 	dir, err := openFolder(filepath.Dir(app), true)
