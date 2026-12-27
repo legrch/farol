@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
-import { selectSupervisedGoCore } from "../../tooling/supervised-update-go-core.mjs";
+import {
+  readClosedUpdateResult,
+  selectSupervisedGoCore,
+} from "../../tooling/supervised-update-go-core.mjs";
 
 // Pure values only. The resource observation captures the declaration from the
 // verified package (see supervised-update-resources.test.mjs); this selector
@@ -37,6 +40,92 @@ const captured = (changes = {}) => ({
   core: declaration(),
   identity,
   ...changes,
+});
+
+// Synthetic stdout and close events only. No process or installation is started.
+describe("closed Go update terminal result", () => {
+  const record = {
+    artifactSha256: expected.artifactSha256,
+    buildId: expected.buildId,
+    operationId: "0123456789abcdef".repeat(2),
+    schema: "farol.closed-update-result/1",
+    status: "verified_closed",
+  };
+  const line = (changes = {}) =>
+    JSON.stringify({ ...record, ...changes }) + "\n";
+  const bytes = Buffer.from(line());
+  const unknown = /^UPDATE_CLOSED_RESULT_UNKNOWN$/u;
+
+  it("accepts exactly the selected build and artifact after a clean exit", () => {
+    const result = readClosedUpdateResult(bytes, 0, null, expected);
+    expect(result).toStrictEqual(record);
+    expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["malformed", "{private-output\n"],
+    ["null", "null\n"],
+    ["missing LF", line().trimEnd()],
+    ["truncated", line().slice(0, -2)],
+    ["extra line", line() + line()],
+    ["CRLF", line().replace("\n", "\r\n")],
+    ["duplicate field", '{"status":"unknown",' + line().slice(1)],
+    ["extra field", line({ extra: true })],
+    ["wrong schema", line({ schema: "farol.closed-update-result/2" })],
+    ["wrong status", line({ status: "unknown" })],
+    ["wrong build", line({ buildId: "e".repeat(64) })],
+    ["wrong artifact", line({ artifactSha256: "a".repeat(64) })],
+    ["short ID", line({ operationId: "a".repeat(31) })],
+    ["long ID", line({ operationId: "a".repeat(33) })],
+    ["uppercase ID", line({ operationId: "A".repeat(32) })],
+    ["non-string ID", line({ operationId: [record.operationId] })],
+  ])("returns an opaque unknown for %s", (_name, text) => {
+    expect(() =>
+      readClosedUpdateResult(Buffer.from(text), 0, null, expected),
+    ).toThrow(unknown);
+  });
+
+  it("requires bounded bytes and rejects invalid UTF-8", () => {
+    for (const data of [
+      line(),
+      Buffer.alloc(513),
+      Buffer.concat([bytes, Buffer.of(0xff)]),
+    ]) {
+      expect(() => readClosedUpdateResult(data, 0, null, expected)).toThrow(
+        unknown,
+      );
+    }
+  });
+
+  it.each([
+    ["buildId", "a".repeat(63)],
+    ["artifactSha256", "F".repeat(64)],
+  ])("rejects a matching but invalid %s", (key, value) => {
+    const claim = { [key]: value };
+    expect(() =>
+      readClosedUpdateResult(Buffer.from(line(claim)), 0, null, {
+        ...expected,
+        ...claim,
+      }),
+    ).toThrow(unknown);
+  });
+
+  it.each([
+    [null, null],
+    [undefined, null],
+    [1, null],
+    [0, "SIGTERM"],
+    [null, "SIGKILL"],
+    [0, undefined],
+  ])(
+    "requires a confirmed successful close for code %s and signal %s",
+    (code, signal) => {
+      expect(() =>
+        readClosedUpdateResult(bytes, code, signal, expected),
+      ).toThrow(unknown);
+    },
+  );
 });
 
 describe("supervised target Go declaration", () => {

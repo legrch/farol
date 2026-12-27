@@ -174,3 +174,45 @@ func TestPackageLoanNeedsOwner(t *testing.T) {
 		t.Fatal("zero loan accepted")
 	}
 }
+
+// The command labels fd6 and fd7 with their respective names in the frame.
+// Neither a matching name nor two valid, separate directories prove the order
+// of the descriptors received from the launcher.
+func TestInstallationDirectoryLoans(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"profile", "slot", "application", "scratch", "backup"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive, metadata := filepath.Join(root, "package.zip"), filepath.Join(root, "artifact.json")
+	for _, path := range []string{archive, metadata} {
+		if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lend := func(actual, label string) *os.File {
+		t.Helper()
+		fd, err := unix.Open(filepath.Join(root, actual), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := os.NewFile(uintptr(fd), filepath.Join(root, label))
+		t.Cleanup(func() { _ = f.Close() })
+		return f
+	}
+	app := lend("application", "application")
+	check := func(scratch, backup string) error {
+		return checkLocalPaths(t.Context(), filepath.Join(root, "profile"), filepath.Join(root, "slot"),
+			archive, metadata, app, lend(scratch, "scratch"), lend(backup, "backup"))
+	}
+	if err := check("scratch", "backup"); err != nil {
+		t.Fatal(err)
+	}
+	if check("backup", "scratch") == nil || check("scratch", "scratch") == nil || check("backup", "backup") == nil {
+		t.Fatal("accepted crossed or repeated directory loans")
+	}
+}

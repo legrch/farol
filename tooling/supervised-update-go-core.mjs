@@ -39,3 +39,45 @@ export function selectSupervisedGoCore({ goCore, expected }) {
   const declaration = assertGoCoreDeclaration(goCore.core, identity);
   return Object.freeze({ goCoreArtifact: declaration, goCoreBuild: identity });
 }
+
+// Call only after stdout EOF and close of the original apply-closed-release process.
+export function readClosedUpdateResult(bytes, code, signal, expected) {
+  const unknown = new Error("UPDATE_CLOSED_RESULT_UNKNOWN");
+  if (
+    code !== 0 ||
+    signal !== null ||
+    !Buffer.isBuffer(bytes) ||
+    bytes.length > 512
+  ) {
+    throw unknown;
+  }
+  let result;
+  try {
+    result = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw unknown;
+  }
+  if (
+    typeof result?.operationId !== "string" ||
+    !/^[0-9a-f]{32}$/u.test(result.operationId) ||
+    typeof result.buildId !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(result.buildId) ||
+    result.buildId !== expected?.buildId ||
+    typeof result.artifactSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(result.artifactSha256) ||
+    result.artifactSha256 !== expected?.artifactSha256
+  ) {
+    throw unknown;
+  }
+  // Go marshals the map in key order. Exact bytes also reject duplicate keys,
+  // invalid UTF-8, and anything beyond the single terminating LF.
+  const record = {
+    artifactSha256: result.artifactSha256,
+    buildId: result.buildId,
+    operationId: result.operationId,
+    schema: "farol.closed-update-result/1",
+    status: "verified_closed",
+  };
+  if (!bytes.equals(Buffer.from(JSON.stringify(record) + "\n"))) throw unknown;
+  return Object.freeze(record);
+}

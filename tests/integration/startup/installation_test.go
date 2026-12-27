@@ -52,6 +52,8 @@ func TestInstallationTransport(t *testing.T) {
 		{"crossed metadata", 79, "apply\n"},
 		{"lost response", 79, "apply\nborrow\n"},
 		{"closed stdout", 79, "apply\nborrow\n"},
+		{"regular stdout", 70, ""},
+		{"read-only stdout", 70, ""},
 		{"different result", 79, "apply\nborrow\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,6 +132,19 @@ func TestInstallationTransport(t *testing.T) {
 			}
 			var out, diagnostics bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			if tc.name == "regular stdout" {
+				sink, err := os.Create(filepath.Join(root, "sink"))
+				must(err)
+				defer sink.Close()
+				cmd.Stdout = sink
+			}
+			if tc.name == "read-only stdout" {
+				sink, other, err := os.Pipe()
+				must(err)
+				defer sink.Close()
+				defer other.Close()
+				cmd.Stdout = sink
+			}
 			if tc.name == "closed stdout" {
 				gone, output, err := os.Pipe()
 				must(err)
@@ -144,6 +159,13 @@ func TestInstallationTransport(t *testing.T) {
 			err = cmd.Wait()
 			if ctx.Err() != nil || cmd.ProcessState.ExitCode() != tc.exit || (writeErr != nil && tc.name != "bad flags" && tc.name != "wrong application kind") {
 				t.Fatalf("exit=%v write=%v stderr=%s stdout=%s", err, writeErr, diagnostics.String(), out.String())
+			}
+			if tc.name == "regular stdout" {
+				info, err := os.Stat(filepath.Join(root, "sink"))
+				must(err)
+				if info.Size() != 0 {
+					t.Fatal("wrote result to a file")
+				}
 			}
 			events, err := os.ReadFile(filepath.Join(root, "entries"))
 			if err != nil && !errors.Is(err, os.ErrNotExist) || string(events) != tc.events {

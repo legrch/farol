@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { treeDigest } from "../../../../tooling/artifact-digest.mjs";
+import { readClosedUpdateResult } from "../../../../tooling/supervised-update-go-core.mjs";
 import { createBuildIdentity } from "../../../../tooling/build-identity-contract.mjs";
 
 const [binary, root] = process.argv.slice(2);
@@ -140,15 +141,21 @@ try {
       const [code, signal] = await closed;
       assert.equal(signal, null);
       assert.equal(code, 0);
-      const line = Buffer.concat(chunks).toString("utf8");
-      assert.match(line, /^[^\n]+\n$/u);
-      assert.deepEqual(JSON.parse(line), {
+      const line = Buffer.concat(chunks);
+      const result = readClosedUpdateResult(line, code, signal, expected);
+      assert.equal(Object.isFrozen(result), true);
+      assert.deepEqual(result, {
         schema: "farol.closed-update-result/1",
         status: "verified_closed",
         operationId: "3".repeat(32),
         buildId: expected.buildId,
         artifactSha256: expected.artifactSha256,
       });
+      // A complete reply alone is insufficient if its process exit is lost.
+      assert.throws(
+        () => readClosedUpdateResult(line, null, null, expected),
+        /UPDATE_CLOSED_RESULT_UNKNOWN/u,
+      );
     };
     await resources.withClosedUpdate(request, launch);
     await assert.rejects(

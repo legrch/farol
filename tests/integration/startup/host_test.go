@@ -39,6 +39,13 @@ func TestClosedHostTransport(t *testing.T) {
 						return nil, os.ErrInvalid
 					}
 				}
+				for _, f := range []*os.File{files.Private, files.Recovery} {
+					held, err := f.Stat()
+					named, statErr := os.Lstat(f.Name())
+					if err != nil || statErr != nil || !os.SameFile(held, named) {
+						return nil, os.ErrInvalid
+					}
+				}
 				borrow := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, Selection: i.Selection}).Bind(buildID)
 				err := borrow(ctx, i.Manifest, func(pkg native.LocalPackage) error {
 					if pkg.Application.Name() != filepath.Join(b.Root, "test package", "Farol.app") || pkg.Artifact != filepath.Join(b.Root, "test package", "artifact.json") || pkg.Approved.Artifact != i.Target.Digest {

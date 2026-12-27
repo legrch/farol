@@ -61,7 +61,7 @@ func NewInstallation(d InstallationDependencies) command.Command {
 				exit = exitUnknown
 			}
 		}()
-		id, target, code := receiveInstallation(ctx, start.Add(10*time.Second), binding, d)
+		id, target, code := receiveInstallation(ctx, start.Add(10*time.Second), binding, d, out)
 		if code != exitSucceeded {
 			return code
 		}
@@ -72,7 +72,7 @@ func NewInstallation(d InstallationDependencies) command.Command {
 // Claim all inputs before reading the frame. An fd reused by this process
 // already has CLOEXEC and must be left alone. All claimed descriptors close
 // before the result is exposed, even when the owner fails or panics.
-func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationDependencies) (id string, request domain.Installation, exit int) {
+func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationDependencies, out io.Writer) (id string, request domain.Installation, exit int) {
 	var raw [4]int
 	var files [4]*os.File
 	entered := false
@@ -134,12 +134,27 @@ func receiveInstallation(ctx context.Context, readUntil time.Time, binding profi
 			return "", request, exitRefused
 		}
 	}
+	// A known unusable transport is a refusal before any installation.
+	// This cannot predict a lost reader after the operation has started.
+	file, ok := out.(*os.File)
+	if !ok || file == nil || !installationOutput(file.Fd()) || ctx.Err() != nil {
+		return "", request, exitRefused
+	}
 	entered = true
 	result, err := d.Apply(ctx, binding, request, InstallationFiles{Application: files[0], Metadata: files[1], Private: files[2], Recovery: files[3]})
 	if err != nil || ctx.Err() != nil || result == nil || !request.Matches(result.Operation, result.Helper) {
 		return "", request, exitUnknown
 	}
 	return result.Operation.ID, request, exitSucceeded
+}
+
+func installationOutput(fd uintptr) bool {
+	var st unix.Stat_t
+	if unix.Fstat(int(fd), &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO && st.Mode&unix.S_IFMT != unix.S_IFSOCK {
+		return false
+	}
+	flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0)
+	return err == nil && (flags&unix.O_ACCMODE == unix.O_WRONLY || flags&unix.O_ACCMODE == unix.O_RDWR)
 }
 
 // A short or lost reply cannot be followed by a second write. The receiver
@@ -158,8 +173,7 @@ func confirmInstallation(ctx context.Context, out io.Writer, id string, request 
 		defer pipe.BrokenPipeIsAnError()()
 		written := false
 		if err = conn.Control(func(fd uintptr) {
-			var st unix.Stat_t
-			if unix.Fstat(int(fd), &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO && st.Mode&unix.S_IFMT != unix.S_IFSOCK || unix.SetNonblock(int(fd), true) != nil || ctx.Err() != nil {
+			if !installationOutput(fd) || unix.SetNonblock(int(fd), true) != nil || ctx.Err() != nil {
 				return
 			}
 			n, e := unix.Write(int(fd), line)
