@@ -714,8 +714,8 @@ proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
 or configuration preservation on the owner's live installation. Those require
 separate release/update receipts from the accepted packaged candidate.
 
-`tests/integration/update-kills.test.ts` and `update-kills-second.test.ts`, each with
-half of the kills, run a whole update on Linux: the
+`tests/integration/update-kills.test.ts` and `update-kills-together.test.ts`, the
+second for the kills of both processes, run a whole update on Linux: the
 desktop's own startup, updater and Quit as a process of its own, the real Go
 engine, the real Go helper over an app in a disposable `~/Applications`, and a
 GitHub that is a folder. They kill the app, its engine and the helper, one kill a

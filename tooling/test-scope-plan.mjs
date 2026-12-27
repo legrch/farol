@@ -87,7 +87,7 @@ export const unitIntegrationFiles = Object.freeze([
 // so one would take the time of the group it stood in.
 const slowFiles = Object.freeze([
   "tests/integration/update-kills.test.ts",
-  "tests/integration/update-kills-second.test.ts",
+  "tests/integration/update-kills-together.test.ts",
 ]);
 
 export const nodeSelftests = Object.freeze([

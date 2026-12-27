@@ -7,7 +7,6 @@
 // ended process did. What the machines have in place of macOS is said in
 // desk.ts, so codesign, open, renamex_np,
 // LaunchServices and lsof are not shown here.
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -426,27 +425,24 @@ async function owner(
 const BUILD_MS = 140_000;
 const FIRST_MS = 75_000;
 const FAULT_MS = 30_000;
-const KILLS_MS = 540_000;
-/** No kill starts later: one that never rests takes its minute and a Quit. */
-const LAST_KILL_MS = KILLS_MS - 90_000;
+/** The half without the three other cases has their time too. */
+const KILLS_MS = { alone: 630_000, together: 540_000 };
+/** No kill starts this near the end: one that never rests takes its minute and a
+ * Quit. */
+const LAST_KILL_MS = 90_000;
 const ENOUGH_FAILURES = 5;
 
 let built: Desk;
 const desk_ = (release: "old" | "new") => built.images[release];
 
-/** The part that tries a kill: by its name, since each part finds the places
- * itself, and two machines may find them in another order. */
-function partOf(place: string, both: boolean, parts: number): number {
-  const digest = createHash("sha256").update(`${place} ${both}`).digest();
-  return digest.readUInt32BE(0) % parts;
-}
-
-/** The suite over one part of the kills; the first part has the other cases too.
- * Together the parts try every kill, each part on a hosted machine of its own. */
-export function updateKills(part: number, parts: number): void {
-  const first = part === 0;
+/** The suite in two halves, each on a hosted machine of its own: a kill alone at
+ * each place, or with the other process killed right after, and the cases without
+ * a kill. A half tries every place that it finds itself, so nothing depends on two
+ * machines finding the same ones. */
+export function updateKills(kind: "alone" | "together"): void {
+  const alone = kind === "alone";
   // One search for every launch and check in all, and still launch 2 repeats one.
-  it.runIf(first)(
+  it.runIf(alone)(
     "sees a repeated search behind a launch that was killed before its own",
     () => {
       const search = (launch: number, nth: number, by = "serve") =>
@@ -485,6 +481,18 @@ export function updateKills(part: number, parts: number): void {
       expect(repeated(once, askings)).toEqual([]);
     },
   );
+
+  it.runIf(!alone)("kills both from the dispatch to the settled record", () => {
+    const trace = [
+      "serve1 rename ready.json 3",
+      "serve1 spawned run-live-release-helper 1",
+      "run-live-release-helper exchange-after 1",
+      "serve2 rename last-update.json 1",
+      "serve2 retire ready.json 1",
+      "serve2 rm image 1",
+    ];
+    expect(together(trace)).toEqual(trace.slice(1, 5));
+  });
 
   describe.runIf(process.platform === "linux")("an installed update", () => {
     let directory = "";
@@ -557,7 +565,7 @@ export function updateKills(part: number, parts: number): void {
       return app;
     }
 
-    it.runIf(first).each([
+    it.runIf(!alone).each([
       [
         "an archive with another digest",
         "UPDATE_CHECKSUM_MISMATCH",
@@ -618,7 +626,7 @@ export function updateKills(part: number, parts: number): void {
 
     // Electron lets one Farol run. Behind that lock, a second one does not open
     // while the first lives, nor while an engine that outlived its app has the profile.
-    it.runIf(first)(
+    it.runIf(!alone)(
       "leaves a download alone that another engine still makes",
       async () => {
         const mac = createMachine(built);
@@ -676,13 +684,13 @@ export function updateKills(part: number, parts: number): void {
     );
 
     it(
-      "holds after a kill at each place, alone and in both orders",
+      `holds after a kill at each place, ${alone ? "alone" : "in both orders"}`,
       async () => {
         expect(found.length).toBeGreaterThan(MUST.length);
-        const kills = [
-          ...found.map((place) => ({ place, both: false })),
-          ...together(found).map((place) => ({ place, both: true })),
-        ].filter(({ place, both }) => partOf(place, both, parts) === part);
+        const kills = alone
+          ? found.map((place) => ({ place, both: false }))
+          : together(found).map((place) => ({ place, both: true }));
+        expect(kills.length).toBeGreaterThan(0);
         const wrong: string[] = [];
         let story = "";
         let next = 0;
@@ -690,7 +698,7 @@ export function updateKills(part: number, parts: number): void {
         const goesOn = () =>
           next < kills.length &&
           wrong.length < ENOUGH_FAILURES &&
-          performance.now() - began < LAST_KILL_MS;
+          performance.now() - began < KILLS_MS[kind] - LAST_KILL_MS;
         await Promise.all(
           Array.from({ length: 8 }, async () => {
             while (goesOn()) {
@@ -719,7 +727,7 @@ export function updateKills(part: number, parts: number): void {
         if (wrong.length) console.log(story);
         expect(wrong.sort()).toEqual([]);
       },
-      KILLS_MS,
+      KILLS_MS[kind],
     );
   });
 }
