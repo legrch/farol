@@ -350,6 +350,7 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
       requireValue(await verifyPromotionLease(lease), "UPDATE_LEASE_CHANGED");
       await assertNoPendingUpdate(userData, slot, input.replaceReady, manifest);
     };
+    await verifyArchive(input.archivePath, manifest);
     await recheck();
     stage = "quit";
     quitAttempted = true;

@@ -314,6 +314,8 @@ describe("supervised update composition (mocked lifecycle)", () => {
     "none",
     "wrong directory",
     "wrong leaf",
+    "changed record",
+    "changed local archive",
   ])(
     "checks the original Ready before Quit with shared identities or handle mismatch (%s)",
     async (same) => {
@@ -375,6 +377,24 @@ describe("supervised update composition (mocked lifecycle)", () => {
           input.replaceReady,
         ),
       ).toBe(!same.startsWith("wrong "));
+      let retained = bytes;
+      if (same === "changed record" || same === "changed local archive") {
+        resource.verify
+          .mockResolvedValueOnce(true)
+          .mockImplementationOnce(async () => {
+            if (same === "changed record") {
+              retained = bytes.replace(manifest.buildId, "7".repeat(64));
+              const replacement = file + ".new";
+              await fs.writeFile(replacement, retained, { mode: 0o600 });
+              await fs.rename(replacement, file);
+            } else {
+              const changed = await fs.readFile(input.archivePath);
+              changed[0] ^= 1;
+              await fs.writeFile(input.archivePath, changed);
+            }
+            return true;
+          });
+      }
       if (same === "none") {
         runtime.snapshot.mockReturnValueOnce({
           phase: "ready",
@@ -393,16 +413,21 @@ describe("supervised update composition (mocked lifecycle)", () => {
       }
       expect(await runSupervisedUpdate(input)).toMatchObject({
         status: "blocked",
-        code: "UPDATE_ORIGINAL_READY_UNCONFIRMED",
+        code:
+          same === "changed local archive"
+            ? "UPDATE_ARCHIVE_CHANGED"
+            : "UPDATE_ORIGINAL_READY_UNCONFIRMED",
         predecessorClosed: false,
         helper: null,
       });
+      if (same.startsWith("changed "))
+        expect(resource.verify).toHaveBeenCalledTimes(2);
       expect(predecessor.requestQuit).not.toHaveBeenCalled();
       expect(ports.backup).not.toHaveBeenCalled();
       expect(ports.create).not.toHaveBeenCalled();
       expect(runtime.prepareLocal).not.toHaveBeenCalled();
       expect(runtime.restart).not.toHaveBeenCalled();
-      expect(await fs.readFile(file, "utf8")).toBe(bytes);
+      expect(await fs.readFile(file, "utf8")).toBe(retained);
       expect(await fs.readFile(handle)).toEqual(archive);
     },
   );
