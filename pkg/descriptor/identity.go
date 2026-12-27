@@ -29,3 +29,14 @@ func Stable(a, b unix.Stat_t) bool {
 func Private(s unix.Stat_t, kind, mode, uid uint32) bool {
 	return uint32(s.Mode)&unix.S_IFMT == kind && uint32(s.Mode)&07777 == mode && s.Uid == uid && (kind == unix.S_IFDIR || s.Nlink == 1)
 }
+
+// Named returns the open object's metadata only if the given name still
+// refers to it. A final symlink never stands in for its target.
+func Named(parent int, name string, fd int) (unix.Stat_t, bool) {
+	var named unix.Stat_t
+	info, err := Stat(fd)
+	if err != nil || unix.Fstatat(parent, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !Same(info, named) {
+		return unix.Stat_t{}, false
+	}
+	return info, true
+}

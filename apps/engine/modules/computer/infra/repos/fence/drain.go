@@ -50,15 +50,8 @@ func ForDrain(root string, profile func() error) (*Drain, error) {
 const readDirectory = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 
 func sameEntry(parent int, name string, fd int, kind uint32) bool {
-	if fd < 0 {
-		return false
-	}
-	info, err := descriptor.Stat(fd)
-	if err != nil || uint32(info.Mode)&unix.S_IFMT != kind || !owned(info) || kind == unix.S_IFREG && info.Nlink != 1 {
-		return false
-	}
-	named, err := stat(parent, name)
-	return err == nil && descriptor.Same(named, info)
+	info, ok := descriptor.Named(parent, name, fd)
+	return ok && uint32(info.Mode)&unix.S_IFMT == kind && owned(info) && (kind == unix.S_IFDIR || info.Nlink == 1)
 }
 
 func (d *Drain) currentRoot() bool {
