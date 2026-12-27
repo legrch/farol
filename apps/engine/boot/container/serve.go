@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
@@ -49,7 +48,6 @@ import (
 	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/invocation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -374,7 +372,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }), bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), func(id string) error { return r.document.Claim(id) }))
+	typed, err := r.typed()
 	if err != nil {
 		return nil, err
 	}
