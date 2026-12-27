@@ -596,3 +596,25 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 		t.Errorf("%d rows", len(names))
 	}
 }
+
+// An engine that changes files or runs commands tells connectors apart by their
+// generation, so zero is none.
+func TestAZeroGenerationIsRefusedForEffects(t *testing.T) {
+	changes := []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.mutation.read"}
+	runs := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	for name, c := range map[string]struct {
+		capabilities []string
+		generation   string
+		refused      bool
+	}{
+		"changes": {changes, "0", true}, "commands": {runs, "0", true}, "both": {slices.Concat(changes, runs), "00", true},
+		"no number": {changes, "", true}, "reads": {nil, "0", false}, "a generation": {changes, "1", false},
+	} {
+		launch := client.MemberLaunch{}
+		launch.Opened.Endpoint.Binding.ConnectorGeneration = c.generation
+		_, err := judged(capability.ToolSession{Launch: launch, Member: &engine{capabilities: c.capabilities}})
+		if c.refused != (err != nil) || err != nil && failure.Of(err) != failure.Refused {
+			t.Error(name, err)
+		}
+	}
+}

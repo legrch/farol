@@ -7,6 +7,7 @@ package registry
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -82,6 +83,12 @@ func judged(session capability.ToolSession) (catalogue.Offer, error) {
 	if read := opened.CodexRead; read != nil &&
 		(read.Binding.Provider != "codex" || read.Binding.HostID != "codex" || read.Binding.ProfileID != opened.Endpoint.Binding.ProfileID) {
 		return catalogue.Offer{}, catalogue.ErrCodex
+	}
+	// The engine tells the connector of a change or of a command by its
+	// generation, so zero names none. Compared as a number: "00" is zero too.
+	generation, err := strconv.ParseUint(opened.Endpoint.Binding.ConnectorGeneration, 10, 64)
+	if (offer.Serves("computer.workspace.write") || offer.Serves("computer.process.start")) && (err != nil || generation == 0) {
+		return catalogue.Offer{}, catalogue.ErrGeneration
 	}
 	return offer, nil
 }

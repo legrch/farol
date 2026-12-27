@@ -14,6 +14,9 @@ var (
 	ErrProcesses = failure.New(failure.Refused, "connector_process_capabilities_invalid")
 	ErrCodex     = failure.New(failure.Refused, "selected_codex_read_selection_invalid")
 	ErrTasks     = failure.New(failure.Refused, "TASK_CAPABILITY_UNAVAILABLE")
+	// ErrGeneration refuses a launch without a connector generation for an
+	// engine that offers changes or commands.
+	ErrGeneration = failure.New(failure.Refused, "invalid_connector_generation")
 )
 
 const selectedRead = "task.codex.selected.read"
