@@ -1,5 +1,6 @@
-// Only the package-content verifier is synthetic. The host frame, inherited
-// descriptors, command parser and terminal pipe cross real process boundaries.
+// The frame, inherited descriptors and reply cross real process boundaries.
+// Attestation, closure and apply are doubles. Lost reply exercises real capture
+// on disposable files, without installing, restoring or launching a helper.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -11,6 +12,7 @@ import { readClosedUpdateResult } from "../../../../tooling/supervised-update-go
 import { createBuildIdentity } from "../../../../tooling/build-identity-contract.mjs";
 
 const [binary, root] = process.argv.slice(2);
+const lost = process.env.FIXTURE_REPLY === "lost";
 const build = createBuildIdentity({
   version: "0.1.1-owner.beta.1",
   buildVersion: "2",
@@ -72,7 +74,9 @@ const resources = await captureSupervisedUpdateResources({
 const source = {
   version: "0.1.0-owner.beta.1",
   buildId: "1".repeat(64),
-  digest: "2".repeat(64),
+  digest: lost
+    ? "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
+    : "2".repeat(64),
 };
 const manifest = {
   schema: "farol.github-release/1",
@@ -118,6 +122,7 @@ try {
   const recovery = await fs.open(recoveryParent, "r");
   try {
     let calls = 0;
+    let attempt;
     const launch = async ({
       frame,
       applicationFD,
@@ -131,6 +136,7 @@ try {
         recoveryRoot,
         path.join(recoveryParent, "farol-closed-pair-" + recoveryId),
       );
+      attempt = recoveryRoot;
       const child = spawn(binary, args, {
         cwd: root,
         stdio: [
@@ -151,8 +157,9 @@ try {
       child.stdio[3].end(frame);
       const [code, signal] = await closed;
       assert.equal(signal, null);
-      assert.equal(code, 0);
+      assert.equal(code, lost ? 79 : 0);
       const line = Buffer.concat(chunks);
+      if (lost) assert.equal(line.length, 0);
       const result = readClosedUpdateResult(
         child.stdout,
         line,
@@ -174,13 +181,45 @@ try {
         /UPDATE_CLOSED_RESULT_UNKNOWN/u,
       );
     };
-    await resources.withClosedUpdate(request, launch);
+    if (lost) {
+      const previous = "farol-closed-pair-" + "0".repeat(32);
+      const earlier = path.join(recoveryParent, previous, "preservation.json");
+      await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
+      await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
+      await assert.rejects(
+        resources.withClosedUpdate(request, launch),
+        (error) =>
+          error.message === "SUPERVISED_RESOURCES_SELECTION_UNKNOWN" &&
+          error.cause?.message === "UPDATE_CLOSED_RESULT_UNKNOWN",
+      );
+      // Only the locator retained before spawn identifies this attempt.
+      // A receipt cannot turn the unanswered update into a success.
+      assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
+      assert.deepEqual((await fs.readdir(recoveryParent)).sort(), [
+        previous,
+        path.basename(attempt),
+      ]);
+      const read = (file) => fs.readFile(path.join(attempt, file), "utf8");
+      const receipt = JSON.parse(await read("preservation.json"));
+      assert.equal(
+        receipt.schema,
+        "farol.closed-installed-pair-preservation/1",
+      );
+      assert.deepEqual(receipt.source, source);
+      assert.equal(await read("Farol.app/Contents/run"), "run");
+      assert.equal(
+        await read("profile/farol-state/config.json"),
+        '{"enabled":true}',
+      );
+    } else {
+      await resources.withClosedUpdate(request, launch);
+    }
     await assert.rejects(
       resources.withClosedUpdate(request, launch),
       /SELECTION_SPENT/u,
     );
     assert.equal(calls, 1);
-    assert.equal(observations, 3);
+    assert.equal(observations, lost ? 2 : 3);
     assert.ok((await scratch.stat()).isDirectory());
     assert.ok((await recovery.stat()).isDirectory());
   } finally {

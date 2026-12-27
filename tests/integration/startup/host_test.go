@@ -4,6 +4,7 @@ package startup_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,21 +17,27 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
 	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
-// A Node 24 host passes the two original descriptors through its real
-// serializer. Only package attestation and the actual installation are
-// doubles. The child never runs code from the synthetic package.
+// Node 24 uses the real serializer and inherited descriptors. Attestation,
+// desktop closure and installation are synthetic. No installed state is used.
 func TestClosedHostTransport(t *testing.T) {
 	if len(os.Args) >= 4 && os.Args[2] == "--" && os.Args[3] == "closed-host-child" {
+		lost := os.Getenv("FIXTURE_REPLY") == "lost"
+		source := transportSource
+		if lost {
+			// farol.tree-digest/v2 for the disposable Contents/run fixture.
+			source.Digest = "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
+		}
 		const buildID = "46e9de5303a0a5121f6c69a335f48a6c61d638595ed95ac585066eea29f67393"
 		entry := command.NewInstallation(command.InstallationDependencies{
 			BuildID: buildID, Decode: input.DecodeClosedUpdate,
 			Apply: func(ctx context.Context, b profile.Binding, i domain.Installation, files command.InstallationFiles) (*service.ApplyResult, error) {
-				if b.ProfileID != "fixture" || i.Source != transportSource || files.Private.Name() != filepath.Join(b.Root, "private") || files.Recovery.Name() != filepath.Join(b.Root, "recovery") {
+				if b.ProfileID != "fixture" || i.Source != source || files.Private.Name() != filepath.Join(b.Root, "private") || files.Recovery.Name() != filepath.Join(b.Root, "recovery") {
 					return nil, os.ErrInvalid
 				}
 				for _, f := range []*os.File{files.Application, files.Metadata, files.Private, files.Recovery} {
@@ -51,10 +58,17 @@ func TestClosedHostTransport(t *testing.T) {
 					if !domain.ID(pkg.RecoveryID) || pkg.RecoveryID != i.RecoveryID || pkg.Application.Name() != filepath.Join(b.Root, "test package", "Farol.app") || pkg.Artifact != filepath.Join(b.Root, "test package", "artifact.json") || pkg.Approved.Artifact != i.Target.Digest {
 						return os.ErrInvalid
 					}
+					if lost {
+						captureHostPair(t, ctx, b.Root, pkg, i.Source)
+					}
 					return nil
 				})
 				if err != nil {
 					return nil, err
+				}
+				if lost {
+					// Inject the missing reply only after capture and verification.
+					return nil, os.ErrDeadlineExceeded
 				}
 				return &service.ApplyResult{Operation: release.Operation{ID: strings.Repeat("3", 32), Source: i.Source, Target: i.Target}, Helper: release.HelperSelfIdentity{PID: 45, ProcessStart: "fixture"}}, nil
 			},
@@ -65,6 +79,13 @@ func TestClosedHostTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, scenario := range []string{"success", "lost"} {
+		t.Run(scenario, func(t *testing.T) { runClosedHost(t, binary, scenario) })
+	}
+}
+
+func runClosedHost(t *testing.T, binary, scenario string) {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -79,8 +100,66 @@ func TestClosedHostTransport(t *testing.T) {
 		t.Fatal("Node 24 required for the release host test")
 	}
 	cmd := exec.CommandContext(ctx, node, "--experimental-test-module-mocks", "testdata/closed.mjs", binary, root)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "FIXTURE_REPLY=" + scenario}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("host: %v: %s", err, out)
+	}
+}
+
+func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.LocalPackage, source release.Build) {
+	t.Helper()
+	app := filepath.Join(root, "Applications", "Farol.app")
+	user := filepath.Join(root, "io.github.legrch.farol")
+	state := filepath.Join(user, "farol-state")
+	marker := filepath.Join(state, "secure-mcp-connector", "computer-authority", "execution-fence-mutation.lock")
+	if err := os.MkdirAll(filepath.Join(app, "Contents"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(marker, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "Contents", "run"), []byte("run"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "config.json"), []byte(`{"enabled":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// This child exits via os.Exit, so close the fixture before returning to Apply.
+	var opened []*os.File
+	defer func() {
+		for _, f := range opened {
+			_ = f.Close()
+		}
+	}()
+	open := func(name string) *os.File {
+		f, err := os.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened = append(opened, f)
+		return f
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(state, &st); err != nil {
+		t.Fatal(err)
+	}
+	proof := domain.Closure{
+		Desktop: release.HelperSelfIdentity{PID: int64(os.Getppid()), ProcessStart: "fixture"},
+		Receipt: release.HelperPredecessor{
+			Kind: "confirmed_closed", StartedAt: "2026-12-27T03:00:00.000Z", LastQuitSHA256: strings.Repeat("c", 64),
+			StateIdentity: release.HelperIdentity{Device: fmt.Sprint(uint64(st.Dev)), Inode: fmt.Sprint(st.Ino)},
+		},
+		MarkerAbsent: true, Drained: true, ProcessGone: true,
+	}
+	pair, err := preservation.CaptureFor(ctx, preservation.Request{
+		Applications: open(filepath.Dir(app)), Application: open(app), Profile: open(user),
+		Parent: pkg.Recovery, Mutation: open(marker), Source: source, Proof: proof,
+		Observe: func(context.Context) (domain.Closure, error) { return proof, nil },
+	}, pkg.RecoveryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pair.Verify(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
