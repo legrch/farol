@@ -234,11 +234,13 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 // ReleaseLocalUpdate composes the offline local owner and its owned handoff.
 func ReleaseLocalUpdate(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.LocalUpdate {
 	process := updaternative.NewOwnedProcess(target)
+	parser := input.NewRequests(inputnative.JSONDecoder{})
 	return deliverysvc.LocalUpdate{
 		Offline: ReleaseOffline(target, backup),
 		Encode:  inputnative.EncodeClosed,
+		Parser:  parser,
 		Transfer: updaterapp.Transfer{
-			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
+			Protocols: protocol.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}},
 			Exchange:  backup.Owners().Sender(process), Process: process,
 		},
 	}

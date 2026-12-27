@@ -18,6 +18,7 @@ import (
 type LocalUpdate struct {
 	Offline  Offline
 	Encode   func(release.HelperRequest) ([]byte, error)
+	Parser   capability.HelperRequestParser
 	Transfer capability.ClosedTransfer
 }
 
@@ -46,7 +47,7 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	s := o.Service
 	owner, ok := o.Owner.(client.LocalUpdateOwner)
 	backup, held := o.Backup.(client.LocalBackup)
-	if !ok || !held || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
+	if !ok || !held || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
 	target, ok := s.Image.(client.LocalImage)
@@ -115,13 +116,11 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	if err := backup.Verify(ctx); err != nil || !current() {
 		return nil, errors.Join(unknown, err)
 	}
-	intent, err := s.DispatchIntent(ctx, DispatchIntentCommand{Root: root, Slot: slot, Version: running.Version, BuildID: running.BuildID, OperationID: id, Record: prepared.Record})
-	if err != nil || intent == nil || intent.Record == "" || intent.Record == prepared.Record {
-		return nil, errors.Join(unknown, err)
-	}
+	// Leave a recoverable preparation until the entire request is available.
+	// An intent without a PID is ambiguous to a new owner until reboot.
 	op := release.Operation{ID: id, Source: cmd.Source, Target: release.Build{Version: manifest.Version, BuildID: manifest.BuildID, Digest: manifest.ArtifactSha256}}
-	staged := intent.staged
-	if intent.operation != op || staged.Device == "" || staged.Inode == "" || staged.Birth == "" || !current() {
+	staged := prepared.staged
+	if prepared.operation != op || staged.Device == "" || staged.Inode == "" || staged.Birth == "" || !current() {
 		return nil, unknown
 	}
 	request := release.HelperRequest{
@@ -132,8 +131,20 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 		Predecessor: &proof.Receipt, LeaseIdentity: &lease,
 		StagedIdentity: release.HelperIdentity{Device: staged.Device, Inode: staged.Inode}, StagedBirth: staged.Birth,
 	}
-	input, err := u.Encode(request)
-	if err != nil || len(input) == 0 || len(input) > 8192 || !current() {
+	wire := request
+	place, receipt, leaseID := location, proof.Receipt, lease
+	wire.InstallLocation, wire.Predecessor, wire.LeaseIdentity = &place, &receipt, &leaseID
+	input, err := u.Encode(wire)
+	if err != nil || len(input) == 0 || len(input) > 8192 {
+		return nil, errors.Join(unknown, err)
+	}
+	input = append([]byte(nil), input...)
+	parsed, err := u.Parser.Parse(ctx, append([]byte(nil), input...))
+	if err != nil || !sameClosedRequest(parsed, request) || !current() {
+		return nil, errors.Join(unknown, err)
+	}
+	intent, err := s.DispatchIntent(ctx, DispatchIntentCommand{Root: root, Slot: slot, Version: running.Version, BuildID: running.BuildID, OperationID: id, Record: prepared.Record})
+	if err != nil || intent == nil || intent.Record == "" || intent.Record == prepared.Record || intent.operation != op || intent.staged != staged {
 		return nil, errors.Join(unknown, err)
 	}
 	observer := &localObserver{
@@ -145,6 +156,17 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 		return nil, errors.Join(unknown, err)
 	}
 	return &ApplyResult{Operation: op, Helper: helper}, nil
+}
+
+// Compare pointed-to values independently of allocation by the wire codec.
+func sameClosedRequest(got, expected release.HelperRequest) bool {
+	if got.InstallLocation == nil || *got.InstallLocation != *expected.InstallLocation ||
+		got.Predecessor == nil || *got.Predecessor != *expected.Predecessor ||
+		got.LeaseIdentity == nil || *got.LeaseIdentity != *expected.LeaseIdentity {
+		return false
+	}
+	got.InstallLocation, got.Predecessor, got.LeaseIdentity = expected.InstallLocation, expected.Predecessor, expected.LeaseIdentity
+	return got == expected
 }
 
 // Import discards its temporary extraction. Reopen only the exact published

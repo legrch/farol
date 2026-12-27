@@ -418,7 +418,11 @@ type PrepareCommand struct {
 }
 
 // PrepareResult is the digest of the preparation. It fences any later undo.
-type PrepareResult struct{ Record string }
+type PrepareResult struct {
+	Record    string
+	operation release.Operation
+	staged    delivery.Identity
+}
 
 // Prepare records ownership before moving the verified application. A lost answer leaves
 // recovery to startup, even if the caller still has the original ready record.
@@ -526,7 +530,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if err != nil || staged == nil || staged.Identity != source.Identity || !ownsDirectory() || ctx.Err() != nil {
 		return nil, unknown
 	}
-	return &PrepareResult{Record: at.record.Digest}, nil
+	return &PrepareResult{Record: at.record.Digest, operation: op, staged: staged.Identity}, nil
 }
 
 // UnprepareCommand identifies the preparation published before the copy.

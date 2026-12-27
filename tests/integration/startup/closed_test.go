@@ -39,7 +39,7 @@ func TestReleaseOfflineUsesOnlyLocalInputs(t *testing.T) {
 
 func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
 	local := container.ReleaseLocalUpdate(nil, nil)
-	if local.Offline.Service == nil || local.Encode == nil || local.Transfer == nil {
+	if local.Offline.Service == nil || local.Encode == nil || local.Parser == nil || local.Transfer == nil {
 		t.Fatal("local update composition is incomplete")
 	}
 	unclaimed := updater.RequestClosedUpdate()

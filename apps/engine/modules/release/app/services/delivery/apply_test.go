@@ -134,6 +134,20 @@ func (x applyExtraction) Place(ctx context.Context, _, _, _ string, fence func(c
 	return nil
 }
 
+type applyParser struct{ fault string }
+
+func (p applyParser) Parse(_ context.Context, input []byte) (release.HelperRequest, error) {
+	var req release.HelperRequest
+	if p.fault == "invalid request" {
+		return req, errDisk
+	}
+	err := json.Unmarshal(input, &req)
+	if p.fault == "changed request" {
+		req.LeaseIdentity.Inode = "9"
+	}
+	return req, err
+}
+
 type applyTransfer struct {
 	slot    *handoffSlot
 	records *applyRecords
@@ -176,7 +190,7 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
 			if fault == "missing measurement" || fault == "different measurement" {
@@ -214,16 +228,30 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			}}
 			o.Owner, o.Backup = host, host
 			transfer := &applyTransfer{slot: slot, records: r, fault: fault}
-			flow := LocalUpdate{Offline: o, Transfer: transfer, Encode: func(req release.HelperRequest) ([]byte, error) {
-				if fault == "encode" {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			flow := LocalUpdate{Offline: o, Transfer: transfer, Parser: applyParser{fault}, Encode: func(req release.HelperRequest) ([]byte, error) {
+				if r.ready.Preparation == nil || r.ready.Operation != nil {
+					t.Fatal("published dispatch before encoding")
+				}
+				switch fault {
+				case "encode":
 					return nil, errDisk
+				case "empty":
+					return nil, nil
+				case "oversize":
+					return make([]byte, 8193), nil
+				case "canceled":
+					cancel()
+				case "mutated request":
+					req.Predecessor.LastQuitSHA256 = "other"
 				}
 				captured = req
 				return json.Marshal(req)
 			}}
 			copy := *session
 			cmd := ApplyCommand{Session: session, Source: before, Path: "/archive", Manifest: []byte(readyManifest)}
-			got, err := flow.Apply(t.Context(), cmd)
+			got, err := flow.Apply(ctx, cmd)
 			if fault != "none" {
 				var failure *d.Failure
 				calls, checks := 1, 1
@@ -233,8 +261,20 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 						t.Fatal("incomplete source reached recovery")
 					}
 					calls, checks = 0, 0
-				case "encode":
+				case "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request":
 					calls, checks = 0, 0
+					if r.ready.Operation != nil || r.ready.Preparation == nil || *r.ready.Preparation != restart || r.ready.Staged == nil || *r.ready.Staged != made || slices.Contains(h.update.steps, "ready operation") {
+						t.Fatal("failed encoding left an ambiguous launch", r.ready, h.update.steps)
+					}
+					// Start a different owner over the retained preparation. No
+					// process or reboot observation is needed to offer it again.
+					fresh, successor, start, next := offlineFixture(t)
+					successor.folders = h.folders
+					fresh.Service.Updates = r
+					recovered, err := fresh.Settle(t.Context(), start, next)
+					if err != nil || recovered == nil || recovered.Outcome != Offered || r.ready.Preparation != nil || r.ready.Operation != nil || r.ready.Staged != nil {
+						t.Fatal("fresh owner could not recover the offer", recovered, err, r.steps)
+					}
 				case "missing observation", "lost response":
 					checks = 0
 				}
