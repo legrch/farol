@@ -1311,9 +1311,26 @@ func TestOnlyThePreparedBundleCanBeRemoved(t *testing.T) {
 
 // Simulate a launch lost before the PID was saved, or after a helper refused
 // but before its operation became a preparation again. Boot time is a fixture.
+// A command of a running app has its witness from this very boot.
+func TestALiveRemovalWantsTheWholeWitness(t *testing.T) {
+	_, disk, cmd := witnessedCopy(t)
+	kept, _, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Staged == nil || kept.Preparation == nil {
+		t.Fatalf("preparation: %+v %v", kept, err)
+	}
+	other := *kept.Staged
+	other.Device += "1"
+	if err := disk.DropCopy(cmd.Root, *kept.Preparation, false, settled.BeforeDispatch, &other); err == nil {
+		t.Fatal("removed a copy on another device")
+	}
+	if _, err := os.Lstat(filepath.Join(cmd.Root, cmd.OperationID, settled.Copy)); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+}
+
 func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 	for _, when := range []string{"before pid", "after refusal"} {
-		for _, what := range []string{"owned", "foreign", "stripped"} {
+		for _, what := range []string{"owned", "renumbered", "foreign", "stripped"} {
 			t.Run(when+"/"+what, func(t *testing.T) {
 				m, disk, cmd := liveCopy(t)
 				parent := filepath.Join(cmd.Root, cmd.OperationID)
@@ -1327,6 +1344,12 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 					t.Fatal(err)
 				}
 				kept.Staged = &found.Identity
+				if what == "renumbered" {
+					// macOS numbered the disk anew when the Mac started.
+					before := found.Identity
+					before.Device += "1"
+					kept.Staged = &before
+				}
 				kept.Operation, kept.Preparation = kept.Preparation, nil
 				if when == "before pid" {
 					m.row.Written = "before the boot"
@@ -1350,7 +1373,7 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if what != "owned" {
+				if what == "foreign" || what == "stripped" {
 					if err := os.Rename(path, filepath.Join(filepath.Dir(cmd.Root), "original.app")); err != nil {
 						t.Fatal(err)
 					}
@@ -1362,9 +1385,9 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 					}
 				}
 				outcome, _ := m.start(t, New())
-				if what == "owned" {
+				if what == "owned" || what == "renumbered" {
 					if outcome != "ready" {
-						t.Fatalf("owned: %s", outcome)
+						t.Fatalf("%s: %s", what, outcome)
 					}
 					if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 						t.Fatalf("bundle remains: %v", err)

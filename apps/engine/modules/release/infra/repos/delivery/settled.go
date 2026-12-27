@@ -584,7 +584,19 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 	if staged == nil {
 		return errChanged
 	}
-	if err != nil || actual != *staged || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
+	if err != nil {
+		return errChanged
+	}
+	device, err := strconv.ParseUint(held.is.Device, 10, 64)
+	if err != nil {
+		return errChanged
+	}
+	witness := *staged
+	if how == settled.AtStartup && staged.Names(actual, device) {
+		// The Mac may have started since, and numbered the same disk anew.
+		witness = actual
+	}
+	if actual != witness || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
 		return errChanged
 	}
 	// Open the bundle itself. A replacement under the old name must
@@ -600,12 +612,12 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 	}
 	defer func() { _ = opened.Close() }()
 	var pinned unix.Stat_t
-	if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, *staged) {
+	if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, witness) {
 		return errChanged
 	}
 	current := func() bool {
 		actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
-		return err == nil && actual == *staged && mode&unix.S_IFMT == unix.S_IFDIR && mode&0o722 == 0o700 && int(uid) == unix.Geteuid() && held.placed() == nil
+		return err == nil && actual == witness && mode&unix.S_IFMT == unix.S_IFDIR && mode&0o722 == 0o700 && int(uid) == unix.Geteuid() && held.placed() == nil
 	}
 	entries, err := opened.Readdirnames(-1)
 	if err != nil {

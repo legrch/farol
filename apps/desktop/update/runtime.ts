@@ -3840,8 +3840,19 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             };
             preparationUnanswered = false;
           } else {
-            // Keep the dispatch and its process evidence. No descriptor-backed
-            // removal is available until the next engine owner starts.
+            // No descriptor-backed removal is available until the next engine owner
+            // starts, so the copy stays. A named process proves its own end there.
+            // One that never started has nothing to name, and as a dispatch would
+            // hold the app closed until the Mac restarts: it is a preparation again.
+            if (handoff.status === "not_started") {
+              retained = {
+                ...retained,
+                operation: null,
+                helper: null,
+                preparation: preparing,
+              };
+              await wait(() => writeReady(ensureActive, record));
+            }
             return {
               status: "unknown",
               code: "UPDATE_STAGING_OUTCOME_UNKNOWN",

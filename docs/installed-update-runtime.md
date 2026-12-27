@@ -507,15 +507,15 @@ intent and blocks another download.
 
 The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
 
-The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. The supervised local archive route retains its original copy procedure. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
 
-Live cancellation requires the saved identity. Only startup recovery can
-reclaim a legacy preparation without it. In that case the first observation
-pins the directory for removal but cannot prove its earlier identity. Go
-clears children through the open bundle and checks the binding and remaining
+Live cancellation requires the whole saved identity. Startup accepts another
+device number when the inode and birth time agree, because macOS may number the
+same disk anew at a boot. A preparation without a saved identity can only be
+closed when its copy is absent; a present copy stays. Go clears children through the open bundle and checks the binding and remaining
 entries again after syncing the parent. A mismatch preserves the ready record
 for reconciliation. The final empty-directory removal relies on exclusive
 profile ownership because the name check and removal are separate calls.
@@ -551,6 +551,8 @@ moves only the bundle between held directories without replacing a target.
 It checks the contents again after the move. A conflict or missing reply
 blocks dispatch and preserves evidence. Recovery can clear an absent copy,
 but an existing copy requires the original durable identity even at startup.
+A helper that provably never started leaves a preparation, not a dispatch, so
+the next start can end it without waiting for a reboot.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the

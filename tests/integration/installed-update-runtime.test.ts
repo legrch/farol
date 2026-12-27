@@ -6416,6 +6416,53 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       await next.close();
     },
   );
+  it("leaves a dispatch whose helper never started as a preparation the next start can end", async () => {
+    mocks.helper.mockImplementationOnce(async () => ({
+      status: "not_started",
+      reason: "helper_spawn_failed",
+      operation: {
+        pid: null,
+        completion: Promise.resolve({
+          code: -35,
+          signal: null,
+          protocolError: "helper_spawn_failed",
+          terminal: null,
+        }),
+      },
+    }));
+    const controller = (await createClassRuntime(localOptions()))!;
+    await controller.initialize();
+    await controller.prepareLocal();
+    await controller.restart();
+    // The copy is still there, so this lifetime neither claims a clean result
+    // nor tries again.
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      recoveryRequired: true,
+    });
+    const bytes = await fs.readFile(ready, "utf8");
+    const record = JSON.parse(bytes);
+    // An operation naming no process holds the app closed until the Mac restarts.
+    expect(record.operation).toBeNull();
+    expect(record.helper ?? null).toBeNull();
+    expect(record.preparation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+    expect(record.stagedIdentity).toBeDefined();
+    const root = path.dirname(ready);
+    const id = record.preparation.operationId;
+    expect(
+      JSON.parse(
+        await fs.readFile(path.join(root, `${id}-refusal.json`), "utf8"),
+      ),
+    ).toMatchObject({ code: "helper_spawn_failed" });
+    await fs.access(path.join(root, id, "staged.app"));
+    await controller.restart();
+    expect(await fs.readFile(ready, "utf8")).toBe(bytes);
+    expect(mocks.helper).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+    await controller.close();
+  });
   it("classifies an admission exception before helper dispatch and retains the refusal", async () => {
     const acquireAdmission = vi.fn(async () => {
       throw new Error("fixture admission release unconfirmed");
