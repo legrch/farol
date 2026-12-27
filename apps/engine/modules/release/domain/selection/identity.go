@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
 // The field order is the build ID preimage in tooling/build-identity-contract.mjs.
@@ -64,4 +65,19 @@ func ReadIdentity(object map[string]any, artifact string) (Running, bool) {
 	}
 	return Running{Installed: Installed{Version: payload.Version, BuildVersion: payload.BuildVersion}, Channel: channel,
 		BuildID: id, SourceCommit: payload.SourceCommit, SourceTreeDigest: payload.SourceTreeDigest, Artifact: artifact}, true
+}
+
+// ReadSupervised admits the selected owner-beta build. The selection comes
+// from outside the package. A manifest can corroborate it, never choose it.
+func ReadSupervised(data []byte, expected Running, pin signature.Pin) (Manifest, bool) {
+	if len(data) > maxManifestBytes || expected.Channel != OwnerBeta || len(expected.BuildVersion) > 9 {
+		return Manifest{}, false
+	}
+	m, ok := ReadPublished(data, pin)
+	if !ok || m.Channel != expected.Channel || m.Version != expected.Version || m.BuildVersion != expected.BuildVersion ||
+		m.BuildID != expected.BuildID || m.ArtifactSha256 != expected.Artifact || m.SourceCommit != expected.SourceCommit ||
+		m.SourceTreeDigest != expected.SourceTreeDigest {
+		return Manifest{}, false
+	}
+	return m, true
 }

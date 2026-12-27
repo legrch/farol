@@ -149,11 +149,11 @@ type helperTree struct {
 	measure func()
 }
 
-func (s *helperTree) Holds(ctx context.Context, app string, build release.Build) (bool, error) {
+func (s *helperTree) observe(ctx context.Context, parent *folder, build release.Build) bool {
 	if s.measure != nil {
 		s.measure()
 	}
-	return s.app == app && s.build == build && !s.changed, ctx.Err()
+	return s.app == filepath.Join(parent.path, verification.App) && s.build == build && !s.changed && ctx.Err() == nil
 }
 
 func helperImageFixture(t *testing.T) (*helperTree, selection.Manifest, string, []byte) {
@@ -187,7 +187,7 @@ func TestHelperImageChecksTheSamePrivateTarget(t *testing.T) {
 	for _, scenario := range []string{"valid", "replaced", "mode", "digest", "link", "tree", "directory", "core", "other target", "changed on launch", "changed during measurement", "cancelled", "closed"} {
 		t.Run(scenario, func(t *testing.T) {
 			tree, m, path, body := helperImageFixture(t)
-			image, err := CaptureHelper(t.Context(), tree.app, m, tree)
+			image, err := captureHelper(t.Context(), tree.app, m, tree.observe)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +280,7 @@ func TestHelperImageCaptureRejectsUnboundBytes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if h, err := CaptureHelper(t.Context(), app, m, tree); err == nil || h != nil {
+			if h, err := captureHelper(t.Context(), app, m, tree.observe); err == nil || h != nil {
 				if h != nil {
 					h.Close()
 				}

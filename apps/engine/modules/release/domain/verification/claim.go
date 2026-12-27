@@ -93,6 +93,19 @@ func entryDigest(manifest []byte, entry string) (string, bool) {
 	return digest(hashes[entry])
 }
 
+// ToolDigests requires both scripts to be present once in the same entry
+// list as the engine. Their digests still have to match the measured files.
+func ToolDigests(manifest []byte) (string, string, bool) {
+	const verifier = "update-package.mjs"
+	entries := read(manifest)["entries"]
+	extractor, first := ExtractorDigest(manifest)
+	script, second := entryDigest(manifest, verifier)
+	if !first || !second || !once(entries, extractorEntry) || !once(entries, verifier) {
+		return "", "", false
+	}
+	return extractor, script, true
+}
+
 // Binary describes the admitted engine executable.
 type Binary struct {
 	Digest string

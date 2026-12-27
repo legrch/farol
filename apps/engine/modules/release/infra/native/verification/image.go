@@ -120,7 +120,7 @@ type helperState struct {
 	held           *os.File
 	app            string
 	target         release.Build
-	slot           client.DeliverySlot
+	observe        func(context.Context, *folder, release.Build) bool
 	dirs           []os.FileInfo
 	info           unix.Stat_t
 	decl           verification.Binary
@@ -131,17 +131,17 @@ type helperState struct {
 
 const helperEntry = verification.Resources + "/farol-backend"
 
-// CaptureHelper requires the independently accepted manifest. Neither an
-// embedded declaration nor this routine authenticates a release publisher.
-func CaptureHelper(ctx context.Context, app string, m selection.Manifest, slot client.DeliverySlot) (result *HelperImage, err error) {
-	if ctx == nil || ctx.Err() != nil || slot == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
+// captureHelper retains the verified engine of a separately admitted image.
+// Each subsequent measurement sees the same held parent.
+func captureHelper(ctx context.Context, app string, m selection.Manifest, observe func(context.Context, *folder, release.Build) bool) (result *HelperImage, err error) {
+	if ctx == nil || ctx.Err() != nil || observe == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
 		return nil, errFile
 	}
 	dir, err := openFolder(filepath.Dir(app), true)
 	if err != nil {
 		return nil, err
 	}
-	s := &helperState{gate: make(chan struct{}, 1), parent: dir, app: app, slot: slot, target: release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256}}
+	s := &helperState{gate: make(chan struct{}, 1), parent: dir, app: app, observe: observe, target: release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256}}
 	h := &HelperImage{state: s}
 	defer func() {
 		if result == nil {
@@ -208,8 +208,7 @@ func (s *helperState) measure(ctx context.Context) bool {
 	if ctx.Err() != nil || !s.directories(false) {
 		return false
 	}
-	ok, err := s.slot.Holds(ctx, s.app, s.target)
-	return err == nil && ok && ctx.Err() == nil && s.directories(false)
+	return s.observe(ctx, s.parent, s.target) && ctx.Err() == nil && s.directories(false)
 }
 
 func (s *helperState) sameFile() bool {

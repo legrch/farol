@@ -280,7 +280,7 @@ func (c *ChildExit) WaitClosed(ctx context.Context, helper release.HelperSelfIde
 type OwnedProcess struct{ state *ownedProcessState }
 
 type ownedProcessState struct {
-	image      *verification.HelperImage
+	image      *verification.Target
 	exit       *ChildExit
 	attempted  atomic.Bool
 	started    chan struct{}
@@ -293,7 +293,11 @@ type ownedProcessState struct {
 
 var _ client.ClosedProcess = (*OwnedProcess)(nil)
 
-func NewOwnedProcess(image *verification.HelperImage) *OwnedProcess {
+func NewOwnedProcess(image *verification.Target) *OwnedProcess {
+	if image != nil {
+		pinned := *image
+		image = &pinned
+	}
 	return &OwnedProcess{state: &ownedProcessState{image: image, exit: NewChildExit(), started: make(chan struct{})}}
 }
 
