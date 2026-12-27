@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/channel"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
@@ -42,35 +44,40 @@ func TestReleaseExchange(t *testing.T) {
 		if err != nil {
 			os.Exit(31)
 		}
-		if held.Borrow(func() error { return nil }) != nil {
+		// Match the helper's real borrow span, including the wait for
+		// permission to continue. A previous empty borrow permitted fd5
+		// to be finalized before the parent probed the lock.
+		if held.Borrow(func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			req, err := input.Read(ctx, time.Now().Add(8*time.Second))
+			if err != nil || string(req) != "request" {
+				os.Exit(33)
+			}
+			if channels.Emit(ctx, time.Now().Add(8*time.Second), []byte("ack")) != nil {
+				os.Exit(34)
+			}
+			cont, err := channels.AwaitContinue(ctx, time.Now().Add(8*time.Second))
+			want := os.Getenv("FAROL_EXCHANGE_CASE")
+			if want == "before" {
+				var reason *channel.Failure
+				if !errors.As(err, &reason) || reason.Code != "helper_channels_continue_empty" || reason.Uncertain || reason.CleanupUnconfirmed || ctx.Err() != nil || len(cont) != 0 {
+					os.Exit(35)
+				}
+			} else if err != nil || string(cont) != "continue" {
+				os.Exit(36)
+			}
+			runtime.GC()
+			if publishDrainFile(os.Getenv("FAROL_EXCHANGE_RESULT"), want) != nil {
+				os.Exit(37)
+			}
+			if waitDrainFile(os.Getenv("FAROL_EXCHANGE_RELEASE")) != nil {
+				os.Exit(38)
+			}
+			return errors.Join(input.Close(), channels.Close())
+		}) != nil {
 			os.Exit(32)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		req, err := input.Read(ctx, time.Now().Add(8*time.Second))
-		if err != nil || string(req) != "request" {
-			os.Exit(33)
-		}
-		if channels.Emit(ctx, time.Now().Add(8*time.Second), []byte("ack")) != nil {
-			os.Exit(34)
-		}
-		cont, err := channels.AwaitContinue(ctx, time.Now().Add(8*time.Second))
-		want := os.Getenv("FAROL_EXCHANGE_CASE")
-		if want == "before" {
-			if err == nil || len(cont) != 0 {
-				os.Exit(35)
-			}
-		} else if err != nil || string(cont) != "continue" {
-			os.Exit(36)
-		}
-		if publishDrainFile(os.Getenv("FAROL_EXCHANGE_RESULT"), want) != nil {
-			os.Exit(37)
-		}
-		if waitDrainFile(os.Getenv("FAROL_EXCHANGE_RELEASE")) != nil {
-			os.Exit(38)
-		}
-		_ = input.Close()
-		_ = channels.Close()
 		if publishDrainFile(os.Getenv("FAROL_EXCHANGE_EXIT"), "released") != nil {
 			os.Exit(39)
 		}

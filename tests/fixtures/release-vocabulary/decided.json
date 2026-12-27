@@ -1688,6 +1688,10 @@
   ],
   "file-names": [
     {
+      "why": "The supervised backup already uses this receipt. The Go writer keeps it in a separate private backup directory beside the saved application and profile. Rollback reads neither this directory nor its receipt as live profile state.",
+      "added": ["preservation.json"]
+    },
+    {
       "why": "The release reads running.json and last-quit.json directly. It ignores this private sibling. After rollback, a new v1 receipt cannot authorize offline updating through a stale sibling because the Go reader compares identity and exact receipt bytes.",
       "added": ["last-closed.json"]
     },
