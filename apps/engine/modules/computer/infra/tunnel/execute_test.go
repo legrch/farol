@@ -27,7 +27,7 @@ func (h *harness) configuration() client.TunnelConfiguration {
 	must(h.t, os.WriteFile(key, []byte("sk-test-never-disclosed"), 0o600))
 	return client.TunnelConfiguration{
 		Executable: h.start.Executable, TunnelID: "tun_1", CredentialReference: "file:" + key,
-		MCP: client.TunnelMCP{Electron: "/opt/electron", Entry: "/opt/computer-mcp.cjs", LaunchContract: h.root + "/launch.json"},
+		MCP: client.TunnelMCP{Program: "/opt/farol", Command: "computer-mcp", LaunchContract: h.root + "/launch.json"},
 	}
 }
 
@@ -121,7 +121,7 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	refused(changed(func(c *client.TunnelConfiguration) { c.Executable.SHA256 = strings.Repeat("0", 64) }), errSelectionStale)
 	refused(changed(func(c *client.TunnelConfiguration) { c.TunnelID = "a b" }), errTunnelID)
 	refused(changed(func(c *client.TunnelConfiguration) { c.CredentialReference = "sk-test" }), errCredentialReference)
-	refused(changed(func(c *client.TunnelConfiguration) { c.MCP.Entry = "entry" }), errMCPCommand)
+	refused(changed(func(c *client.TunnelConfiguration) { c.MCP.Program = "farol" }), errMCPCommand)
 
 	for doctor, want := range map[*client.TunnelDoctor]error{
 		{Executable: h.start.Executable, Check: closed}:                                                                 errWithdrawn,

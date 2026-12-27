@@ -43,7 +43,9 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	if err != nil {
 		return nil, err
 	}
-	session := &Session{
+	first := make(chan struct{})
+	close(first)
+	session := &Session{last: first,
 		member: member, timers: s.dependencies.Timers, withTimeout: s.dependencies.WithTimeout, ctx: context.WithoutCancel(ctx),
 		late: make(chan struct{}), idle: make(chan struct{}), watched: make(chan struct{}),
 		mu: newLock(), calls: map[*Call]struct{}{}, sent: map[string]*mark{},

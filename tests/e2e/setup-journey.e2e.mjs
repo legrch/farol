@@ -44,6 +44,7 @@ import {
   refreshNativePreviewIsolation,
   recheckNativePreviewIsolation,
 } from "./native-preview-admission.mjs";
+import { configuredMcp } from "./lib/configured-mcp.mjs";
 
 const repeatAfterFinish = process.argv[2] === "--repeat-after-finish";
 const rebuildReopen = process.argv[2] === "--finish-rebuild-reopen";
@@ -242,19 +243,18 @@ async function runScenario(scenario) {
         ? current.connectors.secureMcp.attachment.challengeSha256
         : hash(challenge.value),
     );
+    const mcp = await configuredMcp(
+      args[args.indexOf("--mcp-command") + 1],
+      path.join(buildRoot, "farol-backend"),
+    );
     const transport = new StdioClientTransport({
-      command: executablePath,
-      args: [
-        path.join(buildRoot, "computer-mcp.cjs"),
-        "--launch-contract",
-        launchFile,
-      ],
+      command: mcp.command,
+      args: mcp.args,
       cwd: root,
       env: {
         HOME: home,
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
         TMPDIR: os.tmpdir(),
-        ELECTRON_RUN_AS_NODE: "1",
       },
       stderr: "pipe",
     });

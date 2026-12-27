@@ -54,7 +54,7 @@ export function fenceFact(
   };
 }
 
-/** What Go runs the tunnel client from, in the running app. */
+/** The running app's execution resources, which Go confirms before a start. */
 export function resourcesFact(
   app: Readonly<{
     executable: string;

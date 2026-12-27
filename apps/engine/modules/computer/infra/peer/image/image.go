@@ -70,10 +70,18 @@ func place(told capability.Image) (string, bool) {
 	return app, ok
 }
 
+// contains reports that program is a file below directory, which observe requires
+// to be reached through no link. Program may have been started through one.
+func contains(directory, program string) bool {
+	real, err := filepath.EvalSymlinks(program)
+	return err == nil && filepath.IsAbs(real) && strings.HasPrefix(real, directory+string(filepath.Separator))
+}
+
 // Recheck refuses a copy that is not the authenticated one. It looks at the
 // directories before the tree is read and again after it.
 func (c *Copy) Recheck(ctx context.Context, told capability.Image) error {
 	app, ok := place(told)
+	ok = ok && contains(told.Directory, told.Program)
 	if c == nil || c.release == nil || ctx == nil || ctx.Err() != nil || !ok {
 		return ErrUnconfirmed
 	}

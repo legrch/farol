@@ -58,6 +58,8 @@ type Session struct {
 	calls map[*Call]struct{}
 	// entries counts them all.
 	entries uint64
+	// last is placed of the latest call, closed before the first.
+	last <-chan struct{}
 	// arrived are the calls whose outcome is here, in the order it came.
 	arrived []*Call
 	// unresolved says that an effect ended without a known outcome.
@@ -239,6 +241,7 @@ func (s *Session) enter(call *Call) bool {
 	if s.closed || s.ended() {
 		return false
 	}
+	call.before, s.last = s.last, call.placed
 	s.entries++
 	call.number = s.entries
 	s.calls[call] = struct{}{}
@@ -259,6 +262,7 @@ func (t tracked) Call(ctx context.Context, asked client.MemberCall) (client.Memb
 		asked.Arrived = func() { t.session.arrive(call) }
 		// A call that is cancelled while it waits to be written is not sent.
 		asked.Withdrawn = call.ctx.Done()
+		asked.After, asked.Placed = call.before, call.place
 	}
 	return t.Member.Call(ctx, asked)
 }
@@ -305,6 +309,7 @@ func (s *Session) release(call *Call) {
 		return
 	}
 	delete(s.calls, call)
+	call.forgo()
 	if s.closed && len(s.calls) == 0 {
 		close(s.idle)
 	}

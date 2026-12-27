@@ -68,6 +68,13 @@ type MemberCall struct {
 	// Withdrawn, where set and closed, withdraws a request that was not written
 	// yet: it is refused as cancelled. It has no effect afterwards.
 	Withdrawn <-chan struct{}
+	// After, where set, holds the request back until it is closed, for no longer
+	// than a request waits for one that is being written.
+	After <-chan struct{}
+	// Placed, where set, is called when the request has its place: whatever is
+	// asked from then on reaches the engine after it. It must not wait or use the
+	// connection. A request that is not sent has none.
+	Placed func()
 	// Arrived, where set, is called when the outcome of a request that was sent
 	// is here: for one request after the other, in the order the outcomes came,
 	// and before its Call returns. It must not wait or use the connection.

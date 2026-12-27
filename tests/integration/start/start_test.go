@@ -484,8 +484,8 @@ func (d *desktop) Fence() *connector.FenceRecovery {
 	}
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (d *desktop) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/controlled/Farol", Entry: "/controlled/resources/computer-mcp.cjs"},
+func (d *desktop) Resources(context.Context) (client.TunnelResources, error) {
+	return client.TunnelResources{Executable: "/controlled/Farol", Directory: "/controlled/resources"},
 		d.port("resources")
 }
 

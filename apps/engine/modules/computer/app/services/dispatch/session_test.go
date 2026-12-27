@@ -271,6 +271,57 @@ func TestOutcomesAreToldInTheOrderTheyCame(t *testing.T) {
 	}
 }
 
+// The engine gets what the client asked in the client's order, whichever call
+// runs first. A call that asks the engine nothing lets nobody overtake those
+// before it.
+func TestCallsReachTheEngineInTheClientsOrder(t *testing.T) {
+	session, e, _ := started(t)
+	e.call = func(ctx context.Context, arguments []byte) []byte {
+		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+			for range len(arguments) {
+				_, _ = e.session.Member.Call(ctx, client.MemberCall{})
+			}
+			return said("ok", "")
+		}}))
+	}
+	first, silent, third := session.Enter("tool", make([]byte, 2)), session.Enter("tool", nil), session.Enter("tool", make([]byte, 1))
+	may := func(asked request) bool {
+		select {
+		case <-asked.After:
+			return true
+		case <-time.After(20 * time.Millisecond):
+			return false
+		}
+	}
+	ended := make(chan struct{}, 3)
+	go func() { run(third); ended <- struct{}{} }()
+	last := <-e.requests
+	run(silent)
+	if may(last) {
+		t.Fatal("the third call overtakes the first")
+	}
+	go func() { run(first); ended <- struct{}{} }()
+	asked := <-e.requests
+	if !may(asked) {
+		t.Fatal("the first call waits")
+	}
+	asked.Placed()
+	if !may(last) {
+		t.Fatal("the third call waits for more than the first one's place")
+	}
+	last.Placed()
+	close(last.returns)
+	close(asked.returns)
+	again := <-e.requests
+	if !may(again) {
+		t.Fatal("a second request waits")
+	}
+	again.Placed()
+	close(again.returns)
+	<-ended
+	<-ended
+}
+
 // The connection is told when nobody waits any more, so that a request which is
 // still waiting to be written is not sent.
 func TestACancelledCallWithdrawsItsRequest(t *testing.T) {

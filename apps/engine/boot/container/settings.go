@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"log"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -47,7 +46,6 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -212,23 +210,6 @@ func SettingsReads(held rootinfra.Root, root *publication.Service) settingsdeskt
 		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
 			return SettingsSource(held, root).Contract(ctx, requested)
 		}}
-}
-
-// Tunnel is the connector's tunnel client of one backend. Its owner is built
-// for the host the desktop names, with this executable as the group's anchor.
-func Tunnel() *tunneldesktop.Adapter {
-	return tunneldesktop.New(func(host tunneldesktop.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
-		self, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
-			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
-		if err != nil {
-			return nil, err
-		}
-		return owner, nil
-	})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the

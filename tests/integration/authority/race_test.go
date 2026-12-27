@@ -131,8 +131,8 @@ func (*racing) Fresh() bool       { return false }
 func (*racing) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (*racing) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/controlled/Farol", Entry: "/controlled/entry"}, nil
+func (*racing) Resources(context.Context) (client.TunnelResources, error) {
+	return client.TunnelResources{Executable: "/controlled/Farol", Directory: "/controlled/resources"}, nil
 }
 func (*racing) Reference(context.Context) (string, bool, error) {
 	return "file:/controlled/key", true, nil

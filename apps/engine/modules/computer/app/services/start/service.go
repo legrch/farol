@@ -117,6 +117,9 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
+	// MCP is the server the tunnel client is configured to run. Each start names
+	// its own launch contract.
+	MCP client.TunnelMCP
 	// Held reports that a client, or what it started, holds the client's lock.
 	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
 	Held func() bool

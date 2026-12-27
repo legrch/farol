@@ -102,6 +102,41 @@ func TestABrokenStreamIsToldOnceAndEndsTheWriter(t *testing.T) {
 	lost.are(t, "a", "b", "c")
 }
 
+// A write that fails as the flush gives up leaves the telling to the writer. The
+// flush waits for it: the leave that follows says what is unresolved.
+func TestAFlushReturnsAfterEveryLossWasTold(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	telling, told := make(chan struct{}), make(chan struct{})
+	q := newQueue(writes(func([]byte) (int, error) {
+		close(entered)
+		<-release
+		return 0, io.ErrClosedPipe
+	}), func() {}, untold(t))
+	lost := &losses{}
+	q.put([]byte("a"), func() {
+		close(telling)
+		<-told
+		lost.of("a")()
+	})
+	<-entered
+	q.put([]byte("b"), lost.of("b"))
+	close(release)
+	<-telling
+	flushed := make(chan struct{})
+	go func() {
+		defer close(flushed)
+		q.flush(time.Nanosecond)
+	}()
+	select {
+	case <-flushed:
+		t.Error("the flush returned before the losses were told")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(told)
+	<-flushed
+	lost.are(t, "a", "b")
+}
+
 func TestWhatTheFlushGivesUpOnIsLost(t *testing.T) {
 	var out strings.Builder
 	w, entered, release := held(&out)

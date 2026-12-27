@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { configuredLine } from "../e2e/lib/configured-mcp.mjs";
 import { Decoder } from "../../apps/desktop/bridge/frame.ts";
 import type {
   ComputerConnectorConnected,
@@ -34,7 +35,7 @@ export async function standIn(
     'const { spawn } = require("node:child_process");\n' +
     // The profile's set-up and check, which run before the client does.
     'if (process.argv[2] !== "run") {\n' +
-    `  fs.appendFileSync(${JSON.stringify(path.join(root, contracts))}, process.argv.join(" ") + "\\n");\n` +
+    `  fs.appendFileSync(${JSON.stringify(path.join(root, contracts))}, JSON.stringify(process.argv) + "\\n");\n` +
     "  process.exit(0);\n" +
     "}\n" +
     "const option = (name) => process.argv[process.argv.indexOf(name) + 1];\n" +
@@ -55,16 +56,23 @@ export async function standIn(
   };
 }
 
-/** The launch files the connectors of this root were started with, in order. */
-export async function launchFiles(root: string): Promise<string[]> {
+/** The MCP commands the connectors of this root were configured with, in order. */
+export async function mcpCommands(root: string): Promise<string[]> {
   const given = await fs
     .readFile(path.join(root, contracts), "utf8")
     .catch(() => "");
-  return [
-    ...given.matchAll(
-      /'--launch-contract' '([^']*\/farol-mcp-[A-Za-z0-9-]+\/[^'/]+)'/gu,
-    ),
-  ].map((match) => match[1]!);
+  return given
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => configuredLine(JSON.parse(line) as string[]))
+    .filter((command) => command !== undefined);
+}
+
+/** The launch files the connectors of this root were started with, in order. */
+export async function launchFiles(root: string): Promise<string[]> {
+  return (await mcpCommands(root)).map(
+    (command) => /'([^']+)'$/u.exec(command)![1]!,
+  );
 }
 
 /**

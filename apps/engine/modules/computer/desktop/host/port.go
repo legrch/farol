@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -51,16 +50,13 @@ func (d Desktop) Fresh() bool { return d.facts().Fresh }
 // Fence is what the launch recovery of the execution fence left.
 func (d Desktop) Fence() *connector.FenceRecovery { return d.facts().Fence }
 
-// entry is the file of the app's directory that the tunnel client runs.
-const entry = "computer-mcp.cjs"
-
-// Resources rechecks and names what the tunnel client runs.
-func (d Desktop) Resources(ctx context.Context) (client.TunnelMCP, error) {
+// Resources rechecks and names the execution resources.
+func (d Desktop) Resources(ctx context.Context) (client.TunnelResources, error) {
 	held, err := d.Owner.Resources(ctx, app.ResourcesQuery{})
 	if err != nil {
-		return client.TunnelMCP{}, err
+		return client.TunnelResources{}, err
 	}
-	return client.TunnelMCP{Electron: held.Executable, Entry: filepath.Join(held.Directory, entry)}, nil
+	return client.TunnelResources(*held), nil
 }
 
 // Shipped is the tunnel client the app carries, nil where the desktop named none.
