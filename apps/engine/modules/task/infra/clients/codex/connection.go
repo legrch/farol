@@ -116,26 +116,20 @@ func stamped(path string) (gitMetadataStamp, error) {
 // connection is one proxy that is asked one thing at a time. Whatever goes wrong
 // on it ends it.
 type connection struct {
-	owner    *Connections
-	host     client.CodexHost
-	socket   string
-	stamp    gitMetadataStamp
-	folder   string
-	command  *exec.Cmd
-	stream   *pipes
-	ws       *websocket
-	next     uint64
+	owner   *Connections
+	host    client.CodexHost
+	socket  string
+	stamp   gitMetadataStamp
+	folder  string
+	command *exec.Cmd
+	stream  *pipes
+	ws      *websocket
+	next    uint64
+	// ended closes once the proxy's launcher has ended, which is not reaped yet.
 	ended    chan struct{}
-	seen     bool // Its own exit was observed; written before ended closes.
 	closing  sync.Once
 	closeErr error
 }
-
-type pipes struct{ in, out *os.File }
-
-func (p *pipes) Read(b []byte) (int, error)  { return p.out.Read(b) }
-func (p *pipes) Write(b []byte) (int, error) { return p.in.Write(b) }
-func (p *pipes) Close() error                { return errors.Join(p.in.Close(), p.out.Close()) }
 
 // Attach starts the proxy of exactly that executable at exactly that socket. The
 // proxy forwards bytes; it starts no Codex and owns none.
@@ -183,37 +177,6 @@ func (c *Connections) folder() (string, error) {
 		return "", task.ErrIdentity
 	}
 	return os.MkdirTemp(c.scratch, "probe-route-")
-}
-
-func (c *connection) start() error {
-	input, write, err := os.Pipe()
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	read, output, err := os.Pipe()
-	if err != nil {
-		_ = write.Close()
-		return err
-	}
-	defer output.Close()
-	c.command = exec.Command(c.host.Executable, "app-server", "proxy", "--sock", c.host.Socket)
-	c.command.Dir = c.folder
-	c.command.Env = []string{"HOME=" + c.folder, "PATH=" + childPath, "NO_COLOR=1", "TERM=dumb"}
-	// What it complains of goes nowhere: it may name the owner's work.
-	c.command.Stdin, c.command.Stdout = input, output
-	c.stream = &pipes{in: write, out: read}
-	if err := c.command.Start(); err != nil {
-		_ = c.stream.Close()
-		return err
-	}
-	c.ws = newWebsocket(c.stream)
-	go func() {
-		_ = c.command.Wait()
-		c.seen = c.command.ProcessState != nil
-		close(c.ended)
-	}()
-	return nil
 }
 
 func (c *connection) initialize(ctx context.Context) error {
@@ -392,45 +355,4 @@ func (c *connection) Same(ctx context.Context) error {
 		return failure(domain.RouteUnavailable)
 	}
 	return nil
-}
-
-// Close ends exactly the proxy that this connection started, and answers whether
-// its exit was seen.
-func (c *connection) Close() error {
-	c.closing.Do(func() {
-		_ = c.stream.Close()
-		if !c.gone(0) && !c.stopped(syscall.SIGTERM, c.owner.bounds.ended) && !c.stopped(syscall.SIGKILL, c.owner.bounds.killed) {
-			c.closeErr = task.ErrUnknown
-		} else if !c.seen {
-			c.closeErr = task.ErrUnknown
-		}
-		_ = os.RemoveAll(c.folder)
-	})
-	return c.closeErr
-}
-
-func (c *connection) stopped(signal syscall.Signal, bound time.Duration) bool {
-	if err := c.command.Process.Signal(signal); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return false
-	}
-	return c.gone(bound)
-}
-
-func (c *connection) gone(bound time.Duration) bool {
-	if bound == 0 {
-		select {
-		case <-c.ended:
-			return true
-		default:
-			return false
-		}
-	}
-	timer := time.NewTimer(bound)
-	defer timer.Stop()
-	select {
-	case <-c.ended:
-		return true
-	case <-timer.C:
-		return false
-	}
 }

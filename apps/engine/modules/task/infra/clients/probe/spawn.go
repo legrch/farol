@@ -10,7 +10,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
-	"unsafe"
+
+	"github.com/legrch/farol/pkg/process"
 )
 
 // limits bound one run.
@@ -72,7 +73,7 @@ func run(ctx context.Context, directory string, environment []string, l limits, 
 
 	group := command.Process.Pid
 	ended := make(chan struct{})
-	go func() { ends(group); close(ended) }()
+	go func() { process.Ends(group); close(ended) }()
 	bound := time.NewTimer(l.time)
 	defer bound.Stop()
 	well := false
@@ -87,15 +88,15 @@ func run(ctx context.Context, directory string, environment []string, l limits, 
 	// is nobody else's.
 	if !well {
 		_ = syscall.Kill(-group, syscall.SIGTERM)
-		closes(ended, l.grace)
+		process.Closes(ended, l.grace)
 	}
 	_ = syscall.Kill(-group, syscall.SIGKILL)
-	if !closes(ended, l.grace) {
+	if !process.Closes(ended, l.grace) {
 		go func() { _ = command.Wait() }()
 		return nil, errRun
 	}
 	failed := command.Wait()
-	gone := emptied(group, l.grace)
+	gone := process.Emptied(group, l.grace)
 	// What left the group may still hold the pipes; it does not hold this.
 	end := time.Now().Add(l.grace)
 	_, _ = output.SetReadDeadline(end), complaints.SetReadDeadline(end)
@@ -104,43 +105,4 @@ func run(ctx context.Context, directory string, environment []string, l limits, 
 		return nil, errRun
 	}
 	return data, nil
-}
-
-func closes(ended <-chan struct{}, bound time.Duration) bool {
-	timer := time.NewTimer(bound)
-	defer timer.Stop()
-	select {
-	case <-ended:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
-
-// ends waits until the process has ended without reaping it.
-func ends(process int) {
-	const byProcess, stopped = 1, 5 // P_PID and CLD_STOPPED, alike on Linux and macOS.
-	for {
-		var info [32]int32 // A siginfo_t: signal, errno and code come first.
-		_, _, err := syscall.Syscall6(syscall.SYS_WAITID, byProcess, uintptr(process), uintptr(unsafe.Pointer(&info)),
-			syscall.WEXITED|syscall.WNOWAIT, 0, 0)
-		if err == syscall.EINTR || err == 0 && info[2] >= stopped {
-			time.Sleep(10 * time.Millisecond) // macOS also answers for a stopped process.
-			continue
-		}
-		return
-	}
-}
-
-// emptied waits until the group has no member. Its members were killed and are
-// reaped by whoever adopts them, so only their end is waited for.
-func emptied(group int, bound time.Duration) bool {
-	for end := time.Now().Add(bound); ; time.Sleep(5 * time.Millisecond) {
-		if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {
-			return true
-		}
-		if time.Now().After(end) {
-			return false
-		}
-	}
 }
