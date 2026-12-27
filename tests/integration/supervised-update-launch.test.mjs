@@ -41,7 +41,18 @@ const record = {
   schema: "farol.closed-update-result/1",
   status: "verified_closed",
 };
-const reply = JSON.stringify(record) + "\n";
+const recoveryId = "7".repeat(32);
+const profileDigest = "d".repeat(64);
+const reply =
+  JSON.stringify({
+    artifactSha256: record.artifactSha256,
+    buildId: record.buildId,
+    operationId: record.operationId,
+    profileDigest,
+    recoveryId,
+    schema: record.schema,
+    status: record.status,
+  }) + "\n";
 const request = {
   privateDirectory: "/fixture/private",
   recoveryParent: "/fixture/recovery",
@@ -52,6 +63,7 @@ const profileMarkerSha256 = "7".repeat(64);
 const frame = JSON.stringify({
   selection: { expected },
   ...request,
+  recoveryId,
   profileMarkerSha256,
 });
 const binding = {
@@ -97,7 +109,8 @@ async function fixture(refusal, noPipes = false) {
               : frame,
           applicationFD: 41,
           metadataFD: 42,
-          recoveryRoot,
+          recoveryRoot:
+            refusal === "other root" ? recoveryRoot + "0" : recoveryRoot,
           goCoreBuild: { buildId: expected.buildId },
           goCoreArtifact: {
             build: { buildId: expected.buildId },
@@ -189,11 +202,12 @@ async function fixture(refusal, noPipes = false) {
     const loans = refusal === "profile unknown" ? 0 : 1;
     expect(releaseDirectories).toHaveBeenCalledTimes(loans);
     expect(releaseResources).toHaveBeenCalledTimes(loans);
-    if (refusal === "marker") expect(remember).not.toHaveBeenCalled();
+    if (refusal === "marker" || refusal === "other root")
+      expect(remember).not.toHaveBeenCalled();
     expect(mocks.spawn).not.toHaveBeenCalled();
     return;
   }
-  const { result: pending, settled } = run(request, remember);
+  const { result: pending, settled, recovery } = run(request, remember);
   await Promise.race([
     noPipes ? started.promise : finished,
     pending.then(() => {
@@ -202,6 +216,11 @@ async function fixture(refusal, noPipes = false) {
   ]);
 
   function held() {
+    expect(recovery()).toStrictEqual({
+      status: "unconfirmed",
+      root: recoveryRoot,
+    });
+    expect(Object.isFrozen(recovery())).toBe(true);
     expect(mocks.verifyExecutable).toHaveBeenCalledOnce();
     expect(close).not.toHaveBeenCalled();
     expect(releaseDirectories).not.toHaveBeenCalled();
@@ -219,6 +238,7 @@ async function fixture(refusal, noPipes = false) {
     run,
     pending,
     settled,
+    recovery,
     remember,
     verify,
     beforeSpawn,
@@ -264,6 +284,13 @@ it("lends only the selected inputs and accepts a bound result after close", asyn
   await f.finish(reply);
   const result = await f.pending;
   expect(result).toStrictEqual(record);
+  expect(f.recovery()).toStrictEqual({
+    status: "verified",
+    root: recoveryRoot,
+    operationId: record.operationId,
+    profileDigest,
+  });
+  expect(Object.isFrozen(f.recovery())).toBe(true);
   expect(Object.isFrozen(result)).toBe(true);
   expect(mocks.verifyExecutable).toHaveBeenCalledTimes(2);
   expect(f.close).toHaveBeenCalledOnce();
@@ -275,41 +302,56 @@ it("lends only the selected inputs and accepts a bound result after close", asyn
   expect(mocks.spawn).toHaveBeenCalledOnce();
 });
 
-it.each(["loss", "overflow", "child error", "timeout", "target changed"])(
-  "retains custody through close on %s and never retries",
-  async (failure) => {
-    const f = await fixture();
-    const rejected = expect(f.pending).rejects.toThrow(unknown);
-    if (failure === "target changed")
-      mocks.verifyExecutable.mockReturnValueOnce(
-        "/fixture/replaced/farol-backend",
-      );
-    if (failure === "child error")
-      f.child.emit("error", new Error("transport lost"));
-    if (failure === "overflow") f.child.stdout.write(Buffer.alloc(513, 32));
-    if (failure === "timeout") {
-      await vi.advanceTimersByTimeAsync(604999);
-      expect(f.child.kill).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
-    }
-    await vi.advanceTimersByTimeAsync(0);
-    f.held();
-    expect(() => f.run(request, f.remember)).toThrow(
-      "UPDATE_CLOSED_LAUNCH_SPENT",
+it.each([
+  "loss",
+  "overflow",
+  "child error",
+  "timeout",
+  "target changed",
+  "another attempt",
+  "release failed",
+])("retains custody through close on %s and never retries", async (failure) => {
+  const f = await fixture();
+  const rejected = expect(f.pending).rejects.toThrow(unknown);
+  if (failure === "target changed")
+    mocks.verifyExecutable.mockReturnValueOnce(
+      "/fixture/replaced/farol-backend",
     );
-    await f.finish(failure === "loss" ? "" : reply);
-    await rejected;
-    await f.settled;
-    expect(f.close).toHaveBeenCalledOnce();
-    expect(f.releaseDirectories).toHaveBeenCalledOnce();
-    expect(f.releaseResources).toHaveBeenCalledOnce();
-    expect(mocks.spawn).toHaveBeenCalledOnce();
-  },
-);
+  if (failure === "child error")
+    f.child.emit("error", new Error("transport lost"));
+  if (failure === "overflow") f.child.stdout.write(Buffer.alloc(513, 32));
+  if (failure === "timeout") {
+    await vi.advanceTimersByTimeAsync(604999);
+    expect(f.child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  f.held();
+  expect(() => f.run(request, f.remember)).toThrow(
+    "UPDATE_CLOSED_LAUNCH_SPENT",
+  );
+  if (failure === "release failed")
+    f.close.mockReturnValueOnce({ state: "unknown" });
+  let bytes = failure === "loss" ? "" : reply;
+  if (failure === "another attempt")
+    bytes = reply.replace(recoveryId, "6".repeat(32));
+  await f.finish(bytes);
+  await rejected;
+  await f.settled;
+  expect(f.recovery()).toStrictEqual({
+    status: "unconfirmed",
+    root: recoveryRoot,
+  });
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(f.releaseDirectories).toHaveBeenCalledOnce();
+  expect(f.releaseResources).toHaveBeenCalledOnce();
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+});
 
 it.each([
   "locator",
+  "other root",
   "marker",
   "exception",
   "resources",
@@ -378,6 +420,10 @@ it.each(["failed signal", "exit without close"])(
     f.child.emit("close", 0, null);
     await f.settled;
     expect(unwound).toHaveBeenCalledOnce();
+    expect(f.recovery()).toStrictEqual({
+      status: "unconfirmed",
+      root: recoveryRoot,
+    });
     expect(f.close).toHaveBeenCalledOnce();
     expect(f.releaseDirectories).toHaveBeenCalledOnce();
     expect(f.releaseResources).toHaveBeenCalledOnce();

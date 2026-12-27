@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
@@ -65,7 +66,7 @@ func VacantInstallation(buildID string, decode func([]byte, string) (domain.Inst
 			if session.ClaimIfVacant() != domain.ClaimProfile {
 				return nil, os.ErrInvalid
 			}
-			cmd := delivery.ApplyCommand{Session: session, Source: i.Source, Path: i.ArchivePath, Manifest: append([]byte(nil), i.Manifest...)}
+			cmd := delivery.ApplyCommand{RecoveryID: i.RecoveryID, Session: session, Source: i.Source, Path: i.ArchivePath, Manifest: append([]byte(nil), i.Manifest...)}
 			service, err := bind(ctx, b, i, files)
 			if err != nil {
 				return nil, err
@@ -102,18 +103,18 @@ func NewInstallation(invocation InstallationDependencies) command.Command {
 				exit = exitUnknown
 			}
 		}()
-		id, target, code := receiveInstallation(ctx, start.Add(10*time.Second), binding, d, out)
+		reply, code := receiveInstallation(ctx, start.Add(10*time.Second), binding, d, out)
 		if code != exitSucceeded {
 			return code
 		}
-		return confirmInstallation(ctx, out, id, target)
+		return confirmInstallation(ctx, out, reply)
 	}}
 }
 
 // Claim all inputs before reading the frame. An fd reused by this process
 // already has CLOEXEC and must be left alone. All claimed descriptors close
 // before the result is exposed, even when the owner fails or panics.
-func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationPorts, out io.Writer) (id string, request domain.Installation, exit int) {
+func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationPorts, out io.Writer) (reply map[string]string, exit int) {
 	var raw [4]int
 	var files [4]*os.File
 	entered := false
@@ -159,34 +160,43 @@ func receiveInstallation(ctx context.Context, readUntil time.Time, binding profi
 		}
 	}
 	if !valid {
-		return "", request, exitRefused
+		return nil, exitRefused
 	}
 	data, err := frame.Read(readUntil, domain.InstallationLimit)
 	if err != nil || ctx.Err() != nil {
-		return "", request, exitRefused
+		return nil, exitRefused
 	}
-	request, err = d.Decode(data, d.BuildID)
+	request, err := d.Decode(data, d.BuildID)
 	if err != nil || !request.Advances(d.BuildID) || ctx.Err() != nil {
-		return "", request, exitRefused
+		return nil, exitRefused
 	}
 	for i, name := range []string{"closed-application", "closed-metadata", request.PrivateDirectory, request.RecoveryParent} {
 		files[i] = os.NewFile(uintptr(raw[i]), name)
 		if files[i] == nil {
-			return "", request, exitRefused
+			return nil, exitRefused
 		}
 	}
 	// A known unusable transport is a refusal before any installation.
 	// This cannot predict a lost reader after the operation has started.
 	file, ok := out.(*os.File)
 	if !ok || file == nil || !installationOutput(file.Fd()) || ctx.Err() != nil {
-		return "", request, exitRefused
+		return nil, exitRefused
 	}
 	entered = true
 	result, err := d.Apply(ctx, binding, request, InstallationFiles{Application: files[0], Metadata: files[1], Private: files[2], Recovery: files[3]})
-	if err != nil || ctx.Err() != nil || result == nil || !request.Matches(result.Operation, result.Helper) {
-		return "", request, exitUnknown
+	if err != nil || ctx.Err() != nil || result == nil || !request.Matches(result.Operation, result.Helper) ||
+		result.RecoveryID != request.RecoveryID || !domain.ID(result.RecoveryID) || !install.HexString(result.ProfileDigest, 64) {
+		return nil, exitUnknown
 	}
-	return result.Operation.ID, request, exitSucceeded
+	return map[string]string{
+		"artifactSha256": request.Target.Digest,
+		"buildId":        request.Target.BuildID,
+		"operationId":    result.Operation.ID,
+		"profileDigest":  result.ProfileDigest,
+		"recoveryId":     request.RecoveryID,
+		"schema":         "farol.closed-update-result/1",
+		"status":         "verified_closed",
+	}, exitSucceeded
 }
 
 func installationOutput(fd uintptr) bool {
@@ -200,9 +210,9 @@ func installationOutput(fd uintptr) bool {
 
 // A short or lost reply cannot be followed by a second write. The receiver
 // must also require EOF and the original process's successful exit.
-func confirmInstallation(ctx context.Context, out io.Writer, id string, request domain.Installation) int {
-	data, err := json.Marshal(map[string]string{"schema": "farol.closed-update-result/1", "status": "verified_closed", "operationId": id, "buildId": request.Target.BuildID, "artifactSha256": request.Target.Digest})
-	if err != nil || ctx.Err() != nil {
+func confirmInstallation(ctx context.Context, out io.Writer, reply map[string]string) int {
+	data, err := json.Marshal(reply)
+	if err != nil || len(data)+1 > 512 || ctx.Err() != nil {
 		return exitUnknown
 	}
 	line := append(data, '\n')

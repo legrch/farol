@@ -5,6 +5,7 @@ package startup_test
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,12 +29,10 @@ import (
 // desktop closure and installation are synthetic. No installed state is used.
 func TestClosedHostTransport(t *testing.T) {
 	if len(os.Args) >= 4 && os.Args[2] == "--" && os.Args[3] == "closed-host-child" {
-		lost := os.Getenv("FIXTURE_REPLY") == "lost"
+		scenario := os.Getenv("FIXTURE_REPLY")
 		source := transportSource
-		if lost {
-			// farol.tree-digest/v2 for the disposable Contents/run fixture.
-			source.Digest = "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
-		}
+		// farol.tree-digest/v2 for the disposable Contents/run fixture.
+		source.Digest = "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
 		const buildID = "46e9de5303a0a5121f6c69a335f48a6c61d638595ed95ac585066eea29f67393"
 		entry := command.NewInstallation(command.BindInstallation(command.InstallationPorts{
 			BuildID: buildID, Decode: input.DecodeClosedUpdate,
@@ -61,23 +60,22 @@ func TestClosedHostTransport(t *testing.T) {
 					}
 				}
 				borrow := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, RecoveryID: i.RecoveryID, Selection: i.Selection}).Bind(buildID)
+				var digest string
 				err = borrow(ctx, i.Manifest, func(pkg native.LocalPackage) error {
 					if !domain.ID(pkg.RecoveryID) || pkg.RecoveryID != i.RecoveryID || pkg.Application.Name() != filepath.Join(b.Root, "test package", "Farol.app") || pkg.Artifact != filepath.Join(b.Root, "test package", "artifact.json") || pkg.Approved.Artifact != i.Target.Digest {
 						return os.ErrInvalid
 					}
-					if lost {
-						captureHostPair(t, ctx, b.Root, pkg, i.Source)
-					}
+					digest = captureHostPair(t, ctx, b.Root, pkg, i.Source, scenario == "partial")
 					return nil
 				})
 				if err != nil {
 					return nil, err
 				}
-				if lost {
-					// Inject the missing reply only after capture and verification.
+				if scenario == "lost" || scenario == "partial" {
+					// No reply may promote an incomplete or unobserved capture.
 					return nil, os.ErrDeadlineExceeded
 				}
-				return &service.ApplyResult{Operation: release.Operation{ID: strings.Repeat("3", 32), Source: i.Source, Target: i.Target}, Helper: release.HelperSelfIdentity{PID: 45, ProcessStart: "fixture"}}, nil
+				return &service.ApplyResult{RecoveryID: i.RecoveryID, ProfileDigest: digest, Operation: release.Operation{ID: strings.Repeat("3", 32), Source: i.Source, Target: i.Target}, Helper: release.HelperSelfIdentity{PID: 45, ProcessStart: "fixture"}}, nil
 			},
 		}))
 		os.Exit(entry.Run(os.Args[4:], os.Stdin, os.Stdout, os.Stderr))
@@ -86,7 +84,7 @@ func TestClosedHostTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"success", "lost", "launch", "launch-lost"} {
+	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial"} {
 		t.Run(scenario, func(t *testing.T) { runClosedHost(t, binary, scenario) })
 	}
 }
@@ -113,7 +111,7 @@ func runClosedHost(t *testing.T, binary, scenario string) {
 	}
 }
 
-func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.LocalPackage, source release.Build) {
+func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.LocalPackage, source release.Build, interrupt bool) string {
 	t.Helper()
 	app := filepath.Join(root, "Applications", "Farol.app")
 	user := filepath.Join(root, "io.github.legrch.farol")
@@ -158,15 +156,36 @@ func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.
 		},
 		MarkerAbsent: true, Drained: true, ProcessGone: true,
 	}
+	want := filepath.Join(pkg.Recovery.Name(), "farol-closed-pair-"+pkg.RecoveryID)
 	pair, err := preservation.CaptureFor(ctx, preservation.Request{
 		Applications: open(filepath.Dir(app)), Application: open(app), Profile: open(user),
 		Parent: pkg.Recovery, Mutation: open(marker), Source: source, Proof: proof,
-		Observe: func(context.Context) (domain.Closure, error) { return proof, nil },
+		Observe: func(context.Context) (domain.Closure, error) {
+			if interrupt {
+				if _, err := os.Lstat(want); err == nil {
+					return domain.Closure{}, os.ErrDeadlineExceeded
+				} else if !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+			return proof, nil
+		},
 	}, pkg.RecoveryID)
+	if interrupt {
+		var partial *preservation.Partial
+		if pair != nil || !errors.As(err, &partial) || partial.Root != want || !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("partial pair: %v", err)
+		}
+		return ""
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := pair.Verify(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err := pair.VerifySaved(ctx); err != nil || pair.Root() != want {
+		t.Fatalf("saved pair: %v", err)
+	}
+	return pair.ProfileDigest()
 }

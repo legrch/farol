@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +58,14 @@ func TestInstallationTransport(t *testing.T) {
 		{"unrelated site", 79, ""},
 		{"read-only stdout", 70, ""},
 		{"different result", 79, "apply\nborrow\n"},
+		{"different recovery", 79, "apply\nborrow\n"},
+		{"missing recovery", 79, "apply\nborrow\n"},
+		{"missing digest", 79, "apply\nborrow\n"},
+		{"short digest", 79, "apply\nborrow\n"},
+		{"long digest", 79, "apply\nborrow\n"},
+		{"uppercase digest", 79, "apply\nborrow\n"},
+		{"nonhex digest", 79, "apply\nborrow\n"},
+		{"closed loan", 79, "apply\nborrow\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
@@ -161,9 +168,13 @@ func TestInstallationTransport(t *testing.T) {
 				}
 				return
 			}
-			want := map[string]string{"schema": "farol.closed-update-result/1", "status": "verified_closed", "operationId": transportID, "buildId": m.BuildID, "artifactSha256": m.ArtifactSha256}
-			var got map[string]string
-			if diagnostics.Len() != 0 || bytes.Count(out.Bytes(), []byte("\n")) != 1 || !bytes.HasSuffix(out.Bytes(), []byte("\n")) || json.Unmarshal(out.Bytes(), &got) != nil || !maps.Equal(got, want) {
+			want, err := json.Marshal(map[string]string{
+				"schema": "farol.closed-update-result/1", "status": "verified_closed",
+				"operationId": transportID, "buildId": m.BuildID, "artifactSha256": m.ArtifactSha256,
+				"recoveryId": strings.Repeat("4", 32), "profileDigest": strings.Repeat("d", 64),
+			})
+			must(err)
+			if diagnostics.Len() != 0 || out.Len() > 512 || !bytes.Equal(out.Bytes(), append(want, '\n')) {
 				t.Fatalf("unexpected result: %q %q", out.String(), diagnostics.String())
 			}
 		})
@@ -214,10 +225,33 @@ func runInstallationChild(args []string) {
 				return nil, err
 			}
 			op := release.Operation{ID: transportID, Source: in.Source, Target: in.Target}
-			if os.Getenv("FAROL_INSTALLATION_CASE") == "different result" {
-				op.Target.Digest = op.Source.Digest
+			result := &deliverysvc.ApplyResult{
+				Operation: op, Helper: release.HelperSelfIdentity{PID: 42, ProcessStart: "fixture"},
+				RecoveryID: in.RecoveryID, ProfileDigest: strings.Repeat("d", 64),
 			}
-			return &deliverysvc.ApplyResult{Operation: op, Helper: release.HelperSelfIdentity{PID: 42, ProcessStart: "fixture"}}, nil
+			switch os.Getenv("FAROL_INSTALLATION_CASE") {
+			case "different result":
+				result.Operation.Target.Digest = op.Source.Digest
+			case "different recovery":
+				result.RecoveryID = strings.Repeat("6", 32)
+			case "missing recovery":
+				result.RecoveryID = ""
+			case "missing digest":
+				result.ProfileDigest = ""
+			case "short digest":
+				result.ProfileDigest = strings.Repeat("d", 63)
+			case "long digest":
+				result.ProfileDigest = strings.Repeat("d", 65)
+			case "uppercase digest":
+				result.ProfileDigest = strings.Repeat("D", 64)
+			case "nonhex digest":
+				result.ProfileDigest = strings.Repeat("g", 64)
+			case "closed loan":
+				if files.Recovery.Close() != nil {
+					os.Exit(26)
+				}
+			}
+			return result, nil
 		},
 	}))
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "unrelated site" {

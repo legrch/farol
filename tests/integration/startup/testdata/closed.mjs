@@ -1,5 +1,5 @@
 // The frame, inherited descriptors and reply cross real process boundaries.
-// Attestation, closure and apply are doubles. Lost reply exercises real capture
+// Attestation, closure and apply are doubles. All cases exercise real capture
 // on disposable files, without installing, restoring or launching a helper.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,6 +15,7 @@ import { createBuildIdentity } from "../../../../tooling/build-identity-contract
 const [binary, root] = process.argv.slice(2);
 const scenario = process.env.FIXTURE_REPLY;
 const lost = scenario === "lost" || scenario === "launch-lost";
+const partial = scenario === "launch-partial";
 const build = createBuildIdentity({
   version: "0.1.1-owner.beta.1",
   buildVersion: "2",
@@ -72,9 +73,7 @@ const selection = { artifactFile, appPath: application, expected };
 const source = {
   version: "0.1.0-owner.beta.1",
   buildId: "1".repeat(64),
-  digest: lost
-    ? "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13"
-    : "2".repeat(64),
+  digest: "76e6d78e06754c6b43fc8a68ebdb17b9a953713528122e0cd67cb150c4e5da13",
 };
 const manifest = {
   schema: "farol.github-release/1",
@@ -129,13 +128,22 @@ const args = [
   build.buildId,
 ];
 try {
-  if (scenario === "launch" || scenario === "launch-lost") {
+  if (scenario.startsWith("launch")) {
     await runLauncher();
   } else {
     await runBorrowed();
   }
 } finally {
   await opened.close();
+}
+
+async function readReceipt(directory) {
+  const value = JSON.parse(
+    await fs.readFile(path.join(directory, "preservation.json"), "utf8"),
+  );
+  assert.deepEqual(value.source, source);
+  assert.match(value.profileDigest, /^[a-f0-9]{64}$/u);
+  return value;
 }
 
 async function runBorrowed() {
@@ -189,9 +197,13 @@ async function runBorrowed() {
           code,
           signal,
           expected,
+          recoveryId,
         );
+        const receipt = await readReceipt(recoveryRoot);
         assert.equal(Object.isFrozen(result), true);
         assert.deepEqual(result, {
+          recoveryId,
+          profileDigest: receipt.profileDigest,
           schema: "farol.closed-update-result/1",
           status: "verified_closed",
           operationId: "3".repeat(32),
@@ -201,7 +213,14 @@ async function runBorrowed() {
         // A complete reply alone is insufficient if its process exit is lost.
         assert.throws(
           () =>
-            readClosedUpdateResult(child.stdout, line, null, null, expected),
+            readClosedUpdateResult(
+              child.stdout,
+              line,
+              null,
+              null,
+              expected,
+              recoveryId,
+            ),
           /UPDATE_CLOSED_RESULT_UNKNOWN/u,
         );
       };
@@ -262,6 +281,10 @@ async function runBorrowed() {
 // handling. Substitute only attestation, profile selection and the Go test
 // binary prefix. No file from the synthetic target is executed.
 async function runLauncher() {
+  const previous = "farol-closed-pair-" + "0".repeat(32);
+  const earlier = path.join(recoveryParent, previous, "preservation.json");
+  await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
+  await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
   let locator;
   let launches = 0;
   let closed = false;
@@ -316,11 +339,14 @@ async function runLauncher() {
         assert.equal(options.stdio.length, 8);
         const child = spawn(binary, [...args.slice(0, 3), ...argv.slice(1)], {
           ...options,
-          env: { ...options.env, FIXTURE_REPLY: lost ? "lost" : "success" },
+          env: {
+            ...options.env,
+            FIXTURE_REPLY: partial ? "partial" : lost ? "lost" : "success",
+          },
         });
         child.once("close", (code, signal) => {
           assert.equal(signal, null);
-          assert.equal(code, lost ? 79 : 0);
+          assert.equal(code, lost || partial ? 79 : 0);
           assert.equal(profileReleased, false);
           closed = true;
         });
@@ -340,17 +366,17 @@ async function runLauncher() {
     return true;
   };
   const attempt = run(request, remember);
-  if (lost) {
+  if (lost || partial) {
     await assert.rejects(
       attempt.result,
       /^Error: UPDATE_CLOSED_RESULT_UNKNOWN$/u,
     );
-    assert.equal(
-      JSON.parse(
-        await fs.readFile(path.join(locator, "preservation.json"), "utf8"),
-      ).source.digest,
-      source.digest,
-    );
+    if (partial) assert.deepEqual(await fs.readdir(locator), []);
+    else await readReceipt(locator);
+    assert.deepEqual(attempt.recovery(), {
+      status: "unconfirmed",
+      root: locator,
+    });
   } else {
     assert.deepEqual(await attempt.result, {
       schema: "farol.closed-update-result/1",
@@ -359,11 +385,23 @@ async function runLauncher() {
       buildId: expected.buildId,
       artifactSha256: expected.artifactSha256,
     });
+    const receipt = await readReceipt(locator);
+    assert.deepEqual(attempt.recovery(), {
+      status: "verified",
+      root: locator,
+      operationId: "3".repeat(32),
+      profileDigest: receipt.profileDigest,
+    });
     assert.equal(measured, 2);
     assert.equal(observations, 4);
   }
   assert.ok(profileReleased);
   await attempt.settled;
+  assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
+  assert.deepEqual((await fs.readdir(recoveryParent)).sort(), [
+    previous,
+    path.basename(locator),
+  ]);
   assert.throws(() => run(request, remember), /LAUNCH_SPENT/u);
   assert.equal(launches, 1);
 }

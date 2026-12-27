@@ -24,6 +24,7 @@ async function exchange(
   loan,
   directories,
   expected,
+  recoveryId,
   expire,
 ) {
   const end = performance.now() + budget;
@@ -122,6 +123,7 @@ async function exchange(
     code,
     signal,
     expected,
+    recoveryId,
   );
 }
 
@@ -144,10 +146,43 @@ export async function prepareClosedUpdate(selection) {
     // external custody until settled, even if the original process outlives
     // that outcome. Settled is not success or a second result channel.
     const report = Promise.withResolvers();
-    const settled = own(request, remember, () =>
-      report.reject(new Error(unknown)),
-    ).then(report.resolve, report.reject);
-    return Object.freeze({ result: report.promise, settled });
+    let saved = null;
+    let expired = false;
+    const retain = (root) => {
+      // The location may hold a partial copy, a complete copy or nothing.
+      // Neither a directory nor a receipt can confirm this installation.
+      saved = Object.freeze({ status: "unconfirmed", root });
+      return remember(root);
+    };
+    const settled = own(request, retain, () => {
+      expired = true;
+      report.reject(new Error(unknown));
+    })
+      .then((reply) => {
+        if (expired || !saved) throw new Error(unknown);
+        // Only a fully unwound launch can confirm this private observation.
+        // Leave the profile digest and backup location out of public results.
+        const { schema, status, operationId, buildId, artifactSha256 } = reply;
+        saved = Object.freeze({
+          status: "verified",
+          root: saved.root,
+          operationId,
+          profileDigest: reply.profileDigest,
+        });
+        return Object.freeze({
+          schema,
+          status,
+          operationId,
+          buildId,
+          artifactSha256,
+        });
+      })
+      .then(report.resolve, report.reject);
+    return Object.freeze({
+      result: report.promise,
+      settled,
+      recovery: () => saved,
+    });
   };
 
   async function own(request, remember, expire) {
@@ -189,6 +224,7 @@ export async function prepareClosedUpdate(selection) {
             selection: selected,
             privateDirectory,
             recoveryParent,
+            recoveryId,
             profileMarkerSha256,
           } = JSON.parse(loan.frame);
           const { expected } = selected;
@@ -210,6 +246,13 @@ export async function prepareClosedUpdate(selection) {
                   loan.goCoreBuild.buildId !== expected.buildId ||
                   artifact.build.buildId !== expected.buildId ||
                   artifact.binary.path !== "farol-backend" ||
+                  typeof recoveryId !== "string" ||
+                  !/^[0-9a-f]{32}$/u.test(recoveryId) ||
+                  loan.recoveryRoot !==
+                    path.join(
+                      recoveryParent,
+                      "farol-closed-pair-" + recoveryId,
+                    ) ||
                   (await remember(loan.recoveryRoot)) !== true ||
                   (await resources.verify()) !== true
                 )
@@ -228,6 +271,7 @@ export async function prepareClosedUpdate(selection) {
                 loan,
                 directories,
                 expected,
+                recoveryId,
                 expire,
               );
               if (measure() !== executable) throw new Error(unknown);

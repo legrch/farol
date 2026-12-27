@@ -24,12 +24,21 @@ import (
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 )
 
+const (
+	savedRecoveryID    = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	savedProfileDigest = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+)
+
 // This fixture represents serialized port observations, not native filesystem,
 // process, lock, helper, or installed-update evidence.
 type applyHost struct {
 	*offlineHost
-	beforeSaved func() error
+	beforeSaved               func() error
+	recoveryID, profileDigest string
 }
+
+func (h applyHost) RecoveryID() string    { return h.recoveryID }
+func (h applyHost) ProfileDigest() string { return h.profileDigest }
 
 func (h applyHost) LocalSource(_ context.Context, expected release.Build) (string, string, string, selection.Running, error) {
 	if expected != before {
@@ -196,7 +205,7 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
 			if fault == "missing measurement" || fault == "different measurement" {
@@ -216,9 +225,26 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			s.Slot = slot
 			var captured release.HelperRequest
 			savedChecks := 0
-			host := applyHost{offlineHost: h, beforeSaved: func() error {
+			host := &applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest}
+			switch fault {
+			case "missing recovery":
+				host.recoveryID = ""
+			case "invalid recovery":
+				host.recoveryID = strings.ToUpper(savedRecoveryID)
+			case "other recovery":
+				host.recoveryID = strings.Repeat("3", 32)
+			case "missing digest":
+				host.profileDigest = ""
+			case "invalid digest":
+				host.profileDigest = strings.ToUpper(savedProfileDigest)
+			}
+			host.beforeSaved = func() error {
 				savedChecks++
 				switch fault {
+				case "changed recovery":
+					host.recoveryID = strings.Repeat("3", 32)
+				case "changed digest":
+					host.profileDigest = strings.Repeat("b", 64)
 				case "slot":
 					slot.target = false
 				case "journal":
@@ -231,7 +257,7 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 					return errDisk
 				}
 				return nil
-			}}
+			}
 			o.Owner, o.Backup = host, host
 			transfer := &applyTransfer{slot: slot, records: r, fault: fault}
 			ctx, cancel := context.WithCancel(t.Context())
@@ -256,12 +282,17 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				return json.Marshal(req)
 			}}
 			copy := *session
-			cmd := ApplyCommand{Session: session, Source: before, Path: "/archive", Manifest: []byte(readyManifest)}
+			cmd := ApplyCommand{RecoveryID: savedRecoveryID, Session: session, Source: before, Path: "/archive", Manifest: []byte(readyManifest)}
 			got, err := flow.Apply(ctx, cmd)
 			if fault != "none" {
 				var failure *d.Failure
 				calls, checks := 1, 1
 				switch fault {
+				case "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest":
+					if h.saves != 1 || slices.Contains(h.steps, "local") || r.ready != nil {
+						t.Fatal("invalid recovery evidence reached import", h.steps)
+					}
+					calls, checks = 0, 0
 				case "missing measurement", "different measurement":
 					if h.claims != 0 || h.saves != 0 || len(h.update.steps) != 0 {
 						t.Fatal("incomplete source reached recovery")
@@ -291,7 +322,7 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				if err != nil || got == nil || savedChecks != 1 {
 					t.Fatalf("apply = %+v, %v; steps %v / %v", got, err, h.steps, h.update.steps)
 				}
-				if got.Operation != restart || got.Helper != (release.HelperSelfIdentity{PID: 47, ProcessStart: "helper"}) {
+				if got.RecoveryID != savedRecoveryID || got.ProfileDigest != savedProfileDigest || got.Operation != restart || got.Helper != (release.HelperSelfIdentity{PID: 47, ProcessStart: "helper"}) {
 					t.Fatalf("result = %+v", got)
 				}
 				if transfer.calls != 1 || !transfer.ok || transfer.record != "ready operation" {
@@ -401,6 +432,7 @@ func (s *bridgeSlot) Holds(_ context.Context, path string, build release.Build) 
 }
 
 type bridgeExchange struct {
+	host                         *bridgeHost
 	binder                       protocolapp.Binder
 	records                      *bridgeRecords
 	slot                         *bridgeSlot
@@ -435,6 +467,8 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 		ack = []byte("wrong")
 	case "missing ack":
 		ack = nil
+	case "stale pair":
+		x.host.recoveryID = strings.Repeat("7", 32)
 	case "stale ready":
 		x.records.record.Digest = strings.Repeat("f", 64)
 	}
@@ -460,7 +494,7 @@ func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfI
 }
 
 func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
-	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready", "cleanup", "duplicate callback", "canceled after exit"} {
+	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
 		t.Run(fault, func(t *testing.T) {
 			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
 			op := release.Operation{ID: name, Source: source, Target: after}
@@ -479,14 +513,14 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			s.Image = applyImage{&localImage{h.machine, manifest}}
 			slot := &bridgeSlot{source: source}
 			s.Slot = slot
-			host := bridgeHost{applyHost: applyHost{offlineHost: h, beforeSaved: func() error { return nil }}, source: source}
+			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source}
 			o.Owner, o.Backup = host, host
 			parser := inputapp.NewRequests(inputnative.JSONDecoder{})
 			binder := protocolapp.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}}
-			exchange := &bridgeExchange{binder: binder, records: records, slot: slot, fault: fault}
+			exchange := &bridgeExchange{host: host, binder: binder, records: records, slot: slot, fault: fault}
 			flow := LocalUpdate{Offline: o, Encode: inputnative.EncodeClosed, Parser: parser, Transfer: updaterapp.Transfer{Protocols: binder, Exchange: exchange, Process: exchange}}
 			copy := *session
-			cmd := ApplyCommand{Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
+			cmd := ApplyCommand{RecoveryID: savedRecoveryID, Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			opens := 0
@@ -516,7 +550,7 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 				t.Fatal("missed ACK observation")
 			}
 			if fault == "none" {
-				if err != nil || got == nil || got.Operation != op || got.Helper != exchange.child || exchange.continuations != 1 || exchange.waits != 1 || records.journal == nil || records.journal.Phase != "verified" {
+				if err != nil || got == nil || got.Operation != op || got.Helper != exchange.child || got.RecoveryID != savedRecoveryID || got.ProfileDigest != savedProfileDigest || exchange.continuations != 1 || exchange.waits != 1 || records.journal == nil || records.journal.Phase != "verified" {
 					t.Fatalf("got %+v, %v; exchange %+v", got, err, exchange)
 				}
 			} else {

@@ -362,9 +362,10 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
         frame: JSON.stringify({
           ...input,
           selection: { expected: build },
+          recoveryId: "7".repeat(32),
           profileMarkerSha256,
         }),
-        recoveryRoot: "/fixture/recovery/pair",
+        recoveryRoot: "/fixture/recovery/farol-closed-pair-" + "7".repeat(32),
         goCoreBuild: build,
         goCoreArtifact: { build, binary: { path: "farol-backend" } },
       });
@@ -385,7 +386,9 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
   const { result, settled } = run(request, remember);
   await expect(result).rejects.toThrow(/^UPDATE_CLOSED_LAUNCH_REFUSED$/u);
   await settled;
-  expect(remember).toHaveBeenCalledExactlyOnceWith("/fixture/recovery/pair");
+  expect(remember).toHaveBeenCalledExactlyOnceWith(
+    "/fixture/recovery/farol-closed-pair-" + "7".repeat(32),
+  );
   expect(fs.lstatSync(marker, { bigint: true })).not.toMatchObject({
     dev,
     ino,

@@ -66,7 +66,12 @@ func TestInstallationOnlyOneCompleteReply(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out shortReply
-	if code := confirmInstallation(ctx, &out, testID, domain.Installation{}); code != exitUnknown || out.writes != 1 {
+	reply := map[string]string{"operationId": testID}
+	large := map[string]string{"profileDigest": strings.Repeat("d", 512)}
+	if code := confirmInstallation(ctx, &out, large); code != exitUnknown || out.writes != 0 {
+		t.Fatal(code, out.writes)
+	}
+	if code := confirmInstallation(ctx, &out, reply); code != exitUnknown || out.writes != 1 {
 		t.Fatal(code, out.writes)
 	}
 	reader, writer, err := os.Pipe()
@@ -77,11 +82,11 @@ func TestInstallationOnlyOneCompleteReply(t *testing.T) {
 	if err := reader.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if code := confirmInstallation(ctx, writer, testID, domain.Installation{}); code != exitUnknown {
+	if code := confirmInstallation(ctx, writer, reply); code != exitUnknown {
 		t.Fatal(code)
 	}
 	cancel()
-	if code := confirmInstallation(ctx, &out, testID, domain.Installation{}); code != exitUnknown || out.writes != 1 {
+	if code := confirmInstallation(ctx, &out, reply); code != exitUnknown || out.writes != 1 {
 		t.Fatal(code, out.writes)
 	}
 }

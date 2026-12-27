@@ -41,7 +41,14 @@ export function selectSupervisedGoCore({ goCore, expected }) {
 }
 
 // Call only after stdout EOF and close of the original apply-closed-release process.
-export function readClosedUpdateResult(stdout, bytes, code, signal, expected) {
+export function readClosedUpdateResult(
+  stdout,
+  bytes,
+  code,
+  signal,
+  expected,
+  recoveryId,
+) {
   const unknown = new Error("UPDATE_CLOSED_RESULT_UNKNOWN");
   if (
     code !== 0 ||
@@ -60,7 +67,12 @@ export function readClosedUpdateResult(stdout, bytes, code, signal, expected) {
     throw unknown;
   }
   if (
-    typeof result?.operationId !== "string" ||
+    typeof recoveryId !== "string" ||
+    !/^[0-9a-f]{32}$/u.test(recoveryId) ||
+    result?.recoveryId !== recoveryId ||
+    typeof result.profileDigest !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(result.profileDigest) ||
+    typeof result.operationId !== "string" ||
     !/^[0-9a-f]{32}$/u.test(result.operationId) ||
     typeof result.buildId !== "string" ||
     !/^[0-9a-f]{64}$/u.test(result.buildId) ||
@@ -77,6 +89,8 @@ export function readClosedUpdateResult(stdout, bytes, code, signal, expected) {
     artifactSha256: result.artifactSha256,
     buildId: result.buildId,
     operationId: result.operationId,
+    profileDigest: result.profileDigest,
+    recoveryId: result.recoveryId,
     schema: "farol.closed-update-result/1",
     status: "verified_closed",
   };

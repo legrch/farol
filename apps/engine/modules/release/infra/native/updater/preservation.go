@@ -58,8 +58,9 @@ func (o *LocalOwners) WithPreservation(ctx context.Context, parent *os.File, rec
 			}
 		}
 	}()
-	result = run(&Backup{state: s})
-	if result == nil && (s.pair == nil || s.failed) {
+	backup := &Backup{state: s}
+	result = run(backup)
+	if result == nil && backup.RecoveryID() != recoveryID {
 		return fail(s.started)
 	}
 	return result
@@ -258,7 +259,21 @@ func (b *Backup) verify(ctx context.Context, installed bool) error {
 	return nil
 }
 
-// These values report what was saved. Neither is permission to restore.
+// RecoveryID names the original capture only during its live callback.
+// Verify and VerifySaved separately check the saved directory and its contents.
+func (b *Backup) RecoveryID() string {
+	if b == nil || b.state == nil {
+		return ""
+	}
+	s := b.state
+	if s.closed || s.failed || !updater.ID(s.recoveryID) ||
+		!s.pair.HoldsRoot(s.parent, "farol-closed-pair-"+s.recoveryID) {
+		return ""
+	}
+	return s.recoveryID
+}
+
+// These values report what was saved. None is permission to restore.
 func (b *Backup) Root() string {
 	if b == nil || b.state == nil {
 		return ""

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
@@ -23,15 +24,17 @@ type LocalUpdate struct {
 }
 
 type ApplyCommand struct {
-	Session  *updater.ClosedCommand
-	Source   release.Build
-	Path     string
-	Manifest []byte
+	RecoveryID string
+	Session    *updater.ClosedCommand
+	Source     release.Build
+	Path       string
+	Manifest   []byte
 }
 
 type ApplyResult struct {
-	Operation release.Operation
-	Helper    release.HelperSelfIdentity
+	RecoveryID, ProfileDigest string
+	Operation                 release.Operation
+	Helper                    release.HelperSelfIdentity
 }
 
 // Apply accepts only a new local offer. A non-idle recovery, a lost write or
@@ -53,7 +56,7 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	s := o.Service
 	owner, ok := o.Owner.(client.LocalUpdateOwner)
 	backup, held := o.Backup.(client.LocalBackup)
-	if !ok || !held || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
+	if !ok || !held || !updater.ID(cmd.RecoveryID) || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
 	target, ok := s.Image.(client.LocalImage)
@@ -87,9 +90,16 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	if !ok || state == nil || state.Outcome != Idle || state.BlockedBy != "" {
 		return nil, unknown
 	}
+	recoveryID, profileDigest := backup.RecoveryID(), backup.ProfileDigest()
+	if recoveryID != cmd.RecoveryID || !install.HexString(profileDigest, 64) {
+		return nil, unknown
+	}
+	samePair := func() bool {
+		return backup.RecoveryID() == recoveryID && backup.ProfileDigest() == profileDigest
+	}
 	current := func() bool {
 		now, err := backup.Observe(ctx, release.HelperSelfIdentity{})
-		return err == nil && now.Confirms(proof) && target.Retains(ctx) && ctx.Err() == nil
+		return err == nil && now.Confirms(proof) && target.Retains(ctx) && samePair() && ctx.Err() == nil
 	}
 	if !current() {
 		return nil, unknown
@@ -155,13 +165,13 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	}
 	observer := &localObserver{
 		Handoff: &Handoff{Service: s, Root: root, Slot: slot, Home: home, Observe: backup.Observe},
-		backup:  backup, target: target, operation: op, proof: proof, intent: intent.Record,
+		backup:  backup, samePair: samePair, target: target, operation: op, proof: proof, intent: intent.Record,
 	}
 	helper, err := u.Transfer.Complete(ctx, session, input, intent.Record, observer)
-	if err != nil || helper.PID <= 1 || helper.ProcessStart == "" || helper != observer.verified || ctx.Err() != nil {
+	if err != nil || helper.PID <= 1 || helper.ProcessStart == "" || helper != observer.verified || !samePair() || ctx.Err() != nil {
 		return nil, errors.Join(unknown, err)
 	}
-	return &ApplyResult{Operation: op, Helper: helper}, nil
+	return &ApplyResult{Operation: op, Helper: helper, RecoveryID: recoveryID, ProfileDigest: profileDigest}, nil
 }
 
 // Compare pointed-to values independently of allocation by the wire codec.
@@ -216,6 +226,7 @@ func (s *Service) verifyImported(ctx context.Context, initial SettleCommand, off
 // The original leases are already held by the sender here.
 type localObserver struct {
 	*Handoff
+	samePair  func() bool
 	backup    client.LocalBackup
 	target    client.LocalImage
 	operation release.Operation
@@ -238,7 +249,7 @@ func (o *localObserver) Installed(ctx context.Context, op release.Operation, rec
 		return updater.Closure{}, errors.Join(unknown, err)
 	}
 	proof, err := o.Handoff.Installed(ctx, op, record, child)
-	if err != nil || !proof.Confirms(o.proof) || !o.target.Retains(ctx) || ctx.Err() != nil {
+	if err != nil || !proof.Confirms(o.proof) || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
 		return updater.Closure{}, errors.Join(unknown, err)
 	}
 	o.verified = child
@@ -255,7 +266,7 @@ func (o *localObserver) Inspect(ctx context.Context, r release.HelperRequest, re
 		return updater.Closure{}, delivery.Uncertain(settled.PreparationUnknown)
 	}
 	proof, err := o.Handoff.Inspect(ctx, r, record, child, ack)
-	if err != nil || !o.target.Retains(ctx) {
+	if err != nil || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
 		return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
 	}
 	return proof, nil

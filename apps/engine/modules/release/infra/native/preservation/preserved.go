@@ -66,6 +66,35 @@ func (p *Pair) VerifySaved(ctx context.Context) error {
 	return p.verify(ctx, true)
 }
 
+// HoldsRoot observes the captured wrapper's identity under its borrowed parent.
+// The contents still require VerifySaved.
+func (p *Pair) HoldsRoot(parent *os.File, name string) bool {
+	if p == nil || p.state == nil {
+		return false
+	}
+	s := p.state
+	if s.refused.Load() || !s.busy.CompareAndSwap(false, true) {
+		s.refused.Store(true)
+		return false
+	}
+	defer s.busy.Store(false)
+	if parent == nil || parent != s.request.Parent || name != filepath.Base(s.root) || parent.Name() != filepath.Dir(s.root) {
+		s.refused.Store(true)
+		return false
+	}
+	expected := s.pins[parent.Name()]
+	fd := int(parent.Fd())
+	held, err := descriptor.Stat(fd)
+	var named, wrapper unix.Stat_t
+	if err != nil || !capacityParent(held, expected) ||
+		unix.Lstat(parent.Name(), &named) != nil || !capacityParent(named, expected) ||
+		unix.Fstatat(fd, name, &wrapper, unix.AT_SYMLINK_NOFOLLOW) != nil || !stableInventory(wrapper, s.identity) {
+		s.refused.Store(true)
+		return false
+	}
+	return !s.refused.Load()
+}
+
 func (p *Pair) verify(ctx context.Context, savedOnly bool) error {
 	if p == nil || p.state == nil {
 		return errInventory

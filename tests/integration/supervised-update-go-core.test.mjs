@@ -45,10 +45,13 @@ const captured = (changes = {}) => ({
 
 // Synthetic stdout and close events only. No process or installation is started.
 describe("closed Go update terminal result", () => {
+  const recoveryId = "f".repeat(32);
   const record = {
     artifactSha256: expected.artifactSha256,
     buildId: expected.buildId,
     operationId: "0123456789abcdef".repeat(2),
+    profileDigest: "d".repeat(64),
+    recoveryId,
     schema: "farol.closed-update-result/1",
     status: "verified_closed",
   };
@@ -71,15 +74,41 @@ describe("closed Go update terminal result", () => {
       { ...ended, errored: new Error("lost") },
     ]) {
       expect(() =>
-        readClosedUpdateResult(stream, received, 0, null, expected),
+        readClosedUpdateResult(stream, received, 0, null, expected, recoveryId),
       ).toThrow(unknown);
     }
   });
 
   it("accepts exactly the selected build and artifact after a clean exit", () => {
-    const result = readClosedUpdateResult(ended, bytes, 0, null, expected);
+    const result = readClosedUpdateResult(
+      ended,
+      bytes,
+      0,
+      null,
+      expected,
+      recoveryId,
+    );
     expect(result).toStrictEqual(record);
     expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it("requires the original recovery ID even for a canonical reply", () => {
+    expect(() =>
+      readClosedUpdateResult(ended, bytes, 0, null, expected),
+    ).toThrow(unknown);
+  });
+
+  it.each([
+    { invalid: "a".repeat(31) },
+    { invalid: "a".repeat(33) },
+    { invalid: "F".repeat(32) },
+    { invalid: "g".repeat(32) },
+    { invalid: ["a".repeat(32)] },
+  ])("rejects a matching but invalid recovery ID $invalid", ({ invalid }) => {
+    const reply = Buffer.from(line({ recoveryId: invalid }));
+    expect(() =>
+      readClosedUpdateResult(ended, reply, 0, null, expected, invalid),
+    ).toThrow(unknown);
   });
 
   it.each([
@@ -91,7 +120,27 @@ describe("closed Go update terminal result", () => {
     ["extra line", line() + line()],
     ["CRLF", line().replace("\n", "\r\n")],
     ["duplicate field", '{"status":"unknown",' + line().slice(1)],
+    [
+      "duplicate recovery ID",
+      '{"recoveryId":"' + recoveryId + '",' + line().slice(1),
+    ],
+    [
+      "duplicate profile digest",
+      '{"profileDigest":"' + record.profileDigest + '",' + line().slice(1),
+    ],
     ["extra field", line({ extra: true })],
+    ["prior shape", line({ profileDigest: undefined, recoveryId: undefined })],
+    ["missing profile digest", line({ profileDigest: undefined })],
+    ["missing recovery ID", line({ recoveryId: undefined })],
+    ["another recovery ID", line({ recoveryId: "e".repeat(32) })],
+    ["short profile digest", line({ profileDigest: "f".repeat(63) })],
+    ["long profile digest", line({ profileDigest: "f".repeat(65) })],
+    ["uppercase profile digest", line({ profileDigest: "A".repeat(64) })],
+    ["non-hex profile digest", line({ profileDigest: "g".repeat(64) })],
+    [
+      "non-string profile digest",
+      line({ profileDigest: [record.profileDigest] }),
+    ],
     ["wrong schema", line({ schema: "farol.closed-update-result/2" })],
     ["wrong status", line({ status: "unknown" })],
     ["wrong build", line({ buildId: "e".repeat(64) })],
@@ -102,7 +151,14 @@ describe("closed Go update terminal result", () => {
     ["non-string ID", line({ operationId: [record.operationId] })],
   ])("returns an opaque unknown for %s", (_name, text) => {
     expect(() =>
-      readClosedUpdateResult(ended, Buffer.from(text), 0, null, expected),
+      readClosedUpdateResult(
+        ended,
+        Buffer.from(text),
+        0,
+        null,
+        expected,
+        recoveryId,
+      ),
     ).toThrow(unknown);
   });
 
@@ -113,7 +169,7 @@ describe("closed Go update terminal result", () => {
       Buffer.concat([bytes, Buffer.of(0xff)]),
     ]) {
       expect(() =>
-        readClosedUpdateResult(ended, data, 0, null, expected),
+        readClosedUpdateResult(ended, data, 0, null, expected, recoveryId),
       ).toThrow(unknown);
     }
   });
@@ -124,10 +180,17 @@ describe("closed Go update terminal result", () => {
   ])("rejects a matching but invalid %s", (key, value) => {
     const claim = { [key]: value };
     expect(() =>
-      readClosedUpdateResult(ended, Buffer.from(line(claim)), 0, null, {
-        ...expected,
-        ...claim,
-      }),
+      readClosedUpdateResult(
+        ended,
+        Buffer.from(line(claim)),
+        0,
+        null,
+        {
+          ...expected,
+          ...claim,
+        },
+        recoveryId,
+      ),
     ).toThrow(unknown);
   });
 
@@ -142,7 +205,14 @@ describe("closed Go update terminal result", () => {
     "requires a confirmed successful close for code %s and signal %s",
     (code, signal) => {
       expect(() =>
-        readClosedUpdateResult(ended, bytes, code, signal, expected),
+        readClosedUpdateResult(
+          ended,
+          bytes,
+          code,
+          signal,
+          expected,
+          recoveryId,
+        ),
       ).toThrow(unknown);
     },
   );

@@ -43,7 +43,7 @@ func TestLocalPreservation(t *testing.T) {
 	const identity = `{"schema":1,"product":"Farol","version":"1.2.3-owner.beta.4","bundleId":"io.github.legrch.farol","updateChannel":"github-owner-beta","buildVersion":"76","builtAt":"2026-12-26T00:00:00.000Z","sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sourceTreeDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sourceDirty":false,"buildId":"7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}`
 	const plist = `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.legrch.farol</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>76</string></dict></plist>`
 	source := release.Build{Digest: "bf004085721e5e795ddba9e5599455eff829efd3a1bd66a12e6c624d8986e341", Version: "1.2.3-owner.beta.4", BuildID: "7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}
-	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved"} {
+	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved", "wrong id", "wrong parent", "changed parent", "changed wrapper"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -96,6 +96,9 @@ func TestLocalPreservation(t *testing.T) {
 				o.local.observation = &observation{closure: func(context.Context, handoff.ProcessObserver) (du.Closure, error) { return proof, nil }}
 				return o.WithPreservation(ctx, parent, strings.Repeat("3", 32), func(b *Backup) error {
 					escaped = b
+					if b.RecoveryID() != "" {
+						t.Fatal("reported a recovery ID before capture")
+					}
 					owners := b.Owners()
 					if owners == nil || owners.local != o.local {
 						t.Fatal("backup detached from original owner")
@@ -104,7 +107,8 @@ func TestLocalPreservation(t *testing.T) {
 					if b.Owners().local != o.local {
 						t.Fatal("changed the captured owner")
 					}
-					if mode != "success" && mode != "replay" && mode != "copy" && mode != "observe" && mode != "exchange" && mode != "settings changed" && mode != "premature saved" {
+					switch mode {
+					case "other source", "other root", "other slot", "other closure", "lost operation":
 						r, slotPath, candidate, prior := updates, app, source, proof
 						operation, stop := context.WithCancel(ctx)
 						defer stop()
@@ -135,7 +139,7 @@ func TestLocalPreservation(t *testing.T) {
 					if err := b.Verify(ctx); err != nil {
 						t.Fatalf("Verify: %v", err)
 					}
-					if b.Root() != filepath.Join(saved, "farol-closed-pair-"+strings.Repeat("3", 32)) {
+					if b.RecoveryID() != strings.Repeat("3", 32) || b.Root() != filepath.Join(saved, "farol-closed-pair-"+b.RecoveryID()) {
 						t.Fatal("missing backup root")
 					}
 					sum := sha256.Sum256([]byte(`{"enabled":true}`))
@@ -143,7 +147,29 @@ func TestLocalPreservation(t *testing.T) {
 						t.Fatalf("settings digest %q", b.SettingsSHA256())
 					}
 					switch mode {
-					case "success":
+					case "wrong id", "wrong parent":
+						other := *b.state
+						if mode == "wrong id" {
+							other.recoveryID = strings.Repeat("4", 32)
+						} else {
+							other.parent = p.State
+						}
+						if (&Backup{state: &other}).RecoveryID() != "" || b.RecoveryID() != "" {
+							t.Fatal("changed pair identity did not revoke all copies")
+						}
+						return nil
+					case "changed parent", "changed wrapper":
+						path := saved
+						if mode == "changed wrapper" {
+							path = b.Root()
+						}
+						if err := os.Rename(path, path+"-original"); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Mkdir(path, 0700); err != nil {
+							t.Fatal(err)
+						}
+						// Even a successful callback cannot attest a replaced wrapper.
 						return nil
 					case "observe":
 						got, err := b.Observe(ctx, release.HelperSelfIdentity{})
@@ -166,12 +192,12 @@ func TestLocalPreservation(t *testing.T) {
 							t.Fatal(err)
 						}
 						copied := *b
-						if _, err := b.Observe(ctx, release.HelperSelfIdentity{}); err == nil || copied.Owners() != nil || copied.Verify(ctx) == nil {
+						if _, err := b.Observe(ctx, release.HelperSelfIdentity{}); err == nil || copied.Owners() != nil || copied.RecoveryID() != "" || copied.Verify(ctx) == nil {
 							t.Fatal("changed settings accepted or revocation not shared")
 						}
 					case "premature saved":
 						copied := *b
-						if b.VerifySaved(ctx) == nil || copied.Owners() != nil || copied.Verify(ctx) == nil {
+						if b.VerifySaved(ctx) == nil || copied.Owners() != nil || copied.RecoveryID() != "" || copied.Verify(ctx) == nil {
 							t.Fatal("premature saved verification accepted or revocation not shared")
 						}
 					case "replay":
@@ -191,7 +217,7 @@ func TestLocalPreservation(t *testing.T) {
 			if (err == nil) != (mode == "success" || mode == "replay" || mode == "copy" || mode == "observe" || mode == "exchange") {
 				t.Fatalf("unexpected hold result: %v", err)
 			}
-			if escaped == nil || escaped.Owners() != nil || escaped.Verify(context.Background()) == nil {
+			if escaped == nil || escaped.Owners() != nil || escaped.RecoveryID() != "" || escaped.Verify(context.Background()) == nil {
 				t.Fatal("backup escaped callback")
 			}
 		})

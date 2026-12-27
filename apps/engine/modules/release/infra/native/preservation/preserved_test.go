@@ -11,6 +11,85 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
+func TestHoldsRoot(t *testing.T) {
+	for _, scenario := range []string{"reopened parent", "wrong leaf", "closed parent", "replaced parent", "changed mode", "copy", "symlink", "busy"} {
+		t.Run(scenario, func(t *testing.T) {
+			req, _ := captureFixture(t)
+			pair, err := Capture(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := pair.Root()
+			parent, name := req.Parent, filepath.Base(root)
+			if !pair.HoldsRoot(parent, name) {
+				t.Fatal("lost original wrapper")
+			}
+			alias := *pair
+			sentinel := filepath.Join(parent.Name(), "unrelated")
+			if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := pair.VerifySaved(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			switch scenario {
+			case "reopened parent":
+				parent, err = os.Open(parent.Name())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer parent.Close()
+			case "wrong leaf":
+				name = "./" + name
+			case "closed parent":
+				if err := parent.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "replaced parent":
+				if err := os.Rename(parent.Name(), parent.Name()+".old"); err != nil {
+					t.Fatal(err)
+				}
+				sentinel = filepath.Join(parent.Name()+".old", "unrelated")
+				if err := os.Mkdir(parent.Name(), 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "changed mode":
+				if err := parent.Chmod(0755); err != nil {
+					t.Fatal(err)
+				}
+			case "copy", "symlink":
+				if err := os.Rename(root, root+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "copy" {
+					if err := os.CopyFS(root, os.DirFS(root+".old")); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(root, 0700); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := os.Symlink(root+".old", root); err != nil {
+					t.Fatal(err)
+				}
+			case "busy":
+				pair.state.busy.Store(true)
+			}
+			if pair.HoldsRoot(parent, name) {
+				t.Fatal("accepted invalid ownership")
+			}
+			if scenario == "busy" {
+				pair.state.busy.Store(false)
+			}
+			if alias.HoldsRoot(req.Parent, filepath.Base(root)) {
+				t.Fatal("alias survived rejected observation")
+			}
+			if got, err := os.ReadFile(sentinel); err != nil || string(got) != "keep" {
+				t.Fatal("unrelated file changed")
+			}
+		})
+	}
+}
+
 func TestPreservedRejectsChangedLockAndLateRecord(t *testing.T) {
 	for _, name := range []string{"closed descriptor", "changed mutation", "other directory", "late receipt", "wrong proof"} {
 		t.Run(name, func(t *testing.T) {
