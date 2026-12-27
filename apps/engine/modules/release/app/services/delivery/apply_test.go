@@ -631,7 +631,11 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 					}
 					host.onInventory = nil
 					if cancelDuringRead {
+						claims, releases := h.claims, h.releases
 						cancel()
+						if !h.held || claims != h.claims || releases != h.releases {
+							t.Fatal("cancellation released the active inventory claim")
+						}
 					} else {
 						records.record.Digest = foreignDigest
 					}

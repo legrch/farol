@@ -2852,9 +2852,13 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
-  it.each(["lost wait reply", "busy before begin"] as const)(
-    "distinguishes Quit verification ownership on %s",
-    async (outcome) => {
+  it.each([
+    ["Quit", "lost wait reply"],
+    ["Quit", "busy before begin"],
+    ["Restart", "busy before begin"],
+  ] as const)(
+    "distinguishes %s verification ownership on %s",
+    async (way, outcome) => {
       await (await prepared()).close();
       const settle = await stillReady();
       const go = scriptedCore({ settle });
@@ -2887,16 +2891,26 @@ describe("installed updater composition (disposable filesystem and mocked native
         kind: "ordinary-quit" as const,
         deadlineAt: Date.now() + 10_000,
       };
-      const receipt = await controller.applyOnNormalQuit(request);
       const marker = path.join(
         path.dirname(ready),
         "package-cleanup-pending.json",
       );
-      if (outcome === "lost wait reply") {
-        expect(receipt).toMatchObject({
-          status: "unknown",
-          code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      if (way === "Restart") {
+        await controller.restart();
+        expect(controller.snapshot()).toMatchObject({
+          phase: "ready",
+          blockedBy: "UPDATE_PREPARE_FAILED",
         });
+      } else {
+        const receipt = await controller.applyOnNormalQuit(request);
+        expect(receipt).toMatchObject(
+          outcome === "lost wait reply"
+            ? { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" }
+            : { status: "blocked", code: "UPDATE_PREPARE_FAILED" },
+        );
+        expect(await controller.applyOnNormalQuit(request)).toEqual(receipt);
+      }
+      if (outcome === "lost wait reply") {
         expect(controller.snapshot()).toMatchObject({
           phase: "failed",
           recoveryRequired: true,
@@ -2908,16 +2922,11 @@ describe("installed updater composition (disposable filesystem and mocked native
         expect(release).not.toHaveBeenCalled();
         await controller.restart();
       } else {
-        expect(receipt).toMatchObject({
-          status: "blocked",
-          code: "UPDATE_PREPARE_FAILED",
-        });
         await expect(fs.lstat(marker)).rejects.toMatchObject({
           code: "ENOENT",
         });
         expect(release).toHaveBeenCalledOnce();
       }
-      expect(await controller.applyOnNormalQuit(request)).toEqual(receipt);
       expect(attempts).toEqual(["settle", "verify"]);
       expect(go.works.map(({ kind }) => kind)).toEqual(
         outcome === "lost wait reply" ? ["settle", "verify"] : ["settle"],
