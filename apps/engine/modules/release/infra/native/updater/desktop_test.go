@@ -238,7 +238,7 @@ func quitOnce(wait time.Duration) prepare {
 		}
 		request, err := at.Desktop(ctx)
 		if err != nil || request == nil {
-			return time.Now(), err
+			return time.Time{}, err
 		}
 		until := time.Now().Add(wait)
 		closure, err := at.Quit(ctx, until, func() bool { return true })
@@ -277,6 +277,8 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 		{mode: "earlier receipt", code: delivery.QuitUnconfirmed, signals: 1},
 		{mode: "not drained", code: delivery.QuitUnconfirmed, signals: 1},
 		{mode: "another desktop", code: delivery.QuitUnconfirmed, signals: 1},
+		{mode: "exit seen too late", code: delivery.QuitUnconfirmed, signals: 1},
+		{mode: "claim won too late", code: delivery.ProfileBusy, signals: 1, claims: 1},
 		{mode: "reused PID", code: delivery.DesktopUnconfirmed},
 		{mode: "PID reused before the signal", code: delivery.DesktopChanged},
 		{mode: "marker replaced before the signal", code: delivery.DesktopChanged},
@@ -292,6 +294,21 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 			switch tc.mode {
 			case "reused PID":
 				f.mark(t, pid, "Mon Jan  5 10:00:00 2026")
+			case "exit seen too late":
+				// The second look at the process outlasts the whole Quit.
+				open, opened := f.s.open, 0
+				f.s.open = func(pid int) (client.UpdaterProbe, error) {
+					if opened++; opened == 2 {
+						time.Sleep(3 * time.Second)
+					}
+					return open(pid)
+				}
+			case "claim won too late":
+				claim := f.s.claim
+				f.s.claim = func(ctx context.Context, computer string) (ProfileClaim, error) {
+					time.Sleep(3 * time.Second)
+					return claim(ctx, computer)
+				}
 			case "replacement by maintenance":
 				requireBindingSetup(t, os.WriteFile(f.state+"/installed-replacement.pending", []byte("original"), 0600))
 			case "PID reused before the signal":
@@ -322,8 +339,8 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 			if codeOf(err) != tc.code || (err == nil) != (tc.code == "") || entered != (tc.code == "") {
 				t.Fatalf("%v (%s), entered %v", err, codeOf(err), entered)
 			}
-			if f.signals != tc.signals || f.claims != tc.claims {
-				t.Fatal("signals", f.signals, "claims", f.claims)
+			if f.signals != tc.signals || f.claims != tc.claims || f.claim.closed != tc.claims {
+				t.Fatal("signals", f.signals, "claims", f.claims, "given back", f.claim.closed)
 			}
 			alive := unix.Kill(pid, 0) == nil
 			if tc.signals == 0 && !alive {

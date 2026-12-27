@@ -226,11 +226,15 @@ func TestClaimIsAskedAgainOnlyWhileAnotherHoldsIt(t *testing.T) {
 		code    delivery.Code
 		claims  int
 		stopped bool
+		takes   time.Duration // the length of one claim
+		closed  int
 	}{
-		{name: "free", wait: 0, claims: 1},
+		{name: "free", claims: 1},
 		{name: "the engine ends after its desktop", ends: 3, wait: 5 * time.Second, claims: 4},
 		{name: "the engine stays", ends: 1 << 30, wait: 60 * time.Millisecond, code: delivery.ProfileBusy},
 		{name: "an engine without a desktop", ends: 1 << 30, code: delivery.ProfileBusy, claims: 1},
+		{name: "won after the end", wait: 60 * time.Millisecond, takes: 90 * time.Millisecond, code: delivery.ProfileBusy, claims: 1, closed: 1},
+		{name: "nothing is left of the time", wait: -time.Second, code: delivery.ProfileBusy},
 		{name: "another refusal", ends: 1 << 30, wait: 5 * time.Second, err: free, code: delivery.ProfileUnsafe, claims: 1},
 		{name: "cancelled", ends: 1 << 30, wait: 5 * time.Second, code: delivery.ProfileBusy, claims: 1, stopped: true},
 	} {
@@ -248,6 +252,7 @@ func TestClaimIsAskedAgainOnlyWhileAnotherHoldsIt(t *testing.T) {
 			f, claims := &lifetimeFixture{}, 0
 			s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) {
 				claims++
+				time.Sleep(tc.takes)
 				if tc.stopped {
 					cancel()
 				}
@@ -268,12 +273,16 @@ func TestClaimIsAskedAgainOnlyWhileAnotherHoldsIt(t *testing.T) {
 				return f, nil
 			}}
 			begin := time.Now()
-			got, err := s.claimBefore(ctx, "computer", begin.Add(tc.wait))
+			var last time.Time
+			if tc.wait != 0 {
+				last = begin.Add(tc.wait)
+			}
+			got, err := s.claimBefore(ctx, "computer", last)
 			var failure *delivery.Failure
 			if tc.code == "" && (err != nil || got != ProfileClaim(f)) || tc.code != "" && (got != nil || !errors.As(err, &failure) || failure.Code != tc.code) {
 				t.Fatal(got, err)
 			}
-			if tc.claims != 0 && claims != tc.claims || time.Since(begin) > 4*time.Second {
+			if (tc.claims != 0 || tc.wait < 0) && claims != tc.claims || f.closed != tc.closed || time.Since(begin) > 4*time.Second {
 				t.Fatal("claims", claims, time.Since(begin))
 			}
 		})

@@ -76,7 +76,7 @@ type slotted struct {
 }
 
 // prepare gets the site under the promotion lease and returns until when the
-// claim of the profile may be asked for again.
+// claim of the profile may be won. Zero is no such time: one claim, at once.
 type prepare func(context.Context, client.ClosedSite) (time.Time, error)
 
 // local finds the profile of that home by itself. No path, identity or asserted
@@ -290,18 +290,26 @@ func (s *initiatorState) exclude(ctx context.Context, o *LocalOwners, state stri
 }
 
 // claimBefore asks for the lifetime lock at once, and again while another holds
-// it, but not after last: an engine ends just after its desktop. Every other
-// refusal is final.
+// it: an engine ends just after its desktop. Every other refusal is final. last
+// is the end of the Quit, and a claim that was won after it is given back. A zero
+// last is a desktop that was closed already, whose engine is not waited for.
 func (s *initiatorState) claimBefore(ctx context.Context, computer string, last time.Time) (ProfileClaim, error) {
+	late := func(margin time.Duration) bool { return !last.IsZero() && !time.Now().Add(margin).Before(last) }
 	for {
+		if late(0) {
+			return nil, coded(delivery.ProfileBusy, context.DeadlineExceeded)
+		}
 		claim, err := s.claim(ctx, computer)
 		if err == nil && claim != nil {
+			if late(0) {
+				return nil, coded(delivery.ProfileBusy, context.DeadlineExceeded, claim.Close())
+			}
 			return claim, nil
 		}
 		if !descriptor.Held(err) {
 			return nil, coded(delivery.ProfileUnsafe, err)
 		}
-		if !time.Now().Add(promotionPause).Before(last) {
+		if last.IsZero() || late(promotionPause) {
 			return nil, coded(delivery.ProfileBusy, err)
 		}
 		if ended := (Clock{}).Sleep(ctx, promotionPause); ended != nil {

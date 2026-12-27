@@ -98,7 +98,7 @@ func TestInstallationPreparesInOneOrder(t *testing.T) {
 		live    bool
 		fails   map[string]delivery.Code
 		closure updater.Closure
-		late    string // the clock passes the preflight at this event
+		late    string // the clock passes every limit at this event
 		claim   delivery.Code
 		events  []string
 		code    delivery.Code
@@ -116,6 +116,7 @@ func TestInstallationPreparesInOneOrder(t *testing.T) {
 		{name: "the desktop changed", live: true, fails: map[string]delivery.Code{"confirm": delivery.DesktopChanged}, events: live[:7], code: delivery.DesktopChanged},
 		{name: "the desktop stays", live: true, fails: map[string]delivery.Code{"exit": delivery.ExitUnconfirmed}, events: live, code: delivery.ExitUnconfirmed, unknown: true},
 		{name: "the receipt is the old one", live: true, closure: stale, events: live, code: delivery.QuitUnconfirmed, unknown: true},
+		{name: "the closure came too late", live: true, late: "exit", events: live, code: delivery.QuitUnconfirmed, unknown: true},
 		{name: "the profile is held", claim: delivery.ProfileBusy, events: append(slices.Clone(closed), "claim"), code: delivery.ProfileBusy},
 		{name: "the profile is held after the Quit", live: true, claim: delivery.ProfileBusy, events: append(slices.Clone(live), "claim"), code: delivery.ProfileBusy},
 	} {
@@ -124,7 +125,7 @@ func TestInstallationPreparesInOneOrder(t *testing.T) {
 			site := &siteFake{live: tc.live, fails: tc.fails, closure: tc.closure}
 			site.on = func(name string) {
 				if name == tc.late {
-					now = now.Add(updater.PreflightBudget)
+					now = now.Add(max(updater.PreflightBudget, updater.QuitWait))
 				}
 			}
 			session := updater.RequestClosedUpdate()
@@ -164,12 +165,12 @@ func TestInstallationPreparesInOneOrder(t *testing.T) {
 			if site.signals != want {
 				t.Fatalf("%d signals, want %d", site.signals, want)
 			}
-			wait := time.Duration(0)
+			var last time.Time
 			if tc.live {
-				wait = updater.QuitWait
+				last = now.Add(updater.QuitWait)
 			}
-			if slices.Contains(events, "claim") && until.Sub(now) != wait {
-				t.Fatal("claims until", until.Sub(now))
+			if slices.Contains(events, "claim") && !until.Equal(last) {
+				t.Fatal("claims until", until)
 			}
 			if again, err := installation.Run(t.Context(), ApplyCommand{Session: &copy, Source: before, Path: "/archive", Manifest: []byte(readyManifest)}); again != nil || err == nil || len(site.events) != len(events) {
 				t.Fatal("the command was spent twice")

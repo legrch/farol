@@ -14,7 +14,7 @@ import (
 
 // Installation owns one invocation from outside the application. WithOwner opens
 // what was selected, takes the promotion lease and calls prepare; then it claims
-// the profile, asking again until the time that prepare returned, and calls run
+// the profile, once or again until the time that prepare returned, and calls run
 // under every claim. It returns only once teardown of this invocation is complete.
 type Installation struct {
 	WithOwner func(ctx context.Context, session *updater.ClosedCommand, prepare func(context.Context, client.ClosedSite) (time.Time, error), run func(context.Context, LocalUpdate) error) error
@@ -98,11 +98,11 @@ func (s Installation) prepare(ctx context.Context, cmd ApplyCommand, site client
 	if err := site.Pending(ctx); err != nil {
 		return none, err
 	}
-	now := s.Now()
-	if !now.Before(deadline) {
+	if !s.Now().Before(deadline) {
 		return none, delivery.Refuse(delivery.PreflightExpired)
 	}
-	until := now
+	// Without a Quit nothing is about to end, so the claim is not waited for.
+	var until time.Time
 	if desktop != nil {
 		cmd.report(updater.Quitting)
 		until = s.Now().Add(updater.QuitWait)
@@ -112,7 +112,7 @@ func (s Installation) prepare(ctx context.Context, cmd ApplyCommand, site client
 		if err != nil {
 			return none, err
 		}
-		if !cmd.Session.ConfirmQuit(closure) {
+		if !s.Now().Before(until) || !cmd.Session.ConfirmQuit(closure) {
 			return none, delivery.Uncertain(delivery.QuitUnconfirmed)
 		}
 	}

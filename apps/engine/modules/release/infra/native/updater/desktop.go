@@ -145,11 +145,15 @@ func (t *site) Quit(ctx context.Context, until time.Time, permit func() bool) (u
 	if err := t.quit(t.pid); err != nil && !errors.Is(err, unix.ESRCH) {
 		return zero, coded(delivery.ExitUnconfirmed, err)
 	}
+	// The exit, the closure and its second look at the process share one end.
+	ctx, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	t.gone.until = until
 	if err := t.live.WaitExit(ctx, until); err != nil {
 		return zero, coded(delivery.ExitUnconfirmed, err)
 	}
 	closure, err := t.live.Closure(ctx, &t.gone)
-	if err != nil {
+	if err = join(false, err, bound(ctx, until, time.Now)); err != nil {
 		return zero, coded(delivery.QuitUnconfirmed, err)
 	}
 	return closure, nil

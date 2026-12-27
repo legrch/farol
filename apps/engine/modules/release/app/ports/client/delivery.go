@@ -62,7 +62,7 @@ type ClosedSite interface {
 	Desktop(context.Context) (*updater.QuitRequest, error)
 	// Quit compares that desktop with its marker again, asks once for permission and
 	// then sends its one normal Quit. The closure proves the end of that desktop
-	// before until. After permission was given no error says that nothing happened.
+	// before until, which bounds the claim of the profile too. After permission was given no error says that nothing happened.
 	Quit(ctx context.Context, until time.Time, permit func() bool) (updater.Closure, error)
 }
 
