@@ -115,21 +115,27 @@ in the state directory, for diagnostics only; a write that fails decides
 nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
-`desktop/continuity` serves this as `chat.session.open`, `restore`, `delete` and
-`next`. A `restore` or a `delete` answers with a job number at once and its
-result comes on the queue that the desktop polls with `next`, as does each stored
-state that a task shows. A lost channel leaves the call unknown: what it stored
-stays for the next start. The close waits for the calls under way. Without the
-core nothing is restored or deleted. Tests that drive the bridge against it on
-any platform use `tests/fixtures/context-session`: `farol serve` takes a state
-directory only with a macOS profile.
+The engine runs this itself; a host only asks for it, without arguments.
+`contracts/continuity` publishes it, and [the task module](../task/README.md)
+serves it as `task.context.recover` and `task.context.delete` and copies what it
+found into its registry. `app/services/session` asks the launch root once per
+engine whether a record stands in the fence, one it cannot list counting as
+standing. Where none does, the store is not opened, read or changed. Where one
+does, `Continuity.Restore` runs as above with the registry's task IDs, saying
+whether the registry was read, so only a summary that may have left stays fenced.
 
-A launch asks Go whether a record stands in the fence
-(`computer.launch.observe`). Where none does, no context session is opened and
-the store stays as an earlier build left it, until a task is closed: the session
-is then opened and that task's context deleted. Where one does, or Go does not
-say, the context owner starts and reconciles as above, so only a summary that
-may have left stays fenced.
+The owner, profile and model that the stored contexts are keyed by are constants
+of that package: a changed value loses them.
+
+The engine keeps the conclusion, which the connector's start gate and the
+connection check read through `contracts/continuity`. A recovery that failed or
+was cut off concludes nothing, and the connector is refused. A second call
+answers the state and runs nothing again. A deletion is refused for a task that
+is still in the registry; a store that the recovery left alone is opened for it.
+The close lets no recovery or deletion start, cancels one under way at its waits
+and joins it before the store and the claim go. Tests that drive the desktop's
+client against it on any platform use `tests/fixtures/context-session`: `farol
+serve` takes a state directory only with a macOS profile.
 
 ## Saved conversation record
 

@@ -228,8 +228,18 @@ stored file from `open` to the end of the run. It holds the
 committed state in memory and takes one change at a time: the domain gives the
 next state, the repository saves it, and only then is it what the service holds
 and answers. A change that leaves the file as it is saves nothing. The adapter is
-`desktop/registry`; none of its methods is concurrent, so answers leave in the
-order of their revisions.
+`desktop/registry`; no `task.registry.*` method is concurrent, so their answers
+leave in the order of their revisions.
+
+`task.context.recover` and `task.context.delete` are the two that are concurrent:
+both may wait 30 seconds for the execution fence, so the desktop gives them 45
+and loses one that is late alone. `recover` asks Chat through `infra/peer` for
+what an earlier version kept of the tasks' conversations
+([Chat](../chat/README.md)), writes each task's context that changed and answers
+the state; a context that cannot be read is shown blocked. `delete` removes that
+of one task, and only of one that is no longer in the registry. The registry's
+seal lets neither start, cancels and joins one under way, and nothing is written
+after it.
 
 Go reads one request after the other, so any request waits behind a running
 save. A `read`, `steps` or `task.model.resolve` that is not
