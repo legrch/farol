@@ -1,11 +1,14 @@
 package updater
 
 import (
+	"context"
 	"os"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/channel"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"golang.org/x/sys/unix"
 )
 
@@ -60,4 +63,58 @@ func (c OwnedCustody) AdmitClosed(borrowed client.UpdaterFiles, l client.Updater
 	}
 	a.transferred = held.slot
 	return a, nil
+}
+
+var _ client.OwnedExchange = OwnedSender{}
+
+// OwnedSender performs one exchange while lending the caller's two owners.
+// Start must synchronously transfer the borrowed descriptors to one trusted child
+// and return its measured identity. Defer both original closes even on failure.
+// StartOwned closes the originals before continuation on the success path.
+type OwnedSender struct {
+	Promotion *lock.Lease
+	Slot      *lock.Slot
+	Start     func(context.Context, []*os.File) (release.HelperSelfIdentity, error)
+}
+
+func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected release.HelperIdentity,
+	before func(context.Context, release.HelperSelfIdentity) error,
+	confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) (result error) {
+	if ctx == nil || s.Promotion == nil || s.Slot == nil || s.Start == nil || before == nil || confirm == nil {
+		return fail(false)
+	}
+	if err := s.Promotion.WithFile(ctx, func(_ *os.File, actual lock.Identity) error {
+		if expected.Device != actual.Device || expected.Inode != actual.Inode {
+			return fail(false)
+		}
+		return nil
+	}); err != nil {
+		return fail(false, err)
+	}
+	parent, err := channel.NewParent()
+	if err != nil {
+		return fail(false, err)
+	}
+	started := false
+	defer func() { result = join(started, result, parent.Close()) }()
+	var identity release.HelperSelfIdentity
+	err = lock.StartOwned(ctx, s.Promotion, s.Slot,
+		func(active context.Context, promotion, slot *os.File) ([]byte, error) {
+			return parent.Exchange(active, request, func(req, ack, continuation *os.File) error {
+				started = true
+				var err error
+				identity, err = s.Start(active, []*os.File{req, ack, promotion, continuation, nil, nil, slot})
+				if err != nil {
+					return err
+				}
+				if identity.PID <= 1 || identity.ProcessStart == "" {
+					return fail(true)
+				}
+				return active.Err()
+			}, func() error { return before(active, identity) })
+		},
+		func(active context.Context, ack []byte) ([]byte, error) { return confirm(active, identity, ack) },
+		func(active context.Context, frame []byte) error { return parent.Continue(active, frame) },
+	)
+	return join(started, err)
 }

@@ -76,9 +76,24 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 	helper := release.HelperSelfIdentity{PID: int64(pid), ProcessStart: "helper"}
 	l := Launch{OperationID: op.ID, Status: "terminal", PID: &pid, Closed: true, Correlated: true, Phase: ClosedPredecessorReady, Released: true, Continued: true, Exit: &LaunchExit{Code: &zero, Terminal: &Outcome{OperationID: op.ID, Kind: Succeeded, Phase: "verified"}}}
 	result := ClosedResult{Operation: op, Original: helper, Exited: helper, Launch: l, Installed: op.Target, Before: proof, After: proof}
+	begin := func(c *ClosedCommand) bool {
+		if !c.AdmitClosure(absent, proof, proof) {
+			return false
+		}
+		copy := *c
+		got, ok := c.BeginHandoff()
+		_, replay := copy.BeginHandoff()
+		return ok && got == proof && !replay
+	}
+	for _, started := range []bool{false, true} {
+		c := command()
+		if !begin(c) || (started && !c.AllowSend(op, helper, proof)) || c.EndHandoff(false) || c.AllowSend(op, helper, proof) || c.EndHandoff(true) || c.Verified(result) {
+			t.Fatal("failed handoff became verified")
+		}
+	}
 	sent := func() *ClosedCommand {
 		c := command()
-		if !c.AdmitClosure(absent, proof, proof) || !c.AllowSend(op, helper, proof) || c.AllowSend(op, helper, proof) {
+		if !begin(c) || !c.AllowSend(op, helper, proof) || c.AllowSend(op, helper, proof) || c.Verified(result) || !c.EndHandoff(true) {
 			t.Fatal("wrong send count")
 		}
 		return c
@@ -109,7 +124,7 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 		}
 		if changed.Before != proof {
 			c := command()
-			if !c.AdmitClosure(absent, proof, proof) || c.AllowSend(op, helper, changed.Before) || c.AllowSend(op, helper, proof) {
+			if !begin(c) || c.AllowSend(op, helper, changed.Before) || c.AllowSend(op, helper, proof) {
 				t.Error("wrong pre-send admission", name)
 			}
 		}

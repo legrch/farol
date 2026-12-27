@@ -3,6 +3,8 @@ package channel
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"strconv"
 	"sync"
@@ -628,4 +630,289 @@ func TestRequestNativeCloseJoinsRetainedCall(t *testing.T) {
 		t.Fatal("close did not join retained call")
 	}
 	closed(t, input)
+}
+
+// parentFixture duplicates the borrowed child descriptors while start is active.
+// Its independent descriptors model a child process; it never retains parent ends.
+type parentFixture struct {
+	request, ack, continuation *os.File
+}
+
+func parentDup(t *testing.T, f *os.File) *os.File {
+	t.Helper()
+	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy := os.NewFile(uintptr(fd), "fixture")
+	t.Cleanup(func() { _ = copy.Close() })
+	return copy
+}
+
+func (f *parentFixture) start(t *testing.T) func(*os.File, *os.File, *os.File) error {
+	t.Helper()
+	return func(request, ack, continuation *os.File) error {
+		files := []*os.File{request, ack, continuation}
+		for i := range files {
+			a, err := files[i].Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for j := 0; j < i; j++ {
+				b, err := files[j].Stat()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if os.SameFile(a, b) {
+					t.Fatal("child channels share a pipe")
+				}
+			}
+		}
+		f.request, f.ack, f.continuation = parentDup(t, request), parentDup(t, ack), parentDup(t, continuation)
+		return nil
+	}
+}
+
+func parentContext(t *testing.T, duration time.Duration) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), duration)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+type parentChildResult struct {
+	request []byte
+	err     error
+}
+
+func parentChild(f *parentFixture, ack []byte, seal bool) <-chan parentChildResult {
+	result := make(chan parentChildResult, 1)
+	go func() {
+		_ = f.request.SetReadDeadline(time.Now().Add(2 * time.Second))
+		request, err := io.ReadAll(f.request)
+		if err == nil && len(ack) > 0 {
+			_, err = f.ack.Write(ack)
+		}
+		if seal {
+			_ = f.ack.Close()
+		}
+		result <- parentChildResult{request: request, err: err}
+	}()
+	return result
+}
+
+func parentReceive(t *testing.T, result <-chan parentChildResult) parentChildResult {
+	t.Helper()
+	select {
+	case got := <-result:
+		return got
+	case <-time.After(3 * time.Second):
+		t.Fatal("child fixture did not finish")
+		return parentChildResult{}
+	}
+}
+
+func TestParentExchangeBoundariesAndContinue(t *testing.T) {
+	for _, size := range []int{1, 8192} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			p, err := NewParent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Close() })
+			copy := *p
+			f := &parentFixture{}
+			request := bytes.Repeat([]byte{'r'}, size)
+			ack := bytes.Repeat([]byte{'a'}, 4096)
+			var child <-chan parentChildResult
+			admitted := false
+			got, err := p.Exchange(parentContext(t, time.Second), request, func(r, a, c *os.File) error {
+				if err := f.start(t)(r, a, c); err != nil {
+					return err
+				}
+				child = parentChild(f, ack, true)
+				return nil
+			}, func() error { admitted = true; return nil })
+			if err != nil || !admitted || !bytes.Equal(got, ack) {
+				t.Fatalf("exchange: ack=%d admitted=%v err=%v", len(got), admitted, err)
+			}
+			result := parentReceive(t, child)
+			if result.err != nil || !bytes.Equal(result.request, request) {
+				t.Fatalf("request len=%d err=%v", len(result.request), result.err)
+			}
+			if _, err := copy.Exchange(parentContext(t, time.Second), request, f.start(t), func() error { return nil }); err == nil {
+				t.Fatal("copied owner replayed exchange")
+			}
+			frame := []byte("continue")
+			if err := p.Continue(parentContext(t, time.Second), frame); err != nil {
+				t.Fatal(err)
+			}
+			_ = f.continuation.SetReadDeadline(time.Now().Add(time.Second))
+			received, err := io.ReadAll(f.continuation)
+			if err != nil || !bytes.Equal(received, frame) {
+				t.Fatalf("continuation %q: %v", received, err)
+			}
+			if err := copy.Continue(parentContext(t, time.Second), frame); err == nil {
+				t.Fatal("copied owner replayed continuation")
+			}
+		})
+	}
+}
+
+func TestParentRefusalWritesNothing(t *testing.T) {
+	p, err := NewParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	f := &parentFixture{}
+	refused := errors.New("refused")
+	var child <-chan parentChildResult
+	got, err := p.Exchange(parentContext(t, time.Second), []byte("request"), func(r, a, c *os.File) error {
+		if err := f.start(t)(r, a, c); err != nil {
+			return err
+		}
+		child = parentChild(f, nil, false)
+		return nil
+	}, func() error { return refused })
+	if err == nil || len(got) != 0 {
+		t.Fatalf("refusal accepted: %q %v", got, err)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result := parentReceive(t, child)
+	if result.err != nil || len(result.request) != 0 {
+		t.Fatalf("request after refusal: %q %v", result.request, result.err)
+	}
+	_ = f.continuation.SetReadDeadline(time.Now().Add(time.Second))
+	continuation, err := io.ReadAll(f.continuation)
+	if err != nil || len(continuation) != 0 {
+		t.Fatalf("continuation after refusal: %q %v", continuation, err)
+	}
+	if err := p.Continue(parentContext(t, time.Second), []byte("continue")); err == nil {
+		t.Fatal("continued after refusal")
+	}
+}
+
+func TestParentRejectsInvalidRequestAndPrematureContinue(t *testing.T) {
+	for _, size := range []int{0, 8193} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			p, err := NewParent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Close() })
+			started := false
+			_, err = p.Exchange(parentContext(t, time.Second), make([]byte, size), func(*os.File, *os.File, *os.File) error { started = true; return nil }, func() error { return nil })
+			if err == nil || started {
+				t.Fatalf("invalid request accepted, started=%v err=%v", started, err)
+			}
+		})
+	}
+	p, err := NewParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if err := p.Continue(parentContext(t, time.Second), []byte("continue")); err == nil {
+		t.Fatal("continued before exchange")
+	}
+}
+
+func TestParentAcknowledgementRequiresBoundedExactEOF(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size int
+		seal bool
+	}{{"empty", 0, true}, {"oversized", 4097, true}, {"withheld EOF", 1, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := NewParent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Close() })
+			f := &parentFixture{}
+			var child <-chan parentChildResult
+			started := time.Now()
+			got, err := p.Exchange(parentContext(t, 100*time.Millisecond), []byte("request"), func(r, a, c *os.File) error {
+				if err := f.start(t)(r, a, c); err != nil {
+					return err
+				}
+				child = parentChild(f, bytes.Repeat([]byte{'a'}, tc.size), tc.seal)
+				return nil
+			}, func() error { return nil })
+			if err == nil || len(got) != 0 {
+				t.Fatalf("invalid acknowledgement accepted: %d %v", len(got), err)
+			}
+			if tc.name == "withheld EOF" && time.Since(started) < 70*time.Millisecond {
+				t.Fatal("accepted acknowledgement before EOF or deadline")
+			}
+			if time.Since(started) > 2*time.Second {
+				t.Fatal("exchange exceeded bound")
+			}
+			result := parentReceive(t, child)
+			if !bytes.Equal(result.request, []byte("request")) {
+				t.Fatalf("request %q: %v", result.request, result.err)
+			}
+			if err := p.Continue(parentContext(t, time.Second), []byte("continue")); err == nil {
+				t.Fatal("continued after failed exchange")
+			}
+		})
+	}
+}
+
+func TestParentRequiresDeadlineAndPreservesExchangeDeadline(t *testing.T) {
+	t.Run("deadline required", func(t *testing.T) {
+		p, err := NewParent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Close() })
+		started := false
+		_, err = p.Exchange(context.Background(), []byte("request"), func(*os.File, *os.File, *os.File) error {
+			started = true
+			return nil
+		}, func() error { return nil })
+		if err == nil || started {
+			t.Fatalf("unbounded exchange: started=%v err=%v", started, err)
+		}
+	})
+	t.Run("original deadline", func(t *testing.T) {
+		p, err := NewParent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Close() })
+		f := &parentFixture{}
+		var child <-chan parentChildResult
+		ctx := parentContext(t, 100*time.Millisecond)
+		_, err = p.Exchange(ctx, []byte("request"), func(r, a, c *os.File) error {
+			if err := f.start(t)(r, a, c); err != nil {
+				return err
+			}
+			child = parentChild(f, []byte("ack"), true)
+			return nil
+		}, func() error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parentReceive(t, child); got.err != nil {
+			t.Fatal(got.err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+			t.Fatal("exchange deadline did not expire")
+		}
+		if err := p.Continue(parentContext(t, time.Second), []byte("continue")); err == nil {
+			t.Fatal("continued after exchange deadline")
+		}
+		_ = p.Close()
+		_ = f.continuation.SetReadDeadline(time.Now().Add(time.Second))
+		got, err := io.ReadAll(f.continuation)
+		if err != nil || len(got) != 0 {
+			t.Fatalf("late continuation %q: %v", got, err)
+		}
+	})
 }

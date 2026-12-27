@@ -230,3 +230,207 @@ func requestGuardCode(code string) string {
 	}
 	return "request_" + code
 }
+
+// Parent owns the three pipes of one helper exchange. Copies share state. Start
+// borrows the child ends only until it returns; it must arrange any inheritance
+// before returning. This transport does not launch or authenticate a peer.
+type Parent struct {
+	state *parentState
+}
+
+type parentState struct {
+	mu                                            sync.Mutex
+	active                                        sync.WaitGroup
+	closed, busy, exchanged, succeeded, continued bool
+	until                                         time.Time
+	cancel                                        context.CancelFunc
+	request, frames                               *Channels
+	childRequest, childAck, childContinue         *os.File
+	closeOnce                                     sync.Once
+	closeErr                                      error
+}
+
+// NewParent constructs unique request, ACK and continuation pipes.
+func NewParent() (*Parent, error) {
+	var files []*os.File
+	pipe := func() (*os.File, *os.File, error) {
+		r, w, err := os.Pipe()
+		if err == nil {
+			files = append(files, r, w)
+		}
+		return r, w, err
+	}
+	fail := func(err error) (*Parent, error) {
+		for _, f := range files {
+			err = errors.Join(err, f.Close())
+		}
+		return nil, err
+	}
+	rReq, wReq, err := pipe()
+	if err != nil {
+		return fail(err)
+	}
+	rAck, wAck, err := pipe()
+	if err != nil {
+		return fail(err)
+	}
+	rCont, wCont, err := pipe()
+	if err != nil {
+		return fail(err)
+	}
+	// Take consumes its arguments even on failure; exclude them from cleanup
+	// before transferring ownership.
+	files = []*os.File{rReq, wAck, rCont, rAck, wCont}
+	req, err := Take(wReq, nil)
+	if err != nil {
+		return fail(err)
+	}
+	files = []*os.File{rReq, wAck, rCont}
+	frames, err := Take(wCont, rAck)
+	if err != nil {
+		return fail(errors.Join(err, req.Close()))
+	}
+	return &Parent{state: &parentState{request: req, frames: frames, childRequest: rReq, childAck: wAck, childContinue: rCont}}, nil
+}
+
+func (s *parentState) begin(ctx context.Context, exchange bool) (context.Context, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.busy || (exchange && s.exchanged) || (!exchange && (!s.succeeded || s.continued)) {
+		return nil, failure("parent_state", false)
+	}
+	if exchange {
+		s.exchanged = true
+	} else {
+		s.continued = true
+	}
+	if ctx == nil {
+		return nil, failure("bounds", false)
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return nil, failure("bounds", false)
+	}
+	if exchange {
+		s.until = deadline
+	} else if s.until.Before(deadline) {
+		deadline = s.until
+	}
+	bounded, cancel := context.WithDeadline(ctx, deadline)
+	s.cancel = cancel
+	s.busy = true
+	s.active.Add(1)
+	return bounded, nil
+}
+
+func (s *parentState) end() {
+	s.mu.Lock()
+	s.cancel()
+	s.cancel = nil
+	s.busy = false
+	s.mu.Unlock()
+	s.active.Done()
+}
+
+func (s *parentState) closeChildren() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var err error
+	for _, f := range []*os.File{s.childRequest, s.childAck, s.childContinue} {
+		if f != nil {
+			err = errors.Join(err, f.Close())
+		}
+	}
+	s.childRequest, s.childAck, s.childContinue = nil, nil, nil
+	return err
+}
+
+// Exchange makes exactly one bounded request and reads a bounded ACK to EOF.
+// Admit runs after start and child-end cleanup, immediately before request I/O.
+func (p *Parent) Exchange(ctx context.Context, request []byte, start func(request, ack, continuation *os.File) error, admit func() error) ([]byte, error) {
+	if p == nil || p.state == nil {
+		return nil, failure("parent_closed", false)
+	}
+	s := p.state
+	ctx, err := s.begin(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	defer s.end()
+	if len(request) < 1 || len(request) > maxRequest || start == nil || admit == nil {
+		return nil, errors.Join(failure("parent_arguments", false), s.closeChildren())
+	}
+	request = append([]byte(nil), request...)
+	if err = parentBounds(ctx, s.until); err != nil {
+		return nil, errors.Join(err, s.closeChildren())
+	}
+	err = start(s.childRequest, s.childAck, s.childContinue)
+	err = errors.Join(err, s.closeChildren())
+	if err != nil {
+		return nil, err
+	}
+	if err = parentBounds(ctx, s.until); err != nil {
+		return nil, err
+	}
+	if err = admit(); err != nil {
+		return nil, err
+	}
+	if err = s.request.state.emit(ctx, s.until, request, maxRequest); err != nil {
+		return nil, err
+	}
+	ack, err := s.frames.AwaitContinue(ctx, s.until)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.closed || parentBounds(ctx, s.until) != nil {
+		s.mu.Unlock()
+		return nil, failure("parent_bounds", false, ctx.Err())
+	}
+	s.succeeded = true
+	s.mu.Unlock()
+	return ack, nil
+}
+
+func parentBounds(ctx context.Context, until time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !time.Now().Before(until) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// Continue sends one bounded frame under the original or earlier deadline.
+func (p *Parent) Continue(ctx context.Context, frame []byte) error {
+	if p == nil || p.state == nil {
+		return failure("parent_closed", false)
+	}
+	s := p.state
+	ctx, err := s.begin(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer s.end()
+	return s.frames.Emit(ctx, s.until, frame)
+}
+
+// Close cancels active I/O and releases every remaining pipe.
+func (p *Parent) Close() error {
+	if p == nil || p.state == nil {
+		return failure("parent_closed", false)
+	}
+	s := p.state
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		if s.cancel != nil {
+			s.cancel()
+		}
+		s.mu.Unlock()
+		s.active.Wait()
+		s.closeErr = errors.Join(s.closeChildren(), s.request.Close(), s.frames.Close())
+	})
+	return s.closeErr
+}
