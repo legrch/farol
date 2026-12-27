@@ -1,0 +1,185 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "chat/v1/conversation.proto";
+import "chat/v1/operation.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The prepared ChatGPT task. The desktop app shows the preview, picks the files
+// and drives the page between the calls. No answer and no code carries a prompt
+// or a file name, save the facts of the files a preparation copied and the one
+// Send that a submit permits.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there without the word Chat, and the same JSON fields.
+service TaskService {
+  // Removes what an earlier run left, once at the start of the app.
+  rpc Recover(TaskRecover) returns (TaskRecovered) {
+    option (farol.method.v1.outer_name) = "chat.task.recover";
+  }
+  // Says whether a preview may be made and what the named one is worth. It
+  // gives nothing up.
+  rpc Current(TaskCurrent) returns (TaskVerdict) {
+    option (farol.method.v1.outer_name) = "chat.task.current";
+  }
+  // Holds one preview. It may wait for the files to be copied.
+  rpc Prepare(TaskPrepare) returns (TaskPrepared) {
+    option (farol.method.v1.outer_name) = "chat.task.prepare";
+  }
+  // Is what a Send of attachments waits for. It permits the one Send only where
+  // it says granted.
+  rpc Submit(TaskSubmit) returns (TaskSubmitted) {
+    option (farol.method.v1.outer_name) = "chat.task.submit";
+  }
+  // Keeps how the page of a granted Send ended.
+  rpc Finish(TaskFinish) returns (TaskFinished) {
+    option (farol.method.v1.outer_name) = "chat.task.finish";
+  }
+  // Gives a preview up.
+  rpc Cancel(TaskCancel) returns (TaskCancelled) {
+    option (farol.method.v1.outer_name) = "chat.task.cancel";
+  }
+}
+
+message TaskRecover {}
+
+message TaskRecovered {}
+
+message TaskWorkspace {
+  string workspace_id = 1;
+  bool identified = 2;
+}
+
+message TaskSettings {
+  bool review_required = 1;
+  // The digest of the verified ChatGPT record.
+  optional string account = 2;
+  optional string account_build_id = 3;
+  uint64 computer_generation = 4;
+  optional string verified_workspace_id = 5;
+  optional uint64 verified_generation = 6;
+  repeated TaskWorkspace workspaces = 7;
+}
+
+// What only the desktop app knows.
+message TaskFacts {
+  string build_id = 1;
+  // Absent while the saved settings cannot be read.
+  TaskSettings settings = 2;
+}
+
+message TaskCurrent {
+  string kind = 1;
+  // The preview on screen, absent when there is none.
+  optional string operation_id = 2;
+  optional string workspace_id = 3;
+  // The preview the desktop still shows, of either kind.
+  optional string shown_id = 4;
+  TaskFacts facts = 5;
+}
+
+message TaskVerdict {
+  // Why a new preview may not be made.
+  optional string refusal = 1;
+  // Why the named preview may not be sent.
+  optional string code = 2;
+  bool drop = 3;
+  bool stands = 4;
+  bool confirmable = 5;
+}
+
+message TaskPath {
+  string path = 1;
+}
+
+message TaskPrepare {
+  string operation_id = 1;
+  string kind = 2;
+  optional string workspace_id = 3;
+  optional string shown_id = 4;
+  TaskFacts facts = 5;
+  // At most 4.
+  repeated TaskPath paths = 6;
+}
+
+// A private copy of a selected file.
+message TaskFile {
+  string name = 1;
+  string mime_type = 2;
+  uint64 bytes = 3;
+  string sha256 = 4;
+  string staged_path = 5;
+}
+
+message TaskPrepared {
+  string expires_at = 1;
+  repeated TaskFile files = 2;
+}
+
+message TaskSubmit {
+  string operation_id = 1;
+  TaskFacts facts = 2;
+  // The saved conversation is still the one the preview was made beside.
+  bool saved = 3;
+}
+
+// What the page is given.
+message TaskSend {
+  string prompt = 1;
+  repeated TaskFile files = 2;
+}
+
+message TaskSubmitted {
+  bool granted = 1;
+  // Present where granted.
+  TaskSend send = 2;
+  optional string code = 3;
+  // The preview was given up, and what became of it.
+  TaskCancelled dropped = 4;
+}
+
+message TaskPage {
+  // The page that ran the task is still there.
+  bool routed = 1;
+  // What that page gave, absent for none.
+  optional string address = 2;
+}
+
+message TaskFinish {
+  string operation_id = 1;
+  string state = 2;
+  optional string code = 3;
+  uint64 delta_count = 4;
+  uint64 observed_characters = 5;
+  // Absent where the saved conversation may not be changed.
+  TaskPage page = 6;
+}
+
+// What became of each of the three: the copies, the saved conversation and the
+// ledger's result.
+message TaskFinished {
+  // The private copies are gone.
+  bool removed = 1;
+  Saved saved = 2;
+  // The conversation was not kept, and whether it may have been written.
+  optional string saved_failure = 3;
+  OperationRecord record = 4;
+  // The result was not kept, and whether it may have been written.
+  optional string record_failure = 5;
+}
+
+message TaskCancel {
+  string operation_id = 1;
+  // Leave the ledger's record to the next start.
+  bool keep_record = 2;
+}
+
+message TaskCancelled {
+  bool removed = 1;
+  // The record was not discarded, and whether it may have been written.
+  optional string discard = 2;
+  optional string code = 3;
+}

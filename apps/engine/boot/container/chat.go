@@ -27,7 +27,6 @@ import (
 	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
 	retirementdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
-	taskdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/task"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -41,6 +40,7 @@ import (
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/intent"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/contracts/intent"
@@ -223,7 +223,7 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 
 func readOnlyMethods(owner *chatread.Service) func() map[string]envelope.Method {
 	return func() map[string]envelope.Method {
-		return readdesktop.Methods(owner, readdesktop.Mapping{Facts: taskdesktop.Facts, Models: turndesktop.ModelPolicy, Capture: turndesktop.WireCapture})
+		return readdesktop.Methods(owner, readdesktop.Mapping{Facts: taskrpc.Facts, Models: turndesktop.ModelPolicy, Capture: turndesktop.WireCapture})
 	}
 }
 

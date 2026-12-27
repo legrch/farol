@@ -10,7 +10,7 @@ import (
 )
 
 var removing = invocation.Call[wire.Empty, *chatv1.Saved]{
-	Request: "Empty", Response: "ChatSaved", Ended: ended[wire.Empty], Result: shown,
+	Request: "Empty", Response: "ChatSaved", Ended: ended[wire.Empty], Result: answered,
 }
 
 // Remove is the owner's reset.
@@ -19,7 +19,7 @@ func (s *Server) Remove(ctx context.Context, _ *chatv1.SavedRemove) (*chatv1.Sav
 	if err != nil {
 		return nil, err
 	}
-	out := told(answer.Known)
+	out := Message(answer.Known)
 	out.Dismissed = optional(answer.Dismissed)
 	return out, nil
 }

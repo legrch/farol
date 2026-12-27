@@ -44,17 +44,16 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	})
 }
 
-// Told is the wire spelling of what is known of the conversation. The prepared
-// task answers with the same one.
-func Told(known client.Known) wire.ChatSaved { return spelled(told(known)) }
-
-func told(known client.Known) *chatv1.Saved {
+// Message is what is known of the conversation in the contract. The prepared
+// task answers with it too.
+func Message(known client.Known) *chatv1.Saved {
 	return &chatv1.Saved{View: string(known.State), Continuity: string(known.Continuity), Refusal: optional(string(known.Refusal))}
 }
 
-func shown(out *chatv1.Saved) (any, error) { return spelled(out), nil }
+func answered(out *chatv1.Saved) (any, error) { return Shown(out), nil }
 
-func spelled(out *chatv1.Saved) wire.ChatSaved {
+// Shown is what is known of the conversation as the wire spells it.
+func Shown(out *chatv1.Saved) wire.ChatSaved {
 	answer := wire.ChatSaved{View: out.GetView(), Continuity: out.GetContinuity(), Refusal: out.Refusal, Address: out.Address, Dismissed: out.Dismissed}
 	if out.GetSetAside() {
 		answer.SetAside = &out.SetAside

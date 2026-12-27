@@ -9,11 +9,13 @@ import (
 	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	dispatchapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/archive"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/check"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
 	dispatchrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/dispatch"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
+	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,11 +30,13 @@ type ChatServices struct {
 	Saved      *savedapp.Service
 	Checks     *checkapp.Service
 	Sender     *dispatchapp.Service
+	Tasks      *taskapp.Service
 }
 
 // Chat is the calls of services.
 func Chat(services ChatServices) invocation.Group {
 	records := checkrpc.Mapping{Record: operationrpc.Message, Shown: operationrpc.Shown}
+	tasks := taskrpc.Mapping{Record: operationrpc.Message, ShownRecord: operationrpc.Shown, Saved: conversationrpc.Message, ShownSaved: conversationrpc.Shown}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)
@@ -40,6 +44,7 @@ func Chat(services ChatServices) invocation.Group {
 			conversationrpc.New(services.Saved).Register(server)
 			checkrpc.New(services.Checks, records).Register(server)
 			dispatchrpc.New(services.Sender).Register(server)
+			taskrpc.New(services.Tasks, tasks).Register(server)
 		},
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,
@@ -53,6 +58,12 @@ func Chat(services ChatServices) invocation.Group {
 			chatv1connect.CheckServiceIntentProcedure,
 			chatv1connect.CheckServiceFinishProcedure,
 			chatv1connect.DispatchServiceSendProcedure,
+			chatv1connect.TaskServiceRecoverProcedure,
+			chatv1connect.TaskServiceCurrentProcedure,
+			chatv1connect.TaskServicePrepareProcedure,
+			chatv1connect.TaskServiceSubmitProcedure,
+			chatv1connect.TaskServiceFinishProcedure,
+			chatv1connect.TaskServiceCancelProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
@@ -61,6 +72,7 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
 				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened, records) }),
 				envelope.When(services.Sender != nil, func() map[string]envelope.Method { return dispatchrpc.Methods(opened) }),
+				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened, tasks) }),
 			}
 		},
 	}

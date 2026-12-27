@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -22,15 +23,18 @@ import (
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	savedwire "github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
 	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const (
 	one   = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 	other = "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a"
 	// The facts as the desktop sends them.
-	facts = `{"buildId":"build","settings":{"reviewRequired":false,` +
+	wired = `{"buildId":"build","settings":{"reviewRequired":false,` +
 		`"account":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","accountBuildId":"build",` +
 		`"computerGeneration":"3","verifiedWorkspaceId":"w","verifiedGeneration":"3",` +
 		`"workspaces":[{"workspaceId":"w","identified":true}]}}`
@@ -106,6 +110,21 @@ type later struct {
 
 func (l *later) Now() time.Time { return l.System.Now().Add(l.by) }
 
+// served are the methods over prepared, opened as boot does.
+func served(t *testing.T, prepared *service.Service) map[string]envelope.Method {
+	t.Helper()
+	mapping := Mapping{Record: ledgerwire.Message, ShownRecord: ledgerwire.Shown, Saved: savedwire.Message, ShownSaved: savedwire.Shown}
+	server := connect.NewServer()
+	New(prepared, mapping).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
+		chatv1connect.TaskServicePrepareProcedure, chatv1connect.TaskServiceSubmitProcedure,
+		chatv1connect.TaskServiceFinishProcedure, chatv1connect.TaskServiceCancelProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened, mapping)
+}
+
 // host drives the methods as the server does, over the real ledger and staging
 // of a temporary state directory. A second host over one directory is the next
 // core.
@@ -171,7 +190,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t: t, state: state, clock: moved, ledger: owner, methods: Methods(prepared, Mapping{Saved: savedwire.Told, Record: ledgerwire.Record})}
+	return host{t: t, state: state, clock: moved, ledger: owner, methods: served(t, prepared)}
 }
 
 // send carries the operation identity an effect needs and a read must not have.
@@ -233,11 +252,11 @@ func picked(t *testing.T, content string) string {
 
 func preparation(id, path string) string {
 	quoted, _ := json.Marshal(path)
-	return `{"operationId":"` + id + `","kind":"attachment","facts":` + facts + `,"paths":[{"path":` + string(quoted) + `}]}`
+	return `{"operationId":"` + id + `","kind":"attachment","facts":` + wired + `,"paths":[{"path":` + string(quoted) + `}]}`
 }
 
 func key(id string) string {
-	return `{"operationId":"` + id + `","saved":true,"facts":` + facts + `}`
+	return `{"operationId":"` + id + `","saved":true,"facts":` + wired + `}`
 }
 
 func (h host) prepared(id string) wire.ChatTaskPrepared {
@@ -256,11 +275,52 @@ func (h host) submitted(id string) wire.ChatTaskSubmitted {
 
 func TestAnUnknownShapeOrAnIdentityInTheWrongPlaceIsRefused(t *testing.T) {
 	h := started(t, private(t))
+	if len(h.methods) != 6 {
+		t.Fatal(len(h.methods))
+	}
 	for method := range h.methods {
 		h.failed(method, `{"unknown":true}`, "refused", "invalid_ingress_request")
 	}
 	outcome, err := h.methods["chat.task.recover"].Handle(ctx, envelope.Request{Body: []byte(`{}`)})
 	if err != nil || outcome.Code != "invalid_ingress_request" {
 		t.Fatal(outcome, err)
+	}
+}
+
+// A caller that left is told that nothing was done, and nothing is: the really
+// prepared task is still there for the live call.
+func TestACallerThatLeftChangesNothing(t *testing.T) {
+	h := started(t, private(t))
+	staged := h.prepared(one).Files[0].StagedPath
+	gone, leave := context.WithCancel(ctx)
+	leave()
+	abandoned := func(method, body string) {
+		t.Helper()
+		id := "operation"
+		if method == "chat.task.current" {
+			id = ""
+		}
+		out, err := h.methods[method].Handle(gone, envelope.Request{OperationID: id, Body: []byte(body)})
+		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_TASK_JOURNAL_FAILED" || out.Data != nil {
+			t.Fatal(method, out, err)
+		}
+		if _, err := os.Lstat(staged); err != nil {
+			t.Fatal(method, err)
+		}
+	}
+	abandoned("chat.task.recover", `{}`)
+	abandoned("chat.task.current", `{"kind":"attachment","operationId":"`+one+`","facts":`+wired+`}`)
+	abandoned("chat.task.prepare", preparation(other, picked(t, "x")))
+	abandoned("chat.task.cancel", `{"operationId":"`+one+`","keepRecord":false}`)
+	abandoned("chat.task.submit", key(one))
+	if held := h.record(); held.ID != one || held.Phase != "prepared" {
+		t.Fatal(held)
+	}
+	if got := h.submitted(one); !got.Granted {
+		t.Fatal("the Send was spent by a caller that left", got)
+	}
+	abandoned("chat.task.finish", finished(one, ""))
+	if got := h.finished(finished(one, "")); !got.Removed || got.Record == nil {
+		t.Fatal(got)
 	}
 }

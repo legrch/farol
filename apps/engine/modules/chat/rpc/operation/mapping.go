@@ -27,12 +27,9 @@ func optional(value string) *string {
 	return &value
 }
 
-// Record spells a stored record as its file does. The prepared task and the deep
-// tests answer with the same spelling.
-func Record(r operation.Record) wire.ChatOperationRecord { return Shown(Message(r)) }
-
-// Message is a stored record in the contract. Every stored time has a spelling,
-// or the record was not read or saved.
+// Message is a stored record in the contract, spelled as its file does. The
+// prepared task and the deep tests answer with it too. Every stored time has a
+// spelling, or the record was not read or saved.
 func Message(r operation.Record) *chatv1.OperationRecord {
 	created, _ := clock.Stamp(r.Created)
 	updated, _ := clock.Stamp(r.Updated)
