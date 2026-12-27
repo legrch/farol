@@ -134,7 +134,7 @@ func TestRemoveCutKeepsAMarkerMadeWhole(t *testing.T) {
 	defer unix.Close(root)
 	marker := filepath.Join(state, "profile.json")
 	check(t, os.WriteFile(marker, []byte("{"), 0600))
-	judged, err := marked(root)
+	judged, err := opener{}.marked(root)
 	check(t, err)
 	check(t, os.WriteFile(marker, []byte("{}"), 0600))
 	check(t, opener{}.removeCut(root, judged))
@@ -142,7 +142,7 @@ func TestRemoveCutKeepsAMarkerMadeWhole(t *testing.T) {
 		t.Fatal(judged, err)
 	}
 	check(t, os.WriteFile(marker, []byte("{"), 0600))
-	judged, err = marked(root)
+	judged, err = opener{}.marked(root)
 	check(t, err)
 	check(t, opener{}.removeCut(root, judged))
 	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {

@@ -30,9 +30,11 @@ type Opened struct {
 }
 
 // opener is one opening. step runs after each effect of a first run and before
-// the marker is read again; only tests set it, to stop, fail or interfere.
+// a marker is opened or read; read replaces the reading of one. Only tests set
+// either, to stop, fail or interfere.
 type opener struct {
 	step func(string) error
+	read func(int, []byte) (int, error)
 }
 
 // Open opens the profile in a private state directory for the Computer, and
@@ -96,7 +98,7 @@ func (o opener) open(state, computerID string, existing bool) (opened Opened, er
 	}
 	if first {
 		// Nothing of a newer build's profile is made or rewritten.
-		if err = refuseNewer(root.fd); err != nil {
+		if err = o.preflight(root.fd, computerID); err != nil {
 			return opened, err
 		}
 		if err = o.provision(parent, root, computerID); err != nil {
@@ -196,10 +198,9 @@ func (p pinned) unchanged() error {
 
 func (p pinned) close() { _ = unix.Close(p.fd) }
 
-// Admit qualifies an opened profile and the selected HOME before anything is
-// composed over them: the whole chain of the root, and a HOME of this user that
-// no other can write or replace.
-func Admit(binding Binding, home string) error {
+// Admit qualifies the whole chain of an opened profile's root before anything
+// is composed over it.
+func Admit(binding Binding) error {
 	qualified, err := Qualify(binding)
 	if err != nil {
 		var failure *Failure
@@ -208,9 +209,12 @@ func Admit(binding Binding, home string) error {
 		}
 		return err
 	}
-	if err := qualified.Close(); err != nil {
-		return err
-	}
+	return qualified.Close()
+}
+
+// AdmitHome qualifies the selected HOME, an absolute clean path: a directory of
+// this user that no other can write or replace.
+func AdmitHome(home string) error {
 	uid := Native{}.Uid()
 	path := "/"
 	for _, name := range append([]string{""}, strings.Split(home[1:], "/")...) {

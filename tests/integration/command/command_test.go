@@ -251,7 +251,7 @@ func applicationUnknownFlag(set, flags string) string {
 const applicationServeFlags = "-child-launch string\n    \texact child launch identity\n" +
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
-	"  -computer string\n    \ttrusted current Computer identity; empty takes the recorded one, else a new one\n" +
+	"  -computer string\n    \ttrusted current Computer identity; empty takes the one the profile or the settings record, else a new one\n" +
 	"  -desktop-lifetime-fds string\n    \toptional inherited lifetime pipes of the desktop launcher; only 4,5 is supported\n" +
 	"  -home string\n    \texplicit independent selected HOME\n" +
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +
@@ -752,10 +752,12 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 	}
 }
 
-// A launch below that passes every flag check and names no real state directory
-// is refused with its opening, before anything is created.
+// A launch below that passes every flag check and names no real HOME is refused
+// before anything is made in its state directory.
 const (
-	serveState         = "/nonexistent/farol-serve/state"
+	serveState = "/nonexistent/farol-serve/state"
+	// A new profile takes only a Computer the settings document could name.
+	serveComputer      = "00000000-0000-4000-8000-000000000001"
 	serveCodexInvalid  = "CODEX_READ_LAUNCH_INVALID\n"
 	serveShellInvalid  = "SHELL_LAUNCH_METADATA_INVALID\n"
 	serveLaunchInvalid = "farol backend: PROFILE_BINDING_INVALID\n"
@@ -763,12 +765,34 @@ const (
 	serveHomeRefused   = "farol backend: PROFILE_PATH_REFUSED\n"
 )
 
+// qualifiedHome is a private HOME below the repository's _output/tmp, whose
+// ancestors the native profile policy accepts on every platform.
+func qualifiedHome(t *testing.T) string {
+	t.Helper()
+	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
+	if err == nil {
+		err = os.MkdirAll(parent, 0o700)
+	}
+	var home string
+	if err == nil {
+		home, err = os.MkdirTemp(parent, "serve-home-")
+	}
+	if err == nil {
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
+		home, err = filepath.EvalSymlinks(home)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
 // serveNative is a complete native launch over state without the flags named in
 // without, followed by extra.
 func serveNative(state string, without []string, extra ...string) []string {
 	args := []string{"serve"}
 	for _, flag := range []struct{ name, value string }{
-		{"state-directory", state}, {"owner", "owner"}, {"computer", "computer"}, {"home", "/nonexistent/home"},
+		{"state-directory", state}, {"owner", "owner"}, {"computer", serveComputer}, {"home", "/nonexistent/home"},
 	} {
 		if !slices.Contains(without, flag.name) {
 			args = append(args, "--"+flag.name+"="+flag.value)
@@ -811,7 +835,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		return serveNative(serveState, without, append(append([]string{"--startup-mode=fresh"}, lifetime...), extra...)...)
 	}
 	bare := func(extra ...string) []string { return append([]string{"serve", "--profile=p1"}, extra...) }
-	// A real state directory is opened; the launch's own checks follow.
+	// Over a real state directory the launch's own checks and HOME come first.
 	opened := func(without []string, extra ...string) []string {
 		return serveNative(privateState(t), without, extra...)
 	}
@@ -842,7 +866,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		silent("shell-fd-1", native("--shell-support-fd=1")),
 		silent("shell-fd-4", native("--shell-support-fd=4")),
 		silent("shell-fd-negative", native("--shell-support-fd=-1")),
-		backend("shell-fd-0", native("--shell-support-fd=0"), serveStateRefused),
+		backend("shell-fd-0", native("--shell-support-fd=0"), serveHomeRefused),
 
 		// Without a state directory every native-only flag is out of place.
 		silent("fresh-without-state", bare("--startup-mode=fresh", "--host-lifetime=host", "--child-launch=child")),
@@ -864,7 +888,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		said("codex-root-temp", native(half, "--codex-read-temp=/"), serveCodexInvalid),
 		said("codex-twice", native(append(codex, half)...), serveCodexInvalid),
 		said("codex-without-state", bare(codex...), serveCodexInvalid),
-		backend("codex-pair", native(codex...), serveStateRefused),
+		backend("codex-pair", native(codex...), serveHomeRefused),
 
 		// Refusal order.
 		silent("positional-before-codex", native(half, "extra")),
@@ -875,14 +899,15 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 
 		// A fresh start needs both lifetime identities and no drain witness. These
 		// are Run's own, silent refusals.
-		backend("fresh", fresh(nil), serveStateRefused),
+		backend("fresh", fresh(nil), serveHomeRefused),
 		silent("fresh-no-host-lifetime", fresh(nil, "--host-lifetime=")),
 		silent("fresh-no-child-launch", fresh(nil, "--child-launch=")),
 		silent("fresh-with-drain", fresh(nil, "--previous-host-drain-confirmed")),
 
-		// The state directory, the backend's own launch checks, then HOME.
-		backend("complete", native(), serveStateRefused),
-		backend("bad-computer", opened(without("computer"), "--computer=bad computer"), serveStateRefused),
+		// The backend's own launch checks, HOME, then the state directory.
+		backend("complete", native(), serveHomeRefused),
+		backend("absent-state", serveNative(serveState, without("home"), "--home="+qualifiedHome(t)), serveStateRefused),
+		backend("bad-computer", opened(without("computer"), "--computer=bad computer"), serveLaunchInvalid),
 		backend("no-owner", opened(without("owner", "home"), "--home=home"), serveLaunchInvalid),
 		backend("bad-owner", opened(without("owner", "home"), "--owner=bad owner"), serveLaunchInvalid),
 		backend("no-home", opened(without("home")), serveLaunchInvalid),
@@ -895,10 +920,10 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 	for _, c := range rows {
 		t.Run(c.name, func(t *testing.T) {
 			var diagnostics bytes.Buffer
-			// A refused opening reads the peer's handshake, and nothing else does.
+			// A refused profile reads the peer's handshake, and nothing else does.
 			var in io.ReadCloser = applicationUntouched{}
 			var out io.WriteCloser = applicationUntouched{}
-			if c.diagnostics == serveStateRefused || c.diagnostics == serveHomeRefused {
+			if c.diagnostics == serveStateRefused || c.diagnostics == serveHomeRefused || c.diagnostics == serveLaunchInvalid {
 				in, out = &applicationInput{}, &applicationOutput{}
 			}
 			code := boot.Run(c.args, in, out, &diagnostics)
@@ -988,7 +1013,20 @@ func serveShell(t *testing.T) ([]byte, []string) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	return fixture.Payload, serveNative(privateState(t), []string{"home"}, "--home=/Users/fixture",
+	// HOME is qualified and the profile's chain is not: accepted metadata
+	// reaches the last refusal before anything is composed.
+	shared := filepath.Join(privateState(t), "shared")
+	state := filepath.Join(shared, "state")
+	if err = os.Mkdir(shared, 0o700); err == nil {
+		err = os.Chmod(shared, 0o775)
+	}
+	if err == nil {
+		err = os.Mkdir(state, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture.Payload, serveNative(state, []string{"home"}, "--home="+qualifiedHome(t),
 		"--host-lifetime=fixture-host", "--child-launch=fixture-child", "--shell-support-fd=3")
 }
 
@@ -1010,7 +1048,7 @@ func TestApplicationRunReadsShellMetadataFromDescriptorThree(t *testing.T) {
 		code        int
 		diagnostics string
 	}{
-		// Accepted metadata reaches the HOME check, which refuses the absent one.
+		// Accepted metadata reaches the check of the profile's chain.
 		{"accepted", args, payload, 1, serveHomeRefused},
 		{"accepted-hexadecimal-three", replaced("--shell-support-fd=3", "--shell-support-fd=0x3"), payload, 1, serveHomeRefused},
 		{"at-the-limit", args, padded(limit), 1, serveHomeRefused},
@@ -1019,8 +1057,8 @@ func TestApplicationRunReadsShellMetadataFromDescriptorThree(t *testing.T) {
 		{"not-metadata", args, []byte("{}"), 2, serveShellInvalid},
 		{"another-host-lifetime", replaced("--host-lifetime=fixture-host", "--host-lifetime=host"), payload, 2, serveShellInvalid},
 		{"another-child", replaced("--child-launch=fixture-child", "--child-launch=child"), payload, 2, serveShellInvalid},
-		// Decoding refuses before the backend's own launch checks.
-		{"metadata-before-backend-checks", replaced("--owner=owner", "--owner="), []byte("{}"), 2, serveShellInvalid},
+		// The backend's own launch checks come before anything is made or decoded.
+		{"backend-checks-before-metadata", replaced("--owner=owner", "--owner="), []byte("{}"), 1, serveLaunchInvalid},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, diagnostics := serveChild(t, c.args, servePipe(t, c.data, false))
@@ -1130,7 +1168,7 @@ const (
 	serveStoreRefused   = "farol backend: COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\n"
 	serveJournalRefused = "farol backend: CHAT_JOURNAL_REFUSED\n"
 	serveHandoffRefused = "farol backend: CHAT_HANDOFF_REFUSED\n"
-	serveOwned          = "--owner=owner --computer=computer"
+	serveOwned          = "--owner=owner --computer=" + serveComputer
 )
 
 var serveSequences = []struct {
@@ -1144,7 +1182,7 @@ var serveSequences = []struct {
 		// The access store opens; the strict journal owner does not reopen.
 		{"reopen", serveOwned, 1, serveJournalRefused},
 		{"reopen for the recorded computer", "--owner=owner", 1, serveJournalRefused},
-		{"open by another owner", "--owner=other --computer=computer", 1, serveStoreRefused},
+		{"open by another owner", "--owner=other --computer=" + serveComputer, 1, serveStoreRefused},
 		{"open by another computer", "--owner=owner --computer=other", 1, "farol backend: native_profile_storage_invalid\n"},
 	}},
 	{"host lifetime", false, []serveStep{

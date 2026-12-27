@@ -33,6 +33,12 @@ func NewID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
+var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// ValidNewID says whether an ID may name a new Computer: a version 4 UUID, as
+// the settings document demands. An ID already recorded is not judged by it.
+func ValidNewID(id string) bool { return uuid.MatchString(id) }
+
 // names are the names in a directory, none where there is no directory. A link
 // or anything else in its place is refused.
 func names(parent int, name string) ([]string, error) {
@@ -179,8 +185,8 @@ type marking struct {
 	device, inode uint64
 }
 
-func marked(root int) (marking, error) {
-	fd, err := unix.Openat(root, markerName, markerOpen, 0)
+func (o opener) marked(root int) (marking, error) {
+	fd, err := o.openMarker(root)
 	if errors.Is(err, unix.ENOENT) {
 		return marking{}, nil
 	}
@@ -188,18 +194,11 @@ func marked(root int) (marking, error) {
 		return marking{}, err
 	}
 	defer unix.Close(fd)
-	var stat unix.Stat_t
-	if err := unix.Fstat(fd, &stat); err != nil {
-		return marking{}, err
-	}
-	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFREG {
-		return marking{written: true}, nil
-	}
-	raw, err := head(fd)
+	raw, stat, _, err := o.settled(fd)
 	if err != nil {
 		return marking{}, err
 	}
-	if len(raw) > markerMax || json.Valid(raw) {
+	if json.Valid(raw) {
 		return marking{written: true}, nil
 	}
 	return marking{cut: true, device: uint64(stat.Dev), inode: stat.Ino}, nil
@@ -215,7 +214,7 @@ func (o opener) removeCut(root int, judged marking) (err error) {
 		return Fail(Storage)
 	}
 	defer func() { err = errors.Join(err, unix.Flock(root, unix.LOCK_UN)) }()
-	again, err := marked(root)
+	again, err := o.marked(root)
 	if err != nil || again != judged {
 		return err
 	}
@@ -265,7 +264,7 @@ func (o opener) name(root int, computerID string) (err error) {
 		// Another provisioner named the profile first: the link finds its marker,
 		// or this run's file is already gone as a leftover of a named profile.
 		if errors.Is(err, unix.ENOENT) {
-			if found, again := marked(root); again == nil && found.written {
+			if found, again := o.marked(root); again == nil && found.written {
 				return nil
 			}
 		}
@@ -279,7 +278,7 @@ func (o opener) name(root int, computerID string) (err error) {
 // publish gives the profile its identity where it has none: of two provisioners,
 // one names the profile and both read that.
 func (o opener) publish(root int, computerID string) error {
-	found, err := marked(root)
+	found, err := o.marked(root)
 	if err != nil {
 		return err
 	}

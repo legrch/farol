@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
@@ -36,6 +35,13 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 	DecodeShell func(raw []byte, launch Launch[R, S]) (S, error)
 	// ShellLimit bounds the inherited Shell payload in bytes.
 	ShellLimit int64
+	// Computer is the Computer the saved settings document of a state directory
+	// names, or none where no document is saved. It only reads.
+	Computer func(stateDirectory string) (string, error)
+	// Identifier accepts an identifier as the desktop wire does.
+	Identifier func(string) bool
+	// Refuse answers the peer's handshake with why no profile is served.
+	Refuse func(in io.Reader, out io.Writer, code string) error
 	// Serve serves one profile until it ends; launch is nil without a state
 	// directory.
 	Serve func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
@@ -70,7 +76,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	flags.SetOutput(diagnostics)
 	id := flags.String("profile", "", "exact backend profile ID of a start without a state directory")
 	owner := flags.String("owner", "", "trusted current owner identity")
-	computer := flags.String("computer", "", "trusted current Computer identity; empty takes the recorded one, else a new one")
+	computer := flags.String("computer", "", "trusted current Computer identity; empty takes the one the profile or the settings record, else a new one")
 	home := flags.String("home", "", "explicit independent selected HOME")
 	startupMode := flags.String("startup-mode", "normal", "normal runtime or fresh start")
 	hostLifetime := flags.String("host-lifetime", "", "trusted initiating host lifetime")
@@ -125,8 +131,8 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		if *lifetimeFDs != "" {
 			launch.DesktopLifetime = [2]int{4, 5}
 		}
-		if err := open(launch); err != nil {
-			return refuse(err, in, out, diagnostics)
+		if err := open(launch, dependencies.Identifier, dependencies.Computer); err != nil {
+			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 		*id = launch.Profile.ProfileID
 	}
@@ -137,10 +143,9 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 			return 2
 		}
 	}
-	// A HOME that is no path is refused with the launch's own checks.
-	if native && profile.ValidPath(launch.Home) {
-		if err := profile.Admit(launch.Profile, launch.Home); err != nil {
-			return refuse(err, in, out, diagnostics)
+	if native {
+		if err := profile.Admit(launch.Profile); err != nil {
+			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 	}
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
@@ -152,22 +157,32 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 
 // refuse says why the profile of this start cannot be served. The desktop shows
 // the reason its handshake is answered with.
-func refuse(reason error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
+func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
 	fmt.Fprintln(diagnostics, "farol backend:", reason)
-	_ = ipc.Refuse(in, out, reason.Error())
+	_ = answer(in, out, reason.Error())
 	return 1
 }
 
-// open opens the profile of the launch's state directory, which takes the named
-// Computer, else the one it records, else a new one. Mutation storage is bound to
-// one host and one child of it, so a launch that names none writes no settings.
-func open[R Read, S any](launch *Launch[R, S]) error {
-	if launch.ComputerID == "" {
-		launch.ComputerID = profile.Recorded(launch.StateDirectory)
+// open opens the profile of the launch's state directory. What can be refused
+// without the profile is refused before anything is made there, and a newer
+// build's profile before all of it. Mutation storage is bound to one host and
+// one child of it, so a launch that names none gets no guarded mutations and no
+// Shell; the settings document is written without one.
+func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, saved func(string) (string, error)) error {
+	if err := profile.RefuseNewer(launch.StateDirectory); err != nil {
+		return err
 	}
-	if launch.ComputerID == "" {
-		launch.ComputerID = profile.NewID()
+	if err := launch.Arguments(valid); err != nil {
+		return err
 	}
+	if err := profile.AdmitHome(launch.Home); err != nil {
+		return err
+	}
+	computer, err := computerOf(launch.ComputerID, launch.StateDirectory, saved)
+	if err != nil {
+		return err
+	}
+	launch.ComputerID = computer
 	opened, err := profile.Open(launch.StateDirectory, launch.ComputerID)
 	if err != nil {
 		return err
@@ -179,6 +194,33 @@ func open[R Read, S any](launch *Launch[R, S]) error {
 	}
 	launch.SettingsMutations = opened.Mutations && launch.HostLifetimeID != ""
 	return nil
+}
+
+// computerOf is the one Computer of a state directory. The one named to this
+// start, the profile's marker and the saved settings agree wherever they name
+// one; only where none does is a new one made. A document that cannot be read is
+// refused, never taken to name none.
+func computerOf(named, directory string, saved func(string) (string, error)) (string, error) {
+	document, err := saved(directory)
+	if err != nil {
+		return "", profile.Fail(profile.Storage)
+	}
+	held := profile.Recorded(directory)
+	if held == "" {
+		held = document
+	}
+	if document != "" && document != held || named != "" && held != "" && named != held {
+		return "", profile.Fail(profile.Storage)
+	}
+	switch {
+	case held != "":
+		return held, nil
+	case named == "":
+		return profile.NewID(), nil
+	case !profile.ValidNewID(named):
+		return "", profile.Fail(profile.Invalid)
+	}
+	return named, nil
 }
 
 // once is a path flag that knows how often it was given, so that a repeated or

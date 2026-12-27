@@ -43,10 +43,10 @@ type Launch[R Read, S any] struct {
 	DesktopLifetime [2]int `json:"-"`
 }
 
-// Check refuses, before anything is opened, a launch no native runtime of
-// generation may be built from. valid accepts an identifier as the desktop
-// wire does. Every refusal is the same invalid profile binding.
-func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(string) bool) error {
+// Arguments refuses what the launcher said that no profile could make right, so
+// that nothing is made for such a launch. valid accepts an identifier as the
+// desktop wire does; an empty Computer is one the profile is left to say.
+func (l Launch[R, S]) Arguments(valid func(string) bool) error {
 	refusal := profile.Fail(profile.Invalid)
 	if l.StartupMode != "" && l.StartupMode != "normal" && l.StartupMode != "fresh" {
 		return refusal
@@ -61,10 +61,24 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 	if l.StateDirectory != "" && !profile.ValidPath(l.StateDirectory) {
 		return refusal
 	}
-	if ctx == nil || ctx.Err() != nil || !valid(l.OwnerID) || !valid(l.ComputerID) || !valid(generation) || !profile.ValidPath(l.Home) || (l.StoreMode != "create" && l.StoreMode != "open") {
+	if !valid(l.OwnerID) || l.ComputerID != "" && !valid(l.ComputerID) || !profile.ValidPath(l.Home) {
 		return refusal
 	}
 	if (l.HostLifetimeID != "" || l.ChildLaunchID != "") && (!valid(l.HostLifetimeID) || !valid(l.ChildLaunchID)) {
+		return refusal
+	}
+	return nil
+}
+
+// Check refuses, before anything is opened, a launch no native runtime of
+// generation may be built from. Every refusal is the same invalid profile
+// binding.
+func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(string) bool) error {
+	refusal := profile.Fail(profile.Invalid)
+	if err := l.Arguments(valid); err != nil {
+		return err
+	}
+	if ctx == nil || ctx.Err() != nil || !valid(l.ComputerID) || !valid(generation) || (l.StoreMode != "create" && l.StoreMode != "open") {
 		return refusal
 	}
 	if l.SettingsMutations && l.HostLifetimeID == "" {
@@ -72,6 +86,10 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 	}
 	return nil
 }
+
+// Mutations says whether this launch's profile takes mutations; a serve without
+// a launch has no profile that could.
+func (l *Launch[R, S]) Mutations() bool { return l != nil && l.SettingsMutations }
 
 // Settings composes the Settings mutation route of this launch. A launch whose
 // profile was not qualified for mutation storage composes none.

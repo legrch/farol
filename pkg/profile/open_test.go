@@ -40,6 +40,20 @@ func stateDirectory(t *testing.T) string {
 	return path
 }
 
+// qualified is such a directory below a parent the profile policy accepts on
+// every platform.
+func qualified(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(profileBase(t))
+	if err == nil {
+		err = os.Chmod(path, 0700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func check(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -207,24 +221,25 @@ func TestOpenRefusesAnotherUsersStateDirectory(t *testing.T) {
 }
 
 func TestAdmitQualifiesTheChainAndHome(t *testing.T) {
-	state, home := stateDirectory(t), stateDirectory(t)
+	state, home := qualified(t), qualified(t)
 	opened, err := Open(state, "computer")
 	check(t, err)
-	check(t, Admit(opened.Binding, home))
+	check(t, Admit(opened.Binding))
+	check(t, AdmitHome(home))
 	check(t, os.Chmod(home, 0755))
-	check(t, Admit(opened.Binding, home))
+	check(t, AdmitHome(home))
 	check(t, os.Chmod(home, 0775))
-	refusedAs(t, Admit(opened.Binding, home), PathRefused)
+	refusedAs(t, AdmitHome(home), PathRefused)
 	check(t, os.Chmod(home, 0700))
 	link := filepath.Join(state, "home")
 	check(t, os.Symlink(home, link))
-	refusedAs(t, Admit(opened.Binding, link), PathRefused)
-	refusedAs(t, Admit(opened.Binding, filepath.Join(home, "absent")), PathRefused)
+	refusedAs(t, AdmitHome(link), PathRefused)
+	refusedAs(t, AdmitHome(filepath.Join(home, "absent")), PathRefused)
 	// An ancestor of the root that others may write could replace it.
 	nested := filepath.Join(home, "shared", "state")
 	check(t, os.MkdirAll(nested, 0700))
 	opened, err = Open(nested, "computer")
 	check(t, err)
 	check(t, os.Chmod(filepath.Dir(nested), 0777))
-	refusedAs(t, Admit(opened.Binding, home), PathRefused)
+	refusedAs(t, Admit(opened.Binding), PathRefused)
 }

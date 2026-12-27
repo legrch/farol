@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -363,5 +364,55 @@ func TestSweepKnowsTheNamesOfItsWrites(t *testing.T) {
 	file.Sweep()
 	if entries, _ := os.ReadDir(root); len(entries) != 1 || entries[0].Name() != name {
 		t.Fatal(entries)
+	}
+}
+
+// The Computer of a state folder is read from its document, and the read makes
+// nothing: a document that cannot be read is an error, never no document.
+func TestSavedComputer(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = os.Chmod(root, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func() []string {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return names
+	}
+	if id, err := SavedComputer(root); id != "" || err != nil || len(listed()) != 0 {
+		t.Fatal(id, err, listed())
+	}
+	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
+	saved, err := document.Default(computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "config.json")
+	if err := os.WriteFile(path, document.File(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := SavedComputer(root); id != computer || err != nil {
+		t.Fatal(id, err)
+	}
+	newer := bytes.Replace(document.File(saved), []byte(`"schema": 1`), []byte(`"schema": 2`), 1)
+	for _, raw := range [][]byte{[]byte("{"), newer} {
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if id, err := SavedComputer(root); id != "" || err == nil {
+			t.Fatal(id, err)
+		}
+		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, raw) || len(listed()) != 1 {
+			t.Fatal(err, listed())
+		}
 	}
 }

@@ -24,20 +24,30 @@ at `<path>/go-core` itself; the rule is `pkg/profile`
 ([`open.go`](../../../../pkg/profile/open.go)). The state directory is an
 existing directory of mode 0700, owned by the user and reached without a link.
 
-- `--computer <id>` names the Computer; without it the one the profile records is
-  taken, else a new one.
+- The Computer is the one `--computer <id>`, the profile's marker and the saved
+  settings (`config.json`) name. All that name one must agree. Where none does,
+  a new one is a version 4 UUID, given or made. A settings document that cannot
+  be read, is invalid or is of a newer schema refuses the start.
+- The flags, the Computer, HOME and a newer build's profile are checked before
+  anything is made: such a refusal leaves the state directory as it was.
 - A profile is created while no engine has served it. Once it has its Access
   Store it is only opened, and a lost store is never made again.
-- A version 1 profile stays readable and gets no mutation storage.
-- Settings are writable and the Shell is admitted only where `--host-lifetime`
-  and `--child-launch` also name the host.
-- `--startup-mode fresh` and `--previous-host-drain-confirmed` say how to follow
-  an earlier engine of the same profile.
-- A profile the engine cannot open is answered to the handshake with its code:
+- A version 1 profile stays readable and gets no mutation storage. The hello
+  says `profileMutations` where the profile takes mutations.
+- `--host-lifetime` and `--child-launch` name the host. Without them there is no
+  guarded workspace mutation and no Shell. The settings document is written all
+  the same: the engine makes `config.json` when settings are first served, takes
+  ordinary changes of it, and migrates an older one.
+- A later start of the same profile says how to follow the earlier engine:
+  `--startup-mode fresh` begins a new session, and
+  `--previous-host-drain-confirmed` says that its host left nothing running. A
+  plain start over a journal an earlier engine left is refused.
+- A start that is refused is answered to the handshake with its code:
   `native_profile_storage_invalid`, `FAROL_PROFILE_NEWER_THAN_BUILD`,
-  `PROFILE_PATH_REFUSED`, or the errno name of a disk that takes no write.
-  A caller that does not know the profile ID greets with `unstated` and reads it
-  from the answer.
+  `PROFILE_BINDING_INVALID` (an argument), `PROFILE_PATH_REFUSED`, or the errno
+  name of a disk that takes no write. A first frame that is no handshake is
+  refused as any served connection refuses it. A caller that does not know the
+  profile ID greets with `unstated` and reads it from the answer.
 
 `farol serve --profile <id>` without a state directory serves no native profile.
 One-shot commands over a profile (recovery, slot and helper commands) still name

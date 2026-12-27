@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -39,6 +40,15 @@ func TestFreshSessionCLIReopenWithCurrentDrainAndNormalTerminal(t *testing.T) {
 	// The profile's marker, which serve reads in its state directory.
 	marker := fmt.Sprintf(`{"schema":"farol-native-profile/2","profileId":%q,"computerId":%q}`+"\n", launch.Profile.ProfileID, launch.ComputerID)
 	if err := os.WriteFile(filepath.Join(launch.Profile.Root, "profile.json"), []byte(marker), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A host lifetime composes the settings delivery, which the drain judges over
+	// the saved document, as every desktop has one by then.
+	saved, err := document.Default(launch.ComputerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(launch.Profile.Root), "config.json"), document.File(saved), 0600); err != nil {
 		t.Fatal(err)
 	}
 	before := recoverySnapshot(t, launch.Profile.Root)

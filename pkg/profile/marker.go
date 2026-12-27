@@ -28,14 +28,45 @@ func newer(schema string) bool {
 	return found != nil && (len(found[1]) > 1 || found[1][0] > '2')
 }
 
-// head reads at most one byte more than a marker may hold.
-func head(fd int) ([]byte, error) {
-	raw := make([]byte, markerMax+1)
-	count, err := unix.Pread(fd, raw, 0)
-	if err != nil {
-		return nil, err
+// openMarker opens the marker of the profile's directory to read it.
+func (o opener) openMarker(root int) (int, error) {
+	if err := o.at("opening"); err != nil {
+		return -1, err
 	}
-	return raw[:count], nil
+	return unix.Openat(root, markerName, markerOpen, 0)
+}
+
+// settled reads the whole of a marker, a regular file of at most markerMax
+// bytes that stays as it was while it is read. A short, long or changing read
+// is a refusal, never a shorter marker.
+func (o opener) settled(fd int) (raw []byte, before, after unix.Stat_t, err error) {
+	if err = unix.Fstat(fd, &before); err != nil {
+		return
+	}
+	if uint32(before.Mode)&unix.S_IFMT != unix.S_IFREG || before.Size > markerMax {
+		err = Fail(Storage)
+		return
+	}
+	if err = o.at("reading"); err != nil {
+		return
+	}
+	read := o.read
+	if read == nil {
+		read = func(fd int, into []byte) (int, error) { return unix.Pread(fd, into, 0) }
+	}
+	raw = make([]byte, markerMax+1)
+	count, err := read(fd, raw)
+	if err != nil {
+		return
+	}
+	if err = unix.Fstat(fd, &after); err != nil {
+		return
+	}
+	if int64(count) != before.Size || before.Size != after.Size || before.Mtim != after.Mtim {
+		err = Fail(Storage)
+		return
+	}
+	return raw[:count], before, after, nil
 }
 
 // Recorded is the Computer ID that the marker of a state directory already
@@ -43,16 +74,18 @@ func head(fd int) ([]byte, error) {
 // settings must name the same Computer again. Anything unreadable answers
 // nothing and is left to Open, which refuses it.
 func Recorded(stateDirectory string) string {
-	fd, err := peek(stateDirectory)
+	o := opener{}
+	root, err := peek(stateDirectory)
+	if err != nil {
+		return ""
+	}
+	defer unix.Close(root)
+	fd, err := o.openMarker(root)
 	if err != nil {
 		return ""
 	}
 	defer unix.Close(fd)
-	var stat unix.Stat_t
-	if unix.Fstat(fd, &stat) != nil || uint32(stat.Mode)&unix.S_IFMT != unix.S_IFREG {
-		return ""
-	}
-	raw, err := head(fd)
+	raw, _, _, err := o.settled(fd)
 	if err != nil {
 		return ""
 	}
@@ -63,22 +96,43 @@ func Recorded(stateDirectory string) string {
 	return id
 }
 
-// peek opens the marker to read it only, without a link anywhere on the way and
-// without asking for ownership or mode.
+// RefuseNewer refuses a state directory whose profile a newer build wrote, or
+// whose marker is there and cannot be read. It makes nothing.
+func RefuseNewer(stateDirectory string) error {
+	root, err := peek(stateDirectory)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return refusal(err)
+	}
+	defer unix.Close(root)
+	if err := (opener{}).preflight(root, ""); err != nil {
+		return refusal(err)
+	}
+	return nil
+}
+
+// peek opens the profile's directory to read it only, without a link anywhere
+// on the way and without asking for ownership or mode.
 func peek(stateDirectory string) (int, error) {
-	root := filepath.Join(stateDirectory, directory)
-	for _, path := range []string{stateDirectory, root} {
+	root := -1
+	for _, path := range []string{stateDirectory, filepath.Join(stateDirectory, directory)} {
+		if root >= 0 {
+			_ = unix.Close(root)
+		}
 		fd, err := unix.Open(path, OpenFlags, 0)
 		if err != nil {
 			return -1, err
 		}
+		root = fd
 		physical, err := Native{}.PhysicalPath(fd)
-		_ = unix.Close(fd)
 		if err != nil || physical != path {
+			_ = unix.Close(fd)
 			return -1, errors.Join(Fail(Storage), err)
 		}
 	}
-	return unix.Open(filepath.Join(root, markerName), markerOpen, 0)
+	return root, nil
 }
 
 // field is one string member of a JSON object.
@@ -91,30 +145,28 @@ func field(raw []byte, name string) (string, bool) {
 	return value, true
 }
 
-// refuseNewer refuses a marker that a newer build wrote, and one too large to be
-// read. Every other state is left to the full check; a special file never blocks.
-func refuseNewer(root int) error {
-	fd, err := unix.Openat(root, markerName, markerOpen, 0)
-	if err != nil {
+// preflight refuses, before anything is made, a marker that nothing may be
+// provisioned beside: one that is there and cannot be read whole, one a newer
+// build wrote and, where computerID is given, one of another Computer. Only a
+// missing marker is absence; a cut one says nothing and passes.
+func (o opener) preflight(root int, computerID string) error {
+	fd, err := o.openMarker(root)
+	if errors.Is(err, unix.ENOENT) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	defer unix.Close(fd)
-	var stat unix.Stat_t
-	if err := unix.Fstat(fd, &stat); err != nil {
-		return err
-	}
-	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFREG {
-		return nil
-	}
-	raw, err := head(fd)
+	raw, _, _, err := o.settled(fd)
 	if err != nil {
 		return err
-	}
-	if stat.Size > markerMax || len(raw) > markerMax {
-		return Fail(Storage)
 	}
 	if schema, ok := field(raw, "schema"); ok && newer(schema) {
 		return Fail(Newer)
+	}
+	if recorded, ok := field(raw, "computerId"); ok && computerID != "" && recorded != computerID {
+		return Fail(Storage)
 	}
 	return nil
 }
@@ -122,30 +174,17 @@ func refuseNewer(root int) error {
 // marker is the full check of a written marker: this user's one regular private
 // file, stable while it is read, of a known schema and of this Computer.
 func (o opener) marker(root int, computerID string) (profileID string, version int, err error) {
-	fd, err := unix.Openat(root, markerName, markerOpen, 0)
+	fd, err := o.openMarker(root)
 	if err != nil {
 		return "", 0, err
 	}
 	defer unix.Close(fd)
-	var before, after unix.Stat_t
-	if err := unix.Fstat(fd, &before); err != nil {
-		return "", 0, err
-	}
-	if uint32(before.Mode)&unix.S_IFMT != unix.S_IFREG || before.Nlink != 1 || before.Uid != (Native{}).Uid() ||
-		uint32(before.Mode)&0777 != 0600 || before.Size > markerMax {
-		return "", 0, Fail(Storage)
-	}
-	if err := o.at("reading"); err != nil {
-		return "", 0, err
-	}
-	raw, err := head(fd)
+	raw, before, after, err := o.settled(fd)
 	if err != nil {
 		return "", 0, err
 	}
-	if err := unix.Fstat(fd, &after); err != nil {
-		return "", 0, err
-	}
-	if int64(len(raw)) != before.Size || before.Size != after.Size || before.Mtim != after.Mtim || before.Ctim != after.Ctim || before.Nlink != after.Nlink {
+	if before.Nlink != 1 || before.Uid != (Native{}).Uid() || uint32(before.Mode)&0777 != 0600 ||
+		before.Ctim != after.Ctim || before.Nlink != after.Nlink {
 		return "", 0, Fail(Storage)
 	}
 	var members map[string]json.RawMessage

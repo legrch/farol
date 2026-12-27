@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -28,6 +29,9 @@ type Config struct {
 	ProfileID  string
 	Generation string
 	Methods    map[string]envelope.Method
+	// ProfileMutations says in the handshake that the served profile takes
+	// mutations.
+	ProfileMutations bool
 }
 type Server struct {
 	config    Config
@@ -72,6 +76,35 @@ func New(config Config) (*Server, error) {
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
 }
 
+// Refuse answers a peer's handshake with why this backend of buildID cannot
+// serve. The first frame passes the checks of a served connection, and one that
+// fails them is answered as there. It serves nothing and reads nothing further.
+func Refuse(in io.Reader, out io.Writer, buildID, code string) error {
+	data, err := ipc.ReadFrame(in)
+	if err != nil {
+		return err
+	}
+	s := &Server{config: Config{BuildID: buildID}}
+	req, refused := s.admit(data)
+	if refused == nil && req.Method != "core.handshake" {
+		refused = faulted(req.Id, -32001, "handshake required")
+	}
+	if refused == nil {
+		var hello wire.Handshake
+		if hello, refused = s.hello(req); refused == nil && !s.speaks(hello) {
+			refused = faulted(req.Id, -32003, "incompatible backend identity")
+		}
+	}
+	if refused == nil {
+		refused = faulted(req.Id, -32001, code)
+	}
+	encoded, err := responseJSON(*refused)
+	if err != nil {
+		return err
+	}
+	return ipc.WriteFrame(out, encoded)
+}
+
 type invocation struct {
 	request wire.Request
 	method  envelope.Method
@@ -85,27 +118,37 @@ func (s *Server) dispatch(ctx context.Context, data []byte) wire.Response {
 	return response
 }
 
-// Called only by the pipe reader. Handshake, request sequencing and all
-// boundary validation finish before a handler may run concurrently.
-func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
+// admit reads one frame as the next request of this connection, or answers why
+// it is none.
+func (s *Server) admit(data []byte) (wire.Request, *wire.Response) {
+	var req wire.Request
 	if err := ipc.ValidateJSON(data); err != nil {
-		return fault("", -32700, "invalid JSON"), nil
+		return req, faulted("", -32700, "invalid JSON")
 	}
 	if err := wire.Validate("Request", data); err != nil {
-		return fault("", -32600, "invalid request"), nil
+		return req, faulted("", -32600, "invalid request")
 	}
-	var req wire.Request
 	if err := json.Unmarshal(data, &req); err != nil {
-		return fault("", -32600, "invalid request"), nil
+		return req, faulted("", -32600, "invalid request")
 	}
 	if strings.HasPrefix(req.Id, "desktop-poll-") {
 		if !s.admitPoll(req) {
-			return fault(req.Id, -32600, "invalid ordered poll"), nil
+			return req, faulted(req.Id, -32600, "invalid ordered poll")
 		}
 	} else if !orderedRequest.MatchString(req.Id) {
-		return fault(req.Id, -32600, "unsequenced request ID"), nil
+		return req, faulted(req.Id, -32600, "unsequenced request ID")
 	} else if !s.admitSequence(req.Id) {
-		return fault(req.Id, -32600, "invalid request sequence"), nil
+		return req, faulted(req.Id, -32600, "invalid request sequence")
+	}
+	return req, nil
+}
+
+// Called only by the pipe reader. Handshake, request sequencing and all
+// boundary validation finish before a handler may run concurrently.
+func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
+	req, refused := s.admit(data)
+	if refused != nil {
+		return *refused, nil
 	}
 	if req.Method == "core.handshake" {
 		return s.handshake(req), nil
@@ -194,18 +237,32 @@ func (s *Server) invoke(ctx context.Context, call *invocation) wire.Response {
 	return s.result(req, outcome)
 }
 
-func (s *Server) handshake(req wire.Request) wire.Response {
+// hello reads the body of a first handshake.
+func (s *Server) hello(req wire.Request) (wire.Handshake, *wire.Response) {
+	var hello wire.Handshake
 	if s.connected || req.Params.Context != nil || req.Params.OperationId != nil {
-		return fault(req.Id, -32001, "invalid handshake lifecycle")
+		return hello, faulted(req.Id, -32001, "invalid handshake lifecycle")
 	}
 	if err := wire.Validate("Handshake", req.Params.Body); err != nil {
-		return fault(req.Id, -32602, "invalid handshake")
+		return hello, faulted(req.Id, -32602, "invalid handshake")
 	}
-	var hello wire.Handshake
 	if err := json.Unmarshal(req.Params.Body, &hello); err != nil {
-		return fault(req.Id, -32602, "invalid handshake")
+		return hello, faulted(req.Id, -32602, "invalid handshake")
 	}
-	if hello.ProtocolMajor != wire.ProtocolMajor || hello.ProtocolMinor > wire.ProtocolMinor || hello.BuildId != s.config.BuildID || hello.ProfileId != s.config.ProfileID && hello.ProfileId != Unstated {
+	return hello, nil
+}
+
+// speaks says whether the peer is of this backend's protocol and build.
+func (s *Server) speaks(hello wire.Handshake) bool {
+	return hello.ProtocolMajor == wire.ProtocolMajor && hello.ProtocolMinor <= wire.ProtocolMinor && hello.BuildId == s.config.BuildID
+}
+
+func (s *Server) handshake(req wire.Request) wire.Response {
+	hello, refused := s.hello(req)
+	if refused != nil {
+		return *refused
+	}
+	if !s.speaks(hello) || hello.ProfileId != s.config.ProfileID && hello.ProfileId != Unstated {
 		return fault(req.Id, -32003, "incompatible backend identity")
 	}
 	caps := []string{"core.status"}
@@ -216,6 +273,9 @@ func (s *Server) handshake(req wire.Request) wire.Response {
 		}
 	}
 	identity := wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation, Capabilities: caps, MaxFrameBytes: ipc.MaxFrameBytes}
+	if s.config.ProfileMutations {
+		identity.ProfileMutations = &s.config.ProfileMutations
+	}
 	data, _ := json.Marshal(identity)
 	s.connected = true
 	return s.result(req, &envelope.Outcome{Status: "ok", Data: data})
@@ -228,6 +288,10 @@ func (s *Server) result(req wire.Request, outcome *envelope.Outcome) wire.Respon
 }
 func fault(id string, code int32, message string) wire.Response {
 	return wire.Response{Jsonrpc: "2.0", Id: optional(id), Error: &wire.Fault{Code: code, Message: message}}
+}
+func faulted(id string, code int32, message string) *wire.Response {
+	response := fault(id, code, message)
+	return &response
 }
 func optional(value string) *string {
 	if value == "" {

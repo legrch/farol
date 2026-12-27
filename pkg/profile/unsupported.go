@@ -14,9 +14,12 @@ type Opened struct {
 	Mutations bool
 }
 
-// Open, OpenExisting, Admit and Recorded have no producer here.
+// Opening and admitting a state directory's profile have no producer here.
 func Open(string, string) (Opened, error)         { return Opened{}, Fail(Unsupported) }
 func OpenExisting(string, string) (Opened, error) { return Opened{}, Fail(Unsupported) }
-func Admit(Binding, string) error                 { return Fail(Unsupported) }
+func Admit(Binding) error                         { return Fail(Unsupported) }
+func AdmitHome(string) error                      { return Fail(Unsupported) }
+func RefuseNewer(string) error                    { return Fail(Unsupported) }
+func ValidNewID(string) bool                      { return false }
 func Recorded(string) string                      { return "" }
 func NewID() string                               { return "" }

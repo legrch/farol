@@ -5,15 +5,16 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -42,6 +43,10 @@ type spy struct {
 	shell    *shellSelection
 	shellErr error
 
+	saved    string
+	savedErr error
+	refused  []string
+
 	serves   int
 	ctx      context.Context
 	profile  string
@@ -62,6 +67,12 @@ func (s *spy) dependencies() Dependencies[occurrences, *occurrences, *readSelect
 			return s.shell, s.shellErr
 		},
 		ShellLimit: 8,
+		Computer:   func(string) (string, error) { return s.saved, s.savedErr },
+		Identifier: func(id string) bool { return id != "" && id[0] != '-' },
+		Refuse: func(_ io.Reader, _ io.Writer, code string) error {
+			s.refused = append(s.refused, code)
+			return nil
+		},
 		Serve: func(ctx context.Context, profileID string, launch *testLaunch, in io.ReadCloser, out io.WriteCloser) error {
 			s.serves++
 			s.ctx, s.profile, s.launch, s.in, s.out = ctx, profileID, launch, in, out
@@ -83,17 +94,34 @@ func run(s *spy, descriptor int, args ...string) (int, string) {
 	return code, diagnostics.String()
 }
 
-// native is a start over a new private state directory, and that directory.
-func native(t *testing.T, extra ...string) ([]string, string) {
+// private is a new private directory by its real path, below a parent the
+// profile policy accepts on every platform: the shared sticky /tmp is not one.
+func private(t *testing.T) string {
 	t.Helper()
-	state, err := filepath.EvalSymlinks(t.TempDir())
+	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "..", "_output", "tmp"))
 	if err == nil {
-		err = os.Chmod(state, 0o700)
+		err = os.MkdirAll(parent, 0o700)
+	}
+	var directory string
+	if err == nil {
+		directory, err = os.MkdirTemp(parent, "serve-")
+	}
+	if err == nil {
+		t.Cleanup(func() { _ = os.RemoveAll(directory) })
+		directory, err = filepath.EvalSymlinks(directory)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append([]string{"--state-directory=" + state}, extra...), state
+	return directory
+}
+
+// native is a start of an owner over a new private state directory, and that
+// directory. A flag given again replaces the first.
+func native(t *testing.T, extra ...string) ([]string, string) {
+	t.Helper()
+	state := private(t)
+	return append([]string{"--state-directory=" + state, "--owner=o", "--home=" + state}, extra...), state
 }
 
 func arguments(t *testing.T, extra ...string) []string {
@@ -135,19 +163,20 @@ func TestServeWithoutAStateDirectoryHasNoLaunch(t *testing.T) {
 // The launch is what the flags say over the profile the engine opened.
 func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	s := &spy{read: &readSelection{valid: true}}
+	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
 	args, state := native(t,
-		"--owner=o", "--computer=c", "--home=home", "--startup-mode=normal",
+		"--computer="+computer, "--startup-mode=normal",
 		"--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed",
 		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp")
 	code, diagnostics := run(s, shellDescriptor, args...)
 	if code != 0 || diagnostics != "" || s.launch == nil {
 		t.Fatalf("%d %q %+v", code, diagnostics, s.launch)
 	}
-	opened, err := profile.OpenExisting(state, "c")
+	opened, err := profile.OpenExisting(state, computer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: "c", Home: "home",
+	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: computer, Home: state,
 		StoreMode: "create", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: state}
 	if *s.launch != want || s.profile != opened.Binding.ProfileID || !s.native || s.decoded != nil {
 		t.Fatalf("%q %+v", s.profile, s.launch)
@@ -192,43 +221,94 @@ func TestServeReportsTheServerError(t *testing.T) {
 }
 
 // A refused opening is said on the diagnostics and answers the peer's handshake
-// with its code; the server never starts.
-func TestServeAnswersTheHandshakeWithAnOpeningRefusal(t *testing.T) {
-	for code, arrange := range map[profile.Code]func(state string) error{
-		profile.Storage: func(state string) error { return os.Chmod(state, 0o755) },
-		profile.Newer: func(state string) error {
-			err := os.Mkdir(filepath.Join(state, "go-core"), 0o700)
-			if err == nil {
-				err = os.WriteFile(filepath.Join(state, "go-core", "profile.json"), []byte(`{"schema":"farol-native-profile/3"}`), 0o600)
-			}
-			return err
-		},
-		profile.PathRefused: func(state string) error { return nil },
+// with its code; the server never starts, and nothing is made or changed.
+func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
+	const computer, other = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f", "1c1f9e6f-7d2b-4a1f-8e4c-2b3c4d5e6f70"
+	marker := func(state, content string) error {
+		err := os.Mkdir(filepath.Join(state, "go-core"), 0o700)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(state, "go-core", "profile.json"), []byte(content), 0o600)
+		}
+		return err
+	}
+	recorded := func(state string) error {
+		return marker(state, `{"schema":"farol-native-profile/2","profileId":"p","computerId":"`+computer+`"}`)
+	}
+	for name, c := range map[string]struct {
+		code    profile.Code
+		args    []string
+		saved   string
+		unread  bool
+		arrange func(state string) error
+	}{
+		"a state directory open to others": {code: profile.Storage, arrange: func(state string) error { return os.Chmod(state, 0o755) }},
+		"a newer profile": {code: profile.Newer, args: []string{"--owner=-bad"}, unread: true, arrange: func(state string) error {
+			return marker(state, `{"schema":"farol-native-profile/3"}`)
+		}},
+		"an invalid owner":                   {code: profile.Invalid, args: []string{"--owner=-bad"}},
+		"an invalid computer":                {code: profile.Invalid, args: []string{"--computer=-bad"}},
+		"a new computer that is no UUID":     {code: profile.Invalid, args: []string{"--computer=computer"}},
+		"a relative home":                    {code: profile.Invalid, args: []string{"--home=home"}},
+		"an absent home":                     {code: profile.PathRefused, args: []string{"--home=/farol-absent"}},
+		"half a host":                        {code: profile.Invalid, args: []string{"--host-lifetime=h"}},
+		"another computer than the settings": {code: profile.Storage, args: []string{"--computer=" + other}, saved: computer},
+		"another computer than the marker":   {code: profile.Storage, args: []string{"--computer=" + other}, arrange: recorded},
+		"settings and marker that differ":    {code: profile.Storage, saved: other, arrange: recorded},
+		"settings that cannot be read":       {code: profile.Storage, args: []string{"--computer=" + computer}, unread: true},
 	} {
-		args, state := native(t, "--shell-support-fd=3")
-		if code == profile.PathRefused {
-			args = append(args, "--home="+filepath.Join(state, "absent"))
+		args, state := native(t, append([]string{"--shell-support-fd=3"}, c.args...)...)
+		if c.arrange != nil {
+			if err := c.arrange(state); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err := arrange(state); err != nil {
-			t.Fatal(err)
+		before := tree(t, state)
+		s := &spy{saved: c.saved}
+		if c.unread {
+			s.savedErr = errors.New("SETTINGS_CORRUPT")
 		}
-		var hello, reply, diagnostics bytes.Buffer
-		if err := ipc.WriteFrame(&hello, []byte(`{"id":"desktop-call:1"}`)); err != nil {
-			t.Fatal(err)
+		status, diagnostics := run(s, filled(t, "payload"), args...)
+		if status != 1 || s.serves != 0 || diagnostics != "farol backend: "+string(c.code)+"\n" || !slices.Equal(s.refused, []string{string(c.code)}) {
+			t.Errorf("%s: %d %q %v", name, status, diagnostics, s.refused)
 		}
-		s := &spy{}
-		status := serve(s.dependencies(), filled(t, "payload"), args, io.NopCloser(&hello), buffer{&reply}, &diagnostics)
-		answer, err := ipc.ReadFrame(&reply)
-		if status != 1 || s.serves != 0 || diagnostics.String() != "farol backend: "+string(code)+"\n" || err != nil ||
-			string(answer) != `{"jsonrpc":"2.0","id":"desktop-call:1","error":{"code":-32001,"message":"`+string(code)+`"}}` {
-			t.Errorf("%s: %d %q %q %v", code, status, diagnostics.String(), answer, err)
+		if after := tree(t, state); !slices.Equal(before, after) {
+			t.Error(name, before, after)
 		}
 	}
 }
 
-type buffer struct{ *bytes.Buffer }
+// tree is every entry below a directory with its mode and bytes.
+func tree(t *testing.T, root string) []string {
+	t.Helper()
+	var entries []string
+	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		var content []byte
+		if info.Mode().IsRegular() {
+			content, err = os.ReadFile(path)
+		}
+		entries = append(entries, path+" "+info.Mode().String()+" "+string(content))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
 
-func (buffer) Close() error { return nil }
+// The saved settings name the Computer of a start that names none.
+func TestServeTakesTheSavedComputer(t *testing.T) {
+	s := &spy{saved: "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"}
+	args, state := native(t)
+	if code, diagnostics := run(s, shellDescriptor, args...); code != 0 || s.launch.ComputerID != s.saved || profile.Recorded(state) != s.saved {
+		t.Fatal(code, diagnostics)
+	}
+}
 
 // Every refusal ends before the server, before the profile is opened and before
 // the descriptor is touched, with the descriptor asked for.

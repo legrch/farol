@@ -187,6 +187,20 @@ func (f *File) Existing() (*document.Object, error) {
 	return parsed(raw)
 }
 
+// SavedComputer is the Computer the document of a state folder names, or none
+// where no document is saved. It reads as Existing does.
+func SavedComputer(directory string) (string, error) {
+	f, err := Open(directory)
+	if err != nil {
+		return "", err
+	}
+	saved, err := f.Existing()
+	if err != nil || saved == nil {
+		return "", err
+	}
+	return saved.Text("computer.computerId"), nil
+}
+
 func unchanged(a, b unix.Stat_t) bool {
 	return a.Dev == b.Dev && a.Ino == b.Ino && a.Mode == b.Mode && a.Uid == b.Uid && a.Gid == b.Gid &&
 		a.Nlink == b.Nlink && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim

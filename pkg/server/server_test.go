@@ -1201,3 +1201,55 @@ func TestHandshakeAdmitsAnUnstatedProfile(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// A version 2 profile is said to take mutations, another says nothing.
+func TestHandshakeSaysWhetherTheProfileTakesMutations(t *testing.T) {
+	for _, mutations := range []bool{false, true} {
+		s := server(t)
+		s.config.ProfileMutations = mutations
+		r := s.dispatch(context.Background(), request(seq(1), "core.handshake", helloBody, nil))
+		if r.Result == nil || strings.Contains(string(r.Result.Data), `"profileMutations":true`) != mutations {
+			t.Fatalf("%v %+v", mutations, r)
+		}
+	}
+}
+
+// The refusal of a profile answers a handshake with its code, and any other
+// first frame as a served connection does.
+func TestRefuseAnswersTheFirstFrameAsAServerDoes(t *testing.T) {
+	refused := func(first []byte) string {
+		var in, out bytes.Buffer
+		ipc.WriteFrame(&in, first)
+		ipc.WriteFrame(&in, request(seq(2), "core.status", `{}`, nil))
+		if err := Refuse(&in, &out, "build", "PROFILE_PATH_REFUSED"); err != nil {
+			t.Fatal(err)
+		}
+		reply, err := ipc.ReadFrame(&out)
+		if err != nil || out.Len() != 0 || in.Len() == 0 {
+			t.Fatal(err)
+		}
+		return string(reply)
+	}
+	hello := request(seq(1), "core.handshake", helloBody, nil)
+	if got := refused(hello); got != `{"jsonrpc":"2.0","id":"`+seq(1)+`","error":{"code":-32001,"message":"PROFILE_PATH_REFUSED"}}` {
+		t.Fatal(got)
+	}
+	for name, first := range map[string][]byte{
+		"not JSON":         []byte("{"),
+		"an empty object":  []byte(`{}`),
+		"a doubled member": bytes.Replace(hello, []byte(`"jsonrpc":"2.0",`), []byte(`"jsonrpc":"2.0","jsonrpc":"2.0",`), 1),
+		"an unordered ID":  request("one", "core.handshake", helloBody, nil),
+		"a gap":            request(seq(5), "core.handshake", helloBody, nil),
+		"no handshake":     request(seq(1), "core.status", `{}`, nil),
+		"an empty hello":   request(seq(1), "core.handshake", `{}`, nil),
+		"another build":    request(seq(1), "core.handshake", strings.Replace(helloBody, `"build"`, `"other"`, 1), nil),
+	} {
+		if got, want := refused(first), server(t).dispatch(context.Background(), first); want.Error == nil || strings.Contains(got, "PROFILE_PATH_REFUSED") || !strings.Contains(got, want.Error.Message) {
+			t.Error(name, got, want.Error)
+		}
+	}
+	var out bytes.Buffer
+	if err := Refuse(&bytes.Buffer{}, &out, "build", "PROFILE_PATH_REFUSED"); err == nil || out.Len() != 0 {
+		t.Fatal("answered a peer that sent nothing")
+	}
+}

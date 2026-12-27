@@ -5,6 +5,7 @@ package profile
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -42,22 +43,67 @@ func TestOpenRefusesAMarkerReplacedWhileRead(t *testing.T) {
 	}
 }
 
-// The probe for a newer build answers before the full check and never blocks.
-func TestRefuseNewerReadsOnlyARegularMarker(t *testing.T) {
+// The probe before a first run takes only a missing marker for absence, and
+// never blocks.
+func TestPreflightReadsOnlyARegularMarker(t *testing.T) {
 	state := stateDirectory(t)
 	root, err := unix.Open(state, OpenFlags, 0)
 	check(t, err)
 	defer unix.Close(root)
-	check(t, refuseNewer(root))
+	preflight := func() error { return opener{}.preflight(root, "computer") }
+	check(t, preflight())
 	marker := filepath.Join(state, "profile.json")
 	check(t, unix.Mkfifo(marker, 0600))
-	check(t, refuseNewer(root))
-	if _, err := Open(state, "computer"); err != nil {
-		t.Fatal(err)
-	}
+	refusedAs(t, preflight(), Storage)
 	check(t, os.Remove(marker))
+	check(t, os.WriteFile(marker, []byte("{"), 0600))
+	check(t, preflight())
+	check(t, os.WriteFile(marker, []byte(`{"computerId":"other"}`), 0600))
+	refusedAs(t, preflight(), Storage)
 	check(t, os.WriteFile(marker, []byte(`{"schema":"farol-native-profile/3"}`), 0644))
-	refusedAs(t, refuseNewer(root), Newer)
+	refusedAs(t, preflight(), Newer)
 	check(t, os.WriteFile(marker, make([]byte, markerMax+1), 0644))
-	refusedAs(t, refuseNewer(root), Storage)
+	refusedAs(t, preflight(), Storage)
+}
+
+// A newer build's marker that cannot be opened, or is read short, is no reason
+// to provision: nothing in the profile is made, changed or removed.
+func TestOpenKeepsAProfileWhoseMarkerItCannotRead(t *testing.T) {
+	newer := []byte(`{"schema":"farol-native-profile/3","computerId":"computer"}`)
+	for name, o := range map[string]opener{
+		"a failed open": {step: func(at string) error {
+			if at == "opening" {
+				return unix.EMFILE
+			}
+			return nil
+		}},
+		"a short read":  {read: func(fd int, into []byte) (int, error) { return unix.Pread(fd, into[:10], 0) }},
+		"a failed read": {read: func(int, []byte) (int, error) { return 0, unix.EIO }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := stateDirectory(t)
+			check(t, os.Mkdir(filepath.Join(state, "go-core"), 0700))
+			check(t, os.WriteFile(filepath.Join(state, "go-core", "profile.json"), newer, 0600))
+			check(t, os.WriteFile(filepath.Join(state, "go-core", ".profile-left.tmp"), nil, 0600))
+			before := tree(t, state)
+			_, err := o.open(state, "computer", false)
+			refusedAs(t, err, Storage)
+			if after := tree(t, state); !slices.Equal(before, after) {
+				t.Fatal(before, after)
+			}
+		})
+	}
+}
+
+// Another Computer's marker is refused before anything is made beside it.
+func TestOpenKeepsAnotherComputersProfile(t *testing.T) {
+	state := stateDirectory(t)
+	check(t, os.Mkdir(filepath.Join(state, "go-core"), 0700))
+	check(t, os.WriteFile(filepath.Join(state, "go-core", "profile.json"), []byte(`{"schema":"farol-native-profile/2","profileId":"p","computerId":"computer"}`), 0600))
+	before := tree(t, state)
+	_, err := Open(state, "other")
+	refusedAs(t, err, Storage)
+	if after := tree(t, state); !slices.Equal(before, after) {
+		t.Fatal(before, after)
+	}
 }
