@@ -426,25 +426,6 @@ func (t Turn) Cancel(resultID string) (Turn, error) {
 	return t, nil
 }
 
-// Withdraw ends a reserved turn whose preparation was never handed to a browser.
-// No view was asked for, so there is none to clean up: the reservation is undone
-// and the turn is cancelled as one that was never dispatched.
-func (t Turn) Withdraw(r Reservation, resultID string) (Turn, error) {
-	if !t.reserved || t.reservation != r {
-		return t, Correlation
-	}
-	if t.phase != Pending || t.bound || t.sendIntent || t.hasResult {
-		return t, Transition
-	}
-	undone := t
-	undone.reserved, undone.reservation = false, Reservation{}
-	ended, err := undone.Cancel(resultID)
-	if err != nil {
-		return t, err
-	}
-	return ended, nil
-}
-
 func (t Turn) Acknowledge(identity Identity, resultID string) (Turn, error) {
 	if identity != t.identity || !t.hasResult || resultID != t.result.ID {
 		return t, Correlation

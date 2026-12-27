@@ -40,7 +40,8 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	candidate := s.queue.Clone()
+	queued := s.queue
+	candidate := queued.Clone()
 	reservation, err := candidate.Reserve()
 	if err != nil {
 		s.deps.Gate.Unlock()
@@ -79,7 +80,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	lease := browserLease(reservation)
 	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
 	if errors.Is(err, client.ErrNotHandedOut) {
-		return s.withdrawPrepare(ctx, m, reservation)
+		return s.withdrawPrepare(ctx, m, queued)
 	}
 	if errors.Is(err, client.ErrPageGone) {
 		return nil, pageGone()
@@ -113,15 +114,27 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	return &PrepareNextResult{Binding: binding}, nil
 }
 
-// withdrawPrepare settles a preparation that no browser was given: the turn ends
-// as never dispatched, in one durable write, and its slot is free again.
-func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, reservation turn.Reservation) (*PrepareNextResult, error) {
+// withdrawPrepare ends the turn of a preparation that no browser was given. The
+// pending intent had no effect and nobody saw its lease, so one durable write puts
+// the turn's cancellation in its place, over the queue as it was before.
+func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn.Queue) (*PrepareNextResult, error) {
 	h := m.handle
-	err := s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
-		after, err := q.Withdraw(reservation, h.fixed.OperationID)
-		return repo.JournalEntry{Binding: h.fixed, Kind: "not-handed-out", Before: before, After: after, Closed: true}, err
-	})
+	s.deps.Gate.Lock()
+	if err := s.current(ctx, m); err != nil {
+		s.deps.Gate.Unlock()
+		return nil, err
+	}
+	candidate := before.Clone()
+	after, err := candidate.Cancel(identity(h.fixed), h.fixed.OperationID)
 	if err != nil {
+		s.unknown = true
+		s.deps.Gate.Unlock()
+		return nil, Unsettled
+	}
+	m.candidate, m.undoes, h.closed = candidate, true, true
+	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: m.entry.Before, After: after, Closed: true}
+	s.deps.Gate.Unlock()
+	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
 	}
 	s.deps.Gate.Lock()

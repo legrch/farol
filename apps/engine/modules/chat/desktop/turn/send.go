@@ -3,7 +3,6 @@ package turn
 import (
 	"context"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
@@ -22,16 +21,13 @@ func (s *Ingress) Send(ctx context.Context, handle string, deadline uint64) erro
 func (s *Ingress) serveObserve(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	return s.serveAction(ctx, r, func(h Handle, ctx context.Context, deadline uint64) error {
 		// A busy observation took nothing that is not written and its event is
-		// served again. The caller is answered like one that found no news and
+		// served again. One that no browser was given read nothing, and the turn
+		// goes on. The caller is answered like one that found no news and
 		// asks again at its own pace; a refusal would end its response.
 		// The end of the pipe cuts the read itself; what was read is written.
 		err := h.Conversation.Observe(context.WithoutCancel(ctx), deadline)
-		if busy(err) {
+		if busy(err) || unavailable(err) {
 			return nil
-		}
-		// No browser was asked to read: a clean refusal.
-		if unavailable(err) {
-			return refusal(conversation.UnavailableCode)
 		}
 		return err
 	})
@@ -51,5 +47,5 @@ func (s *Ingress) serveAction(ctx context.Context, r envelope.Request, step func
 		return envelope.InvalidRequest()
 	}
 	e = step(h, ctx, envelope.Uint(in.DeadlineMillis))
-	return outcome("Empty", wire.Empty{}, e)
+	return envelope.ShapedResult("Empty", wire.Empty{}, e)
 }

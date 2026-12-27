@@ -429,6 +429,8 @@ type mutation struct {
 	handle         *Handle
 	fence          uint64
 	entry          repo.JournalEntry
+	// undoes: the entry takes the place of this mutation's own pending intent.
+	undoes bool
 }
 
 // stage derives a private candidate under Gate and withdraws ALL positive views
@@ -547,7 +549,11 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		}
 		m.entry.ResultPublication = m.retained.Publication
 	}
-	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: s.revision, Revision: s.revision + 1, Entry: m.entry}
+	at := s.revision
+	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: at, Revision: at + 1, Entry: m.entry}
+	if m.undoes {
+		write.PreviousRevision, write.Revision = at-1, at
+	}
 	s.deps.Gate.Unlock()
 	receipt, err := s.deps.Journal.Commit(ctx, write)
 	s.deps.Gate.Lock()
@@ -555,7 +561,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	if currentErr := s.current(ctx, m); currentErr != nil {
 		return currentErr
 	}
-	if err != nil || receipt == nil || receipt.Write != write || s.revision != write.PreviousRevision {
+	if err != nil || receipt == nil || receipt.Write != write || s.revision != at {
 		s.unknown = true
 		return Unsettled
 	}
@@ -568,9 +574,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		switch m.entry.Kind {
 		case string(Enqueue):
 			m.handle.unqueued = nil
-		case "not-handed-out":
-			// Nothing will start it, as if its queueing had been refused.
-			m.handle.unqueued = Unavailable
 		case "finish", "send-settled":
 			if m.retained != nil {
 				copy := *m.retained
@@ -579,6 +582,10 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "cancel":
 			if m.readWithdrawal {
 				return s.stageReadWithdrawalACK(m)
+			}
+			if m.undoes {
+				// Nothing will start it, as if its queueing had been refused.
+				m.handle.unqueued = Unavailable
 			}
 			// A withdrawn promotion publishes its handle as the cancelled turn it is.
 			if m.promotion != nil {

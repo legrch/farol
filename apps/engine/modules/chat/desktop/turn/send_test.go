@@ -172,8 +172,10 @@ func TestAnUnsentStepNamesItsTurnAndIsNotUnknown(t *testing.T) {
 	send(t, f, read)
 	f.physical.unsent = true
 	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.observe", "unsent", wire.ChatAction{HandleId: read.HandleId, DeadlineMillis: soon()})
-	if err != nil || out.Status != "refused" || out.Code != conversation.UnavailableCode {
-		t.Fatal(out, err)
+	// The answer goes on: the caller asks again and the turn is as it was.
+	decoded[wire.Empty](t, out, err)
+	if f.physical.observes != 0 {
+		t.Fatal(f.physical.observes)
 	}
 	f.physical.unsent = false
 	step(t, f, "observe", "after", read)

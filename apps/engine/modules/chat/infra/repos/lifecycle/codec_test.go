@@ -586,48 +586,82 @@ func TestWriteListDecodesOneWriteAtATime(t *testing.T) {
 	}
 }
 
-type unsentCodecBrowser struct{ providerCodecBrowser }
-
-func (*unsentCodecBrowser) Prepare(client.PrepareRequest) (*client.PrepareResponse, error) {
-	return nil, client.ErrNotHandedOut
+type unsentCodecBrowser struct {
+	providerCodecBrowser
+	unsent bool
 }
 
-// The stored end of a turn that no browser was given replays, and only after the
-// preparation it ends.
-func TestAPreparationThatWasNotHandedOutRoundtrips(t *testing.T) {
+func (b *unsentCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	if b.unsent {
+		return nil, client.ErrNotHandedOut
+	}
+	return b.providerCodecBrowser.Prepare(r)
+}
+
+// The turn that no browser was given is stored as one cancelled in the queue,
+// which the releases before this one read, and the turns after it replay.
+func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	ctx := context.Background()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &unsentCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	browser := &unsentCodecBrowser{unsent: true}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := createOn(s, ctx, capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+	input := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: 100}); err != app.Unavailable || out == nil {
 		t.Fatal(out, err)
 	}
 	stored := codecRoundtrip(t, r, p)
-	last := len(stored.Writes) - 1
-	if stored.Writes[last].Entry.Kind != "not-handed-out" || stored.Writes[last-1].Entry.Effect != "prepare" {
-		t.Fatal(stored.Writes[last])
+	kinds := []string{}
+	for _, w := range stored.Writes {
+		kinds = append(kinds, w.Entry.Kind)
 	}
-	for name, change := range map[string]func(*record){
-		"still reserved": func(c *record) { c.Writes[last].Entry.After.Reserved = true },
-		"other result":   func(c *record) { c.Writes[last].Entry.After.Result.Code = "SEND_NOT_SENT" },
-		"no preparation": func(c *record) { c.Writes[last-1].Entry.Effect = "" },
+	if !reflect.DeepEqual(kinds, []string{"admit", "enqueue", "cancel"}) {
+		t.Fatal(kinds)
+	}
+	browser.unsent = false
+	input.Binding.TaskID, input.Binding.TurnID, input.Binding.OperationID = "task-after", "turn-after", "operation-after"
+	c, err := createOn(s, ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareOn(s, ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	codecRoundtrip(t, r, p)
+}
+
+// Only the pending preparation of the same turn gives way, and only to its cancel.
+func TestNoOtherWriteTakesTheLastOnesPlace(t *testing.T) {
+	before := turn.Snapshot{Phase: turn.Pending}
+	reserve := repo.JournalWrite{PreviousRevision: 2, Revision: 3, Entry: repo.JournalEntry{Binding: binding(), Kind: "reserve", Effect: "prepare", Before: before}}
+	cancel := repo.JournalWrite{PreviousRevision: 2, Revision: 3, Entry: repo.JournalEntry{Binding: binding(), Kind: "cancel", Before: before}}
+	if !undoes([]repo.JournalWrite{reserve}, cancel) || undoes(nil, cancel) {
+		t.Fatal("the preparation does not give way")
+	}
+	for name, change := range map[string]func(last, w *repo.JournalWrite){
+		"a send":        func(last, _ *repo.JournalWrite) { last.Entry.Kind, last.Entry.Effect = "dispatch", "send" },
+		"no intent":     func(last, _ *repo.JournalWrite) { last.Entry.Effect = "" },
+		"another kind":  func(_, w *repo.JournalWrite) { w.Entry.Kind = "prepared" },
+		"another turn":  func(_, w *repo.JournalWrite) { w.Entry.Binding.TurnID = "other" },
+		"another state": func(_, w *repo.JournalWrite) { w.Entry.Before.Reserved = true },
+		"the next one":  func(_, w *repo.JournalWrite) { w.PreviousRevision, w.Revision = 3, 4 },
 	} {
-		changed := stored
-		changed.Writes = append(changed.Writes[:0:0], stored.Writes...)
-		change(&changed)
-		if raw, err := encode(changed, r.owner.limits); err == nil {
-			if _, err := decode(raw, r.owner.limits); err == nil {
-				t.Error("accepted:", name)
-			}
+		last, w := reserve, cancel
+		change(&last, &w)
+		if undoes([]repo.JournalWrite{last}, w) {
+			t.Error(name)
 		}
 	}
 }

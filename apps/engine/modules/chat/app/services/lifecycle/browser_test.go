@@ -204,7 +204,7 @@ func TestAPreparationThatWasNotHandedOutEndsItsTurn(t *testing.T) {
 	if view.Phase != turn.Cancelled || view.Reserved || view.Result.Code != "NOT_DISPATCHED" || s.unknown || s.pending != nil {
 		t.Fatal(view, s.unknown)
 	}
-	if last := j.writes[len(j.writes)-1].Entry; last.Kind != "not-handed-out" || last.After != view {
+	if last := j.writes[len(j.writes)-1].Entry; last.Kind != "cancel" || last.After != view || last.Before.Reserved || j.writes[len(j.writes)-1].Revision != j.writes[len(j.writes)-2].Revision {
 		t.Fatal("not settled durably", last)
 	}
 	// It is not sent later, by a repeat of its creation or of its Send.
@@ -269,7 +269,7 @@ func TestAnUnconfirmedEndOfAnUnsentTurnStaysUnknown(t *testing.T) {
 	}
 	b.unsent = "prepare"
 	j.hook = func(w repo.JournalWrite) {
-		if w.Entry.Kind == "not-handed-out" {
+		if w.Entry.Kind == "cancel" {
 			j.fault = "error"
 		}
 	}

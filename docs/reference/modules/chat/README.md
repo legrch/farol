@@ -420,11 +420,13 @@ late callbacks cannot rewrite them.
 A command may have reached a browser from the moment a `chat.browser.next` poll
 is given it, and is unknown without an answer from then on. A command that no
 poll was given had no effect: it is taken back under the lock that delivers, its
-turn ends durably (`not-handed-out` with `NOT_DISPATCHED`, or `SEND_NOT_SENT` once
-its page was prepared) and the caller is refused with
-`CHAT_LIFECYCLE_UNAVAILABLE`. Until the first poll of an engine's lifetime a
-command waits at most two seconds for one; after it, until its own deadline.
-Retirement also ends the turns that are still queued without a page.
+turn ends durably (`NOT_DISPATCHED`, or `SEND_NOT_SENT` once its page was prepared)
+and its dispatch is refused with `CHAT_LIFECYCLE_UNAVAILABLE`. In the journal the
+turn's `cancel` takes the place of the pending `reserve`, so an earlier release
+reads a turn that was cancelled in the queue. An observation that no poll was given
+read nothing: it answers like one that found no news, and the turn goes on. Until
+the first poll of an engine's lifetime a command waits at most two seconds for one;
+after it, until its own deadline. Retirement also ends the turns that are still queued without a page.
 
 `FreezeAdmissions` also applies at final Send authorization after browser
 verification and after the consumer guard returns. A freeze observed there

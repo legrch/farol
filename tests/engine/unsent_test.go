@@ -105,7 +105,7 @@ func TestAPipeClosedBeforeTheHandOutLeavesNothingUnknown(t *testing.T) {
 		}
 	}
 	p.e.end(t)
-	if !fx.journals(t, `"not-handed-out"`) {
+	if !fx.journals(t, `"NOT_DISPATCHED"`) {
 		t.Error("the end of the turn is not written")
 	}
 	fx.over(t, turn)
@@ -141,7 +141,7 @@ func TestAPageThatIsGoneAfterTheHandOutLeavesTheTurnUnknown(t *testing.T) {
 	if p.e.exit == nil {
 		t.Error("the engine left cleanly with an unknown turn")
 	}
-	if fx.journals(t, `"not-handed-out"`) {
+	if fx.journals(t, `"NOT_DISPATCHED"`) {
 		t.Error("a turn the page was given is written as not handed out")
 	}
 	next := &page{e: fx.start(t)}

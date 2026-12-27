@@ -560,39 +560,3 @@ func TestCandidateCloneDoesNotMutateCommittedQueue(t *testing.T) {
 		t.Fatal("candidate changed waiting storage", next, err)
 	}
 }
-
-func TestWithdrawEndsOnlyAnUnpreparedReservation(t *testing.T) {
-	q := queue(t)
-	i := add(t, q, "1")
-	r, err := q.Reserve()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale := r
-	stale.Generation++
-	if _, err := q.Withdraw(stale, "result"); !errors.Is(err, Correlation) {
-		t.Fatal("stale reservation withdrawn", err)
-	}
-	s, err := q.Withdraw(r, "result")
-	if err != nil || s.Reserved || s.Reservation != (Reservation{}) || s.Phase != Cancelled || !s.LifecycleSettled || s.Result != (Result{ID: "result", Outcome: CancelledOutcome, Code: "NOT_DISPATCHED"}) {
-		t.Fatal(s, err)
-	}
-	if _, err := q.Withdraw(r, "result"); err == nil {
-		t.Fatal("withdrawn twice")
-	}
-	if again, err := q.Snapshot(i); err != nil || again != s {
-		t.Fatal(again, err)
-	}
-	// The slot is free, under a generation of its own.
-	add(t, q, "2")
-	next, err := q.Reserve()
-	if err != nil || next.Ordinal != r.Ordinal || next.Generation <= r.Generation {
-		t.Fatal(next, err)
-	}
-	if _, err := q.Bind(next, Document{ViewID: "view", ViewGeneration: next.Generation, DocumentGeneration: 1, ConversationID: "conversation"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.Withdraw(next, "result-2"); !errors.Is(err, Transition) {
-		t.Fatal("a prepared turn was withdrawn", err)
-	}
-}

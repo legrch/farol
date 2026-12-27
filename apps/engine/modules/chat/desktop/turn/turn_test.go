@@ -88,7 +88,9 @@ func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.Journ
 }
 
 func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
-	if w.PreviousRevision != j.revision {
+	// The cancel of a preparation that was not handed out takes its place.
+	undoes := w.Entry.Kind == "cancel" && w.Revision == j.revision && j.entries[len(j.entries)-1].Effect == "prepare"
+	if w.PreviousRevision != j.revision && !undoes {
 		return nil, errors.New("controlled revision conflict")
 	}
 	j.revision = w.Revision

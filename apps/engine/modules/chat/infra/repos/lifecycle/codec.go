@@ -169,7 +169,7 @@ func validate(value record, limits Limits) error {
 			}
 			promoted[i.OperationID] = true
 		}
-		if pending.Effect != "" && (pending.Binding != e.Binding || (pending.Effect == "prepare" && e.Kind != "prepared" && e.Kind != "not-handed-out") || (pending.Effect == "send" && e.Kind != "send-settled")) {
+		if pending.Effect != "" && (pending.Binding != e.Binding || (pending.Effect == "prepare" && e.Kind != "prepared") || (pending.Effect == "send" && e.Kind != "send-settled")) {
 			return Invalid
 		}
 		if e.Kind != "request-computer" && e.Kind != "resolve-computer" && e.CallID != "" {
@@ -247,11 +247,6 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 			return q.AwaitOwner(after.Binding)
 		}
 		return after, err
-	case "not-handed-out":
-		if pending.Effect != "prepare" {
-			return turn.Snapshot{}, Invalid
-		}
-		return q.Withdraw(before.Reservation, e.After.Result.ID)
 	case "dispatch":
 		return q.Dispatch(b)
 	case "send-settled":
