@@ -116,6 +116,7 @@ type localOwnership struct {
 	readers                        handoff.WorkReaders
 	state                          *os.File
 	drain                          ComputerDrain
+	process                        *OwnedProcess
 	root, slotPath                 string
 	origin                         context.Context
 	spent, exchanging, transferred bool
@@ -256,6 +257,18 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	// Unblock request/ACK/continuation first. Cleanup retains these owners
 	// until the original process observations have actually returned.
 	defer func() { result = join(true, result, o.local.observation.finish()) }()
+	// Exchange has closed its pipes. A lost ACK, a failed post-continue
+	// check or a cancelled WaitClosed cannot let us give up the profile
+	// while the original child may still be applying the update. Only
+	// cleanup outlives the deadline. No late result can become success.
+	defer func() {
+		if process := o.local.process; process != nil {
+			result = join(true, result, process.Join(context.WithoutCancel(ctx)))
+			if result == nil {
+				result = join(true, o.CheckProfile(ctx))
+			}
+		}
+	}()
 	entered = true
 	result = run(ctx, o)
 	if !o.local.spent {
@@ -281,12 +294,14 @@ func (o *LocalOwners) Sender(process *OwnedProcess) client.OwnedExchange {
 	if process == nil {
 		return localExchange{owners: o}
 	}
-	return localExchange{owners: o, start: process.Start}
+	owned := *process
+	return localExchange{owners: o, process: &owned, start: owned.Start}
 }
 
 type localExchange struct {
-	owners *LocalOwners
-	start  func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error)
+	owners  *LocalOwners
+	process *OwnedProcess
+	start   func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error)
 }
 
 func (x localExchange) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
@@ -303,7 +318,12 @@ func (x localExchange) Exchange(ctx context.Context, request []byte, lease relea
 		return fail(false, err)
 	}
 	// StartOwned holds both gates. Reentering Check here would deadlock.
-	sender := OwnedSender{Promotion: s.promotion, Slot: s.slot, Start: x.start}
+	sender := OwnedSender{Promotion: s.promotion, Slot: s.slot, Start: func(active context.Context, build release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+		// Retain the exchange's own process before the first launch attempt,
+		// even if identification fails before the request can be sent.
+		s.process = x.process
+		return x.start(active, build, files)
+	}}
 	// Preserve the original cancellation throughout pipe I/O even when
 	// the exchange caller supplies an independent context.
 	until, _ := s.origin.Deadline()

@@ -646,3 +646,55 @@ func TestOwnedProcessRefusesLateMeasurement(t *testing.T) {
 		}
 	})
 }
+
+// A process may already exist when identification fails before the first
+// request byte. Model its pending Wait independently of both pipe contexts.
+func TestIdentificationFailureKeepsTheOriginalWaiter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		parents, _ := localFixture(t)
+		claim, drain := &lifetimeFixture{}, &drainFixture{}
+		i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
+		child := NewOwnedProcess(nil)
+		original := child.state
+		exit := make(chan struct{})
+		original.exit.state = &childExitState{done: exit}
+		finished := make(chan error, 1)
+		go func() {
+			finished <- i.hold(ctx, parents, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+				o.local.drain = drain
+				id, err := o.LeaseIdentity(ctx)
+				if err != nil {
+					return err
+				}
+				exchange := o.Sender(child).(localExchange)
+				exchange.start = func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error) {
+					original.attempted.Store(true)
+					original.launched = true
+					close(original.started)
+					// The caller can no longer identify or wait on its argument.
+					*child = *NewOwnedProcess(nil)
+					cancel()
+					return release.HelperSelfIdentity{}, fail(true)
+				}
+				return exchange.Exchange(ctx, []byte("request"), id, release.Build{}, func(context.Context) error { return nil },
+					func(context.Context, release.HelperSelfIdentity) error { t.Error("request"); return fail(true) },
+					func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+						t.Error("confirmation")
+						return nil, fail(true)
+					})
+			})
+		}()
+		synctest.Wait()
+		if !original.launched || claim.closed != 0 || drain.closed != 0 {
+			t.Error("released profile before Wait", original.launched, claim.closed, drain.closed)
+		}
+		original.exit.state.reaped = true
+		close(exit)
+		var unknown interface{ Uncertain() bool }
+		if err := <-finished; !errors.As(err, &unknown) || !unknown.Uncertain() || claim.closed != 1 || drain.closed != 1 {
+			t.Fatal("cleanup changed outcome", err, claim.closed, drain.closed)
+		}
+	})
+}
