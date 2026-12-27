@@ -139,7 +139,60 @@ describe("backend lifecycle observation", () => {
     return JSON.parse(calls[0]![0].slice("FAROL_BACKEND_LIFECYCLE:".length));
   }
 
-  it("limits E2E correlation to two closed fields in the console alone", () => {
+  it.each(["missing", "different", "unexpected", "other-pending"] as const)(
+    "reports only the classified operation difference in E2E (%s)",
+    (operation) => {
+      process.env.FAROL_E2E = "1";
+      const { reportOwnedBackendLifecycle, recentEnds, records } = build();
+      const facts = {
+        lane: "pending",
+        mismatch: "operation",
+        operation,
+        activity: "connection",
+      } as const;
+      const observation = {
+        ...diagnostic,
+        correlation: {
+          ...facts,
+          method: "private.method",
+          requestId: "secret-id",
+          operationId: "other-id",
+        },
+      };
+      reportOwnedBackendLifecycle(observation);
+      expect(lifecycleLine()).toEqual({
+        at: expect.any(String),
+        ...diagnostic,
+        correlation: facts,
+      });
+      expect(recentEnds()).toEqual([{ at: expect.any(String), ...failure }]);
+      expect(JSON.stringify(records)).not.toContain("connection");
+    },
+  );
+
+  it("discards unrecognized operation details without evaluating accessors", () => {
+    process.env.FAROL_E2E = "1";
+    const { reportOwnedBackendLifecycle } = build();
+    const base = { lane: "pending", mismatch: "operation" } as const;
+    const unsafe = vi.fn(() => "missing");
+    const details = Object.defineProperty(
+      { ...base, activity: "private" },
+      "operation",
+      { get: unsafe },
+    );
+    reportOwnedBackendLifecycle({
+      ...diagnostic,
+      correlation: details,
+    } as never);
+    expect(lifecycleLine()).toEqual({
+      at: expect.any(String),
+      ...diagnostic,
+      correlation: base,
+    });
+    expect(unsafe).not.toHaveBeenCalled();
+  });
+
+  it("limits E2E diagnostic correlation to two closed fields in the console alone", () => {
     process.env.FAROL_E2E = "1";
     const { reportOwnedBackendLifecycle, records, recentEnds } = build();
     const observation = {

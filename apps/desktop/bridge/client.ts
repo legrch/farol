@@ -18,6 +18,7 @@ import {
   type PollingObservation,
 } from "./observation.ts";
 import {
+  activityOf,
   lifecycleCode,
   lifecycleIdentity,
   lifecycleObservation,
@@ -811,6 +812,17 @@ export class Client {
     }
     return undefined;
   }
+  private operationDifference(
+    pending: Pending,
+    received: string | undefined,
+  ): NonNullable<ResponseCorrelation["operation"]> {
+    if (received === undefined) return "missing";
+    for (const other of this.pending.values()) {
+      if (other !== pending && other.operationId === received)
+        return "other-pending";
+    }
+    return pending.operationId === undefined ? "unexpected" : "different";
+  }
   private receive(value: unknown): void {
     if (this.stopped) return;
     if (validate("Event", value)) {
@@ -904,6 +916,15 @@ export class Client {
         this.fail("crossed_response_context", "unknown", {
           lane: "pending",
           mismatch,
+          ...(mismatch === "operation"
+            ? {
+                activity: activityOf(pending.method),
+                operation: this.operationDifference(
+                  pending,
+                  result.operationId,
+                ),
+              }
+            : {}),
         });
         return;
       }

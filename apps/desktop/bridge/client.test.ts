@@ -150,7 +150,12 @@ afterEach(() => {
 
 describe("response correlation evidence", () => {
   const read = "task.registry.read";
-  function expectFailure(client: Client, lane: string, mismatch: string) {
+  function expectFailure(
+    client: Client,
+    lane: string,
+    mismatch: string,
+    detail: Record<string, string> = {},
+  ) {
     expect(client.lifecycleObservations).toStrictEqual([
       {
         source: "go-backend",
@@ -158,7 +163,7 @@ describe("response correlation evidence", () => {
         phase: "active",
         code: "crossed_response_context",
         state: "outcome_unknown",
-        correlation: { lane, mismatch },
+        correlation: { lane, mismatch, ...detail },
         exitCode: null,
         signal: null,
         forced: false,
@@ -199,7 +204,91 @@ describe("response correlation evidence", () => {
           state: "unknown",
           code: "crossed_response_context",
         });
-      expectFailure(f.client, "pending", mismatch);
+      expectFailure(
+        f.client,
+        "pending",
+        mismatch,
+        mismatch === "operation"
+          ? { activity: "task", operation: "different" }
+          : {},
+      );
+    },
+  );
+
+  it.each([
+    "poll first",
+    "stop first",
+    "missing",
+    "unexpected",
+    "other-pending",
+  ])(
+    "keeps the original poll and stop separate during Quit (%s)",
+    async (order) => {
+      const f = await connected();
+      const poll = f.client.request(
+        "chat.browser.next",
+        { deadlineMillis: String(Date.now() + 14000) },
+        { id: "poll-813" },
+      );
+      const stop = f.client.request(
+        "computer.connector.stop",
+        { kind: "quit" },
+        { id: "stop-228", operationId: "effect-887" },
+      );
+      const read = f.asked("chat.browser.next")[0]!;
+      const command = f.asked("computer.connector.stop")[0]!;
+      expect(read.params).not.toHaveProperty("operationId");
+      expect(command.params.operationId).toBe("effect-887");
+      if (order === "poll first" || order === "stop first") {
+        for (const original of order === "poll first"
+          ? [read, command]
+          : [command, read])
+          f.reply(original);
+        expect(await poll).toMatchObject({
+          status: "ok",
+          requestId: "poll-813",
+        });
+        expect(await poll).not.toHaveProperty("operationId");
+        expect(await stop).toMatchObject({
+          status: "ok",
+          requestId: "stop-228",
+          operationId: "effect-887",
+        });
+        expect(f.client.lifecycleObservations).toEqual([]);
+      } else {
+        const declined = Promise.all([failure(poll), failure(stop)]);
+        const request = order === "missing" ? command : read;
+        f.child.stdout.write(
+          frame({
+            jsonrpc: "2.0",
+            id: request.id,
+            result: {
+              requestId: request.id,
+              status: "ok",
+              data: {},
+              context: { profileId: "profile", backendGeneration: "backend" },
+              ...(order === "missing"
+                ? {}
+                : {
+                    operationId:
+                      order === "other-pending"
+                        ? command.params.operationId
+                        : "stray-990",
+                  }),
+            },
+          }),
+        );
+        for (const error of await declined)
+          expect(error).toMatchObject({
+            state: "unknown",
+            code: "crossed_response_context",
+          });
+        expectFailure(f.client, "pending", "operation", {
+          activity: order === "missing" ? "connection" : "browser",
+          operation: order,
+        });
+      }
+      expect(f.sent).toHaveLength(2);
     },
   );
 

@@ -20,10 +20,41 @@ const mismatches = [
   "fault",
   "diagnostic",
 ] as const;
+const operationDifferences = [
+  "missing",
+  "unexpected",
+  "different",
+  "other-pending",
+] as const;
+const activities = [
+  "browser",
+  "connection",
+  "task",
+  "settings",
+  "lifetime",
+  "update",
+  "log",
+  "other",
+] as const;
+type Activity = (typeof activities)[number];
+
 export type ResponseCorrelation = Readonly<{
   lane: (typeof lanes)[number];
   mismatch: (typeof mismatches)[number];
+  operation?: (typeof operationDifferences)[number];
+  activity?: Activity;
 }>;
+
+export function activityOf(method: string): Activity {
+  if (method.startsWith("chat.browser.")) return "browser";
+  if (method.startsWith("computer.connector.")) return "connection";
+  if (method.startsWith("task.registry.")) return "task";
+  if (method.startsWith("computer.settings.")) return "settings";
+  if (method.startsWith("computer.launch.")) return "lifetime";
+  if (method.startsWith("release.")) return "update";
+  if (method.startsWith("operation.log.")) return "log";
+  return "other";
+}
 
 // No request IDs, method names, fault messages or payloads enter this projection.
 export function responseCorrelation(
@@ -39,8 +70,18 @@ export function responseCorrelation(
         mismatch &&
         lanes.includes(lane) &&
         mismatches.includes(mismatch)
-      )
+      ) {
+        const operation = fields.operation?.value;
+        const activity = fields.activity?.value;
+        if (
+          lane === "pending" &&
+          mismatch === "operation" &&
+          operationDifferences.includes(operation) &&
+          activities.includes(activity)
+        )
+          return Object.freeze({ lane, mismatch, operation, activity });
         return Object.freeze({ lane, mismatch });
+      }
     }
   } catch {
     // Diagnostic input cannot suppress reporting of the original failure.
