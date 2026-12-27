@@ -122,6 +122,9 @@ func (r *Repo) Drop(root, name string) error {
 		return err
 	}
 	defer func() { _ = directory.Close() }()
+	if !r.admitted(directory) {
+		return errChanged
+	}
 	if err := r.system.unlink(int(directory.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
@@ -139,13 +142,29 @@ func (r *Repo) Retire(root, name string, is delivery.Identity) error {
 	defer func() { _ = directory.Close() }()
 	at, removing := int(directory.Fd()), name+delivery.RemovingSuffix
 	trace.Step("rename download.removing")
-	if err := r.system.rename(at, name, at, removing); errors.Is(err, unix.ENOENT) {
+	if !r.admitted(directory) {
+		return errChanged
+	}
+	if r.guard != nil {
+		if !r.absentIn(at, removing) {
+			return errChanged
+		}
+		if err := r.system.exclusive(at, name, removing); err != nil {
+			return err
+		}
+	} else if err := r.system.rename(at, name, at, removing); errors.Is(err, unix.ENOENT) {
 		// Nothing of it is left.
 		return nil
 	} else if err != nil {
 		return err
 	}
 	if found, err := look(at, removing); err != nil || found == nil || !found.Private || found.Identity != is {
+		if r.guard != nil {
+			if !r.admitted(directory) || r.system.exclusive(at, removing, name) != nil {
+				return delivery.Uncertain(delivery.FolderDisplaced)
+			}
+			return delivery.Uncertain(delivery.FolderChanged)
+		}
 		if taken, err := look(at, name); err != nil || taken != nil || r.system.rename(at, removing, at, name) != nil {
 			return delivery.Uncertain(delivery.FolderDisplaced)
 		}
@@ -163,7 +182,7 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 		return err
 	}
 	defer held.close()
-	if held.is != is {
+	if held.is != is || !r.admitted(held.in) {
 		return errChanged
 	}
 	names, err := held.itself.Readdirnames(-1)
@@ -171,9 +190,15 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 		return err
 	}
 	for _, entry := range names {
+		if r.guard != nil && (held.placed() != nil || !r.admitted(held.in)) {
+			return errChanged
+		}
 		if err := r.system.clear(held.below, entry); err != nil {
 			return err
 		}
+	}
+	if r.guard != nil && (held.placed() != nil || !r.admitted(held.in)) {
+		return errChanged
 	}
 	if err := r.system.unlink(int(held.in.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err

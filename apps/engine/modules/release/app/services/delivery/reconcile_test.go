@@ -189,3 +189,18 @@ func TestReconcileKeepsReplacementAfterInterruption(t *testing.T) {
 	}
 	m.took(t, "retire", "interrupted")
 }
+
+func TestReconcileKeepsArchiveOfferedDuringCleanup(t *testing.T) {
+	m := abandoned()
+	m.report = func(n int) lease.Report {
+		if n == 2 {
+			m.ready = &delivery.Ready{ID: name}
+		}
+		return m.whole()
+	}
+	fails(t, m.reconcile(t), delivery.StagingUnknown, true)
+	if m.pending == nil || m.ready == nil || len(m.folders) != 1 {
+		t.Fatal("lost published download")
+	}
+	m.took(t)
+}

@@ -5,9 +5,11 @@ package delivery
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"regexp"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
 )
@@ -114,6 +116,27 @@ func (r *Repo) Begin(root string, value delivery.Intent) error {
 
 // Settle removes that record.
 func (r *Repo) Settle(root string) error { return r.remove(root, intentFile) }
+
+func (r *Repo) guarded(owner repo.DeliveryOwner, pending string) *Repo {
+	copy := *r
+	copy.guard = func(dir *os.File) bool {
+		if owner == nil || pending == "" {
+			return false
+		}
+		at := int(dir.Fd())
+		raw, _, err := Read(at, intentFile)
+		return err == nil && raw != nil && digestOf(raw) == pending && r.readyMatches(at, "") && claimed(dir, owner)
+	}
+	return &copy
+}
+
+func (r *Repo) GuardFolders(owner repo.DeliveryOwner, pending string) repo.DeliveryRemoval {
+	return r.guarded(owner, pending)
+}
+
+func (r *Repo) InterruptPending(root string, value delivery.Intent, at int64, owner repo.DeliveryOwner, pending string) error {
+	return r.guarded(owner, pending).Interrupt(root, value, at)
+}
 
 // Interrupt keeps the last record whose folder was removed.
 func (r *Repo) Interrupt(root string, value delivery.Intent, at int64) error {

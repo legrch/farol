@@ -20,7 +20,7 @@ type DeliveryRecords interface {
 	// Settle removes the record of the download.
 	Settle(root string) error
 	// Interrupt keeps the record of a download whose folder was removed.
-	Interrupt(root string, intent delivery.Intent, at int64) error
+	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending string) error
 	// Offer writes the update that is ready.
 	Offer(root string, ready delivery.Ready) (digest string, err error)
 	// Offered is false only when there is no record of a ready update.
@@ -65,6 +65,12 @@ type DeliveryFolders interface {
 	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.
 	Look(root, name string) (*DeliveryFound, error)
+	DeliveryRemoval
+	GuardFolders(owner DeliveryOwner, pending string) DeliveryRemoval
+}
+
+// DeliveryRemoval can be restricted to a single pending download.
+type DeliveryRemoval interface {
 	// Drop removes a folder that is empty, or not there.
 	Drop(root, name string) error
 	// Retire renames the folder and removes it if it is still that one. One that

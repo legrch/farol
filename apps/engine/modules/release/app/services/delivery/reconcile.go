@@ -53,11 +53,11 @@ func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, inten
 	if !intent.Folder.Claimable() || !s.Processes.Ended(ctx, intent.Folder.Producer.PID, intent.Written) {
 		return nil, delivery.Uncertain(delivery.ProducerUnconfirmed)
 	}
-	if err := s.remove(ctx, command.Root, *intent.Folder); err != nil {
+	if err := s.remove(ctx, command.Root, *intent.Folder, digest); err != nil {
 		return nil, err
 	}
 	now, _ := s.Clock.Milliseconds()
-	if s.Records.Interrupt(command.Root, *intent, now) != nil || s.Records.SettlePair(command.Root, digest, "", s.owner) != nil {
+	if s.Records.InterruptPending(command.Root, *intent, now, s.owner, digest) != nil || s.Records.SettlePair(command.Root, digest, "", s.owner) != nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return &ReconcileResult{}, nil
@@ -67,7 +67,8 @@ func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, inten
 // the name it has while it is removed. Either goes only if the cleanups read
 // everything, kept nothing in it, and saw the very folder the record names. A
 // second cleanup cannot see that the first one did not finish, so both must have.
-func (s *Service) remove(ctx context.Context, root string, made delivery.Folder) error {
+func (s *Service) remove(ctx context.Context, root string, made delivery.Folder, digest string) error {
+	folders := s.Folders.GuardFolders(s.owner, digest)
 	unconfirmed := delivery.Uncertain(delivery.ExtractionUnconfirmed)
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
 	if s.cleanup == nil || s.cleanup.Incomplete() {
@@ -76,6 +77,9 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 	report := s.Packages.CleanUp(ctx, root)
 	if report.Incomplete() || report.Root == nil {
 		return unconfirmed
+	}
+	if ctx.Err() != nil || !s.owner.Current(report.Root) || s.Records.Offered(root) {
+		return unknown
 	}
 	// The record says which folder it was. From here on the identity that was
 	// found counts, whole: within this boot nothing of it may differ.
@@ -95,7 +99,7 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 		if !cleared(removing, left.Identity) {
 			return unconfirmed
 		}
-		if s.Folders.Remove(root, removing, left.Identity) != nil {
+		if folders.Remove(root, removing, left.Identity) != nil {
 			return unknown
 		}
 	}
@@ -109,7 +113,7 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 		return unknown
 	case made.Identity == nil:
 		// A folder that was made and never recorded holds nothing.
-		if s.Folders.Drop(root, made.Name()) != nil {
+		if folders.Drop(root, made.Name()) != nil {
 			return unknown
 		}
 		return nil
@@ -118,7 +122,7 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 	case !cleared(made.Name(), found.Identity):
 		return unconfirmed
 	}
-	return failed(s.Folders.Retire(root, made.Name(), found.Identity))
+	return failed(folders.Retire(root, made.Name(), found.Identity))
 }
 
 // failed is nil, the failure that the folders name, or an unknown one.

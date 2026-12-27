@@ -160,15 +160,18 @@ func (s *Service) release(command DownloadCommand, intent delivery.Intent, why e
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	settle := s.Records.Settle
+	retire := s.Folders.Retire
 	if command.local {
-		if !s.Fresh.OwnsNew(root, intent) {
+		_, digest, err := s.Records.PendingRecord(root)
+		if err != nil || !s.owner.Current(s.priorRoot()) || !s.Fresh.OwnsNew(root, intent) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
+		retire = s.Folders.GuardFolders(s.owner, digest).Retire
 		settle = func(root string) error { return s.Fresh.SettleNew(root, intent, "", s.owner) }
 	}
 	// Everything this call started has ended, which is what allows it to remove
 	// the folder without a cleanup having judged it.
-	if s.Folders.Retire(root, made.Name(), *made.Identity) != nil || settle(root) != nil {
+	if retire(root, made.Name(), *made.Identity) != nil || settle(root) != nil {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return failure

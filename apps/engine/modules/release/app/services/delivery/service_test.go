@@ -170,7 +170,9 @@ func (m *machine) Settle(string) error {
 	return nil
 }
 
-func (m *machine) Interrupt(string, delivery.Intent, int64) error { return m.step("interrupted") }
+func (m *machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string) error {
+	return m.step("interrupted")
+}
 
 func (m *machine) Offer(_ string, ready delivery.Ready) (string, error) {
 	if err := m.step("offer"); err != nil {
@@ -407,3 +409,5 @@ func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwn
 	}
 	return m.Settle(root)
 }
+
+func (m *machine) GuardFolders(repo.DeliveryOwner, string) repo.DeliveryRemoval { return m }

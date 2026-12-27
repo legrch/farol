@@ -102,11 +102,13 @@ func (unpacked) Remove() error { return nil }
 // machine is a disk and a process table that say yes. No record is there.
 type machine struct{}
 
-func (machine) Pending(string) (*delivery.Intent, error)       { return nil, nil }
-func (machine) Begin(string, delivery.Intent) error            { return nil }
-func (machine) Settle(string) error                            { return nil }
-func (machine) Interrupt(string, delivery.Intent, int64) error { return nil }
-func (machine) Offer(string, delivery.Ready) (string, error)   { return digest, nil }
+func (machine) Pending(string) (*delivery.Intent, error) { return nil, nil }
+func (machine) Begin(string, delivery.Intent) error      { return nil }
+func (machine) Settle(string) error                      { return nil }
+func (machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string) error {
+	return nil
+}
+func (machine) Offer(string, delivery.Ready) (string, error) { return digest, nil }
 func (machine) Publisher(string) installdomain.SignedRecords {
 	return installdomain.SignedRecords{}
 }
@@ -308,3 +310,5 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 
 func (machine) PendingRecord(string) (*delivery.Intent, string, error)      { return nil, "", nil }
 func (machine) SettlePair(string, string, string, repo.DeliveryOwner) error { return nil }
+
+func (m machine) GuardFolders(repo.DeliveryOwner, string) repo.DeliveryRemoval { return m }

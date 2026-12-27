@@ -4,10 +4,11 @@ package delivery
 
 import (
 	"bytes"
-	"errors"
-
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"os"
+
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -130,6 +131,11 @@ func (r *Repo) SettlePair(root, pending, ready string, owner repo.DeliveryOwner)
 	return r.settleRecord(root, pending, ready, owner)
 }
 
+func claimed(dir *os.File, owner repo.DeliveryOwner) bool {
+	var st unix.Stat_t
+	return unix.Fstat(int(dir.Fd()), &st) == nil && owner.Current(&lease.Place{Path: dir.Name(), Device: uint64(st.Dev), Inode: st.Ino})
+}
+
 func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwner) error {
 	if owner == nil || pending == "" {
 		return errChanged
@@ -140,12 +146,7 @@ func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwn
 	}
 	defer dir.Close()
 	at := int(dir.Fd())
-	var st unix.Stat_t
-	if unix.Fstat(at, &st) != nil {
-		return errChanged
-	}
-	place := &lease.Place{Path: root, Device: uint64(st.Dev), Inode: st.Ino}
-	current := func() bool { return owner.Current(place) && r.readyMatches(at, record) }
+	current := func() bool { return claimed(dir, owner) && r.readyMatches(at, record) }
 	raw, _, err := Read(at, intentFile)
 	if err != nil || raw == nil || digestOf(raw) != pending || !current() {
 		return errChanged
@@ -156,7 +157,7 @@ func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwn
 	if err = r.system.sync(dir); err != nil {
 		return err
 	}
-	if !r.settledPair(at, record) || !owner.Current(place) {
+	if !r.settledPair(at, record) || !claimed(dir, owner) {
 		return errChanged
 	}
 	return nil

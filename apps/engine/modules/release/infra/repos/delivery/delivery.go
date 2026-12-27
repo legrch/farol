@@ -38,7 +38,13 @@ type system struct {
 }
 
 // Repo is the disk behind the update root.
-type Repo struct{ system system }
+type Repo struct {
+	system system
+	// Only a per-operation copy carries a guard. The shared repository never changes.
+	guard func(*os.File) bool
+}
+
+func (r *Repo) admitted(dir *os.File) bool { return r.guard == nil || r.guard(dir) }
 
 var (
 	_ repo.DeliveryRecords = (*Repo)(nil)
@@ -87,6 +93,9 @@ func (r *Repo) publish(root, name string, data []byte, expected string, fresh bo
 	// What a directory was opened for is over by then.
 	defer func() { _ = directory.Close() }()
 	at := int(directory.Fd())
+	if !r.admitted(directory) {
+		return errChanged
+	}
 	temporary := name + "." + r.ID()[:24]
 	trace.Step("write " + name)
 	file, err := r.system.create(at, temporary)
@@ -99,6 +108,9 @@ func (r *Repo) publish(root, name string, data []byte, expected string, fresh bo
 			if readErr != nil || current == nil || digestOf(current) != expected {
 				err = errors.Join(errChanged, readErr)
 			}
+		}
+		if err == nil && !r.admitted(directory) {
+			err = errChanged
 		}
 		if err == nil {
 			trace.Step("rename " + name)
