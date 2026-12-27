@@ -293,14 +293,7 @@ export async function launch(mac: Machine) {
     reportOwnedBackendLifecycle: none,
     reportQualificationObservation: none,
     codexHostProcessHomePath: async () => mac.at("home"),
-    contextHost: {
-      recovery: { get: () => ({ status: "reconciled", unresolved: 0 }) },
-      fenceRecorded: async () => false,
-      leaveContextStore: none,
-      initializeCodexContextController: nothing,
-      reconcileContextAfterRestart: nothing,
-      forgetController: none,
-    },
+    recoverTaskContexts: nothing,
     modelHost: {},
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
@@ -415,7 +408,6 @@ export async function launch(mac: Machine) {
       composeAuthority(base, {
         desktopAdmission: () => done.desktopAdmission,
         codexAgentOperationActive: no,
-        fenceRecovery: () => done.contextHost.recovery.get(),
         installedUpdates: () => done.installedUpdates,
         e2eTunnelClientExecutable: () => mac.client,
       }),

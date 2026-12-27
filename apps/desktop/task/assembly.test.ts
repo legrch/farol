@@ -103,7 +103,6 @@ describe("task assembly", () => {
             configurationRequests: 0,
           }),
           agent: () => tasks.codexAgentOperationActive(),
-          fence: () => null,
           app: () => ({
             executable: "/fixture/app",
             directory: "/fixture/resources",

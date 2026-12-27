@@ -11,11 +11,13 @@ import {
 } from "../../../src/modules/chat/contract/product-task.ts";
 import { conversationAddressSchema } from "../task/record.ts";
 import { behindSaveMillis, type Client } from "./client.ts";
+import { fenceAnswerMillis } from "./lane.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   validate,
   validUnicode,
   type Json,
+  type TaskContextDeletion,
   type TaskRegistryChange,
   type TaskRegistryCommand,
   type TaskRegistryDrained,
@@ -166,6 +168,23 @@ export class TaskRegistryBridge {
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
     return this.whole("task.registry.read", false);
+  }
+
+  recover(): Promise<RegistryAnswer<ProductTasksState>> {
+    return this.afterUnknown(this.whole("task.context.recover", true));
+  }
+
+  async deleteContext(taskId: string): Promise<"deleted" | "failed"> {
+    const answer = await this.send(
+      "task.context.delete",
+      "TaskContextDelete",
+      { taskId },
+      [taskId],
+      "TaskContextDeletion",
+      (data) => (data as TaskContextDeletion).status,
+    );
+    // Without an answer nothing shows the context is gone.
+    return answer.status === "done" ? answer.value : "failed";
   }
 
   /** What the desktop does for a command, or why not; it changes nothing. */
@@ -405,7 +424,8 @@ export class TaskRegistryBridge {
   }
 
   private async whole(
-    method: "task.registry.open" | "task.registry.read",
+    method:
+      "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
   ): Promise<RegistryAnswer<ProductTasksState>> {
     const answer = await this.send(
@@ -478,6 +498,7 @@ export class TaskRegistryBridge {
     if (identities.some((value) => !validUnicode(value)))
       return refused("TASK_IDENTITY_INVALID");
     if (!validate(shape, body)) return refused("TASK_COMMAND_INVALID");
+    const waits = method.startsWith("task.context.");
     const id = randomUUID();
     const operationId = effect ? randomUUID() : undefined;
     const unknown = (code: string) =>
@@ -497,7 +518,20 @@ export class TaskRegistryBridge {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         // Losing an effect ends the client (client.ts), so a save gets its time.
-        timeoutMs: effect ? 8_000 : behindSaveMillis,
+        // A call that may wait for the execution fence gets longer and ends
+        // alone when its time is over; what it stored shows with the next read.
+        timeoutMs: waits
+          ? fenceAnswerMillis
+          : effect
+            ? 8_000
+            : behindSaveMillis,
+        ...(waits
+          ? {
+              late: () => {
+                this.behind = true;
+              },
+            }
+          : {}),
       });
     } catch (error) {
       if (!(error instanceof BridgeError))

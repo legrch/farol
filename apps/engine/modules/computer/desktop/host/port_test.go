@@ -17,10 +17,16 @@ func pushed(t *testing.T, owner *app.Service, counter uint64, snapshot app.Snaps
 	}
 }
 
+// recovered is a labelled double of what the launch concluded.
+type recovered struct{ fence *connector.FenceRecovery }
+
+func (r *recovered) Fence() *connector.FenceRecovery { return r.fence }
+
 func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	owner := app.New(app.Dependencies{})
 	told := 0
-	desktop := Desktop{Owner: owner, Notify: func() { told++ }}
+	launch := &recovered{}
+	desktop := Desktop{Owner: owner, Notify: func() { told++ }, Recovered: launch}
 	if !desktop.Closed() || !desktop.AgentActive() || !desktop.Configuring() || desktop.Fresh() || desktop.Fence() != nil {
 		t.Fatal("not careful before the first push")
 	}
@@ -33,10 +39,15 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if _, ok := desktop.QuietForUpdate(); ok {
 		t.Fatal("an update before the first push")
 	}
-	pushed(t, owner, 1, app.Snapshot{Fresh: true, Fence: &connector.FenceRecovery{Status: "recovered"},
+	pushed(t, owner, 1, app.Snapshot{Fresh: true,
 		Resources: &app.Resources{Executable: "/app/run", Directory: "/app/code"}})
-	if desktop.Closed() || desktop.AgentActive() || desktop.Configuring() || !desktop.Fresh() || desktop.Fence().Status != "recovered" {
+	if desktop.Closed() || desktop.AgentActive() || desktop.Configuring() || !desktop.Fresh() {
 		t.Fatal("not the pushed facts")
+	}
+	// The fence is no pushed fact: it is what the launch concluded.
+	launch.fence = &connector.FenceRecovery{Status: "reconciled"}
+	if desktop.Fence() != launch.fence || (Desktop{Owner: owner}).Fence() != nil {
+		t.Fatal("not the concluded fence")
 	}
 	if named, err := desktop.Resources(context.Background()); err != nil || named.Entry != "/app/code/computer-mcp.cjs" {
 		t.Fatal(named, err)

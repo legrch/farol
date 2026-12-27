@@ -1,40 +1,21 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../provider/context";
 import type { TaskOwner } from "./owner";
 import { createTaskLifecycle } from "../runtime/lifecycle";
-import { createContextHost, type ContextHostPorts } from "./context";
 import { removeAgentInput } from "./input";
 
-// What a task's close takes with it, and the context host that an earlier
-// version's private context is removed through. The surrounding assembly lends
-// their owners; nothing here starts a process.
+// What a task's close takes with it, an earlier version's private context
+// included. The surrounding assembly lends their owners; nothing here starts a
+// process.
 
-export type ThreadAssemblyPorts = Omit<
-  ContextHostPorts,
-  "createCodexContextController"
-> &
-  Readonly<{
-    owner: Pick<TaskOwner, "close" | "steps">;
-    liveTaskRoutes: Map<string, ChatGptRoute>;
-    // Where an earlier version kept the inputs of its Agents.
-    agentInputs: () => string;
-  }>;
+export type ThreadAssemblyPorts = Readonly<{
+  owner: Pick<TaskOwner, "close" | "steps" | "ref" | "deleteContext">;
+  liveTaskRoutes: Map<string, ChatGptRoute>;
+  // Where an earlier version kept the inputs of its Agents.
+  agentInputs: () => string;
+}>;
 
 export function assembleTaskThread(ports: ThreadAssemblyPorts) {
-  const { contextModel, owner, liveTaskRoutes } = ports;
-
-  // The last fence recovery is read by main through the cell the owner exposes.
-  const contextHost = createContextHost({
-    contextOwnerId: ports.contextOwnerId,
-    contextProviderProfileId: ports.contextProviderProfileId,
-    contextModel,
-    owner,
-    tasksLoaded: ports.tasksLoaded,
-    publishTasksState: ports.publishTasksState,
-    connectContextSession: ports.connectContextSession,
-    observeLaunch: ports.observeLaunch,
-    createCodexContextController,
-  });
+  const { owner, liveTaskRoutes } = ports;
 
   const taskLifecycle = createTaskLifecycle({
     steps: (query) => owner.steps(query),
@@ -46,11 +27,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
         await removeAgentInput(ports.agentInputs(), taskId);
       return removed;
     },
-    deleteContext: async (taskId) => {
-      // Without Go's context owner nothing shows the context is gone.
-      const controller = await contextHost.contextOfClosedTask();
-      return controller ? controller.delete(taskId, contextModel) : "failed";
-    },
+    deleteContext: (taskId) => owner.deleteContext(taskId),
     disposeRoute: (taskId) => {
       const route = liveTaskRoutes.get(taskId);
       liveTaskRoutes.delete(taskId);
@@ -58,5 +35,5 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     },
   });
 
-  return { contextHost, taskLifecycle };
+  return { taskLifecycle };
 }

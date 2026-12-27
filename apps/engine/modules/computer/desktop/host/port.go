@@ -17,6 +17,9 @@ type Desktop struct {
 	// Notify says that what the window shows about a file mark moved; nil
 	// tells nobody.
 	Notify func()
+	// Recovered is what this launch concluded of the execution fence; nil
+	// concludes nothing.
+	Recovered capability.LaunchRecovery
 }
 
 var (
@@ -49,7 +52,12 @@ func (d Desktop) Configuring() bool { return d.facts().Configuring }
 func (d Desktop) Fresh() bool { return d.facts().Fresh }
 
 // Fence is what the launch recovery of the execution fence left.
-func (d Desktop) Fence() *connector.FenceRecovery { return d.facts().Fence }
+func (d Desktop) Fence() *connector.FenceRecovery {
+	if d.Recovered == nil {
+		return nil
+	}
+	return d.Recovered.Fence()
+}
 
 // entry is the file of the app's directory that the tunnel client runs.
 const entry = "computer-mcp.cjs"

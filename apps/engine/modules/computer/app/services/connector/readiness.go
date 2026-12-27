@@ -16,7 +16,9 @@ type CheckReadiness struct {
 	Records capability.CheckRecords
 	Process capability.CheckProcess
 	Claims  capability.CheckClaims
-	BuildID string
+	// Recovered is what this launch concluded of the execution fence.
+	Recovered capability.LaunchRecovery
+	BuildID   string
 }
 
 // Judges makes this owner refuse a check that the connector cannot carry or

@@ -16,9 +16,9 @@ import (
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
-	contextdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -102,7 +102,7 @@ type owners struct {
 	prepared                 *chattask.Service
 	checks                   *check.Service
 	reads                    *chatread.Service
-	contexts                 *contextdesktop.Adapter
+	contexts                 *contextct.Contract
 	updateOwners
 	launch launchOwners
 	connectionOwners
@@ -137,6 +137,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
 	err := launch.State(r.openLaunchRoot)
+	if err != nil {
+		return err
+	}
+	// wire: the context of task conversations, which a connector start asks too.
+	r.contexts, err = Contexts(launch.State, r.launch.fences)
 	if err != nil {
 		return err
 	}
@@ -242,12 +247,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			tasks.compose(r, read)
 		})
 		// wire: the owner of the live tasks. Nothing is opened until the host asks.
-		r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID)
-		if err != nil {
-			return err
-		}
-		// wire: the owner of the context of their conversations.
-		r.contexts, err = Contexts(launch.State, r.launch.fences)
+		r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID, r.contexts)
 		if err != nil {
 			return err
 		}
@@ -296,7 +296,7 @@ func (r *nativeRuntime) release() error {
 		}),
 		// The contexts and the live tasks go once all work of the run is joined, and
 		// before the claim and the profile, which a successor takes first.
-		sealContexts(r.contexts),
+		sealContexts(r.liveTasks),
 		desktoplifetime.Owned(r.liveTasks, func(s *registry.Service) error {
 			_, err := s.Close(context.Background(), registry.CloseCommand{})
 			return err
@@ -342,7 +342,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 		return nil, err
 	}
 	// No context is written after this, or nothing is retired.
-	if err := r.contexts.Seal(ctx); err != nil {
+	if _, err := r.liveTasks.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
 		return nil, err
 	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
@@ -381,7 +381,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(append(r.oneShots(), typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
+		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(), r.conversations.Methods(),
 		envelope.When(r.retirement != nil, r.retirementMethods),

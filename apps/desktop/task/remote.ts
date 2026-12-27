@@ -570,6 +570,23 @@ export function createRemoteTaskOwner(
         },
       ),
     drain: () => command((go) => go.drain()),
+    // Both may wait long for Go's execution fence, so they go behind no
+    // command. A recovery is the engine's, also one whose tasks this run was
+    // not given.
+    recover: () =>
+      published(async () => {
+        const go = ports.registry();
+        return !go || sealed ? UNAVAILABLE : ask(() => go.recover());
+      }),
+    deleteContext: async (taskId) => {
+      const go = ports.registry();
+      if (!go || sealed) return "failed";
+      try {
+        return await go.deleteContext(taskId);
+      } catch {
+        return "failed";
+      }
+    },
     writable: () => held() !== null && current()?.usable === true,
     loaded: () => current() !== null && held() !== null && restored,
     saved: async () => {

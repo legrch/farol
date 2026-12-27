@@ -90,6 +90,13 @@ export interface TaskOwner {
   observe(task: TaskRef, fact: TaskFact): Promise<RegistryAnswer<ProductTask>>;
   edit(task: TaskRef, change: TaskEdit): Promise<RegistryAnswer<ProductTask>>;
   close(task: TaskRef): Promise<RegistryAnswer<null>>;
+  /**
+   * Go recovers what earlier versions kept of the tasks' conversations, once an
+   * engine, and shows each task what it found.
+   */
+  recover(): Promise<RegistryAnswer<ProductTasksState>>;
+  /** Removes that of a task that is gone. */
+  deleteContext(taskId: string): Promise<"deleted" | "failed">;
   /** Quit: the revision everything stored is at. */
   drain(): Promise<RegistryAnswer<number>>;
 }

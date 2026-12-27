@@ -79,9 +79,8 @@ func (fx *fixture) unknownEdit(t *testing.T) {
 func (e *engine) agent(client tunnel, works bool) {
 	e.t.Helper()
 	e.pushes++
-	held, count := true, strconv.Itoa(e.pushes)
+	count := strconv.Itoa(e.pushes)
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: count, Agent: works,
-		Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
 		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
 			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+count)
 }

@@ -326,6 +326,8 @@ type engine struct {
 	fresh bool
 	// pushes counts what the desktop told this engine of itself.
 	pushes int
+	// recovered: the desktop asked this engine for its recovery.
+	recovered bool
 	// asks counts what a case asked this engine again.
 	asks int
 	// recovery is the key change the engine says it can still settle, which the

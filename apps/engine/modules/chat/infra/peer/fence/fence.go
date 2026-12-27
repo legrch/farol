@@ -17,6 +17,7 @@ type contract interface {
 	Lower(context.Context, computer.LowerRequest) (*computer.LowerResponse, error)
 	Release(context.Context, computer.ReleaseRequest) (*computer.ReleaseResponse, error)
 	Reconcile(context.Context, computer.ReconcileRequest) (*computer.ReconcileResponse, error)
+	Standing(context.Context, computer.StandingRequest) (*computer.StandingResponse, error)
 }
 
 type Peer struct{ computer contract }
@@ -47,4 +48,12 @@ func (p *Peer) Reconcile(ctx context.Context, open []client.FencedSummary) error
 	}
 	_, err := p.computer.Reconcile(ctx, computer.ReconcileRequest{Unresolved: unresolved})
 	return err
+}
+
+func (p *Peer) Standing(ctx context.Context) (bool, error) {
+	standing, err := p.computer.Standing(ctx, computer.StandingRequest{})
+	if err != nil {
+		return false, err
+	}
+	return standing.Recorded, nil
 }

@@ -16,8 +16,7 @@ const retained = "https://chat.example/c/retained";
 function setup({
   url = retained as string | null,
   fail = "",
-  fenced = true,
-}: { url?: string | null; fail?: string; fenced?: boolean } = {}) {
+}: { url?: string | null; fail?: string } = {}) {
   const log: string[] = [];
   const routes: { initialUrl: string }[] = [];
   const step = (name: string) => {
@@ -68,12 +67,7 @@ function setup({
     chatGptWindowPresentationOption: () => ({}),
     initializeLiveTaskState: later("tasks.live", undefined),
     recoverAgentRecord: later("agent.record", undefined),
-    contextHost: {
-      fenceRecorded: later("context.fence", fenced),
-      leaveContextStore: () => step("context.leave"),
-      initializeCodexContextController: later("context.controller", undefined),
-      reconcileContextAfterRestart: later("context.reconcile", undefined),
-    },
+    recoverTaskContexts: later("context.recover", undefined),
   };
   const configuration = {
     custody: later("custody.settle", undefined),
@@ -109,15 +103,8 @@ const records = [
 ];
 const route = ["route.create", "route.publish"];
 const owners = ["tasks.live", "proceed", "agent.record", "proceed"];
-// What stands in the fence is reconciled over the context store.
-const reconciled = [
-  "context.fence",
-  "proceed",
-  "context.controller",
-  "proceed",
-  "context.reconcile",
-  "proceed",
-];
+// Go recovers what an earlier version kept, in one step.
+const reconciled = ["context.recover", "proceed"];
 
 describe("startup recovery", () => {
   it("reads the records, opens the route, then starts the owners", async () => {
@@ -174,23 +161,6 @@ describe("startup recovery", () => {
     ]);
   });
 
-  it("leaves the context store alone while no fence stands, in any engine", async () => {
-    const { log, args, run } = setup({ fenced: false });
-    await run();
-    expect(log).toEqual([
-      ...records,
-      ...route,
-      ...owners,
-      "context.fence",
-      "proceed",
-      "context.leave",
-    ]);
-    log.length = 0;
-    const [, done, , , proceed] = args;
-    await recoverEngineContext(done, proceed);
-    expect(log).toEqual(["context.fence", "proceed", "context.leave"]);
-  });
-
   // A wait of the recovery can end after its engine was given up on, and then
   // another one may be there.
   it.each([
@@ -234,9 +204,7 @@ describe("startup recovery", () => {
   it.each([
     ["tasks.live", "task-state"],
     ["agent.record", "task-state"],
-    ["context.fence", "context"],
-    ["context.controller", "context"],
-    ["context.reconcile", "context"],
+    ["context.recover", "context"],
   ])("ends at a failed %s under its boundary", async (fail, phase) => {
     const { log, run } = setup({ fail });
     await expect(run()).rejects.toMatchObject({ phase });

@@ -638,10 +638,14 @@ func (m *machine) replace(how string) {
 func (e *engine) push() {
 	e.m.t.Helper()
 	e.pushes++
-	held, home, temp := true, e.m.at("home"), e.m.at("tmp")
+	home, temp := e.m.at("home"), e.m.at("tmp")
+	// The desktop's one recovery, before which no connector starts. Without an
+	// open registry it concludes and answers no state.
+	if e.pushes == 1 {
+		e.line.call("task.context.recover", wire.Empty{}, "recover")
+	}
 	applied := ok[wire.ComputerDesktopFactsResponse](e.line, "computer.desktop.facts", "ComputerDesktopFactsResponse",
-		wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
-			Resources: &wire.ComputerDesktopResources{Executable: e.m.tunnel.Path, Directory: temp, Home: &home, Temp: &temp, Client: &e.m.tunnel}},
+		wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh, Resources: &wire.ComputerDesktopResources{Executable: e.m.tunnel.Path, Directory: temp, Home: &home, Temp: &temp, Client: &e.m.tunnel}},
 		"push-"+strconv.Itoa(e.pushes))
 	if !applied.Applied {
 		e.m.t.Fatal("the desktop's facts were not taken")

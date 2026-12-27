@@ -113,7 +113,6 @@ async function fullCheck(
     browserHomeSurfaceOpen: () => state.browserHome,
     setBrowserHomeSurfaceOpen: () => undefined,
     currentSurfaceLayout: () => ({ pageVisible: true }),
-    summaryFenceRecovery: () => ({ status: "reconciled", unresolved: 0 }),
     pendingChatGptReadonlyTask: () => null,
     directChatStart: () => null,
     goReadonlyConversation: () => null,

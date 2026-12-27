@@ -22,9 +22,9 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
-	contextdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/continuity"
 	dispatchdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/dispatch"
 	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
 	retirementdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/retirement"
@@ -34,7 +34,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	contextsession "github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -51,6 +50,7 @@ import (
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -260,12 +260,11 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	return err
 }
 
-// Contexts is the owner of the context of task conversations of one launch, as
-// the desktop app reaches it. It is the only one that opens the context store.
-// A launch without a state directory has no store, and every chat.session call
-// is then refused as unavailable.
-func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*contextdesktop.Adapter, error) {
-	var build contextdesktop.Build
+// Contexts is what one launch keeps of the context of task conversations. It is
+// the only one that opens the context store. A launch without a state directory
+// has no store: nothing is recovered and nothing is concluded of the fence.
+func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*contextct.Contract, error) {
+	var recovery *chatsession.Recovery
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
 		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
@@ -276,24 +275,28 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		build = func(owner, profile string, persisted func(contextsession.Session)) (contextdesktop.Contexts, error) {
-			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{Traces: store, Fence: fenced})
-			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
-				Store: store, Tasks: store, Fences: fenced, Engine: turns,
-				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: persisted,
-				Records: contextrepo.NewRecovery(directory)})
+		turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{Traces: store, Fence: fenced})
+		contexts, err := chatsession.NewContinuity(chatsession.ContinuityDependencies{
+			Owner: chatsession.StoredOwner, Profile: chatsession.StoredProfile,
+			Store: store, Tasks: store, Fences: fenced, Engine: turns,
+			Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(),
+			Records: contextrepo.NewRecovery(directory)})
+		if err != nil {
+			return err
 		}
+		recovery = chatsession.NewRecovery(fenced, contexts)
 		return nil
 	})
-	return contextdesktop.New(build), err
+	return contextct.New(recovery), err
 }
 
-// sealContexts is the close step of that owner: no poll is left waiting
-// and no write of the store follows.
-func sealContexts(contexts *contextdesktop.Adapter) desktoplifetime.Step {
+// sealContexts is the close step of their recovery and removal: none begins
+// after it, and no write follows it.
+func sealContexts(tasks *registry.Service) desktoplifetime.Step {
 	return func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		return contexts.Seal(ctx)
+		_, err := tasks.SealContexts(ctx, registry.SealContextsCommand{})
+		return err
 	}
 }

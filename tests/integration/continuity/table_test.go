@@ -89,8 +89,8 @@ func compact(t *testing.T, s *store.Store, current session.Session, number int, 
 		}
 	}
 	request := requested(number)
-	check(s.PutSource(ctx, original(request)))
-	admitted, err := s.Admit(ctx, binding, current.Epoch, request)
+	check(s.PutSource(ctx, original(current.Binding, request)))
+	admitted, err := s.Admit(ctx, current.Binding, current.Epoch, request)
 	check(err)
 	if admitted.Grant == nil {
 		t.Fatal("not admitted", admitted.Conflict)
@@ -119,11 +119,11 @@ func compact(t *testing.T, s *store.Store, current session.Session, number int, 
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		check(s.PutAttempt(ctx, session.Attempt{OperationID: request.OperationID, Binding: binding, Source: request.Source,
+		check(s.PutAttempt(ctx, session.Attempt{OperationID: request.OperationID, Binding: current.Binding, Source: request.Source,
 			SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
 	}
 	if row.summary {
-		check(s.PutSummary(ctx, session.Summary{OperationID: request.OperationID, Binding: binding,
+		check(s.PutSummary(ctx, session.Summary{OperationID: request.OperationID, Binding: current.Binding,
 			ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
 	}
 	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
@@ -165,7 +165,7 @@ func requested(number int) session.Request {
 		SourceBoundary: "message-" + strconv.Itoa(number)}
 }
 
-func original(request session.Request) session.Original {
+func original(binding session.Binding, request session.Request) session.Original {
 	return session.Original{OperationID: request.OperationID, Binding: binding, Source: request.Source,
 		SourceBoundary: request.SourceBoundary, Variant: session.CompactionItem,
 		History: []any{session.Object{{Name: "text", Value: "invented history"}}}}
@@ -271,7 +271,7 @@ func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
 func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	root := private(t)
 	s, request := kept(t, root), requested(1)
-	if err := s.PutSource(ctx, original(request)); err != nil {
+	if err := s.PutSource(ctx, original(binding, request)); err != nil {
 		t.Fatal(err)
 	}
 	admitted, err := s.Admit(ctx, binding, 1, request)

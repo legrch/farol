@@ -177,6 +177,7 @@ confirmed
 confirmed-terminal
 connected
 current-qualified
+deleted
 delivered
 done
 existing
@@ -2479,7 +2480,6 @@ connection_check_unavailable
 connector_close_unconfirmed
 connector_launch_unconfirmed
 connector_open_unconfirmed
-context_session_job_failed
 core_retirement_ack_unconfirmed
 core_retirement_browser_unconfirmed
 core_retirement_prepare_unconfirmed

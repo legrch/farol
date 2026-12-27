@@ -54,8 +54,7 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 		}
 	}
 	// An empty selection is published in the place of the folder.
-	held := true
-	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fresh: true, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held}}, "facts-1")
+	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fresh: true}, "facts-1")
 	removed := e.authority("remove-1", wire.ComputerAuthorityChange{Command: fmt.Sprintf(`{"kind":"computer.remove-workspace","workspaceId":%q}`, workspaceID),
 		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}})
 	if removed.State.Publication == nil || *removed.State.Publication == published {

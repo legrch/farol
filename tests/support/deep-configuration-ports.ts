@@ -34,7 +34,6 @@ const defaults: ConfigurationDeepPorts = {
   pendingChatGptReadonlyTask: fn("pendingChatGptReadonlyTask"),
   recoverableChatGptTask: fn("recoverableChatGptTask"),
   connectorStartInFlight: fn("connectorStartInFlight"),
-  summaryFenceRecovery: fn("summaryFenceRecovery"),
   desktopAdmission: trap("desktopAdmission"),
   authority: trap("authority"),
   operationLedger: trap("operationLedger"),
@@ -42,7 +41,6 @@ const defaults: ConfigurationDeepPorts = {
   directChatStart: fn("directChatStart"),
   goReadonlyConversation: fn("goReadonlyConversation"),
   currentSurfaceLayout: fn("currentSurfaceLayout"),
-  computerConnectorAdmission: fn("computerConnectorAdmission"),
   selectedConnectorApp: fn("selectedConnectorApp"),
 };
 

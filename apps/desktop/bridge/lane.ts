@@ -23,7 +23,6 @@ export function laneOf(method: string): ReadLane | undefined {
 const endsClient: ReadonlySet<string> = new Set([
   // Each hands out work or news once: a dropped answer would lose it.
   "chat.browser.next",
-  "chat.session.next",
   "computer.settings.document.next",
   "release.update.next",
   // The updater holds its channel for lost after one unanswered question.
@@ -88,12 +87,22 @@ export const leaseAnswerMillis = 18_000;
 // deadline a caller may name.
 export const queuedAnswerMillis = 30_000;
 
+// Go may wait 30 s for the execution fence before it answers these, so their
+// caller waits longer than that.
+const waitForFence: ReadonlySet<string> = new Set([
+  "task.context.recover",
+  "task.context.delete",
+]);
+export const fenceAnswerMillis = 45_000;
+
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(
   timeoutMs: number,
   deadlineAtMillis: number | undefined,
+  method?: string,
 ): boolean {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30000)
+  const longest = waitForFence.has(method ?? "") ? fenceAnswerMillis : 30_000;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > longest)
     return false;
   return (
     deadlineAtMillis === undefined || Number.isSafeInteger(deadlineAtMillis)

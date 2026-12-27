@@ -100,10 +100,8 @@
     "computer.selftest.history": "read",
     "computer.tunnel.observe": "read",
     "computer.tunnel.probe": "read",
-    "chat.session.open": "effect",
-    "chat.session.restore": "effect",
-    "chat.session.delete": "effect",
-    "chat.session.next": "read",
+    "task.context.recover": "effect",
+    "task.context.delete": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",
@@ -6358,104 +6356,16 @@
         }
       }
     },
-    "ChatSessionOwner": {
+    "TaskContextDelete": {
       "type": "object",
       "fields": {
-        "owner": { "type": "string", "minBytes": 1, "maxBytes": 640 },
-        "profile": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 }
       }
     },
-    "ChatSessionView": {
+    "TaskContextDeletion": {
       "type": "object",
       "fields": {
-        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
-        "epoch": { "type": "decimal" },
-        "phase": {
-          "type": "string",
-          "values": [
-            "active",
-            "quiescing",
-            "checkpoint_requested",
-            "validated",
-            "durably_stored",
-            "handoff_offered",
-            "host_context_confirmed",
-            "old_epoch_retired",
-            "blocked",
-            "outcome_unknown"
-          ]
-        },
-        "source": {
-          "type": "string",
-          "values": ["retained_agent", "canonical_history"],
-          "optional": true
-        },
-        "code": {
-          "type": "string",
-          "minBytes": 0,
-          "maxBytes": 640,
-          "optional": true
-        }
-      }
-    },
-    "ChatSessionTask": {
-      "type": "object",
-      "fields": { "task": { "type": "string", "minBytes": 1, "maxBytes": 640 } }
-    },
-    "ChatSessionRestore": {
-      "type": "object",
-      "fields": {
-        "tasks": { "type": "ChatSessionTask[]", "maxItems": 1024 },
-        "loaded": { "type": "boolean" },
-        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
-      }
-    },
-    "ChatSessionRestored": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "string", "values": ["reconciled", "kept"] },
-        "code": {
-          "type": "string",
-          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
-          "optional": true
-        },
-        "unresolved": { "type": "uint32" },
-        "held": { "type": "boolean" },
-        "views": { "type": "ChatSessionView[]", "maxItems": 1024 },
-        "swept": { "type": "ChatSessionTask[]", "maxItems": 1024 }
-      }
-    },
-    "ChatSessionDelete": {
-      "type": "object",
-      "fields": {
-        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
-        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
-      }
-    },
-    "ChatSessionJob": {
-      "type": "object",
-      "fields": { "job": { "type": "decimal" } }
-    },
-    "ChatSessionDeleted": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "string", "values": ["done", "refused", "unknown"] }
-      }
-    },
-    "ChatSessionDone": {
-      "type": "object",
-      "fields": {
-        "job": { "type": "decimal" },
-        "failed": { "type": "boolean", "optional": true },
-        "restored": { "type": "ChatSessionRestored", "optional": true },
-        "deleted": { "type": "ChatSessionDeleted", "optional": true }
-      }
-    },
-    "ChatSessionNext": {
-      "type": "object",
-      "fields": {
-        "done": { "type": "ChatSessionDone", "optional": true },
-        "view": { "type": "ChatSessionView", "optional": true }
+        "status": { "type": "string", "values": ["deleted", "failed"] }
       }
     },
     "TaskRegistryAgent": {
@@ -8313,14 +8223,6 @@
         }
       }
     },
-    "ComputerDesktopFence": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "string", "minBytes": 1, "maxBytes": 64 },
-        "code": { "type": "string", "maxBytes": 120, "optional": true },
-        "held": { "type": "boolean", "optional": true }
-      }
-    },
     "ComputerDesktopResources": {
       "type": "object",
       "fields": {
@@ -8373,7 +8275,6 @@
         "agent": { "type": "boolean" },
         "configuring": { "type": "boolean" },
         "fresh": { "type": "boolean" },
-        "fence": { "type": "ComputerDesktopFence", "optional": true },
         "resources": { "type": "ComputerDesktopResources", "optional": true }
       }
     },

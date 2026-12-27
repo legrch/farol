@@ -17,7 +17,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Snapshot is the whole of what the desktop pushes.
@@ -33,9 +32,6 @@ type Snapshot struct {
 	Configuring bool
 	// Fresh: this session never owned a tunnel an earlier run left.
 	Fresh bool
-	// Fence is what the launch recovery of the execution fence left, nil where
-	// it could keep no record.
-	Fence *connector.FenceRecovery
 	// Resources names what the tunnel client runs, nil where none is told.
 	Resources *Resources
 }
@@ -99,7 +95,7 @@ func (s *Service) Push(_ context.Context, command PushCommand) (*PushResult, err
 	}
 	s.pushed, s.counter = true, command.Counter
 	s.held = command.Snapshot
-	s.held.Fence, s.held.Resources = clone(command.Snapshot.Fence), command.Snapshot.Resources.clone()
+	s.held.Resources = command.Snapshot.Resources.clone()
 	s.quit = s.quit || command.Snapshot.Quit
 	return &PushResult{Applied: true}, nil
 }
@@ -125,7 +121,6 @@ type FactsResult struct {
 	// Editing and Task: a workspace edit, or a ChatGPT or Codex host task, is
 	// entered.
 	Editing, Task, Fresh bool
-	Fence                *connector.FenceRecovery
 	// Told is what the desktop named of the running app, not checked: whoever
 	// runs something of it asks Resources.
 	Told *Resources
@@ -140,7 +135,7 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 	}
 	result := &FactsResult{
 		Closed: s.closed(), Quit: s.quit, Agent: s.held.Agent, Configuring: s.held.Configuring,
-		Fresh: s.held.Fresh, Fence: clone(s.held.Fence), Told: s.held.Resources.clone(),
+		Fresh: s.held.Fresh, Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {
 		if kind == Edit {

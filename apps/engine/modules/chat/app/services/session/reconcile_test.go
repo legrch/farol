@@ -53,6 +53,10 @@ type fences struct {
 	released     []string
 	fail, unheld bool
 	deaf         bool
+	// standing and unlisted are what Standing answers; listed counts it.
+	standing bool
+	unlisted error
+	listed   int
 }
 
 func (f *fences) Raise(_ context.Context, op, _ string) error {
@@ -71,6 +75,11 @@ func (f *fences) Release(_ context.Context, task string) error {
 	}
 	f.released = append(f.released, task)
 	return nil
+}
+
+func (f *fences) Standing(context.Context) (bool, error) {
+	f.listed++
+	return f.standing, f.unlisted
 }
 
 func (f *fences) Reconcile(_ context.Context, open []client.FencedSummary) error {
@@ -344,6 +353,8 @@ func (d *disk) Release(_ context.Context, task string) error {
 	d.after("the release")
 	return nil
 }
+
+func (d *disk) Standing(context.Context) (bool, error) { return len(d.raised) > 0, nil }
 
 func (d *disk) Reconcile(_ context.Context, open []client.FencedSummary) error {
 	if d.unfenced {

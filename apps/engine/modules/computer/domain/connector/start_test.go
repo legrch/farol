@@ -140,3 +140,21 @@ func TestAnOpensEndKeepsWhatItKnew(t *testing.T) {
 		t.Fatal(outcome, failed.Error())
 	}
 }
+
+func TestOnlyAFenceThatHoldsCallsBackAdmits(t *testing.T) {
+	for name, row := range map[string]struct {
+		fence   *FenceRecovery
+		refuses bool
+	}{
+		"nothing concluded":    {nil, true},
+		"untouched":            {&FenceRecovery{Status: "untouched"}, false},
+		"reconciled":           {&FenceRecovery{Status: "reconciled"}, false},
+		"kept, store unread":   {&FenceRecovery{Status: "kept", Code: "CONTEXT_STORE_UNREADABLE"}, false},
+		"kept, sentinel up":    {&FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}, false},
+		"kept, nothing raised": {&FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}, true},
+	} {
+		if row.fence.Refuses() != row.refuses {
+			t.Error(name)
+		}
+	}
+}

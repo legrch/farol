@@ -15,6 +15,13 @@ type FenceRecovery struct {
 	Held   bool   `json:"held,omitempty"`
 }
 
+// Refuses reports that nothing holds the connector's calls to the fence: no
+// recovery concluded, or one left the fence unreconciled with its sentinel down.
+// Without a fence record the broker has nothing to refuse with.
+func (f *FenceRecovery) Refuses() bool {
+	return f == nil || f.Status == "kept" && f.Code == "EXECUTION_FENCE_UNRECONCILED" && !f.Held
+}
+
 // StartGate is what the host knows before a start has any effect.
 type StartGate struct {
 	// OriginalStopClear is false while the owner's Stop restricts authority or
@@ -37,9 +44,7 @@ func AdmitStart(settings Settings, gate StartGate) error {
 		return RefusedAuthority
 	case gate.Unresolved, settings.Uncertain():
 		return RefusedUnknown
-	// Without a fence record the broker has nothing to refuse with.
-	case gate.Fence == nil,
-		gate.Fence.Status == "kept" && gate.Fence.Code == "EXECUTION_FENCE_UNRECONCILED" && !gate.Fence.Held:
+	case gate.Fence.Refuses():
 		return RefusedFence
 	case gate.Running && !gate.Repair:
 		return RefusedRunning

@@ -74,8 +74,9 @@ function core() {
       lost = error;
     },
     on(method: string, ...replies: Reply[]) {
-      const list = queued.get(`task.registry.${method}`) ?? [];
-      queued.set(`task.registry.${method}`, [...list, ...replies]);
+      // A name without a dot is the registry's own.
+      const name = method.includes(".") ? method : `task.registry.${method}`;
+      queued.set(name, [...(queued.get(name) ?? []), ...replies]);
     },
   };
 }
@@ -1202,5 +1203,63 @@ describe("task registry bridge", () => {
         ...body,
       });
     }
+  });
+});
+
+describe("the context of an earlier version", () => {
+  it("shows what Go found, as a recovery answers it", async () => {
+    const { fake, bridge } = await opened();
+    fake.on(
+      "task.context.recover",
+      state(
+        11,
+        wire("a", { context: { epoch: "1", phase: "active" } }),
+        wire("b"),
+      ),
+    );
+    await expect(bridge.recover()).resolves.toMatchObject({ status: "done" });
+    expect(bridge.state).toMatchObject({
+      revision: 11,
+      tasks: [{ context: { epoch: 1, phase: "active" } }, { taskId: "b" }],
+    });
+    expect(fake.calls.map((call) => call.method)).toEqual([
+      "task.context.recover",
+    ]);
+  });
+
+  it.each([
+    ["refused", { status: "refused", code: "TASK_STATE_UNAVAILABLE" }],
+    ["lost or late", lostAnswer()],
+  ] as const)(
+    "keeps what it holds and stays usable when a recovery is %s",
+    async (_name, reply) => {
+      const { fake, bridge } = await opened();
+      fake.on("task.context.recover", reply);
+      const unmoved = state(10, wire("a"), wire("b"));
+      fake.on("read", unmoved, unmoved);
+      const answer = await bridge.recover();
+      expect(answer.status).not.toBe("done");
+      expect(bridge.state?.revision).toBe(10);
+      // The client lives on: the next read is answered.
+      await expect(bridge.read()).resolves.toMatchObject({ status: "done" });
+    },
+  );
+
+  it.each([
+    ["deleted", { data: { status: "deleted" } }, "deleted"],
+    ["failed", { data: { status: "failed" } }, "failed"],
+    [
+      "refused",
+      { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" },
+      "failed",
+    ],
+    ["lost", lostAnswer(), "failed"],
+  ] as const)("says a removal answered %s is %s", async (_name, reply, is) => {
+    const { fake, bridge } = await opened();
+    fake.on("task.context.delete", reply as Reply);
+    await expect(bridge.deleteContext("gone")).resolves.toBe(is);
+    expect(fake.calls).toMatchObject([
+      { method: "task.context.delete", body: { taskId: "gone" } },
+    ]);
   });
 });

@@ -243,7 +243,7 @@ describe("the snapshot", () => {
       runtime: null,
     }),
   };
-  it("says all the desktop knows, and no fence recovery before there was one", () => {
+  it("says all the desktop knows", () => {
     const facts = measureFacts(desktop);
     expect(facts).toMatchObject({
       quit: true,
@@ -253,22 +253,6 @@ describe("the snapshot", () => {
       fresh: false,
       resources: { home: "/h", pinned: false },
     });
-    expect(facts).not.toHaveProperty("fence");
-    expect(
-      measureFacts({
-        ...desktop,
-        fence: () =>
-          ({ status: "refused", code: "FENCE", held: true }) as never,
-      }),
-    ).toMatchObject({
-      fence: { status: "refused", code: "FENCE", held: true },
-    });
-    // A launch that never opened the context store: Go gets a record, without
-    // which it refuses every start of the connector.
-    expect(
-      measureFacts({ ...desktop, fence: () => ({ status: "untouched" }) })
-        ?.fence,
-    ).toEqual({ status: "untouched" });
   });
   it("is not taken before the core and its home are known", () => {
     expect(measureFacts({ ...desktop, core: null })).toBeNull();

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +19,13 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
 	done := make(chan int, 1)
-	go func() { done <- run(args, input, output, io.Discard) }()
+	go func() {
+		code := run(args, input, output, io.Discard)
+		// A fixture that ends early fails the call that waits for it.
+		input.Close()
+		output.Close()
+		done <- code
+	}()
 	sequence := 0
 	context := &wire.Context{ProfileId: "profile", BackendGeneration: "context-session-generation"}
 	call := func(method, body string) wire.Outcome {
@@ -70,67 +75,57 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 	}
 }
 
-const named = `{"owner":"owner","profile":"profile"}`
-
-func TestFixtureServesTheContextOwner(t *testing.T) {
-	directory, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	call, end := served(t, "serve", "--profile", "profile", "--state-directory", directory)
-	if got := call("chat.session.open", named); got.Status != "ok" {
+// recovered asks for the recovery, after the registry, and answers the state.
+func recovered(t *testing.T, call func(method, body string) wire.Outcome) wire.TaskRegistryState {
+	t.Helper()
+	if got := call("task.registry.open", `{}`); got.Status != "ok" {
 		t.Fatal(got)
 	}
-	// The composed owner follows its own fence over the store and keeps what the
-	// start concluded in the state directory: the desktop is asked nothing.
-	if got := call("chat.session.restore", `{"tasks":[],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
+	got := call("task.context.recover", `{}`)
+	var state wire.TaskRegistryState
+	if got.Status != "ok" || json.Unmarshal(got.Data, &state) != nil {
 		t.Fatal(got)
 	}
-	record := filepath.Join(directory, "summary-fence-recovery.json")
-	var next wire.ChatSessionNext
-	if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
-		t.Fatal(err)
-	}
-	if next.Done == nil || next.Done.Restored == nil {
-		t.Fatalf("%+v", next)
-	}
-	written, err := os.ReadFile(record)
-	if err != nil || !strings.HasSuffix(string(written), `","status":"reconciled","unresolved":0}`+"\n") {
-		t.Fatalf("%s %v", written, err)
-	}
-	if code := end(); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
+	return state
 }
 
+// The composed owners follow their own fence over the store and keep what the
+// start concluded in the state directory.
 func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
-	for left, unresolved := range map[string]string{"settled": "0", "sent": "1"} {
+	for _, left := range []string{"settled", "sent"} {
 		t.Run(left, func(t *testing.T) {
 			directory, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("CONTEXT_SESSION_LEFT", left)
-			call, end := served(t, "serve", "--profile", "profile", "--state-directory", directory)
-			if got := call("chat.session.open", `{"owner":"owner-desktop","profile":"profile-isolated-farol"}`); got.Status != "ok" {
-				t.Fatal(got)
-			}
-			if got := call("chat.session.restore", `{"tasks":[{"task":"`+LeftTask+`"}],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
-				t.Fatal(got)
-			}
-			var next wire.ChatSessionNext
-			if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
+			// The registry takes only a private directory.
+			if err := os.Chmod(directory, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if next.Done == nil || next.Done.Restored == nil || len(next.Done.Restored.Views) != 1 {
-				t.Fatalf("%+v", next)
+			t.Setenv("CONTEXT_SESSION_LEFT", left)
+			call, end := served(t, "serve", "--profile", "profile", "--state-directory", directory)
+			state := recovered(t, call)
+			if len(state.Tasks) != 1 || state.Tasks[0].TaskId != LeftTask {
+				t.Fatalf("%+v", state)
+			}
+			// No record stands, so the store is left alone until the task goes.
+			task := `{"taskId":"` + LeftTask + `"}`
+			if got := call("task.context.delete", task); got.Status != "refused" {
+				t.Fatal(got)
+			}
+			if got := call("task.registry.close", `{"taskId":"`+LeftTask+`","turnId":"turn-left"}`); got.Status != "ok" {
+				t.Fatal(got)
+			}
+			// A summary that may still run keeps what its task stored.
+			want := `{"status":"deleted"}`
+			if left == "sent" {
+				want = `{"status":"failed"}`
+			}
+			if got := call("task.context.delete", task); got.Status != "ok" || string(got.Data) != want {
+				t.Fatal(got, string(got.Data))
 			}
 			if code := end(); code != 0 {
 				t.Fatalf("exit %d", code)
-			}
-			written, err := os.ReadFile(filepath.Join(directory, "summary-fence-recovery.json"))
-			if err != nil || !strings.Contains(string(written), `"unresolved":`+unresolved+`}`) {
-				t.Fatalf("%s %v", written, err)
 			}
 		})
 	}
@@ -138,7 +133,7 @@ func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
 
 func TestFixtureWithoutAStateDirectoryHasNoOwner(t *testing.T) {
 	call, end := served(t, "serve", "--profile", "profile")
-	if got := call("chat.session.open", named); got.Status != "unavailable" {
+	if got := call("task.context.recover", `{}`); got.Status != "refused" {
 		t.Fatal(got)
 	}
 	if code := end(); code != 0 {

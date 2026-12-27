@@ -140,6 +140,9 @@ func (f fences) Reconcile(ctx context.Context, open []client.FencedSummary) erro
 	return nil
 }
 
+// Standing lists the fences of this double.
+func (f fences) Standing(context.Context) (bool, error) { return len(f.raised()) > 0, nil }
+
 func (f fences) Release(ctx context.Context, task string) error {
 	for _, operation := range f.raised() {
 		held, err := os.ReadFile(f.file(operation))

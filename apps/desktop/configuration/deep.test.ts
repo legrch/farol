@@ -26,7 +26,6 @@ const inProgress = { ok: false, error: "CHATGPT_TASK_IN_PROGRESS" };
 // one thing to do about it.
 const refusal = (error: string) => ({ ok: false, error });
 const offScreen = refusal("CHATGPT_ROUTE_UNAVAILABLE");
-const unresolved = refusal("CONNECTION_CHECK_SETUP_UNRESOLVED");
 const unreadable = refusal("SETTINGS_UNAVAILABLE");
 const journalFailed = { ok: false, error: "CHATGPT_TASK_JOURNAL_FAILED" };
 
@@ -242,11 +241,6 @@ describe("runManualDeepTest", () => {
         "connector start in flight",
         inProgress,
         (f) => void (f.state.connectorStart = Promise.resolve()),
-      ],
-      [
-        "an execution fence this start could not hold",
-        unresolved,
-        (f) => void (f.state.fenceAdmissible = false),
       ],
       [
         "page not visible",

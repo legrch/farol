@@ -32,6 +32,7 @@ export const doneCodes = [
   "connected",
   "delivered",
   "done",
+  "deleted",
   "existing",
   "installed",
   "known",

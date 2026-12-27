@@ -12,10 +12,6 @@ import { connectionCause } from "../connector/connection";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import type {
-  computerConnectorAdmission,
-  SummaryFenceRecovery,
-} from "../recovery/fence";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
@@ -59,7 +55,6 @@ export type ConfigurationDeepPorts = Readonly<{
   connectorStartInFlight: () => Promise<void> | null;
   directChatStart: () => object | null;
   goReadonlyConversation: () => object | null;
-  summaryFenceRecovery: () => SummaryFenceRecovery | null;
   desktopAdmission: Pick<
     DesktopAdmission,
     "closed" | "occupied" | "reserveAdmitted"
@@ -73,7 +68,6 @@ export type ConfigurationDeepPorts = Readonly<{
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
   currentSurfaceLayout: () => Readonly<{ pageVisible: boolean }> | null;
-  computerConnectorAdmission: typeof computerConnectorAdmission;
   selectedConnectorApp: typeof selectedConnectorApp;
 }>;
 
@@ -105,12 +99,10 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     connectorStartInFlight,
     directChatStart,
     goReadonlyConversation,
-    summaryFenceRecovery,
     desktopAdmission,
     operationLedger,
     configurationFailure,
     currentSurfaceLayout,
-    computerConnectorAdmission,
     selectedConnectorApp,
   } = ports;
 
@@ -186,11 +178,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     )
       return refuse("SETTINGS_UNAVAILABLE");
     if (!deepTestRecoveryReady()) return refuse("CHATGPT_TASK_JOURNAL_FAILED");
-    // Whether the connector can carry the check is Go's answer to the begin, which
-    // names the first cause in the order of a Ping. The desktop alone knows that
-    // this start could not hold the execution fence.
-    if (!computerConnectorAdmission(summaryFenceRecovery()).admissible)
-      return refuse("CONNECTION_CHECK_SETUP_UNRESOLVED");
     if (
       routeTaskId !== expectedTaskId ||
       !route ||

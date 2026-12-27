@@ -29,6 +29,9 @@ type Dependencies struct {
 	// save included, so that changes do not overlap and Drain waits for the
 	// running one. The lease does not wait long for another holder.
 	Gate Gate
+	// Contexts is what is kept of the tasks' conversations. Without it none is
+	// recovered or removed.
+	Contexts client.Contexts
 }
 
 // Service owns the live tasks of one run. Its gate guards all of its fields.
@@ -42,6 +45,8 @@ type Service struct {
 	opened, fenced, draining, closed bool
 	// tickets has the latest Cancel of each task. They are never stored.
 	tickets map[string]issued
+	// contexts is the recoveries and removals of contexts under way.
+	contexts *contextWork
 }
 
 // issued is a Cancel's ticket under the name the caller holds it by.
@@ -52,7 +57,7 @@ type issued struct {
 
 // New is inert.
 func New(parts Dependencies) *Service {
-	return &Service{parts: parts, tickets: map[string]issued{}}
+	return &Service{parts: parts, tickets: map[string]issued{}, contexts: newContextWork()}
 }
 
 // Task is a live task with its stored conversation address, which the next run

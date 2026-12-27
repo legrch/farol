@@ -55,8 +55,8 @@ export type ReplaceSteps<Core> = Readonly<{
   records(): Promise<unknown>;
   /** The live tasks are taken over. */
   tasks(): Promise<void>;
-  /** The context of an earlier version. As `facts`, told again. */
-  context(): Promise<boolean>;
+  /** Go recovers the context of an earlier version and its execution fence. */
+  context(): Promise<void>;
   /** Whether the approved folders are settled, so that a resume may start. */
   folders(): Promise<boolean>;
   /** Admission is open again: the connection is followed and resumed. */
@@ -241,7 +241,7 @@ export function createReplacement<Core extends Engine>(
       whole();
       await steps.tasks();
       whole();
-      told(await steps.context());
+      await steps.context();
       whole();
       const settled = await steps.folders();
       whole();

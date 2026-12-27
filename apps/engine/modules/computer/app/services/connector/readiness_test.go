@@ -32,11 +32,14 @@ type readyDouble struct {
 	running, unconfirmed bool
 	claimed              string
 	unclaimable          error
+	// fence is what the launch concluded; nil concludes nothing.
+	fence *check.FenceRecovery
 }
 
 func (d *readyDouble) Current(context.Context) *document.Object { return d.document }
 func (d *readyDouble) Serving(context.Context) bool             { return d.running }
 func (d *readyDouble) Unconfirmed(context.Context) bool         { return d.unconfirmed }
+func (d *readyDouble) Fence() *check.FenceRecovery              { return d.fence }
 func (d *readyDouble) Claimed(challenge string) (bool, error) {
 	return d.claimed == challenge, d.unclaimable
 }
@@ -51,8 +54,8 @@ func judging(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, 
 		t.Fatal(err)
 	}
 	object, _ := value.(*document.Object)
-	ready := &readyDouble{document: object, running: true}
-	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, Claims: ready, BuildID: "build"})
+	ready := &readyDouble{document: object, running: true, fence: &check.FenceRecovery{Status: "reconciled"}}
+	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, Claims: ready, Recovered: ready, BuildID: "build"})
 	return owner, store, native, slot, ready
 }
 

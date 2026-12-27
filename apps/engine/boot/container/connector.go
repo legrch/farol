@@ -33,6 +33,7 @@ import (
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peer/image"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -184,13 +185,13 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
 func (r *nativeRuntime) startConnection(area *authorityArea) {
-	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved}
+	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved, Recovered: recoverypeer.New(r.contexts)}
 	area.compose()
 	r.reserving.Authority, r.client, r.folders = area.authority, area.tunnel, area.route()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
 		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
-		Claims: r.claims, BuildID: r.buildID,
+		Claims: r.claims, Recovered: area.facts, BuildID: r.buildID,
 	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service

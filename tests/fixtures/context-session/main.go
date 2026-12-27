@@ -1,13 +1,13 @@
 // Command context-session is a controlled test peer, never an application
-// entry. It serves the real chat.session methods over the real context owner and
-// store, composed by the function boot composes them with, so that the desktop's
-// bridge can be held to them where `farol serve` cannot start: its native
-// profile is macOS only. With a state directory it also serves the launch root
+// entry. It serves the real task.registry and task.context methods over the real
+// registry, context owner and store, composed as boot composes them, so that the
+// desktop's bridge can be held to them where `farol serve` cannot start: its
+// native profile is macOS only. With a state directory it also serves the launch root
 // under it, answers what the desktop observes of it, and admits this one
 // connection as a member of it, whose only call is a stand-in for a workspace
 // read. The launch a member joins with is prepared as it joins, as a start in
 // the core prepares it. CONTEXT_SESSION_LEFT first lays what an earlier version
-// left in the context store. No window, provider or installed profile is opened.
+// left in the context store, and the task it is of. No window, provider or installed profile is opened.
 package main
 
 import (
@@ -20,12 +20,20 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	registry "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
+	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
+	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/continuity"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -81,7 +89,8 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 const LeftTask = "0199c0de-0000-7000-8000-00000000f101"
 
 // lay writes the context of one task as an earlier version left it: settled, or
-// with a summary that was sent and never answered. Nothing is laid for "".
+// with a summary that was sent, never answered and fenced. Nothing is laid for
+// "".
 func lay(directory, left string) error {
 	if left == "" {
 		return nil
@@ -98,17 +107,69 @@ func lay(directory, left string) error {
 	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
 		return err
 	}
-	return kept.PutAttempt(ctx, session.Attempt{
+	if err := kept.PutAttempt(ctx, session.Attempt{
 		OperationID: "operation-left", Binding: binding,
 		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
-	})
+	}); err != nil {
+		return err
+	}
+	// The fence takes the launch root, which a start of the product makes.
+	if err := os.MkdirAll(filepath.Join(directory, "secure-mcp-connector", "computer-authority"), 0o700); err != nil {
+		return err
+	}
+	fences, err := container.ContextFences(directory)
+	if err != nil {
+		return err
+	}
+	return fences.Raise(ctx, "operation-left", LeftTask)
+}
+
+// made answers the identities of the laid task.
+type made []string
+
+func (m *made) New() (string, error) {
+	next := (*m)[0]
+	*m = (*m)[1:]
+	return next, nil
+}
+
+type silent struct{}
+
+func (silent) Println(...any) {}
+
+// live is the owner of the live tasks under a state directory, without one a
+// registry that is never open.
+func live(directory string, contexts *contextct.Contract) (*registry.Service, error) {
+	parts := registry.Dependencies{Clock: clock.System{}, IDs: &made{LeftTask, "session-left", "turn-left"}, Log: silent{},
+		Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
+	if directory == "" {
+		return registry.New(parts), nil
+	}
+	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
+	if err != nil {
+		return nil, err
+	}
+	parts.Repository = repository
+	parts.Lease, err = lease.NewAdmission(directory, fixtureBuild)
+	return registry.New(parts), err
+}
+
+// admit keeps the laid task in the registry, as the earlier version did.
+func admit(tasks *registry.Service) error {
+	ctx := context.Background()
+	if _, err := tasks.Open(ctx, registry.OpenCommand{}); err != nil {
+		return err
+	}
+	_, err := tasks.Admit(ctx, registry.AdmitCommand{})
+	return err
 }
 
 // compose is the server and the one step that closes what it serves. Without a
 // state directory there is no store, as in `farol serve`.
 func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, error) {
+	left := os.Getenv("CONTEXT_SESSION_LEFT")
 	if directory != "" {
-		if err := lay(directory, os.Getenv("CONTEXT_SESSION_LEFT")); err != nil {
+		if err := lay(directory, left); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -121,7 +182,16 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, ended := contexts.Methods(), func() {}
+	tasks, err := live(directory, contexts)
+	if err != nil {
+		return nil, nil, err
+	}
+	if directory != "" && left != "" {
+		if err := admit(tasks); err != nil {
+			return nil, nil, err
+		}
+	}
+	methods, ended := taskregistry.Methods(tasks), func() {}
 	if directory != "" {
 		if ended, err = member(directory, methods); err != nil {
 			return nil, nil, err
@@ -135,7 +205,11 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 		ended()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		return contexts.Seal(ctx)
+		if _, err := tasks.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
+			return err
+		}
+		_, err := tasks.Close(ctx, registry.CloseCommand{})
+		return err
 	}, nil
 }
 

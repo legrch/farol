@@ -25,6 +25,7 @@ var requestShapes = map[string]string{
 	"task.registry.cancel": "TaskRegistryRef", "task.registry.cancelled": "TaskRegistryCancelled",
 	"task.registry.observe": "TaskRegistryObserve", "task.registry.edit": "TaskRegistryEdit",
 	"task.registry.close": "TaskRegistryRef", "task.registry.steps": "TaskRegistryCommand",
+	"task.context.recover": "Empty", "task.context.delete": "TaskContextDelete",
 }
 
 type silent struct{}
@@ -199,7 +200,7 @@ func TestEveryMethodIsOnTheWire(t *testing.T) {
 	h := serve(t, private(t))
 	var wired []string
 	for _, name := range wire.MethodNames() {
-		if strings.HasPrefix(name, "task.registry.") {
+		if strings.HasPrefix(name, "task.registry.") || strings.HasPrefix(name, "task.context.") {
 			wired = append(wired, name)
 		}
 	}
@@ -208,8 +209,10 @@ func TestEveryMethodIsOnTheWire(t *testing.T) {
 	}
 	for _, name := range wired {
 		method, ok := h.methods[name]
-		// One at a time, so that answers leave in the order of the revisions.
-		if !ok || method.Concurrent || wire.RequiresOperationID(name) == reads(name) {
+		// The registry's own are served one at a time, so that answers leave in
+		// the order of the revisions; a context may wait long, beside them.
+		beside := strings.HasPrefix(name, "task.context.")
+		if !ok || method.Concurrent != beside || wire.RequiresOperationID(name) == reads(name) {
 			t.Fatal(name)
 		}
 	}

@@ -1331,3 +1331,36 @@ describe("opening", () => {
     });
   });
 });
+
+describe("the context of an earlier version", () => {
+  it("is recovered and removed behind no command of the queue", async () => {
+    const h = await build();
+    const release = h.hold();
+    const queued = h.owner.edit(h.ref, { pinned: true });
+    await flush();
+    await expect(h.owner.recover()).resolves.toMatchObject({ status: "done" });
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("deleted");
+    expect(h.go.sent).toEqual(["edit", "recover", "delete-context"]);
+    release();
+    await queued;
+  });
+
+  it("answers for a request that could not be asked", async () => {
+    const h = await build();
+    vi.spyOn(h.go, "recover").mockRejectedValue(new Error("LOST"));
+    vi.spyOn(h.go, "deleteContext").mockRejectedValue(new Error("LOST"));
+    await expect(h.owner.recover()).resolves.not.toMatchObject({
+      status: "done",
+    });
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("failed");
+  });
+
+  it("asks nothing once sealed", async () => {
+    const h = await build();
+    await h.owner.seal(Date.now() + 1_000);
+    h.go.sent.length = 0;
+    await h.owner.recover();
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("failed");
+    expect(h.go.sent).toEqual([]);
+  });
+});

@@ -580,8 +580,6 @@ export const unknownCodes = [
   "UPDATE_STAGING_FAILED",
   "UPDATE_UNCLASSIFIED",
   "UPDATE_WRITE_REFUSED",
-  // Context owner failures: what they asked of a page may have happened.
-  "context_session_job_failed",
   // Launch root owners: a change or a command may have happened.
   "EXECUTION_FENCE_UNVERIFIED_SHELL",
   "EXECUTION_FENCE_UNCONFIRMED",
