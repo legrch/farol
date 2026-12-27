@@ -80,7 +80,7 @@ const MUST = [
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
   /^serve2 rename last-update\.json/u,
-  /^serve2 unlink ready\.json/u,
+  /^serve2 retire ready\.json 1$/u,
   /^serve2 request releases/u,
   /^serve2 write image removal/u,
   /^serve2 publish image removal/u,
@@ -508,6 +508,27 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
             found.some((place) => step.test(place)),
             `${step}`,
           ).toBe(true);
+        // Receipt publication precedes retirement, and image cleanup follows it.
+        const settlement = [
+          "serve2 write last-update.json 1",
+          "serve2 rename last-update.json 1",
+          "serve2 retire ready.json 1",
+          "serve2 write image removal 1",
+          "serve2 publish image removal 1",
+          "serve2 rename image 1",
+          "serve2 rm image 1",
+          "serve2 unlink image removal 1",
+        ];
+        const positions = settlement.map((step) => found.indexOf(step));
+        expect(positions.every((at) => at >= 0)).toBe(true);
+        expect(positions).toEqual([...positions].sort((a, b) => a - b));
+        const updates = path.join(mac.profile, "installed-updates");
+        expect(fs.existsSync(path.join(updates, "ready.json"))).toBe(false);
+        expect(
+          fs
+            .readdirSync(updates)
+            .filter((name) => name.startsWith(".retiring-record-")),
+        ).toEqual([]);
       } catch (error) {
         console.log(mac.story());
         throw error;
