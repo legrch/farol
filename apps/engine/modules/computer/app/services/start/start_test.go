@@ -33,6 +33,22 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	if w.reserved || w.claimed {
 		t.Fatal("the start kept its reservation or slot")
 	}
+	// The client runs the server it was composed with, over this start's own
+	// launch contract.
+	if got := w.configured; got.Program != "/farol" || got.Command != "computer-mcp" || got.LaunchContract == "" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// Resources that are not confirmed refuse the start before anything is written
+// or spawned, although the program the client runs does not come from them.
+func TestAStartWithoutItsResourcesSpawnsNothing(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.answers["resources"] = "fail"
+	outcome := run(t, s, StartCommand{})
+	if outcome.Status == Done || outcome.Code != string(connector.RefusedConfigure) || w.called("configure") || w.called("start") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
 }
 
 // A client over nothing served would end as one of unknown outcome: no start,
@@ -251,7 +267,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
 	for name, change := range map[string]func(*world){
 		"changed": func(w *world) { w.answers["resources"] = "fail" },
-		"moved":   func(w *world) { w.entry = "/other" },
+		"moved":   func(w *world) { w.directory = "/other" },
 	} {
 		w, s := newWorld(t, "stopped")
 		w.hooks["preparing"] = func() { change(w) }

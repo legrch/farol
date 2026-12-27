@@ -40,9 +40,14 @@ type TunnelStart struct {
 	Confirm func(context.Context) error
 }
 
-// TunnelMCP names the MCP command the configured client runs: the runtime, its
-// entry script and the launch contract file.
-type TunnelMCP struct{ Electron, Entry, LaunchContract string }
+// TunnelMCP names the MCP command the configured client runs: the program, the
+// name of its command and the launch contract file.
+type TunnelMCP struct{ Program, Command, LaunchContract string }
+
+// TunnelResources is where the running app has what the desktop told of its
+// execution resources. A start goes on only while they are confirmed and in
+// place.
+type TunnelResources struct{ Executable, Directory string }
 
 // TunnelConfiguration writes the client's one profile. CredentialReference is
 // the absolute file: reference to the key; the key itself never passes here.

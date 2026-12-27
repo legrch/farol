@@ -188,7 +188,7 @@ type StartDesktop interface {
 	// Fence is what the launch recovery of the execution fence left, nil where it
 	// could keep no record.
 	Fence() *connector.FenceRecovery
-	// Resources rechecks the installed image and names what the tunnel client
-	// runs from it.
-	Resources(context.Context) (client.TunnelMCP, error)
+	// Resources rechecks the installed image and names where the desktop told
+	// its execution resources are.
+	Resources(context.Context) (client.TunnelResources, error)
 }

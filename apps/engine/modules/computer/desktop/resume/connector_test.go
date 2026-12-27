@@ -101,8 +101,8 @@ func (o *outside) Fresh() bool                                              { re
 func (o *outside) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (o *outside) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, nil
+func (o *outside) Resources(context.Context) (client.TunnelResources, error) {
+	return client.TunnelResources{Executable: "/run", Directory: "/code"}, nil
 }
 
 type tunnel struct{ o *outside }

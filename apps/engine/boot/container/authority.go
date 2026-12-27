@@ -2,14 +2,18 @@ package container
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
@@ -94,12 +98,44 @@ func (a *authorityArea) compose() {
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: startdesktop.Keys{Custody: r.custody.Custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		MCP: connectorMCP(),
 		Log: auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
 		Held: func() bool {
 			host, known := a.host()
 			return !known || tunnelinfra.Held(host.Root)
 		},
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID, Wait: systemclock.System{}.Wait,
+	})
+}
+
+// program is this engine's own executable: the tunnel client's anchor and its
+// MCP server are both it.
+var program = sync.OnceValues(os.Executable)
+
+// connectorMCP is the MCP server the tunnel client runs. Where the executable
+// cannot be told it has no program, and a start refuses it.
+func connectorMCP() computerclient.TunnelMCP {
+	self, err := program()
+	if err != nil {
+		self = ""
+	}
+	return computerclient.TunnelMCP{Program: self, Command: servercommand.Name}
+}
+
+// Tunnel is the connector's tunnel client of one backend. Its owner is built
+// for the host the desktop names, with this executable as the group's anchor.
+func Tunnel() *tunneldesktop.Adapter {
+	return tunneldesktop.New(func(host tunneldesktop.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+		self, err := program()
+		if err != nil {
+			return nil, err
+		}
+		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
+		if err != nil {
+			return nil, err
+		}
+		return owner, nil
 	})
 }
 

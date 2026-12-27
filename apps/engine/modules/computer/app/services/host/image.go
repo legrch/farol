@@ -8,7 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Resources is where the running app has what the tunnel client runs.
+// Resources is where the running app has its execution resources, and what the
+// tunnel client is given.
 type Resources struct {
 	// Executable runs the files of Directory.
 	Executable, Directory string
@@ -39,14 +40,14 @@ func (r *Resources) clone() *Resources {
 // checked.
 var ErrResources = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
 
-// ResourcesQuery asks for what the tunnel client runs, checked now.
+// ResourcesQuery asks for the execution resources, checked now.
 type ResourcesQuery struct{}
 
 // ResourcesResult names them.
 type ResourcesResult struct{ Executable, Directory string }
 
-// Resources checks and names what the tunnel client runs. The check runs
-// outside the lock of the facts.
+// Resources checks and names the execution resources. The check runs outside
+// the lock of the facts.
 func (s *Service) Resources(ctx context.Context, _ ResourcesQuery) (*ResourcesResult, error) {
 	s.mu.lock()
 	told := s.held.Resources.clone()
