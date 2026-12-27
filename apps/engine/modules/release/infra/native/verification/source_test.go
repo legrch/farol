@@ -265,7 +265,7 @@ func TestTargetRequiresAPrivateExecutionImage(t *testing.T) {
 }
 
 func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
-	for _, change := range []string{"none", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed"} {
+	for _, change := range []string{"none", "private root", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed", "before capture", "missing digest", "writable root"} {
 		t.Run(change, func(t *testing.T) {
 			app, approved, raw := targetFixture(t)
 			packageDir := filepath.Dir(app)
@@ -307,18 +307,34 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 				"sourceTreeDigest": approved.SourceTreeDigest, "artifactSha256": approved.Artifact, "sourceDirty": false,
 				"notarized": false, "updateChannel": "github-owner-beta", "signing": map[string]string{"kind": "unsigned"},
 			})
+			if change == "private root" || change == "writable root" {
+				mode := os.FileMode(0700)
+				if change == "writable root" {
+					mode = 0775
+				}
+				if err := os.Chmod(app, mode); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if change == "approval" {
 				approved.BuildID = strings.Repeat("3", 64)
 			}
 			if change == "malformed" {
 				document = []byte("{}")
 			}
+			attested := sum(document)
+			switch change {
+			case "before capture":
+				document = append(document, ' ')
+			case "missing digest":
+				attested = ""
+			}
 			if err := os.WriteFile(metadata, document, 0644); err != nil {
 				t.Fatal(err)
 			}
-			input := TargetInput{Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
+			input := TargetInput{MetadataSHA256: attested, Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
 			target, err := captureSupervised(t.Context(), input, targetExtractorDigest)
-			if change != "none" && change != "artifact" && change != "during" {
+			if change != "none" && change != "private root" && change != "artifact" && change != "during" {
 				if target != nil || err == nil {
 					t.Fatal("accepted invalid provenance")
 				}
@@ -354,8 +370,14 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if !target.Retains(t.Context()) {
+				t.Fatal("metadata lost before use")
+			}
 			if change == "artifact" {
 				replace()
+				if target.Retains(t.Context()) {
+					t.Fatal("accepted metadata replacement")
+				}
 			}
 			calls := 0
 			err = alias.WithExecutable(t.Context(), release.Build{Version: approved.Version, BuildID: approved.BuildID, Digest: approved.Artifact}, func(name string) error {
@@ -368,10 +390,10 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 				}
 				return nil
 			})
-			if (err == nil) != (change == "none") || (calls == 0) != (change == "artifact") {
+			if (err == nil) != (change == "none" || change == "private root") || (calls == 0) != (change == "artifact") {
 				t.Fatal(calls, err)
 			}
-			if change != "none" && tools.Recheck(t.Context()) == nil {
+			if change != "none" && change != "private root" && tools.Recheck(t.Context()) == nil {
 				t.Fatal("accepted different artifact")
 			}
 			if alias.Close() != nil || target.Close() != nil || tools.Recheck(t.Context()) == nil {

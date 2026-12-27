@@ -37,6 +37,7 @@ type DeliveryImage interface{ Select(delivery.Image) }
 type ImportImage interface {
 	DeliveryImage
 	Approves(context.Context, delivery.Image, selection.Manifest) bool
+	Retains(context.Context) bool
 }
 
 // OfflineOwner borrows a single existing profile, its promotion lease and

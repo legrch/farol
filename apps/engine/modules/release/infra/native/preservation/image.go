@@ -49,7 +49,7 @@ func CopyImage(ctx context.Context, app, parent *os.File, digest string, current
 		if e != nil || !sameDirectory(st, pins[path]) || st.Uid != uint32(os.Geteuid()) {
 			return errInventory
 		}
-		if f == app && st.Mode&07777 != 0755 || f == parent && st.Mode&07777 != 0700 {
+		if mode := st.Mode & 07777; mode != 0700 && (f != app || mode != 0755) {
 			return errInventory
 		}
 	}

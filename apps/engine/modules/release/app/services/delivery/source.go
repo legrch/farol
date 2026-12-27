@@ -90,10 +90,13 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 		return nil, unknown
 	}
 	record, err := s.Fresh.ForOwner(s.owner).OfferNew(start.Root, delivery.Ready{Handle: got.Handle, ID: got.ID, Manifest: m}, held.intent)
-	if err != nil || record == "" || !pin.Unchanged() {
+	if err != nil || record == "" || !pin.Unchanged() || !target.Retains(ctx) {
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
-	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || s.Fresh.SettleNew(start.Root, held.intent, record, s.owner) != nil || !pin.Unchanged() {
+	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || !target.Retains(ctx) {
+		return nil, unknown
+	}
+	if s.Fresh.SettleNew(start.Root, held.intent, record, s.owner) != nil || !pin.Unchanged() || !target.Retains(ctx) {
 		return nil, unknown
 	}
 	return &ImportResult{Record: record, ID: got.ID, Handle: got.Handle, Manifest: m}, nil

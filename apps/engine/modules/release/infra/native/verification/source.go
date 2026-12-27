@@ -48,12 +48,14 @@ const (
 
 // TargetInput describes a separately approved package. The caller retains
 // both handles through capture, and owns cleanup of the private directory.
+// MetadataSHA256 is the digest of the exact external artifact.json bytes
+// read by the trusted package attestation. It is not the application digest.
 // Installed is the known source slot and must never supply the update tools.
 type TargetInput struct {
-	Application, Private *os.File
-	Artifact, Installed  string
-	Approved             selection.Running
-	Manifest             []byte
+	Application, Private                *os.File
+	Artifact, Installed, MetadataSHA256 string
+	Approved                            selection.Running
+	Manifest                            []byte
 }
 
 // CaptureTarget copies the approved package before selecting any executable.
@@ -90,7 +92,7 @@ func captureSupervised(ctx context.Context, in TargetInput, extractor string) (*
 	if !ok {
 		return nil, errFile
 	}
-	artifact, err := holdArtifact(ctx, in.Artifact, m)
+	artifact, err := holdArtifact(ctx, in.Artifact, m, in.MetadataSHA256)
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +266,27 @@ func (t *Target) Image() delivery.Image {
 func (t *Target) Approves(ctx context.Context, image delivery.Image, manifest selection.Manifest) bool {
 	return t != nil && t.state != nil && t.state.artifact != nil && image == t.state.image &&
 		manifest == t.state.manifest && t.Recheck(ctx) == nil
+}
+
+// Retains checks the originally opened metadata and tool identities across
+// each local write. Approves performs the full measurement before publication.
+func (t *Target) Retains(ctx context.Context) bool {
+	if t == nil || t.state == nil || ctx == nil || ctx.Err() != nil {
+		return false
+	}
+	s := t.state
+	h := s.helper.state
+	select {
+	case h.gate <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	defer func() { <-h.gate }()
+	if s.refused.Load() || h.closed || h.failed || s.artifact == nil || !h.sameFile() || !s.sameTools() || s.artifact.check(ctx) != nil {
+		s.refused.Store(true)
+		return false
+	}
+	return !s.refused.Load() && ctx.Err() == nil
 }
 
 // Select acknowledges only this target's own tool paths and installation.

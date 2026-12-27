@@ -36,7 +36,7 @@ func TestHeldArtifact(t *testing.T) {
 	}
 	t.Run("valid and closed", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m)
+		h, err := holdArtifact(t.Context(), p, m, sum(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,9 +50,16 @@ func TestHeldArtifact(t *testing.T) {
 			t.Fatal("accepted closed handle")
 		}
 	})
-	for name, data := range map[string][]byte{"malformed": []byte("{"), "legacy": []byte(strings.Replace(string(raw), `"schema":7`, `"schema":6`, 1)), "wrong claims": []byte(strings.Replace(string(raw), `"buildId":"build"`, `"buildId":"other"`, 1)), "oversize": []byte(strings.Repeat("x", 65537))} {
+	for name, data := range map[string][]byte{
+		"missing sourceDirty": []byte(strings.Replace(string(raw), `"sourceDirty":false,`, "", 1)),
+		"dirty":               []byte(strings.Replace(string(raw), `"sourceDirty":false`, `"sourceDirty":true`, 1)),
+		"malformed":           []byte("{"),
+		"legacy":              []byte(strings.Replace(string(raw), `"schema":7`, `"schema":6`, 1)),
+		"wrong claims":        []byte(strings.Replace(string(raw), `"buildId":"build"`, `"buildId":"other"`, 1)),
+		"oversize":            []byte(strings.Repeat("x", 65537)),
+	} {
 		t.Run(name, func(t *testing.T) {
-			if h, err := holdArtifact(t.Context(), fixture(t, data), m); err == nil {
+			if h, err := holdArtifact(t.Context(), fixture(t, data), m, sum(data)); err == nil {
 				h.close()
 				t.Fatal("accepted invalid metadata")
 			}
@@ -60,7 +67,7 @@ func TestHeldArtifact(t *testing.T) {
 	}
 	t.Run("replacement and sticky failure", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m)
+		h, err := holdArtifact(t.Context(), p, m, sum(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +90,7 @@ func TestHeldArtifact(t *testing.T) {
 	})
 	t.Run("changed contents", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m)
+		h, err := holdArtifact(t.Context(), p, m, sum(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,13 +107,13 @@ func TestHeldArtifact(t *testing.T) {
 		if err := os.Chmod(p, 0666); err != nil {
 			t.Fatal(err)
 		}
-		if h, err := holdArtifact(t.Context(), p, m); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
 			h.close()
 			t.Fatal("accepted writable file")
 		}
 		os.Chmod(p, 0600)
 		os.Chmod(filepath.Dir(p), 0777)
-		if h, err := holdArtifact(t.Context(), p, m); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
 			h.close()
 			t.Fatal("accepted writable parent")
 		}
@@ -120,7 +127,7 @@ func TestHeldArtifact(t *testing.T) {
 		if err := os.Symlink(original, p); err != nil {
 			t.Fatal(err)
 		}
-		if h, err := holdArtifact(t.Context(), p, m); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
 			h.close()
 			t.Fatal("accepted symlink")
 		}

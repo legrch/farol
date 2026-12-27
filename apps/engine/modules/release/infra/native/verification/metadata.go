@@ -28,7 +28,7 @@ type heldArtifact struct {
 	refused bool
 }
 
-func holdArtifact(ctx context.Context, path string, m selection.Manifest) (*heldArtifact, error) {
+func holdArtifact(ctx context.Context, path string, m selection.Manifest, expected string) (*heldArtifact, error) {
 	if ctx == nil || ctx.Err() != nil || m.TeamID != "" || m.Channel != selection.OwnerBeta || !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Base(path) != claim.Artifact || len(path) > 4096 || strings.ContainsRune(path, 0) || len(strings.Split(path, string(filepath.Separator))) > 128 {
 		return nil, errFile
 	}
@@ -46,7 +46,7 @@ func holdArtifact(ctx context.Context, path string, m selection.Manifest) (*held
 	}
 	h.data, err = io.ReadAll(io.LimitReader(h.file, h.initial.Size+1))
 	core, ok := claim.Claims(h.data, m)
-	if err != nil || !core || !ok || h.check(ctx) != nil {
+	if err != nil || sum(h.data) != expected || !core || !ok || h.check(ctx) != nil {
 		return nil, errors.Join(errFile, err, h.file.Close())
 	}
 	return h, nil
