@@ -1426,7 +1426,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           }
         : { ...check, matches: false };
     }
-    const opened = await delivery.verify({ handle, downloadId, manifest });
+    // Go may already own the extraction when the reply is lost. A manual
+    // Restart must fence the admission just as Quit does in that case.
+    const opened = await delivery
+      .verify({ handle, downloadId, manifest })
+      .catch(() => null);
+    if (!opened)
+      return { ok: false as const, matches: false, certainty: "unknown" };
     return opened.ok
       ? { ok: true as const, matches: true, stagedAppPath: null }
       : {
@@ -3367,7 +3373,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         );
         const verification = classifyPackageVerification(check, check.matches);
         if (verification !== "verified" || !check.ok) {
-          if (quitContext) keepAdmission = verification === "outcome_unknown";
+          keepAdmission = verification === "outcome_unknown";
           if (quitContext && !keepAdmission)
             await wait(() => fs.unlink(cleanupFile));
           return verificationHandoff(verification);

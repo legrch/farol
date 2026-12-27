@@ -2760,6 +2760,56 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  it.each(["lost reply", "unknown result"] as const)(
+    "fences manual Restart after Go opened the archive with a %s",
+    async (outcome) => {
+      await (await prepared()).close();
+      // Model the retained extraction in Go, even when its reply never arrives.
+      let opened = false;
+      const go = scriptedCore(
+        {
+          settle: await stillReady(),
+          verify: {
+            state: "failed",
+            code: "UPDATE_RECOVERY_UNAVAILABLE",
+            unknown: true,
+          },
+        },
+        async (kind) => {
+          if (kind !== "verify") return;
+          opened = true;
+          if (outcome === "lost reply")
+            throw new BridgeError("unknown", "invalid_response");
+        },
+      );
+      const controller = (await overCore(go.core))!;
+      await controller.initialize();
+      expect(controller.snapshot().phase).toBe("ready");
+      expect(await controller.setInstallOnQuitPreference(true)).toMatchObject({
+        status: "confirmed",
+      });
+      await controller.restart();
+      expect(opened).toBe(true);
+      expect(release).not.toHaveBeenCalled();
+      const first = controller.snapshot();
+      await controller.restart();
+      await controller.applyOnNormalQuit({
+        kind: "ordinary-quit",
+        deadlineAt: Date.now() + 10_000,
+      });
+      expect(go.works.map(({ kind }) => kind)).toEqual(["settle", "verify"]);
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      expect(first).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      });
+      expect(controller.snapshot()).toEqual(first);
+      await controller.close();
+    },
+  );
+
   it.each(["is discarded", "cannot be discarded"] as const)(
     "blocks a Restart before the copy, whose package %s",
     async (end) => {
