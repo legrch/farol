@@ -1,0 +1,209 @@
+//go:build darwin || linux
+
+package lock
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+)
+
+// The reexecuted test is a real child retaining the two inherited open
+// descriptions. Its input is the complete continuation stream until EOF.
+func TestStartOwnedTransfersBothLeases(t *testing.T) {
+	const flag = "FAROL_TEST_OWNED_CHILD"
+	if mode := os.Getenv(flag); mode != "" {
+		promotion, slot := os.NewFile(5, "promotion"), os.NewFile(9, "slot")
+		if promotion == nil || slot == nil {
+			os.Exit(90)
+		}
+		if _, e := promotion.Stat(); e != nil {
+			os.Exit(91)
+		}
+		if _, e := slot.Stat(); e != nil {
+			os.Exit(92)
+		}
+		ack := []byte("ack")
+		if mode == "wrong" {
+			ack = []byte("bad")
+		} else if mode == "trailing" {
+			ack = []byte("ackx")
+		}
+		if _, e := os.Stdout.Write(ack); e != nil {
+			os.Exit(93)
+		}
+		if mode != "stalled" {
+			if os.Stdout.Close() != nil {
+				os.Exit(97)
+			}
+		}
+		got, e := io.ReadAll(os.Stdin)
+		if e != nil {
+			os.Exit(94)
+		}
+		want := []byte("continue")
+		if mode != "ok" {
+			want = nil
+		}
+		if !bytes.Equal(got, want) {
+			os.Exit(95)
+		}
+		if promotion.Close() != nil || slot.Close() != nil {
+			os.Exit(96)
+		}
+		os.Exit(0)
+	}
+	for _, mode := range []string{"ok", "wrong", "trailing", "stalled"} {
+		t.Run(mode, func(t *testing.T) {
+			profile, installation := setup(t), setup(t)
+			profile.put(t, "promotion.lease", 0600)
+			until := time.Now().Add(time.Minute)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			promotion, err := AcquirePromotion(ctx, profile.dir, until)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer promotion.Close()
+			slotUntil := until
+			if mode == "stalled" {
+				slotUntil = time.Now().Add(time.Second)
+			}
+			slot, err := AcquireSlot(ctx, installation.dir, slotUntil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slot.Close()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartOwnedTransfersBothLeases$")
+			cmd.Env = append(os.Environ(), flag+"="+mode)
+			input, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer input.Close()
+			output, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			started := false
+			defer func() {
+				if started {
+					cancel()
+					_ = cmd.Wait()
+				}
+			}()
+			starts, confirms, sends := 0, 0, 0
+			checkHeld := func() {
+				probe(t, profile, "promotion.lease", true)
+				rival, e := AcquireSlot(ctx, installation.dir, until)
+				if rival != nil {
+					_ = rival.Close()
+					t.Fatal("competitor acquired slot")
+				}
+				failure(t, e, "update_busy", false, false)
+			}
+			err = StartOwned(ctx, promotion, slot,
+				func(effective context.Context, p, s *os.File) ([]byte, error) {
+					starts++
+					cmd.ExtraFiles = []*os.File{nil, nil, p, nil, nil, nil, s}
+					if e := cmd.Start(); e != nil {
+						return nil, e
+					}
+					started = true
+					deadline, ok := effective.Deadline()
+					if !ok {
+						return nil, errors.New("missing deadline")
+					}
+					pipe, ok := output.(*os.File)
+					if !ok {
+						return nil, errors.New("stdout is not a file")
+					}
+					if e := pipe.SetReadDeadline(deadline); e != nil {
+						return nil, e
+					}
+					frame, err := io.ReadAll(io.LimitReader(output, 4097))
+					if mode == "stalled" && (!deadline.Equal(slotUntil) || !errors.Is(err, os.ErrDeadlineExceeded) || string(frame) != "ack") {
+						t.Fatalf("expected full ACK without EOF at slot deadline, got %q, %v, %v", frame, err, deadline)
+					}
+					return frame, err
+				},
+				func(_ context.Context, ack []byte) ([]byte, error) {
+					confirms++
+					if !bytes.Equal(ack, []byte("ack")) {
+						return nil, errors.New("wrong acknowledgement")
+					}
+					return []byte("continue"), nil
+				},
+				func(_ context.Context, frame []byte) error {
+					sends++
+					// StartOwned has closed the originals before this callback; exclusion
+					// therefore comes from the child, not the parent.
+					checkHeld()
+					_, e := input.Write(frame)
+					return e
+				})
+			expectedConfirms := 1
+			if mode == "stalled" {
+				expectedConfirms = 0
+			}
+			if starts != 1 || confirms != expectedConfirms {
+				t.Fatalf("starts=%d confirms=%d", starts, confirms)
+			}
+			if mode == "stalled" {
+				var failure *Failure
+				if !errors.As(err, &failure) || !failure.Uncertain || sends != 0 {
+					t.Fatalf("stalled: err=%v sends=%d", err, sends)
+				}
+				if ctx.Err() != nil {
+					t.Fatal("parent deadline expired")
+				}
+				replay := StartOwned(ctx, promotion, slot,
+					func(context.Context, *os.File, *os.File) ([]byte, error) { starts++; return nil, nil },
+					func(context.Context, []byte) ([]byte, error) { confirms++; return nil, nil },
+					func(context.Context, []byte) error { sends++; return nil })
+				if replay == nil || starts != 1 || confirms != 0 || sends != 0 {
+					t.Fatalf("replay: err=%v starts=%d confirms=%d sends=%d", replay, starts, confirms, sends)
+				}
+			}
+			if mode == "ok" {
+				if err != nil || sends != 1 {
+					t.Fatalf("success: err=%v sends=%d", err, sends)
+				}
+			} else {
+				if err == nil || sends != 0 {
+					t.Fatalf("wrong ack: err=%v sends=%d", err, sends)
+				}
+				// On failure the caller remains responsible for the original owners.
+				if e := promotion.Close(); e != nil {
+					t.Fatal(e)
+				}
+				if e := slot.Close(); e != nil {
+					t.Fatal(e)
+				}
+			}
+			checkHeld()
+			if e := input.Close(); e != nil {
+				t.Fatal(e)
+			}
+			err = cmd.Wait()
+			started = false
+			if err != nil {
+				t.Fatal(err)
+			}
+			probe(t, profile, "promotion.lease", false)
+			rival, err := AcquireSlot(ctx, installation.dir, until)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := rival.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

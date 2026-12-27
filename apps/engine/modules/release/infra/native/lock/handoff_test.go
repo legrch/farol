@@ -184,3 +184,79 @@ func TestSlotTransferRejectsWrongOrUnlockedDescriptor(t *testing.T) {
 		t.Fatal("replayed failed transfer", calls)
 	}
 }
+
+func TestOwnedHandoffConsumesEveryUncertainAttempt(t *testing.T) {
+	for _, step := range []string{"ack lost", "ack oversized", "cancel before confirm", "confirm failed", "empty continuation", "cancel after confirm", "promotion changed", "write lost", "write late"} {
+		t.Run(step, func(t *testing.T) {
+			state, installation := setup(t), setup(t)
+			state.put(t, "promotion.lease", 0600)
+			promotion := state.acquire(t, true, hooks{})
+			slot, err := AcquireSlot(t.Context(), installation.dir, time.Now().Add(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slot.Close()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			starts, checks, writes := 0, 0, 0
+			start := func(_ context.Context, _, _ *os.File) ([]byte, error) {
+				starts++
+				switch step {
+				case "ack lost":
+					return nil, errors.New("lost")
+				case "ack oversized":
+					return make([]byte, 4097), nil
+				case "cancel before confirm":
+					cancel()
+				}
+				return []byte("ack"), nil
+			}
+			confirm := func(_ context.Context, ack []byte) ([]byte, error) {
+				checks++
+				if string(ack) != "ack" {
+					t.Fatal("unconfirmed frame")
+				}
+				switch step {
+				case "confirm failed":
+					return nil, errors.New("stale")
+				case "empty continuation":
+					return nil, nil
+				case "cancel after confirm":
+					cancel()
+				case "promotion changed":
+					if err := os.Rename(filepath.Join(state.path, "promotion.lease"), filepath.Join(state.path, "old")); err != nil {
+						t.Fatal(err)
+					}
+					state.put(t, "promotion.lease", 0600)
+				}
+				return []byte("continue"), nil
+			}
+			send := func(_ context.Context, frame []byte) error {
+				writes++
+				if string(frame) != "continue" || promotion.Verify(ctx) == nil || slot.Verify(ctx) == nil {
+					t.Fatal("premature send")
+				}
+				if step == "write late" {
+					cancel()
+					return nil
+				}
+				return errors.New("closed pipe")
+			}
+			err = StartOwned(ctx, promotion, slot, start, confirm, send)
+			var unknown *Failure
+			if !errors.As(err, &unknown) || !unknown.UpdaterUnknown() {
+				t.Fatalf("expected unknown: %v", err)
+			}
+			if StartOwned(t.Context(), promotion, slot, start, confirm, send) == nil || starts != 1 || checks > 1 {
+				t.Fatal("replayed attempt")
+			}
+			if step == "write lost" || step == "write late" {
+				if writes != 1 {
+					t.Fatal("missing send")
+				}
+			} else if writes != 0 {
+				t.Fatal("sent without confirmation")
+			}
+		})
+	}
+}

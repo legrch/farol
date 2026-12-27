@@ -44,7 +44,23 @@ func TestClosedHelperShouldContinueOnlyAfterTheExactReadyFrame(t *testing.T) {
 		{"ready frame for another operation", wrongOperation, false},
 		{"wrong kind", bytes.Replace(ready, []byte(protocolapp.ClosedPredecessorReady), []byte(protocolapp.Refused), 1), false},
 	}
+	ctx := t.Context()
+	bound, err := protocolapp.Bind(ctx, requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolapp.Codecs{Protocol: protocolnative.JSONCodec{}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range cases {
+		result, err := bound.ConfirmClosed(ctx, protocolapp.ConfirmClosedQuery{Frame: c.ack})
+		if c.want {
+			if err != nil || result == nil {
+				t.Fatalf("%s: no bound continuation: %v", c.name, err)
+			}
+			if _, err := bound.ValidateContinuation(ctx, protocolapp.ValidateContinuationQuery{Frame: result.Continuation}); err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil || result != nil {
+			t.Fatalf("%s: issued continuation", c.name)
+		}
 		if got := closedHelperShouldContinue(requestBytes, c.ack); got != c.want {
 			t.Errorf("%s: continue = %v, want %v", c.name, got, c.want)
 		}
