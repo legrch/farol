@@ -168,7 +168,7 @@ func TestObserveOfflineFailureStopsLocalOwner(t *testing.T) {
 // A synthetic probe stalls in cleanup, with real profile-side lease and slot
 // descriptions. Cancellation must close the original pipes before cleanup ends.
 func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
-	for _, phase := range []string{"before launch", "before request"} {
+	for _, phase := range []string{"before launch", "before request", "after ACK"} {
 		t.Run(phase, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -206,6 +206,19 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 							pipes = append(pipes, file)
 							t.Cleanup(func() { _ = file.Close() })
 						}
+						if phase == "after ACK" {
+							fd, err := unix.FcntlInt(files[1].Fd(), unix.F_DUPFD_CLOEXEC, 3)
+							if err != nil {
+								return release.HelperSelfIdentity{}, err
+							}
+							writer := os.NewFile(uintptr(fd), "ack")
+							go func(reader *os.File) {
+								defer writer.Close()
+								if b, err := io.ReadAll(reader); err == nil && string(b) == "request" {
+									_, _ = writer.Write([]byte("ack"))
+								}
+							}(pipes[0])
+						}
 						return release.HelperSelfIdentity{PID: 45, ProcessStart: "child"}, nil
 					}}
 					inspect := func(active context.Context) error {
@@ -219,11 +232,20 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 						v.helper = watched{until: until, open: func(int) (client.UpdaterProbe, error) {
 							return &closureProbe{until: until, result: client.ProcessObservation{Presence: client.ProcessPresent, Start: child.ProcessStart}}, nil
 						}}
+						if phase == "after ACK" {
+							return nil
+						}
 						_, err := o.ObserveOffline(active, child)
 						return err
 					}
 					send := func() error {
-						return x.Exchange(ctx, []byte("request"), id, release.Build{}, inspect, before, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+						return x.Exchange(ctx, []byte("request"), id, release.Build{}, inspect, before, func(active context.Context, child release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+							if phase != "after ACK" || string(ack) != "ack" {
+								return nil, errors.New("unexpected acknowledgement")
+							}
+							if _, err := o.ObserveOffline(active, child); err != nil {
+								return nil, err
+							}
 							return []byte("continue"), nil
 						})
 					}
@@ -253,7 +275,7 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 				<-done
 				t.Fatal("blocked exchange on probe cleanup")
 			}
-			if phase == "before launch" && starts != 0 || phase == "before request" && (starts != 1 || len(pipes) != 2) {
+			if phase == "before launch" && starts != 0 || phase != "before launch" && (starts != 1 || len(pipes) != 2) {
 				t.Fatal("unexpected starts", starts)
 			}
 			for _, r := range pipes {
