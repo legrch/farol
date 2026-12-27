@@ -114,7 +114,7 @@ type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
 	readers                        handoff.WorkReaders
-	state                          *os.File
+	state, applications            *os.File
 	drain                          ComputerDrain
 	process                        *OwnedProcess
 	root, slotPath                 string
@@ -212,7 +212,7 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	entered := false
 	defer func() { result = join(entered, result, claim.Close()) }()
-	o := &LocalOwners{local: &localOwnership{origin: ctx, checkProfile: func(active context.Context) error {
+	o := &LocalOwners{local: &localOwnership{origin: ctx, applications: p.Applications, checkProfile: func(active context.Context) error {
 		if err := bound(active, until, time.Now); err != nil {
 			return err
 		}

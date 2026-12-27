@@ -6,6 +6,8 @@ import (
 	"context"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
 // Code is a stable refusal classification. Errors contain no document content.
@@ -106,20 +108,8 @@ func verify(ctx context.Context, infoPlist, buildIdentity []byte, version, build
 	if len(infoPlist) == 0 || len(buildIdentity) == 0 || len(infoPlist) > maxDocument || len(buildIdentity) > maxDocument {
 		return refusal(Limit)
 	}
-	p, err := parsePlist(infoPlist, &budget{ctx: ctx})
-	if err != nil {
+	if err := verifyBundle(ctx, infoPlist, version, buildVersion); err != nil {
 		return err
-	}
-	m, ok := p.(map[string]any)
-	if !ok {
-		return refusal(InvalidPlist)
-	}
-	short, _, _ := strings.Cut(version, "-")
-	if m["CFBundleIdentifier"] != bundle || m["CFBundleShortVersionString"] != short {
-		return refusal(BundleMismatch)
-	}
-	if buildVersion != "" && m["CFBundleVersion"] != buildVersion {
-		return refusal(BundleMismatch)
 	}
 	j, err := parseJSON(buildIdentity, &budget{ctx: ctx})
 	if err != nil {
@@ -139,4 +129,50 @@ func verify(ctx context.Context, infoPlist, buildIdentity []byte, version, build
 		return refusal(Canceled)
 	}
 	return nil
+}
+
+func verifyBundle(ctx context.Context, infoPlist []byte, version, buildVersion string) error {
+	p, err := parsePlist(infoPlist, &budget{ctx: ctx})
+	if err != nil {
+		return err
+	}
+	m, ok := p.(map[string]any)
+	if !ok {
+		return refusal(InvalidPlist)
+	}
+	short, _, _ := strings.Cut(version, "-")
+	if m["CFBundleIdentifier"] != bundle || m["CFBundleShortVersionString"] != short {
+		return refusal(BundleMismatch)
+	}
+	if buildVersion != "" && m["CFBundleVersion"] != buildVersion {
+		return refusal(BundleMismatch)
+	}
+	return nil
+}
+
+// VerifySource checks the installed build under the caller's independent
+// approval. The input is the same bounded pair observed in the tree walk.
+func VerifySource(ctx context.Context, infoPlist, buildIdentity []byte, version, buildID, artifact string) (selection.Running, error) {
+	if ctx == nil {
+		return selection.Running{}, refusal(InvalidInput)
+	}
+	if len(infoPlist) == 0 || len(infoPlist) > maxDocument || len(buildIdentity) == 0 || len(buildIdentity) > maxDocument {
+		return selection.Running{}, refusal(Limit)
+	}
+	raw, err := parseJSON(buildIdentity, &budget{ctx: ctx})
+	if err != nil {
+		return selection.Running{}, err
+	}
+	object, _ := raw.(map[string]any)
+	running, ok := selection.ReadIdentity(object, artifact)
+	if !ok || running.Version != version || running.BuildID != buildID {
+		return selection.Running{}, refusal(BuildMismatch)
+	}
+	if err = verifyBundle(ctx, infoPlist, running.Version, running.BuildVersion); err != nil {
+		return selection.Running{}, err
+	}
+	if ctx.Err() != nil {
+		return selection.Running{}, refusal(Canceled)
+	}
+	return running, nil
 }

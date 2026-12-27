@@ -6,9 +6,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 )
 
 var _ client.OfflineOwner = (*LocalOwners)(nil)
@@ -23,6 +25,25 @@ func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (
 		return updater.ClosedOwnership{}, err
 	}
 	return updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}, nil
+}
+
+// Source reads only Farol.app below the parent's original Applications
+// descriptor. The caller supplies the approved baseline, never a path.
+func (o *LocalOwners) Source(ctx context.Context, approved release.Build) (selection.Running, error) {
+	if o == nil || o.local == nil || o.local.drain == nil || o.local.applications == nil {
+		return selection.Running{}, fail(false)
+	}
+	if err := o.Check(ctx); err != nil {
+		return selection.Running{}, err
+	}
+	running, err := (slot.Installed{}).Source(ctx, o.local.applications, approved)
+	if err != nil {
+		return selection.Running{}, err
+	}
+	if err = o.Check(ctx); err != nil {
+		return selection.Running{}, err
+	}
+	return running, nil
 }
 
 // SavedWork checks the strict outer command and backup admission against
