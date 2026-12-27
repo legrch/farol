@@ -6,16 +6,22 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	d "github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 )
 
 // This fixture represents serialized port observations, not native filesystem,
@@ -309,6 +315,191 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			}
 			if len(h.steps) != steps || len(h.update.steps) != writes || transfer.calls != calls {
 				t.Fatal("replay made an effect")
+			}
+		})
+	}
+}
+
+// The two native boundaries are simulated. All protocol and delivery transitions
+// remain real application calls over serialized fixture observations.
+type bridgeHost struct {
+	applyHost
+	source release.Build
+}
+
+func (h bridgeHost) LocalSource(_ context.Context, expected release.Build) (string, string, string, selection.Running, error) {
+	if expected != h.source {
+		return "", "", "", selection.Running{}, errDisk
+	}
+	running := starting(h.source, nil).Running
+	running.Artifact = h.source.Digest
+	return "/Users/somebody", root, userSlot, running, nil
+}
+func (h bridgeHost) closure() updater.Closure {
+	return updater.Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "at", LastQuitSHA256: sixtyFour, StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "previous"}, ProcessGone: true, Drained: true, MarkerAbsent: true}
+}
+func (h bridgeHost) Observe(context.Context, release.HelperSelfIdentity) (updater.Closure, error) {
+	return h.closure(), nil
+}
+func (h bridgeHost) ObserveOffline(_ context.Context, child release.HelperSelfIdentity) (updater.Closure, error) {
+	if !h.held || child != (release.HelperSelfIdentity{}) {
+		return updater.Closure{}, errDisk
+	}
+	return h.closure(), nil
+}
+func (h bridgeHost) Preserve(_ context.Context, r, slot string, b release.Build, proof updater.Closure) error {
+	h.saves++
+	if h.saves != 1 || !h.held || r != root || slot != userSlot || b != h.source || proof != h.closure() {
+		return errDisk
+	}
+	return nil
+}
+
+type bridgeRecords struct {
+	*applyRecords
+	operation release.Operation
+	writes    []string
+	helpers   []release.Helper
+}
+
+func (r *bridgeRecords) Allocate(_ context.Context, _ string, op release.Operation, _ bool, current func() bool) (*d.Identity, error) {
+	if !current() || op != r.operation {
+		return nil, errDisk
+	}
+	r.host.folders[op.ID] = repo.DeliveryFound{Identity: made, Private: true}
+	r.entries = []string{settled.Binding}
+	return &made, nil
+}
+func (r *bridgeRecords) Keep(_ string, value settled.Kept, expected string) (string, error) {
+	if expected != r.record.Digest {
+		return "", errDisk
+	}
+	if value.Operation != nil {
+		r.steps = append(r.steps, "ready operation")
+	} else if value.Preparation != nil {
+		r.steps = append(r.steps, "ready preparation")
+	}
+	digest := strings.Repeat(string(rune('b'+len(r.writes))), 64)
+	r.writes = append(r.writes, digest)
+	if value.Helper != nil {
+		r.helpers = append(r.helpers, *value.Helper)
+	}
+	r.ready, r.record.Digest = &value, digest
+	return digest, nil
+}
+
+type bridgeSlot struct {
+	source    release.Build
+	installed bool
+}
+
+func (s *bridgeSlot) Holds(_ context.Context, path string, build release.Build) (bool, error) {
+	if path == userSlot {
+		return (!s.installed && build == s.source) || (s.installed && build == after), nil
+	}
+	return build == after, nil
+}
+
+type bridgeExchange struct {
+	binder                      protocolapp.Binder
+	records                     *bridgeRecords
+	slot                        *bridgeSlot
+	fault                       string
+	calls, continuations, waits int
+	child                       release.HelperSelfIdentity
+}
+
+func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease release.HelperIdentity, target release.Build, preflight func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
+	x.calls++
+	if lease != (release.HelperIdentity{Device: "7", Inode: "8"}) || target != x.records.operation.Target {
+		return errDisk
+	}
+	if err := preflight(ctx); err != nil {
+		return err
+	}
+	x.child = release.HelperSelfIdentity{PID: 47, ProcessStart: "helper"}
+	if err := before(ctx, x.child); err != nil {
+		return err
+	}
+	p, err := x.binder.Bind(ctx, input)
+	if err != nil {
+		return err
+	}
+	ack, err := p.BuildHandoff(ctx, protocolapp.ClosedPredecessorReady, nil)
+	if err != nil {
+		return err
+	}
+	switch x.fault {
+	case "wrong ack":
+		ack = []byte("wrong")
+	case "missing ack":
+		ack = nil
+	case "stale ready":
+		x.records.record.Digest = strings.Repeat("f", 64)
+	}
+	frame, err := confirm(ctx, x.child, ack)
+	if err != nil {
+		return err
+	}
+	if len(frame) == 0 || p.ValidateContinuation(ctx, frame) != nil {
+		return errDisk
+	}
+	x.continuations++
+	return nil
+}
+func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfIdentity) (client.ClosedExit, error) {
+	x.waits++
+	x.slot.installed = true
+	x.records.journal = &release.Journal{Operation: x.records.operation, Phase: "verified"}
+	code := 0
+	return client.ClosedExit{Helper: child, Code: &code, Output: []byte(`{"phase": "verified", "operationId": "` + name + `"}` + "\n")}, nil
+}
+
+func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
+	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready"} {
+		t.Run(fault, func(t *testing.T) {
+			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
+			op := release.Operation{ID: name, Source: source, Target: after}
+			o, h, _, session := offlineFixture(t)
+			h.update.slot = source
+			base := &applyRecords{handoffRecords: &handoffRecords{settling: &h.update, valid: true}, host: h}
+			records := &bridgeRecords{applyRecords: base, operation: op}
+			s := o.Service
+			s.Updates, s.Folders, s.Packages = records, applyFolders{h}, applyPackages{h, base}
+			fresh := applyFresh{localImportHost: localImportHost{h.machine}, records: base}
+			s.Local, s.Fresh = fresh, fresh
+			manifest, ok := selection.ReadPublished([]byte(readyManifest), s.Pin)
+			if !ok {
+				t.Fatal("invalid manifest")
+			}
+			s.Image = applyImage{&localImage{h.machine, manifest}}
+			slot := &bridgeSlot{source: source}
+			s.Slot = slot
+			host := bridgeHost{applyHost: applyHost{offlineHost: h, beforeSaved: func() error { return nil }}, source: source}
+			o.Owner, o.Backup = host, host
+			parser := inputapp.NewRequests(inputnative.JSONDecoder{})
+			binder := protocolapp.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}}
+			exchange := &bridgeExchange{binder: binder, records: records, slot: slot, fault: fault}
+			flow := LocalUpdate{Offline: o, Encode: inputnative.EncodeClosed, Parser: parser, Transfer: updaterapp.Transfer{Protocols: binder, Exchange: exchange, Process: exchange}}
+			copy := *session
+			cmd := ApplyCommand{Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
+			got, err := flow.Apply(t.Context(), cmd)
+			if fault == "none" {
+				if err != nil || got == nil || got.Operation != op || got.Helper != exchange.child || exchange.continuations != 1 || exchange.waits != 1 || records.journal == nil || records.journal.Phase != "verified" {
+					t.Fatalf("got %+v, %v; exchange %+v", got, err, exchange)
+				}
+			} else {
+				var failure *d.Failure
+				if !errors.As(err, &failure) || !failure.Unknown || got != nil || exchange.continuations != 0 || exchange.waits != 0 {
+					t.Fatalf("fault admitted: %+v, %v; exchange %+v", got, err, exchange)
+				}
+			}
+			if exchange.calls != 1 || len(records.helpers) != 2 || records.helpers[0] != (release.Helper{PID: 47}) || records.helpers[1] != (release.Helper{PID: 47, ProcessStart: "helper"}) || len(records.writes) != 4 || !slices.Equal(records.writes, []string{strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)}) {
+				t.Fatalf("digest chain: %v / %+v calls %d", records.writes, records.helpers, exchange.calls)
+			}
+			cmd.Session = &copy
+			if again, err := flow.Apply(t.Context(), cmd); err == nil || again != nil || exchange.calls != 1 {
+				t.Fatalf("replay = %+v, %v", again, err)
 			}
 		})
 	}
