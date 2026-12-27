@@ -41,11 +41,13 @@ export function selectSupervisedGoCore({ goCore, expected }) {
 }
 
 // Call only after stdout EOF and close of the original apply-closed-release process.
-export function readClosedUpdateResult(bytes, code, signal, expected) {
+export function readClosedUpdateResult(stdout, bytes, code, signal, expected) {
   const unknown = new Error("UPDATE_CLOSED_RESULT_UNKNOWN");
   if (
     code !== 0 ||
     signal !== null ||
+    stdout?.readableEnded !== true ||
+    stdout.errored !== null ||
     !Buffer.isBuffer(bytes) ||
     bytes.length > 512
   ) {

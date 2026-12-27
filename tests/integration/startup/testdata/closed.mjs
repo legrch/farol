@@ -142,7 +142,13 @@ try {
       assert.equal(signal, null);
       assert.equal(code, 0);
       const line = Buffer.concat(chunks);
-      const result = readClosedUpdateResult(line, code, signal, expected);
+      const result = readClosedUpdateResult(
+        child.stdout,
+        line,
+        code,
+        signal,
+        expected,
+      );
       assert.equal(Object.isFrozen(result), true);
       assert.deepEqual(result, {
         schema: "farol.closed-update-result/1",
@@ -153,7 +159,7 @@ try {
       });
       // A complete reply alone is insufficient if its process exit is lost.
       assert.throws(
-        () => readClosedUpdateResult(line, null, null, expected),
+        () => readClosedUpdateResult(child.stdout, line, null, null, expected),
         /UPDATE_CLOSED_RESULT_UNKNOWN/u,
       );
     };

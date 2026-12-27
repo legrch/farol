@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
@@ -55,9 +56,28 @@ describe("closed Go update terminal result", () => {
     JSON.stringify({ ...record, ...changes }) + "\n";
   const bytes = Buffer.from(line());
   const unknown = /^UPDATE_CLOSED_RESULT_UNKNOWN$/u;
+  const ended = { readableEnded: true, errored: null };
+
+  it("requires stdout EOF even after complete bytes and a clean process exit", () => {
+    const stdout = new PassThrough();
+    stdout.write(bytes);
+    const received = stdout.read();
+    expect(received).toEqual(bytes);
+    stdout.destroy();
+    expect(stdout.readableEnded).toBe(false);
+    for (const stream of [
+      stdout,
+      null,
+      { ...ended, errored: new Error("lost") },
+    ]) {
+      expect(() =>
+        readClosedUpdateResult(stream, received, 0, null, expected),
+      ).toThrow(unknown);
+    }
+  });
 
   it("accepts exactly the selected build and artifact after a clean exit", () => {
-    const result = readClosedUpdateResult(bytes, 0, null, expected);
+    const result = readClosedUpdateResult(ended, bytes, 0, null, expected);
     expect(result).toStrictEqual(record);
     expect(Object.isFrozen(result)).toBe(true);
   });
@@ -82,7 +102,7 @@ describe("closed Go update terminal result", () => {
     ["non-string ID", line({ operationId: [record.operationId] })],
   ])("returns an opaque unknown for %s", (_name, text) => {
     expect(() =>
-      readClosedUpdateResult(Buffer.from(text), 0, null, expected),
+      readClosedUpdateResult(ended, Buffer.from(text), 0, null, expected),
     ).toThrow(unknown);
   });
 
@@ -92,9 +112,9 @@ describe("closed Go update terminal result", () => {
       Buffer.alloc(513),
       Buffer.concat([bytes, Buffer.of(0xff)]),
     ]) {
-      expect(() => readClosedUpdateResult(data, 0, null, expected)).toThrow(
-        unknown,
-      );
+      expect(() =>
+        readClosedUpdateResult(ended, data, 0, null, expected),
+      ).toThrow(unknown);
     }
   });
 
@@ -104,7 +124,7 @@ describe("closed Go update terminal result", () => {
   ])("rejects a matching but invalid %s", (key, value) => {
     const claim = { [key]: value };
     expect(() =>
-      readClosedUpdateResult(Buffer.from(line(claim)), 0, null, {
+      readClosedUpdateResult(ended, Buffer.from(line(claim)), 0, null, {
         ...expected,
         ...claim,
       }),
@@ -122,7 +142,7 @@ describe("closed Go update terminal result", () => {
     "requires a confirmed successful close for code %s and signal %s",
     (code, signal) => {
       expect(() =>
-        readClosedUpdateResult(bytes, code, signal, expected),
+        readClosedUpdateResult(ended, bytes, code, signal, expected),
       ).toThrow(unknown);
     },
   );
