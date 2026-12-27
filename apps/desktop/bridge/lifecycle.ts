@@ -6,7 +6,50 @@ export type ChildTerminalObservation = Readonly<{
   forced: boolean;
 }>;
 
+const lanes = [
+  "pending",
+  "expired-call",
+  "expired-health",
+  "expired-polling",
+] as const;
+const mismatches = [
+  "request",
+  "operation",
+  "profile",
+  "generation",
+  "fault",
+  "diagnostic",
+] as const;
+export type ResponseCorrelation = Readonly<{
+  lane: (typeof lanes)[number];
+  mismatch: (typeof mismatches)[number];
+}>;
+
+// No request IDs, method names, fault messages or payloads enter this projection.
+export function responseCorrelation(
+  value?: ResponseCorrelation,
+): ResponseCorrelation | undefined {
+  try {
+    if (value) {
+      const fields = Object.getOwnPropertyDescriptors(value);
+      const lane = fields.lane?.value;
+      const mismatch = fields.mismatch?.value;
+      if (
+        lane &&
+        mismatch &&
+        lanes.includes(lane) &&
+        mismatches.includes(mismatch)
+      )
+        return Object.freeze({ lane, mismatch });
+    }
+  } catch {
+    // Diagnostic input cannot suppress reporting of the original failure.
+  }
+  return undefined;
+}
+
 export type BackendLifecycleObservation = Readonly<{
+  correlation?: ResponseCorrelation;
   source: "go-backend";
   phase: "startup" | "active" | "closing";
   event: "failure" | "child-close" | "cleanup-unknown";
@@ -133,9 +176,14 @@ export function lifecycleObservation(
     signal: unknown;
     forced: boolean;
     identity: LifecycleIdentity | undefined;
+    correlation?: ResponseCorrelation;
   }>,
 ): BackendLifecycleObservation {
   const { exitCode, signal } = input;
+  const correlation =
+    input.event === "failure" && input.code === "crossed_response_context"
+      ? responseCorrelation(input.correlation)
+      : undefined;
   const safeExitCode =
     typeof exitCode === "number" &&
     Number.isInteger(exitCode) &&
@@ -150,6 +198,7 @@ export function lifecycleObservation(
   const terminalKnown = (safeExitCode === null) !== (safeSignal === null);
   return Object.freeze({
     source: "go-backend",
+    ...(correlation ? { correlation } : {}),
     phase: input.phase,
     event: input.event,
     code: input.code,

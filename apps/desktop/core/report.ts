@@ -1,4 +1,5 @@
 import type { BackendLifecycleObservation } from "../bridge/client";
+import { responseCorrelation } from "../bridge/lifecycle";
 import type { QualificationObservation } from "../bridge/metrics";
 import type { SupportEnd } from "../bridge/wire";
 import type { OperationsStore } from "../operations/store";
@@ -129,6 +130,15 @@ export function createCoreReporters(ports: CoreReportPorts): CoreReporters {
               ? {
                   hostLifetimeId: observation.hostLifetimeId,
                   childLaunchId: observation.childLaunchId,
+                  ...(process.env.FAROL_E2E === "1" &&
+                  observation.event === "failure" &&
+                  observation.code === "crossed_response_context"
+                    ? {
+                        correlation: responseCorrelation(
+                          observation.correlation,
+                        ),
+                      }
+                    : {}),
                 }
               : { runtimeGeneration: observation.runtimeGeneration }),
           }),

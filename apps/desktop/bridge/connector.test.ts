@@ -2118,6 +2118,22 @@ it.each(
       else vi.setSystemTime(Date.now() + 100);
       f.receive(reply);
       await rejected;
+      if (kind === "protocol-error" || kind === "sample") {
+        const [failure] = f.client.lifecycleObservations;
+        expect(failure).toMatchObject({
+          event: "failure",
+          code: expiredFirst ? "crossed_response_context" : "response_timeout",
+          state: "outcome_unknown",
+        });
+        expect(failure?.correlation).toEqual(
+          expiredFirst
+            ? {
+                lane: "expired-health",
+                mismatch: kind === "protocol-error" ? "fault" : "diagnostic",
+              }
+            : undefined,
+        );
+      }
       expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
       await expect(f.client.request("core.status", {})).rejects.toMatchObject({
         state: "unavailable",
