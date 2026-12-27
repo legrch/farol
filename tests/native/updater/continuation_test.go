@@ -231,7 +231,7 @@ func TestClosedSenderComposition(t *testing.T) {
 			closure := updaterdomain.Closure{Receipt: *parsed.Predecessor, Desktop: release.HelperSelfIdentity{PID: parsed.PID, ProcessStart: parsed.ProcessStart}, MarkerAbsent: true, Drained: true, ProcessGone: true}
 			session := updaterdomain.RequestClosedUpdate()
 			ownership := updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
-			if session.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !session.MaySettleLocally(ownership) || !session.AdmitClosure(release.HelperSelfIdentity{}, closure, closure) {
+			if session.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !session.BeginInspection() || !session.MaySettleLocally(ownership) || !session.AdmitClosure(release.HelperSelfIdentity{}, closure, closure) {
 				t.Fatal("closure admission")
 			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestClosedSenderComposition$")
@@ -242,11 +242,23 @@ func TestClosedSenderComposition(t *testing.T) {
 			cmd.WaitDelay = time.Second
 			cmd.Stderr = &output
 			starts := 0
+			// The launcher lends the two claims of the profile where the sender leaves room.
+			var claims [2]*os.File
+			for i := range claims {
+				if claims[i], err = os.CreateTemp(t.TempDir(), "claim-"); err != nil {
+					t.Fatal(err)
+				}
+				defer claims[i].Close()
+			}
 			native := updaternative.OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, target release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
 				if target != release.Build(parsed.Target) {
 					t.Fatal("helper image target changed")
 				}
 				starts++
+				if len(files) != 7 || files[4] != nil || files[5] != nil {
+					t.Fatal("no room for the claims of the profile")
+				}
+				copy(files[4:6], claims[:])
 				cmd.ExtraFiles = files
 				if err := cmd.Start(); err != nil {
 					return release.HelperSelfIdentity{}, err
