@@ -471,7 +471,7 @@ func (r recording) open(t testing.TB) session {
 func TestTranscripts(t *testing.T) {
 	for _, name := range []string{"validation", "tools-success", "engine-refusal", "engine-unavailable", "read-only", "resent", "task-receipts"} {
 		t.Run(name, func(t *testing.T) {
-			transcript := object(read(t, golden+"transcripts/"+name+".json"))
+			transcript := object(read(t, golden+"sessions/"+name+".json"))
 			cases := map[string]*document.Object{"": transcript}
 			if transcript.At("socket") == nil && len(transcript.List("socket")) == 0 {
 				cases = map[string]*document.Object{}
@@ -498,7 +498,7 @@ func TestTranscripts(t *testing.T) {
 }
 
 func TestListIsTheRecordedOne(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	want := document.Compact(read(t, golden+"tools-list/all.json"))
 	if got := r.open(t).List(); string(got) != string(want) {
 		t.Errorf("got %s", got)
@@ -545,7 +545,7 @@ func TestAnUnusableEngineIsRefused(t *testing.T) {
 // Every method the recorded server asked of the engine has a row in the table,
 // and so has every tool it listed or was called by.
 func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	offer, err := catalogue.Judge(r.capabilities, true)
 	if err != nil {
 		t.Fatal(err)
@@ -554,7 +554,7 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 	for _, tool := range catalogue.Served(offer) {
 		names[tool.Name], methods[tool.Method] = true, true
 	}
-	files, _ := filepath.Glob(golden + "transcripts/*.json")
+	files, _ := filepath.Glob(golden + "sessions/*.json")
 	if len(files) < 17 {
 		t.Fatal("transcripts missing", files)
 	}

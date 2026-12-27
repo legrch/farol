@@ -17,7 +17,7 @@ import (
 // The order of the calls behind failure-words.json, whose rows name the engine's
 // answer and the words the caller was given.
 func TestFailureWords(t *testing.T) {
-	success := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	success := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	arguments := map[string][]byte{}
 	for _, params := range success.calls {
 		if raw, ok := params.Member("arguments"); ok && arguments[params.Text("name")] == nil {
@@ -77,7 +77,7 @@ func operationID(n int) string {
 
 // How a look at a running command waits, by the test's own clock.
 func TestLooksAtACommand(t *testing.T) {
-	transcripts := object(read(t, golden+"transcripts/shell-read.json"))
+	transcripts := object(read(t, golden+"sessions/shell-read.json"))
 	for _, name := range transcripts.Keys() {
 		value, _ := transcripts.Member(name)
 		r := recorded(t, object(value))
@@ -97,7 +97,7 @@ func TestLooksAtACommand(t *testing.T) {
 
 // A body past the engine's bound is refused here, before anything is sent.
 func TestOversizedArguments(t *testing.T) {
-	value, _ := object(read(t, golden+"transcripts/oversized.json")).Member("arguments past the request bound of the engine")
+	value, _ := object(read(t, golden+"sessions/oversized.json")).Member("arguments past the request bound of the engine")
 	r := recorded(t, object(value))
 	s := r.open(t)
 	for i, params := range r.calls {
@@ -114,7 +114,7 @@ func TestNothingIsSentAgain(t *testing.T) {
 	write := `{"operationId":"write-1","workspaceId":"workspace","relativePath":"a.ts","content":"x","expectedSha256":null}`
 	start := `{"operationId":"write-1","workspaceId":"workspace","relativeCwd":".","command":"true","write":false}`
 	task := `{"operationId":"00000000-0000-4000-8000-000000000003","projectId":"project","expectedRevision":"` + strings.Repeat("a", 40) + `","message":"m"}`
-	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	for _, test := range []struct {
 		kind                failure.Kind
 		code                string
@@ -218,7 +218,7 @@ func replayed(t *testing.T, line *document.Object) int {
 
 // A look ends with the answer it has when nobody waits for it any more.
 func TestALookEndsWithItsConnection(t *testing.T) {
-	transcripts := object(read(t, golden+"transcripts/shell-read.json"))
+	transcripts := object(read(t, golden+"sessions/shell-read.json"))
 	tried := 0
 	for i, wait := range []string{"8 s or more"} {
 		for _, name := range transcripts.Keys() {
@@ -244,7 +244,7 @@ func TestALookEndsWithItsConnection(t *testing.T) {
 // Only a look into the log that nobody took is asked again, for five seconds.
 func TestLooksIntoTheLog(t *testing.T) {
 	const look = `{"requestId":"00000000-0000-4000-8000-000000000001","workspaceId":"workspace"}`
-	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	tool, input := "", []byte(nil)
 	for _, params := range r.calls {
 		if s := r.open(t); s.tools[params.Text("name")].Family == catalogue.Diagnostic {

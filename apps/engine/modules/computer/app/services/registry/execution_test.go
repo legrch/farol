@@ -12,7 +12,7 @@ import (
 // What a call is told when its connection ends under it. When that is, the owner
 // of the connection decides.
 func TestShutdownTranscripts(t *testing.T) {
-	transcripts := object(read(t, golden+"transcripts/shutdown.json"))
+	transcripts := object(read(t, golden+"sessions/shutdown.json"))
 	compared := 0
 	for _, name := range transcripts.Keys() {
 		value, _ := transcripts.Member(name)
@@ -39,7 +39,7 @@ func TestShutdownTranscripts(t *testing.T) {
 // What the log is told of a call names whose it is, where it was and which
 // command it was about, and never what was asked.
 func TestCallsAreRecorded(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	file := `"workspaceId":"workspace","relativePath":"a.ts"`
 	shell := `{"operationId":"op-1","workspaceId":"workspace","relativeCwd":".","command":" git status","write":false}`
 	place := client.JournalTarget{WorkspaceID: "workspace", RelativePath: ".", Command: "git"}
@@ -83,7 +83,7 @@ func TestCallsAreRecorded(t *testing.T) {
 
 // The connection ends after the request went out.
 func TestLostReplies(t *testing.T) {
-	transcripts := object(read(t, golden+"transcripts/lost-reply.json"))
+	transcripts := object(read(t, golden+"sessions/lost-reply.json"))
 	for _, name := range transcripts.Keys() {
 		value, _ := transcripts.Member(name)
 		r := recorded(t, object(value))
@@ -100,7 +100,7 @@ func TestLostReplies(t *testing.T) {
 
 // A label that is no name gives way to the workspace's ID.
 func TestReadOnlyNamesTheWorkspace(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"transcripts/read-only.json")))
+	r := recorded(t, object(read(t, golden+"sessions/read-only.json")))
 	for label, want := range map[string]string{"": "workspace", "Mine": "Mine", "a\nb": "workspace", strings.Repeat("é", 121): "workspace"} {
 		s := r.open(t)
 		s.labels["workspace"] = label
