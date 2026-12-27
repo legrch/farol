@@ -124,6 +124,13 @@ func TestReleaseBoundSavedWork(t *testing.T) {
 	}
 	defer state.Close()
 	reader := container.ReleaseWorkReadersFor(savedWorkID)
+	// First startup can have a durable profile marker but no settings yet.
+	if expiry, err := reader.Inspect(t.Context(), state); err != nil || expiry != nil {
+		t.Fatal("absent initial settings", expiry, err)
+	}
+	if expiry, err := reader.InspectAfterDrain(t.Context(), state, ""); err != nil || expiry != nil {
+		t.Fatal("absent saved settings", expiry, err)
+	}
 	for _, id := range []string{savedWorkID, "00000000-0000-4000-8000-000000000001"} {
 		doc, err := document.Default(id)
 		if err != nil {

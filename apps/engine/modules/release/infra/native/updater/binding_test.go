@@ -4,11 +4,15 @@ package updater
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -177,5 +181,125 @@ func TestPinProfileBindingCancellation(t *testing.T) {
 	}
 	if err := w.Check(t.Context()); err == nil {
 		t.Fatal("failed witness became valid again")
+	}
+}
+
+// Exercise the actual parent walk, profile qualification, lifetime callback,
+// promotion and slot locks, and request/acknowledgement pipes. The lifetime
+// service, Computer drain and helper process are doubles.
+func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
+	// The production profile walk rejects shared writable ancestors such as
+	// /tmp. Prefer the runner's private temporary area when supplied.
+	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
+		t.Setenv("TMPDIR", dir)
+	}
+	for _, stage := range []string{"unchanged", "claim", "ack"} {
+		t.Run(stage, func(t *testing.T) {
+			home, err := filepath.EvalSymlinks(t.TempDir())
+			requireBindingSetup(t, err)
+			for parent := home; ; parent = filepath.Dir(parent) {
+				var st unix.Stat_t
+				requireBindingSetup(t, unix.Lstat(parent, &st))
+				if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
+					t.Skip("host temporary directory ancestry does not permit the physical profile walk")
+				}
+				if parent == "/" {
+					break
+				}
+			}
+			user := filepath.Join(home, "Library/Application Support/io.github.legrch.farol")
+			state := filepath.Join(user, "farol-state")
+			root := filepath.Join(state, "go-core")
+			for _, path := range []string{filepath.Join(home, "Applications"), filepath.Join(user, "installed-updates"), filepath.Join(root, "computer"), filepath.Join(root, "chat"), filepath.Join(root, "task")} {
+				requireBindingSetup(t, os.MkdirAll(path, 0700))
+			}
+			var st unix.Stat_t
+			requireBindingSetup(t, unix.Stat(root, &st))
+			b := profile.Binding{Root: root, ProfileID: "test", Device: uint64(st.Dev), Inode: st.Ino}
+			marker := filepath.Join(root, "profile.json")
+			requireBindingSetup(t, os.WriteFile(marker, []byte(bindingV2), 0600))
+			requireBindingSetup(t, os.WriteFile(filepath.Join(state, "promotion.lease"), nil, 0600))
+			replace := func() {
+				requireBindingSetup(t, os.WriteFile(marker+".new", []byte(bindingV2), 0600))
+				requireBindingSetup(t, os.Rename(marker+".new", marker))
+			}
+			lifetime := &lifetimeFixture{}
+			drain := &drainFixture{}
+			claims, drains, entries, starts, acks := 0, 0, 0, 0, 0
+			computer := ""
+			i := NewInitiator(func(_ context.Context, path string) (ProfileClaim, error) {
+				claims++
+				if path != filepath.Join(root, "computer") {
+					t.Fatal("crossed computer root")
+				}
+				if stage == "claim" {
+					replace()
+				}
+				return lifetime, nil
+			}, func(profile.Binding) error { return nil }, func(id string) handoff.WorkReaders {
+				computer = id
+				return handoff.WorkReaders{}
+			}, func(_ context.Context, path string, current func() error) (ComputerDrain, error) {
+				drains++
+				if path != state || current() != nil {
+					t.Fatal("wrong drain")
+				}
+				return drain, nil
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			var continuation, request *os.File
+			copyFD := func(original *os.File) *os.File {
+				fd, err := unix.FcntlInt(original.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+				requireBindingSetup(t, err)
+				borrowed := os.NewFile(uintptr(fd), "helper pipe")
+				t.Cleanup(func() { _ = borrowed.Close() })
+				return borrowed
+			}
+			err = i.Local(ctx, home, "legacy", b, func(active context.Context, o *LocalOwners) error {
+				entries++
+				if computer != "computer" || lifetime.closed != 0 || drain.closed != 0 {
+					t.Fatal("not held or wrong computer", computer)
+				}
+				lease, err := o.LeaseIdentity(active)
+				requireBindingSetup(t, err)
+				x := localExchange{owners: o, start: func(_ context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+					starts++
+					request, continuation = copyFD(files[0]), copyFD(files[3])
+					_, err := files[1].Write([]byte("ack"))
+					return release.HelperSelfIdentity{PID: 45, ProcessStart: "fixture"}, err
+				}}
+				return x.Exchange(active, []byte("apply"), lease, release.Build{}, func(context.Context) error { return nil }, func(context.Context, release.HelperSelfIdentity) error { return nil }, func(_ context.Context, _ release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+					acks++
+					if string(ack) != "ack" {
+						t.Fatal("missing acknowledgement")
+					}
+					if stage == "ack" {
+						replace()
+					}
+					return []byte("continue"), nil
+				})
+			})
+			if claims != 1 || lifetime.closed != 1 || (err == nil) != (stage == "unchanged") {
+				t.Fatal(stage, err, claims, lifetime.closed)
+			}
+			if stage == "claim" {
+				if drains+entries+starts+acks != 0 || computer != "" {
+					t.Fatal("changed marker reached drain")
+				}
+				return
+			}
+			if drains != 1 || drain.closed != 1 || entries != 1 || starts != 1 || acks != 1 {
+				t.Fatal(drains, drain.closed, entries, starts, acks)
+			}
+			data, err := io.ReadAll(request)
+			if err != nil || string(data) != "apply" {
+				t.Fatal("missing request", err)
+			}
+			frame, err := io.ReadAll(continuation)
+			if err != nil || stage == "ack" && len(frame) != 0 || stage == "unchanged" && string(frame) != "continue" {
+				t.Fatal("wrong continuation", err, string(frame))
+			}
+		})
 	}
 }
