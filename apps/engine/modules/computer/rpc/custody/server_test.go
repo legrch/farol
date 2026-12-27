@@ -81,6 +81,7 @@ func (starts) State(context.Context, start.StateQuery) (*start.StateResult, erro
 
 type routed struct {
 	t       *testing.T
+	server  *Server
 	methods map[string]envelope.Method
 	keys    *keyFile
 	claimed claimFiles
@@ -125,10 +126,11 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
-	New(custody, func(context.Context) (wire.SettingsDocumentState, error) {
+	typed := New(custody, func(context.Context) (wire.SettingsDocumentState, error) {
 		*reads++
 		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, nil
-	}).Register(server)
+	})
+	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
 		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,
 		computerv1connect.CustodyServiceClearProcedure, computerv1connect.CustodyServiceAttachProcedure,
@@ -137,7 +139,7 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		t.Fatal(err)
 	}
 	methods := Methods(opened, ids.Claim)
-	return routed{t: t, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads}
+	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads}
 }
 
 func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {

@@ -12,8 +12,9 @@ import (
 func (s *Server) Configure(ctx context.Context, in *computerv1.CustodyConfigure) (*computerv1.CustodyAnswer, error) {
 	command := service.ConfigureCommand{TunnelID: in.GetTunnelId()}
 	if in.Key != nil {
+		// The message would print the key; from here on only the secret holds it.
 		key := connector.NewSecret(*in.Key)
-		command.Key = &key
+		command.Key, in.Key = &key, nil
 	}
 	if setup := in.GetSetup(); setup != nil {
 		command.Setup = &service.Setup{}

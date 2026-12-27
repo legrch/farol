@@ -56,7 +56,7 @@ message CustodyConfigure {
   string tunnel_id = 1;
   // The key crosses once, in this field, and is kept nowhere. The Go runtime of
   // protobuf formats a marked field all the same: never format or log this
-  // message.
+  // message. The method takes the key out of it before it does anything else.
   optional string key = 2 [debug_redact = true];
   CustodySetup setup = 3;
 }

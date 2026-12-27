@@ -131,7 +131,7 @@ type CustodyConfigure struct {
 	TunnelId string                 `protobuf:"bytes,1,opt,name=tunnel_id,json=tunnelId,proto3" json:"tunnel_id,omitempty"`
 	// The key crosses once, in this field, and is kept nowhere. The Go runtime of
 	// protobuf formats a marked field all the same: never format or log this
-	// message.
+	// message. The method takes the key out of it before it does anything else.
 	Key           *string       `protobuf:"bytes,2,opt,name=key,proto3,oneof" json:"key,omitempty"`
 	Setup         *CustodySetup `protobuf:"bytes,3,opt,name=setup,proto3" json:"setup,omitempty"`
 	unknownFields protoimpl.UnknownFields

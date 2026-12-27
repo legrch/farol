@@ -1,9 +1,12 @@
 package custody
 
 import (
+	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -69,5 +72,24 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	_, answer = r.call("computer.custody.configure", "named-exactly", named(func(*wire.ComputerCustodyRecovery) {}))
 	if answer.Status != "done" || answer.Recovery != nil || file.saved.Flag("setup.connect.outcomeUnknown") || len(r.keys.saved) != 1 {
 		t.Fatal("the named settlement", answer.Status, said(answer.Code))
+	}
+}
+
+// The message that brought the key holds it no longer once the owner is asked:
+// whatever prints it then prints no key.
+func TestTheKeyLeavesTheMessageThatBroughtIt(t *testing.T) {
+	r := route(t)
+	key := marker
+	in := &computerv1.CustodyConfigure{TunnelId: change(nil).TunnelId, Key: &key}
+	r.keys.stored = func() {
+		if in.Key != nil || strings.Contains(fmt.Sprintf("%v %+v", in, in), marker) {
+			t.Error("the message still holds the key")
+		}
+	}
+	if _, err := r.server.Configure(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.keys.saved) != 1 || r.keys.saved[0].Reveal() != marker {
+		t.Fatal("the key was not saved")
 	}
 }
