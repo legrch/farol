@@ -73,6 +73,7 @@ var applicationCommands = []string{
 	"record-native-terminal",
 	"run-install-release-swap",
 	"export-support",
+	"computer-mcp",
 }
 
 // applicationUntouched fails the test run if a stream is used at all.
@@ -354,8 +355,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 23 {
-		t.Errorf("commands = %d, want 23", len(applicationCommands))
+	if len(applicationCommands) != 24 {
+		t.Errorf("commands = %d, want 24", len(applicationCommands))
 	}
 }
 

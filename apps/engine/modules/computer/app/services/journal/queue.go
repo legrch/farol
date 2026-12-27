@@ -314,7 +314,7 @@ func (j *Journal) store(ctx context.Context, closing bool) bool {
 		if closing {
 			body = body.With("closing", true)
 		}
-		answer, err := j.call(ctx, methodFlush, body)
+		answer, err := j.member.Call(ctx, client.MemberCall{Method: methodFlush, Body: document.Compact(body)})
 		if untaken(answer, err) {
 			if !j.pause(ctx, flushAgain) {
 				return false

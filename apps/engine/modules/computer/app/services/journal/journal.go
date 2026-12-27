@@ -116,33 +116,9 @@ func (j *Journal) named(ctx context.Context) map[string]string {
 	return labels
 }
 
-// call sends one request and waits for its answer no longer than ctx. A caller
-// that gives up leaves the request to its own end: a context that ends in the
-// middle of a frame ends the connection, and with it every call of the model.
-func (j *Journal) call(ctx context.Context, method string, body *document.Object) (client.MemberAnswer, error) {
-	if ctx.Err() != nil {
-		return client.MemberAnswer{}, ctx.Err()
-	}
-	type said struct {
-		answer client.MemberAnswer
-		err    error
-	}
-	answered := make(chan said, 1)
-	go func() {
-		answer, err := j.member.Call(j.ctx, client.MemberCall{Method: method, Body: document.Compact(body)})
-		answered <- said{answer, err}
-	}()
-	select {
-	case got := <-answered:
-		return got.answer, got.err
-	case <-ctx.Done():
-		return client.MemberAnswer{}, ctx.Err()
-	}
-}
-
 // ask gives the data of an ok answer.
 func (j *Journal) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
-	answer, err := j.call(ctx, method, body)
+	answer, err := j.member.Call(ctx, client.MemberCall{Method: method, Body: document.Compact(body)})
 	if err != nil || answer.Status != statusOK {
 		return nil, false
 	}

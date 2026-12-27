@@ -84,6 +84,8 @@ func TestACallCancelledBeforeItIsWrittenIsRefusedAndNotSent(t *testing.T) {
 // inside its write and the next caller waits for its turn.
 func TestCancellationWhileWritingIsUnknownAndWhileWaitingRefused(t *testing.T) {
 	member, peer := joined(t)
+	effect := start(bounded(t), member, write("before"))
+	before := peer.request()
 	writing, stop := context.WithCancel(bounded(t))
 	large := start(writing, member, list(`{"v":"`+strings.Repeat("x", 900_000)+`"}`))
 	var header [4]byte
@@ -96,7 +98,42 @@ func TestCancellationWhileWritingIsUnknownAndWhileWaitingRefused(t *testing.T) {
 	kind(t, (<-second).err, failure.Refused, secret)
 	stop()
 	kind(t, (<-large).err, failure.Unknown, secret)
-	// Part of a frame is out, so the stream is over.
+	// Part of the frame is out, and the rest follows: an effect of another caller
+	// still gets its answer, and the stream goes on.
+	data := make([]byte, binary.BigEndian.Uint32(header[:]))
+	var abandoned wire.Request
+	if _, err := io.ReadFull(peer.conn, data); err != nil || json.Unmarshal(data, &abandoned) != nil || sequence(abandoned) != "3" {
+		t.Fatal("the frame was cut", err, abandoned.Id)
+	}
+	peer.reply(before, "ok", "", "")
+	if got := <-effect; got.err != nil || got.answer.Status != "ok" {
+		t.Fatal(got)
+	}
+	peer.reply(abandoned, "ok", "", "")
+	next := start(bounded(t), member, list(`{}`))
+	request := peer.request()
+	if sequence(request) != "4" {
+		t.Fatal(request.Id)
+	}
+	peer.reply(request, "ok", "", "")
+	if got := <-next; got.err != nil {
+		t.Fatal(got.err)
+	}
+}
+
+// A caller that left does not keep a peer that takes no frame: the connection
+// still ends by the time that the request has.
+func TestAPeerThatTakesNoFrameEndsTheConnection(t *testing.T) {
+	member, peer, timers := timed(t)
+	writing, stop := context.WithCancel(bounded(t))
+	large := start(writing, member, list(`{"v":"`+strings.Repeat("x", 900_000)+`"}`))
+	var header [4]byte
+	if _, err := io.ReadFull(peer.conn, header[:]); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	kind(t, (<-large).err, failure.Unknown, secret)
+	timers.Fire(armed(t, timers, longestTime, 1), time.Time{})
 	<-member.Done()
 	_, err := member.Call(bounded(t), list(`{}`))
 	kind(t, err, failure.Unavailable, secret)

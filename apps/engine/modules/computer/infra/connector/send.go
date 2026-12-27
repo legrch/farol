@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
-// send writes one request in its turn. Every error it returns before the write
-// is a refusal; a write that fails leaves the outcome in entry.reply.
+// send writes one request in its turn. Every error it returns is a refusal from
+// before the write; a write that fails leaves the outcome in entry.reply. A caller
+// that leaves during the write does not interrupt it: a cut frame would end the
+// connection, and with it every call of the others. A peer that takes no frame
+// ends it by the time that each request has for its answer.
 func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	cancelled := func() error { return failure.Wrap(failure.Refused, codeCancelled, ctx.Err()) }
 	if ctx.Err() != nil {
@@ -25,7 +27,12 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 			return err
 		}
 	}
-	defer func() { <-s.turn }()
+	writing := false
+	defer func() {
+		if !writing {
+			<-s.turn
+		}
+	}()
 	if s.sequence == ^uint64(0) {
 		return failure.New(failure.Unavailable, codeBusy)
 	}
@@ -40,27 +47,24 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	if err != nil || len(encoded) > ipc.MaxFrameBytes || wire.Validate("Request", encoded) != nil {
 		return failure.New(failure.Refused, codeRequest)
 	}
-	// The write is interrupted by the context from here on.
-	if s.conn.SetWriteDeadline(time.Time{}) != nil {
-		return failure.New(failure.Unavailable, codeUnavailable)
-	}
 	if err := s.admit(ctx, id, entry); err != nil {
 		return err
 	}
 	s.sequence++
 	go s.expire(entry)
-	interrupted := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		_ = s.conn.SetWriteDeadline(time.Unix(1, 0))
-		close(interrupted)
-	})
-	err = ipc.WriteFrame(s.conn, encoded)
-	if !stop() {
-		<-interrupted
-	}
-	if err != nil {
-		// Part of the frame may be out, so the stream cannot go on.
-		s.end(failure.New(failure.Unknown, codeTransport))
+	writing = true
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		defer func() { <-s.turn }()
+		if ipc.WriteFrame(s.conn, encoded) != nil {
+			// Part of the frame may be out, so the stream cannot go on.
+			s.end(failure.New(failure.Unknown, codeTransport))
+		}
+	}()
+	select {
+	case <-written:
+	case <-ctx.Done():
 	}
 	return nil
 }
