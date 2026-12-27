@@ -264,13 +264,13 @@ export function parseRetainedGithubReleaseManifest(
 }
 
 /** The retained build and all comparisons must come from the same observation. */
-export function replacementSourceBuild(
+export function replacementSourceManifest(
   record: RetainedReleaseRecord,
   selected?: Pick<
     ReleaseManifest,
     "buildId" | "archiveSha256" | "artifactSha256"
   >,
-): string | null {
+): RetainedReleaseManifest | null {
   const prior = parseRetainedGithubReleaseManifest(record);
   if (!prior.ok) return null;
   if (selected !== undefined) {
@@ -286,7 +286,7 @@ export function replacementSourceBuild(
     )
       return null;
   }
-  return prior.value.buildId;
+  return prior.value;
 }
 
 function validResponseUrl(

@@ -78,7 +78,7 @@ function below(file, directory) {
 
 // Preflight reads no archive contents into the report and performs no extraction.
 // The existing updater later imports and verifies this archive under its own intent.
-async function verifyArchive(file, manifest) {
+async function verifyArchive(file, manifest, retained = false) {
   requireValue(
     (await fs.realpath(file)) === file,
     "UPDATE_ARCHIVE_PATH_INVALID",
@@ -93,7 +93,7 @@ async function verifyArchive(file, manifest) {
       before.isFile() &&
         before.nlink === 1n &&
         before.uid === BigInt(process.geteuid()) &&
-        (before.mode & 0o022n) === 0n &&
+        (before.mode & (retained ? 0o077n : 0o022n)) === 0n &&
         before.size === BigInt(manifest.archiveSize),
       "UPDATE_ARCHIVE_UNSAFE",
     );
@@ -123,12 +123,24 @@ async function verifyArchive(file, manifest) {
         same(await fs.lstat(file, { bigint: true })),
       "UPDATE_ARCHIVE_CHANGED",
     );
+    // A later observation checks the original name and physical file. Go
+    // opens and hashes both archives independently at publication.
+    return async (named) =>
+      named === file &&
+      (await fs.realpath(named)) === file &&
+      same(await fs.lstat(named, { bigint: true }));
   } finally {
     await handle.close();
   }
 }
 
-async function assertNoPendingUpdate(userData, slot, replaceReady, manifest) {
+async function assertNoPendingUpdate(
+  userData,
+  slot,
+  replaceReady,
+  manifest,
+  inspectArchive,
+) {
   const root = path.join(userData, "installed-updates");
   try {
     const info = await fs.lstat(root);
@@ -172,7 +184,12 @@ async function assertNoPendingUpdate(userData, slot, replaceReady, manifest) {
   }
   if (replaceReady)
     requireValue(
-      await observeSupervisedReadyUpdate(userData, replaceReady, manifest),
+      await observeSupervisedReadyUpdate(
+        userData,
+        replaceReady,
+        manifest,
+        inspectArchive,
+      ),
       "UPDATE_ORIGINAL_READY_UNCONFIRMED",
     );
 }
@@ -332,7 +349,20 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
       "promotion",
     );
     requireValue(lease !== null, "UPDATE_PROMOTION_BUSY");
-    await assertNoPendingUpdate(userData, slot, input.replaceReady, manifest);
+    let originalArchive;
+    const inspectArchive = async (file, prior) => {
+      originalArchive ??= await verifyArchive(file, prior, true);
+      return originalArchive(file);
+    };
+    const checkExisting = () =>
+      assertNoPendingUpdate(
+        userData,
+        slot,
+        input.replaceReady,
+        manifest,
+        inspectArchive,
+      );
+    await checkExisting();
     const obligations = await activationObligations(userData);
     assertActivationDrained({
       ...obligations,
@@ -348,7 +378,7 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
     // Recheck the same selection immediately before requesting the only Quit.
     const recheck = async () => {
       requireValue(await verifyPromotionLease(lease), "UPDATE_LEASE_CHANGED");
-      await assertNoPendingUpdate(userData, slot, input.replaceReady, manifest);
+      await checkExisting();
     };
     await verifyArchive(input.archivePath, manifest);
     await recheck();

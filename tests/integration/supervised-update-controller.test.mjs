@@ -236,6 +236,7 @@ describe("supervised update composition (mocked lifecycle)", () => {
       path.join(root, "Library/Application Support/io.github.legrch.farol"),
       input.replaceReady,
       input.manifest,
+      expect.any(Function),
     );
     expect(selected.replaceReady).toEqual(input.replaceReady);
     expect(runtime.prepareLocal).toHaveBeenCalledExactlyOnceWith(
@@ -316,6 +317,15 @@ describe("supervised update composition (mocked lifecycle)", () => {
     "wrong leaf",
     "changed record",
     "changed local archive",
+    "missing prior",
+    "wrong prior bytes",
+    "unsafe prior mode",
+    "unsafe prior parent",
+    "prior alias",
+    "linked prior",
+    "changed prior",
+    "replaced prior",
+    "replaced prior after Quit",
   ])(
     "checks the original Ready before Quit with shared identities or handle mismatch (%s)",
     async (same) => {
@@ -376,9 +386,41 @@ describe("supervised update composition (mocked lifecycle)", () => {
           path.dirname(directory),
           input.replaceReady,
         ),
-      ).toBe(!same.startsWith("wrong "));
+      ).toBe(same !== "wrong directory" && same !== "wrong leaf");
       let retained = bytes;
-      if (same === "changed record" || same === "changed local archive") {
+      let expectedArchive = archive;
+      const substitute = async () => {
+        await fs.rename(handle, handle + ".original");
+        await fs.writeFile(handle, archive, { mode: 0o600 });
+      };
+      if (same === "missing prior")
+        await fs.rename(handle, handle + ".original");
+      if (same === "wrong prior bytes") {
+        expectedArchive = Buffer.alloc(archive.length, 0x7f);
+        await fs.writeFile(handle, expectedArchive);
+      }
+      if (same === "prior alias") {
+        await fs.rename(handle, handle + ".original");
+        await fs.symlink(handle + ".original", handle);
+      }
+      if (same === "linked prior") await fs.link(handle, handle + ".original");
+      if (same === "unsafe prior mode") await fs.chmod(handle, 0o644);
+      if (same === "unsafe prior parent")
+        await fs.chmod(path.dirname(handle), 0o755);
+      if (same === "replaced prior after Quit") {
+        predecessor.observeClosed.mockImplementationOnce(async () => {
+          await substitute();
+          return { quitDigest: "c".repeat(64) };
+        });
+      }
+      if (
+        [
+          "changed record",
+          "changed local archive",
+          "changed prior",
+          "replaced prior",
+        ].includes(same)
+      ) {
         resource.verify
           .mockResolvedValueOnce(true)
           .mockImplementationOnce(async () => {
@@ -387,6 +429,11 @@ describe("supervised update composition (mocked lifecycle)", () => {
               const replacement = file + ".new";
               await fs.writeFile(replacement, retained, { mode: 0o600 });
               await fs.rename(replacement, file);
+            } else if (same === "replaced prior") {
+              await substitute();
+            } else if (same === "changed prior") {
+              expectedArchive = Buffer.alloc(archive.length, 0x7e);
+              await fs.writeFile(handle, expectedArchive);
             } else {
               const changed = await fs.readFile(input.archivePath);
               changed[0] ^= 1;
@@ -417,18 +464,28 @@ describe("supervised update composition (mocked lifecycle)", () => {
           same === "changed local archive"
             ? "UPDATE_ARCHIVE_CHANGED"
             : "UPDATE_ORIGINAL_READY_UNCONFIRMED",
-        predecessorClosed: false,
+        predecessorClosed: same === "replaced prior after Quit",
         helper: null,
       });
-      if (same.startsWith("changed "))
+      if (same.startsWith("changed ") || same.startsWith("replaced "))
         expect(resource.verify).toHaveBeenCalledTimes(2);
-      expect(predecessor.requestQuit).not.toHaveBeenCalled();
+      expect(predecessor.requestQuit).toHaveBeenCalledTimes(
+        same === "replaced prior after Quit" ? 1 : 0,
+      );
       expect(ports.backup).not.toHaveBeenCalled();
       expect(ports.create).not.toHaveBeenCalled();
       expect(runtime.prepareLocal).not.toHaveBeenCalled();
       expect(runtime.restart).not.toHaveBeenCalled();
       expect(await fs.readFile(file, "utf8")).toBe(retained);
-      expect(await fs.readFile(handle)).toEqual(archive);
+      if (same === "prior alias")
+        expect(await fs.readlink(handle)).toBe(handle + ".original");
+      if (same === "linked prior")
+        expect((await fs.stat(handle)).nlink).toBe(2);
+      if (same === "missing prior" || same.startsWith("replaced "))
+        expect(await fs.readFile(handle + ".original")).toEqual(archive);
+      if (same === "missing prior")
+        await expect(fs.stat(handle)).rejects.toMatchObject({ code: "ENOENT" });
+      else expect(await fs.readFile(handle)).toEqual(expectedArchive);
     },
   );
 

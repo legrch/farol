@@ -825,8 +825,10 @@ An uncertain Quit, pending update intent or changed identity refuses progression
 The existing controller allows replacement only with explicit `replaceReady`
 consent for the observed record digest and build ID. Before Quit it checks the
 retained record and canonical archive name, rejects a repeated build, archive
-or artifact digest, and verifies the selected local archive again. It checks
-the lease and offer both immediately before Quit and before preservation.
+or artifact digest, and verifies the selected local archive again. It reads
+and hashes the retained archive in its private directory. Both immediately
+before Quit and before preservation it checks the lease, the original offer
+and the identity and metadata of that archive.
 Go checks the bytes of both archives under the delivery claim at publication.
 It holds both folders and files across the exchange, rejects reused download
 IDs or handles and verifies the records before retiring the displaced record.
