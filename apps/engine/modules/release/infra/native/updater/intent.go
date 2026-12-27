@@ -7,8 +7,10 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"golang.org/x/sys/unix"
 )
 
@@ -69,8 +71,10 @@ func checkVacant(ctx context.Context, update, applications *os.File) (result err
 		}
 		return true
 	}
+	// Match the existing installer sidecar for the same slot in either location.
+	repair := filepath.Base(install.Slot) + ".repair.json"
 	if !absent(update, "ready.json", "restore-pending.json", "download-pending.json", "package-cleanup-pending.json", ".ready-exchange", ".retiring-interrupted") ||
-		!absent(applications, "Farol.app.repair.json", ".farol-closed-repair.json") || ctx.Err() != nil {
+		!absent(applications, repair, ".farol-closed-repair.json") || ctx.Err() != nil {
 		return fail(false)
 	}
 	return nil

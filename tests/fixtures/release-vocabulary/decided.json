@@ -1688,10 +1688,6 @@
   ],
   "file-names": [
     {
-      "why": "The original supervisor checks the installed slot plus the .repair.json suffix. The first closed import now checks that same existing name relative to the held Applications directory. This check creates, changes and removes no record, so rollback has no new format to read.",
-      "added": ["Farol.app.repair.json"]
-    },
-    {
       "why": "The supervised backup already uses this receipt. The Go writer keeps it in a separate private backup directory beside the saved application and profile. Rollback reads neither this directory nor its receipt as live profile state.",
       "added": ["preservation.json"]
     },
