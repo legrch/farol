@@ -177,6 +177,8 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 			probe := &closureProbe{until: until, joining: make(chan struct{}), release: make(chan struct{}), result: client.ProcessObservation{Presence: client.ProcessAbsent}}
 			unblock := sync.OnceFunc(func() { close(probe.release) })
 			defer unblock()
+			drainClosed := make(chan struct{})
+			drain := &drainFixture{close: func() error { close(drainClosed); return nil }}
 			claim := &lifetimeFixture{}
 			i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
 			done := make(chan error, 1)
@@ -195,6 +197,7 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 						return updater.Closure{}, err
 					}
 					o.local.observation = v
+					o.local.drain = drain
 					x := localExchange{owners: o, start: func(_ context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
 						starts++
 						for _, idx := range []int{0, 3} {
@@ -292,12 +295,14 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 				t.Fatal("promotion released before join")
 			}
 			select {
+			case <-drainClosed:
+				t.Fatal("released Computer drain during join")
 			case <-done:
 				t.Fatal("released owners during join")
 			default:
 			}
 			unblock()
-			if err := <-done; err == nil || claim.closed != 1 || probe.joined != 1 || probe.observed != 1 {
+			if err := <-done; err == nil || claim.closed != 1 || drain.closed != 1 || probe.joined != 1 || probe.observed != 1 {
 				t.Fatal("cleanup did not preserve refusal", err, claim.closed, probe)
 			}
 		})
@@ -323,6 +328,10 @@ func TestLocalOfflineObservationsUseHeldScope(t *testing.T) {
 		if _, err := o.SavedWork(ctx, o.local.root); err == nil {
 			t.Fatal("missing readers")
 		}
+		if _, err := o.OfflineOwnership(ctx, o.local.root, o.local.slotPath); err == nil {
+			t.Fatal("unfenced work")
+		}
+		o.local.drain = &drainFixture{}
 		o.local.readers = handoff.WorkReaders{
 			Settings: func([]byte) (*int64, error) { t.Fatal("unexpected settings"); return nil, nil },
 			Tasks:    func([]byte) (bool, error) { t.Fatal("unexpected tasks"); return false, nil },

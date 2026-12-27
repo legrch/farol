@@ -202,7 +202,7 @@ func TestInitiatorRejectsCrossedProfileAndConsumesRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	calls := 0
-	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, handoff.WorkReaders{})
+	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, handoff.WorkReaders{}, func(context.Context, string, func() error) (ComputerDrain, error) { calls++; return nil, nil })
 	copy := *i
 	b := profile.Binding{ProfileID: "test", Root: "/unrelated/go-core", Device: 1, Inode: 2}
 	run := func(context.Context, *LocalOwners) error { calls++; return nil }
@@ -329,5 +329,108 @@ func TestInitiatorCancelsIndependentExchange(t *testing.T) {
 	}
 	if b, e := io.ReadAll(continuation); e != nil || len(b) != 0 {
 		t.Fatal("continued after cancellation", e)
+	}
+}
+
+type drainFixture struct {
+	check, close func() error
+	closed       int
+}
+
+func (d *drainFixture) Check(context.Context) error {
+	if d.closed != 0 {
+		return errors.New("drain ended")
+	}
+	if d.check != nil {
+		return d.check()
+	}
+	return nil
+}
+func (d *drainFixture) Close() error {
+	d.closed++
+	if d.close != nil {
+		return d.close()
+	}
+	return nil
+}
+
+func TestLocalDrainHeldInsideAllOwners(t *testing.T) {
+	for _, mode := range []string{"normal", "other state", "lost lifetime", "busy", "lost admission", "close failed"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			p, state := localFixture(t)
+			f := &lifetimeFixture{}
+			blocked := errors.New("drain failed")
+			checks, takes, admissions := 0, 0, 0
+			changed := false
+			held := &drainFixture{check: func() error {
+				checks++
+				if changed {
+					return blocked
+				}
+				return nil
+			}, close: func() error {
+				if f.closed != 0 {
+					t.Fatal("lifetime released before drain")
+				}
+				until, _ := ctx.Deadline()
+				if slot, err := lock.AcquireSlot(ctx, lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}, until); err == nil {
+					slot.Close()
+					t.Fatal("slot released before drain")
+				}
+				if mode == "close failed" {
+					return blocked
+				}
+				return nil
+			}}
+			i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }, drain: func(active context.Context, path string, current func() error) (ComputerDrain, error) {
+				takes++
+				if active != ctx || path != state {
+					t.Fatal("wrong drain inputs")
+				}
+				if mode == "lost lifetime" {
+					f.changed = true
+				}
+				if err := current(); err != nil {
+					return nil, err
+				}
+				if mode == "busy" {
+					return nil, blocked
+				}
+				return held, nil
+			}}
+			err := i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+				o.local.state = p.State
+				name := state
+				if mode == "other state" {
+					name = t.TempDir()
+				}
+				if err := i.exclude(ctx, o, name); err != nil {
+					return err
+				}
+				admissions++
+				if held.closed != 0 || checks == 0 {
+					t.Fatal("unchecked drain")
+				}
+				if mode == "lost admission" {
+					changed = true
+					if o.CheckProfile(ctx) == nil {
+						t.Fatal("accepted changed drain")
+					}
+				}
+				return nil
+			})
+			wantTakes, wantAdmissions := 1, 1
+			if mode == "other state" {
+				wantTakes = 0
+			}
+			if mode == "other state" || mode == "lost lifetime" || mode == "busy" {
+				wantAdmissions = 0
+			}
+			if (err == nil) != (mode == "normal") || admissions != wantAdmissions || takes != wantTakes || held.closed != wantAdmissions || f.closed != 1 {
+				t.Fatal(err, takes, admissions, held.closed, f.closed)
+			}
+		})
 	}
 }

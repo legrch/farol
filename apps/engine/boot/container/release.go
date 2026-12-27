@@ -14,8 +14,11 @@ import (
 
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
@@ -75,7 +78,16 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 func ReleaseInitiator() *updaternative.Initiator {
 	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
-	}, recoverynative.RefusePending, ReleaseWorkReaders())
+	}, recoverynative.RefusePending, ReleaseWorkReaders(), releaseDrain)
+}
+
+func releaseDrain(ctx context.Context, state string, current func() error) (updaternative.ComputerDrain, error) {
+	root := computerAuthority(state)
+	files, err := fencerepo.ForDrain(root, current)
+	if err != nil {
+		return nil, err
+	}
+	return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
 }
 
 // ReleaseWorkReaders composes only the pure decoders of the saved records.

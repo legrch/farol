@@ -21,17 +21,26 @@ type ProfileClaim interface {
 	Close() error
 }
 
+// ComputerDrain excludes new Computer effects and checks both live markers
+// and records from previous releases for the duration of a local command.
+type ComputerDrain interface {
+	Check(context.Context) error
+	Close() error
+}
+
 type Initiator struct{ state *initiatorState }
 
 type initiatorState struct {
 	readers       handoff.WorkReaders
+	drain         func(context.Context, string, func() error) (ComputerDrain, error)
 	claim         func(context.Context, string) (ProfileClaim, error)
 	refusePending func(profile.Binding) error
 	spent         atomic.Bool
 }
 
-func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers handoff.WorkReaders) *Initiator {
-	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers}}
+func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers handoff.WorkReaders,
+	drain func(context.Context, string, func() error) (ComputerDrain, error)) *Initiator {
+	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers, drain: drain}}
 }
 
 // Local is only for the explicit local route after observed engine absence.
@@ -43,7 +52,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 		return fail(true)
 	}
 	s := i.state
-	if ctx == nil || s.claim == nil || s.refusePending == nil || run == nil || !profile.ValidBinding(binding) ||
+	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || run == nil || !profile.ValidBinding(binding) ||
 		binding.Root != home+"/Library/Application Support/io.github.legrch.farol/farol-state/go-core" {
 		return fail(false)
 	}
@@ -88,6 +97,9 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 			o.local.state = parents.State
 			o.local.readers = s.readers
 			o.local.observation = newObservation(offline, until)
+			if err := s.exclude(active, o, home+"/Library/Application Support/io.github.legrch.farol/farol-state"); err != nil {
+				return err
+			}
 			entered = true
 			return run(active, o)
 		})
@@ -103,6 +115,7 @@ type LocalOwners struct{ local *localOwnership }
 type localOwnership struct {
 	readers                        handoff.WorkReaders
 	state                          *os.File
+	drain                          ComputerDrain
 	root, slotPath                 string
 	origin                         context.Context
 	spent, exchanging, transferred bool
@@ -140,7 +153,48 @@ func (o *LocalOwners) CheckProfile(ctx context.Context) error {
 	if v := o.local.observation; v != nil && v.failed {
 		return fail(o.local.spent)
 	}
+	if err := o.local.checkProfile(ctx); err != nil {
+		return err
+	}
+	if o.local.drain == nil {
+		return nil
+	}
+	if err := o.local.drain.Check(ctx); err != nil {
+		return err
+	}
 	return o.local.checkProfile(ctx)
+}
+
+// exclude derives the launch directory from the already-held profile. The
+// callback rechecks that graph after Computer opens its root, before it
+// creates an exclusion. The drain outlives the original process observations.
+func (s *initiatorState) exclude(ctx context.Context, o *LocalOwners, state string) error {
+	if o.local.state == nil || o.local.drain != nil || s.drain == nil {
+		return fail(false)
+	}
+	current := func() error {
+		if err := o.Check(ctx); err != nil {
+			return err
+		}
+		held, err := o.local.state.Stat()
+		if err != nil {
+			return err
+		}
+		named, err := os.Lstat(state)
+		if err != nil || !named.IsDir() || !os.SameFile(held, named) {
+			return fail(false, err)
+		}
+		return nil
+	}
+	if err := current(); err != nil {
+		return err
+	}
+	held, err := s.drain(ctx, state, current)
+	if err != nil || held == nil {
+		return fail(false, err)
+	}
+	o.local.drain = held
+	return o.Check(ctx)
 }
 
 func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer string, check func(context.Context) error, run func(context.Context, *LocalOwners) error) (result error) {
@@ -194,6 +248,11 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	if err = o.Check(ctx); err != nil {
 		return err
 	}
+	defer func() {
+		if o.local.drain != nil {
+			result = join(true, result, o.local.drain.Close())
+		}
+	}()
 	// Unblock request/ACK/continuation first. Cleanup retains these owners
 	// until the original process observations have actually returned.
 	defer func() { result = join(true, result, o.local.observation.finish()) }()

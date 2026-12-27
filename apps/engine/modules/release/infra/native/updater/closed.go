@@ -16,7 +16,7 @@ var _ client.OfflineOwner = (*LocalOwners)(nil)
 // OfflineOwnership is available only in the lifetime-claim callback and
 // before transferring either lease. The caller separately owns delivery.
 func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (updater.ClosedOwnership, error) {
-	if o == nil || o.local == nil || root == "" || slot == "" || o.local.root != root || o.local.slotPath != slot {
+	if o == nil || o.local == nil || o.local.drain == nil || root == "" || slot == "" || o.local.root != root || o.local.slotPath != slot {
 		return updater.ClosedOwnership{}, fail(false)
 	}
 	if err := o.Check(ctx); err != nil {
@@ -26,9 +26,9 @@ func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (
 }
 
 // SavedWork checks the strict outer command and backup admission against
-// this exact held state. A separate Computer fence is still required.
+// this exact held state, inside the existing Computer drain.
 func (o *LocalOwners) SavedWork(ctx context.Context, root string) (*int64, error) {
-	if o == nil || o.local == nil || root == "" || root != o.local.root {
+	if o == nil || o.local == nil || o.local.drain == nil || root == "" || root != o.local.root {
 		return nil, fail(false)
 	}
 	if err := o.Check(ctx); err != nil {
