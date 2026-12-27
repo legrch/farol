@@ -25,6 +25,7 @@ type ProfileClaim interface {
 // ComputerDrain excludes new Computer effects and checks both live markers
 // and records from previous releases for the duration of a local command.
 type ComputerDrain interface {
+	MutationDirectory() (*os.File, error)
 	Duplicate() (*os.File, error)
 	Check(context.Context) error
 	Close() error
@@ -129,6 +130,25 @@ type localOwnership struct {
 	promotion                      *lock.Lease
 	slot                           *lock.Slot
 	identity                       release.HelperIdentity
+}
+
+// MutationDirectory lends the transient exclusion only while the whole
+// original owner set is still held, before any transfer to a helper.
+func (o *LocalOwners) MutationDirectory(ctx context.Context) (*os.File, error) {
+	if o == nil || o.local == nil || o.local.drain == nil {
+		return nil, fail(false)
+	}
+	if err := o.Check(ctx); err != nil {
+		return nil, err
+	}
+	dir, err := o.local.drain.MutationDirectory()
+	if err != nil || dir == nil {
+		return nil, fail(false, err)
+	}
+	if err := o.Check(ctx); err != nil {
+		return nil, join(false, err, dir.Close())
+	}
+	return dir, nil
 }
 
 // Check rechecks all owners before local effects. During StartOwned the

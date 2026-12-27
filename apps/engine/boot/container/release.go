@@ -81,10 +81,12 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 func ReleaseInitiator() *updaternative.Initiator {
 	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
-	}, recoverynative.RefusePending, ReleaseWorkReaders(), releaseDrain)
+	}, recoverynative.RefusePending, ReleaseWorkReaders(), ReleaseDrain)
 }
 
-func releaseDrain(ctx context.Context, state string, current func() error) (updaternative.ComputerDrain, error) {
+// ReleaseDrain excludes MCP sessions and Computer mutations under the
+// caller's existing profile claim. It never starts a replacement session.
+func ReleaseDrain(ctx context.Context, state string, current func() error) (updaternative.ComputerDrain, error) {
 	root := computerAuthority(state)
 	members, err := lifecyclerepo.New(root)
 	if err != nil {
@@ -94,17 +96,19 @@ func releaseDrain(ctx context.Context, state string, current func() error) (upda
 	if err != nil {
 		return nil, err
 	}
+	var fence *fencerepo.Drain
 	held, err := lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
-		files, err := fencerepo.ForDrain(root, func() error { return errors.Join(current(), check()) })
+		files, err := fencerepo.ForClosedDrain(root, current, check)
 		if err != nil {
 			return nil, err
 		}
+		fence = files
 		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &releaseExclusion{Closed: held, lifetime: claim}, nil
+	return &releaseExclusion{Closed: held, lifetime: claim, fence: fence}, nil
 }
 
 // Closed owns the claim and releases it after the execution drain. Boot
@@ -112,7 +116,10 @@ func releaseDrain(ctx context.Context, state string, current func() error) (upda
 type releaseExclusion struct {
 	*lifecyclesvc.Closed
 	lifetime *lifecyclerepo.Claim
+	fence    *fencerepo.Drain
 }
+
+func (h *releaseExclusion) MutationDirectory() (*os.File, error) { return h.fence.MutationDirectory() }
 
 func (h *releaseExclusion) Duplicate() (*os.File, error) { return h.lifetime.Duplicate() }
 

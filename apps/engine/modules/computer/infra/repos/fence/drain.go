@@ -5,6 +5,8 @@ package fence
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -24,6 +26,15 @@ type Drain struct {
 	publish                                      func(int, string, string) error
 	rootFD, mutationFD, directoryFD, admissionFD int
 	started                                      bool
+}
+
+// ForClosedDrain binds the profile and MCP lifetime checks. A missing
+// check is not evidence that the corresponding owner was acquired.
+func ForClosedDrain(root string, profile, lifetime func() error) (*Drain, error) {
+	if profile == nil || lifetime == nil {
+		return nil, domain.ErrOwner
+	}
+	return ForDrain(root, func() error { return errors.Join(profile(), lifetime()) })
 }
 
 // ForDrain leaves acquisition to the ordinary fence service. The caller
@@ -73,6 +84,26 @@ func (d *Drain) Check() error {
 		return domain.ErrLock
 	}
 	return nil
+}
+
+// MutationDirectory lends an independent cursor on the exact empty lock
+// created by this drain. A backup can identify that transient directory
+// without hiding other entries by name or ever removing the lock.
+func (d *Drain) MutationDirectory() (*os.File, error) {
+	if d == nil || d.Check() != nil {
+		return nil, domain.ErrLock
+	}
+	fd, err := unix.Openat(d.mutationFD, ".", readDirectory, 0)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), d.mutation)
+	names, end := file.Readdirnames(1)
+	if len(names) != 0 || !errors.Is(end, io.EOF) ||
+		!sameEntry(d.rootFD, domain.Mutation, fd, unix.S_IFDIR) || d.Check() != nil {
+		return nil, errors.Join(domain.ErrLock, file.Close())
+	}
+	return file, nil
 }
 
 func (d *Drain) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLock, error) {

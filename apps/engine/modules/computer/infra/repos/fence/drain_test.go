@@ -256,3 +256,79 @@ func TestDrainNeverAdoptsReplacementAtPublication(t *testing.T) {
 		t.Fatal("lost foreign directory", err)
 	}
 }
+
+func TestDrainOnlyLendsItsOwnEmptyMutation(t *testing.T) {
+	for _, change := range []string{"nonempty", "replaced", "released"} {
+		t.Run(change, func(t *testing.T) {
+			r := fixture(t)
+			d, err := ForDrain(r.root, func() error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.MutationDirectory(); err == nil {
+				t.Fatal("lent before acquisition")
+			}
+			m, err := d.Mutation(t.Context(), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, busy, err := d.Admission(t.Context(), true)
+			if busy || err != nil {
+				t.Fatal(busy, err)
+			}
+			held, err := d.MutationDirectory()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Close()
+			info, err := held.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			named, err := os.Lstat(r.mutation)
+			if err != nil || !os.SameFile(info, named) || held.Name() != r.mutation {
+				t.Fatal("wrong borrowed directory", err)
+			}
+			switch change {
+			case "nonempty":
+				if err := os.WriteFile(filepath.Join(r.mutation, "other"), []byte("keep"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "replaced":
+				if err := os.Rename(r.mutation, r.mutation+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(r.mutation, 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "released":
+				if err := errors.Join(a.Release(), m.Release()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := d.MutationDirectory(); err == nil {
+				t.Fatal("lent questionable directory")
+			}
+			if change != "released" {
+				_ = a.Release()
+				if err := m.Release(); err == nil {
+					t.Fatal("claimed removal")
+				}
+				if _, err := os.Stat(r.mutation); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestDrainRequiresBothOwners(t *testing.T) {
+	r := fixture(t)
+	good := func() error { return nil }
+	if _, err := ForClosedDrain(r.root, nil, good); err == nil {
+		t.Fatal("missing profile")
+	}
+	if _, err := ForClosedDrain(r.root, good, nil); err == nil {
+		t.Fatal("missing lifetime")
+	}
+}
