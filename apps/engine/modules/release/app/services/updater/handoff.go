@@ -156,7 +156,7 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		confirmed = true
 		return frame, nil
 	}
-	if err = s.Exchange.Exchange(ctx, input, lease, preflight, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
+	if err = s.Exchange.Exchange(ctx, input, lease, op.Target, preflight, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
 		return nil, fail(ready || attempted, err, ctx.Err())
 	}
 	return &SendResult{Helper: helper, Record: record, pending: &transfer{

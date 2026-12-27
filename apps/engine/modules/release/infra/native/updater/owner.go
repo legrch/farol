@@ -3,10 +3,14 @@ package updater
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
@@ -81,10 +85,10 @@ var _ client.OwnedExchange = OwnedSender{}
 type OwnedSender struct {
 	Promotion *lock.Lease
 	Slot      *lock.Slot
-	Start     func(context.Context, []*os.File) (release.HelperSelfIdentity, error)
+	Start     func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error)
 }
 
-func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected release.HelperIdentity,
+func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected release.HelperIdentity, target release.Build,
 	inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
 	confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) (result error) {
 	if ctx == nil || s.Promotion == nil || s.Slot == nil || s.Start == nil || inspect == nil || before == nil || confirm == nil {
@@ -105,7 +109,7 @@ func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected rele
 			return parent.Exchange(active, request, func(req, ack, continuation *os.File) error {
 				started = true
 				var err error
-				identity, err = s.Start(active, []*os.File{req, ack, promotion, continuation, nil, nil, slot})
+				identity, err = s.Start(active, target, []*os.File{req, ack, promotion, continuation, nil, nil, slot})
 				if err != nil {
 					return err
 				}
@@ -235,4 +239,156 @@ func (c *ChildExit) WaitClosed(ctx context.Context, helper release.HelperSelfIde
 		return client.ClosedExit{}, fail(true)
 	}
 	return s.exit, nil
+}
+
+// OwnedProcess borrows the trusted target image through final observation.
+// Its startup context bounds identification; it never owns the child's life.
+// No command line, environment, executable or process token comes from the UI.
+type OwnedProcess struct{ state *ownedProcessState }
+
+type ownedProcessState struct {
+	image      *verification.HelperImage
+	exit       *ChildExit
+	attempted  atomic.Bool
+	started    chan struct{}
+	launched   bool
+	identified bool
+	target     release.Build
+	probeDone  chan struct{}
+	probeErr   error
+}
+
+var _ client.ClosedProcess = (*OwnedProcess)(nil)
+
+func NewOwnedProcess(image *verification.HelperImage) *OwnedProcess {
+	return &OwnedProcess{state: &ownedProcessState{image: image, exit: NewChildExit(), started: make(chan struct{})}}
+}
+
+// Only the dedicated owned command accepts both fd5 and fd9. Keep the helper
+// detached from the terminal and do not inherit ambient launch configuration.
+func ownedCommand(executable string, files []*os.File, stdout io.Writer) *exec.Cmd {
+	cmd := exec.Command(executable, "run-owned-release-helper")
+	cmd.Dir = "/"
+	cmd.Env = []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.ExtraFiles = append([]*os.File(nil), files...)
+	cmd.Stdout = stdout
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
+func (p *OwnedProcess) Start(ctx context.Context, target release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+	if p == nil || p.state == nil || !p.state.attempted.CompareAndSwap(false, true) {
+		return release.HelperSelfIdentity{}, fail(true)
+	}
+	s := p.state
+	defer close(s.started)
+	if runtime.GOOS != "darwin" || ctx == nil || s.image == nil || len(files) != 7 || files[0] == nil || files[1] == nil || files[2] == nil || files[3] == nil || files[4] != nil || files[5] != nil || files[6] == nil {
+		return release.HelperSelfIdentity{}, fail(false)
+	}
+	until, ok := ctx.Deadline()
+	if !ok || bound(ctx, until, time.Now) != nil {
+		return release.HelperSelfIdentity{}, fail(false)
+	}
+	s.target = target
+	var helper release.HelperSelfIdentity
+	err := s.image.WithExecutable(ctx, target, func(executable string) (err error) {
+		cmd := ownedCommand(executable, files, s.exit.Output())
+		if err = bound(ctx, until, time.Now); err != nil {
+			return err
+		}
+		if err = cmd.Start(); err != nil {
+			return err
+		}
+		helper, err = s.identify(ctx, until, cmd)
+		return err
+	})
+	if err != nil {
+		return release.HelperSelfIdentity{}, fail(s.launched, err)
+	}
+	s.identified = true
+	return helper, nil
+}
+
+// identify owns a freshly launched child before the first probe. Wait is
+// retained on every exit path, even if the probe itself fails. No request
+// will reach an unmeasured child.
+func (s *ownedProcessState) identify(ctx context.Context, until time.Time, cmd *exec.Cmd) (helper release.HelperSelfIdentity, err error) {
+	s.launched = true
+	defer func() { err = join(true, err, s.exit.Retain(cmd, helper)) }()
+	helper.PID = int64(cmd.Process.Pid)
+	pr, err := probe.New(cmd.Process.Pid)
+	if err != nil {
+		return helper, err
+	}
+	s.probeDone = make(chan struct{})
+	got, err := pr.Observe(ctx, until)
+	go func() { defer close(s.probeDone); s.probeErr = pr.Join() }()
+	if err != nil || got.Presence != client.ProcessPresent || got.Start == "" {
+		return helper, fail(true, err)
+	}
+	if err = s.joinProbe(ctx); err != nil {
+		return helper, fail(true, err)
+	}
+	helper.ProcessStart = got.Start
+	return helper, bound(ctx, until, time.Now)
+}
+
+func (s *ownedProcessState) joinProbe(ctx context.Context) error {
+	if s.probeDone == nil {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.probeDone:
+		return s.probeErr
+	}
+}
+
+// Join waits only for cleanup. A timed-out observation remains unknown, even
+// when both the retained child and its identification probe have since ended.
+func (p *OwnedProcess) Join(ctx context.Context) error {
+	if p == nil || p.state == nil || ctx == nil {
+		return fail(true)
+	}
+	s := p.state
+	if !s.attempted.Load() {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return fail(true, ctx.Err())
+	case <-s.started:
+	}
+	if !s.launched {
+		return nil
+	}
+	return join(true, s.exit.Join(ctx), s.joinProbe(ctx))
+}
+
+func (p *OwnedProcess) WaitClosed(ctx context.Context, helper release.HelperSelfIdentity) (client.ClosedExit, error) {
+	if p == nil || p.state == nil || ctx == nil {
+		return client.ClosedExit{}, fail(true)
+	}
+	s := p.state
+	select {
+	case <-s.started:
+	default:
+		return client.ClosedExit{}, fail(true)
+	}
+	if !s.identified {
+		return client.ClosedExit{}, fail(true)
+	}
+	exit, err := s.exit.WaitClosed(ctx, helper)
+	if err != nil {
+		return client.ClosedExit{}, err
+	}
+	if err = s.joinProbe(ctx); err != nil {
+		return client.ClosedExit{}, fail(true, err)
+	}
+	if err = s.image.WithExecutable(ctx, s.target, func(string) error { return nil }); err != nil {
+		return client.ClosedExit{}, fail(true, err)
+	}
+	return exit, nil
 }

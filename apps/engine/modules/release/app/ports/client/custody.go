@@ -105,7 +105,7 @@ type UpdaterCustody interface {
 // Confirm receives the same child and its EOF-sealed ACK. Success proves
 // continuation was written and closed, never that the helper exited.
 type OwnedExchange interface {
-	Exchange(ctx context.Context, request []byte, lease release.HelperIdentity,
+	Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
 		inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
 		confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error
 }

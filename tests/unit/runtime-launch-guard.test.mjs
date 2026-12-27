@@ -62,6 +62,7 @@ describe("semantic runtime launch ratchet", () => {
     for (const [id, symbol] of [
       ["release.update-go", "startInstalledUpdateHelper"],
       ["release.slot-binding", "runSlotCommand"],
+      ["release.owned-helper", "ownedCommand"],
     ])
       expect(
         RUNTIME_LAUNCH_MANIFEST.launches.find((row) => row.id === id),
@@ -76,6 +77,23 @@ describe("semantic runtime launch ratchet", () => {
     expect(
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("build-test-maintenance-only");
+  });
+  it("pins the closed update child to one native command", () => {
+    expect(
+      RUNTIME_LAUNCH_MANIFEST.launches.filter(
+        (row) => row.id === "release.owned-helper",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        file: "apps/engine/modules/release/infra/native/updater/owner.go",
+        symbol: "ownedCommand",
+        api: "go.Command",
+        executable: "executable",
+        classification: "app-owned-go-executable",
+        resources: ["farol-backend"],
+        count: 1,
+      }),
+    ]);
   });
   it("declares the bounded macOS volume identity observer", () => {
     expect(

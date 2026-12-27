@@ -93,13 +93,13 @@ func (f *senderFixture) Record(_ context.Context, op release.Operation, record s
 	}
 	return strings.Repeat("c", 64), nil
 }
-func (f *senderFixture) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
+func (f *senderFixture) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build, inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
 	if err := inspect(ctx); err != nil {
 		return err
 	}
 	f.exchangeCount++
 	f.events = append(f.events, "launch")
-	if string(request) != "request" || f.request.LeaseIdentity == nil || lease != *f.request.LeaseIdentity {
+	if target != release.Build(f.request.Target) || string(request) != "request" || f.request.LeaseIdentity == nil || lease != *f.request.LeaseIdentity {
 		return errors.New("exchange mismatch")
 	}
 	helper := release.HelperSelfIdentity{PID: 42, ProcessStart: "helper-start"}

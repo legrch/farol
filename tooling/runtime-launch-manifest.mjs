@@ -67,6 +67,15 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
+      "release.owned-helper",
+      "apps/engine/modules/release/infra/native/updater/owner.go",
+      "ownedCommand",
+      "go.Command",
+      "executable",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
+    launch(
       "release.slot-binding",
       release + "helper.ts",
       "runSlotCommand",

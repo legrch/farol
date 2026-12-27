@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -172,7 +174,7 @@ func TestOwnedSender(t *testing.T) {
 			}()
 			starts, befores, confirms := 0, 0, 0
 			var startup context.Context
-			sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
+			sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
 				starts++
 				startup = active
 				cmd.ExtraFiles = files
@@ -199,7 +201,7 @@ func TestOwnedSender(t *testing.T) {
 				}
 				return []byte("continue"), nil
 			}
-			err = sender.Exchange(ctx, []byte("request"), expected, func(context.Context) error { return nil }, before, confirm)
+			err = sender.Exchange(ctx, []byte("request"), expected, release.Build{}, func(context.Context) error { return nil }, before, confirm)
 			if (mode == "ok") != (err == nil) {
 				t.Fatalf("mode %s: %v", mode, err)
 			}
@@ -245,7 +247,7 @@ func TestOwnedSender(t *testing.T) {
 					t.Fatalf("child did not observe sealed streams: %v", e)
 				}
 			}
-			if retry := sender.Exchange(ctx, []byte("request"), expected, func(context.Context) error { return nil }, before, confirm); retry == nil || starts != wantStarts {
+			if retry := sender.Exchange(ctx, []byte("request"), expected, release.Build{}, func(context.Context) error { return nil }, before, confirm); retry == nil || starts != wantStarts {
 				t.Fatalf("unexpected replay: %v, starts=%d", retry, starts)
 			}
 			if started {
@@ -307,11 +309,11 @@ func TestOwnedSenderBoundsPromotionQueueBySlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer slot.Close()
-	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, []*os.File) (release.HelperSelfIdentity, error) {
+	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error) {
 		t.Fatal("started")
 		return release.HelperSelfIdentity{}, nil
 	}}
-	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), func(context.Context) error { t.Fatal("inspected before gate"); return nil }, func(context.Context, release.HelperSelfIdentity) error { return nil }, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
+	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), release.Build{}, func(context.Context) error { t.Fatal("inspected before gate"); return nil }, func(context.Context, release.HelperSelfIdentity) error { return nil }, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
 	if err == nil || time.Now().Before(until) || time.Since(until) > time.Second || ctx.Err() != nil {
 		t.Fatal("missed slot deadline", err)
 	}
@@ -341,7 +343,7 @@ func TestOwnedSenderBoundsFirstInspectionBySlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer slot.Close()
-	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, []*os.File) (release.HelperSelfIdentity, error) {
+	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error) {
 		t.Fatal("launched after inspection timed out")
 		return release.HelperSelfIdentity{}, nil
 	}}
@@ -354,7 +356,7 @@ func TestOwnedSenderBoundsFirstInspectionBySlot(t *testing.T) {
 		<-active.Done()
 		return active.Err()
 	}
-	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), inspect,
+	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), release.Build{}, inspect,
 		func(context.Context, release.HelperSelfIdentity) error { t.Fatal("recorded PID"); return nil },
 		func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
 			t.Fatal("sent continuation")
@@ -526,5 +528,83 @@ func TestChildExitInvalidCustodyStillReaps(t *testing.T) {
 				t.Fatal("cleanup gave terminal authority")
 			}
 		})
+	}
+}
+
+// Inspect the exact argv without executing a package or installed helper.
+func TestOwnedCommandHasOneRoleAndTwoLeases(t *testing.T) {
+	files := []*os.File{new(os.File), new(os.File), new(os.File), new(os.File), nil, nil, new(os.File)}
+	want := slices.Clone(files)
+	output := NewChildExit().Output()
+	path := "/fixture/Farol.app/Contents/Resources/app/farol-backend"
+	cmd := ownedCommand(path, files, output)
+	files[6] = nil
+	if cmd.Path != path || !slices.Equal(cmd.Args, []string{path, "run-owned-release-helper"}) || cmd.Dir != "/" ||
+		!slices.Equal(cmd.Env, []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}) || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid ||
+		!slices.Equal(cmd.ExtraFiles, want) || cmd.Stdin != nil || cmd.Stdout != output || cmd.Stderr != nil || cmd.WaitDelay <= 0 || cmd.Cancel != nil {
+		t.Fatal("command or descriptor map changed")
+	}
+}
+
+func TestOwnedProcessRefusesAnUnqualifiedStartOnce(t *testing.T) {
+	p := NewOwnedProcess(nil)
+	other := *p
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	for _, owner := range []*OwnedProcess{p, &other} {
+		if got, err := owner.Start(ctx, release.Build{}, nil); err == nil || got != (release.HelperSelfIdentity{}) {
+			t.Fatal("unqualified launch")
+		}
+		if !owner.state.attempted.Load() || owner.state.launched || owner.state.identified {
+			t.Fatal("lost start refusal")
+		}
+		if _, err := owner.WaitClosed(ctx, release.HelperSelfIdentity{}); err == nil {
+			t.Fatal("observed nonexistent child")
+		}
+		if err := owner.Join(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A disposable reexec held at a test-owned gate. Only the identity probe and
+// original process wait are native. No updater or installed app is launched.
+func TestOwnedProcessIdentifiesOriginalChild(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("production process identification runs on Darwin")
+	}
+	for _, cancelled := range []bool{false, true} {
+		child := NewOwnedProcess(nil).state
+		cmd := exec.Command(os.Args[0], "-test.run=^TestChildExitProcess$")
+		cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT=gate")
+		cmd.WaitDelay = time.Second
+		cmd.Stdout = child.exit.Output()
+		gate, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(4 * time.Second)
+		ctx, cancel := context.WithDeadline(t.Context(), deadline)
+		if cancelled {
+			cancel()
+		}
+		if err := cmd.Start(); err != nil {
+			cancel()
+			gate.Close()
+			t.Fatal(err)
+		}
+		identity, err := child.identify(ctx, deadline, cmd)
+		cancel()
+		_, writeErr := gate.Write([]byte{1})
+		_ = gate.Close()
+		joinCtx, done := context.WithTimeout(t.Context(), 4*time.Second)
+		if e := child.exit.Join(joinCtx); e != nil {
+			done()
+			t.Fatal(e)
+		}
+		done()
+		if writeErr != nil || identity.PID != int64(cmd.Process.Pid) || (err != nil) != cancelled || (identity.ProcessStart == "") != cancelled || !cmd.ProcessState.Success() {
+			t.Fatalf("measured=%+v err=%v cancelled=%t", identity, err, cancelled)
+		}
 	}
 }

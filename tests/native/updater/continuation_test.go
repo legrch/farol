@@ -242,7 +242,10 @@ func TestClosedSenderComposition(t *testing.T) {
 			cmd.WaitDelay = time.Second
 			cmd.Stderr = &output
 			starts := 0
-			native := updaternative.OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
+			native := updaternative.OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, target release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+				if target != release.Build(parsed.Target) {
+					t.Fatal("helper image target changed")
+				}
 				starts++
 				cmd.ExtraFiles = files
 				if err := cmd.Start(); err != nil {
