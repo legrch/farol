@@ -89,8 +89,8 @@ func (d *Drain) Check() error {
 // MutationDirectory lends an independent cursor on the exact empty lock
 // created by this drain. A backup can identify that transient directory
 // without hiding other entries by name or ever removing the lock.
-func (d *Drain) MutationDirectory() (*os.File, error) {
-	if d == nil || d.Check() != nil {
+func (d *Drain) MutationDirectory(ctx context.Context, current func(context.Context) error) (*os.File, error) {
+	if d == nil || ctx == nil || current == nil || current(ctx) != nil || ctx.Err() != nil || d.Check() != nil {
 		return nil, domain.ErrLock
 	}
 	fd, err := unix.Openat(d.mutationFD, ".", readDirectory, 0)
@@ -100,7 +100,7 @@ func (d *Drain) MutationDirectory() (*os.File, error) {
 	file := os.NewFile(uintptr(fd), d.mutation)
 	names, end := file.Readdirnames(1)
 	if len(names) != 0 || !errors.Is(end, io.EOF) ||
-		!sameEntry(d.rootFD, domain.Mutation, fd, unix.S_IFDIR) || d.Check() != nil {
+		current(ctx) != nil || ctx.Err() != nil || !sameEntry(d.rootFD, domain.Mutation, fd, unix.S_IFDIR) || d.Check() != nil {
 		return nil, errors.Join(domain.ErrLock, file.Close())
 	}
 	return file, nil

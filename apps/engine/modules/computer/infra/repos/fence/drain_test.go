@@ -265,7 +265,7 @@ func TestDrainOnlyLendsItsOwnEmptyMutation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := d.MutationDirectory(); err == nil {
+			if _, err := d.MutationDirectory(t.Context(), func(context.Context) error { return nil }); err == nil {
 				t.Fatal("lent before acquisition")
 			}
 			m, err := d.Mutation(t.Context(), 0)
@@ -276,7 +276,7 @@ func TestDrainOnlyLendsItsOwnEmptyMutation(t *testing.T) {
 			if busy || err != nil {
 				t.Fatal(busy, err)
 			}
-			held, err := d.MutationDirectory()
+			held, err := d.MutationDirectory(t.Context(), func(context.Context) error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -306,7 +306,7 @@ func TestDrainOnlyLendsItsOwnEmptyMutation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := d.MutationDirectory(); err == nil {
+			if _, err := d.MutationDirectory(t.Context(), func(context.Context) error { return nil }); err == nil {
 				t.Fatal("lent questionable directory")
 			}
 			if change != "released" {

@@ -25,7 +25,7 @@ type ProfileClaim interface {
 // ComputerDrain excludes new Computer effects and checks both live markers
 // and records from previous releases for the duration of a local command.
 type ComputerDrain interface {
-	MutationDirectory() (*os.File, error)
+	MutationDirectory(context.Context) (*os.File, error)
 	Duplicate() (*os.File, error)
 	Check(context.Context) error
 	Close() error
@@ -141,7 +141,7 @@ func (o *LocalOwners) MutationDirectory(ctx context.Context) (*os.File, error) {
 	if err := o.Check(ctx); err != nil {
 		return nil, err
 	}
-	dir, err := o.local.drain.MutationDirectory()
+	dir, err := o.local.drain.MutationDirectory(ctx)
 	if err != nil || dir == nil {
 		return nil, fail(false, err)
 	}

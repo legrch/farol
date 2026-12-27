@@ -232,3 +232,36 @@ func TestReleaseDrainCleanAndForeignMarker(t *testing.T) {
 		}
 	})
 }
+
+func TestReleaseDrainRefusesStaleMutationLoan(t *testing.T) {
+	for _, name := range []string{"cancelled origin", "replaced lifetime"} {
+		t.Run(name, func(t *testing.T) {
+			state, _ := releaseDrainFixture(t)
+			origin, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d, err := container.ReleaseDrain(origin, state, func() error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			if name == "cancelled origin" {
+				cancel()
+			} else {
+				path := filepath.Join(state, "secure-mcp-connector", "computer-authority", "mcp-lifecycle", "lifetime.lock")
+				if err := os.Rename(path, path+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f, err := d.MutationDirectory(t.Context())
+			if f != nil {
+				_ = f.Close()
+			}
+			if f != nil || err == nil {
+				t.Fatal("lent a mutation after loss of lifetime")
+			}
+		})
+	}
+}

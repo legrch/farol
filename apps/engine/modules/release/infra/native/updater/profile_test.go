@@ -338,8 +338,10 @@ type drainFixture struct {
 	closed       int
 }
 
-func (d *drainFixture) MutationDirectory() (*os.File, error) { return nil, os.ErrInvalid }
-func (d *drainFixture) Duplicate() (*os.File, error)         { return nil, errors.New("no lifetime file") }
+func (d *drainFixture) MutationDirectory(context.Context) (*os.File, error) {
+	return nil, os.ErrInvalid
+}
+func (d *drainFixture) Duplicate() (*os.File, error) { return nil, errors.New("no lifetime file") }
 func (d *drainFixture) Check(context.Context) error {
 	if d.closed != 0 {
 		return errors.New("drain ended")

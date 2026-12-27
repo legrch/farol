@@ -119,7 +119,9 @@ type releaseExclusion struct {
 	fence    *fencerepo.Drain
 }
 
-func (h *releaseExclusion) MutationDirectory() (*os.File, error) { return h.fence.MutationDirectory() }
+func (h *releaseExclusion) MutationDirectory(ctx context.Context) (*os.File, error) {
+	return h.fence.MutationDirectory(ctx, h.Check)
+}
 
 func (h *releaseExclusion) Duplicate() (*os.File, error) { return h.lifetime.Duplicate() }
 

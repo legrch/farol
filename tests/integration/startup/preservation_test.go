@@ -60,7 +60,7 @@ func TestReleaseDrainPreservesAReusableProfile(t *testing.T) {
 			_ = drain.Close()
 		}
 	}()
-	mutation, err := drain.MutationDirectory()
+	mutation, err := drain.MutationDirectory(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
