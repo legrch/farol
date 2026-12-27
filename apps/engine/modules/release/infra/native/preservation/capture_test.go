@@ -286,3 +286,50 @@ func TestCaptureForLostReply(t *testing.T) {
 		t.Fatalf("unexpected wrappers: %v, %v", entries, err)
 	}
 }
+
+// A private folder below one that others may write to is no place for a backup.
+func TestCheckParentLooksAtEveryFolderAbove(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	above := filepath.Join(root, "above")
+	path := filepath.Join(above, "saved")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	check := func(want bool) {
+		t.Helper()
+		if err := CheckParent(parent); (err == nil) != want {
+			t.Fatal(err)
+		}
+	}
+	check(true)
+	for _, change := range []struct {
+		path string
+		mode os.FileMode
+	}{{above, 0775}, {path, 0750}} {
+		if err := os.Chmod(change.path, change.mode); err != nil {
+			t.Fatal(err)
+		}
+		check(false)
+		if err := os.Chmod(change.path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(path, path+".prior"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if CheckParent(nil) == nil {
+		t.Fatal("accepted no folder")
+	}
+}
