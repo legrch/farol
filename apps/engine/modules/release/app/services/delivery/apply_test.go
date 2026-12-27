@@ -590,7 +590,7 @@ func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfI
 }
 
 func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
-	for _, fault := range []string{"none", "inventory at ack", "inventory after exit", "ready during ack inventory", "ready during exit inventory", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
+	for _, fault := range []string{"none", "inventory at ack", "inventory after exit", "ready during ack inventory", "ready during exit inventory", "cancel during ack inventory", "cancel during exit inventory", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
 		t.Run(fault, func(t *testing.T) {
 			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
 			op := release.Operation{ID: name, Source: source, Target: after}
@@ -610,12 +610,15 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			slot := &bridgeSlot{source: source}
 			s.Slot = slot
 			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source, fault: fault}
-			changeAfterExit := fault == "ready during exit inventory"
-			changeReady := fault == "ready during ack inventory" || changeAfterExit
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			changeReady := fault == "ready during ack inventory" || fault == "ready during exit inventory"
+			cancelDuringRead := fault == "cancel during ack inventory" || fault == "cancel during exit inventory"
+			changeAfterExit := fault == "ready during exit inventory" || fault == "cancel during exit inventory"
 			foreignDigest := strings.Repeat("f", 64)
-			if changeReady {
-				// Replace only the record during the last inventory read of this
-				// phase. The saved pair, installed slot and inventory still agree.
+			if changeReady || cancelDuringRead {
+				// Interrupt the last inventory read of this phase. The saved
+				// pair, installed slot and inventory still agree.
 				host.onInventory = func() {
 					if !slices.Contains(host.events, "ack") || changeAfterExit != slices.Contains(host.events, "wait") {
 						return
@@ -623,8 +626,15 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 					if len(records.writes) != 4 || records.record.Digest != records.writes[3] {
 						t.Fatal("expected the named helper record before inventory")
 					}
-					records.record.Digest = foreignDigest
+					if !h.held {
+						t.Fatal("delivery claim released before inventory")
+					}
 					host.onInventory = nil
+					if cancelDuringRead {
+						cancel()
+					} else {
+						records.record.Digest = foreignDigest
+					}
 				}
 			}
 			o.Owner, o.Backup = host, host
@@ -634,8 +644,6 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			flow := LocalUpdate{Offline: o, Encode: inputnative.EncodeClosed, Parser: parser, Transfer: updaterapp.Transfer{Protocols: binder, Exchange: exchange, Process: exchange}}
 			copy := *session
 			cmd := ApplyCommand{RecoveryID: savedRecoveryID, Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
 			opens := 0
 			installation := Installation{WithOwner: func(active context.Context, actual release.Build, path string, raw []byte, run func(context.Context, LocalUpdate) error) error {
 				opens++
@@ -659,6 +667,9 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 				return nil
 			}}
 			got, err := installation.Run(ctx, cmd)
+			if h.held || h.claims != h.releases || host.onInventory != nil {
+				t.Fatal("incomplete inventory or leaked delivery claim", h.claims, h.releases)
+			}
 			if !exchange.confirmCalled {
 				t.Fatal("missed ACK observation")
 			}
