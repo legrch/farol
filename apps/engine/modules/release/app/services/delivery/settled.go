@@ -85,8 +85,33 @@ func (at *start) target() release.Build {
 // profile while this worker still holds the update folders. Cancellation after
 // acquiring the claim also catches a worker scheduled only after that transfer.
 func (s *Service) enter(ctx context.Context, root string) (func(), error) {
+	if s.spanned != "" {
+		// A step under the claim of its whole command is admitted as under a
+		// claim of its own, and leaves that one in place.
+		if root != s.spanned || ctx.Err() != nil || s.owner == nil || !s.owner.Current(s.priorRoot()) || !s.owner.Whole() {
+			return nil, delivery.Uncertain(settled.Unavailable)
+		}
+		return func() {}, nil
+	}
 	owner, err := s.Folders.Claim(root)
 	return s.own(ctx, owner, err)
+}
+
+// span claims the root for all the steps of one command. Between them nobody
+// else may bring anything in, and nor may anybody while a helper works on them.
+func (s *Service) span(ctx context.Context, root string) (func(), error) {
+	if root == "" || s.owner != nil || s.spanned != "" {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	leave, err := s.enter(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	s.spanned = root
+	return func() {
+		s.spanned = ""
+		leave()
+	}, nil
 }
 
 // own keeps a claim for the command that made it.
@@ -124,16 +149,42 @@ func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleRes
 		return nil, err
 	}
 	defer leave()
+	return s.settleOwned(ctx, command, nil, nil)
+}
+
+// Both startup and an explicit offline command enter once, retaining the
+// same delivery claim from their first observation through recovery.
+func (s *Service) settleOwned(ctx context.Context, command SettleCommand, prior *previous, vacant func() bool) (*SettleResult, error) {
 	marker, damaged := s.Updates.Marker(command.Root)
+	if prior != nil {
+		if damaged != nil {
+			return nil, unread(damaged)
+		}
+		// Reading the marker can block. Confirm the original processes still
+		// describe these records immediately before we touch any extractions.
+		if err := s.confirmPrevious(ctx, &start{SettleCommand: command}, *prior); err != nil {
+			return nil, err
+		}
+	}
+	// The explicit first import must still be vacant after the blocking
+	// observations above. Startup recovery keeps its existing authority.
+	if vacant != nil && (marker != nil || !vacant() || ctx.Err() != nil || !s.owner.Current(s.priorRoot())) {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {
 		if _, err := s.Cleanup(ctx, CleanupCommand{Root: command.Root}); err != nil {
 			return nil, err
 		}
 	}
+	if prior != nil && (s.cleanup == nil || s.cleanup.Root == nil || !s.cleanup.Complete() || ctx.Err() != nil || !s.owner.Current(s.cleanup.Root)) {
+		return nil, delivery.Uncertain(delivery.ExtractionUnconfirmed)
+	}
 	if marker != nil || damaged != nil {
 		// The marker may name a copy that a record is about to give up.
-		_, _ = s.settle(ctx, command, true)
+		if _, err := s.settle(ctx, command, true, prior); err != nil && prior != nil {
+			return nil, err
+		}
 	}
 	if damaged != nil {
 		return nil, unread(damaged)
@@ -143,7 +194,7 @@ func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleRes
 			return nil, err
 		}
 	}
-	return s.settle(ctx, command, false)
+	return s.settle(ctx, command, false, prior)
 }
 
 // unread is a record that could not be read: damaged, or for an unknown reason.
@@ -183,9 +234,9 @@ func (s *Service) unfence(root string, marker settled.Marker) error {
 }
 
 // settle does it. copies ends it behind the copy of a restart that did not begin.
-func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool) (*SettleResult, error) {
+func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool, prior *previous) (*SettleResult, error) {
 	at := &start{SettleCommand: command}
-	interrupted, err := s.read(ctx, at)
+	interrupted, err := s.read(ctx, at, prior)
 	if err != nil {
 		return nil, err
 	}
@@ -229,6 +280,9 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		}
 	}
 	if copies {
+		if prior != nil {
+			prior.advance(at)
+		}
 		return &SettleResult{Outcome: Idle}, nil
 	}
 	if at.kept.Operation != nil {
@@ -242,20 +296,35 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 	return s.offer(ctx, at)
 }
 
-// read reads the records and ends a download that no ready update came of.
-func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err error) {
+// readStart only observes records. Nothing is reconciled before they are admitted.
+func (s *Service) readStart(at *start) (err error) {
 	if at.intent, at.intentDigest, err = s.Records.PendingRecord(at.Root); err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	if at.pending, err = s.Updates.Restore(at.Root); err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	kept, record, err := s.Updates.Ready(at.Root)
 	if err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	if kept != nil {
 		at.ready, at.record, at.kept = true, record, *kept
+	}
+	return nil
+}
+
+// read checks the exact records it will use, before even reconciling a
+// download. An offline reader already saw the receipt behind any offer.
+func (s *Service) read(ctx context.Context, at *start, prior *previous) (interrupted bool, err error) {
+	if prior != nil {
+		if err := s.confirmPrevious(ctx, at, *prior); err != nil {
+			return false, err
+		}
+	} else if err := s.readStart(at); err != nil {
+		return false, err
+	}
+	if at.ready {
 		return false, nil
 	}
 	if at.intent != nil {
@@ -266,9 +335,14 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 			return false, err
 		}
 		interrupted = true
+		if prior != nil {
+			prior.pending, prior.written = "", 0
+		}
 	}
-	if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
-		return false, unread(err)
+	if prior == nil {
+		if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
+			return false, unread(err)
+		}
 	}
 	if at.receipt != nil {
 		at.kept = at.receipt.Kept
@@ -344,6 +418,25 @@ func (s *Service) installed(ctx context.Context, at *start, op release.Operation
 	return nil, nil
 }
 
+// A slow measurement, journal check or archive retirement can outlive
+// the record we admitted. Recheck before asking the repository to retire
+// only the same bytes under the original claim.
+func (s *Service) dropRestore(ctx context.Context, at *start) error {
+	current, err := s.Updates.Restore(at.Root)
+	if err != nil || current == nil || at.pending == nil || current.Digest == "" || current.Digest != at.pending.Digest || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.RestoreUnknown)
+	}
+	return s.Updates.DropRestore(at.Root, at.pending.Digest, s.owner)
+}
+
+func (s *Service) dropReady(ctx context.Context, at *start) error {
+	kept, record, err := s.Updates.Ready(at.Root)
+	if err != nil || kept == nil || record.Digest == "" || record.Digest != at.record.Digest || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.Unavailable)
+	}
+	return s.Updates.DropReady(at.Root, at.record.Digest, s.owner)
+}
+
 // unbegun gives up the record of a way back whose helper never started.
 func (s *Service) unbegun(ctx context.Context, at *start) error {
 	op := at.pending.Operation
@@ -361,7 +454,7 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	} else if journal.Phase != at.pending.Prior {
 		return mismatch
 	}
-	if s.Updates.DropRestore(at.Root) != nil {
+	if s.dropRestore(ctx, at) != nil {
 		return delivery.Uncertain(settled.Unavailable)
 	}
 	at.pending = nil
@@ -378,7 +471,11 @@ type PrepareCommand struct {
 }
 
 // PrepareResult is the digest of the preparation. It fences any later undo.
-type PrepareResult struct{ Record string }
+type PrepareResult struct {
+	Record    string
+	operation release.Operation
+	staged    delivery.Identity
+}
 
 // Prepare records ownership before moving the verified application. A lost answer leaves
 // recovery to startup, even if the caller still has the original ready record.
@@ -486,7 +583,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if err != nil || staged == nil || staged.Identity != source.Identity || !ownsDirectory() || ctx.Err() != nil {
 		return nil, unknown
 	}
-	return &PrepareResult{Record: at.record.Digest}, nil
+	return &PrepareResult{Record: at.record.Digest, operation: op, staged: staged.Identity}, nil
 }
 
 // UnprepareCommand identifies the preparation published before the copy.
@@ -540,7 +637,11 @@ func (s *Service) preparation(command UnprepareCommand) (*start, error) {
 type DispatchIntentCommand UnprepareCommand
 
 // DispatchIntentResult identifies the durable intent before any process is launched.
-type DispatchIntentResult struct{ Record string }
+type DispatchIntentResult struct {
+	Record    string
+	operation release.Operation
+	staged    delivery.Identity
+}
 
 // DispatchIntent consumes the preparation once. A lost result leaves settlement
 // to the next owner, never permission to start a helper or to try again.
@@ -581,7 +682,7 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 	if s.keep(at) != nil || ctx.Err() != nil || !same() {
 		return nil, unknown
 	}
-	return &DispatchIntentResult{Record: at.record.Digest}, nil
+	return &DispatchIntentResult{Record: at.record.Digest, operation: *at.kept.Operation, staged: *at.kept.Staged}, nil
 }
 
 // dispatched reads the last acknowledged launch record under the caller's claim.
@@ -616,6 +717,12 @@ type RecordSpawnResult struct{ Record string }
 // RecordSpawn holds the profile until publication finishes, even if the caller
 // leaves. An unanswered write can never be used to authorize the request.
 func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*RecordSpawnResult, error) {
+	return s.recordSpawn(ctx, cmd, nil)
+}
+
+// The closed parent binds both writes to the original operation and also
+// excludes a newly observed import, under this same delivery claim.
+func (s *Service) recordSpawn(ctx context.Context, cmd RecordSpawnCommand, expected *release.Operation) (*RecordSpawnResult, error) {
 	leave, err := s.enter(ctx, cmd.Root)
 	if err != nil {
 		return nil, err
@@ -638,9 +745,18 @@ func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*Rec
 		return nil, unknown
 	}
 	op := *at.kept.Operation
+	if expected != nil && *expected != op {
+		return nil, unknown
+	}
 	current := func() bool {
 		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.journaled(at.Root, op) {
 			return false
+		}
+		if expected != nil {
+			intent, _, err := s.Records.PendingRecord(cmd.Root)
+			if err != nil || intent != nil {
+				return false
+			}
 		}
 		pending, err := s.Updates.Restore(cmd.Root)
 		return err == nil && pending == nil && s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch) && ctx.Err() == nil
@@ -870,7 +986,7 @@ func (s *Service) close(ctx context.Context, at *start, op release.Operation, jo
 			return nil, unknown
 		}
 	}
-	if at.ready && s.Updates.DropReady(at.Root) != nil || at.pending != nil && s.Updates.DropRestore(at.Root) != nil {
+	if at.ready && s.dropReady(ctx, at) != nil || at.pending != nil && s.dropRestore(ctx, at) != nil {
 		return nil, unknown
 	}
 	result := &SettleResult{Outcome: Idle}
@@ -905,7 +1021,7 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		if _, err := s.Reclaim(ctx, ReclaimCommand{Root: at.Root, ID: at.kept.ID, Handle: at.kept.Handle, Manifest: at.manifest}); err != nil {
 			return nil, delivery.Uncertain(settled.ArchiveUnconfirmed)
 		}
-		if s.Updates.DropReady(at.Root) != nil {
+		if s.dropReady(ctx, at) != nil {
 			return nil, delivery.Uncertain(settled.Unavailable)
 		}
 		return &SettleResult{Outcome: Idle}, nil

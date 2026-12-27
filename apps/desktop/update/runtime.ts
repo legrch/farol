@@ -26,6 +26,7 @@ import {
   packageMatchesRelease,
   parseGithubReleaseManifest,
   parseRetainedGithubReleaseManifest,
+  replacementSourceManifest,
 } from "../../../src/modules/release/app/github-release";
 import type {
   GithubReleasePorts,
@@ -932,6 +933,14 @@ type SupervisedExecution = Readonly<{
 export async function observeSupervisedReadyUpdate(
   userData: string,
   expected: Readonly<{ recordSha256: string; buildId: string }>,
+  candidate?: Pick<
+    ReleaseManifest,
+    "buildId" | "archiveSha256" | "artifactSha256"
+  >,
+  inspectArchive?: (
+    handle: string,
+    manifest: Pick<RetainedReleaseManifest, "archiveSize" | "archiveSha256">,
+  ) => Promise<boolean>,
 ): Promise<boolean> {
   try {
     Digest.parse(expected.recordSha256);
@@ -948,14 +957,26 @@ export async function observeSupervisedReadyUpdate(
       },
     );
     const ready = Retained.parse(raw);
-    const manifest = parseRetainedGithubReleaseManifest(ready);
-    return readyMatches({
-      digest,
-      expectedDigest: expected.recordSha256,
-      manifestBuildId: manifest.ok ? manifest.value.buildId : null,
-      expectedBuildId: expected.buildId,
-      ready,
-      root,
+    const prior = replacementSourceManifest(ready, candidate);
+    if (
+      !prior ||
+      !readyMatches({
+        digest,
+        expectedDigest: expected.recordSha256,
+        manifestBuildId: prior.buildId,
+        expectedBuildId: expected.buildId,
+        ready,
+        root,
+      })
+    )
+      return false;
+    if (!inspectArchive) return true;
+    const directory = path.dirname(ready.handle);
+    await canonicalOwnedDirectory(path.dirname(directory), true);
+    await canonicalOwnedDirectory(directory, true);
+    return await inspectArchive(ready.handle, {
+      archiveSize: prior.archiveSize,
+      archiveSha256: prior.archiveSha256,
     });
   } catch {
     return false;

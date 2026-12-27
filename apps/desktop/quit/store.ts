@@ -1,8 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import {
+  requireRunMarker,
+  type RunWitness,
+} from "../../../src/apps/desktop/run-marker";
 import {
   QUIT_RECEIPT_FILE_NAME,
   serializeQuitReceipt,
@@ -116,16 +120,66 @@ export async function writeQuitReceipt(
   directory: string,
   receipt: QuitReceiptInput,
   at: string,
+  run?: RunWitness,
 ): Promise<void> {
   const serialized = serializeQuitReceipt(receipt, at);
-  await ensureRoot(directory);
-  const target = path.join(directory, QUIT_RECEIPT_FILE_NAME);
-  await assertReplaceableTarget(target);
-  const temporary = path.join(
+  if (run) await requireRunMarker(directory, run);
+  else await ensureRoot(directory);
+  const written = await writeRecord(
     directory,
-    `.${QUIT_RECEIPT_FILE_NAME}.${randomUUID()}.tmp`,
+    QUIT_RECEIPT_FILE_NAME,
+    serialized,
   );
+  if (!run || !receipt.drained || receipt.unconfirmed.length !== 0) return;
+
+  // Preserve the v1 receipt for older readers. The Go owner checks both
+  // identities, the exact receipt bytes, marker absence and process exit.
+  // An interrupted write leaves running.json in place.
+  await requireRunMarker(directory, run);
+  const companion =
+    JSON.stringify({
+      schema: 1,
+      marker: run.marker,
+      lastQuitSha256: createHash("sha256").update(serialized).digest("hex"),
+      stateDevice: run.stateDevice,
+      stateInode: run.stateInode,
+      quitDevice: written.device,
+      quitInode: written.inode,
+    }) + "\n";
+  await requireRecord(directory, QUIT_RECEIPT_FILE_NAME, written);
+  const closed = await writeRecord(directory, "last-closed.json", companion);
+  await requireRecord(directory, QUIT_RECEIPT_FILE_NAME, written);
+  await requireRecord(directory, "last-closed.json", closed);
+}
+
+type RecordIdentity = Readonly<{ device: string; inode: string }>;
+
+async function requireRecord(
+  directory: string,
+  name: string,
+  expected: RecordIdentity,
+): Promise<void> {
+  const named = await fs.lstat(path.join(directory, name), { bigint: true });
+  if (
+    !named.isFile() ||
+    String(named.dev) !== expected.device ||
+    String(named.ino) !== expected.inode ||
+    named.nlink !== 1n ||
+    (named.mode & 0o077n) !== 0n
+  )
+    stateError("QUIT_RECEIPT_CHANGED");
+}
+
+async function writeRecord(
+  directory: string,
+  name: string,
+  serialized: string,
+): Promise<RecordIdentity> {
+  const target = path.join(directory, name);
+  await assertReplaceableTarget(target);
+  const temporary = path.join(directory, `.${name}.${randomUUID()}.tmp`);
   let handle;
+  let temporaryOwned = false;
   try {
     handle = await fs.open(
       temporary,
@@ -137,15 +191,22 @@ export async function writeQuitReceipt(
           .O_CLOEXEC ?? 0),
       0o600,
     );
+    temporaryOwned = true;
+    await handle.chmod(0o600);
     await handle.writeFile(serialized, "utf8");
     await handle.sync();
+    const held = await handle.stat({ bigint: true });
+    const written = { device: String(held.dev), inode: String(held.ino) };
     await handle.close();
     handle = undefined;
+    await assertReplaceableTarget(target);
     await fs.rename(temporary, target);
-    await fs.chmod(target, 0o600);
+    temporaryOwned = false;
     await syncRoot(directory);
+    return written;
   } finally {
     await handle?.close().catch(() => undefined);
-    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    if (temporaryOwned)
+      await fs.rm(temporary, { force: true }).catch(() => undefined);
   }
 }

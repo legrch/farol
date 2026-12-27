@@ -245,3 +245,41 @@ func mustOpenDirectory(t *testing.T, path string) int {
 	t.Cleanup(func() { _ = unix.Close(fd) })
 	return fd
 }
+
+func TestNamedRequiresTheSameObjectAtTheOriginalName(t *testing.T) {
+	root := t.TempDir()
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	name := filepath.Join(root, "record")
+	file, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	check := func(want bool) {
+		t.Helper()
+		_, ok := Named(int(dir.Fd()), "record", int(file.Fd()))
+		if ok != want {
+			t.Fatal("unexpected match", ok)
+		}
+	}
+	check(true)
+	if err := os.Rename(name, name+".prior"); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if err := os.Symlink(name+".prior", name); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}

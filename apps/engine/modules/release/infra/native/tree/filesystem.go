@@ -445,8 +445,16 @@ func (s *inventory) document(ctx context.Context, root int, path string) (result
 		return nil, refuse(CodeIdentity)
 	}
 	var data []byte
-	_, e := s.read(ctx, parent, parts[len(parts)-1], rec.stat, &data)
-	return data, e
+	sum, e := s.read(ctx, parent, parts[len(parts)-1], rec.stat, &data)
+	if e != nil {
+		return nil, e
+	}
+	// The identity parser must receive the bytes that contributed to the
+	// accepted tree, even when both surrounding walks see the same file.
+	if !bytes.Equal(sum, rec.sum) {
+		return nil, refuse(CodeChanged)
+	}
+	return data, nil
 }
 func (v *Verifier) verify(ctx context.Context, parent, app int) (result Observation, failure error) {
 	p, e := held(ctx, parent)

@@ -26,6 +26,8 @@ var retirementOrigins = map[string]string{
 	"download-pending":     intentFile,
 	"ready-exchange":       exchangeFile,
 	"retiring-interrupted": retiringInterrupted,
+	"ready":                readyFile,
+	"restore-pending":      restoreFile,
 }
 
 var retirementForm = regexp.MustCompile(`^\.retiring-record-([a-z-]+)-[0-9a-f]{32}$`)
@@ -82,14 +84,14 @@ func (r *Repo) fenced(directory *os.File) bool {
 // ended process was retiring. The lock proves that it ended. A cancelled caller, or
 // one that began in another folder, changes nothing.
 func (r *Repo) Recover(ctx context.Context, root string, started *lease.Place) (repo.DeliveryOwner, error) {
-	held, err := lock(root)
+	held, err := r.lock(root)
 	if err != nil {
 		return nil, err
 	}
 	current := func() bool { return ctx.Err() == nil && held.Current(started) }
 	if !current() {
 		err = errChanged
-	} else if err = r.putBack(root, held.updates, current); err == nil && (!current() || r.fenced(held.updates)) {
+	} else if err = r.putBack(root, held.updates, current); err == nil && (!current() || !held.Whole()) {
 		err = errChanged
 	}
 	if err != nil {
@@ -131,6 +133,15 @@ func (r *Repo) putBack(root string, directory *os.File, current func() bool) err
 		if ready, pending, ok = r.cutExchange(at, root, data); !ok {
 			return errChanged
 		}
+	case readyFile, restoreFile:
+		if origin == readyFile {
+			_, err = codec.DecodeRetained(data)
+		} else {
+			_, err = codec.DecodeRestore(data)
+		}
+		if err != nil || !r.absentIn(at, origin) {
+			return errors.Join(errChanged, err)
+		}
 	case retiringInterrupted:
 		if _, err := codec.DecodeDownload(data); err != nil {
 			return errors.Join(errChanged, err)
@@ -155,7 +166,6 @@ func (r *Repo) putBack(root string, directory *os.File, current func() bool) err
 			raw, _, err := Read(at, intentFile)
 			return err == nil && raw != nil && digestOf(raw) == pending && r.readyMatches(at, ready) && current()
 		}
-		trace.Step("retire " + exchangeFile)
 		if err := r.retireWitness(directory, exchangeFile, digest, same); err != nil {
 			return err
 		}
@@ -205,6 +215,11 @@ func (r *Repo) cutExchange(at int, root string, displaced []byte) (ready, pendin
 		id, ok := replaceable(data, root)
 		return ok && id != intent.Download.ID
 	}
-	ok = isNew(displaced) && isOld(offered) || isOld(displaced) && isNew(offered)
+	// The surviving offer must be one that a start admits, whichever it is.
+	exchanged := func(before, after []byte) bool {
+		_, _, ok := replacementSource(before, after)
+		return ok && isOld(before) && isNew(after)
+	}
+	ok = exchanged(offered, displaced) || exchanged(displaced, offered)
 	return digestOf(offered), digestOf(raw), ok
 }

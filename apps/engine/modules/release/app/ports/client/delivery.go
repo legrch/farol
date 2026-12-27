@@ -5,6 +5,8 @@ import (
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
 // DeliveryProcesses reads the process table.
@@ -29,3 +31,57 @@ type DeliverySlot interface {
 
 // DeliveryImage holds the image whose tools judge the next package.
 type DeliveryImage interface{ Select(delivery.Image) }
+
+// ImportImage also holds the independent approval for this exact archive.
+// The running desktop image cannot authorize local import.
+type ImportImage interface {
+	DeliveryImage
+	Approves(context.Context, delivery.Image, selection.Manifest) bool
+	Retains(context.Context) bool
+}
+
+// OfflineOwner borrows a single existing profile, its promotion lease and
+// the application slot. Matching paths alone are not evidence of ownership.
+type OfflineOwner interface {
+	OfflineOwnership(ctx context.Context, root, slot string) (updater.ClosedOwnership, error)
+	LegacyTasks(context.Context) (count int, newestNanos int64, err error)
+	ObserveOffline(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
+}
+
+// OfflinePreservation saves the source and confirmed closed profile once,
+// before recovery can change either. Verify checks the very same saved pair.
+type OfflinePreservation interface {
+	Preserve(ctx context.Context, root, slot string, source release.Build, proof updater.Closure) error
+	Verify(context.Context) error
+}
+
+// LocalUpdateOwner derives the physical paths and the source identity from
+// the same lifetime claim used during recovery.
+type LocalUpdateOwner interface {
+	OfflineOwner
+	// CheckVacant refuses existing update or repair intents before a new
+	// import. Only their original recovery path may settle them.
+	CheckVacant(ctx context.Context, root, slot string) error
+	LocalSource(ctx context.Context, expected release.Build) (home, root, slot string, running selection.Running, err error)
+	LeaseIdentity(context.Context) (release.HelperIdentity, error)
+	// Enclose leaves a claim of the command with its owner, once. The owner runs
+	// release after the helper that it started has ended, however the command
+	// ended before that. On an error nothing was taken over.
+	Enclose(ctx context.Context, release func()) error
+}
+
+// LocalBackup observes the held claims through the transfer of the two leases.
+// The saved pair outlives the original installed application.
+type LocalBackup interface {
+	OfflinePreservation
+	Observe(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
+	VerifySaved(context.Context) error
+	CheckInventory(context.Context) error
+	RecoveryID() string
+	ProfileDigest() string
+}
+
+type LocalImage interface {
+	ImportImage
+	Image() delivery.Image
+}

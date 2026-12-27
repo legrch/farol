@@ -117,7 +117,7 @@ describe("readyMatches", () => {
     ready: {
       operation: null,
       downloadId: "2".repeat(32),
-      handle: `/root/download-${"2".repeat(32)}/archive`,
+      handle: `/root/download-${"2".repeat(32)}/github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip`,
     },
     root: "/root",
   };
@@ -140,6 +140,22 @@ describe("readyMatches", () => {
       { archiveReleased: true },
       { downloadId: undefined },
       { handle: "/root/elsewhere/archive" },
+      { downloadId: "a".repeat(32) },
+      { handle: ready.handle.replace("3f0c4a52", "3F0C4A52") },
+      { handle: ready.handle.replace("-4b6f-", "-1b6f-") },
+      {
+        handle: ready.handle.replace(
+          "github-updates/",
+          "nested/github-updates/",
+        ),
+      },
+      {
+        handle: ready.handle.replace(
+          "github-updates/",
+          "extra/../github-updates/",
+        ),
+      },
+      { handle: path.join(path.dirname(ready.handle), "original.zip") },
     ])
       expect(readyMatches({ ...input, ready: { ...ready, ...over } })).toBe(
         false,

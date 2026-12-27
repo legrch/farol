@@ -5,6 +5,21 @@ import { createQuitExit } from "./exit";
 import { createRecordGate } from "./gate";
 
 describe("record gate", () => {
+  it("arbitrates Force Quit and drained removal once, including a late record", () => {
+    const forced = createRecordGate();
+    expect(forced.claimForce()).toBe(true);
+    expect(forced.claimRemoval()).toBe(false);
+    expect(forced.claimForce()).toBe(false);
+    const draining = createRecordGate();
+    expect(draining.claimRemoval()).toBe(true);
+    expect(draining.claimForce()).toBe(false);
+    expect(draining.claimRemoval()).toBe(false);
+    const expired = createRecordGate();
+    expired.observe({ stage: "record-end", result: "timed-out" });
+    expect(expired.claimRemoval()).toBe(false);
+    expect(expired.claimForce()).toBe(true);
+  });
+
   it("is complete only for a recorded result with the marker removed", () => {
     const gate = createRecordGate();
     expect(gate.complete()).toBe(false);

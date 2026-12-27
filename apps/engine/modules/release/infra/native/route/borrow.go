@@ -34,10 +34,13 @@ func (c borrowContext) Err() error {
 // It grants no authority. Callers must not invoke it concurrently or from
 // asynchronous work. After callback return it refuses before any I/O.
 func (f Files) Reverify(ctx context.Context) error {
-	if ctx == nil || f.scope == nil {
+	return f.scope.reverify(ctx)
+}
+
+func (s *borrowScope) reverify(ctx context.Context) error {
+	if ctx == nil || s == nil {
 		return dependencyFailure(ctx)
 	}
-	s := f.scope
 	if !s.mu.TryLock() {
 		return combine(failure(CodeBorrow, false, nil), contextFailure(ctx))
 	}

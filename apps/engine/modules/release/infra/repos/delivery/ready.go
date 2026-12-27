@@ -4,10 +4,11 @@ package delivery
 
 import (
 	"bytes"
-	"errors"
-
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"os"
+
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -15,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/pkg/durable"
+	"github.com/legrch/farol/pkg/trace"
 	"golang.org/x/sys/unix"
 )
 
@@ -70,15 +72,20 @@ func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Int
 	}
 	defer func() { _ = directory.Close() }()
 	at := int(directory.Fd())
+	if !r.admitted(directory) {
+		return "", errChanged
+	}
 	temporary := readyFile + "." + r.ID()[:24]
+	trace.Step("write " + readyFile)
 	file, err := r.system.create(at, temporary)
 	if err != nil {
 		return "", err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		if !sameIntent(at, expected) {
+		if !sameIntent(at, expected) || !r.admitted(directory) {
 			err = errChanged
 		} else {
+			trace.Step("rename " + readyFile)
 			err = publishFresh(at, temporary)
 		}
 	}
@@ -130,8 +137,20 @@ func (r *Repo) SettlePair(root, pending, ready string, owner repo.DeliveryOwner)
 	return r.settleRecord(root, pending, ready, owner)
 }
 
+func claimed(dir *os.File, owner repo.DeliveryOwner) bool {
+	var st unix.Stat_t
+	return unix.Fstat(int(dir.Fd()), &st) == nil && owner.Current(&lease.Place{Path: dir.Name(), Device: uint64(st.Dev), Inode: st.Ino})
+}
+
 func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwner) error {
-	if owner == nil || pending == "" {
+	return r.retireRecord(root, intentFile, pending, owner, func(at int) bool { return r.readyMatches(at, record) })
+}
+
+// retireRecord compares the admitted bytes before moving the name and
+// verifies the actual displaced file before unlinking it. A paired record
+// must remain unchanged across the operation, including the final sync.
+func (r *Repo) retireRecord(root, name, digest string, owner repo.DeliveryOwner, paired func(int) bool) error {
+	if owner == nil || digest == "" {
 		return errChanged
 	}
 	dir, err := stage.Private(root)
@@ -140,23 +159,18 @@ func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwn
 	}
 	defer dir.Close()
 	at := int(dir.Fd())
-	var st unix.Stat_t
-	if unix.Fstat(at, &st) != nil {
+	current := func() bool { return claimed(dir, owner) && (paired == nil || paired(at)) }
+	raw, _, err := Read(at, name)
+	if err != nil || raw == nil || digestOf(raw) != digest || !current() {
 		return errChanged
 	}
-	place := &lease.Place{Path: root, Device: uint64(st.Dev), Inode: st.Ino}
-	current := func() bool { return owner.Current(place) && r.readyMatches(at, record) }
-	raw, _, err := Read(at, intentFile)
-	if err != nil || raw == nil || digestOf(raw) != pending || !current() {
-		return errChanged
-	}
-	if err = r.retireWitness(dir, intentFile, pending, current); err != nil {
+	if err = r.retireWitness(dir, name, digest, current); err != nil {
 		return err
 	}
 	if err = r.system.sync(dir); err != nil {
 		return err
 	}
-	if !r.settledPair(at, record) || !owner.Current(place) {
+	if !r.absentIn(at, name) || !current() {
 		return errChanged
 	}
 	return nil

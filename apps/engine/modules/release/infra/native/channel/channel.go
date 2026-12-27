@@ -309,10 +309,10 @@ func (c *Channels) Emit(ctx context.Context, until time.Time, frame []byte) erro
 	if len(frame) >= 1 && len(frame) <= maxFrame {
 		frame = append([]byte(nil), frame...)
 	}
-	return c.state.emit(ctx, until, frame)
+	return c.state.emit(ctx, until, frame, maxFrame)
 }
 
-func (c *channelState) emit(ctx context.Context, until time.Time, frame []byte) (err error) {
+func (c *channelState) emit(ctx context.Context, until time.Time, frame []byte, limit int) (err error) {
 	o, err := c.begin(true)
 	if err != nil {
 		return err
@@ -339,7 +339,7 @@ func (c *channelState) emit(ctx context.Context, until time.Time, frame []byte) 
 		c.ackErr = err
 		c.mu.Unlock()
 	}()
-	if len(frame) < 1 || len(frame) > maxFrame {
+	if len(frame) < 1 || len(frame) > limit {
 		return failure("ack_size", false)
 	}
 	var lastErr error

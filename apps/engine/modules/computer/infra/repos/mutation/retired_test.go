@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	"golang.org/x/sys/unix"
 )
 
@@ -309,4 +311,52 @@ func TestRetiredRecordsAreBounded(t *testing.T) {
 		t.Fatal("a reading that was cut short is settled")
 	}
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
+}
+
+// Exercise the old record codec through the same admission as a closed
+// update. An ambiguous earlier mutation must not become safe on a reread.
+func TestClosedDrainObservesRetiredMutationRecords(t *testing.T) {
+	_, _, prepared := fixture()
+	for name, state := range map[string]*domain.State{
+		"prepared":  prepared,
+		"unknown":   refused(t, prepared, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
+		"completed": completed(t, prepared),
+	} {
+		t.Run(name, func(t *testing.T) {
+			records, dir := retiredRoot(t)
+			if err := os.Chmod(records.Root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			key, raw := line(t, state)
+			put(t, dir, key, raw)
+			files, err := fencerepo.ForDrain(records.Root, func() error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, err := fencesvc.DrainClosed(t.Context(), files, records, time.Now)
+			if (err == nil) != (name == "completed") {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, key)); err != nil || !bytes.Equal(got, raw) {
+				t.Fatal("retired record changed", err)
+			}
+			if held == nil {
+				return
+			}
+			defer func() {
+				if err := held.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			otherKey, pending := line(t, prepared)
+			put(t, dir, otherKey, pending)
+			if held.Check(t.Context()) == nil {
+				t.Fatal("new work admitted")
+			}
+			put(t, dir, key, raw)
+			if held.Check(t.Context()) == nil {
+				t.Fatal("recovered a spent admission")
+			}
+		})
+	}
 }

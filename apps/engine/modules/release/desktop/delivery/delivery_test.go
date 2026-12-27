@@ -102,22 +102,25 @@ func (unpacked) Remove() error { return nil }
 // machine is a disk and a process table that say yes. No record is there.
 type machine struct{}
 
-func (machine) Pending(string) (*delivery.Intent, error)       { return nil, nil }
-func (machine) Begin(string, delivery.Intent) error            { return nil }
-func (machine) Settle(string) error                            { return nil }
-func (machine) Interrupt(string, delivery.Intent, int64) error { return nil }
-func (machine) Offer(string, delivery.Ready) (string, error)   { return digest, nil }
+func (machine) Pending(string) (*delivery.Intent, error) { return nil, nil }
+func (machine) Begin(string, delivery.Intent) error      { return nil }
+func (machine) Settle(string) error                      { return nil }
+func (machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string, string) error {
+	return nil
+}
+func (machine) Offer(string, delivery.Ready) (string, error) { return digest, nil }
 func (machine) Publisher(string) installdomain.SignedRecords {
 	return installdomain.SignedRecords{}
 }
-func (machine) Offered(string) bool                        { return false }
-func (machine) Fence(string, string) error                 { return nil }
-func (machine) NoRoom(error) bool                          { return false }
-func (m machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
+func (machine) Offered(string) bool                                 { return false }
+func (machine) FenceOwned(string, string, repo.DeliveryOwner) error { return nil }
+func (machine) NoRoom(error) bool                                   { return false }
+func (m machine) Claim(string) (repo.DeliveryOwner, error)          { return m, nil }
 func (m machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOwner, error) {
 	return m, nil
 }
 func (machine) Current(*lease.Place) bool { return true }
+func (machine) Whole() bool               { return true }
 func (machine) Release()                  {}
 
 func (machine) Make(string, string) (delivery.Identity, error)   { return delivery.Identity{}, nil }
@@ -162,7 +165,7 @@ func (w *world) desktop(t *testing.T) *desktop {
 	t.Helper()
 	m := machine{}
 	return &desktop{t: t, Adapter: New(owner.New(owner.Dependencies{
-		Search: w, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
+		Search: w, Fresh: m, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
 	}), sweep.New(images{w: w}))}
 }
@@ -311,3 +314,15 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 
 func (machine) PendingRecord(string) (*delivery.Intent, string, error)      { return nil, "", nil }
 func (machine) SettlePair(string, string, string, repo.DeliveryOwner) error { return nil }
+
+func (m machine) GuardFolders(repo.DeliveryOwner, string, string) repo.PendingFolders { return m }
+
+func (m machine) ForOwner(repo.DeliveryOwner) repo.FreshOffers        { return m }
+func (m machine) ReserveNew(root string, value delivery.Intent) error { return m.Begin(root, value) }
+func (machine) OwnedDigest(string, delivery.Intent) string            { return digest }
+func (m machine) OfferNew(root string, value delivery.Ready, _ delivery.Intent) (string, error) {
+	return m.Offer(root, value)
+}
+func (m machine) SettleNew(root string, _ delivery.Intent, _ string, _ repo.DeliveryOwner) error {
+	return m.Settle(root)
+}

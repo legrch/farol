@@ -242,12 +242,12 @@ func TestOwnedHandoffConsumesEveryUncertainAttempt(t *testing.T) {
 				}
 				return errors.New("closed pipe")
 			}
-			err = StartOwned(ctx, promotion, slot, start, confirm, send)
+			err = StartOwned(ctx, promotion, slot, promotion.owner.filePin.identity(), start, confirm, send)
 			var unknown *Failure
 			if !errors.As(err, &unknown) || !unknown.UpdaterUnknown() {
 				t.Fatalf("expected unknown: %v", err)
 			}
-			if StartOwned(t.Context(), promotion, slot, start, confirm, send) == nil || starts != 1 || checks > 1 {
+			if StartOwned(t.Context(), promotion, slot, promotion.owner.filePin.identity(), start, confirm, send) == nil || starts != 1 || checks > 1 {
 				t.Fatal("replayed attempt")
 			}
 			if step == "write lost" || step == "write late" {
