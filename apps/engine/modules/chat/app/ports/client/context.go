@@ -53,4 +53,6 @@ type ContextFences interface {
 	Reconcile(context.Context, []FencedSummary) error
 	// Release takes down every fence of a task that is gone.
 	Release(ctx context.Context, taskID string) error
+	// Standing says whether any fence record stands.
+	Standing(ctx context.Context) (bool, error)
 }

@@ -19,37 +19,23 @@ afterEach(() =>
 
 function fixture(owner: object = {}, agentInputs = "/nonexistent") {
   const route = { dispose: vi.fn() };
-  const connectContextSession = vi.fn(() => ({
-    poll: async () => undefined,
-    open: async () => ({ status: "done", value: null }),
-    delete: async () => ({ status: "done", value: { status: "done" } }),
-  }));
+  const deleteContext = vi.fn(async () => "deleted" as const);
   const thread = assembleTaskThread({
-    contextOwnerId: "owner",
-    contextProviderProfileId: "profile",
-    contextModel: "model",
-    owner,
+    owner: { deleteContext, ...owner },
     liveTaskRoutes: new Map([["task", route]]),
     agentInputs: () => agentInputs,
-    connectContextSession,
   } as unknown as ThreadAssemblyPorts);
-  return { thread, route, connectContextSession };
+  return { thread, route, deleteContext };
 }
 
 describe("task thread assembly", () => {
-  it("opens no context session by being built", () => {
-    const { connectContextSession } = fixture();
-    expect(connectContextSession).not.toHaveBeenCalled();
-  });
-
-  it("deletes a closed task's context from a store this launch left alone", async () => {
+  it("asks Go to remove a closed task's context, after the removal", async () => {
     const answered = async (value: unknown) => ({ status: "done", value });
-    const { thread, route, connectContextSession } = fixture({
+    const { thread, route, deleteContext } = fixture({
       ref: () => ({}),
       steps: () => answered(["remove", "context", "route"]),
       close: () => answered(null),
     });
-    thread.contextHost.leaveContextStore();
 
     await expect(
       thread.taskLifecycle.close("task", {
@@ -62,7 +48,7 @@ describe("task thread assembly", () => {
       ok: true,
       contextDeletion: "deleted",
     });
-    expect(connectContextSession).toHaveBeenCalledOnce();
+    expect(deleteContext).toHaveBeenCalledExactlyOnceWith("task");
     expect(route.dispose).toHaveBeenCalledOnce();
   });
 
@@ -93,7 +79,6 @@ describe("task thread assembly", () => {
         },
         inputs,
       );
-      thread.contextHost.leaveContextStore();
       await expect(
         thread.taskLifecycle.close("task", {
           closed: false,

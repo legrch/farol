@@ -18,7 +18,7 @@ import { createAgentRecords } from "./agent";
 import { createRemoteTaskOwner } from "./remote";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
-import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
+import { assembleTaskThread } from "./thread";
 
 // The task state and its hosts: the task owner and the tasks' routes, the
 // route, surface and command owners (each built once on first use) and what a
@@ -28,48 +28,43 @@ import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
 type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
-export type TaskAssemblyPorts = Pick<
-  ThreadAssemblyPorts,
-  "contextOwnerId" | "contextProviderProfileId" | "contextModel" | "agentInputs"
-> &
-  Readonly<{
-    /** A task changed: Go is told whether one still owes an Agent's result. */
-    agentChanged: () => void;
-    // The Go core, which owns the live tasks; null while there is none.
-    desktopGoCore: () => Pick<
-      DesktopGoCore,
-      "liveTasks" | "connectContextSession" | "lifetime"
-    > | null;
-    env: Readonly<Record<string, string | undefined>>;
-    demoMode: boolean;
-    expectedTasks: DemoPorts["expectedTasks"];
-    activeDesktopIdentity: RoutePorts["activeDesktopIdentity"];
-    displayProductName: string;
-    runtimeEnvironment: string;
-    window: () => ReturnType<RoutePorts["window"]> &
-      ReturnType<SurfacePorts["currentWindow"]>;
-    chatGptHomeUrl: () => string;
-    chatGptE2eOrigin: () => string | null;
-    chatGptRoute: () => unknown;
-    desktopAdmission: () => ReturnType<
-      DispatchAssemblyPorts["desktopAdmission"]
-    > &
-      SurfacePorts["desktopAdmission"];
-    selectedTaskId: () => string;
-    setSelectedTaskId: (value: string) => void;
-    setSection: (value: SurfaceSection) => void;
-    setShellOverlay: (value: ShellOverlay) => void;
-    setSetupOpen: (value: boolean) => void;
-    taskSurfaceFailures: () => Map<string, string>;
-    applyLayout: () => void;
-    publishLayout: () => void;
-    focusForLayoutAfterRendererCommit: () => void;
-    publishTaskSurfaceStatus: SurfacePorts["publishTaskSurfaceStatus"];
-    chatGptWindowPresentationOption: RoutePorts["chatGptWindowPresentationOption"];
-    liveChatGptSurfaceFactory: RoutePorts["liveChatGptSurfaceFactory"];
-    chatGptTaskAdmissionReady: () => boolean;
-    operationsStore: () => Parameters<typeof observeOperation>[0];
-  }>;
+export type TaskAssemblyPorts = Readonly<{
+  // Where an earlier version kept the inputs of its Agents.
+  agentInputs: () => string;
+  /** A task changed: Go is told whether one still owes an Agent's result. */
+  agentChanged: () => void;
+  // The Go core, which owns the live tasks; null while there is none.
+  desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
+  env: Readonly<Record<string, string | undefined>>;
+  demoMode: boolean;
+  expectedTasks: DemoPorts["expectedTasks"];
+  activeDesktopIdentity: RoutePorts["activeDesktopIdentity"];
+  displayProductName: string;
+  runtimeEnvironment: string;
+  window: () => ReturnType<RoutePorts["window"]> &
+    ReturnType<SurfacePorts["currentWindow"]>;
+  chatGptHomeUrl: () => string;
+  chatGptE2eOrigin: () => string | null;
+  chatGptRoute: () => unknown;
+  desktopAdmission: () => ReturnType<
+    DispatchAssemblyPorts["desktopAdmission"]
+  > &
+    SurfacePorts["desktopAdmission"];
+  selectedTaskId: () => string;
+  setSelectedTaskId: (value: string) => void;
+  setSection: (value: SurfaceSection) => void;
+  setShellOverlay: (value: ShellOverlay) => void;
+  setSetupOpen: (value: boolean) => void;
+  taskSurfaceFailures: () => Map<string, string>;
+  applyLayout: () => void;
+  publishLayout: () => void;
+  focusForLayoutAfterRendererCommit: () => void;
+  publishTaskSurfaceStatus: SurfacePorts["publishTaskSurfaceStatus"];
+  chatGptWindowPresentationOption: RoutePorts["chatGptWindowPresentationOption"];
+  liveChatGptSurfaceFactory: RoutePorts["liveChatGptSurfaceFactory"];
+  chatGptTaskAdmissionReady: () => boolean;
+  operationsStore: () => Parameters<typeof observeOperation>[0];
+}>;
 
 export function assembleTasks(ports: TaskAssemblyPorts) {
   const { env, demoMode, window, chatGptHomeUrl } = ports;
@@ -163,6 +158,11 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     await taskOwner.open();
   }
 
+  // What came of it shows in the tasks; a connector start asks Go itself.
+  async function recoverTaskContexts(): Promise<void> {
+    await taskOwner.recover();
+  }
+
   function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
     return taskOwner.seal(deadlineAt);
   }
@@ -205,17 +205,9 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   });
 
   const thread = assembleTaskThread({
-    contextOwnerId: ports.contextOwnerId,
-    contextProviderProfileId: ports.contextProviderProfileId,
-    contextModel: ports.contextModel,
     owner: taskOwner,
-    connectContextSession: (callbacks) =>
-      ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
-    observeLaunch: () => ports.desktopGoCore()?.lifetime.observe() ?? null,
-    tasksLoaded: taskOwner.loaded,
     liveTaskRoutes,
     agentInputs: ports.agentInputs,
-    publishTasksState,
   });
 
   const { runProductTaskCommand } = assembleTaskDispatch({
@@ -251,9 +243,9 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     taskMutations,
     codexAgentOperationActive: agentRecords.agentResultOwed,
     recoverAgentRecord: agentRecords.recoverAgentRecord,
-    contextHost: thread.contextHost,
     productTasksState,
     initializeLiveTaskState,
+    recoverTaskContexts,
     closeLiveTaskSaves,
     createManagedChatGptRoute,
     taskFailure,

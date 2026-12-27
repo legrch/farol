@@ -150,11 +150,12 @@ could not confirm holds the update. It does not drain, so an aborted update
 leaves the tasks usable. A run that was not given the tasks (no Go core, open
 refused, or a route that could not be built) and whose open was not unknown
 sends no change and does not hold an update, so that a build which cannot open
-the tasks can be replaced; `update/obligations.ts` still reads the file for
+the tasks can be replaced; a recovery under way or of unknown outcome does; `update/obligations.ts` still reads the file for
 owed work.
 
 Quit waits, within one deadline, for the queued commands, sends
-`task.registry.drain` as the last one, and only then closes the core. A save that
+`task.registry.drain` as the last one, waits for a recovery under way, and only
+then closes the core. A save that
 did not end, a lost answer and a report still owed are recorded as unconfirmed,
 `live-task-saves`. A Cancel of a page's work takes a ticket; the
 route is asked for the page-turn epoch the Cancel saw and clicks nothing at
@@ -228,8 +229,27 @@ stored file from `open` to the end of the run. It holds the
 committed state in memory and takes one change at a time: the domain gives the
 next state, the repository saves it, and only then is it what the service holds
 and answers. A change that leaves the file as it is saves nothing. The adapter is
-`desktop/registry`; none of its methods is concurrent, so answers leave in the
-order of their revisions.
+`desktop/registry`; no `task.registry.*` method is concurrent, so their answers
+leave in the order of their revisions.
+
+`task.context.recover` and `task.context.delete` are the two that are concurrent:
+both may wait 30 seconds for the execution fence, and a recovery that could not
+have it 30 more for the sentinel, so the desktop gives them 75 and loses one that
+is late alone. It asks again, as a new call, for one that Go had no room to run. A
+late recovery is unknown until its answer comes: the desktop then reads the tasks
+again, and until then counts them as unsaved, so that no update begins and Quit
+waits for it within its deadline. `recover` asks Chat through `infra/peer` for
+what an earlier version kept of the tasks' conversations
+([Chat](../chat/README.md)), writes each task's context that changed and answers
+the state; a context that cannot be read is shown blocked. A save of unknown
+outcome ends it as unknown. A refusal gives no tasks and says nothing of the
+contexts: with a registry that is not open the recovery runs all the same, and the
+engine keeps what it concluded. The contexts of closed tasks are swept only where
+the file held tasks when it was opened: what this run added to a file that was
+never written does not make it name the tasks of earlier runs. `delete` removes that
+of one task, and only of one that is no longer in the registry. The registry's
+seal lets neither start, cancels and joins one under way, and nothing is written
+after it.
 
 Go reads one request after the other, so any request waits behind a running
 save. A `read`, `steps` or `task.model.resolve` that is not

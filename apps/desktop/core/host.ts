@@ -33,10 +33,6 @@ import { UpdateChannel } from "../bridge/channel.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
 import { PreparedTaskBridge } from "../bridge/prepared.ts";
 import { RetainedConversationBridge } from "../bridge/retained.ts";
-import {
-  ContextSessionBridge,
-  type ContextSessionCallbacks,
-} from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import { SettingsDocuments } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
@@ -187,7 +183,6 @@ export class DesktopGoCore {
   readonly preparedTasks: PreparedTaskBridge;
   // The saved ChatGPT conversation, which Go alone reads and writes.
   readonly retainedConversation: RetainedConversationBridge;
-  private contextSession: ContextSessionBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
   private readonly sessionId = randomUUID();
@@ -238,18 +233,6 @@ export class DesktopGoCore {
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
-  }
-  // The one bridge of this client to Go's context owner: a second consumer would
-  // take items of the first. Closing the core ends its polling.
-  connectContextSession(
-    callbacks: ContextSessionCallbacks,
-  ): ContextSessionBridge {
-    if (this.contextSession) {
-      throw new Error("CONTEXT_SESSION_ALREADY_CONNECTED");
-    }
-    this.contextSession = new ContextSessionBridge(this.client, callbacks);
-    if (this.closeResult) void this.contextSession.close();
-    return this.contextSession;
   }
   connectBrowser(connection: DesktopBrowserConnection): void {
     if (this.browser || this.closeResult)
@@ -611,9 +594,6 @@ export class DesktopGoCore {
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
-    // No further poll leaves. The one that is out returns when Go seals its
-    // contexts, and is joined before EOF wherever the other polls are.
-    const contextPolled = this.contextSession?.close();
     // No poll of the updater may be out when Go quiesces and loses the pipe. A
     // core that is only released is asked nothing, and is not waited for.
     if (retire) await this.updates.end();
@@ -638,7 +618,6 @@ export class DesktopGoCore {
         const publication = acceptRetirementPrepared(handoffId, prepared);
         // Go has stopped idle polls after actual owner retirement. Preserve the
         // pipe for explicit ACK; do not use transport loss to stop this pump.
-        await contextPolled;
         await this.connection.unfollow();
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
@@ -685,7 +664,6 @@ export class DesktopGoCore {
         // Native quiescence wakes reciprocal reads without losing their replies.
         // Join every poll before EOF can cancel a still-writing Go poll worker.
         await Promise.all([
-          contextPolled,
           this.pump?.stop(),
           this.documents.stop(),
           this.connection.unfollow(),

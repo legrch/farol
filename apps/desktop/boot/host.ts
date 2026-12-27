@@ -33,7 +33,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
   const authority: AuthorityStep = composeAuthority(base, {
     desktopAdmission: () => services.desktopAdmission,
     codexAgentOperationActive: () => tasks.codexAgentOperationActive(),
-    fenceRecovery: () => tasks.contextHost.recovery.get(),
     installedUpdates: () => services.installedUpdates,
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });

@@ -3,12 +3,10 @@ import path from "node:path";
 import type { DesktopFactsBridge, EntryKind } from "../bridge/facts";
 import type {
   ComputerDesktopFactsRequest,
-  ComputerDesktopFence,
   ComputerDesktopResources,
 } from "../bridge/wire";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
-import type { SummaryFenceRecovery } from "../recovery/fence";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of
 // the authority, a start, a task and an edit from it, and admits none
@@ -38,21 +36,6 @@ export type DesktopFactsPorts = Readonly<{
 const resendMillis = 100;
 const pause = () =>
   new Promise<void>((resolve) => setTimeout(resolve, resendMillis));
-
-/** The launch recovery of the execution fence, as Go reads it. */
-export function fenceFact(
-  recovery: SummaryFenceRecovery | null,
-): ComputerDesktopFence | undefined {
-  if (recovery === null) return undefined;
-  if (recovery.status === "reconciled" || recovery.status === "untouched") {
-    return { status: recovery.status };
-  }
-  return {
-    status: recovery.status,
-    code: recovery.code,
-    ...("held" in recovery ? { held: recovery.held } : {}),
-  };
-}
 
 /** The running app's execution resources, which Go confirms before a start. */
 export function resourcesFact(
@@ -101,20 +84,17 @@ export function measureFacts(
       configurationRequests: number;
     }>;
     agent: () => boolean;
-    fence: () => SummaryFenceRecovery | null;
     app: () => Omit<AppResources, "home">;
   }>,
 ): DesktopFacts | null {
   if (!desktop.core || desktop.home === null) return null;
   const admission = desktop.admission();
-  const fence = fenceFact(desktop.fence());
   return {
     quit: admission.quitInProgress,
     update: admission.installedUpdateAdmission,
     agent: desktop.agent(),
     configuring: admission.configurationRequests > 0,
     fresh: desktop.core.independentSession,
-    ...(fence ? { fence } : {}),
     resources: resourcesFact({ ...desktop.app(), home: desktop.home }),
   };
 }

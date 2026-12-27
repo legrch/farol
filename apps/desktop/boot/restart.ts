@@ -34,7 +34,7 @@ export function composeRestart(
   sequence: Sequence,
 ): Replacement<DesktopGoCore> {
   const { cells } = base;
-  const { desktopAdmission, contextHost } = done;
+  const { desktopAdmission } = done;
   const { proceed } = sequence;
   // Whatever the first start was, the engine before this one drained nothing.
   const admission = { ...first, freshStartup: true };
@@ -93,7 +93,6 @@ export function composeRestart(
         done.lostChat.engineReplaced();
         done.connectorHost.lifetime.engineReplaced();
         cells.work.edit.set(null);
-        contextHost.forgetController();
         cells.connector.runtime.get()?.reset(old);
       },
       start: (spawning, exited) =>
@@ -112,11 +111,7 @@ export function composeRestart(
       records: () =>
         recoverWithin(RECORDS_MS, "restart_records_pending", recoverRecords),
       tasks: () => done.initializeLiveTaskState(),
-      context: async () => {
-        await recoverEngineContext(done, proceed);
-        // Go holds what the reconciliation found before it admits a start.
-        return done.desktopFacts.changed();
-      },
+      context: () => recoverEngineContext(done, proceed),
       folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),
       resume: (settled) => {
         resumeConnector(base, done, admission, settled, {

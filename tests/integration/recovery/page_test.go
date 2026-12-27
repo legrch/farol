@@ -36,9 +36,8 @@ func text(value *string) string {
 // and the access store are the core's own.
 func approve(t *testing.T, runtime *role.Runtime, folder string) string {
 	t.Helper()
-	held := true
 	facts := role.Data[wire.ComputerDesktopFactsResponse](t, runtime.Call(t, "computer.desktop.facts", "facts-1",
-		wire.ComputerDesktopFactsRequest{Counter: "1", Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held}}))
+		wire.ComputerDesktopFactsRequest{Counter: "1"}))
 	if !facts.Applied {
 		t.Fatal("the facts were not taken")
 	}

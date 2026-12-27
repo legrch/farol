@@ -475,12 +475,17 @@ const attemptFile = (at: Profile, operationId: string) =>
 it("begins no check that no connector can carry, and stores nothing of it", async () => {
   const at = profile();
   const operationId = randomUUID();
-  await run(at, async (ledger) => {
+  await run(at, async (ledger, _bridge, host) => {
     await recover(ledger);
-    expect(await ledger.begin(operationId, "deep", null)).toEqual({
-      status: "refused",
-      code: "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
-    });
+    const refused = (code: string) => ({ status: "refused", code });
+    // Go has to conclude first what an earlier version left of the fence.
+    expect(await ledger.begin(operationId, "deep", null)).toEqual(
+      refused("CONNECTION_CHECK_SETUP_UNRESOLVED"),
+    );
+    await host.liveTasks.recover();
+    expect(await ledger.begin(operationId, "deep", null)).toEqual(
+      refused("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"),
+    );
     expect((await ledger.permit(operationId)).status).toBe("refused");
     expect(done(await ledger.read(operationId))).toBeNull();
   });

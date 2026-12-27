@@ -30,6 +30,7 @@ export const doneCodes = [
   "confirmed",
   "confirmed-terminal",
   "connected",
+  "deleted",
   "delivered",
   "done",
   "existing",

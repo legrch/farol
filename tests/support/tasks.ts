@@ -615,6 +615,17 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         },
         () => tickets.delete(ref.taskId),
       ),
+    recover: async () => {
+      sent.push("recover");
+      if (dead) return lost();
+      return opened
+        ? { status: "done", value: published() }
+        : { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
+    },
+    deleteContext: async (taskId) => {
+      sent.push("delete-context");
+      return dead || registry.get(taskId) ? "failed" : "deleted";
+    },
     drain: async () => {
       sent.push("drain");
       if (dead) return lost();

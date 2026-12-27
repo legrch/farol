@@ -104,7 +104,6 @@ export const cloudMixedFiles = Object.freeze(
 // (src/pkg/lock), which is no evidence about the lock the application ships.
 // The native scope therefore keeps running them: a file is in both.
 export const nativeLockFiles = Object.freeze([
-  "apps/desktop/recovery/fence.test.ts",
   "apps/desktop/runtime/lifecycle.test.ts",
   "apps/desktop/update/lease.test.ts",
   "src/pkg/lock/darwin.test.ts",

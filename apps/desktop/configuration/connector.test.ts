@@ -275,6 +275,14 @@ async function harness({ recovered = false } = {}) {
       }),
     };
     await tell();
+    // Go admits a start only over its own recovery of the execution fence, once
+    // an engine; it needs no registry to conclude it.
+    if (recovered)
+      await core.client.request(
+        "task.context.recover",
+        {},
+        { operationId: randomUUID() },
+      );
   };
   // Newer than what the core was told as it was opened.
   const tell = () =>
@@ -287,7 +295,6 @@ async function harness({ recovered = false } = {}) {
         agent: false,
         configuring: false,
         fresh: true,
-        ...(recovered ? { fence: { status: "reconciled" } } : {}),
         resources: {
           executable: process.execPath,
           directory: base,

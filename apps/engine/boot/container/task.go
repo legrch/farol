@@ -10,6 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
+	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/continuity"
+
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -361,8 +364,8 @@ func (a *taskArea) codexRead() *selection.Service {
 // liveTasks is the one owner of the live tasks of this run. It opens nothing
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
-func (a *taskArea) liveTasks(state func(func(string) error) error, buildID string) (*registry.Service, error) {
-	parts := registry.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}}
+func (a *taskArea) liveTasks(state func(func(string) error) error, buildID string, contexts *contextct.Contract) (*registry.Service, error) {
+	parts := registry.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
 		if err != nil {

@@ -39,6 +39,7 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 		return nil, err
 	}
 	s.state, s.opened = state, true
+	s.whole = state.Revision() > 0 || len(state.Stored().Tasks) > 0
 	return &OpenResult{view(state)}, nil
 }
 

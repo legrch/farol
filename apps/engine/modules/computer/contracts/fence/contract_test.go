@@ -36,6 +36,14 @@ func (r *recorded) Reconcile(_ context.Context, cmd app.ReconcileCommand) (*app.
 	return &app.ReconcileResult{}, r.err
 }
 
+func (r *recorded) Standing(_ context.Context, query app.StandingQuery) (*app.StandingResult, error) {
+	r.said = append(r.said, query)
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &app.StandingResult{Recorded: true}, nil
+}
+
 func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
 	for _, failed := range []error{nil, domain.ErrBusy} {
@@ -46,14 +54,18 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 		_, lowered := c.Lower(ctx, LowerRequest{OperationID: "op"})
 		_, released := c.Release(ctx, ReleaseRequest{TaskID: "task"})
 		_, reconciled := c.Reconcile(ctx, ReconcileRequest{Unresolved: []Phase{phase}})
-		for _, err := range []error{raised, lowered, released, reconciled} {
+		standing, listed := c.Standing(ctx, StandingRequest{})
+		if (standing != nil && standing.Recorded) != (failed == nil) {
+			t.Fatal(standing)
+		}
+		for _, err := range []error{raised, lowered, released, reconciled, listed} {
 			if !errors.Is(err, failed) || (failed == nil) != (err == nil) {
 				t.Fatal(err, failed)
 			}
 		}
 		operation := domain.Operation{ID: "op", Task: "task"}
 		want := []any{app.RaiseCommand{Operation: operation}, app.LowerCommand{OperationID: "op"},
-			app.ReleaseCommand{TaskID: "task"}, app.ReconcileCommand{Unresolved: []domain.Operation{operation}}}
+			app.ReleaseCommand{TaskID: "task"}, app.ReconcileCommand{Unresolved: []domain.Operation{operation}}, app.StandingQuery{}}
 		if !reflect.DeepEqual(owner.said, want) {
 			t.Fatal(owner.said)
 		}

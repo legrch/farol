@@ -175,6 +175,12 @@ type StartKeys interface {
 	Reference(context.Context) (reference string, stored bool, err error)
 }
 
+// LaunchRecovery is what the launch recovery of the execution fence concluded.
+type LaunchRecovery interface {
+	// Fence is nil where nothing is concluded.
+	Fence() *connector.FenceRecovery
+}
+
 // StartDesktop is what only the desktop knows. All but Resources answer from
 // memory.
 type StartDesktop interface {
@@ -185,9 +191,7 @@ type StartDesktop interface {
 	Configuring() bool
 	// Fresh reports a session that never owned a tunnel an earlier run left.
 	Fresh() bool
-	// Fence is what the launch recovery of the execution fence left, nil where it
-	// could keep no record.
-	Fence() *connector.FenceRecovery
+	LaunchRecovery
 	// Resources rechecks the installed image and names where the desktop told
 	// its execution resources are.
 	Resources(context.Context) (client.TunnelResources, error)

@@ -36,6 +36,14 @@ func (r *recorded) Reconcile(_ context.Context, request computer.ReconcileReques
 	return &computer.ReconcileResponse{}, r.err
 }
 
+func (r *recorded) Standing(_ context.Context, request computer.StandingRequest) (*computer.StandingResponse, error) {
+	r.said = append(r.said, request)
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &computer.StandingResponse{Recorded: true}, nil
+}
+
 func TestThePeerMapsEveryCallAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
 	for _, failed := range []error{nil, errors.New("held")} {
@@ -49,9 +57,13 @@ func TestThePeerMapsEveryCallAndKeepsItsError(t *testing.T) {
 				t.Fatal(err, failed)
 			}
 		}
+		if standing, err := p.Standing(ctx); !errors.Is(err, failed) || standing != (failed == nil) {
+			t.Fatal(standing, err)
+		}
 		phase := computer.Phase{OperationID: "op", TaskID: "task"}
 		want := []any{computer.RaiseRequest{Phase: phase}, computer.LowerRequest{OperationID: "op"},
-			computer.ReleaseRequest{TaskID: "task"}, computer.ReconcileRequest{Unresolved: []computer.Phase{phase}}}
+			computer.ReleaseRequest{TaskID: "task"}, computer.ReconcileRequest{Unresolved: []computer.Phase{phase}},
+			computer.StandingRequest{}}
 		if !reflect.DeepEqual(double.said, want) {
 			t.Fatal(double.said)
 		}

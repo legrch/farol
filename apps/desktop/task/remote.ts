@@ -137,6 +137,10 @@ export function createRemoteTaskOwner(
   let gaveUp = false;
   // An answer was unknown: what the file holds is not known to this run.
   let unconfirmed = false;
+  // The client whose recovery has not ended: it may still store. `recovery`
+  // settles once that is over, and never where its engine is gone first.
+  let recovering: TaskRegistryClient | null = null;
+  let recovery: Promise<void> = Promise.resolve();
   // The reports each task owes, and the tasks of which one was answered
   // unknown: that is never sent again.
   const owed = new Map<string, readonly Owed[]>();
@@ -479,6 +483,22 @@ export function createRemoteTaskOwner(
     }
   }
 
+  // The engine there is may still store what it recovers.
+  const underWay = (): boolean =>
+    recovering !== null && recovering === ports.registry();
+
+  // How a recovery ended. What a later core's open has read is not in doubt.
+  function recovered(
+    go: TaskRegistryClient,
+    status: RegistryAnswer<unknown>["status"],
+  ): void {
+    if (recovering !== go || ports.registry() !== go) return;
+    recovering = null;
+    if (status !== "unknown") return;
+    unconfirmed = true;
+    doubtedBy = go;
+  }
+
   // For display: it does not wait for the commands.
   const read = (): Promise<RegistryAnswer<ProductTasksState>> => {
     openAgain();
@@ -570,6 +590,41 @@ export function createRemoteTaskOwner(
         },
       ),
     drain: () => command((go) => go.drain()),
+    // Both may wait long for Go's execution fence, so they go behind no
+    // command. A recovery is the engine's, also one whose tasks this run was
+    // not given.
+    recover: () =>
+      published(async () => {
+        const go = ports.registry();
+        if (!go || sealed) return UNAVAILABLE;
+        recovering = go;
+        const answered = ask(() => go.recover());
+        recovery = answered.then(async (answer) =>
+          recovered(
+            go,
+            answer.status === "unknown" && answer.later
+              ? await answer.later
+              : answer.status,
+          ),
+        );
+        const answer = await answered;
+        if (answer.status === "unknown" && answer.later) {
+          void published(async () => {
+            await recovery;
+            if (!sealed) await ask(() => go.read());
+          });
+        }
+        return answer;
+      }),
+    deleteContext: async (taskId) => {
+      const go = ports.registry();
+      if (!go || sealed) return "failed";
+      try {
+        return await go.deleteContext(taskId);
+      } catch {
+        return "failed";
+      }
+    },
     writable: () => held() !== null && current()?.usable === true,
     loaded: () => current() !== null && held() !== null && restored,
     saved: async () => {
@@ -578,14 +633,15 @@ export function createRemoteTaskOwner(
       // A run that was never given the tasks sends no change, and an open that
       // was answered has ended its write, so nothing of it is being saved.
       // Holding an update here would keep a build that cannot open them from
-      // being replaced.
-      if (!reached) return true;
+      // being replaced. Only a recovery may still store, or may have.
+      if (!reached) return !unconfirmed && !underWay();
       await repayAll();
       // Go answers a read after the change it was running.
       return (
         (await command((go) => go.read())).status === "done" &&
         owed.size + lost.size === 0 &&
-        !unconfirmed
+        !unconfirmed &&
+        !underWay()
       );
     },
     seal: async (deadlineAt) => {
@@ -598,14 +654,18 @@ export function createRemoteTaskOwner(
         // In the tick the queue was seen idle: the drain is the last command.
         sealed = true;
         const go = current();
-        if (gaveUp || !go || held() === null) return;
-        const drained = await ask(() => go.drain());
-        if (drained.status === "done") return;
-        throw new Error(
-          drained.status === "refused"
-            ? "LIVE_TASK_SAVE_FAILED"
-            : "LIVE_TASK_SAVE_UNCONFIRMED",
-        );
+        if (!gaveUp && go && held() !== null) {
+          const drained = await ask(() => go.drain());
+          if (drained.status !== "done") {
+            throw new Error(
+              drained.status === "refused"
+                ? "LIVE_TASK_SAVE_FAILED"
+                : "LIVE_TASK_SAVE_UNCONFIRMED",
+            );
+          }
+        }
+        // The drain still lets a recovery store what it found.
+        if (underWay()) await recovery;
       };
       try {
         await withinQuitDeadline(

@@ -1,7 +1,8 @@
 // Package registry is the desktop adapter of the live tasks, the ChatGPT tabs:
-// the task.registry.* methods over the one owner of their state. None of them is
-// concurrent, so their answers leave in the order of the revisions they carry.
-// The desktop app's task owner is their caller.
+// the task.registry.* and task.context.* methods over the one owner of their
+// state. No task.registry method is concurrent, so their answers leave in the
+// order of the revisions they carry. The desktop app's task owner is their
+// caller.
 package registry
 
 import (
@@ -25,6 +26,8 @@ func Methods(service *owner.Service) map[string]envelope.Method {
 		"task.registry.close":     remove(service),
 		"task.registry.drain":     drain(service),
 		"task.registry.steps":     judge(service),
+		"task.context.recover":    recovery(service),
+		"task.context.delete":     deletion(service),
 	}
 }
 

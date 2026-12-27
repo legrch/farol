@@ -73,8 +73,6 @@ const host = vi.hoisted(() => {
     configuring: Promise.resolve() as Promise<void>,
     /** The open changes of the owner that the last start was told of. */
     unanswered: undefined as readonly object[] | undefined,
-    /** A record of an earlier version stands in the execution fence. */
-    fenced: false,
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
     /** The release of the startup lease, after the run marker was published. */
@@ -260,7 +258,6 @@ beforeEach(async () => {
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
-  host.state.fenced = false;
   host.state.readying = Promise.resolve();
   host.state.activates = [];
   host.state.splashes = 0;
@@ -677,13 +674,7 @@ function fixture(
     reportQualificationObservation: () => {},
     createManagedChatGptRoute: () => ({ dispose: () => {} }),
     codexHostProcessHomePath: async () => root,
-    contextHost: {
-      fenceRecorded: async () => host.state.fenced,
-      leaveContextStore: () => void log.push("context-left"),
-      initializeCodexContextController: opened("context"),
-      reconcileContextAfterRestart: opened("reconcile"),
-      forgetController: () => void log.push("controller-forgotten"),
-    },
+    recoverTaskContexts: opened("context"),
     chatGptWindowPresentationOption: () => ({}),
     signInChatGptSurfaceFactory: () => ({}),
     recordChatGptSignInOutcome: () => {},
@@ -1699,7 +1690,6 @@ describe("a core that is lost", () => {
     host.state.log.filter((entry) => entry === "transport-watch").length === 2;
 
   it("is replaced through the owners of this run", async () => {
-    host.state.fenced = true;
     const ledger = ledgerBridge();
     const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
     const f = fixture({
@@ -1727,7 +1717,6 @@ describe("a core that is lost", () => {
     ).toEqual([
       "browser-withdrawn",
       "fence-forgotten",
-      "controller-forgotten",
       "connector-reset",
       "core-discard",
       // Whatever the first start was, this one is a fresh one.
@@ -1736,7 +1725,6 @@ describe("a core that is lost", () => {
       "staging-cleanup",
       "task-state",
       "context",
-      "reconcile",
       "drift",
       "update-again",
       "transport-watch",
@@ -1778,12 +1766,10 @@ describe("a core that is lost", () => {
     });
     expect(host.state.log).not.toContain("connector-stop:renewed");
     expect(host.state.unanswered).toEqual([]);
-    // No record stands in the fence: no engine opens the context store.
-    expect(
-      host.state.log.filter((entry) => entry === "context-left"),
-    ).toHaveLength(2);
-    for (const step of ["context", "reconcile"])
-      expect(host.state.log).not.toContain(step);
+    // Each engine is asked to recover, once.
+    expect(host.state.log.filter((entry) => entry === "context")).toHaveLength(
+      2,
+    );
   });
 
   // Only what ran in this run of the app, and was not stopped since, is given

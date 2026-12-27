@@ -4,32 +4,21 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Client } from "../../apps/desktop/bridge/client";
-import { LifetimeBridge } from "../../apps/desktop/bridge/lifetime";
-import {
-  ContextSessionBridge,
-  type ContextSessionCallbacks,
-} from "../../apps/desktop/bridge/session";
-import { createCodexContextController } from "../../apps/desktop/provider/context";
-import {
-  createContextHost,
-  type ContextHostPorts,
-} from "../../apps/desktop/task/context";
-import { startEngineContext } from "../../apps/desktop/task/launch";
+import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
 import { startContextCore } from "../../tooling/context-core";
 import { CONTEXT_CORE_MS, startContextOwner } from "../support/context";
 import { goCoreExecutable } from "../support/rules";
 import { profileParent } from "../support/settings";
-import { remoteOwner } from "../support/tasks";
 
-// A launch of the desktop over the context store and the execution fence that an
-// earlier version left: a real core over a private store, the real bridge and
+// A launch over the context store and the execution fence that an earlier
+// version left: a real core over a private store, the desktop's real bridge and
 // codec, and the fence Go keeps under that store.
 
 vi.setConfig({ testTimeout: CONTEXT_CORE_MS });
 
 // The task whose context the core's fixture lays.
 const thread = "0199c0de-0000-7000-8000-00000000f101";
-const model = "chatgpt";
+const left = { taskId: thread, turnId: "turn-left" };
 
 const roots: string[] = [];
 const cores: Client[] = [];
@@ -72,19 +61,7 @@ async function fenced(root: string): Promise<number> {
 
 // The earlier run: a summary was sent and its fence is up when the core ends.
 async function summaryLeft(root: string): Promise<void> {
-  const core = await started(root, "sent");
-  const controller = await createCodexContextController({
-    ownerId: "owner-desktop",
-    providerProfileId: "profile-isolated-farol",
-    connect: (callbacks) => new ContextSessionBridge(core, callbacks),
-  });
-  await expect(
-    controller?.restore([thread], true, model),
-  ).resolves.toMatchObject({
-    status: "done",
-    value: { status: "reconciled", unresolved: 1 },
-  });
-  await core.close();
+  await (await started(root, "sent")).close();
   expect(await fenced(root)).toBe(1);
 }
 
@@ -109,21 +86,10 @@ async function kept(core: string): Promise<Record<string, string>> {
 // for the context.
 async function launch(root: string) {
   const core = await started(root);
-  const contextHost = createContextHost({
-    contextOwnerId: "owner-desktop",
-    contextProviderProfileId: "profile-isolated-farol",
-    contextModel: model,
-    owner: remoteOwner().owner,
-    // An unread registry closes no task: the thread's stays open.
-    tasksLoaded: () => false,
-    publishTasksState: () => undefined,
-    observeLaunch: () => new LifetimeBridge(core).observe(),
-    connectContextSession: (callbacks: ContextSessionCallbacks) =>
-      new ContextSessionBridge(core, callbacks),
-    createCodexContextController,
-  } as unknown as ContextHostPorts);
-  await startEngineContext({ contextHost }, () => undefined);
-  return { core, contextHost };
+  const tasks = new TaskRegistryBridge(core);
+  await expect(tasks.open()).resolves.toMatchObject({ status: "done" });
+  await expect(tasks.recover()).resolves.toMatchObject({ status: "done" });
+  return { core, tasks };
 }
 
 // What a Computer read answers a member of that core.
@@ -149,11 +115,7 @@ describe("a launch over the context an earlier version left", () => {
       await fs.rm(path.join(root, "state", STORE), { recursive: true });
     }
 
-    const { core, contextHost } = await launch(root);
-    expect(contextHost.recovery.get()).toEqual({
-      status: "reconciled",
-      unresolved: fences,
-    });
+    const { core } = await launch(root);
     const answer = expect(await read(core));
     if (fences === 0) answer.not.toMatchObject(fencedRead);
     else answer.toMatchObject(fencedRead);
@@ -168,11 +130,12 @@ describe("a launch over the context an earlier version left", () => {
     const before = await kept(root);
     expect(Object.keys(before).length).toBeGreaterThan(0);
 
-    const { core, contextHost } = await launch(root);
-    expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
+    const { core, tasks } = await launch(root);
     expect(await kept(root)).toEqual(before);
-    const controller = await contextHost.contextOfClosedTask();
-    await expect(controller?.delete(thread, model)).resolves.toBe("deleted");
+    // Its task is in the registry, so nothing of it goes yet.
+    await expect(tasks.deleteContext(thread)).resolves.toBe("failed");
+    await expect(tasks.close(left)).resolves.toMatchObject({ status: "done" });
+    await expect(tasks.deleteContext(thread)).resolves.toBe("deleted");
     await core.close();
     expect(await kept(root)).not.toEqual(before);
   });

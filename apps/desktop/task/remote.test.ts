@@ -1331,3 +1331,176 @@ describe("opening", () => {
     });
   });
 });
+
+describe("the context of an earlier version", () => {
+  it("is recovered and removed behind no command of the queue", async () => {
+    const h = await build();
+    const release = h.hold();
+    const queued = h.owner.edit(h.ref, { pinned: true });
+    await flush();
+    await expect(h.owner.recover()).resolves.toMatchObject({ status: "done" });
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("deleted");
+    expect(h.go.sent).toEqual(["edit", "recover", "delete-context"]);
+    release();
+    await queued;
+  });
+
+  const unknown = {
+    status: "unknown",
+    code: "TASK_STATE_UNCONFIRMED",
+    seen: null,
+  } as const;
+
+  // Go may have stored what it could not confirm.
+  it("leaves the tasks unsaved where Go could not confirm it", async () => {
+    const h = await build();
+    vi.spyOn(h.go, "recover").mockResolvedValue(unknown);
+    await expect(h.owner.recover()).resolves.toMatchObject({
+      status: "unknown",
+    });
+    await expect(h.owner.saved()).resolves.toBe(false);
+    await expect(h.owner.seal(Date.now() + 1_000)).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
+  });
+
+  it.each([
+    ["done", true],
+    ["refused", true],
+    ["unknown", false],
+  ] as const)(
+    "leaves the tasks unsaved until a late recovery ended %s",
+    async (status, saved) => {
+      const h = await build();
+      let ends!: (value: typeof status) => void;
+      const later = new Promise<typeof status>((resolve) => (ends = resolve));
+      vi.spyOn(h.go, "recover").mockResolvedValue({ ...unknown, later });
+      await h.owner.recover();
+      await expect(h.owner.saved()).resolves.toBe(false);
+      h.go.sent.length = 0;
+      ends(status);
+      await flush();
+      // What it stored is read, and shown.
+      expect(h.go.sent).toEqual(["read"]);
+      await expect(h.owner.saved()).resolves.toBe(saved);
+    },
+  );
+
+  // Until it ended, the tasks are not known to be saved.
+  describe("under way at Quit", () => {
+    async function late() {
+      const h = await build();
+      let ends!: (value: "done" | "unknown") => void;
+      const later = new Promise<"done" | "unknown">((resolve) => {
+        ends = resolve;
+      });
+      vi.spyOn(h.go, "recover").mockResolvedValue({ ...unknown, later });
+      await h.owner.recover();
+      return { ...h, ends };
+    }
+
+    it.each([
+      ["done", undefined],
+      ["unknown", "LIVE_TASK_SAVE_UNCONFIRMED"],
+    ] as const)("is waited for, and ends %s", async (status, code) => {
+      const h = await late();
+      let quit: unknown = "waits";
+      const sealed = h.owner.seal(Date.now() + 5_000).then(
+        () => (quit = undefined),
+        (error: Error) => (quit = error.message),
+      );
+      await flush();
+      expect(quit).toBe("waits");
+      expect(h.go.sent).toContain("drain");
+      h.ends(status);
+      await sealed;
+      expect(quit).toBe(code);
+    });
+
+    it("is waited for before its first answer too", async () => {
+      const h = await build();
+      let answers!: (value: typeof unknown) => void;
+      vi.spyOn(h.go, "recover").mockReturnValue(
+        new Promise((resolve) => (answers = resolve)),
+      );
+      const recovering = h.owner.recover();
+      const sealed = h.owner.seal(Date.now() + 5_000);
+      await flush();
+      answers(unknown);
+      await recovering;
+      await expect(sealed).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
+    });
+
+    it("is waited for no longer than Quit has", async () => {
+      const h = await late();
+      await expect(h.owner.seal(Date.now() + 50)).rejects.toThrow(
+        "LIVE_TASK_SAVE_UNCONFIRMED",
+      );
+    });
+
+    it("is not waited for where its engine is gone", async () => {
+      let gone = false;
+      const { owner, go } = remoteOwner({
+        ports: { registry: () => (gone ? null : go) },
+      });
+      value(await owner.open());
+      vi.spyOn(go, "recover").mockResolvedValue({
+        ...unknown,
+        later: new Promise(() => undefined),
+      });
+      await owner.recover();
+      gone = true;
+      await owner.seal(Date.now() + 5_000);
+    });
+  });
+
+  // An engine that gave this run no tasks may still store what it recovers.
+  it("holds an update where this run was given no tasks", async () => {
+    const engine = fakeRegistry();
+    let go: TaskRegistryClient = engine;
+    const { owner } = remoteOwner({ ports: { registry: () => go } });
+    vi.spyOn(engine, "open").mockResolvedValue({
+      status: "refused",
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    await owner.open();
+    await expect(owner.saved()).resolves.toBe(true);
+    let ends!: (value: "refused" | "unknown") => void;
+    vi.spyOn(engine, "recover").mockImplementation(async () => ({
+      ...unknown,
+      later: new Promise((resolve) => (ends = resolve)),
+    }));
+    await owner.recover();
+    await expect(owner.saved()).resolves.toBe(false);
+    ends("refused");
+    await flush();
+    await expect(owner.saved()).resolves.toBe(true);
+    await owner.recover();
+    ends("unknown");
+    await flush();
+    await expect(owner.saved()).resolves.toBe(false);
+    // The next engine reads what the last one left.
+    go = fakeRegistry();
+    value(await owner.open());
+    await expect(owner.saved()).resolves.toBe(true);
+  });
+
+  it("answers for a request that could not be asked", async () => {
+    const h = await build();
+    vi.spyOn(h.go, "recover").mockRejectedValue(new Error("LOST"));
+    vi.spyOn(h.go, "deleteContext").mockRejectedValue(new Error("LOST"));
+    await expect(h.owner.recover()).resolves.not.toMatchObject({
+      status: "done",
+    });
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("failed");
+  });
+
+  it("asks nothing once sealed", async () => {
+    const h = await build();
+    await h.owner.seal(Date.now() + 1_000);
+    h.go.sent.length = 0;
+    await h.owner.recover();
+    await expect(h.owner.deleteContext("gone")).resolves.toBe("failed");
+    expect(h.go.sent).toEqual([]);
+  });
+});

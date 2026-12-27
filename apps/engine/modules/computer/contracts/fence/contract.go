@@ -20,6 +20,7 @@ type owner interface {
 	Lower(context.Context, app.LowerCommand) (*app.LowerResult, error)
 	Release(context.Context, app.ReleaseCommand) (*app.ReleaseResult, error)
 	Reconcile(context.Context, app.ReconcileCommand) (*app.ReconcileResult, error)
+	Standing(context.Context, app.StandingQuery) (*app.StandingResult, error)
 }
 
 // Contract is the fence of one launch root.
@@ -78,6 +79,19 @@ func (c *Contract) Reconcile(ctx context.Context, request ReconcileRequest) (*Re
 		return nil, err
 	}
 	return &ReconcileResponse{}, nil
+}
+
+type StandingRequest struct{}
+
+type StandingResponse struct{ Recorded bool }
+
+// Standing says whether any phase has a record that stands.
+func (c *Contract) Standing(ctx context.Context, _ StandingRequest) (*StandingResponse, error) {
+	standing, err := c.owner.Standing(ctx, app.StandingQuery{})
+	if err != nil {
+		return nil, err
+	}
+	return &StandingResponse{Recorded: standing.Recorded}, nil
 }
 
 func operation(phase Phase) domain.Operation {

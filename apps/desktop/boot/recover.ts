@@ -13,7 +13,6 @@ import { startupRouteOptions } from "../chat/route";
 import { startCodexRecheck } from "../host/recheck";
 import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
-import { startEngineContext } from "../task/launch";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -92,12 +91,16 @@ export async function recoverEngineRecords(
   return retainedUrl;
 }
 
-/** Once for an engine: the context owner starts over it and settles the last. */
+/**
+ * Once for an engine, and before its connector is resumed: Go recovers what an
+ * earlier version kept. Without its answer the connector stays refused.
+ */
 export async function recoverEngineContext(
   done: DesktopSteps,
   proceed: () => void,
 ): Promise<void> {
-  await startEngineContext(done, proceed);
+  await done.recoverTaskContexts();
+  proceed();
 }
 
 // Once for an app run: the managed ChatGPT route, which keeps its page when the

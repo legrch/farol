@@ -35,9 +35,6 @@ const world = vi.hoisted(() => ({
   routes: [] as Array<{ name: string; options: Record<string, unknown> }>,
   // The page-turn number of every route.
   pageEpochs: 0,
-  contextChanged: null as
-    null | ((taskId: string, context: unknown) => Promise<void>),
-  contexts: new Set<string>(),
   // Identities are random, and digests of them with them: each is named by the
   // order it first appears in.
   stable(text: string) {
@@ -142,32 +139,6 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   },
 }));
 
-// Go's context owner is scripted: it holds a context for the tasks named in
-// `world.contexts` and shows it at a start.
-vi.mock("../../apps/desktop/provider/context", async (original) => ({
-  ...(await original<typeof import("../../apps/desktop/provider/context")>()),
-  createCodexContextController: (options: {
-    onContextView: (taskId: string, context: unknown) => Promise<void>;
-  }) => {
-    world.contextChanged = options.onContextView;
-    return {
-      restore: async (tasks: readonly string[]) => ({
-        status: "done",
-        value: {
-          status: "reconciled",
-          unresolved: 0,
-          held: false,
-          swept: [],
-          views: tasks
-            .filter((task) => world.contexts.has(task))
-            .map((task) => ({ task, epoch: "1", phase: "active" })),
-        },
-      }),
-      delete: async () => "deleted",
-    };
-  },
-}));
-
 import { createPromotionFence } from "../support/fence";
 import {
   assembleTasks,
@@ -204,8 +175,6 @@ beforeEach(() => {
     holdSave: null,
     routes: [],
     pageEpochs: 0,
-    contextChanged: null,
-    contexts: new Set(),
   });
 });
 
@@ -254,9 +223,6 @@ function main(root: string, real?: TaskRegistryBridge) {
     demoMode: false,
     expectedTasks: [],
     agentChanged: () => undefined,
-    contextOwnerId: "owner",
-    contextProviderProfileId: "profile",
-    contextModel: "model",
     agentInputs: () => "/nonexistent/product-agent-inputs",
     window: () => ({
       webContents: {
@@ -343,23 +309,7 @@ function main(root: string, real?: TaskRegistryBridge) {
   };
   const start = async () => {
     await tasks.initializeLiveTaskState();
-    await tasks.contextHost.initializeCodexContextController();
-    await idle();
-  };
-  const context = async (taskId: string, phase: string) => {
-    world.log(`> context ${taskId} ${phase}`);
-    try {
-      await world.contextChanged!(taskId, {
-        epoch: 1,
-        phase,
-        source: null,
-        code: null,
-      });
-      world.log("< context ok");
-    } catch {
-      // The reason is the writer's own word; only that it failed is kept.
-      world.log("< context failed");
-    }
+    await tasks.recoverTaskContexts();
     await idle();
   };
   // What a route reports of its own page: no command asked for it.
@@ -376,7 +326,6 @@ function main(root: string, real?: TaskRegistryBridge) {
     idle,
     run,
     start,
-    context,
     event,
   };
 }
@@ -438,12 +387,9 @@ describe("the order of effects of the task state", () => {
     world.holdClick = null;
     await cancelling;
 
-    // Context writes: one change, and the restart's many in one save.
-    await h.context(other, "quiescing");
-    await h.context("nobody", "active");
-    world.contexts.add(other).add(id);
-    world.log("> reconcile");
-    await h.tasks.contextHost.reconcileContextAfterRestart();
+    // A restarted engine is asked to recover again.
+    world.log("> recover");
+    await h.tasks.recoverTaskContexts();
     await h.idle();
 
     // A promotion holds the lease, or the lease is lost under the write.
@@ -461,7 +407,6 @@ describe("the order of effects of the task state", () => {
     await h.run({ kind: "task.rename", taskId: id, label: "Lost" });
     await h.run({ kind: "task.pin", taskId: id, pinned: false });
     await h.run({ kind: "task.close", taskId: id });
-    await h.context(id, "validated");
     await h.event(
       "ChatGPT task 1",
       "onConversationChanged",
@@ -555,65 +500,50 @@ describe("the order of effects of the task state", () => {
       file commit live-tasks r13 Renamed:completed:pinned:url ChatGPT1:cancelled
       publish r13 Renamed:completed:pinned ChatGPT1:cancelled
       < ok r13
-      > context id2 quiescing
-      file commit live-tasks r14 Renamed:completed:pinned:url ChatGPT1:cancelled:context=quiescing
-      publish r14 Renamed:completed:pinned ChatGPT1:cancelled:context=quiescing
-      publish r14 Renamed:completed:pinned ChatGPT1:cancelled:context=quiescing
-      < context ok
-      > context nobody active
-      < context ok
-      > reconcile
-      file commit live-tasks r15 Renamed:completed:pinned:context=active:url ChatGPT1:cancelled:context=quiescing
-      publish r15 Renamed:completed:pinned:context=active ChatGPT1:cancelled:context=quiescing
-      file commit live-tasks r16 Renamed:completed:pinned:context=active:url ChatGPT1:cancelled:context=active
-      publish r16 Renamed:completed:pinned:context=active ChatGPT1:cancelled:context=active
-      publish r16 Renamed:completed:pinned:context=active ChatGPT1:cancelled:context=active
+      > recover
       = lease busy
       > task.create-chatgpt 
       lease busy
-      < TASK_ROUTE_UNAVAILABLE r16
+      < TASK_ROUTE_UNAVAILABLE r13
       = lease lost
       > task.create-chatgpt 
       lease acquire
       lease release
-      < TASK_ROUTE_UNAVAILABLE r16
+      < TASK_ROUTE_UNAVAILABLE r13
       = save fails
       > task.create-chatgpt 
       lease acquire
       file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r16
+      < TASK_STATE_UNAVAILABLE r13
       > task.rename id1
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r16
+      < TASK_STATE_UNAVAILABLE r13
       > task.pin id1
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r16
+      < TASK_STATE_UNAVAILABLE r13
       > task.close id1
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r16
-      > context id1 validated
-      file commit FAILED live-tasks
-      < context ok
+      < TASK_STATE_UNAVAILABLE r13
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
       file commit FAILED live-tasks
-      publish r17 Renamed:completed:pinned:context=active ChatGPT1:outcome_unknown:context=active
+      publish r14 Renamed:completed:pinned ChatGPT1:outcome_unknown
       > onTaskActivityChanged ChatGPT task 1 running
       file commit FAILED live-tasks
       = save works
       > task.close id1
-      file commit live-tasks r17 ChatGPT1:cancelled:context=active
-      publish r18 ChatGPT1:outcome_unknown:context=active
+      file commit live-tasks r14 ChatGPT1:cancelled
+      publish r15 ChatGPT1:outcome_unknown
       route dispose ChatGPT task 1
       select id2
-      publish r18 ChatGPT1:outcome_unknown:context=active
-      < ok r18
+      publish r15 ChatGPT1:outcome_unknown
+      < ok r15
       > task.close id1
-      < TASK_NOT_FOUND r18
+      < TASK_NOT_FOUND r15
       > task.rename gone
-      < TASK_NOT_FOUND r18
+      < TASK_NOT_FOUND r15
       > task.pin gone
-      < TASK_NOT_FOUND r18"
+      < TASK_NOT_FOUND r15"
     `);
   });
 
@@ -621,8 +551,7 @@ describe("the order of effects of the task state", () => {
     const root = temporaryRoot();
     const before = main(root);
     await before.start();
-    const first = await before.run({ kind: "task.create-chatgpt" });
-    const id = first.ok ? first.selectedTaskId! : "";
+    await before.run({ kind: "task.create-chatgpt" });
     await before.event("ChatGPT task 1", "onTaskActivityChanged", "running");
     const second = await before.run({ kind: "task.create-chatgpt" });
     const other = second.ok ? second.selectedTaskId! : "";
@@ -651,7 +580,6 @@ describe("the order of effects of the task state", () => {
       "onConversationChanged",
       "https://chatgpt.com/c/late",
     );
-    await h.context(id, "active");
     await h.run({ kind: "task.rename", taskId: other, label: "Late" });
 
     world.log("= restart");
@@ -709,8 +637,6 @@ describe("the order of effects of the task state", () => {
       > onConversationChanged ChatGPT task 2 https://chatgpt.com/c/late
       publish r7 ChatGPT1:outcome_unknown ChatGPT2:outcome_unknown
       publish r7 ChatGPT1:outcome_unknown ChatGPT2:outcome_unknown
-      > context id1 active
-      < context ok
       > task.rename id2
       < TASK_STATE_UNAVAILABLE r7
       = restart
