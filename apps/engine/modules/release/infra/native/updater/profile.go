@@ -134,8 +134,9 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 
 // LocalOwners is borrowed synchronously for one local command. The lifetime
 // claim stays with the initiator through exit observation. The original helper
-// inherits promotion and slot together. A non-transferable duplicate protects
-// the common installation until the initiator finishes its final checks.
+// inherits promotion and slot together. Non-transferable duplicates of both
+// exclude a desktop start and another installation until the initiator finishes
+// its final checks.
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
@@ -149,6 +150,7 @@ type localOwnership struct {
 	spent, exchanging, transferred bool
 	preservationStarted            bool
 	observation                    *observation
+	enclosed                       func()
 	child                          release.HelperSelfIdentity
 	checkProfile                   func(context.Context) error
 	promotion                      *lock.Lease
@@ -293,8 +295,15 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 		return err
 	}
 	defer func() { result = join(entered, result, o.local.slot.Close()) }()
-	// This is the same locked description, not a second acquisition. Its
-	// independent gate is usable inside StartOwned and after the child exits.
+	// These are the same locked descriptions, not a second acquisition. Their
+	// independent gates are usable inside StartOwned and after the child exits:
+	// until the final checks are over no desktop may start on this profile, and
+	// no other one may change the installation.
+	admission, err := o.local.promotion.Retain(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { result = join(entered, result, admission.Close()) }()
 	verification, err := o.local.slot.Retain(ctx)
 	if err != nil {
 		return err
@@ -305,6 +314,9 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 		if err := checkProfile(active); err != nil {
 			return err
 		}
+		if err := admission.Verify(active); err != nil {
+			return err
+		}
 		return verification.Verify(active)
 	}
 	if err = o.Check(ctx); err != nil {
@@ -313,6 +325,11 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	defer func() {
 		if o.local.drain != nil {
 			result = join(true, result, o.local.drain.Close())
+		}
+	}()
+	defer func() {
+		if o.local.enclosed != nil {
+			o.local.enclosed()
 		}
 	}()
 	// Unblock request/ACK/continuation first. Cleanup retains these owners
@@ -347,6 +364,20 @@ func (o *LocalOwners) LeaseIdentity(ctx context.Context) (release.HelperIdentity
 		return release.HelperIdentity{}, err
 	}
 	return o.local.identity, nil
+}
+
+// Enclose takes over a claim that was made under these. It is released before
+// them and after the original child was joined, also when that outlives the
+// command.
+func (o *LocalOwners) Enclose(ctx context.Context, release func()) error {
+	if err := o.Check(ctx); err != nil {
+		return err
+	}
+	if release == nil || o.local.enclosed != nil {
+		return fail(false)
+	}
+	o.local.enclosed = release
+	return nil
 }
 
 // Sender is for the same synchronous local callback as Check. It never

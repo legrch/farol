@@ -582,7 +582,7 @@ func TestNoLiveCommandRecovers(t *testing.T) {
 				if _, err := New().Recover(t.Context(), c.root, &elsewhere); err == nil {
 					t.Error("a start recovered another folder")
 				}
-				other, err := lock(c.root)
+				other, err := New().lock(c.root)
 				if err != nil {
 					t.Fatal(err)
 				}

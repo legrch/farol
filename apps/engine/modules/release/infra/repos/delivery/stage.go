@@ -20,24 +20,27 @@ var errChanged = errors.New("not the folder that was made")
 
 // ownership holds the parent across a replacement of the update root.
 // The directory has no lock file for a later startup to guess is stale.
-type ownership struct{ profile, updates *os.File }
+type ownership struct {
+	repo             *Repo
+	profile, updates *os.File
+}
 
 // Claim takes no queue position: a successor that finds a live writer must
 // report an uncertain outcome, even if the old desktop has already gone.
 func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
-	held, err := lock(root)
+	held, err := r.lock(root)
 	if err != nil {
 		return nil, err
 	}
 	// Do not run ordinary work against one half of an interrupted step.
-	if !held.Current(nil) || r.fenced(held.updates) {
+	if !held.Current(nil) || !held.Whole() {
 		held.Release()
 		return nil, errChanged
 	}
 	return held, nil
 }
 
-func lock(root string) (*ownership, error) {
+func (r *Repo) lock(root string) (*ownership, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return nil, err
@@ -47,7 +50,7 @@ func lock(root string) (*ownership, error) {
 		_ = directory.Close()
 		return nil, err
 	}
-	held := &ownership{profile: profile, updates: directory}
+	held := &ownership{repo: r, profile: profile, updates: directory}
 	if err := unix.Flock(int(profile.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		held.Release()
 		return nil, err
@@ -75,6 +78,8 @@ func (o *ownership) Current(started *lease.Place) bool {
 	}
 	return true
 }
+
+func (o *ownership) Whole() bool { return !o.repo.fenced(o.updates) }
 
 func (o *ownership) Release() {
 	_ = o.updates.Close()

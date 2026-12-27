@@ -154,6 +154,51 @@ func (l *Lease) Verify(ctx context.Context) error {
 	return l.run(ctx, func(r *runner) error { return r.verify() })
 }
 
+// Retain keeps the promotion after its original and the child's duplicate are
+// closed, as Slot.Retain keeps the slot: with a gate of its own, for the same
+// time at most, and never to be lent or retained again. Close releases only its
+// own duplicate.
+func (l *Lease) Retain(ctx context.Context) (*Lease, error) {
+	if l == nil || l.owner == nil || !l.owner.promotion {
+		return nil, refusal("lock_input")
+	}
+	return l.retain(ctx, (*runner).verify)
+}
+
+func (l *Lease) retain(ctx context.Context, verify func(*runner) error) (*Lease, error) {
+	var held *Lease
+	err := l.run(ctx, func(r *runner) error {
+		o := r.o
+		if o.lent {
+			return refusal("lock_input")
+		}
+		if err := verify(r); err != nil {
+			return err
+		}
+		if err := r.control(o.file, func(fd int) error {
+			duplicate, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
+			if err != nil {
+				return native(err)
+			}
+			held = &Lease{owner: &owner{
+				parent: o.parent, file: os.NewFile(uintptr(duplicate), o.file.Name()), parentPin: o.parentPin, filePin: o.filePin,
+				promotion: o.promotion, lent: true, until: r.until, hooks: o.hooks, gate: make(chan struct{}, 1),
+			}}
+			return nil
+		}); err != nil {
+			return err
+		}
+		return verify(r)
+	})
+	if err != nil {
+		if held != nil {
+			return nil, combine(err, held.Close())
+		}
+		return nil, err
+	}
+	return held, nil
+}
+
 // WithFile synchronously lends the same authoritative owned File, with pre/post
 // verification. The callback must not close, reconfigure, retain or reenter the
 // lease/File, including through duplicates. Once a promotion has been lent to

@@ -44,7 +44,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 		}
 	}()
 	s := o.Service
-	if ctx == nil || ctx.Err() != nil || s == nil || s.owner != nil || s.cleanup != nil || s.opened != nil || o.Owner == nil || o.Work == nil || o.Backup == nil ||
+	if ctx == nil || ctx.Err() != nil || s == nil || s.owner != nil && s.spanned != cmd.Root || s.cleanup != nil || s.opened != nil || o.Owner == nil || o.Work == nil || o.Backup == nil ||
 		cmd.Root == "" || cmd.Slot == "" || cmd.Source == nil || cmd.Source.Image.Slot != cmd.Slot || cmd.Source.Digest == "" ||
 		cmd.Running.Version == "" || cmd.Running.BuildID == "" || cmd.Running.BuildVersion == "" {
 		return nil, unknown
@@ -196,6 +196,9 @@ type previous struct {
 // A marker can require a second pass. Only our own acknowledged changes
 // are allowed between passes. Keep watching the receipt behind an offer.
 func (p *previous) advance(at *start) {
+	if at.intent == nil {
+		p.pending, p.written = "", 0
+	}
 	if at.pending == nil {
 		p.back = ""
 	}

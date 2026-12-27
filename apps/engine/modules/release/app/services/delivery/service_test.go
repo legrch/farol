@@ -200,6 +200,7 @@ func (m *machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryO
 	return m, nil
 }
 func (*machine) Current(*lease.Place) bool { return true }
+func (*machine) Whole() bool               { return true }
 func (*machine) Release()                  {}
 
 func (m *machine) Make(_, folder string) (delivery.Identity, error) {

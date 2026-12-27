@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -74,6 +75,30 @@ func TestAnUnknownFailureLeavesEverythingForTheNextStart(t *testing.T) {
 			fails(t, err, delivery.StagingUnknown, true)
 			if m.pending == nil {
 				t.Error("nothing says that a download began")
+			}
+		})
+	}
+}
+
+// A folder can be there although the step that made it failed. Without the
+// certainty that it is not, its record is all that leads the next start to it.
+func TestAFolderThatMayBeThereKeepsItsRecord(t *testing.T) {
+	folder := (&delivery.Folder{ID: name}).Name()
+	for state, arrange := range map[string]func(*machine){
+		"made":   func(m *machine) { m.folders[folder] = repo.DeliveryFound{Identity: made, Private: true} },
+		"unread": func(m *machine) { m.fails["look"] = errDisk },
+	} {
+		t.Run(state, func(t *testing.T) {
+			m := newMachine()
+			s := m.found(t)
+			m.fails["make"] = errDisk
+			arrange(m)
+			before := len(m.folders)
+			_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+			fails(t, err, delivery.StagingUnknown, true)
+			m.took(t, "begin downloading", "make")
+			if m.pending == nil || m.pending.Folder.Identity != nil || len(m.folders) != before {
+				t.Errorf("the record of the folder is gone: %+v, %v", m.pending, m.folders)
 			}
 		})
 	}

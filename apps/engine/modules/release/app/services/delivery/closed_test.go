@@ -23,18 +23,43 @@ type offlineHost struct {
 	onObserve                                func(int)
 	onSave                                   func()
 	saves, verified                          int
+	// rivals counts the refused claims beside the one that is held.
+	rivals int
+	// enclosed is the claim that the command left with its owner.
+	enclosed func()
+	broken   bool
 }
 
 func (o *offlineHost) Claim(string) (repo.DeliveryOwner, error) {
+	if o.held {
+		o.rivals++
+		return nil, errDisk
+	}
 	o.claims++
-	if o.held || o.bad == "writer" {
+	if o.bad == "writer" {
 		return nil, errDisk
 	}
 	o.held = true
 	return o, nil
 }
 func (o *offlineHost) Current(*lease.Place) bool { return o.held && !o.lost }
+func (o *offlineHost) Whole() bool               { return !o.broken }
 func (o *offlineHost) Release()                  { o.releases++; o.held = false }
+
+// Enclose and end are the profile's owner, which outlives the command.
+func (o *offlineHost) Enclose(_ context.Context, release func()) error {
+	if o.enclosed != nil || o.bad == "not enclosed" {
+		return errDisk
+	}
+	o.enclosed = release
+	return nil
+}
+func (o *offlineHost) end() {
+	if release := o.enclosed; release != nil {
+		o.enclosed = nil
+		release()
+	}
+}
 func (o *offlineHost) OfflineOwnership(_ context.Context, r, slot string) (updater.ClosedOwnership, error) {
 	o.checks++
 	held := updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}
@@ -407,6 +432,62 @@ func TestOfflineMarkerBindsSecondPassToWithdrawal(t *testing.T) {
 				t.Fatal(err, ok, h.steps)
 			}
 		})
+	}
+}
+
+// markedOffer needs two passes for its marker. A download may begin as the
+// marker goes.
+type markedOffer struct {
+	*settling
+	begins func()
+}
+
+func (markedOffer) Marker(string) (*settled.Marker, error) {
+	return &settled.Marker{Formed: true, Handle: root + "/held"}, nil
+}
+func (r markedOffer) DropMarker(string, settled.Marker, lease.Place) error {
+	if r.begins != nil {
+		r.begins()
+	}
+	return r.step("unfence")
+}
+
+// The first pass may end a download that was to replace the offer, so the second
+// one expects no record of it. It accepts no other one instead.
+func TestOfflineMarkerFollowsAnEndedReplacement(t *testing.T) {
+	const offered = "0f0e0d0c-0b0a-4908-8706-050403020100"
+	for _, another := range []bool{false, true} {
+		o, h, cmd, c := offlineFixture(t)
+		h.pending = abandoned().pending
+		h.pending.BuildID, h.pending.Folder.Producer.Start = "replacement", "s"
+		h.folders[folderName] = repo.DeliveryFound{Identity: made, Private: true}
+		h.folders[delivery.FolderPrefix+offered] = repo.DeliveryFound{Identity: made, Private: true}
+		h.ready = &delivery.Ready{}
+		h.update.ready = &settled.Kept{ID: offered, Handle: root + "/" + delivery.FolderPrefix + offered + "/github-updates/farol.zip", Manifest: []byte(readyManifest)}
+		h.update.record = settled.Record{Digest: "offer", Written: 1}
+		r := markedOffer{settling: &h.update}
+		if another {
+			r.begins = func() {
+				h.pending = &delivery.Intent{BuildID: "another", Written: 9, Folder: &delivery.Folder{ID: offered, Producer: delivery.Producer{PID: 9, Start: "s"}}}
+			}
+		}
+		o.Service.Updates = r
+		got, err := o.Settle(t.Context(), cmd, c)
+		_, ok := c.BeginHandoff()
+		r.wrote(t, "unfence")
+		steps := []string{"retire", "interrupted", "settle"}
+		if !another {
+			// The offer that stays is verified again.
+			steps = append(steps, "select", "open /"+delivery.FolderPrefix+offered, "remove package")
+		}
+		h.took(t, steps...)
+		if another {
+			if err == nil || got != nil || ok || h.pending == nil || h.pending.BuildID != "another" {
+				t.Fatal("accepted a download that began between the passes", got, err, ok)
+			}
+		} else if err != nil || got == nil || got.Outcome != Offered || got.Record != "offer" || !ok || h.pending != nil {
+			t.Fatalf("%+v %v %v", got, err, ok)
+		}
 	}
 }
 

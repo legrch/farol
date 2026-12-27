@@ -84,14 +84,14 @@ func (r *Repo) fenced(directory *os.File) bool {
 // ended process was retiring. The lock proves that it ended. A cancelled caller, or
 // one that began in another folder, changes nothing.
 func (r *Repo) Recover(ctx context.Context, root string, started *lease.Place) (repo.DeliveryOwner, error) {
-	held, err := lock(root)
+	held, err := r.lock(root)
 	if err != nil {
 		return nil, err
 	}
 	current := func() bool { return ctx.Err() == nil && held.Current(started) }
 	if !current() {
 		err = errChanged
-	} else if err = r.putBack(root, held.updates, current); err == nil && (!current() || r.fenced(held.updates)) {
+	} else if err = r.putBack(root, held.updates, current); err == nil && (!current() || !held.Whole()) {
 		err = errChanged
 	}
 	if err != nil {

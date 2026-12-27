@@ -64,6 +64,10 @@ type LocalUpdateOwner interface {
 	CheckVacant(ctx context.Context, root, slot string) error
 	LocalSource(ctx context.Context, expected release.Build) (home, root, slot string, running selection.Running, err error)
 	LeaseIdentity(context.Context) (release.HelperIdentity, error)
+	// Enclose leaves a claim of the command with its owner, once. The owner runs
+	// release after the helper that it started has ended, however the command
+	// ended before that. On an error nothing was taken over.
+	Enclose(ctx context.Context, release func()) error
 }
 
 // LocalBackup observes the held claims through the transfer of the two leases.

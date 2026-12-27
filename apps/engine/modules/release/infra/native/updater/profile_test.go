@@ -595,16 +595,26 @@ func TestLocalOwnersJoinRetainedChildBeforeRelease(t *testing.T) {
 
 // Model the point after both the sender and the helper have closed their
 // ends. A second profile must still be excluded during final verification.
-func TestInitiatorRetainsSlotThroughFinalChecks(t *testing.T) {
+func TestInitiatorRetainsBothLeasesThroughFinalChecks(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	until, _ := ctx.Deadline()
 	p, _ := localFixture(t)
 	slot := lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}
+	state := lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}
 	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return &lifetimeFixture{}, nil }}
 	var borrower *LocalOwners
 	checkBusy := func() {
 		t.Helper()
+		desktop, err := lock.AcquirePromotion(ctx, state, until)
+		if desktop != nil {
+			_ = desktop.Close()
+			t.Fatal("a desktop start was admitted before verification ended")
+		}
+		var held *lock.Failure
+		if !errors.As(err, &held) || held.Code != "owner_lease_held" {
+			t.Fatal("failed to measure the start's exclusion", err)
+		}
 		other, err := lock.AcquireSlot(ctx, slot, until)
 		if other != nil {
 			_ = other.Close()
@@ -631,7 +641,76 @@ func TestInitiatorRetainsSlotThroughFinalChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := other.Close(); err != nil {
+	desktop, err := lock.AcquirePromotion(ctx, state, until)
+	if err != nil {
+		t.Fatal("the leases were kept after the command", err)
+	}
+	if err := errors.Join(other.Close(), desktop.Close()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A claim that was made under the leases ends after the child and before them.
+func TestInitiatorReleasesAnEnclosedClaimAfterTheChild(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p, _ := localFixture(t)
+	child, _, gate := childExitFixture(t, "gate")
+	claim := &lifetimeFixture{}
+	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
+	released, closed := 0, make(chan struct{})
+	var late *LocalOwners
+	done := make(chan error, 1)
+	left := errors.New("the command gave up")
+	go func() {
+		done <- s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+			late = o
+			o.local.drain = &drainFixture{check: func() error { return nil }, close: func() error {
+				if released != 1 {
+					t.Error("the drain ended before the enclosed claim")
+				}
+				return nil
+			}}
+			if o.Enclose(ctx, nil) == nil {
+				t.Error("nothing was enclosed")
+			}
+			if err := o.Enclose(ctx, func() {
+				select {
+				case <-child.state.done:
+				default:
+					t.Error("released while the child was alive")
+				}
+				released++
+				close(closed)
+			}); err != nil {
+				return err
+			}
+			if o.Enclose(ctx, func() {}) == nil {
+				t.Error("a second claim was enclosed")
+			}
+			process := NewOwnedProcess(nil)
+			process.state.attempted.Store(true)
+			process.state.launched = true
+			process.state.exit = child
+			close(process.state.started)
+			o.local.process = process
+			return left
+		})
+	}()
+	select {
+	case <-closed:
+		t.Fatal("released before the child ended")
+	case err := <-done:
+		t.Fatal("returned before the child ended", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := gate.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, left) || released != 1 || claim.closed != 1 {
+		t.Fatal("cleanup", err, released, claim.closed)
+	}
+	if late.Enclose(ctx, func() {}) == nil {
+		t.Fatal("a claim was enclosed by an owner that ended")
 	}
 }

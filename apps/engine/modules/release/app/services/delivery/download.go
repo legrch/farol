@@ -99,6 +99,10 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 		if identity, err = s.Folders.GuardFolders(s.owner, initialDigest, "").Make(root, made.Name()); err == nil {
 			made.Identity = &identity
 			err = begin(root, intent)
+		} else if found, unseen := s.Folders.Look(root, made.Name()); unseen != nil || found != nil {
+			// The folder can be there although making it failed. Its record is
+			// all that leads a later start to it.
+			return delivery.Uncertain(delivery.StagingUnknown)
 		}
 	}
 	if err == nil {

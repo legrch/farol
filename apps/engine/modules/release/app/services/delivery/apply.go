@@ -78,6 +78,18 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	if !ok {
 		return nil, unknown
 	}
+	// One claim lasts from the first observation until the original helper has
+	// ended: no other import can enter between two steps or during the exchange.
+	// Should this process die, the helper excludes every engine by the claims of
+	// the profile that it inherited, and an engine takes those before this one.
+	leave, err := s.span(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	if err := owner.Enclose(ctx, leave); err != nil {
+		leave()
+		return nil, errors.Join(unknown, err)
+	}
 	start := SettleCommand{Root: root, Slot: slot, Running: running, Source: &Source{Digest: cmd.Source.Digest, Image: image}}
 	// A first import may not retire an existing offer or consume another
 	// operation's recovery marker just to obtain an idle state.
