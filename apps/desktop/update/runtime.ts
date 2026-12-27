@@ -3604,6 +3604,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // browser state immediately before durable dispatch, not just at click.
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
+          // Without its answer a withdrawal may have happened or not.
           keepAdmission = true;
           preparationUnanswered = true;
           await undoPreparation();
