@@ -87,6 +87,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
+	origin             context.Context
 	spent, transferred bool
 	checkProfile       func(context.Context) error
 	promotion          *lock.Lease
@@ -134,7 +135,7 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	entered := false
 	defer func() { result = join(entered, result, claim.Close()) }()
-	o := &LocalOwners{local: &localOwnership{checkProfile: func(active context.Context) error {
+	o := &LocalOwners{local: &localOwnership{origin: ctx, checkProfile: func(active context.Context) error {
 		if err := bound(active, until, time.Now); err != nil {
 			return err
 		}
@@ -193,12 +194,15 @@ func (o *LocalOwners) LeaseIdentity(ctx context.Context) (release.HelperIdentity
 // Sender is for the same synchronous local callback as Check. It never
 // exposes the owning descriptors or accepts a caller-selected executable.
 func (o *LocalOwners) Sender(process *OwnedProcess) client.OwnedExchange {
-	return localExchange{o, process}
+	if process == nil {
+		return localExchange{owners: o}
+	}
+	return localExchange{owners: o, start: process.Start}
 }
 
 type localExchange struct {
-	owners  *LocalOwners
-	process *OwnedProcess
+	owners *LocalOwners
+	start  func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error)
 }
 
 func (x localExchange) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
@@ -211,12 +215,22 @@ func (x localExchange) Exchange(ctx context.Context, request []byte, lease relea
 	s := o.local
 	err := o.Check(ctx)
 	s.spent = true
-	if err != nil || x.process == nil || lease != s.identity || inspect == nil || before == nil || confirm == nil {
+	if err != nil || x.start == nil || lease != s.identity || inspect == nil || before == nil || confirm == nil {
 		return fail(false, err)
 	}
 	// StartOwned holds both gates. Reentering Check here would deadlock.
-	sender := OwnedSender{Promotion: s.promotion, Slot: s.slot, Start: x.process.Start}
-	err = sender.Exchange(ctx, request, lease, target, func(active context.Context) error {
+	sender := OwnedSender{Promotion: s.promotion, Slot: s.slot, Start: x.start}
+	// Preserve the original cancellation throughout pipe I/O even when
+	// the exchange caller supplies an independent context.
+	until, _ := s.origin.Deadline()
+	active, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	stop := context.AfterFunc(s.origin, cancel)
+	defer stop()
+	err = sender.Exchange(active, request, lease, target, func(active context.Context) error {
+		if err := o.CheckProfile(active); err != nil {
+			return err
+		}
 		if err := inspect(active); err != nil {
 			return err
 		}
@@ -230,12 +244,18 @@ func (x localExchange) Exchange(ctx context.Context, request []byte, lease relea
 		}
 		return o.CheckProfile(active)
 	}, func(active context.Context, child release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+		if err := o.CheckProfile(active); err != nil {
+			return nil, err
+		}
 		frame, err := confirm(active, child, ack)
 		if err != nil {
 			return nil, err
 		}
 		return frame, o.CheckProfile(active)
 	})
+	if err == nil {
+		err = o.CheckProfile(active)
+	}
 	s.transferred = err == nil
 	return err
 }

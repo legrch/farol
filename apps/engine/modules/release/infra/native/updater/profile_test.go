@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
 )
 
 type lifetimeFixture struct {
@@ -251,5 +253,80 @@ func TestInitiatorLosesProfileDuringInspection(t *testing.T) {
 	})
 	if err == nil || ctx.Err() != nil || process.state.attempted.Load() || inspections != 1 || f.closed != 1 {
 		t.Fatalf("err=%v inspection=%d close=%d", err, inspections, f.closed)
+	}
+}
+
+// Real pipes and locks with a symbolic child. Its ACK stays open after
+// consuming the request. Exchange deliberately uses an independent context.
+func TestInitiatorCancelsIndependentExchange(t *testing.T) {
+	local, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	caller, done := context.WithTimeout(t.Context(), 5*time.Second)
+	defer done()
+	p, _ := localFixture(t)
+	f := &lifetimeFixture{}
+	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
+	dup := func(file *os.File) *os.File {
+		fd, err := unix.FcntlInt(file.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copy := os.NewFile(uintptr(fd), "child")
+		t.Cleanup(func() { _ = copy.Close() })
+		return copy
+	}
+	var continuation *os.File
+	read := make(chan error, 1)
+	starts, confirms := 0, 0
+	err := s.hold(local, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+		id, err := o.LeaseIdentity(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := localExchange{owners: o, start: func(active context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+			starts++
+			request := dup(files[0])
+			_ = dup(files[1]) // held open until test cleanup
+			continuation = dup(files[3])
+			go func() {
+				b, e := io.ReadAll(request)
+				if e == nil && string(b) != "request" {
+					e = errors.New("missing request")
+				}
+				cancel()
+				read <- e
+			}()
+			return release.HelperSelfIdentity{PID: 42, ProcessStart: "fixture"}, nil
+		}}
+		send := func() error {
+			return x.Exchange(caller, []byte("request"), id, release.Build{},
+				func(context.Context) error { return nil },
+				func(context.Context, release.HelperSelfIdentity) error { return nil },
+				func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+					confirms++
+					return []byte("continue"), nil
+				})
+		}
+		begin := time.Now()
+		err = send()
+		if err == nil || time.Since(begin) > 2*time.Second || caller.Err() != nil || send() == nil {
+			t.Fatalf("missed cancellation or replayed: %v, elapsed %s", err, time.Since(begin))
+		}
+		return err
+	})
+	var unknown interface{ Uncertain() bool }
+	if !errors.As(err, &unknown) || !unknown.Uncertain() || starts != 1 || confirms != 0 || f.closed != 1 {
+		t.Fatalf("err=%v starts=%d confirms=%d closes=%d", err, starts, confirms, f.closed)
+	}
+	select {
+	case e := <-read:
+		if e != nil {
+			t.Fatal(e)
+		}
+	case <-caller.Done():
+		t.Fatal("request never closed")
+	}
+	if b, e := io.ReadAll(continuation); e != nil || len(b) != 0 {
+		t.Fatal("continued after cancellation", e)
 	}
 }
