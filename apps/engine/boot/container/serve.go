@@ -373,7 +373,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
+	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
 	if err != nil {
 		return nil, err
 	}

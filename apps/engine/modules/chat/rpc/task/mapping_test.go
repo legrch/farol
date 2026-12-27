@@ -20,7 +20,7 @@ func TestTheFactsAreTakenAsSent(t *testing.T) {
 		len(got.Workspaces) != 1 || got.Workspaces[0] != (task.Workspace{ID: "w", Identified: true}) {
 		t.Fatal(got)
 	}
-	if files(nil) == nil {
+	if shownFiles(files(nil)) == nil {
 		t.Fatal("no file is a list, not null")
 	}
 }

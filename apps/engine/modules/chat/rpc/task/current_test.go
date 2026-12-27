@@ -10,7 +10,7 @@ func TestTheOneQuestionAnswersBoth(t *testing.T) {
 	h := started(t, private(t))
 	h.prepared(one)
 	var answer wire.ChatTaskVerdict
-	h.ok("chat.task.current", `{"kind":"attachment","operationId":"`+one+`","facts":`+facts+`}`, "ChatTaskVerdict", &answer)
+	h.ok("chat.task.current", `{"kind":"attachment","operationId":"`+one+`","facts":`+wired+`}`, "ChatTaskVerdict", &answer)
 	if answer.Refusal != nil || answer.Code != nil || !answer.Stands || !answer.Confirmable || answer.Drop {
 		t.Fatal(answer)
 	}

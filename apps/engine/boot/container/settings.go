@@ -10,14 +10,11 @@ import (
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	taskdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/task"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
-	"github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
-	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -354,18 +351,10 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 	return owned, err
 }
 
-// preparedMethods are its methods.
-func preparedMethods(prepared *chattask.Service) func() map[string]envelope.Method {
-	return func() map[string]envelope.Method {
-		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationrpc.Record})
-	}
-}
-
-// oneShots are the methods of the prepared ChatGPT task and of the read-only one,
-// as far as this launch has them.
+// oneShots are the methods of the read-only ChatGPT task, as far as this launch
+// has it.
 func (r *owners) oneShots() []map[string]envelope.Method {
 	return []map[string]envelope.Method{
-		envelope.When(r.prepared != nil, preparedMethods(r.prepared)),
 		envelope.When(r.reads != nil, readOnlyMethods(r.reads)),
 	}
 }

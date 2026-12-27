@@ -351,7 +351,7 @@ for the tools that run without a core; its schema is
 ## Prepared ChatGPT task
 
 `app/services/task` holds the one task the owner is looking at, read-only or
-attachment, and `desktop/task` serves it as `chat.task.*`. The rules are in
+attachment, and `rpc/task` serves it as `chat.task.*`. The rules are in
 `domain/task`. The task is in memory only: a restart forgets it, and nothing was
 sent. It lives ten minutes and is expired at that moment, not after it, by Go's
 monotonic clock or by the wall clock, whichever gets there first: the monotonic
