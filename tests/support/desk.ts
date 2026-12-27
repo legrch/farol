@@ -460,7 +460,7 @@ export async function launch(mac: Machine) {
     await startDesktop(
       base,
       done,
-      { ready: none, dispose: none } as never,
+      { hold: none, ready: none, dispose: none },
       () => true,
     );
     cells.view.window.set({
