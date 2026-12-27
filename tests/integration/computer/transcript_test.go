@@ -7,22 +7,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
-
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/ipc"
 )
 
 // The transcripts hold the Go Computer MCP server to the JavaScript one it
@@ -185,179 +180,6 @@ func stopped(r *run) {
 	}
 }
 
-// engine is the scripted peer: the socket protocol of the core, a member that
-// is always admitted, and two methods that do what the text of a call says.
-type engine struct {
-	t             *testing.T
-	run           *run
-	conn          net.Conn
-	write         sync.Mutex
-	held, stopped chan struct{}
-	asked, left   []string
-	busy          int // leaves still to refuse
-	unjoined      bool
-	joining       int
-}
-
-var (
-	peerBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	peerToken   = strings.Repeat("5ec7e7", 10) + "abcd"
-)
-
-func encode(t *testing.T, value any) []byte {
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Error(err)
-	}
-	return data
-}
-
-// publish makes a launch root with its socket and its launch file.
-func publish(t *testing.T) (net.Listener, string) {
-	t.Helper()
-	parent := "/private/tmp"
-	if runtime.GOOS == "linux" {
-		parent = "/tmp"
-	}
-	root, err := os.MkdirTemp(parent, "farol-mcp-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	if err := os.Chmod(root, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	socket := filepath.Join(root, "computer.sock")
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	file := filepath.Join(root, "computer-go-launch.json")
-	data := encode(t, map[string]any{
-		"schema": "farol-go-connector/1", "lifecycleRoot": root, "challengeSha256": strings.Repeat("c", 64),
-		"opened": wire.ComputerConnectorOpened{
-			AdmissionOperationId: "admission",
-			Endpoint:             wire.ComputerConnectorEndpoint{Binding: peerBinding, SocketPath: socket, Token: peerToken},
-			Execution:            wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"},
-		},
-	})
-	if err := os.WriteFile(file, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return listener, file
-}
-
-func (e *engine) send(value any) {
-	e.write.Lock()
-	defer e.write.Unlock()
-	// A script may have dropped the connection, or the server left.
-	_ = ipc.WriteFrame(e.conn, encode(e.t, value))
-}
-
-func (e *engine) answer(request wire.Request, status, code string, data any) {
-	result := &wire.Outcome{Status: status, RequestId: request.Id, OperationId: request.Params.OperationId, Context: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}
-	if code != "" {
-		result.Code = &code
-	}
-	if data != nil {
-		result.Data = encode(e.t, data)
-	}
-	e.send(wire.Response{Jsonrpc: "2.0", Id: &request.Id, Result: result})
-}
-
-// serve plays the engine until the connection ends.
-func (e *engine) serve() {
-	if _, err := ipc.ReadFrame(e.conn); err != nil {
-		return
-	}
-	e.send(peerBinding)
-	for {
-		data, err := ipc.ReadFrame(e.conn)
-		if err != nil {
-			return
-		}
-		var request wire.Request
-		if wire.Validate("Request", data) != nil || json.Unmarshal(data, &request) != nil {
-			e.t.Error("the engine got an invalid request")
-			return
-		}
-		switch request.Method {
-		case "core.handshake":
-			e.answer(request, "ok", "", wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile",
-				BackendGeneration: "backend", Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes})
-		case "computer.member.join":
-			e.run.mu.Lock()
-			e.joining++
-			e.run.changed.Broadcast()
-			e.run.mu.Unlock()
-			if e.unjoined {
-				continue
-			}
-			e.answer(request, "ok", "", nil)
-		case "computer.member.observe":
-			go func() {
-				<-e.stopped
-				e.answer(request, "ok", "", wire.ComputerMemberState{Stopping: true})
-			}()
-		case "computer.member.leave":
-			e.note(&e.left, string(request.Params.Body))
-			if e.busy > 0 {
-				e.busy--
-				e.answer(request, "refused", "COMPUTER_MCP_MEMBER_BUSY", nil)
-				continue
-			}
-			e.answer(request, "ok", "", nil)
-		default:
-			var body struct {
-				Text string `json:"text"`
-			}
-			if json.Unmarshal(request.Params.Body, &body) != nil {
-				e.t.Error("the engine got a call without a text")
-			}
-			if body.Text != "probe" {
-				e.note(&e.asked, body.Text)
-			}
-			go e.act(request, body.Text)
-		}
-	}
-}
-
-func (e *engine) note(list *[]string, text string) {
-	e.run.mu.Lock()
-	defer e.run.mu.Unlock()
-	*list = append(*list, text)
-	e.run.changed.Broadcast()
-}
-
-// act answers one call as its text says: "hold" first waits for the script.
-func (e *engine) act(request wire.Request, text string) {
-	word, held := strings.CutPrefix(text, "hold ")
-	if held {
-		<-e.held
-	}
-	switch word {
-	case "unknown":
-		e.answer(request, "unknown", "COMPUTER_LOST", nil)
-	case "refused":
-		e.answer(request, "refused", "COMPUTER_REFUSED", nil)
-	case "stopping":
-		e.answer(request, "refused", "COMPUTER_MCP_STOPPING", nil)
-	case "unavailable":
-		e.answer(request, "unavailable", "COMPUTER_AWAY", nil)
-	case "oversized":
-		e.write.Lock()
-		defer e.write.Unlock()
-		_, _ = e.conn.Write([]byte{0, 0x20, 0, 0})
-	case "phase":
-		e.answer(request, "ok", "", map[string]string{"phase": "outcome_unknown"})
-	case "fault":
-		e.send(wire.Response{Jsonrpc: "2.0", Id: &request.Id, Error: &wire.Fault{Code: -32600, Message: "secret words of a peer"}})
-	default:
-		e.answer(request, "ok", "", map[string]string{"echo": text})
-	}
-}
-
 var requestIDs = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|desktop-call:<id>:[0-9]+`)
 
 // anonymous replaces request IDs, twice: the engine's hold a UUID in them.
@@ -371,7 +193,7 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 	listener, file := publish(t)
 	r := &run{t: t}
 	r.changed = sync.NewCond(&r.mu)
-	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{}), unjoined: s.unjoined}
+	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{}), unjoined: s.unjoined}
 	r.cmd = command(file)
 	stdin, err := r.cmd.StdinPipe()
 	if err != nil {
@@ -387,8 +209,25 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 	if err := r.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = r.cmd.Process.Kill() })
 	accepted := make(chan struct{})
+	// read is closed when stdout has ended, exited when the process has.
+	var read, exited chan struct{}
+	// However the scene ends, nothing of it outlives it.
+	defer func() {
+		_ = listener.Close()
+		<-accepted
+		r.engine.end()
+		_ = r.cmd.Process.Kill()
+		if read != nil {
+			<-read
+		}
+		if exited != nil {
+			<-exited
+		} else {
+			_ = r.cmd.Wait()
+		}
+		r.engine.work.Wait()
+	}()
 	go func() {
 		defer close(accepted)
 		conn, err := listener.Accept()
@@ -397,14 +236,14 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 			return
 		}
 		r.engine.conn = conn
-		go r.engine.serve()
+		r.engine.spawn(r.engine.serve)
 	}()
 	select {
 	case <-accepted:
 	case <-time.After(patience):
 		t.Fatal("the server never connected")
 	}
-	read := make(chan struct{})
+	read = make(chan struct{})
 	go func() {
 		defer close(read)
 		lines := bufio.NewReader(stdout)
@@ -428,12 +267,27 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 	for _, step := range s.steps {
 		step(r)
 	}
-	<-read
-	exit := "0"
-	if err := r.cmd.Wait(); err != nil {
-		exit = err.Error()
+	select {
+	case <-read:
+	case <-time.After(patience):
+		t.Fatalf("%s: the server's stdout never ended", s.name)
 	}
-	_ = r.engine.conn.Close()
+	exit := "0"
+	exited = make(chan struct{})
+	go func() {
+		defer close(exited)
+		if err := r.cmd.Wait(); err != nil {
+			exit = err.Error()
+		}
+	}()
+	select {
+	case <-exited:
+	case <-time.After(patience):
+		t.Fatalf("%s: the server never exited", s.name)
+	}
+	// The engine takes no more, and what it noted is complete.
+	r.engine.end()
+	r.engine.work.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if strings.Contains(r.stderr.String(), peerToken) || strings.Contains(r.stderr.String(), file) {
@@ -465,16 +319,32 @@ func TestTheGoServerWritesWhatTheJavaScriptOneWrote(t *testing.T) {
 	for i, s := range scenes() {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			got := play(t, s, func(file string) *exec.Cmd {
-				cmd := exec.Command(os.Args[0], "--launch-contract", file)
-				cmd.Env = append(os.Environ(), serverVariable+"=1")
-				return cmd
-			})
+			got := play(t, s, underTest)
 			if !reflect.DeepEqual(got, recorded[i]) {
 				t.Errorf("differs\n go %s\n js %s", encode(t, got), encode(t, recorded[i]))
 			}
 		})
 	}
+}
+
+// The leave tells the engine of an effect whose answer the client did not get,
+// and the effect is not sent again.
+func TestAnEffectWhoseReplyIsNotTakenIsLeftUnresolved(t *testing.T) {
+	failed := func(r *run) {
+		r.await("trouble", func() bool { return strings.Contains(r.stderr.String(), "transport failed") })
+	}
+	got := play(t, scene{name: "a reply that the client does not take", steps: []step{send(initialize), answered(1),
+		send(effect("2", "o1", "hold a")), asked(1), deaf, release, failed, eof}}, underTest)
+	if !slices.Equal(got.Asked, []string{"hold a"}) || !slices.Equal(got.Left, []string{`{"effectsUnresolved":true}`}) || got.Exit != "0" {
+		t.Errorf("%s", encode(t, got))
+	}
+}
+
+// underTest is the Go server as this binary runs it.
+func underTest(file string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], "--launch-contract", file)
+	cmd.Env = append(os.Environ(), serverVariable+"=1")
+	return cmd
 }
 
 func record(t *testing.T) {

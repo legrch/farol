@@ -31,7 +31,7 @@ func serveOnce(t *testing.T) {
 	defer listener.Close()
 	r := &run{t: t}
 	r.changed = sync.NewCond(&r.mu)
-	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{})}
+	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
@@ -42,7 +42,6 @@ func serveOnce(t *testing.T) {
 		}
 		r.engine.conn = conn
 		r.engine.serve()
-		_ = conn.Close()
 	}()
 	in, stdin, err := os.Pipe()
 	if err != nil {
@@ -66,7 +65,7 @@ func serveOnce(t *testing.T) {
 	}
 	_ = stdout.Close()
 	<-served
-	close(r.engine.stopped) // frees the read that the engine held
+	r.engine.work.Wait() // the end of the connection freed the read it held
 }
 
 func TestAServerLeavesNoGoroutineAndNoDescriptor(t *testing.T) {
