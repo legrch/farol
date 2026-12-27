@@ -14,6 +14,7 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -697,6 +698,27 @@ func TestRetirementDoesNotRepeatAnUnconfirmedSettlement(t *testing.T) {
 		if j.count() != before+1 || j.retireCalls != 0 {
 			t.Fatal("the unconfirmed write was repeated or passed", j.count()-before, j.retireCalls)
 		}
+	}
+}
+
+// A retirement that another turn holds off leaves an owner that is still read.
+func TestRetirementEndsAQueuedTurnTogetherWithItsFrame(t *testing.T) {
+	s, _, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	createPrepared(t, s)
+	queued, err := createOn(s, ctx, input("2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proof, err := retired(s, ctx); proof != nil || err != Unsettled || j.retireCalls != 0 || s.unknown {
+		t.Fatal(proof, err, s.unknown)
+	}
+	result, err := queued.Result(ctx)
+	if err != nil || result.Code != "NOT_DISPATCHED" || !result.Acknowledged || queued.handle.prompt != "" {
+		t.Fatal(result, err)
+	}
+	if frames, err := queued.Events(ctx, 0); err != nil || len(frames) == 0 || frames[len(frames)-1].Kind != stream.Terminal {
+		t.Fatal("the turn has ended without its frame", frames, err)
 	}
 }
 

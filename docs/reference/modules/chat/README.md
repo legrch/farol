@@ -428,6 +428,15 @@ read nothing: it answers like one that found no news, and the turn goes on. Unti
 the first poll of an engine's lifetime a command waits at most two seconds for one;
 after it, until its own deadline. Retirement also ends the turns that are still queued without a page.
 
+One limit remains. A turn whose page was prepared and then vanished ends as
+`SEND_NOT_SENT`, but it keeps its reservation: only the page can confirm that it
+let go of the prepared view, and nobody asks it about a turn that was not sent.
+Such a turn holds one of the five pages, and a retirement of the engine that has
+one stays unconfirmed. An exit that ends with the pipe is not held up. The queue's
+proof must not replace that confirmation, because the desktop may still hold the
+view. A disposal that the engine asks for has to come first, before an engine
+without a desktop is offered.
+
 `FreezeAdmissions` also applies at final Send authorization after browser
 verification and after the consumer guard returns. A freeze observed there
 retains `SEND_NOT_SENT` through the original result/settlement path, without a
