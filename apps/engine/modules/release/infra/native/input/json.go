@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"io"
+	"reflect"
 	"strconv"
 	"unicode/utf8"
 )
@@ -82,6 +83,41 @@ func (JSONDecoder) Decode(input []byte) (release.HelperRequest, error) {
 		r.LeaseIdentity = v
 	}
 	return r, nil
+}
+
+// EncodeClosed emits the existing helper wire shape for a supervised closed apply.
+// A decode-and-compare check prevents encoding/json from silently changing data.
+func EncodeClosed(r release.HelperRequest) ([]byte, error) {
+	if r.Action != "apply" || r.Relaunch || r.RelaunchPresentation != nil ||
+		r.InstallLocation == nil || r.Predecessor == nil || r.LeaseIdentity == nil ||
+		r.StagedIdentity == (release.HelperIdentity{}) || r.StagedBirth == "" {
+		return nil, errInput
+	}
+	identityValue := func(v release.HelperIdentity) map[string]string {
+		return map[string]string{"device": v.Device, "inode": v.Inode}
+	}
+	buildValue := func(v release.HelperBuild) map[string]string {
+		return map[string]string{"digest": v.Digest, "version": v.Version, "buildId": v.BuildID}
+	}
+	wire := map[string]any{
+		"schema": r.Schema, "action": r.Action, "home": r.Home, "operationId": r.OperationID,
+		"source": buildValue(r.Source), "target": buildValue(r.Target),
+		"drain": map[string]string{"status": r.Drain.Status, "acceptedSource": r.Drain.AcceptedSource, "acceptedTarget": r.Drain.AcceptedTarget},
+		"pid":   r.PID, "processStart": r.ProcessStart, "waitSeconds": r.WaitSeconds, "relaunch": r.Relaunch,
+		"installLocation": *r.InstallLocation,
+		"predecessor":     map[string]any{"kind": r.Predecessor.Kind, "startedAt": r.Predecessor.StartedAt, "lastQuitSha256": r.Predecessor.LastQuitSHA256, "stateIdentity": identityValue(r.Predecessor.StateIdentity)},
+		"leaseIdentity":   identityValue(*r.LeaseIdentity),
+		"stagedIdentity":  map[string]string{"device": r.StagedIdentity.Device, "inode": r.StagedIdentity.Inode, "birthtimeNs": r.StagedBirth},
+	}
+	raw, err := json.Marshal(wire)
+	if err != nil {
+		return nil, errInput
+	}
+	decoded, err := (JSONDecoder{}).Decode(raw)
+	if err != nil || !reflect.DeepEqual(decoded, r) {
+		return nil, errInput
+	}
+	return raw, nil
 }
 
 // Every object has a closed key set. Token keys are decoded before duplicate

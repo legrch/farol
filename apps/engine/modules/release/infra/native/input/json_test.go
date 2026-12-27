@@ -10,6 +10,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -360,5 +361,47 @@ func TestStagedIdentityBindsOnlyApply(t *testing.T) {
 	} {
 		input["stagedIdentity"] = value
 		parse(t, marshal(t, input), "input")
+	}
+}
+
+func TestEncodeClosed(t *testing.T) {
+	wire := fixture(true)
+	wire["relaunch"] = false
+	wire["stagedIdentity"] = map[string]string{"device": "1", "inode": "987", "birthtimeNs": "123"}
+	original, err := (native.JSONDecoder{}).Decode(marshal(t, wire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := native.EncodeClosed(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := (native.JSONDecoder{}).Decode(raw)
+	if err != nil || !reflect.DeepEqual(got, original) {
+		t.Fatalf("round trip: %+v / %v", got, err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		edit func(*release.HelperRequest)
+	}{
+		{"missing location", func(r *release.HelperRequest) { r.InstallLocation = nil }},
+		{"missing predecessor", func(r *release.HelperRequest) { r.Predecessor = nil }},
+		{"missing lease", func(r *release.HelperRequest) { r.LeaseIdentity = nil }},
+		{"missing staged identity", func(r *release.HelperRequest) { r.StagedIdentity = release.HelperIdentity{} }},
+		{"missing staged birth", func(r *release.HelperRequest) { r.StagedBirth = "" }},
+		{"relaunch", func(r *release.HelperRequest) { r.Relaunch = true }},
+		{"presentation", func(r *release.HelperRequest) { s := "sidecar-only"; r.RelaunchPresentation = &s }},
+		{"wrong action", func(r *release.HelperRequest) { r.Action = "recover" }},
+		{"invalid UTF8", func(r *release.HelperRequest) { r.Home = string([]byte{0xff}) }},
+		{"oversized", func(r *release.HelperRequest) { r.Home = strings.Repeat("x", 8192) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := original
+			tc.edit(&r)
+			if result, err := native.EncodeClosed(r); err == nil || result != nil {
+				t.Fatalf("accepted: %q / %v", result, err)
+			}
+		})
 	}
 }
