@@ -129,6 +129,35 @@ type helperState struct {
 	closeErr       error
 }
 
+// Helper retains the engine of the image that is selected now, if the image is
+// the private one of the build that runs. An installation without such an image,
+// or an image of any other build, supplies no helper.
+func (i *Image) Helper(ctx context.Context, running release.Build) (*HelperImage, error) {
+	i.mu.Lock()
+	image := i.image
+	i.mu.Unlock()
+	if image.App == "" || image.Digest == "" || image.Digest != running.Digest {
+		return nil, errFile
+	}
+	root, err := os.OpenRoot(filepath.Dir(image.App))
+	if err != nil {
+		return nil, err
+	}
+	data, err := document(root, verification.Manifest, verification.MaxDocumentBytes)
+	if err = errors.Join(err, root.Close()); err != nil {
+		return nil, err
+	}
+	// The digest of the whole image vouches for this manifest once captureHelper
+	// has measured it, and captureHelper reads the same manifest again.
+	m, ok := verification.Describes(data, running)
+	if !ok {
+		return nil, errFile
+	}
+	return captureHelper(ctx, image.App, m, func(ctx context.Context, _ *folder, build release.Build) bool {
+		return build == running && i.trees.Measure(ctx, image.App, build.Digest) == nil
+	})
+}
+
 const helperEntry = verification.Resources + "/farol-backend"
 
 // captureHelper retains the verified engine of a separately admitted image.

@@ -405,3 +405,57 @@ func TestEncodeClosed(t *testing.T) {
 		})
 	}
 }
+
+// live-request.json holds the bytes that a stand-in helper read from its request
+// channel when startInstalledUpdateHelper of the desktop started it with
+// applyRequest for three launches; only the home of the account was replaced.
+//
+//go:embed testdata/live-request.json
+var liveRequests []byte
+
+func TestEncodeLiveIsTheRequestOfTheDesktop(t *testing.T) {
+	var rows []struct{ Name, Bytes string }
+	if err := json.Unmarshal(liveRequests, &rows); err != nil || len(rows) != 3 {
+		t.Fatal(len(rows), err)
+	}
+	location, aside := "shared", "sidecar-only"
+	x := strings.Repeat
+	base := release.HelperRequest{
+		Schema: "farol.installed-update/1", Action: "apply", Home: "/Users/fixture", InstallLocation: &location,
+		OperationID: "0123456789abcdef0123456789abcdef",
+		Source:      release.HelperBuild{Digest: x("a", 64), Version: "0.5.35", BuildID: x("c", 64)},
+		Target:      release.HelperBuild{Digest: x("b", 64), Version: "0.5.36-beta.1", BuildID: x("d", 64)},
+		Drain:       release.HelperDrain{Status: "reconciled", AcceptedSource: x("c", 64), AcceptedTarget: x("d", 64)},
+		PID:         4321, ProcessStart: "Sat Dec 27 10:11:12 2026 <é & 𝛼>", WaitSeconds: 120, Relaunch: true,
+		StagedIdentity: release.HelperIdentity{Device: "16777234", Inode: "4242"}, StagedBirth: "1766000000123456789",
+	}
+	legacy := "legacy"
+	beside, quit := base, base
+	beside.RelaunchPresentation, beside.InstallLocation = &aside, &legacy
+	quit.Relaunch = false
+	for i, request := range []release.HelperRequest{base, beside, quit} {
+		want, err := base64.StdEncoding.DecodeString(rows[i].Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := native.EncodeLive(request); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s: %v\n got %s\nwant %s", rows[i].Name, err, got, want)
+		}
+	}
+	for name, edit := range map[string]func(*release.HelperRequest){
+		"no location":        func(r *release.HelperRequest) { r.InstallLocation = nil },
+		"no staged identity": func(r *release.HelperRequest) { r.StagedIdentity = release.HelperIdentity{} },
+		"no staged birth":    func(r *release.HelperRequest) { r.StagedBirth = "" },
+		"recovery":           func(r *release.HelperRequest) { r.Action = "recover" },
+		"presented quit":     func(r *release.HelperRequest) { r.Relaunch, r.RelaunchPresentation = false, &aside },
+		"lease":              func(r *release.HelperRequest) { r.LeaseIdentity = &release.HelperIdentity{Device: "1", Inode: "2"} },
+		"not UTF-8":          func(r *release.HelperRequest) { r.Home = "/" + string([]byte{0xff}) },
+		"oversized":          func(r *release.HelperRequest) { r.Home = "/" + x("x", 8192) },
+	} {
+		r := base
+		edit(&r)
+		if got, err := native.EncodeLive(r); err == nil {
+			t.Errorf("%s: encoded %s", name, got)
+		}
+	}
+}

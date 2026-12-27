@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"strings"
 	"testing"
 )
@@ -602,5 +604,85 @@ func TestConfirmClosedRequiresTheExactOriginalAck(t *testing.T) {
 	continuation[0] = 'x'
 	if string(result.Continuation) != "continue\n" {
 		t.Fatal("aliased codec")
+	}
+}
+
+type refusingCodec struct {
+	*binderCodec
+	code string
+}
+
+func (c refusingCodec) HandoffError([]byte) (string, error) {
+	if c.code == "" {
+		return "", errors.New("no code")
+	}
+	return c.code, nil
+}
+
+func (refusingCodec) RefusedTerminal(id, code string, data []byte) (updaterdomain.Outcome, error) {
+	if string(data) != "terminal" {
+		return updaterdomain.Outcome{}, errors.New("other line")
+	}
+	return updaterdomain.Outcome{Kind: updaterdomain.Refused, OperationID: id, Code: code}, nil
+}
+
+func TestConfirmLiveRequiresTheWholeFrame(t *testing.T) {
+	r := requestFixture()
+	r.Predecessor, r.LeaseIdentity = nil, nil
+	frame := &binderCodec{codecFixture: codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
+		text := f.Phase + ":" + f.Correlation.OperationID
+		if f.Error != nil {
+			text += ":" + *f.Error
+		}
+		return []byte(text + "\n"), nil
+	}}}
+	bind := func(r release.HelperRequest, codec client.UpdaterCodec) (capability.LiveProtocol, error) {
+		return Binder{Parser: parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codec: codec}.BindLive(t.Context(), []byte("input"))
+	}
+	waiting, refused := WaitingForExit+":"+r.OperationID+"\n", Refused+":"+r.OperationID+":process_identity\n"
+	for _, tc := range []struct{ name, ack, extracted, code string }{
+		{"waiting", waiting, "", ""},
+		{"refused", refused, "process_identity", "process_identity"},
+	} {
+		s, err := bind(r, refusingCodec{frame, tc.extracted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, err := s.ConfirmLive(t.Context(), []byte(tc.ack)); err != nil || code != tc.code {
+			t.Errorf("%s: %q %v", tc.name, code, err)
+		}
+		for name, other := range map[string]string{"empty": "", "cut": tc.ack[:len(tc.ack)-1], "twice": tc.ack + tc.ack, "large": strings.Repeat("x", 4097),
+			"other operation": strings.Replace(tc.ack, r.OperationID, strings.Repeat("9", 32), 1)} {
+			if _, err := s.ConfirmLive(t.Context(), []byte(other)); err == nil {
+				t.Errorf("%s: accepted a frame that is %s", tc.name, name)
+			}
+		}
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := s.ConfirmLive(cancelled, []byte(tc.ack)); err == nil {
+			t.Error("confirmed for a caller that left")
+		}
+	}
+	s, _ := bind(r, refusingCodec{frame, "target_tree"})
+	if _, err := s.ConfirmLive(t.Context(), []byte(refused)); err == nil {
+		t.Error("the code was not bound to the frame")
+	}
+	if got, err := s.Refusal(t.Context(), "target_tree", []byte("terminal")); err != nil || got.OperationID != r.OperationID || got.Code != "target_tree" {
+		t.Error(got, err)
+	}
+	for _, tc := range []struct{ code, data string }{{"", "terminal"}, {"not a code", "terminal"}, {"target_tree", ""}, {"target_tree", strings.Repeat("x", 4097)}, {"target_tree", "other"}} {
+		if _, err := s.Refusal(t.Context(), tc.code, []byte(tc.data)); err == nil {
+			t.Errorf("accepted %+v", tc)
+		}
+	}
+	closed, recovering := requestFixture(), r
+	recovering.Action = "recover"
+	for _, r := range []release.HelperRequest{closed, recovering} {
+		if s, err := bind(r, refusingCodec{frame, ""}); err == nil || s != nil {
+			t.Error("bound a request that is not live")
+		}
+	}
+	if s, err := bind(r, frame); err == nil || s != nil {
+		t.Error("bound without the frames of a refusal")
 	}
 }

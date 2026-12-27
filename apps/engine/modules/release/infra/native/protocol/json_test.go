@@ -361,3 +361,52 @@ func TestClosedTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestRefusedTerminal(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	const line = `{"phase": "refused", "error": "process_identity", "operationId": "` + id + `"}` + "\n"
+	codec := protocol.JSONCodec{}
+	got, err := codec.RefusedTerminal(id, "process_identity", []byte(line))
+	if err != nil || got != (updater.Outcome{Kind: updater.Refused, Phase: updater.RefusedPhase, Code: "process_identity", OperationID: id}) {
+		t.Fatalf("%#v, %v", got, err)
+	}
+	for name, data := range map[string]string{
+		"empty": "", "cut": strings.TrimSuffix(line, "\n"), "twice": line + line, "prefix": "x" + line,
+		"other phase": strings.Replace(line, "refused", "unknown", 1), "other id": strings.Replace(line, id, "1"+id[1:], 1),
+		"other code": strings.Replace(line, "process_identity", "target_tree", 1), "spacing": strings.Replace(line, ": ", ":", 1),
+	} {
+		if got, err := codec.RefusedTerminal(id, "process_identity", []byte(data)); err == nil || got.Kind != updater.Unknown {
+			t.Errorf("%s: %#v, %v", name, got, err)
+		}
+	}
+	if _, err := codec.RefusedTerminal(id, `a"b`, []byte(strings.Replace(line, "process_identity", `a"b`, 1))); err == nil {
+		t.Error("accepted a malformed code")
+	}
+}
+
+func TestHandoffErrorReadsOneRefusal(t *testing.T) {
+	codec, code := protocol.JSONCodec{}, "process_identity"
+	frame := func(phase string, code *string) []byte {
+		t.Helper()
+		b, err := codec.Handoff(client.HelperHandoffFrame{Schema: "fixture", Phase: phase, Correlation: client.HelperCorrelation{OperationID: "fixture"}, Error: code})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	refused := frame("refused", &code)
+	if got, err := codec.HandoffError(refused); err != nil || got != code {
+		t.Fatal(got, err)
+	}
+	for name, data := range map[string][]byte{
+		"empty": nil, "waiting": frame("waiting_for_exit", nil), "cut": refused[:len(refused)/2], "twice": append(bytes.Clone(refused), refused...),
+		"number":        bytes.Replace(refused, []byte(`"process_identity"`), []byte("7"), 1),
+		"other member":  bytes.Replace(refused, []byte(`"error"`), []byte(`"fault"`), 1),
+		"not UTF-8":     bytes.Replace(refused, []byte("process_identity"), []byte{0xff}, 1),
+		"beyond bounds": bytes.Repeat([]byte(" "), 1<<20),
+	} {
+		if got, err := codec.HandoffError(data); err == nil {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

@@ -122,3 +122,36 @@ type ClosedExit struct {
 	Signal string
 	Output []byte
 }
+
+// LiveProcess is one attempt to hand a request to the live helper of the build
+// that runs now. An updater.NotStarted error proves that no process ever ran;
+// after any other failure the outcome is unknown.
+type LiveProcess interface {
+	// Exchange starts at most one helper, sends it the request and returns the
+	// acknowledgement, which is complete up to the end of its channel. Inspect runs
+	// once the image was measured, right before the start. Named runs at once after the start with the process ID, also when the context has just
+	// ended. Before runs once the process start was measured. No byte of the
+	// request is sent unless all of them succeed. No failure and no cancelled context
+	// ends the helper.
+	Exchange(ctx context.Context, request []byte, running release.Build, inspect func(context.Context) error, named func(pid int64) error,
+		before func(context.Context, release.HelperSelfIdentity) error) ([]byte, error)
+	// WaitClosed reports the exit of that helper, after its executable was
+	// measured again.
+	ClosedProcess
+	// Close releases the image of the helper. The helper itself goes on.
+	Close() error
+}
+
+// HelperLifetime keeps what outlives the desktop, its launcher, for the helper:
+// macOS may otherwise end the helper together with the application that quits.
+type HelperLifetime interface {
+	Available() bool
+	// Retain returns once the launcher confirmed this very helper.
+	Retain(context.Context, release.HelperRequest, release.HelperSelfIdentity) error
+}
+
+// HelperAccount is the home directory of the account that runs this process,
+// from the account database and never from the environment.
+type HelperAccount interface {
+	Home(context.Context) (string, error)
+}
