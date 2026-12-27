@@ -206,12 +206,20 @@ func marked(root int) (marking, error) {
 }
 
 // removeCut removes a cut marker only while it is still the file that was judged
-// and still says nothing: one that another provisioner made whole stays. Nothing
-// holds the name between that look and the removal; the desktop's single
-// instance lock keeps another provisioner out there.
-func removeCut(root int, judged marking) error {
+// and still says nothing: one that another provisioner made whole stays. The look
+// and the removal are one step under a lock of the directory: until a cut marker
+// is removed nothing can take its name, so no other engine's marker is lost. A
+// provisioner that finds the lock taken is refused and opens at its next start.
+func (o opener) removeCut(root int, judged marking) (err error) {
+	if unix.Flock(root, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		return Fail(Storage)
+	}
+	defer func() { err = errors.Join(err, unix.Flock(root, unix.LOCK_UN)) }()
 	again, err := marked(root)
 	if err != nil || again != judged {
+		return err
+	}
+	if err := o.at("judged"); err != nil {
 		return err
 	}
 	return remove(root, markerName)
@@ -276,7 +284,7 @@ func (o opener) publish(root int, computerID string) error {
 		return err
 	}
 	if found.cut {
-		if err := removeCut(root, found); err != nil {
+		if err := o.removeCut(root, found); err != nil {
 			return err
 		}
 	}

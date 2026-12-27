@@ -137,16 +137,38 @@ func TestRemoveCutKeepsAMarkerMadeWhole(t *testing.T) {
 	judged, err := marked(root)
 	check(t, err)
 	check(t, os.WriteFile(marker, []byte("{}"), 0600))
-	check(t, removeCut(root, judged))
+	check(t, opener{}.removeCut(root, judged))
 	if _, err := os.Lstat(marker); err != nil || !judged.cut {
 		t.Fatal(judged, err)
 	}
 	check(t, os.WriteFile(marker, []byte("{"), 0600))
 	judged, err = marked(root)
 	check(t, err)
-	check(t, removeCut(root, judged))
+	check(t, opener{}.removeCut(root, judged))
 	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// Of two engines over a marker that was cut, the second cannot remove what the
+// first makes: it is refused while the first looks and removes.
+func TestRemoveCutLetsNoOtherIn(t *testing.T) {
+	state := stateDirectory(t)
+	root := filepath.Join(state, directory)
+	check(t, os.Mkdir(root, 0700))
+	check(t, os.WriteFile(filepath.Join(root, markerName), []byte("{"), 0600))
+	asked := 0
+	first, err := opener{step: func(at string) error {
+		if at == "judged" {
+			asked++
+			_, err := Open(state, "computer")
+			refusedAs(t, err, Storage)
+		}
+		return nil
+	}}.open(state, "computer", false)
+	check(t, err)
+	if asked != 1 || completes(t, state) != first {
+		t.Fatal(asked, first)
 	}
 }
 
