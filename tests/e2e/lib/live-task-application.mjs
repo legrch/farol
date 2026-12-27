@@ -294,7 +294,7 @@ async function openProfile(buildRoot, temporary, disposable) {
     const requestedAt = Date.now();
     // The answer may be lost with the process; the exit is the outcome.
     void host.application
-      .evaluate(({ app }) => app.quit())
+      .evaluate(({ app }) => void setImmediate(() => app.quit()))
       .catch(() => undefined);
     let timer;
     const [code, signal] = await Promise.race([

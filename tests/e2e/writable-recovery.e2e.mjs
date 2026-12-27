@@ -1266,7 +1266,7 @@ async function scenario({
       // child exit and exact Go absence below remain independent prerequisites.
       const quittingLaunch = launch;
       void app
-        .evaluate(({ app }) => app.quit())
+        .evaluate(({ app }) => void setImmediate(() => app.quit()))
         .catch((error) => {
           quittingLaunch.quitCallError = String(error);
         });
@@ -1660,7 +1660,7 @@ async function scenario({
       await save();
       try {
         await bounded(
-          app.evaluate(({ app }) => app.quit()),
+          app.evaluate(({ app }) => void setImmediate(() => app.quit())),
           "CLEANUP_QUIT_CALL_UNKNOWN",
           5000,
         );

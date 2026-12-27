@@ -1549,7 +1549,9 @@ function requestQuit(instance, milliseconds = 20000) {
       const exited = new Promise((resolve) =>
         instance.owned.once("exit", resolve),
       );
-      void instance.handle.evaluate(({ app }) => app.quit()).catch(() => {});
+      void instance.handle
+        .evaluate(({ app }) => void setImmediate(() => app.quit()))
+        .catch(() => {});
       try {
         await deadline(exited, `${instance.kind}-quit`, milliseconds);
       } catch {
