@@ -53,7 +53,11 @@ func TestTaskGrantClear(t *testing.T) {
 		{"before twelve hours", TaskGrant{NowMS: taskGrantLifetimeMS - 1}, 1, 0, false},
 		{"large now no overflow", TaskGrant{NowMS: math.MaxInt64}, 1, math.MaxInt64, true},
 		{"negative count", TaskGrant{NowMS: now}, -1, 0, false},
-		{"negative timestamp", TaskGrant{NowMS: now}, 1, -1, false},
+		{"old negative timestamp", TaskGrant{NowMS: now}, 1, -1, true},
+		{"negative with live route", TaskGrant{NowMS: now, ExpiresMS: &live}, 1, -1, false},
+		{"negative too young", TaskGrant{NowMS: 0}, 1, -1, false},
+		{"negative just before threshold", TaskGrant{NowMS: taskGrantLifetimeMS - 1}, 1, -1_000_001, true},
+		{"negative just after threshold", TaskGrant{NowMS: taskGrantLifetimeMS - 1}, 1, -999_999, false},
 		{"negative now", TaskGrant{NowMS: -1}, 0, 0, false},
 		{"negative expiry", TaskGrant{NowMS: now, ExpiresMS: &invalid}, 0, 0, false},
 	} {

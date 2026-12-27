@@ -23,7 +23,7 @@ func (g TaskGrant) Expired() bool {
 // Clear reports whether a successful journal scan leaves no task grant to drain.
 // newestNanos is the newest task record's Unix timestamp in nanoseconds.
 func (g TaskGrant) Clear(count int, newestNanos int64) bool {
-	if !g.valid() || count < 0 || newestNanos < 0 {
+	if !g.valid() || count < 0 {
 		return false
 	}
 	if count == 0 || g.Expired() {
@@ -32,10 +32,9 @@ func (g TaskGrant) Clear(count int, newestNanos int64) bool {
 	if g.ExpiresMS != nil && *g.ExpiresMS > g.NowMS {
 		return false
 	}
-	if g.NowMS < taskGrantLifetimeMS {
-		return false
-	}
+	// A valid pre-epoch mtime can represent an old task. Division rounds
+	// toward zero, so at an equal quotient a negative remainder is older.
 	cutoffMS := g.NowMS - taskGrantLifetimeMS
 	newestMS := newestNanos / 1_000_000
-	return newestMS < cutoffMS || (newestMS == cutoffMS && newestNanos%1_000_000 == 0)
+	return newestMS < cutoffMS || (newestMS == cutoffMS && newestNanos%1_000_000 <= 0)
 }

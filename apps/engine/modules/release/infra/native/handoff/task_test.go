@@ -89,6 +89,24 @@ func TestLegacyTasksLimitsAndPrivateRoot(t *testing.T) {
 	if n, _, err := LegacyTasks(context.Background(), f); err == nil || n != 0 {
 		t.Fatal("record limit accepted")
 	}
+	must(t, os.Remove(filepath.Join(task, "80")))
+	if count, _, err := LegacyTasks(t.Context(), f); err != nil || count != 1 {
+		t.Fatal("private journal at record limit", count, err)
+	}
+	n := native(t.Context())
+	observe := n.named
+	changed := false
+	n.named = func(fd int, name string, st *unix.Stat_t, flags int) error {
+		err := observe(fd, name, st, flags)
+		if name == "codex-task-journal" && err == nil {
+			st.Uid++
+			changed = true
+		}
+		return err
+	}
+	if count, _, err := LegacyTasks(context.WithValue(t.Context(), nativeKey{}, n), f); !changed || err == nil || count != 0 {
+		t.Fatal("foreign owner accepted", changed, count, err)
+	}
 	if err := os.Chmod(root, 0755); err != nil {
 		t.Fatal(err)
 	}
