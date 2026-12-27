@@ -61,7 +61,7 @@ func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
 
 // Ask calls method once with an admitted body and returns its answer in the
 // shape of the wire. No error starts a second call. An error of the method comes
-// back as it is.
+// back as it is. A body may carry a secret: never log it or its bytes.
 func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body) (json.RawMessage, error) {
 	// The admitted values are decoded, not the bytes they came in: protobuf JSON
 	// refuses spellings of a number that the schema admits.

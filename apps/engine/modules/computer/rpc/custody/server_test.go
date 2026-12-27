@@ -89,6 +89,8 @@ type routed struct {
 	tunnel  *client.TunnelState
 	// reads counts the answers: each reads the settings state once.
 	reads *int
+	// lost is what a read of the settings state fails with.
+	lost *error
 }
 
 // reservation is this process's owner of the authority, held by another where
@@ -116,7 +118,7 @@ func route(t *testing.T) routed {
 // over are the methods over records, opened as boot does.
 func over(t *testing.T, records adapter.Records, proofs capability.VerificationProofs) routed {
 	t.Helper()
-	keys, claimed, ids, owned, reads := &keyFile{}, claimFiles{}, fence.New(), &reservation{}, new(int)
+	keys, claimed, ids, owned, reads, lost := &keyFile{}, claimFiles{}, fence.New(), &reservation{}, new(int), new(error)
 	tunnel := new(client.TunnelState)
 	custody := service.New(service.Dependencies{
 		Authority: owned, Records: records, Keys: keys, Claims: claimed,
@@ -128,7 +130,7 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 	server := connect.NewServer()
 	typed := New(custody, func(context.Context) (wire.SettingsDocumentState, error) {
 		*reads++
-		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, nil
+		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, *lost
 	})
 	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
@@ -139,7 +141,7 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		t.Fatal(err)
 	}
 	methods := Methods(opened, ids.Claim)
-	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads}
+	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads, lost: lost}
 }
 
 func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {
@@ -318,20 +320,26 @@ func (p oneProof) Proof(context.Context) (*capability.VerificationProof, error) 
 
 func TestAnInvalidBodyIsRefusedWithoutItsText(t *testing.T) {
 	r := route(t)
-	for name, body := range map[string][]byte{
-		"an unknown member": []byte(`{"tunnelId":"t","key":"` + marker + `","more":1}`),
-		"no tunnel":         []byte(`{"key":"` + marker + `"}`),
-		"a claimed fact":    []byte(`{"tunnelId":"t","key":"` + marker + `","reserved":true}`),
-		"no JSON":           []byte(`{"key":"` + marker),
+	for operation, body := range map[string][]byte{
+		"an-unknown-member": []byte(`{"tunnelId":"t","key":"` + marker + `","more":1}`),
+		"no-tunnel":         []byte(`{"key":"` + marker + `"}`),
+		"a-claimed-fact":    []byte(`{"tunnelId":"t","key":"` + marker + `","reserved":true}`),
+		"no-json":           []byte(`{"key":"` + marker),
 	} {
-		outcome, _ := r.call("computer.custody.configure", "operation-"+name[:4], body)
-		if outcome.Status == "ok" || len(r.keys.saved) != 0 {
-			t.Fatal(name, outcome.Status)
+		outcome, _ := r.call("computer.custody.configure", operation, body)
+		if outcome.Status != "refused" || outcome.Code != "invalid_ingress_request" || !untouched(r) {
+			t.Fatal(operation, outcome.Status, outcome.Code)
+		}
+		// The body alone was at fault: the same ID serves an admitted one.
+		admitted := route(t)
+		admitted.call("computer.custody.configure", operation, body)
+		if outcome, _ := admitted.call("computer.custody.configure", operation, bodies()["computer.custody.configure"]); outcome.Status != "ok" || len(admitted.keys.saved) != 1 {
+			t.Fatal(operation, "is no operation ID", outcome.Status, outcome.Code)
 		}
 	}
-	for _, method := range []string{"computer.custody.configure", "computer.custody.claim", "computer.custody.clear", "computer.custody.attach", "computer.custody.settle"} {
-		if outcome, _ := r.call(method, "", struct{}{}); outcome.Status == "ok" {
-			t.Fatal(method, "an effect without an operation ID")
+	for _, method := range effects {
+		if outcome, _ := r.call(method, "", bodies()[method]); outcome.Status != "refused" || outcome.Code != "invalid_ingress_request" || !untouched(r) {
+			t.Fatal(method, "an effect without an operation ID", outcome.Status, outcome.Code)
 		}
 	}
 }
@@ -385,6 +393,13 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 		if outcome != nil || !errors.Is(err, context.Canceled) || !untouched(r) {
 			t.Fatal(name, outcome, err)
 		}
+		if request.OperationID == "" {
+			continue
+		}
+		// Its operation ID is spent all the same.
+		if outcome, _ := r.call(name, request.OperationID, body); outcome.Status != "unknown" || outcome.Code != codeRepeated || !untouched(r) {
+			t.Fatal(name, outcome.Status, outcome.Code)
+		}
 	}
 }
 
@@ -411,6 +426,31 @@ func TestAMalformedBodyLeavesItsOperationUnspent(t *testing.T) {
 	}
 	for _, name := range effects {
 		if outcome, _ := r.call(name, "operation-"+name, bodies()[name]); outcome.Status != "ok" {
+			t.Fatal(name, outcome.Status, outcome.Code)
+		}
+	}
+}
+
+// An effect whose answer cannot be read took place all the same: its call fails
+// and is never a refusal, and its operation is not run again.
+func TestAnEffectWithoutItsAnswerIsNoRefusal(t *testing.T) {
+	for _, name := range effects {
+		r := route(t)
+		*r.lost = errors.New("the settings cannot be read")
+		raw, err := json.Marshal(bodies()[name])
+		if err != nil {
+			t.Fatal(err)
+		}
+		outcome, err := r.methods[name].Handle(t.Context(), envelope.Request{RequestID: "request", OperationID: "operation", Body: raw})
+		if outcome != nil || !errors.Is(err, *r.lost) {
+			t.Fatal(name, outcome, err)
+		}
+		saved := len(r.keys.saved)
+		if name == "computer.custody.configure" && saved != 1 {
+			t.Fatal("the key was not saved", saved)
+		}
+		*r.lost = nil
+		if outcome, _ := r.call(name, "operation", bodies()[name]); outcome.Status != "unknown" || outcome.Code != codeRepeated || len(r.keys.saved) != saved {
 			t.Fatal(name, outcome.Status, outcome.Code)
 		}
 	}

@@ -3,8 +3,9 @@
 // each of its commands. Every answer carries the settings as they then stand,
 // and none carries the key or names its file.
 //
-// The key crosses the private pipe once, in the body of configure. It is held as
-// a connector.Secret from there on, and no other place keeps it.
+// The key crosses the private pipe once, in the body of configure. The owner
+// gets it as a connector.Secret. The body of the call holds it until the call
+// returns; nothing keeps it longer.
 package custody
 
 import (
