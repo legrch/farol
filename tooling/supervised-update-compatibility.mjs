@@ -39,6 +39,36 @@ function approvedRecord(row) {
   );
 }
 
+function approvedTarget(buildId, artifactSha256, binarySha256) {
+  const rows = closedUpdateApprovals;
+  if (
+    !Array.isArray(rows) ||
+    Object.getPrototypeOf(rows) !== Array.prototype ||
+    !Object.isFrozen(rows) ||
+    Reflect.ownKeys(rows).length !== rows.length + 1
+  )
+    return false;
+  let matches = 0;
+  for (let index = 0; index < rows.length; index++) {
+    const field = Object.getOwnPropertyDescriptor(rows, index);
+    if (
+      !field?.enumerable ||
+      !("value" in field) ||
+      !approvedRecord(field.value)
+    )
+      return false;
+    const row = field.value;
+    if (
+      row.buildId === buildId &&
+      row.artifactSha256 === artifactSha256 &&
+      row.binarySha256 === binarySha256 &&
+      row.contractSha256 === contractSha256
+    )
+      matches++;
+  }
+  return matches === 1;
+}
+
 // The resource observer has measured the whole package and its declared core.
 // A valid declaration alone says nothing about either command or the private
 // frames. Only the trusted supervisor supplies the qualification records.
@@ -53,16 +83,7 @@ export function requireClosedUpdateCompatibility(resources) {
   const artifactSha256 = artifact.artifactSha256;
   if (
     !digest(artifactSha256) ||
-    !Array.isArray(closedUpdateApprovals) ||
-    !Object.isFrozen(closedUpdateApprovals) ||
-    !closedUpdateApprovals.every(approvedRecord) ||
-    closedUpdateApprovals.filter(
-      (row) =>
-        row.buildId === buildId &&
-        row.artifactSha256 === artifactSha256 &&
-        row.binarySha256 === binarySha256 &&
-        row.contractSha256 === contractSha256,
-    ).length !== 1
+    !approvedTarget(buildId, artifactSha256, binarySha256)
   )
     throw new Error("UPDATE_CLOSED_TARGET_UNQUALIFIED");
   return Object.freeze({ buildId, artifactSha256, binarySha256 });

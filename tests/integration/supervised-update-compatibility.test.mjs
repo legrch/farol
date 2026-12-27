@@ -121,7 +121,18 @@ it("prepares only the independently approved package, build and compiled binary"
   expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(selection);
 });
 
+it("rejects indexed accessors without reading them", async () => {
+  const get = vi.fn(() => approval);
+  const rows = Object.defineProperty([], 0, { enumerable: true, get });
+  await refuse(Object.freeze(rows));
+  expect(get).not.toHaveBeenCalled();
+});
+
 it.each([
+  [
+    "a missing index next to the exact approval",
+    Object.freeze([approval].concat(new Array(1))),
+  ],
   ["absent approvals", undefined],
   ["an empty table", Object.freeze([])],
   ["a non-array table", approval],
