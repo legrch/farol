@@ -200,3 +200,69 @@ func TestReserveNewOwnsRejectsReady(t *testing.T) {
 		t.Fatal("owned alongside foreign ready")
 	}
 }
+
+func TestFenceOwnedNeverPublishesIntoReplacementRoot(t *testing.T) {
+	for _, when := range []string{"before fence", "during sync", "concurrent fence"} {
+		t.Run(when, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			owner, err := r.Claim(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer owner.Release()
+			swap := func() {
+				if err := os.Rename(root, root+".old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(root, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, "sentinel"), []byte("original"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if when == "before fence" {
+				swap()
+			} else {
+				r.system.sync = func(file *os.File) error {
+					if when == "concurrent fence" {
+						if err := os.WriteFile(filepath.Join(root, fenceFile), []byte("other"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						swap()
+					}
+					return file.Sync()
+				}
+			}
+			if r.FenceOwned(root, "/old", owner) == nil {
+				t.Fatal("confirmed replacement")
+			}
+			if when == "concurrent fence" {
+				if content(t, root, fenceFile) != "other" {
+					t.Fatal("overwrote fence")
+				}
+			} else if names(t, root) != "sentinel" || content(t, root, "sentinel") != "original" || names(t, root+".old") != "" {
+				t.Fatal("wrote to wrong profile")
+			}
+		})
+	}
+}
+
+func TestOwnedDigestOnlyNamesMatchingBytes(t *testing.T) {
+	root, r := updateRoot(t), New()
+	first, other := reserveFixture()[0], reserveFixture()[1]
+	if err := r.ReserveNew(root, first); err != nil {
+		t.Fatal(err)
+	}
+	measured := digestOf([]byte(content(t, root, intentFile)))
+	if r.OwnedDigest(root, first) != measured || r.OwnedDigest(root, other) != "" {
+		t.Fatal("digest not bound to initial bytes")
+	}
+	if err := r.ReserveNew(root, other); err != nil {
+		t.Fatal(err)
+	}
+	if r.OwnedDigest(root, first) != "" || r.OwnedDigest(root, other) != digestOf([]byte(content(t, root, intentFile))) {
+		t.Fatal("stale authorization")
+	}
+}

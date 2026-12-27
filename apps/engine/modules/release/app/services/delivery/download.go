@@ -92,8 +92,8 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 	err := begin(root, intent)
 	if err == nil {
 		var identity delivery.Identity
-		_, initialDigest, readErr := s.Records.PendingRecord(root)
-		if readErr != nil || !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(root, intent) {
+		initialDigest := fresh.OwnedDigest(root, intent)
+		if initialDigest == "" || !s.owner.Current(s.priorRoot()) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
 		if identity, err = s.Folders.GuardFolders(s.owner, initialDigest).Make(root, made.Name()); err == nil {
@@ -102,7 +102,7 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 		}
 	}
 	if err == nil {
-		if !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(root, intent) {
+		if !s.owner.Current(s.priorRoot()) || fresh.OwnedDigest(root, intent) == "" {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
 		return nil
@@ -121,7 +121,7 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 		prior.Identity = nil
 		initial := intent
 		initial.Folder = &prior
-		if !fresh.OwnsNew(root, initial) && !fresh.OwnsNew(root, intent) {
+		if digest == "" || (fresh.OwnedDigest(root, initial) != digest && fresh.OwnedDigest(root, intent) != digest) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
 		if made.Identity != nil && s.Folders.GuardFolders(s.owner, digest).Drop(root, made.Name()) != nil {
@@ -161,12 +161,12 @@ func (s *Service) receive(ctx context.Context, command DownloadCommand, intent d
 		if command.local {
 			return "", nil, delivery.Uncertain(delivery.StagingUnknown)
 		}
-		if !fresh.OwnsNew(command.Root, intent) {
+		if fresh.OwnedDigest(command.Root, intent) == "" {
 			intent.Folder.Step = delivery.Downloading
 		}
 		return "", nil, s.unwritten(err)
 	}
-	if !s.owner.Current(s.priorRoot()) || !fresh.OwnsNew(command.Root, intent) {
+	if !s.owner.Current(s.priorRoot()) || fresh.OwnedDigest(command.Root, intent) == "" {
 		return "", nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	// The records may have changed while the archive came in.
@@ -189,8 +189,8 @@ func (s *Service) release(command DownloadCommand, intent delivery.Intent, why e
 	if !errors.As(why, &failure) || failure.Unknown {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	_, digest, err := s.Records.PendingRecord(root)
-	if err != nil || !s.owner.Current(s.priorRoot()) || !s.Fresh.OwnsNew(root, intent) {
+	digest := s.Fresh.OwnedDigest(root, intent)
+	if digest == "" || !s.owner.Current(s.priorRoot()) {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	if s.Folders.GuardFolders(s.owner, digest).Retire(root, made.Name(), *made.Identity) != nil || s.Fresh.SettleNew(root, intent, "", s.owner) != nil {

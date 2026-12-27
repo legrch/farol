@@ -84,8 +84,11 @@ func (h localImportHost) ReserveNew(root string, next delivery.Intent) error {
 	}
 	return h.Begin(root, next)
 }
-func (h localImportHost) OwnsNew(_ string, expected delivery.Intent) bool {
-	return reflect.DeepEqual(h.pending, &expected) && h.ready == nil
+func (h localImportHost) OwnedDigest(_ string, expected delivery.Intent) string {
+	if reflect.DeepEqual(h.pending, &expected) && h.ready == nil {
+		return expected.BuildID
+	}
+	return ""
 }
 
 func (h localImportHost) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {

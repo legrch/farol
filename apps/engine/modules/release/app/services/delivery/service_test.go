@@ -191,7 +191,7 @@ func (m *machine) Publisher(at string) installdomain.SignedRecords {
 
 func (m *machine) Offered(string) bool { return m.ready != nil }
 
-func (m *machine) Fence(string, string) error { return m.step("fence") }
+func (m *machine) FenceOwned(string, string, repo.DeliveryOwner) error { return m.step("fence") }
 
 func (m *machine) NoRoom(err error) bool { return errors.Is(err, errFull) }
 

@@ -152,6 +152,16 @@ func (r *Repo) Interrupt(root string, value delivery.Intent, at int64) error {
 	return r.write(root, interruptedFile, data)
 }
 
+// FenceOwned refuses to publish a stale extraction handle into a successor profile.
+func (r *Repo) FenceOwned(root, handle string, owner repo.DeliveryOwner) error {
+	scoped := *r
+	scoped.guard = func(dir *os.File) bool { return owner != nil && claimed(dir, owner) }
+	if owner == nil || !owner.Current(nil) {
+		return errChanged
+	}
+	return scoped.Fence(root, handle)
+}
+
 // Fence says that the package of an archive is still unpacked.
 func (r *Repo) Fence(root, handle string) error {
 	if !r.absent(root, fenceFile) {
@@ -164,7 +174,7 @@ func (r *Repo) Fence(root, handle string) error {
 	if err != nil {
 		return err
 	}
-	return r.write(root, fenceFile, data)
+	return r.publish(root, fenceFile, data, "", true)
 }
 
 func (r *Repo) ForOwner(owner repo.DeliveryOwner) repo.FreshOffers {
@@ -208,7 +218,15 @@ func (r *Repo) ReserveNew(root string, next delivery.Intent) error {
 }
 
 func (r *Repo) OwnsNew(root string, expected delivery.Intent) bool {
+	return r.OwnedDigest(root, expected) != ""
+}
+
+// OwnedDigest binds authorization and the returned digest to one read.
+func (r *Repo) OwnedDigest(root string, expected delivery.Intent) string {
 	data, _, err := r.read(root, intentFile)
 	want, encoded := encode(intentOf(expected))
-	return err == nil && encoded == nil && bytes.Equal(data, want) && !r.Offered(root)
+	if err != nil || encoded != nil || !bytes.Equal(data, want) || r.Offered(root) {
+		return ""
+	}
+	return digestOf(data)
 }

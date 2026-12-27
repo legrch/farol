@@ -112,12 +112,12 @@ func (machine) Offer(string, delivery.Ready) (string, error) { return digest, ni
 func (machine) Publisher(string) installdomain.SignedRecords {
 	return installdomain.SignedRecords{}
 }
-func (machine) Offered(string) bool                        { return false }
-func (machine) Fence(string, string) error                 { return nil }
-func (machine) NoRoom(error) bool                          { return false }
-func (m machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
-func (machine) Current(*lease.Place) bool                  { return true }
-func (machine) Release()                                   {}
+func (machine) Offered(string) bool                                 { return false }
+func (machine) FenceOwned(string, string, repo.DeliveryOwner) error { return nil }
+func (machine) NoRoom(error) bool                                   { return false }
+func (m machine) Claim(string) (repo.DeliveryOwner, error)          { return m, nil }
+func (machine) Current(*lease.Place) bool                           { return true }
+func (machine) Release()                                            {}
 
 func (machine) Make(string, string) (delivery.Identity, error)   { return delivery.Identity{}, nil }
 func (machine) Look(string, string) (*repo.DeliveryFound, error) { return nil, nil }
@@ -315,7 +315,7 @@ func (m machine) GuardFolders(repo.DeliveryOwner, string) repo.PendingFolders { 
 
 func (m machine) ForOwner(repo.DeliveryOwner) repo.FreshOffers        { return m }
 func (m machine) ReserveNew(root string, value delivery.Intent) error { return m.Begin(root, value) }
-func (machine) OwnsNew(string, delivery.Intent) bool                  { return true }
+func (machine) OwnedDigest(string, delivery.Intent) string            { return digest }
 func (m machine) OfferNew(root string, value delivery.Ready, _ delivery.Intent) (string, error) {
 	return m.Offer(root, value)
 }

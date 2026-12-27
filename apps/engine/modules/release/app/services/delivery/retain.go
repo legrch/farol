@@ -45,10 +45,10 @@ func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainRes
 		return nil, delivery.Uncertain(delivery.ReadyUnknown)
 	}
 	pending, digest, unread := s.Records.PendingRecord(held.root)
-	if unread != nil || pending == nil || pending.Folder == nil || !current() || !s.Fresh.OwnsNew(held.root, held.intent) || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
+	if unread != nil || pending == nil || pending.Folder == nil || !current() || digest == "" || s.Fresh.OwnedDigest(held.root, held.intent) != digest || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
 		return nil, unknown
 	}
-	if !current() || !s.Fresh.OwnsNew(held.root, held.intent) || s.Folders.GuardFolders(s.owner, digest).Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Fresh.SettleNew(held.root, held.intent, "", s.owner) != nil || !current() {
+	if !current() || digest == "" || s.Fresh.OwnedDigest(held.root, held.intent) != digest || s.Folders.GuardFolders(s.owner, digest).Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Fresh.SettleNew(held.root, held.intent, "", s.owner) != nil || !current() {
 		return nil, unknown
 	}
 	if s.Records.NoRoom(err) {
@@ -64,10 +64,17 @@ type DiscardCommand struct{ Handle string }
 type DiscardResult struct{}
 
 // Discard removes the unpacked package and keeps its archive.
-func (s *Service) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
+func (s *Service) Discard(ctx context.Context, command DiscardCommand) (*DiscardResult, error) {
 	if s.opened != nil && s.opened.handle == command.Handle {
 		if s.opened.preparing {
 			return nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if s.owner == nil {
+			leave, err := s.enter(ctx, s.opened.root)
+			if err != nil {
+				return nil, err
+			}
+			defer leave()
 		}
 		if err := s.discard(); err != nil {
 			return nil, err
@@ -84,6 +91,8 @@ func (s *Service) discard() error {
 		return nil
 	}
 	// Without the fence the lease still says what is there; nothing is undone.
-	_ = s.Records.Fence(held.root, held.handle)
+	if s.owner != nil && s.owner.Current(s.priorRoot()) {
+		_ = s.Records.FenceOwned(held.root, held.handle, s.owner)
+	}
 	return delivery.Uncertain(delivery.StagingUnknown)
 }

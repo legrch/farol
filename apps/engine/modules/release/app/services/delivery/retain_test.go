@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
 func (m *machine) downloaded(t *testing.T) *Service {
@@ -163,4 +164,31 @@ func TestRetainKeepsClaimThroughCancelledDiscard(t *testing.T) {
 		t.Fatal(got, err, m.steps)
 	}
 	m.took(t, "offer", "remove package")
+}
+
+type replacedProfile struct {
+	*machine
+	replaced bool
+}
+
+func (p *replacedProfile) Claim(string) (repo.DeliveryOwner, error) { return p, nil }
+func (p *replacedProfile) Current(*lease.Place) bool                { return !p.replaced }
+
+func TestRetainDoesNotFenceASuccessorProfile(t *testing.T) {
+	for _, refuse := range []bool{false, true} {
+		m := newMachine()
+		s := m.downloaded(t)
+		profile := &replacedProfile{machine: m}
+		s.Folders = profile
+		if refuse {
+			m.fails["offer"] = errDisk
+		}
+		m.fails["remove package"] = errDisk
+		s.opened.extraction = stalledRemoval{unpacked{machine: m}, func() { profile.replaced = true }}
+		got, err := s.Retain(t.Context(), kept)
+		if got != nil || err == nil || !profile.replaced || m.pending == nil || len(m.folders) != 1 {
+			t.Fatal(got, err, m.steps)
+		}
+		m.took(t, "offer", "remove package")
+	}
 }

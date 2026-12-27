@@ -19,9 +19,9 @@ type DeliveryRecords interface {
 	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending string) error
 	// Offered is false only when there is no record of a ready update.
 	Offered(root string) bool
-	// Fence records that an unpacked package could not be removed. A fence that
+	// FenceOwned records that an unpacked package could not be removed. A fence that
 	// stands already stays as it is.
-	Fence(root, handle string) error
+	FenceOwned(root, handle string, owner DeliveryOwner) error
 	// Publisher is what the profile remembers of the publisher of its copies. A
 	// record that cannot be read is there all the same.
 	Publisher(root string) installdomain.SignedRecords
@@ -33,7 +33,7 @@ type DeliveryRecords interface {
 type FreshOffers interface {
 	ForOwner(DeliveryOwner) FreshOffers
 	ReserveNew(root string, next delivery.Intent) error
-	OwnsNew(root string, expected delivery.Intent) bool
+	OwnedDigest(root string, expected delivery.Intent) string
 	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
 	SettleNew(root string, expected delivery.Intent, record string, owner DeliveryOwner) error
 }
