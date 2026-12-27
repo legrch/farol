@@ -1630,25 +1630,7 @@ describe("Farol product configuration", () => {
       service.recordCodexTaskRoute(selection, afterRoute.settings.revision - 1),
     ).resolves.toMatchObject({ ok: false });
     await expect(file()).resolves.toBe(savedBeforeStale);
-    const command = ProductConfigurationCommandSchema.parse({
-      kind: "host.configure-codex-tasks",
-      socketPath: selection.socketPath,
-      expectedCodexHome: selection.expectedCodexHome,
-      workspaceId,
-      projectId: selection.projectId,
-      observeThreadId: selection.observeThreadId,
-      observeTurnId: "turn-exact_1",
-      projectRoot: selection.projectRoot,
-      sandbox: "read-only",
-      approvalPolicy: "on-request",
-    });
-    if (command.kind !== "host.configure-codex-tasks")
-      throw new Error("fixture command missing");
-    const exact = {
-      ...selection,
-      observeThreadId: command.observeThreadId,
-      observeTurnId: command.observeTurnId,
-    };
+    const exact = { ...selection, observeTurnId: "turn-exact_1" };
     await expect(service.recordCodexTaskRoute(exact)).resolves.toMatchObject({
       ok: true,
       snapshot: { settings: { nativeHosts: { taskRoute: exact } } },

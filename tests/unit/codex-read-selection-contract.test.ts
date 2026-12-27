@@ -1,35 +1,19 @@
 import { describe, expect, it } from "vitest";
-import {
-  CodexTaskSelectionSchema,
-  ProductConfigurationCommandSchema,
-} from "../../src/pkg/product-settings/contract.ts";
+import { CodexTaskSelectionSchema } from "../../src/pkg/product-settings/contract.ts";
 
 // Pure Settings values only; no provider membership or native proof.
 const threadId = "0e4b2463-5506-47d5-a1a0-b4b84e941301";
 const turnId = "turn-exact_1";
-const command = {
-  kind: "host.configure-codex-tasks",
+const saved = {
+  transport: "codex-shared-proxy/v1",
   socketPath: "/fixture/codex.sock",
   expectedCodexHome: "/fixture/codex-home",
   workspaceId: "00000000-0000-4000-8000-000000000002",
   projectId: "00000000-0000-4000-8000-000000000003",
   projectRoot: "/fixture/project",
-  sandbox: "read-only",
-  approvalPolicy: "on-request",
-};
-const saved = {
-  transport: "codex-shared-proxy/v1",
-  socketPath: command.socketPath,
-  expectedCodexHome: command.expectedCodexHome,
-  workspaceId: command.workspaceId,
-  projectId: command.projectId,
-  projectRoot: command.projectRoot,
   projectIdentity: { device: "1", inode: "2" },
   gitCommonDirectory: "/fixture/project/.git",
-  execution: {
-    sandbox: command.sandbox,
-    approvalPolicy: command.approvalPolicy,
-  },
+  execution: { sandbox: "read-only", approvalPolicy: "on-request" },
   harness: "codex",
   computerGeneration: 1,
   hostGeneration: 1,
@@ -43,17 +27,12 @@ describe("Codex exact read selection Settings contract", () => {
     { observeThreadId: threadId },
     { observeThreadId: threadId, observeTurnId: turnId },
     { observeThreadId: threadId, observeTurnId: "a".repeat(120) },
-  ])(
-    "uses the same backward-compatible command/save selection %j",
-    (reference) => {
-      expect(
-        ProductConfigurationCommandSchema.parse({ ...command, ...reference }),
-      ).toEqual({ ...command, ...reference });
-      expect(
-        CodexTaskSelectionSchema.parse({ ...saved, ...reference }),
-      ).toEqual({ ...saved, ...reference });
-    },
-  );
+  ])("reads a saved selection with %j", (reference) => {
+    expect(CodexTaskSelectionSchema.parse({ ...saved, ...reference })).toEqual({
+      ...saved,
+      ...reference,
+    });
+  });
 
   it.each([
     { observeTurnId: turnId },
@@ -70,33 +49,19 @@ describe("Codex exact read selection Settings contract", () => {
       "turn:1",
       "turn\n",
       "turn\0",
-      "türn",
+      "t\u00fcrn",
       "a".repeat(121),
       null,
       1,
     ].map((observeTurnId) => ({ observeThreadId: threadId, observeTurnId })),
-  ])(
-    "refuses malformed/partial reference identically in command/save %j",
-    (reference) => {
-      expect(
-        ProductConfigurationCommandSchema.safeParse({
-          ...command,
-          ...reference,
-        }).success,
-      ).toBe(false);
-      expect(
-        CodexTaskSelectionSchema.safeParse({ ...saved, ...reference }).success,
-      ).toBe(false);
-    },
-  );
+  ])("refuses a malformed or partial saved reference %j", (reference) => {
+    expect(
+      CodexTaskSelectionSchema.safeParse({ ...saved, ...reference }).success,
+    ).toBe(false);
+  });
 
   it("roundtrips exact IDs unchanged without normalizing or inventing proof", () => {
     const reference = { observeThreadId: threadId, observeTurnId: turnId };
-    const selected = ProductConfigurationCommandSchema.parse({
-      ...command,
-      ...reference,
-    });
-    expect(selected).toMatchObject(reference);
     const stored = CodexTaskSelectionSchema.parse(
       JSON.parse(JSON.stringify({ ...saved, ...reference })),
     );
@@ -107,13 +72,6 @@ describe("Codex exact read selection Settings contract", () => {
       { retained: true },
       { resultEvidence: "provider_history" },
     ]) {
-      expect(
-        ProductConfigurationCommandSchema.safeParse({
-          ...command,
-          ...reference,
-          ...extra,
-        }).success,
-      ).toBe(false);
       expect(
         CodexTaskSelectionSchema.safeParse({ ...saved, ...reference, ...extra })
           .success,

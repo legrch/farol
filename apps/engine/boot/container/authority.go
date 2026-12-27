@@ -11,6 +11,7 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
+	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
@@ -25,8 +26,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
+	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/route"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -38,8 +46,10 @@ type authorityArea struct {
 	runtime *nativeRuntime
 	// directory is the state directory, whose document writer settings is.
 	directory string
-	settings  *settingssvc.Service
-	folders   *foldersvc.Service
+	// home is the account's, where its Codex keeps a profile.
+	home     string
+	settings *settingssvc.Service
+	folders  *foldersvc.Service
 
 	// slot is the runtime's.
 	slot      *admission.Slot
@@ -55,8 +65,8 @@ type authorityArea struct {
 // composed first and asks when a change runs.
 type lateStarts struct{ *startsvc.Service }
 
-func newAuthority(r *nativeRuntime, directory string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
-	return &authorityArea{runtime: r, directory: directory, settings: settings, folders: folders}
+func newAuthority(r *nativeRuntime, directory, home string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
+	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings, folders: folders}
 }
 
 // compose wires both. Nothing is read, written or started.
@@ -120,6 +130,19 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		Running: func() bool { return !a.runtime.connector.CommandsEnded(context.Background(), 0) },
 		State:   document.Shown, Claim: document.Claim}
+}
+
+// codexRoutes approves the one route to the Codex of this account over the
+// owners of the settings. It runs nothing until it is asked, and what it runs
+// works in folders of its own below the state directory.
+func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
+	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	work := filepath.Join(a.directory, "codex-route")
+	return routesvc.New(routesvc.Dependencies{
+		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: a.facts.Closed, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: taskpublication.Models(policy),
+		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
+		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
+	})
 }
 
 // SettingsPublisher publishes the owner's approval at a root, with what one

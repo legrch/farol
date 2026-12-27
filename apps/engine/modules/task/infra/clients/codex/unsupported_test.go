@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,5 +21,11 @@ func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
 	}
 	if id, err := (Revisions{}).Head(context.Background(), task.Root{}); id != "" || !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("revision", id, err)
+	}
+	if _, err := (Folders{}).Measure("/"); !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("folder", err)
+	}
+	if _, err := NewConnections("").Attach(context.Background(), client.CodexHost{}); err == nil {
+		t.Fatal("attached")
 	}
 }

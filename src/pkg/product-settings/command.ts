@@ -14,11 +14,6 @@ import {
   WorkspaceAccessCheckIdSchema,
 } from "./scalar.ts";
 import {
-  CodexTaskSelectionSchema,
-  CodexReadSelectionShape,
-  validateCodexReadSelection,
-} from "./codex.ts";
-import {
   ConnectorRuntimeKeySchema,
   ConnectorTunnelIdSchema,
   SecureMcpAppSelectionSchema,
@@ -64,20 +59,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     path: CanonicalAbsolutePathSchema,
   }),
   z.strictObject({ kind: z.literal("host.verify-codex") }),
-  z
-    .strictObject({
-      kind: z.literal("host.configure-codex-tasks"),
-      socketPath: CanonicalAbsolutePathSchema,
-      expectedCodexHome: CanonicalAbsolutePathSchema,
-      workspaceId: IdentifierSchema,
-      projectId: IdentifierSchema,
-      ...CodexReadSelectionShape,
-      projectRoot: CanonicalAbsolutePathSchema,
-      sandbox: CodexTaskSelectionSchema.shape.execution.shape.sandbox,
-      approvalPolicy:
-        CodexTaskSelectionSchema.shape.execution.shape.approvalPolicy,
-    })
-    .superRefine(validateCodexReadSelection),
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),
   z.strictObject({ kind: z.literal("host.remove-codex") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),

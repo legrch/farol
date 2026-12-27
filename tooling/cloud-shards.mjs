@@ -157,7 +157,6 @@ export const fileSeconds = Object.freeze({
   "tests/integration/update-kills.test.ts": 390,
   "tests/renderer/window-refusals.test.tsx": 330,
   "apps/desktop/provider/probe.test.ts": 16,
-  "src/modules/chat/infra/native/proxy.test.ts": 23,
   "tests/architecture/go-architecture.test.ts": 51,
   "tests/architecture/source-slicing.test.ts": 14,
   "tests/architecture/ts-architecture.test.ts": 5,

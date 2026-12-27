@@ -50,8 +50,37 @@ type answer struct {
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
+// routeKind is a route to save. No change of the wire saves one: its one writer
+// proves it first, so this takes the owner's write itself.
+const routeKind = "codexRoute"
+
+func command(in asked) (policy.Run, error) {
+	if in.Kind != routeKind {
+		return policy.Command(policy.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)})
+	}
+	value, err := document.Decode([]byte(in.Input))
+	if err != nil {
+		return nil, err
+	}
+	route, err := document.Input(routeKind, value)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, writes policy.Writes) (service.Outcome, error) {
+		owner, ok := writes.(*service.Service)
+		if !ok {
+			return service.Outcome{}, errors.New("a route is saved by the owner")
+		}
+		result, err := owner.Route(ctx, service.RouteCommand{Route: route, Revision: in.Revision, Now: in.Now})
+		if err != nil {
+			return service.Outcome{}, err
+		}
+		return result.Outcome, nil
+	}, nil
+}
+
 func change(ctx context.Context, root string, in asked) (answer, error) {
-	run, err := policy.Command(policy.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)})
+	run, err := command(in)
 	if err != nil {
 		return answer{Status: "refused", Code: "SETTINGS_INPUT_INVALID"}, nil
 	}

@@ -177,7 +177,7 @@ func composed(t *testing.T) *around {
 		named++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
-	a := &around{racing: &racing{}, saved: owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}})}
+	a := &around{racing: &racing{}, saved: owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models})}
 	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 

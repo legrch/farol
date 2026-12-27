@@ -35,6 +35,12 @@ func begin(t *testing.T) *session {
 	launch := stateful(t, launchFixture(t, false))
 	// The owner the desktop names, whose approval the settings writer publishes.
 	launch.OwnerID = "owner-desktop"
+	return beginOn(t, launch)
+}
+
+// beginOn composes the core of a launch whose state may already hold settings.
+func beginOn(t *testing.T, launch nativeLaunch) *session {
+	t.Helper()
 	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID)
 	if err != nil {
 		t.Fatal(err)
@@ -324,10 +330,6 @@ func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
 	const (
 		folder  = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 		failure = `"failure":"unreachable"`
-		route   = `"workspaceId":"` + folder + `","transport":"codex-shared-proxy/v1","socketPath":"/synthetic/socket","expectedCodexHome":"/synthetic/home",` +
-			`"projectId":"` + folder + `","projectRoot":"/synthetic","projectIdentity":{"device":"1","inode":"2"},"writerIdentity":{"device":"1","inode":"2"},` +
-			`"gitCommonDirectory":"/synthetic/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex",` +
-			`"computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1798000000000`
 	)
 	change := func(command, kind, members string) wire.ComputerAuthorityChange {
 		if members != "" {
@@ -350,7 +352,6 @@ func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
 		"discovered":   change("host.select-discovered-codex", "codexHostFailure", failure),
 		"verify codex": change("host.verify-codex", "codexHostFailure", failure),
 		"remove codex": change("host.remove-codex", "clearCodexHost", ""),
-		"route":        change("host.configure-codex-tasks", "codexRoute", route),
 		"clear route":  change("host.clear-codex-tasks", "clearCodexRoute", ""),
 	}
 	s := begin(t)
