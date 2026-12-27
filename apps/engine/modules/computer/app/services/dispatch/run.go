@@ -3,7 +3,6 @@ package dispatch
 import (
 	"context"
 	"slices"
-	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -49,14 +48,21 @@ type Call struct {
 	// one has too: the engine gets the calls in the client's order.
 	before <-chan struct{}
 	placed chan struct{}
-	once   sync.Once
+	// told takes one value: only its sender closes placed.
+	told chan struct{}
 
 	ctx    context.Context
 	cancel context.CancelFunc
 }
 
 // place lets the calls behind this one go on.
-func (c *Call) place() { c.once.Do(func() { close(c.placed) }) }
+func (c *Call) place() {
+	select {
+	case c.told <- struct{}{}:
+		close(c.placed)
+	default:
+	}
+}
 
 // forgo ends the wait for a call that sends nothing more. One that never sent
 // anything does not let the next one overtake those before it.
@@ -78,7 +84,7 @@ type held struct{}
 // Enter takes one call of a listed tool. From here on a session that closes
 // waits for its Run.
 func (s *Session) Enter(name string, arguments []byte) *Call {
-	call := &Call{session: s, name: name, arguments: arguments, placed: make(chan struct{})}
+	call := &Call{session: s, name: name, arguments: arguments, placed: make(chan struct{}), told: make(chan struct{}, 1)}
 	call.ctx, call.cancel = context.WithCancel(context.WithValue(s.ctx, held{}, call))
 	call.entered = s.enter(call)
 	return call
