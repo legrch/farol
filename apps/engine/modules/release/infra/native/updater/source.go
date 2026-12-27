@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
-	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -60,7 +60,8 @@ type LocalPackage struct {
 // selected holds the package from before the first check to the last one.
 type selected struct {
 	LocalPackage
-	support, slot         string
+	support, slot, shared string
+	location              string
 	manifest              selection.Manifest
 	app, private, retired *os.File
 	target                *verification.Target
@@ -83,8 +84,7 @@ func (p *selected) open() error {
 	if p.retired, err = hold(p.RecoveryParent); err != nil {
 		return coded(delivery.RecoveryParentUnsafe, err)
 	}
-	st, err := descriptor.Stat(int(p.retired.Fd()))
-	if err != nil || !descriptor.Private(st, unix.S_IFDIR, 0700, uint32(os.Geteuid())) {
+	if err := preservation.CheckParent(p.retired); err != nil {
 		return coded(delivery.RecoveryParentUnsafe, err)
 	}
 	if p.app, err = hold(p.AppPath); err != nil {
@@ -112,15 +112,34 @@ func roomless(code delivery.Code, err error) error {
 	return coded(code, err)
 }
 
+// alone refuses once another installation stands beside the selected one, or in
+// its stead.
+func (p *selected) alone() error {
+	location, err := locate(p.Home, p.shared)
+	if err != nil {
+		return err
+	}
+	if location != p.location {
+		return coded(delivery.SourceChanged)
+	}
+	return nil
+}
+
 // again looks at everything that was selected as if for the first time. The
 // target also compares the artifact file with what it was.
 func (p *selected) again(ctx context.Context) error {
+	if err := p.alone(); err != nil {
+		return err
+	}
 	var st unix.Stat_t
 	if err := unix.Lstat(p.ArchivePath, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || int(st.Uid) != os.Geteuid() || st.Mode&0022 != 0 {
 		return coded(delivery.ArchiveUnsafe, err)
 	}
 	if err := checkLocalPaths(ctx, p.support, p.slot, p.ArchivePath, p.ArtifactFile, p.app, p.private, p.retired); err != nil {
 		return errors.Join(err, delivery.Refuse(delivery.ResourcesInvalid))
+	}
+	if err := preservation.CheckParent(p.retired); err != nil {
+		return coded(delivery.RecoveryParentUnsafe, err)
 	}
 	if err := p.check(ctx, p.ArchivePath, download.Archive{Size: p.manifest.ArchiveSize, SHA256: p.manifest.ArchiveSha256}); err != nil {
 		return coded(delivery.ArchiveChanged, err)
@@ -129,6 +148,16 @@ func (p *selected) again(ctx context.Context) error {
 		return coded(delivery.ResourcesChanged)
 	}
 	return nil
+}
+
+// lend gives the package to use and takes it back. The private copy is kept
+// unless use has returned and its outcome is known: a panic is no outcome.
+func (p *selected) lend(session *updater.ClosedCommand, use func() error) (result error) {
+	keep := true
+	defer func() { result = join(true, result, p.close(keep)) }()
+	result = use()
+	keep = result != nil && session.Unsettled()
+	return result
 }
 
 // close gives the package up. The private copy goes with it unless the outcome is
@@ -159,7 +188,7 @@ func (p *selected) close(keep bool) error {
 // the backup to run. A helper still running after a lost response keeps its
 // original image until local has joined it and released the complete scope.
 func (i *Initiator) WithPackage(ctx context.Context, session *updater.ClosedCommand, p LocalPackage, check func(context.Context, string, download.Archive) error,
-	prepare prepare, run func(context.Context, *verification.Target, *Backup) error) (result error) {
+	prepare prepare, run func(context.Context, *verification.Target, *Backup) error) error {
 	if i == nil || i.state == nil || !i.state.spent.CompareAndSwap(false, true) {
 		return fail(true)
 	}
@@ -178,23 +207,29 @@ func (i *Initiator) WithPackage(ctx context.Context, session *updater.ClosedComm
 	if err != nil {
 		return err
 	}
-	s := &selected{LocalPackage: p, support: p.Home + "/Library/Application Support/io.github.legrch.farol", slot: slotOf(p.Home, location), manifest: m, check: check}
-	defer func() { result = join(true, result, s.close(result != nil && session.Unsettled())) }()
+	s := &selected{LocalPackage: p, support: p.Home + "/Library/Application Support/io.github.legrch.farol", location: location, slot: slotOf(p.Home, location), shared: sharedSlot, manifest: m, check: check}
+	return s.lend(session, func() error { return i.state.replace(ctx, session, s, prepare, run) })
+}
+
+// replace is the one replacement with the package s.
+func (i *initiatorState) replace(ctx context.Context, session *updater.ClosedCommand, s *selected, prepare prepare, run func(context.Context, *verification.Target, *Backup) error) error {
 	if err := s.open(); err != nil {
 		return err
 	}
 	if err := s.again(ctx); err != nil {
 		return err
 	}
-	s.target, err = verification.CaptureTarget(ctx, verification.TargetInput{Application: s.app, Private: s.private, Installed: s.slot, Artifact: p.ArtifactFile, Approved: p.Approved, Manifest: p.Manifest})
+	var err error
+	s.target, err = verification.CaptureTarget(ctx, verification.TargetInput{Application: s.app, Private: s.private, Installed: s.slot, Artifact: s.ArtifactFile, Approved: s.Approved, Manifest: s.LocalPackage.Manifest})
 	if err != nil {
 		return roomless(delivery.ResourcesInvalid, err)
 	}
-	at := slotted{home: p.Home, location: location, source: p.Source, session: session, files: s.again, admits: func(running selection.Running) bool {
+	m := s.manifest
+	at := slotted{home: s.Home, location: s.location, source: s.Source, session: session, files: s.again, alone: s.alone, admits: func(running selection.Running) bool {
 		return running.Channel == m.Channel && running.Installed.Precedes(m)
 	}}
-	return i.state.local(ctx, at, prepare, func(active context.Context, o *LocalOwners) error {
-		return o.WithPreservation(active, s.retired, p.RecoveryID, func(backup *Backup) error {
+	return i.local(ctx, at, prepare, func(active context.Context, o *LocalOwners) error {
+		return o.WithPreservation(active, s.retired, s.RecoveryID, func(backup *Backup) error {
 			if err := run(active, s.target, backup); err != nil {
 				return err
 			}

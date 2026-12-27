@@ -46,13 +46,13 @@ func selectedFixture(t *testing.T) *selected {
 	requireBindingSetup(t, err)
 	requireBindingSetup(t, os.Mkdir(filepath.Join(root, "temporary"), 0700))
 	t.Setenv("TMPDIR", filepath.Join(root, "temporary"))
-	for _, name := range []string{"support", "Farol.app", "package/Farol.app", "recovery"} {
+	for _, name := range []string{"support", "Applications/Farol.app", "package/Farol.app", "recovery"} {
 		requireBindingSetup(t, os.MkdirAll(filepath.Join(root, name), 0700))
 	}
 	for _, name := range []string{"selection.zip", "artifact.json"} {
 		requireBindingSetup(t, os.WriteFile(filepath.Join(root, name), []byte("test"), 0600))
 	}
-	return &selected{support: root + "/support", slot: root + "/Farol.app", LocalPackage: LocalPackage{Installation: updater.Installation{
+	return &selected{support: root + "/support", slot: slotOf(root, "legacy"), location: "legacy", shared: root + "/shared.app", LocalPackage: LocalPackage{Home: root, Installation: updater.Installation{
 		AppPath: root + "/package/Farol.app", RecoveryParent: root + "/recovery", ArchivePath: root + "/selection.zip", ArtifactFile: root + "/artifact.json",
 	}}, check: func(_ context.Context, path string, _ download.Archive) error {
 		if data, err := os.ReadFile(path); err != nil || string(data) != "test" {
@@ -80,6 +80,9 @@ func TestSelectedPackageIsLookedAtAgain(t *testing.T) {
 		{"application replaced", func(p *selected) error { return swap(p.AppPath) }, delivery.ResourcesInvalid},
 		{"recovery parent replaced", func(p *selected) error { return swap(p.RecoveryParent) }, delivery.ResourcesInvalid},
 		{"recovery parent opened to others", func(p *selected) error { return os.Chmod(p.RecoveryParent, 0750) }, delivery.RecoveryParentUnsafe},
+		{"another installation", func(p *selected) error { return os.Mkdir(p.shared, 0700) }, delivery.SlotAmbiguous},
+		{"installation moved", func(p *selected) error { return os.Rename(p.slot, p.shared) }, delivery.SourceChanged},
+		{"folder above the recovery parent opened to others", func(p *selected) error { return os.Chmod(p.Home, 0775) }, delivery.RecoveryParentUnsafe},
 		{"archive in the application", func(p *selected) error {
 			p.ArchivePath = p.AppPath + "/inside.zip"
 			return os.WriteFile(p.ArchivePath, []byte("test"), 0600)
@@ -105,9 +108,10 @@ func TestSelectedPackageIsLookedAtAgain(t *testing.T) {
 
 func TestSelectedRecoveryParentMustBePrivate(t *testing.T) {
 	for name, change := range map[string]func(string) error{
-		"missing": os.Remove,
-		"shared":  func(path string) error { return os.Chmod(path, 0755) },
-		"link":    func(path string) error { return errors.Join(os.Rename(path, path+".2"), os.Symlink(path+".2", path)) },
+		"missing":                            os.Remove,
+		"folder above it writable by others": func(path string) error { return os.Chmod(filepath.Dir(path), 0775) },
+		"shared":                             func(path string) error { return os.Chmod(path, 0755) },
+		"link":                               func(path string) error { return errors.Join(os.Rename(path, path+".2"), os.Symlink(path+".2", path)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := selectedFixture(t)
@@ -149,6 +153,42 @@ func TestSelectedPrivateCopyEndsWithTheOutcome(t *testing.T) {
 	}
 	if err := roomless(delivery.ResourcesInvalid, unix.EIO); codeOf(err) != delivery.ResourcesInvalid {
 		t.Fatal(err)
+	}
+}
+
+// Whatever the last owner did is unknown after a panic, also when the command had
+// not said so yet.
+func TestSelectedPrivateCopyOutlivesAPanic(t *testing.T) {
+	for _, mode := range []string{"panic", "panic after the first effect", "unknown", "refused", "verified"} {
+		t.Run(mode, func(t *testing.T) {
+			p := selectedFixture(t)
+			requireBindingSetup(t, p.open())
+			session := updater.RequestClosedUpdate()
+			if mode == "panic after the first effect" || mode == "unknown" {
+				session.Unaccount()
+			}
+			private, returned := p.private.Name(), false
+			func() {
+				defer func() { _ = recover() }()
+				_ = p.lend(session, func() error {
+					switch mode {
+					case "unknown", "refused":
+						return errors.New(mode)
+					case "verified":
+						return nil
+					}
+					panic(mode)
+				})
+				returned = true
+			}()
+			_, err := os.Stat(private)
+			if known := mode == "refused" || mode == "verified"; returned != (known || mode == "unknown") || errors.Is(err, os.ErrNotExist) != known {
+				t.Fatal(returned, err)
+			}
+			if _, err := p.private.Stat(); err == nil {
+				t.Fatal("still open")
+			}
+		})
 	}
 }
 

@@ -40,6 +40,7 @@ type homeFixture struct {
 	claim                             *lifetimeFixture
 	claims, signals                   int
 	session                           *updater.ClosedCommand
+	alone                             func() error
 }
 
 func newHome(t *testing.T) *homeFixture {
@@ -103,7 +104,7 @@ func (f *homeFixture) mutation() string {
 }
 
 func (f *homeFixture) local(ctx context.Context, prepare prepare, run func(context.Context, *LocalOwners) error) error {
-	return f.s.local(ctx, slotted{home: f.home, location: "legacy", source: bundleBuild, session: f.session}, prepare, run)
+	return f.s.local(ctx, slotted{home: f.home, location: "legacy", source: bundleBuild, session: f.session, alone: f.alone}, prepare, run)
 }
 
 // tree is every file of the home with its content.
@@ -484,6 +485,43 @@ func TestReplacementUnderTheClaimsIsNotVacant(t *testing.T) {
 		return nil
 	}); err != nil || !entered {
 		t.Fatal(err, entered)
+	}
+}
+
+// Another installation that appears under the claims stops the command before it
+// saves anything, and before the helper starts.
+func TestAnotherInstallationUnderTheClaims(t *testing.T) {
+	f := newHome(t)
+	other := f.home + "/shared.app"
+	f.alone = func() error { _, err := locate(f.home, other); return err }
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	started := false
+	err := f.local(ctx, quitOnce(time.Second), func(active context.Context, o *LocalOwners) error {
+		lease, err := o.LeaseIdentity(active)
+		requireBindingSetup(t, err)
+		requireBindingSetup(t, os.Mkdir(other, 0700))
+		parent, err := os.Open(f.home + "/recovery")
+		requireBindingSetup(t, err)
+		defer parent.Close()
+		saved := o.WithPreservation(active, parent, strings.Repeat("3", 32), func(*Backup) error { t.Error("reached the backup"); return nil })
+		if codeOf(saved) != delivery.SlotAmbiguous {
+			t.Error(saved)
+		}
+		x := localExchange{owners: o, start: func(context.Context, release.Build, []*os.File) (release.HelperSelfIdentity, error) {
+			started = true
+			return release.HelperSelfIdentity{}, errors.New("started")
+		}}
+		sent := x.Exchange(active, []byte("apply"), lease, release.Build{}, func(context.Context) error { return nil },
+			func(context.Context, release.HelperSelfIdentity) error { return nil },
+			func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
+		if codeOf(sent) != delivery.SlotAmbiguous {
+			t.Error(sent)
+		}
+		return saved
+	})
+	if names, e := os.ReadDir(f.home + "/recovery"); err == nil || started || e != nil || len(names) != 0 {
+		t.Fatal(err, started, names, e)
 	}
 }
 

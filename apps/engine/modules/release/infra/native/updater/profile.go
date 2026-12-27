@@ -71,6 +71,8 @@ type slotted struct {
 	// selected package again.
 	admits func(selection.Running) bool
 	files  func(context.Context) error
+	// alone refuses another installation of this home.
+	alone func() error
 	// session hears of an exclusion that nobody can account for.
 	session *updater.ClosedCommand
 }
@@ -152,7 +154,7 @@ func (s *initiatorState) local(ctx context.Context, at slotted, prepare prepare,
 			o.local.state, o.local.update = parents.State, parents.Update
 			o.local.readers = readers
 			o.local.observation = newObservation(offline, until)
-			o.local.session = at.session
+			o.local.session, o.local.alone = at.session, at.alone
 			if err := s.exclude(active, o, support+"/farol-state"); err != nil {
 				if failure.Marked(err) {
 					// Not a refusal: the exclusion may stand, and nobody holds it.
@@ -193,6 +195,7 @@ type localOwnership struct {
 	observation                    *observation
 	enclosed                       func()
 	session                        *updater.ClosedCommand
+	alone                          func() error
 	child                          release.HelperSelfIdentity
 	checkProfile                   func(context.Context) error
 	promotion                      *lock.Lease
@@ -233,6 +236,11 @@ func (o *LocalOwners) Check(ctx context.Context) error {
 	}
 	if err := o.local.slot.Verify(ctx); err != nil {
 		return err
+	}
+	if o.local.alone != nil {
+		if err := o.local.alone(); err != nil {
+			return err
+		}
 	}
 	return o.CheckProfile(ctx)
 }
