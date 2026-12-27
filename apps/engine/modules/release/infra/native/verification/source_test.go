@@ -3,6 +3,7 @@
 package verification
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,7 +266,7 @@ func TestTargetRequiresAPrivateExecutionImage(t *testing.T) {
 }
 
 func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
-	for _, change := range []string{"none", "private root", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed", "writable root"} {
+	for _, change := range []string{"none", "private root", "artifact", "artifact content", "during", "approval", "installed", "inside slot", "shared", "malformed", "writable root"} {
 		t.Run(change, func(t *testing.T) {
 			app, approved, raw := targetFixture(t)
 			packageDir := filepath.Dir(app)
@@ -327,7 +328,7 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 			}
 			input := TargetInput{Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
 			target, err := captureSupervised(t.Context(), input, targetExtractorDigest)
-			if change != "none" && change != "private root" && change != "artifact" && change != "during" {
+			if change != "none" && change != "private root" && change != "artifact" && change != "artifact content" && change != "during" {
 				if target != nil || err == nil {
 					t.Fatal("accepted invalid provenance")
 				}
@@ -366,6 +367,19 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 			if !target.Retains(t.Context()) {
 				t.Fatal("metadata lost before use")
 			}
+			if change == "artifact content" {
+				// The same file and size: only what it says is another build.
+				other := bytes.Replace(document, []byte(approved.BuildID), []byte(strings.Repeat("3", 64)), 1)
+				if len(other) != len(document) || bytes.Equal(other, document) {
+					t.Fatal("the content did not change")
+				}
+				if err := os.WriteFile(metadata, other, 0644); err != nil {
+					t.Fatal(err)
+				}
+				if target.Retains(t.Context()) {
+					t.Fatal("accepted other metadata")
+				}
+			}
 			if change == "artifact" {
 				replace()
 				if target.Retains(t.Context()) {
@@ -383,7 +397,7 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 				}
 				return nil
 			})
-			if (err == nil) != (change == "none" || change == "private root") || (calls == 0) != (change == "artifact") {
+			if (err == nil) != (change == "none" || change == "private root") || (calls == 0) != (change == "artifact" || change == "artifact content") {
 				t.Fatal(calls, err)
 			}
 			if change != "none" && change != "private root" && tools.Recheck(t.Context()) == nil {

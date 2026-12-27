@@ -646,8 +646,10 @@ func TestTwoCommandsAtOnce(t *testing.T) {
 }
 
 // The command is a child of this test that kills itself. What it leaves behind
-// must let the next command in, or say why not. After the dispatch the helper
-// owns the locks: TestOwnedSenderSurvivesInitiatorExit.
+// must let the next command in, or say why not. The Computer drain is not real
+// here, so nothing of it is left: the integration test
+// TestReleaseDrainOfAKilledCommandWaitsForAnOrdinaryStart has that. After the
+// dispatch the helper owns the locks: TestOwnedSenderSurvivesInitiatorExit.
 func TestKilledCommandLeavesNoClaim(t *testing.T) {
 	const flag = "FAROL_TEST_KILLED_COMMAND"
 	recoveryID := strings.Repeat("3", 32)
