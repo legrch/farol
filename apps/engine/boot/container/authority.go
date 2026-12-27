@@ -97,7 +97,7 @@ func (a *authorityArea) compose() {
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: startdesktop.Keys{Custody: r.custody.Custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		Keys: startdesktop.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
 		Log: auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
 		Held: func() bool {

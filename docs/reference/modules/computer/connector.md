@@ -448,6 +448,7 @@ The desktop asks each command once (`computer.custody.configure`, `begin`,
 effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
+`rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
 `desktop/custody` answers the record port over `app/services/settings`, and the
 package comment of the service states the lock order.
 

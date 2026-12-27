@@ -1,6 +1,6 @@
-// Package custody is the connector key's owner as the desktop reaches it: the
-// computer.custody.* methods, the desktop's own facts a command needs, and the
-// settings document's owner as its record, where each change of the connector
+// Package custody is what the connector key's owner asks of this module's own
+// owners: the desktop's facts a command needs, and the settings document's owner
+// as its record, where each change of the connector
 // record is one change of that writer under the connector rule that decides it.
 package custody
 

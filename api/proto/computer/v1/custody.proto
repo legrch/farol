@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/settings.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The connector's control plane key and the app verification. Every answer is
+// done, refused or unknown and carries the settings as they then stand; none
+// carries the key or names its file.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// Every method may wait for the key owner's turn or the settings writer's.
+service CustodyService {
+  // Changes the tunnel, the key or both, or settles a change that failed.
+  rpc Configure(CustodyConfigure) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.configure";
+  }
+  // Says what a check is over and what it may send. It grants nothing.
+  rpc Begin(CustodyBegin) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.begin";
+  }
+  // Consumes a challenge before the one Send.
+  rpc Claim(CustodyClaim) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.claim";
+  }
+  // Withdraws the mark of a check that sent nothing.
+  rpc Clear(CustodyClear) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.clear";
+  }
+  // Records the proof of a check.
+  rpc Attach(CustodyAttach) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.attach";
+  }
+  // Records at a launch what the key file holds.
+  rpc Settle(CustodySettle) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.settle";
+  }
+}
+
+message CustodyRecovery {
+  uint64 generation = 1;
+  uint64 revision = 2;
+  optional string tunnel_id = 3;
+}
+
+message CustodySetup {
+  CustodyRecovery recovery = 1;
+}
+
+message CustodyConfigure {
+  string tunnel_id = 1;
+  // The key crosses once, in this field, and is kept nowhere. The Go runtime of
+  // protobuf formats a marked field all the same: never format or log this
+  // message.
+  optional string key = 2 [debug_redact = true];
+  CustodySetup setup = 3;
+}
+
+message CustodyScope {
+  string tunnel_id = 1;
+  uint64 connector_generation = 2;
+  uint64 computer_generation = 3;
+  string runtime_generation = 4;
+  string challenge_sha256 = 5;
+  string build_id = 6;
+  optional string workspace_id = 7;
+  optional string app_name = 8;
+}
+
+message CustodySeparateScope {
+  string tunnel_id = 1;
+  string app_name = 2;
+  uint64 connector_generation = 3;
+  uint64 computer_generation = 4;
+  string runtime_generation = 5;
+  string challenge_sha256 = 6;
+  string build_id = 7;
+  optional string workspace_id = 8;
+}
+
+message CustodyBinding {
+  string build_id = 1;
+  string profile_id = 2;
+  string backend_generation = 3;
+  string runtime_id = 4;
+  string connector_generation = 5;
+}
+
+message CustodySeparate {
+  CustodySeparateScope expected = 1;
+  CustodyBinding binding = 2;
+}
+
+message CustodyBegin {
+  CustodyScope scope = 1;
+  CustodySeparateScope separate = 2;
+}
+
+message CustodyBegun {
+  CustodyScope scope = 1;
+  string prompt = 2;
+}
+
+message CustodyClaim {
+  CustodyScope scope = 1;
+  CustodySeparate separate = 2;
+}
+
+message CustodyClear {
+  CustodyScope scope = 1;
+  bool separate = 2;
+}
+
+message CustodyWanted {
+  optional string workspace_id = 1;
+}
+
+message CustodyAttach {
+  CustodyWanted wanted = 1;
+  CustodyScope scope = 2;
+}
+
+message CustodySettle {}
+
+message CustodyEvidence {
+  string runtime_generation = 1;
+  uint64 computer_generation = 2;
+  optional string workspace_id = 3;
+  string challenge_sha256 = 4;
+  string receipt_sha256 = 5;
+}
+
+message CustodyAnswer {
+  string status = 1;
+  optional string code = 2;
+  SettingsState state = 3;
+  CustodyRecovery recovery = 4;
+  optional bool stored = 5;
+  CustodyBegun begun = 6;
+  CustodyEvidence evidence = 7;
+}

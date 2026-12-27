@@ -27,10 +27,10 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
@@ -77,7 +77,7 @@ type owners struct {
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
 	measured                 *policydesktop.Measured
-	custody                  custodydesktop.Calls
+	custody                  *custodyapp.Service
 	claims                   computercapability.CheckClaims
 	folders                  *folderdesktop.Wire
 	tunnel                   *tunneldesktop.Adapter
@@ -385,7 +385,6 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		}), r.browser.Methods(), r.conversations.Methods(),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
-		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
 		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
