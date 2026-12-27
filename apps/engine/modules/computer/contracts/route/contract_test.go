@@ -27,6 +27,7 @@ type owners struct {
 	route   settings.RouteCommand
 	// announced and written are the route in a document that one change was made to.
 	announced, written any
+	supersedes         bool
 	retracted          settings.RetractCommand
 }
 
@@ -57,7 +58,7 @@ func (o *owners) Route(_ context.Context, command settings.RouteCommand) (*setti
 	return &settings.RouteResult{Outcome: o.saved}, o.reached("route")
 }
 func (o *owners) Change(_ context.Context, command settings.ChangeCommand) (*settings.ChangeResult, error) {
-	o.written = applied(command.Edit)
+	o.written, o.supersedes = applied(command.Edit), command.Supersedes
 	return &settings.ChangeResult{Outcome: o.saved}, o.reached("change")
 }
 func (o *owners) Announce(_ context.Context, command settings.AnnounceCommand) (*settings.AnnounceResult, error) {
@@ -154,7 +155,7 @@ func TestARouteThatIsNoneIsNeverOffered(t *testing.T) {
 func TestClearForgetsTheRoute(t *testing.T) {
 	c, o := open()
 	got, err := c.Clear(context.Background())
-	if err != nil || got != (Response{Status: Done}) || o.written != nil || o.announced != nil || o.command != `{"kind":"host.clear-codex-tasks"}` {
+	if err != nil || got != (Response{Status: Done}) || !o.supersedes || o.written != nil || o.announced != nil || o.command != `{"kind":"host.clear-codex-tasks"}` {
 		t.Error(got, err, o.written, o.announced, o.command)
 	}
 }

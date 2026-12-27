@@ -109,7 +109,7 @@ var edits = map[string]func(input *document.Object, asked Asked) (service.Change
 		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}, nil
 	},
 	"clearCodexRoute": func(*document.Object, Asked) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.ClearRoute}, nil
+		return service.ChangeCommand{Edit: settings.ClearRoute, Supersedes: true}, nil
 	},
 }
 

@@ -33,6 +33,9 @@ type ChangeCommand struct {
 	// SkipUnchanged writes nothing for a rule that changes nothing. Otherwise
 	// the document is written as it is, so that the invalidations still run.
 	SkipUnchanged bool
+	// Supersedes: the saved document gets a new revision also where the change
+	// changes nothing, so that nothing decided before it can be saved after it.
+	Supersedes bool
 	// Admit is the caller's admission, asked once the rule has answered and
 	// again immediately before the replacement.
 	Admit func() bool
@@ -177,10 +180,13 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 		if command.Admit != nil && !command.Admit() {
 			return s.refused(codeAuthority)
 		}
-		if command.SkipUnchanged && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
+		if command.SkipUnchanged && !command.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }
+	}
+	if command.Supersedes {
+		w.change = superseding(w.change)
 	}
 	if !command.Host {
 		outcome := s.commit(ctx, w)
@@ -216,6 +222,17 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 	outcome.Document, outcome.Error = shown.Document, shown.Error
 	// Without the floor a hold shows that it hid.
 	return s.judged(outcome)
+}
+
+// superseding gives the next revision to a change that changes nothing.
+func superseding(change settings.Change) settings.Change {
+	return func(before *document.Object) (*document.Object, error) {
+		next, err := change(before)
+		if err == nil && next == before {
+			next = before.With("revision", before.Count("revision")+1)
+		}
+		return next, err
+	}
 }
 
 // checks are what one fence of a write asks, in order.

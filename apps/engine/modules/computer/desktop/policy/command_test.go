@@ -99,6 +99,7 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			func(c *service.ChangeCommand) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},
 		{"journey", `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 			func(c *service.ChangeCommand) bool { return !c.Finishing && !c.Proof(document.New()) }},
+		{"clearCodexRoute", `{}`, func(c *service.ChangeCommand) bool { return c.Edit != nil && c.Supersedes }},
 		{"keep", `{}`, func(c *service.ChangeCommand) bool {
 			held, err := document.Default("00000000-0000-4000-8000-000000000001")
 			if err != nil {

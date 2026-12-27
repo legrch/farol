@@ -145,13 +145,14 @@ func (c *Contract) Record(ctx context.Context, request Request) (Response, error
 	})
 }
 
-// Clear forgets the route. Where there is none it is done.
+// Clear forgets the route. Where there is none it is done, and it still moves the
+// revision: an approval under way was made over the earlier one.
 func (c *Contract) Clear(ctx context.Context) (Response, error) {
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}
 	return c.change(ctx, document.New(document.Pair{Key: "kind", Value: forget}), domain.ClearRoute, func(ctx context.Context) (settings.Outcome, error) {
-		saved, err := c.settings.Change(ctx, settings.ChangeCommand{Edit: domain.ClearRoute})
+		saved, err := c.settings.Change(ctx, settings.ChangeCommand{Edit: domain.ClearRoute, Supersedes: true})
 		if err != nil {
 			return settings.Outcome{}, err
 		}

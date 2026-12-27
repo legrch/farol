@@ -20,6 +20,10 @@
 // The desktop also judged whether setup was complete. Go judges it now, over the
 // document and the sign-in; the replay keeps the judgement that was recorded.
 //
+// A clear of the route moves the revision in Go also where there is none, so
+// that no approval under way is saved after it. The desktop saved the same
+// revision; the replay asks its clear (the settings service tests the other).
+//
 // It also recorded a check of a native Agent, a change the product no longer
 // makes (agent_test.go).
 //
@@ -601,8 +605,11 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
 	}
 	var writes policy.Writes = d.service
-	if d.step.M == "setSetupJourney" {
+	switch d.step.M {
+	case "setSetupJourney":
 		writes = judged{d}
+	case "clearCodexTaskRoute":
+		writes = unsuperseding{d}
 	}
 	outcome, err := run(ctx, writes)
 	if err != nil {
