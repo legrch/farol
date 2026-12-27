@@ -3,6 +3,7 @@
 package stage
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,6 +150,59 @@ func TestReclaimIsUnknownWhenItCannotTell(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, New().Reclaim(root, handle, archiveOf(content)), selection.Interrupted, true)
+}
+
+func TestOpenContextKeepsRetainedArchive(t *testing.T) {
+	for _, name := range []string{"nil", "already canceled", "during read", "active"} {
+		t.Run(name, func(t *testing.T) {
+			root, handle := retained(t, content)
+			want := archiveOf(content)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			s := New()
+			switch name {
+			case "nil":
+				ctx = nil
+			case "already canceled":
+				cancel()
+			}
+			if ctx == nil || ctx.Err() != nil {
+				s.system.openat = func(int, string, int, uint32) (int, error) {
+					t.Error("opened archive without an active context")
+					return -1, unix.EIO
+				}
+			}
+			read := s.system.read
+			s.system.read = func(fd int, p []byte, at int64) (int, error) {
+				if name == "during read" {
+					if at != 0 {
+						t.Fatal("continued reading after cancellation")
+					}
+					cancel()
+					p = p[:1]
+				}
+				return read(fd, p, at)
+			}
+			held, err := s.OpenContext(ctx, root, handle, want)
+			if held != nil {
+				defer held.Close()
+			}
+			if name == "active" {
+				if err != nil || held == nil || held.Path() != handle || held.Archive() != want || !held.Unchanged() {
+					t.Fatalf("open: %v, %v", held, err)
+				}
+			} else {
+				expect(t, err, selection.Interrupted, true)
+				if held != nil {
+					t.Error("returned an archive after cancellation")
+				}
+			}
+			holdsText(t, handle, content)
+			if info, err := os.Lstat(handle); err != nil || info.Mode() != 0o600 {
+				t.Fatalf("retained archive: %v, %v", info, err)
+			}
+		})
+	}
 }
 
 func TestOpenHoldsExactlyTheKeptArchive(t *testing.T) {
