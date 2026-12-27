@@ -1724,4 +1724,8 @@ export const refusedCodes = [
   "UPDATE_SUPERVISOR_ARGUMENTS_INVALID",
   "UPDATE_SUPERVISOR_INPUT_CHANGED",
   "UPDATE_SUPERVISOR_INPUT_UNSAFE",
+  // The host of an engine without a desktop.
+  "RUN_ARGUMENTS_INVALID",
+  "RUN_START_REFUSED",
+  "RUN_ENGINE_NOT_STARTED",
 ] as const;
