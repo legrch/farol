@@ -235,6 +235,7 @@ func (r *Repo) retireWitness(parent *os.File, name, digest string, current func(
 		return errChanged
 	}
 	private := retirementPrefix + r.ID()
+	trace.Step("retire " + name)
 	if err = r.system.exclusive(at, name, private); err != nil {
 		return errChanged
 	}

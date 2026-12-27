@@ -61,7 +61,9 @@ const MUST = [
   /^serve1 rename download-pending\.json/u,
   /^serve1 request Farol-.*\.zip/u,
   /^serve1 body Farol-.*\.zip/u,
+  /^serve1 write ready\.json 1$/u, // before creating the offer
   /^serve1 rename ready\.json 1$/u, // the offer
+  /^serve1 retire download-pending\.json 1$/u, // the offer is durable
   /^serve1 rename ready\.json 2$/u, // the preparation
   /^serve1 rename-before 1$/u, // exclusive staging of the verified application
   /^serve1 rename-after 1$/u,

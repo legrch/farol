@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/pkg/durable"
+	"github.com/legrch/farol/pkg/trace"
 	"golang.org/x/sys/unix"
 )
 
@@ -75,6 +76,7 @@ func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Int
 		return "", errChanged
 	}
 	temporary := readyFile + "." + r.ID()[:24]
+	trace.Step("write " + readyFile)
 	file, err := r.system.create(at, temporary)
 	if err != nil {
 		return "", err
@@ -83,6 +85,7 @@ func (r *Repo) OfferNew(root string, value delivery.Ready, expected delivery.Int
 		if !sameIntent(at, expected) || !r.admitted(directory) {
 			err = errChanged
 		} else {
+			trace.Step("rename " + readyFile)
 			err = publishFresh(at, temporary)
 		}
 	}
