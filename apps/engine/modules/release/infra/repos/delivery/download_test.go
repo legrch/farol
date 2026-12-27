@@ -317,7 +317,13 @@ func TestRetireLocalChecksReadyThroughoutSettlement(t *testing.T) {
 }
 
 func TestPublishLocalRecords(t *testing.T) {
-	for _, scenario := range []string{"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
+	for _, scenario := range []string{
+		"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange",
+		"foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync",
+		"reject stale prior", "reject same build", "reject same archive", "reject same artifact",
+		"reject invalid prior", "reject invalid candidate", "reject missing prior archive", "reject changed prior archive",
+		"prior archive swapped after first sync",
+	} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := updateRoot(t), New()
 			parent, err := os.Open(root)
@@ -367,7 +373,17 @@ func TestPublishLocalRecords(t *testing.T) {
 			if err := os.WriteFile(handle, data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			value := release.Ready{ID: id, Handle: handle, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: intent.ArchiveSHA256, ArchiveSize: 7}}
+			manifest := selection.Manifest{
+				Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.Stable,
+				Product: "Farol", BundleID: "io.github.legrch.farol", Version: "0.5.35", BuildVersion: "90",
+				SourceCommit: strings.Repeat("a", 40), SourceTreeDigest: digest, BuildID: digest,
+				ArtifactSha256: digestOf([]byte("candidate tree")), ArchiveSha256: intent.ArchiveSHA256,
+				ArchiveName: "Farol-0.5.35-darwin-arm64.zip", ArchiveSize: 7, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
+			}
+			if scenario == "reject invalid candidate" {
+				manifest.Platform = "invalid"
+			}
+			value := release.Ready{ID: id, Handle: handle, Manifest: manifest}
 			raw, err = readyBytes(value)
 			if err != nil {
 				t.Fatal(err)
@@ -375,24 +391,83 @@ func TestPublishLocalRecords(t *testing.T) {
 			temp = readyFile + "." + r.ID()[:24]
 			put(temp, raw)
 			previous := "-"
+			var priorRecord, priorHandle string
+			var exchanged, swapped bool
 			switch scenario {
-			case "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange":
+			case "foreign ready":
+				put(readyFile, []byte("foreign"))
+			case "foreign pending":
+				put(intentFile, []byte("foreign"))
+			case "foreign temporary":
+				put(temp, []byte("foreign"))
+			case "new", "changed archive", "changed after sync", "new pending after sync":
+			default:
+				priorData := []byte("earlier")
 				value.Notes = "prior"
 				value.ID = strings.Repeat("b", 32)
-				if value.ID == id {
-					t.Fatal("prior id reused")
+				priorHandle = filepath.Join(root, "download-"+value.ID, "github-updates", filepath.Base(handle))
+				value.Handle = priorHandle
+				m := &value.Manifest
+				m.Version, m.BuildVersion, m.ArchiveName = "0.5.34", "89", "Farol-0.5.34-darwin-arm64.zip"
+				m.BuildID, m.ArtifactSha256 = digestOf([]byte("prior build")), digestOf([]byte("prior tree"))
+				m.Platform = "darwin"
+				switch scenario {
+				case "reject same build":
+					m.BuildID = manifest.BuildID
+				case "reject same archive":
+					priorData = data
+				case "reject same artifact":
+					m.ArtifactSha256 = manifest.ArtifactSha256
+				case "reject invalid prior":
+					m.Platform = "invalid"
 				}
-				value.Handle = filepath.Join(root, "download-"+value.ID, "github-updates", filepath.Base(handle))
+				m.ArchiveSha256, m.ArchiveSize = digestOf(priorData), int64(len(priorData))
+				if err := os.MkdirAll(filepath.Dir(priorHandle), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "reject changed prior archive" {
+					priorData = []byte("foreign")
+				}
+				if scenario != "reject missing prior archive" {
+					if err := os.WriteFile(priorHandle, priorData, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				previous, err = r.Offer(root, value)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if scenario == "withdrawn" {
-					prior := strings.Replace(content(t, root, readyFile), "{", `{"helper":null,"archiveReleased":false,`, 1)
-					put(readyFile, []byte(prior))
-					previous = digestOf([]byte(prior))
+				priorRecord = content(t, root, readyFile)
+				switch scenario {
+				case "withdrawn":
+					priorRecord = strings.Replace(priorRecord, "{", `{"helper":null,"archiveReleased":false,`, 1)
+					put(readyFile, []byte(priorRecord))
+					previous = digestOf([]byte(priorRecord))
+				case "reject stale prior":
+					value.Notes = "same build, new record"
+					if _, err := r.Offer(root, value); err != nil {
+						t.Fatal(err)
+					}
+					priorRecord = content(t, root, readyFile)
+				case "prior archive swapped after first sync":
+					r.system.sync = func(dir *os.File) error {
+						if err := dir.Sync(); err != nil {
+							return err
+						}
+						if !swapped && !r.absent(root, exchangeFile) {
+							if err := os.Rename(priorHandle, priorHandle+".original"); err != nil {
+								t.Fatal(err)
+							}
+							if err := os.WriteFile(priorHandle, priorData, 0600); err != nil {
+								t.Fatal(err)
+							}
+							swapped = true
+						}
+						return nil
+					}
 				}
 				r.system.exchange = func(fd int, from, to string) error {
+					exchanged = true
 					if scenario == "interrupted before exchange" {
 						return errChanged
 					}
@@ -407,12 +482,18 @@ func TestPublishLocalRecords(t *testing.T) {
 					}
 					return nil
 				}
-			case "foreign ready":
-				put(readyFile, []byte("foreign"))
-			case "foreign pending":
-				put(intentFile, []byte("foreign"))
-			case "foreign temporary":
-				put(temp, []byte("foreign"))
+			}
+			if strings.HasPrefix(scenario, "reject ") {
+				r.system.exclusive = func(int, string, string) error {
+					t.Fatal("moved temporary before admission")
+					return errChanged
+				}
+				err = r.publishLocal(t.Context(), root, parent, temp, digestOf(raw), pending, previous)
+				if err == nil || exchanged || !r.absent(root, exchangeFile) || content(t, root, readyFile) != priorRecord ||
+					content(t, root, temp) != string(raw) || digestOf([]byte(content(t, root, intentFile))) != pending {
+					t.Fatal("mutated or accepted invalid replacement", err)
+				}
+				return
 			}
 			record := digestOf(raw)
 			err = r.publishLocal(t.Context(), root, parent, temp, record, pending, previous)
@@ -421,7 +502,7 @@ func TestPublishLocalRecords(t *testing.T) {
 				if err != nil || !r.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) {
 					t.Fatal("not published", err)
 				}
-			case "swap prior", "interrupted before exchange", "interrupted after exchange":
+			case "swap prior", "interrupted before exchange", "interrupted after exchange", "prior archive swapped after first sync":
 				if err == nil || content(t, root, intentFile) == "" {
 					t.Fatal("confirmed interrupted exchange")
 				}
@@ -437,7 +518,10 @@ func TestPublishLocalRecords(t *testing.T) {
 				if scenario == "swap prior" {
 					displaced = digestOf([]byte("foreign"))
 				}
-				if scenario == "interrupted before exchange" {
+				if scenario == "prior archive swapped after first sync" && (!swapped || exchanged || content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)) != "earlier" || content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)+".original") != "earlier") {
+					t.Fatal("lost prior archive or exchanged after its replacement")
+				}
+				if scenario == "interrupted before exchange" || scenario == "prior archive swapped after first sync" {
 					visible, displaced = previous, record
 				}
 				if digestOf([]byte(content(t, root, readyFile))) != visible || digestOf([]byte(content(t, root, exchangeFile))) != displaced {

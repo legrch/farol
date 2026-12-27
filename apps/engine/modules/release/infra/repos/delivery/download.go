@@ -14,6 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	downloaddomain "github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
@@ -117,7 +120,7 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 	}
 	owned := func() bool { return ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil) }
 	if readyDigest != "" {
-		held, err := stage.New().Open(filepath.Join(root, name), handle, archive)
+		held, err := stage.New().OpenContext(ctx, filepath.Join(root, name), handle, archive)
 		if err != nil {
 			return errChanged
 		}
@@ -232,6 +235,36 @@ const exchangeFile = ".ready-exchange"
 
 var localTemporary = regexp.MustCompile(`^(ready|download-pending)\.json\.[a-f0-9]{24}$`)
 
+// The supervisor checks the approved build and the exact record digest
+// together. Only that digest crosses this legacy publication boundary.
+// Read the pinned original as retained data, but admit the candidate under
+// the current publication policy. A withdrawn helper may be explicitly null.
+func replacementSource(before, candidate []byte) (string, selection.Kept, bool) {
+	original, err := codec.DecodeRetained(before)
+	if err != nil || original.DownloadID == "" {
+		return "", selection.Kept{}, false
+	}
+	pin := signature.Pinned()
+	prior, reason := selection.Readmit(keptOf(*original).Saved(), pin)
+	if reason != "" || prior.Engaged {
+		return "", selection.Kept{}, false
+	}
+	// localArchive has already checked the candidate against the pending
+	// download and excluded operations, preparations and helper records.
+	next, err := codec.DecodeRetained(candidate)
+	if err != nil || next.DownloadID == original.DownloadID {
+		return "", selection.Kept{}, false
+	}
+	published, ok := selection.ReadPublished(next.Manifest, pin)
+	identity := func(handle string, m selection.Manifest) update.Package {
+		return update.Package{Handle: handle, BuildID: m.BuildID, ArchiveSHA256: m.ArchiveSha256, ArtifactSHA256: m.ArtifactSha256}
+	}
+	if !ok || identity(next.Handle, published).Repeats(identity(prior.Handle, prior.Manifest)) {
+		return "", selection.Kept{}, false
+	}
+	return delivery.FolderPrefix + original.DownloadID, prior, true
+}
+
 // PublishLocal admits only a caller-owned initial intent or the ready record
 // of its verifying download. The caller has synced the temporary file.
 func (r *Repo) PublishLocal(ctx context.Context, parent *os.File, temporary, digest, pending, previous string) error {
@@ -300,7 +333,7 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		if !ok {
 			return errChanged
 		}
-		held, err := stage.New().Open(filepath.Join(root, name), handle, want)
+		held, err := stage.New().OpenContext(ctx, filepath.Join(root, name), handle, want)
 		if err != nil {
 			return err
 		}
@@ -317,8 +350,31 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		err = r.system.exclusive(at, temporary, target)
 	} else {
 		before, _, readErr := Read(at, readyFile)
-		kept, parseErr := codec.DecodeRetained(before)
-		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") || !current() {
+		if readErr != nil || before == nil || digestOf(before) != previous || !current() {
+			return errChanged
+		}
+		name, prior, ok := replacementSource(before, raw)
+		if !ok {
+			return errChanged
+		}
+		folder, err := hold(root, name)
+		if err != nil {
+			return err
+		}
+		defer folder.close()
+		want := downloaddomain.Archive{Size: prior.Manifest.ArchiveSize, SHA256: prior.Manifest.ArchiveSha256}
+		held, err := stage.New().OpenContext(ctx, filepath.Join(root, name), prior.Handle, want)
+		if err != nil {
+			return errChanged
+		}
+		defer held.Close()
+		candidateCurrent := current
+		current = func() bool {
+			return candidateCurrent() && folder.placed() == nil && held.Unchanged()
+		}
+		// Reading both archives can take time. Reobserve both records and
+		// their parent before moving even the temporary name.
+		if !matches(temporary, digest) || !matches(target, previous) || !current() {
 			return errChanged
 		}
 		// Keep ready continuously bound. The fixed exchange name fences
@@ -329,7 +385,9 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		if r.system.exchange(at, exchangeFile, target) != nil || r.system.sync(parent) != nil || !matches(target, digest) || !current() || !matches(exchangeFile, previous) {
 			return errChanged
 		}
-		err = r.retireWitness(parent, exchangeFile, previous, func() bool { return current() && matches(target, digest) })
+		if err := r.retireWitness(parent, exchangeFile, previous, func() bool { return current() && matches(target, digest) }); err != nil {
+			return errChanged
+		}
 	}
 	if err != nil || r.system.sync(parent) != nil || !current() || !matches(target, digest) {
 		return errChanged
