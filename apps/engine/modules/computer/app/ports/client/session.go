@@ -1,0 +1,74 @@
+package client
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+// MemberEntry is how a process that serves a connector reaches it: the launch
+// file the engine published and one connection to the endpoint it names.
+//
+// Every error of MemberEntry and Member is classified by failure.Of, and none
+// of them carries the endpoint's token. Refused and Unavailable mean that
+// nothing was done; anything else is Unknown.
+type MemberEntry interface {
+	// Load reads one launch file. It refuses a file that is not private to this
+	// user or not of the closed shape.
+	Load(file string) (MemberLaunch, error)
+	// Open makes one connection and its handshake. There is no reconnect.
+	Open(context.Context, connector.Endpoint) (Member, error)
+}
+
+// MemberLaunch is one accepted launch file.
+type MemberLaunch struct {
+	Opened          connector.Opened
+	LifecycleRoot   string
+	ChallengeSHA256 string
+	// SHA256 is the digest of the file's bytes, with which the member joins.
+	SHA256 string
+}
+
+// Member is one connector connection as a member of the launch root.
+//
+// A call is Unknown from the moment its first byte may have been written: a
+// context that ends before that refuses it, after that leaves it Unknown. No
+// call is ever sent twice.
+type Member interface {
+	// Join is the first call of the connection.
+	Join(ctx context.Context, digest string) error
+	// Observe waits, as long as the engine holds it, to hear of a Stop.
+	Observe(context.Context) (stopping bool, err error)
+	// Call asks one method. A nil error means that the engine answered; the
+	// answer carries what it said, which may itself be a refusal or unknown.
+	Call(context.Context, MemberCall) (MemberAnswer, error)
+	// Leave is the last call of the connection, sent at most once. It waits
+	// until every call sent before it is answered. effectsUnresolved is also
+	// taken as true when an effect of this connection has no known outcome.
+	Leave(ctx context.Context, effectsUnresolved bool) error
+	// Capabilities are the methods the engine said it serves on this connection.
+	Capabilities() []string
+	// Done is closed when the connection has ended, for whatever reason.
+	Done() <-chan struct{}
+	// Close ends the connection and leaves every unanswered call Unknown. It
+	// cancels nothing that the engine already does.
+	Close() error
+}
+
+// MemberCall is one method and its body. OperationID names an effect and is
+// empty for every other method.
+type MemberCall struct {
+	Method      string
+	OperationID string
+	Body        []byte
+}
+
+// MemberAnswer is what the engine answered. Status is ok, unavailable,
+// unsupported, refused or unknown.
+type MemberAnswer struct {
+	Status              string
+	Code                string
+	RefusalReason       string
+	NativeRefusalReason string
+	Data                []byte
+}

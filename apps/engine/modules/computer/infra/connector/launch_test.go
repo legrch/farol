@@ -1,0 +1,220 @@
+//go:build darwin || linux
+
+package connector
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	server "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+// published writes a launch file as the engine encodes it, beside where its
+// socket would be.
+func published(t *testing.T) (file, content string) {
+	t.Helper()
+	root := private(t, connectorParent, "farol-mcp-")
+	data, err := server.Codec{}.EncodeLaunch(opened(domain.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
+		Binding: domain.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
+		"/var/lifecycle", strings.Repeat("c", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(root, launchName)
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file, string(data)
+}
+
+func refused(t *testing.T, name, file string) {
+	t.Helper()
+	launch, err := Entry{}.Load(file)
+	if err == nil || launch.SHA256 != "" || launch.Opened.Endpoint.Token != "" {
+		t.Error("accepted", name)
+		return
+	}
+	kind(t, err, failure.Refused, secret)
+	if err.Error() != "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE" || strings.Contains(err.Error(), file) {
+		t.Error("error", name, err)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadAcceptsWhatTheEnginePublishes(t *testing.T) {
+	file, _ := published(t)
+	launch, err := Entry{}.Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if launch.LifecycleRoot != "/var/lifecycle" || launch.Opened.Endpoint.Token != secret || launch.Opened.Execution.TurnID != "turn" || len(launch.SHA256) != 64 {
+		t.Fatal("fields lost")
+	}
+}
+
+func TestLoadRefusesTheFilesystem(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, file, content string) string{
+		"missing": func(t *testing.T, file, _ string) string { must(t, os.Remove(file)); return file },
+		"relative": func(*testing.T, string, string) string {
+			return launchName
+		},
+		"not clean": func(_ *testing.T, file, _ string) string { return filepath.Dir(file) + "//" + launchName },
+		"another name": func(t *testing.T, file, _ string) string {
+			other := file + ".other"
+			must(t, os.Rename(file, other))
+			return other
+		},
+		"symlink": func(t *testing.T, file, _ string) string {
+			must(t, os.Rename(file, file+".real"))
+			must(t, os.Symlink(file+".real", file))
+			return file
+		},
+		"linked root": func(t *testing.T, file, _ string) string {
+			link := filepath.Join(private(t, connectorParent, "farol-link-"), "link")
+			must(t, os.Symlink(filepath.Dir(file), link))
+			return filepath.Join(link, launchName)
+		},
+		"hard link": func(t *testing.T, file, _ string) string { must(t, os.Link(file, file+".2")); return file },
+		"readable by others": func(t *testing.T, file, _ string) string {
+			must(t, os.Chmod(file, 0o640))
+			return file
+		},
+		"read only":  func(t *testing.T, file, _ string) string { must(t, os.Chmod(file, 0o400)); return file },
+		"sticky bit": func(t *testing.T, file, _ string) string { must(t, unix.Chmod(file, 0o1600)); return file },
+		"open root": func(t *testing.T, file, _ string) string {
+			must(t, os.Chmod(filepath.Dir(file), 0o750))
+			return file
+		},
+		"directory": func(t *testing.T, file, _ string) string {
+			must(t, os.Remove(file))
+			must(t, os.Mkdir(file, 0o600))
+			return file
+		},
+		"pipe": func(t *testing.T, file, _ string) string {
+			must(t, os.Remove(file))
+			must(t, unix.Mkfifo(file, 0o600))
+			return file
+		},
+		"empty": func(t *testing.T, file, _ string) string { must(t, os.WriteFile(file, nil, 0o600)); return file },
+		"too large": func(t *testing.T, file, content string) string {
+			must(t, os.WriteFile(file, []byte(content+strings.Repeat(" ", launchBytes)), 0o600))
+			return file
+		},
+	} {
+		file, content := published(t)
+		refused(t, name, change(t, file, content))
+	}
+}
+
+// The largest admitted file is accepted, so the bound above is the refusal.
+func TestLoadAcceptsTheLargestFile(t *testing.T) {
+	file, content := published(t)
+	must(t, os.WriteFile(file, []byte(content+strings.Repeat(" ", launchBytes-len(content))), 0o600))
+	if _, err := (Entry{}).Load(file); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Only root can give a file away, so another owner is asked about as another
+// user.
+func TestLoadRefusesAnotherOwner(t *testing.T) {
+	file, _ := published(t)
+	user := uint32(os.Getuid())
+	if _, ok := load(file, user+1); ok {
+		t.Fatal("accepted another user's root")
+	}
+	var stat unix.Stat_t
+	must(t, unix.Lstat(file, &stat))
+	if !privateFile(&stat, user) || privateFile(&stat, user+1) {
+		t.Fatal("file owner is not checked")
+	}
+	if _, ok := privateRoot(filepath.Dir(file), user+1); ok {
+		t.Fatal("root owner is not checked")
+	}
+}
+
+func TestAChangedFileIsTold(t *testing.T) {
+	a := unix.Stat_t{Ino: 1, Size: 2}
+	for name, change := range map[string]func(*unix.Stat_t){
+		"device": func(s *unix.Stat_t) { s.Dev++ }, "inode": func(s *unix.Stat_t) { s.Ino++ }, "size": func(s *unix.Stat_t) { s.Size++ },
+		"mtime": func(s *unix.Stat_t) { s.Mtim.Nsec++ }, "ctime": func(s *unix.Stat_t) { s.Ctim.Nsec++ },
+	} {
+		b := a
+		change(&b)
+		if unchanged(&a, &b) {
+			t.Error(name)
+		}
+	}
+	if !unchanged(&a, &a) {
+		t.Error("same")
+	}
+}
+
+func TestLoadRefusesTheContent(t *testing.T) {
+	sound, content := published(t)
+	root := filepath.Dir(sound)
+	socket := filepath.Join(root, socketName)
+	replace := func(old, new string) func(string) string {
+		return func(content string) string {
+			changed := strings.Replace(content, old, new, 1)
+			if changed == content {
+				t.Fatal("fixture: not found", old)
+			}
+			return changed
+		}
+	}
+	for name, change := range map[string]func(string) string{
+		"malformed":       func(c string) string { return c[:len(c)/2] },
+		"not an object":   func(string) string { return `[]` },
+		"null":            func(string) string { return `null` },
+		"trailing":        func(c string) string { return c + `{}` },
+		"invalid utf-8":   replace("/var/lifecycle", "/var/\xff"),
+		"unknown field":   replace(`{"schema"`, `{"extra":1,"schema"`),
+		"unknown inside":  replace(`"endpoint":{`, `"endpoint":{"extra":1,`),
+		"duplicate key":   replace(`{"schema"`, `{"schema":"farol-go-connector/1","schema"`),
+		"missing field":   replace(`,"challengeSha256":"`+strings.Repeat("c", 64)+`"`, ""),
+		"renamed field":   replace(`"challengeSha256"`, `"ChallengeSha256"`),
+		"schema":          replace("farol-go-connector/1", "farol-go-connector/2"),
+		"challenge":       replace(strings.Repeat("c", 64), strings.Repeat("C", 64)),
+		"lifecycle":       replace("/var/lifecycle", "var/lifecycle"),
+		"unclean":         replace("/var/lifecycle", "/var/../lifecycle"),
+		"token":           replace(secret, "short"),
+		"socket name":     replace(socket, filepath.Join(root, "other.sock")),
+		"socket parent":   replace(socket, filepath.Join("/var/tmp", filepath.Base(root), socketName)),
+		"socket deeper":   replace(socket, filepath.Join(root, "farol-mcp-1", socketName)),
+		"socket root":     replace(socket, filepath.Join(connectorParent, "other-root", socketName)),
+		"socket root end": replace(socket, filepath.Join(connectorParent, "farol-mcp-", socketName)),
+		"another root":    replace(socket, filepath.Join(connectorParent, "farol-mcp-elsewhere", socketName)),
+		"socket unclean":  replace(socket, root+"/./"+socketName),
+	} {
+		must(t, os.WriteFile(sound, []byte(change(content)), 0o600))
+		refused(t, name, sound)
+	}
+	must(t, os.WriteFile(sound, []byte(content), 0o600))
+	if _, err := (Entry{}).Load(sound); err != nil {
+		t.Fatal("the fixture itself", err)
+	}
+}
+
+// A root that the engine would not have named is refused even with its socket
+// beside the file.
+func TestLoadRefusesAForeignRootName(t *testing.T) {
+	file, content := published(t)
+	root := filepath.Dir(file)
+	other := private(t, connectorParent, "other-")
+	moved := filepath.Join(other, launchName)
+	must(t, os.WriteFile(moved, []byte(strings.ReplaceAll(content, root, other)), 0o600))
+	refused(t, "root name", moved)
+}
