@@ -134,9 +134,11 @@ may have left stays fenced.
 ## Saved conversation record
 
 Go alone reads, decides and writes the one saved ChatGPT conversation of a
-profile. `domain/conversation` (`retained.go`, `host.go`, `canonical.go`,
-`session.go`) holds the record and the policy over it,
-`app/services/conversation` is its one owner for a run, and
+profile. `domain/conversation` (`retained.go`, `canonical.go`,
+`session.go`) holds the record and the policy over it. Chat and the offline
+Task reader use `apps/engine/kernel/domain/host` to check URL hosts and ports.
+Both conservatively reject web hosts that need IDNA processing.
+`app/services/conversation` owns the record for a run, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
 `<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode

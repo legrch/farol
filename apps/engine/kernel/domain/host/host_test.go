@@ -1,4 +1,4 @@
-package conversation
+package host
 
 import (
 	"strings"
@@ -31,7 +31,7 @@ func TestAuthorityParses(t *testing.T) {
 		// A browser reads these; they are refused here.
 		"https://xn--e1afmkfd.xn--p1ai": false, "https://пример.рф": false, "https://%C3%A9.com": false,
 	} {
-		if got := authorityParses(address); got != want {
+		if got := Parses(address); got != want {
 			t.Errorf("%s: %v", strings.ToValidUTF8(address, "?"), got)
 		}
 	}

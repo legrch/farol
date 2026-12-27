@@ -2,7 +2,9 @@ package registry
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -64,4 +66,31 @@ func withLifecycle(task domain.Task, lifecycle domain.Lifecycle) domain.Task {
 func withAgent(task domain.Task, phase domain.AgentPhase, delivery domain.Delivery) domain.Task {
 	task.Agent = domain.AgentSummary{Presence: domain.Reported, Phase: phase, WorkspaceID: "workspace", Delivery: delivery, Enforcement: domain.EnforcementNone}
 	return task
+}
+
+func TestOfflineObligationsCorpus(t *testing.T) {
+	data, err := os.ReadFile("../../../../../../../tests/fixtures/live-task-registry-corpus.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type check struct {
+		verdict
+		Obligations struct {
+			Owes    []string
+			Refused string
+		}
+	}
+	var records struct{ Cases, Offline []check }
+	if err := json.Unmarshal(data, &records); err != nil || len(records.Cases) != 203 || len(records.Offline) != 4 {
+		t.Fatal("incomplete corpus", err)
+	}
+	for _, row := range append(records.Cases, records.Offline...) {
+		t.Run(row.Name, func(t *testing.T) {
+			drained, err := InspectOffline(row.input(t))
+			bad := row.Obligations.Refused != ""
+			if (err != nil) != bad || drained != (!bad && len(row.Obligations.Owes) == 0) {
+				t.Fatalf("drained=%v, error=%v, expected %+v", drained, err, row.Obligations)
+			}
+		})
+	}
 }
