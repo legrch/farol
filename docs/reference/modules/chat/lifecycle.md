@@ -319,10 +319,21 @@ committed; otherwise the owner remains unresolved. Another Send is refused by
 the existing domain intent fence in either case.
 
 When the pipe to the desktop ends, no page answer can come, so every wait for the
-page ends then and not at its deadline. A cut Prepare or VerifySend settles
-nothing: the intent stays pending, here and in the journal. A cut Send is
-committed as unknown. A cut Observe keeps what is known. None of these is a fault
-of the owner by itself; a write that is not confirmed still is. A begun page step
+page ends then and not at its deadline. What follows depends on whether a
+`chat.browser.next` poll was given the command:
+
+- **Given to a poll.** The page may have acted on it. A cut Prepare or VerifySend
+  settles nothing: the intent stays pending, here and in the journal. A cut Send
+  is committed as unknown. A cut Observe keeps what is known.
+- **Withdrawn before a poll was given it.** The command had no effect. A Prepare
+  ends its turn as `NOT_DISPATCHED`: one `cancel` takes the place of the pending
+  `reserve` in the journal, and the terminal frame is published together with it.
+  A VerifySend or a Send settles as the known failure `SEND_NOT_SENT`. An Observe
+  read nothing, and the turn goes on.
+
+A command whose deadline has passed before it is handed to the exchange also
+counts as withdrawn. None of these is a fault of the owner by itself; a write that
+is not confirmed still is. A begun page step
 of a dispatch and a read observation outlive the cancellation of their request,
 so that these writes happen before the process leaves; no further step begins for
 a request that was cancelled, and the turn stays queued. The serve command takes

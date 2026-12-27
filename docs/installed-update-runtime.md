@@ -507,7 +507,7 @@ intent and blocks another download.
 
 The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
 
-The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. For supervised local archives the controller calls `place-verified-update`. Go checks the ready digest, binding, extraction lease and staged identity under the update claim, then moves the bundle exclusively between the held directories. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
@@ -759,12 +759,99 @@ public installer or an installed-upgrade result. Its bundled entry has been
 compiled and exercised with `--help` outside the checkout; apply remains subject
 to native helper, accepted-package, state and recovery qualification.
 
+The separate Go command `apply-closed-release` is still outside the command
+table. Its private launch adapter pins the original `profile.json` and sends
+a digest of its device, inode and exact bytes in the request. Go compares the
+marker before acquiring the profile lifetime lock and rechecks the pinned
+file under ownership. Replacing the file with identical bytes or changing
+the Computer in place invalidates admission.
+
+Before accessing the profile or requesting Quit, the external supervisor
+requires an independent qualification record for the exact target build,
+package digest, executable digest and private protocol digest. The protocol
+covers both commands, request and result fields, and descriptor roles. The
+supervisor never executes a candidate to discover support. A helper alone
+cannot qualify a target. The strict `farol-core-artifact/1` declaration is
+unchanged. No target is qualified yet. The registration test exercises the
+actual command table and the transport tests use synthetic approvals only.
+
+A separate process test passes the four helper frames through the Go
+codecs, the inherited channels and the original child waiter. The external
+supervisor's contract is checked against those bytes, including the staged
+identity, closed predecessor and lease. A stale acknowledgement receives no
+continuation. The fixture uses disposable claims and a simulated installation
+callback. It cannot qualify a packaged executable or a native update.
+
+An explicit first import must find no pending update or repair. The Go
+owner checks the held update and Applications directories under the profile
+and slot claims before preservation, again before cleanup, and under the
+delivery claim before importing. An existing offer, interrupted exchange
+or pending repair remains for its own recovery path. Ordinary startup
+reconciliation is unchanged. Replacing an existing ready update is outside
+this first-import command.
+
+The adapter requires the caller to record the exact private recovery location
+before spawning the child. A deadline can make the result unknown while that
+child is still running. The supervisor never signals the child: it is the
+process that waits for the helper and holds the claims meanwhile. The caller
+retains the target resources until `settled`, which reports the end of the loan
+only. Neither a timeout nor a late reply authorizes a second launch.
+
+The Go command holds the profile, the promotion lease, the installation slot and
+the delivery claim from admission until the original helper has ended and the
+final checks are over. No desktop can start and no other import can enter in
+between, also when the command has already given up on the answer. If the command
+itself dies, the helper goes on under its inherited duplicates of the profile
+claim, the Computer drain, the promotion lease and the slot. The delivery claim
+is not among them: an engine takes the profile claim first. The loan of the
+supervisor ends in that case, and the result stays unknown.
+
+The trusted caller can retain a private attempt file and its exact digest
+before handing control to the launch adapter. The file binds a random
+recovery ID to the recovery directory identity, profile marker, source and
+target builds and digests, and archive digest. The adapter holds the original
+file through child exit and cleanup. An occupied pair name or a change before
+launch stops dispatch. Loss of the file after launch leaves the result unknown.
+A fresh reader can use the retained reference to locate this attempt even
+after the supervisor exits without publishing a result. It always reports
+the location as unconfirmed. The caller owns durable issuance and must never
+resubmit an attempt. The fixture exercises process loss with temporary data.
+
+The private child reply binds the operation to the recovery ID from the
+original request and the digest of the saved profile. Go checks the captured
+directory under its original parent and verifies the saved contents after
+the helper exits. The supervisor reports the pair as verified only after
+the exact reply, process exit and cleanup all succeed. It keeps the location
+and digest out of the public result. A partial copy and a complete copy with
+a lost reply both remain unconfirmed. Recovery must use the recorded location
+for this attempt, never the newest directory. These checks cover the proposed
+handoff. The existing external entry still uses the controller below.
+
 One private, hash-bound selection names the exact source, target, manifest and
 local archive. The controller attests resources without executing candidate code,
 checks the measured predecessor and existing obligations, acquires the existing
 promotion lease, and requests one ordinary Quit. Only the exact predecessor's
 confirmed exit and fresh drained receipt permit preservation and staging.
 An uncertain Quit, pending update intent or changed identity refuses progression.
+
+The existing controller allows replacement only with explicit `replaceReady`
+consent for the observed record digest and build ID. Before Quit it checks the
+retained record and canonical archive name, rejects a repeated build, archive
+or artifact digest, and verifies the selected local archive again. It reads
+and hashes the retained archive in its private directory. Both immediately
+before Quit and before preservation it checks the lease, the original offer
+and the identity and metadata of that archive.
+Go checks the bytes of both archives under the delivery claim at publication.
+It holds both folders and files across the exchange, rejects reused download
+IDs or handles and verifies the records before retiring the displaced record.
+
+A lost final sync after retirement leaves the outcome unknown. A fresh start
+can verify the published candidate and settle its matching pending record
+without publishing again. A remaining exchange or retirement witness makes
+every ordinary command refuse. Only the engine's startup settlement recovers a
+single one that it recognises, and preserves the evidence of any other; see "A
+retirement or an exchange that was cut off". The separate Go import still
+requires the absence of an existing offer.
 
 The preservation adapter copies the closed app and profile into a private root.
 It retains file bytes, POSIX modes and literal symlinks under bounded inventory,
@@ -1114,6 +1201,7 @@ this design, like the residual path window of the reclaim's own removals.
 **A retirement or an exchange that was cut off.** A record is retired by moving it to
 a private name, checking it there and only then removing it. The private name says
 which record it was: `.retiring-record-download-pending-<id>`,
+`.retiring-record-ready-<id>`, `.retiring-record-restore-pending-<id>`,
 `.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
 where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
 `.retiring-interrupted` for the intent of an interrupted download, and
@@ -1133,7 +1221,8 @@ the step, and the ordinary settlement decides again:
 
 The two states of an exchange are told apart by the download ID of the pending
 `verifying` intent and by both offers. A move never replaces a file, and the folder is
-synced after it. If the recovery is cut off as well, the next start continues it.
+synced after it. So `ready.json` and `restore-pending.json` go back only while
+nothing has their name and the record can still be read as an offer or a repair. If the recovery is cut off as well, the next start continues it.
 
 Everything else stays fenced and untouched: more than one of these names, a name
 without a known origin (older builds wrote `.retiring-record-<id>`), an occupied

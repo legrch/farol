@@ -17,19 +17,13 @@ type DeliveryRecords interface {
 	// PendingRecord preserves the original digest even for earlier encodings.
 	PendingRecord(root string) (*delivery.Intent, string, error)
 	SettlePair(root, pending, ready string, owner DeliveryOwner) error
-	// Begin writes the record of a download, over the one that is there.
-	Begin(root string, intent delivery.Intent) error
-	// Settle removes the record of the download.
-	Settle(root string) error
-	// Interrupt keeps the record of a download whose folder was removed.
-	Interrupt(root string, intent delivery.Intent, at int64) error
-	// Offer writes the update that is ready.
-	Offer(root string, ready delivery.Ready) (digest string, err error)
+	// InterruptPending keeps the record of a download whose folder was removed.
+	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending, ready string) error
 	// Offered is false only when there is no record of a ready update.
 	Offered(root string) bool
-	// Fence records that an unpacked package could not be removed. A fence that
+	// FenceOwned records that an unpacked package could not be removed. A fence that
 	// stands already stays as it is.
-	Fence(root, handle string) error
+	FenceOwned(root, handle string, owner DeliveryOwner) error
 	// Publisher is what the profile remembers of the publisher of its copies. A
 	// record that cannot be read is there all the same.
 	Publisher(root string) installdomain.SignedRecords
@@ -39,8 +33,9 @@ type DeliveryRecords interface {
 
 // FreshOffers publishes only when the profile has no previous offer.
 type FreshOffers interface {
+	ForOwner(DeliveryOwner) FreshOffers
 	ReserveNew(root string, next delivery.Intent) error
-	OwnsNew(root string, expected delivery.Intent) bool
+	OwnedDigest(root string, expected delivery.Intent) string
 	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
 	SettleNew(root string, expected delivery.Intent, record string, owner DeliveryOwner) error
 }
@@ -56,6 +51,9 @@ type DeliveryFound struct {
 // previous core can still be draining when its successor opens the profile.
 type DeliveryOwner interface {
 	Current(started *lease.Place) bool
+	// Whole is what Claim requires as well: no record is half retired or half
+	// exchanged.
+	Whole() bool
 	Release()
 }
 
@@ -68,10 +66,16 @@ type DeliveryFolders interface {
 	// retirement an ended process did not finish. Nothing changes once ctx has
 	// ended or if root is not the folder where the caller started; nil is any.
 	Recover(ctx context.Context, root string, started *lease.Place) (DeliveryOwner, error)
-	// Make makes the folder and says which one it is.
-	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.
 	Look(root, name string) (*DeliveryFound, error)
+	GuardFolders(owner DeliveryOwner, pending, ready string) PendingFolders
+}
+
+// PendingFolders permits changes only while the original intent is current and the
+// offer beside it is still the one of the digest ready, empty for none.
+type PendingFolders interface {
+	// Make makes the folder and says which one it is.
+	Make(root, name string) (delivery.Identity, error)
 	// Drop removes a folder that is empty, or not there.
 	Drop(root, name string) error
 	// Retire renames the folder and removes it if it is still that one. One that

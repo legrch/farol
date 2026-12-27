@@ -253,6 +253,9 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 		}
 		h.frames = frames
 	}
+	if sent.NotHandedOut {
+		return Unavailable
+	}
 	return nil
 }
 
@@ -324,7 +327,8 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	return s.releaseIfReady(ctx, h, *view)
 }
 func (s *Service) releaseIfReady(ctx context.Context, h *Handle, view turn.Snapshot) error {
-	if !view.DeliveryAcknowledged || !view.LifecycleSettled || view.Result.Outcome == turn.UnknownOutcome {
+	// A turn that has no reservation has no slot to release.
+	if !view.Reserved || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.Result.Outcome == turn.UnknownOutcome {
 		return nil
 	}
 	s.deps.Gate.Lock()

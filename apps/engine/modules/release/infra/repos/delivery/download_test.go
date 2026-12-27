@@ -5,13 +5,14 @@ package delivery
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
 func TestRetireLocal(t *testing.T) {
@@ -317,7 +318,14 @@ func TestRetireLocalChecksReadyThroughoutSettlement(t *testing.T) {
 }
 
 func TestPublishLocalRecords(t *testing.T) {
-	for _, scenario := range []string{"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange", "foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync"} {
+	for _, scenario := range []string{
+		"new", "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange",
+		"foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync",
+		"reject stale prior", "reject same build", "reject same archive", "reject same artifact",
+		"reject invalid prior", "reject invalid candidate", "reject missing prior archive", "reject changed prior archive",
+		"reject retired candidate", "lost final sync",
+		"prior archive swapped after first sync", "prior archive swapped after exchange", "prior archive swapped after retirement",
+	} {
 		t.Run(scenario, func(t *testing.T) {
 			root, r := updateRoot(t), New()
 			parent, err := os.Open(root)
@@ -367,7 +375,20 @@ func TestPublishLocalRecords(t *testing.T) {
 			if err := os.WriteFile(handle, data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			value := release.Ready{ID: id, Handle: handle, Manifest: selection.Manifest{BuildID: digest, ArchiveSha256: intent.ArchiveSHA256, ArchiveSize: 7}}
+			manifest := selection.Manifest{
+				Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.OwnerBeta,
+				Product: "Farol", BundleID: "io.github.legrch.farol", Version: "0.5.35-owner.beta.90", BuildVersion: "90",
+				SourceCommit: strings.Repeat("a", 40), SourceTreeDigest: digest, BuildID: digest,
+				ArtifactSha256: digestOf([]byte("candidate tree")), ArchiveSha256: intent.ArchiveSHA256,
+				ArchiveName: "Farol-0.5.35-owner.beta.90-darwin-arm64.zip", ArchiveSize: 7, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
+			}
+			switch scenario {
+			case "reject retired candidate":
+				manifest.Repository = "legrch/farol-releases"
+			case "reject invalid candidate":
+				manifest.Platform = "invalid"
+			}
+			value := release.Ready{ID: id, Handle: handle, Manifest: manifest}
 			raw, err = readyBytes(value)
 			if err != nil {
 				t.Fatal(err)
@@ -375,24 +396,111 @@ func TestPublishLocalRecords(t *testing.T) {
 			temp = readyFile + "." + r.ID()[:24]
 			put(temp, raw)
 			previous := "-"
+			var priorRecord, priorHandle string
+			var exchanges, syncs int
+			swapAt := map[string]int{
+				"prior archive swapped after first sync": 1,
+				"prior archive swapped after exchange":   2,
+				"prior archive swapped after retirement": 3,
+			}[scenario]
 			switch scenario {
-			case "replace", "withdrawn", "swap prior", "interrupted before exchange", "interrupted after exchange":
+			case "foreign ready":
+				put(readyFile, []byte("foreign"))
+			case "foreign pending":
+				put(intentFile, []byte("foreign"))
+			case "foreign temporary":
+				put(temp, []byte("foreign"))
+			case "new", "changed archive", "changed after sync", "new pending after sync":
+			default:
+				priorData := []byte("earlier")
 				value.Notes = "prior"
 				value.ID = strings.Repeat("b", 32)
-				if value.ID == id {
-					t.Fatal("prior id reused")
+				priorHandle = filepath.Join(root, "download-"+value.ID, "github-updates", "86a1936d-27ee-475f-8011-b622241d4d9d.zip")
+				value.Handle = priorHandle
+				m := &value.Manifest
+				m.Version, m.BuildVersion, m.ArchiveName = "0.5.34-owner.beta.89", "89", "Farol-0.5.34-owner.beta.89-darwin-arm64.zip"
+				m.BuildID, m.ArtifactSha256 = digestOf([]byte("prior build")), digestOf([]byte("prior tree"))
+				m.Platform, m.Repository = "darwin", "legrch/farol"
+				switch scenario {
+				case "withdrawn":
+					m.Repository = "legrch/farol-releases"
+				case "reject same build":
+					m.BuildID = manifest.BuildID
+				case "reject same archive":
+					priorData = data
+				case "reject same artifact":
+					m.ArtifactSha256 = manifest.ArtifactSha256
+				case "reject invalid prior":
+					m.Platform = "invalid"
 				}
-				value.Handle = filepath.Join(root, "download-"+value.ID, "github-updates", filepath.Base(handle))
+				m.ArchiveSha256, m.ArchiveSize = digestOf(priorData), int64(len(priorData))
+				if err := os.MkdirAll(filepath.Dir(priorHandle), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "reject changed prior archive" {
+					priorData = []byte("foreign")
+				}
+				if scenario != "reject missing prior archive" {
+					if err := os.WriteFile(priorHandle, priorData, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				previous, err = r.Offer(root, value)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if scenario == "withdrawn" {
-					prior := strings.Replace(content(t, root, readyFile), "{", `{"helper":null,"archiveReleased":false,`, 1)
-					put(readyFile, []byte(prior))
-					previous = digestOf([]byte(prior))
+				priorRecord = content(t, root, readyFile)
+				switch scenario {
+				case "withdrawn":
+					priorRecord = strings.Replace(priorRecord, "{", `{"helper":null,"archiveReleased":false,`, 1)
+					put(readyFile, []byte(priorRecord))
+					previous = digestOf([]byte(priorRecord))
+				case "reject stale prior":
+					value.Notes = "same build, new record"
+					if _, err := r.Offer(root, value); err != nil {
+						t.Fatal(err)
+					}
+					priorRecord = content(t, root, readyFile)
+				}
+				if swapAt != 0 {
+					r.system.sync = func(dir *os.File) error {
+						if err := dir.Sync(); err != nil {
+							return err
+						}
+						syncs++
+						if syncs == swapAt {
+							if r.absent(root, exchangeFile) != (swapAt == 3) {
+								t.Fatal("unexpected exchange witness at archive substitution")
+							}
+							if err := os.Rename(priorHandle, priorHandle+".original"); err != nil {
+								t.Fatal(err)
+							}
+							if err := os.WriteFile(priorHandle, priorData, 0600); err != nil {
+								t.Fatal(err)
+							}
+							original, err := os.Stat(priorHandle + ".original")
+							if err != nil {
+								t.Fatal(err)
+							}
+							replacement, err := os.Stat(priorHandle)
+							if err != nil || os.SameFile(original, replacement) {
+								t.Fatal("prior archive identity did not change", err)
+							}
+						}
+						return nil
+					}
+				}
+				if scenario == "lost final sync" {
+					r.system.sync = func(dir *os.File) error {
+						syncs++
+						if syncs == 3 {
+							return errChanged
+						}
+						return dir.Sync()
+					}
 				}
 				r.system.exchange = func(fd int, from, to string) error {
+					exchanges++
 					if scenario == "interrupted before exchange" {
 						return errChanged
 					}
@@ -407,21 +515,81 @@ func TestPublishLocalRecords(t *testing.T) {
 					}
 					return nil
 				}
-			case "foreign ready":
-				put(readyFile, []byte("foreign"))
-			case "foreign pending":
-				put(intentFile, []byte("foreign"))
-			case "foreign temporary":
-				put(temp, []byte("foreign"))
+			}
+			if strings.HasPrefix(scenario, "reject ") {
+				r.system.exclusive = func(int, string, string) error {
+					t.Fatal("moved temporary before admission")
+					return errChanged
+				}
+				err = r.publishLocal(t.Context(), root, parent, temp, digestOf(raw), pending, previous)
+				if err == nil || exchanges != 0 || !r.absent(root, exchangeFile) || content(t, root, readyFile) != priorRecord ||
+					content(t, root, temp) != string(raw) || digestOf([]byte(content(t, root, intentFile))) != pending {
+					t.Fatal("mutated or accepted invalid replacement", err)
+				}
+				return
 			}
 			record := digestOf(raw)
 			err = r.publishLocal(t.Context(), root, parent, temp, record, pending, previous)
+			wantExchanges := 0
+			if previous != "-" && swapAt != 1 {
+				wantExchanges = 1
+			}
+			if exchanges != wantExchanges {
+				t.Fatalf("exchange calls: got %d, want %d", exchanges, wantExchanges)
+			}
+			if swapAt != 0 {
+				if syncs != swapAt || !errors.Is(err, errChanged) || digestOf([]byte(content(t, root, intentFile))) != pending ||
+					content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)) != "earlier" ||
+					content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)+".original") != "earlier" {
+					t.Fatalf("archive substitution at sync %d: syncs=%d, err=%v", swapAt, syncs, err)
+				}
+			}
 			switch scenario {
+			case "lost final sync":
+				if syncs != 3 || !errors.Is(err, errChanged) || !r.absent(root, exchangeFile) ||
+					content(t, root, readyFile) != string(raw) || digestOf([]byte(content(t, root, intentFile))) != pending {
+					t.Fatalf("lost final sync: syncs=%d, err=%v", syncs, err)
+				}
+				fresh := New()
+				fresh.system.exchange = func(int, string, string) error {
+					t.Fatal("startup exchanged the records again")
+					return errChanged
+				}
+				move := fresh.system.exclusive
+				fresh.system.exclusive = func(fd int, from, to string) error {
+					if from != intentFile || !strings.HasPrefix(to, retirementPrefix) {
+						t.Fatalf("unexpected recovery move %s -> %s", from, to)
+					}
+					return move(fd, from, to)
+				}
+				m := settleMachine{folder: settleFolder{root: root}, runs: "source"}
+				source, running := settleBuild(m.runs)
+				running.Version, running.Channel = "0.5.34-owner.beta.89", selection.OwnerBeta
+				result, e := m.service(fresh).Settle(t.Context(), service.SettleCommand{
+					Root: root, Slot: settleSlot, Running: running, Source: &service.Source{Digest: source.Digest},
+				})
+				if e != nil || result.Outcome != service.Offered || result.Record != record || result.Handle != handle ||
+					!fresh.absent(root, intentFile) || !fresh.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) ||
+					content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)) != "earlier" ||
+					content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+					t.Fatalf("fresh recovery after failed sync: %+v, %v", result, e)
+				}
+			case "prior archive swapped after retirement":
+				fresh := New()
+				owner, claimErr := fresh.Claim(root)
+				if claimErr != nil {
+					t.Fatal(claimErr)
+				}
+				defer owner.Release()
+				if !fresh.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) ||
+					digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+					t.Fatal("fresh owner lost the published offer or pending evidence")
+				}
 			case "new", "replace", "withdrawn", "changed after sync", "new pending after sync":
 				if err != nil || !r.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) {
 					t.Fatal("not published", err)
 				}
-			case "swap prior", "interrupted before exchange", "interrupted after exchange":
+			case "swap prior", "interrupted before exchange", "interrupted after exchange", "prior archive swapped after first sync", "prior archive swapped after exchange":
 				if err == nil || content(t, root, intentFile) == "" {
 					t.Fatal("confirmed interrupted exchange")
 				}
@@ -430,17 +598,21 @@ func TestPublishLocalRecords(t *testing.T) {
 					t.Fatal("unfenced fresh owner")
 				}
 				fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
-				// Neither offer of this fixture can be admitted, so the start ends behind
-				// the exchange: the earlier one has no folder, the new one no manifest.
-				answer := "UPDATE_RECOVERY_UNAVAILABLE"
-				if scenario == "interrupted after exchange" {
-					answer = "UPDATE_RETAINED_MANIFEST_INVALID"
+				// The start ends the exchange. The new offer then settles its download;
+				// before the exchange the producer of it, this process, is still at work.
+				answer, settledDownload := "UPDATE_RECOVERY_UNAVAILABLE", false
+				switch scenario {
+				case "interrupted before exchange", "prior archive swapped after first sync":
+					answer = "UPDATE_STAGING_OUTCOME_UNKNOWN"
+				case "interrupted after exchange", "prior archive swapped after exchange":
+					answer, settledDownload = "ready", true
 				}
-				if got, _ := fresh.start(t, New()); got != answer || digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+				if got, _ := fresh.start(t, New()); got != answer || r.absent(root, intentFile) != settledDownload ||
+					!settledDownload && digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
 					t.Fatalf("fresh recovery crossed exchange fence: %s", got)
 				}
 				visible := record
-				if scenario == "interrupted before exchange" {
+				if scenario == "interrupted before exchange" || swapAt == 1 {
 					visible = previous
 				}
 				if digestOf([]byte(content(t, root, readyFile))) != visible {

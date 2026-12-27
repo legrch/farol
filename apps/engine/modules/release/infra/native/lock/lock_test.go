@@ -567,3 +567,75 @@ func TestPromotionTransferIsSpentEvenOnLostReply(t *testing.T) {
 	}
 	probe(t, f, "promotion.lease", true)
 }
+
+func TestPromotionRetainSurvivesOriginalClose(t *testing.T) {
+	f := setup(t)
+	path := filepath.Join(f.path, "promotion.lease")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(time.Minute)
+	original, err := AcquirePromotion(t.Context(), f.dir, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer original.Close()
+	retained, err := original.Retain(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer retained.Close()
+	if retained.owner.until.After(original.owner.until) {
+		t.Fatal("retention extended the deadline")
+	}
+	if got, err := retained.Retain(t.Context()); err == nil || got != nil {
+		t.Fatal("retained twice")
+	}
+	if retained.StartWithPromotion(t.Context(), func(*os.File, Identity) error { t.Fatal("lent"); return nil }) == nil ||
+		retained.WithFile(t.Context(), func(*os.File, Identity) error { t.Fatal("lent"); return nil }) == nil {
+		t.Fatal("a retained promotion was lendable")
+	}
+	if err := original.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := original.Retain(t.Context()); err == nil || got != nil {
+		t.Fatal("retained a closed promotion")
+	}
+	if got, err := AcquirePromotion(t.Context(), f.dir, until); err == nil || got != nil {
+		t.Fatal("another start was admitted")
+	} else {
+		failure(t, err, "owner_lease_held", false, false)
+	}
+	if err := retained.Verify(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Only the name that was acquired counts, not another file in its place.
+	if err := errors.Join(os.Rename(path, path+".old"), os.WriteFile(path, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if retained.Verify(t.Context()) == nil {
+		t.Fatal("a replaced lease was verified")
+	}
+	if err := errors.Join(os.Rename(path+".old", path), retained.Verify(t.Context()), retained.Close()); err != nil {
+		t.Fatal(err)
+	}
+	next, err := AcquirePromotion(t.Context(), f.dir, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := next.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyAPromotionIsRetained(t *testing.T) {
+	f := setup(t)
+	update, err := AcquireUpdate(t.Context(), f.dir, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer update.Close()
+	if got, err := update.Retain(t.Context()); err == nil || got != nil {
+		t.Fatal("an update lock was retained")
+	}
+}

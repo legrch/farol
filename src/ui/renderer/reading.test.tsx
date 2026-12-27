@@ -336,6 +336,34 @@ describe("ReadConversation presentation and explicit actions", () => {
     expect(status(h.host, "Resource release")).toBe("Released");
   });
 
+  it.each([
+    ["NOT_DISPATCHED", "cancelled"],
+    ["SEND_NOT_SENT", "result-ready"],
+  ])(
+    "does not observe a turn that ended as %s and keeps its acknowledgement",
+    async (code, phase) => {
+      vi.useFakeTimers();
+      const observe = vi.fn(async () => {
+        throw new Error("the turn has ended");
+      });
+      const acknowledge = vi.fn(async () => {});
+      const h = await mount({
+        view: view({
+          phase,
+          hasResult: true,
+          result: result({ code, text: "", complete: false }),
+        }),
+        onObserve: observe,
+        onAcknowledge: acknowledge,
+      });
+      await advance(1000);
+      expect(observe).not.toHaveBeenCalled();
+      expect(h.host.querySelector('[role="alert"]')).toBeNull();
+      expect(h.button("Acknowledge result").disabled).toBe(false);
+      await h.click("Acknowledge result");
+      expect(acknowledge).toHaveBeenCalledTimes(1);
+    },
+  );
   it("does not overlap observation when a paused effect restarts", async () => {
     vi.useFakeTimers();
     const wait = deferred();

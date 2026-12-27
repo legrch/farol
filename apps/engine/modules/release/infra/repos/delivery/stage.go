@@ -20,24 +20,27 @@ var errChanged = errors.New("not the folder that was made")
 
 // ownership holds the parent across a replacement of the update root.
 // The directory has no lock file for a later startup to guess is stale.
-type ownership struct{ profile, updates *os.File }
+type ownership struct {
+	repo             *Repo
+	profile, updates *os.File
+}
 
 // Claim takes no queue position: a successor that finds a live writer must
 // report an uncertain outcome, even if the old desktop has already gone.
 func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
-	held, err := lock(root)
+	held, err := r.lock(root)
 	if err != nil {
 		return nil, err
 	}
 	// Do not run ordinary work against one half of an interrupted step.
-	if !held.Current(nil) || r.fenced(held.updates) {
+	if !held.Current(nil) || !held.Whole() {
 		held.Release()
 		return nil, errChanged
 	}
 	return held, nil
 }
 
-func lock(root string) (*ownership, error) {
+func (r *Repo) lock(root string) (*ownership, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return nil, err
@@ -47,7 +50,7 @@ func lock(root string) (*ownership, error) {
 		_ = directory.Close()
 		return nil, err
 	}
-	held := &ownership{profile: profile, updates: directory}
+	held := &ownership{repo: r, profile: profile, updates: directory}
 	if err := unix.Flock(int(profile.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		held.Release()
 		return nil, err
@@ -76,6 +79,8 @@ func (o *ownership) Current(started *lease.Place) bool {
 	return true
 }
 
+func (o *ownership) Whole() bool { return !o.repo.fenced(o.updates) }
+
 func (o *ownership) Release() {
 	_ = o.updates.Close()
 	_ = o.profile.Close()
@@ -88,6 +93,9 @@ func (r *Repo) Make(root, name string) (delivery.Identity, error) {
 		return delivery.Identity{}, err
 	}
 	defer func() { _ = directory.Close() }()
+	if !r.admitted(directory) {
+		return delivery.Identity{}, errChanged
+	}
 	trace.Step("mkdir download")
 	if err := unix.Mkdirat(int(directory.Fd()), name, 0o700); err != nil {
 		return delivery.Identity{}, err
@@ -129,6 +137,9 @@ func (r *Repo) Drop(root, name string) error {
 		return err
 	}
 	defer func() { _ = directory.Close() }()
+	if !r.admitted(directory) {
+		return errChanged
+	}
 	if err := r.system.unlink(int(directory.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
@@ -146,13 +157,29 @@ func (r *Repo) Retire(root, name string, is delivery.Identity) error {
 	defer func() { _ = directory.Close() }()
 	at, removing := int(directory.Fd()), name+delivery.RemovingSuffix
 	trace.Step("rename download.removing")
-	if err := r.system.rename(at, name, at, removing); errors.Is(err, unix.ENOENT) {
+	if !r.admitted(directory) {
+		return errChanged
+	}
+	if r.guard != nil {
+		if !r.absentIn(at, removing) {
+			return errChanged
+		}
+		if err := r.system.exclusive(at, name, removing); err != nil {
+			return err
+		}
+	} else if err := r.system.rename(at, name, at, removing); errors.Is(err, unix.ENOENT) {
 		// Nothing of it is left.
 		return nil
 	} else if err != nil {
 		return err
 	}
 	if found, err := look(at, removing); err != nil || found == nil || !found.Private || found.Identity != is {
+		if r.guard != nil {
+			if !r.admitted(directory) || r.system.exclusive(at, removing, name) != nil {
+				return delivery.Uncertain(delivery.FolderDisplaced)
+			}
+			return delivery.Uncertain(delivery.FolderChanged)
+		}
 		if taken, err := look(at, name); err != nil || taken != nil || r.system.rename(at, removing, at, name) != nil {
 			return delivery.Uncertain(delivery.FolderDisplaced)
 		}
@@ -170,7 +197,7 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 		return err
 	}
 	defer held.close()
-	if held.is != is {
+	if held.is != is || !r.admitted(held.in) {
 		return errChanged
 	}
 	names, err := held.itself.Readdirnames(-1)
@@ -178,9 +205,15 @@ func (r *Repo) Remove(root, name string, is delivery.Identity) error {
 		return err
 	}
 	for _, entry := range names {
+		if r.guard != nil && (held.placed() != nil || !r.admitted(held.in)) {
+			return errChanged
+		}
 		if err := r.system.clear(held.below, entry); err != nil {
 			return err
 		}
+	}
+	if r.guard != nil && (held.placed() != nil || !r.admitted(held.in)) {
+		return errChanged
 	}
 	if err := r.system.unlink(int(held.in.Fd()), name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err

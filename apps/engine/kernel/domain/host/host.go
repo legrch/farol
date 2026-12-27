@@ -1,4 +1,5 @@
-package conversation
+// Package host checks the authority of an already scheme-validated address.
+package host
 
 import (
 	"net/netip"
@@ -6,15 +7,10 @@ import (
 	"strings"
 )
 
-// authorityParses reports whether a browser's URL parser reads the host and
-// port of an address that has a scheme. Those are all it can refuse in one, and
-// TypeScript's schema refuses what the parser does.
-//
-// One part is stricter here: a web host with a character outside ASCII or with
-// an `xn--` label is refused although a parser may read it. The tables that
-// decide it are not restated, and the addresses ever opened are ChatGPT's and
-// the loopback fixture's.
-func authorityParses(address string) bool {
+// Parses checks the host and port after the caller validates the scheme
+// and removes URL whitespace. Without IDNA tables it conservatively refuses
+// non-ASCII and xn-- web hosts, even where a browser could accept them.
+func Parses(address string) bool {
 	scheme, rest, _ := strings.Cut(strings.TrimRightFunc(address, func(r rune) bool { return r <= ' ' }), ":")
 	switch strings.ToLower(scheme) {
 	case "http", "https", "ws", "wss", "ftp":

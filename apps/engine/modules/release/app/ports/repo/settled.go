@@ -58,10 +58,10 @@ type SettlementRecords interface {
 
 	// DropCopy removes the copy in the folder of an operation, if the folder is bound
 	// to the slot and holds only what may be there while a copy is made. DropReady and
-	// DropRestore remove a record, DropMarker one whose content is still that, in the
+	// DropRestore retire only the original bytes under the claim. DropMarker removes the same marker in the
 	// very root that a cleanup saw.
 	DropCopy(root string, op release.Operation, shared bool, how settled.Removal, staged *delivery.Identity) error
-	DropReady(root string) error
-	DropRestore(root string) error
+	DropReady(root, digest string, owner DeliveryOwner) error
+	DropRestore(root, digest string, owner DeliveryOwner) error
 	DropMarker(root string, marker settled.Marker, is lease.Place) error
 }

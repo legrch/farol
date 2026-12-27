@@ -14,6 +14,13 @@ func busy(err error) bool {
 	return errors.As(err, &failed) && failed.Code == conversation.BusyCode
 }
 
+// unavailable reports the Chat owner's failure that proves that no browser was
+// given the command.
+func unavailable(err error) bool {
+	var failed *conversation.Failure
+	return errors.As(err, &failed) && failed.Code == conversation.UnavailableCode
+}
+
 // refusal is an explicit known refusal. Post-grant cancellation and unexpected
 // errors are never of this type and remain unknown.
 type refusal string

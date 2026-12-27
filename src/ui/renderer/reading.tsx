@@ -49,6 +49,9 @@ function phaseLabel(phase: string): string | null {
   }
 }
 
+// Go ended these turns without sending their message. Nothing is left to observe.
+const unsentCodes: readonly string[] = ["NOT_DISPATCHED", "SEND_NOT_SENT"];
+
 function plainText(text: string) {
   return text.split("\n").map((line, index) => (
     <Fragment key={index}>
@@ -87,7 +90,12 @@ export function ReadConversation({
   const observe = useRef(onObserve);
   const label = view ? phaseLabel(view.phase) : null;
   const paused = blocked || busy || pending || failure !== "";
-  const observeEnabled = Boolean(view && label && !view.released && !paused);
+  const unsent = Boolean(
+    view?.result && unsentCodes.includes(view.result.code),
+  );
+  const observeEnabled = Boolean(
+    view && label && !view.released && !unsent && !paused,
+  );
   const offered = Boolean(
     view?.hasResult &&
     view.result &&

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -166,4 +167,13 @@ func TestAnotherPreviewIsNotSent(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	w.heard()
+}
+
+// The turn has ended without a message: that is known, and told as not sent.
+func TestASendThatWasNotHandedOutIsNotUnknown(t *testing.T) {
+	w := approved(t)
+	w.fail["send"] = client.ErrNotHandedOut
+	if out, err := w.submit(true); err != nil || out.Sent || out.Started == nil {
+		t.Fatal(out, err)
+	}
 }

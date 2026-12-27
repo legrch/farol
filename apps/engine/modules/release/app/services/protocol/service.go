@@ -384,3 +384,39 @@ func (s *Service) ConfirmClosed(ctx context.Context, query ConfirmClosedQuery) (
 	}
 	return &ConfirmClosedResult{Continuation: append([]byte(nil), data...)}, nil
 }
+
+type closedCodec interface {
+	ContinueEncoder
+	ClosedTerminal(string, []byte) (updaterdomain.Outcome, error)
+}
+
+// BindClosed requires both continuation and terminal framing before launch.
+func (b Binder) BindClosed(ctx context.Context, input []byte) (capability.ClosedProtocol, error) {
+	if _, ok := b.Codec.(closedCodec); !ok {
+		return nil, internal()
+	}
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec})
+	if err != nil || s == nil {
+		return nil, err
+	}
+	return bound{service: s}, nil
+}
+
+func (b bound) ConfirmClosed(ctx context.Context, ack []byte) ([]byte, error) {
+	result, err := b.service.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: ack})
+	if err != nil {
+		return nil, err
+	}
+	return result.Continuation, nil
+}
+
+func (b bound) Terminal(ctx context.Context, data []byte) (updaterdomain.Outcome, error) {
+	if err := b.service.ready(ctx); err != nil {
+		return updaterdomain.Outcome{}, err
+	}
+	codec, ok := b.service.codec.(closedCodec)
+	if !ok || len(data) == 0 || len(data) > 4096 {
+		return updaterdomain.Outcome{}, internal()
+	}
+	return codec.ClosedTerminal(b.service.request.OperationID, append([]byte(nil), data...))
+}

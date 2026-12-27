@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -26,14 +27,19 @@ type Handle struct {
 	model        capability.CapturedModel
 }
 
-// Send dispatches the turn once. A retained pre-send check refuses first.
+// Send dispatches the turn once. A retained pre-send check refuses first. After
+// client.ErrNotHandedOut the message was not sent.
 func (h Handle) Send(ctx context.Context, deadline uint64) error {
 	if h.beforeSend != nil {
 		if err := h.beforeSend(ctx); err != nil {
 			return err
 		}
 	}
-	return h.Conversation.Send(ctx, deadline)
+	err := h.Conversation.Send(ctx, deadline)
+	if unavailable(err) {
+		return client.ErrNotHandedOut
+	}
+	return err
 }
 
 // Wire is the handle as the desktop sees it.

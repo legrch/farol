@@ -44,12 +44,20 @@ type Held struct {
 
 // Open holds a kept archive for reading. It changes nothing.
 func (s *Stage) Open(root, handle string, want download.Archive) (*Held, error) {
+	return s.OpenContext(context.Background(), root, handle, want)
+}
+
+// OpenContext checks cancellation before opening the archive and throughout verification.
+func (s *Stage) OpenContext(ctx context.Context, root, handle string, want download.Archive) (*Held, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return nil, download.Uncertain(download.ReasonCleanup)
+	}
 	a, before, err := s.admit(root, handle, want, unix.O_RDONLY)
 	if err != nil {
 		return nil, err
 	}
 	held := &Held{archive: a, want: want, state: before}
-	if err := a.judge(before, want); err != nil {
+	if err := a.recheck(ctx, before, want); err != nil {
 		held.Close()
 		return nil, err
 	}

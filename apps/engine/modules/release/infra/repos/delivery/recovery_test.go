@@ -98,7 +98,7 @@ func (c *cutOff) ends(t *testing.T, name string) string {
 
 const zip = "3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip"
 
-var archived = strings.Repeat("a", 100)
+var archived, earlierArchived = strings.Repeat("a", 100), strings.Repeat("b", 100)
 
 // newCutOff has a new download whose archive is whole, and an earlier one.
 func newCutOff(t *testing.T, table settleTable) *cutOff {
@@ -113,15 +113,17 @@ func newCutOff(t *testing.T, table settleTable) *cutOff {
 	if err := os.Remove(filepath.Join(folder.path("download/"), "part")); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{downloadID, earlierID} {
+	for id, whole := range map[string]string{downloadID: archived, earlierID: earlierArchived} {
 		at := filepath.Join(c.root, delivery.FolderPrefix+id, "github-updates")
-		if err := errors.Join(os.MkdirAll(at, 0o700), os.WriteFile(filepath.Join(at, zip), []byte(archived), 0o600)); err != nil {
+		if err := errors.Join(os.MkdirAll(at, 0o700), os.WriteFile(filepath.Join(at, zip), []byte(whole), 0o600)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	c.pending = string(folder.text(t, "download, verifying", ""))
 	c.offer = string(folder.text(t, "ready", ""))
-	c.previous = strings.ReplaceAll(c.offer, downloadID, earlierID)
+	target, _ := settleBuild("target")
+	c.previous = strings.NewReplacer(downloadID, earlierID, digestOf([]byte(archived)), digestOf([]byte(earlierArchived)),
+		target.BuildID, folder.words["<earlierBuildId>"], target.Digest, folder.words["<earlierDigest>"]).Replace(c.offer)
 	c.put(t, intentFile, c.pending)
 	return c
 }
@@ -164,10 +166,10 @@ var cutSteps = []struct {
 		if answer != "ready" || c.ends(t, intentFile) != "" {
 			t.Error(answer, c.ends(t, intentFile))
 		}
-		kept := []string{earlierID}
+		kept := map[string]string{earlierID: earlierArchived}
 		switch c.ends(t, readyFile) {
 		case c.offer:
-			kept = append(kept, downloadID)
+			kept[downloadID] = archived
 			if len(c.removed) != 0 {
 				t.Error("a folder was removed")
 			}
@@ -179,8 +181,8 @@ var cutSteps = []struct {
 		default:
 			t.Error("another offer")
 		}
-		for _, id := range kept {
-			if content(t, filepath.Join(c.root, delivery.FolderPrefix+id, "github-updates"), zip) != archived {
+		for id, whole := range kept {
+			if content(t, filepath.Join(c.root, delivery.FolderPrefix+id, "github-updates"), zip) != whole {
 				t.Error("an archive changed")
 			}
 		}
@@ -335,7 +337,8 @@ func TestARecoveryOfTheTableThatIsCutOffIsEndedByTheNext(t *testing.T) {
 					c.start(t, killing(c.disk(), second, &taken))
 					answer, blockedBy := c.start(t, c.disk())
 					allowed := []string{row.Answer}
-					if row.Answer == "UPDATE_DOWNLOAD_INTERRUPTED" {
+					// What ended is told once: by the start that ends it, or by none.
+					if row.Answer == "UPDATE_DOWNLOAD_INTERRUPTED" || row.Answer == "UPDATE_ROLLED_BACK" {
 						allowed = append(allowed, "idle")
 					}
 					if !slices.Contains(allowed, answer) || blockedBy != row.blockedBy {
@@ -355,7 +358,11 @@ func TestARecoveryOfTheTableThatIsCutOffIsEndedByTheNext(t *testing.T) {
 	}
 	var retiring []string
 	for _, row := range table.rows {
-		if gone, named := row.After[intentFile]; named && gone == nil && row.Discard == "" {
+		retires := slices.ContainsFunc([]string{intentFile, readyFile, restoreFile}, func(name string) bool {
+			gone, named := row.After[name]
+			return named && gone == nil
+		})
+		if retires && row.Discard == "" {
 			retiring = append(retiring, row.Name)
 		}
 	}
@@ -410,9 +417,17 @@ func retiredName(origin string) string {
 func (c *cutOff) leave(t *testing.T, origin, name string) string {
 	t.Helper()
 	data := c.pending
-	if origin == exchangeFile {
+	switch origin {
+	case exchangeFile:
 		data = c.previous
 		c.put(t, readyFile, c.offer)
+	case readyFile:
+		data = c.offer
+	case restoreFile:
+		data = string(c.folder.text(t, "restore, helper named", ""))
+	}
+	if origin == exchangeFile {
+		// Only an exchange has the record of the download beside it.
 	} else if err := os.Remove(filepath.Join(c.root, intentFile)); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +460,8 @@ func TestWhatIsNotTheWorkOfOneCutOffStepStaysFenced(t *testing.T) {
 	for _, origin := range retirementOrigins {
 		private := retiredName(origin)
 		names := []string{private}
-		if origin != intentFile {
+		own := origin == exchangeFile || origin == retiringInterrupted // a name that only a step has
+		if own {
 			names = append(names, origin)
 		}
 		for _, name := range names {
@@ -470,7 +486,7 @@ func TestWhatIsNotTheWorkOfOneCutOffStepStaysFenced(t *testing.T) {
 					c.put(t, name, "foreign")
 				})
 			}
-			if origin != exchangeFile {
+			if origin == intentFile || origin == retiringInterrupted {
 				fence(name+" and a new intent", func(t *testing.T, c *cutOff) {
 					c.leave(t, origin, name)
 					c.put(t, intentFile, "foreign")
@@ -489,7 +505,7 @@ func TestWhatIsNotTheWorkOfOneCutOffStepStaysFenced(t *testing.T) {
 		})
 		for _, unknown := range []string{
 			retirementPrefix + retiredID, retirementPrefix, private + "0", private[:len(private)-1], strings.Replace(private, "abcdef", "ABCDEF", 1),
-			retirementPrefix + "ready-" + retiredID, retirementPrefix + "-" + retiredID, retirementPrefix + "download-pending.json-" + retiredID, private + "\n",
+			retirementPrefix + "refused-" + retiredID, retirementPrefix + "-" + retiredID, retirementPrefix + "download-pending.json-" + retiredID, private + "\n",
 		} {
 			fence(fmt.Sprintf("%s as %q", origin, unknown), func(t *testing.T, c *cutOff) { c.leave(t, origin, unknown) })
 		}
@@ -538,7 +554,7 @@ func TestNoLiveCommandRecovers(t *testing.T) {
 	table := readSettleTable(t)
 	for _, origin := range retirementOrigins {
 		for _, name := range slices.Compact([]string{retiredName(origin), origin}) {
-			if name == intentFile {
+			if name == intentFile || name == readyFile || name == restoreFile {
 				continue
 			}
 			t.Run(name, func(t *testing.T) {
@@ -566,7 +582,7 @@ func TestNoLiveCommandRecovers(t *testing.T) {
 				if _, err := New().Recover(t.Context(), c.root, &elsewhere); err == nil {
 					t.Error("a start recovered another folder")
 				}
-				other, err := lock(c.root)
+				other, err := New().lock(c.root)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -803,6 +819,9 @@ func TestAnUnfinishedReplacementThatIsNotProvenStays(t *testing.T) {
 		}
 		do(t, os.Mkdir(filepath.Join(c.root, operationID), 0o700))
 		c.put(t, operationID+"/"+settled.Binding, string(binding))
+		// The offer is the target of that operation.
+		c.previous = strings.ReplaceAll(c.offer, downloadID, earlierID)
+		c.put(t, readyFile, c.previous)
 	}
 	const none = `"operation":null`
 	for name, row := range map[string]struct {

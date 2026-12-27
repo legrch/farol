@@ -165,7 +165,11 @@ func (r *Repository) Commit(ctx context.Context, w repo.JournalWrite) (*repo.Jou
 		return nil, s.reject(Unavailable, false)
 	}
 	candidate := s.current
-	candidate.Writes = append(append([]repo.JournalWrite(nil), s.current.Writes...), w)
+	kept := s.current.Writes
+	if undoes(kept, w) {
+		kept = kept[:len(kept)-1]
+	}
+	candidate.Writes = append(append([]repo.JournalWrite(nil), kept...), w)
 	raw, err := encode(candidate, s.limits)
 	if err != nil {
 		return nil, s.reject(Refused, false)
@@ -182,6 +186,19 @@ func (r *Repository) Commit(ctx context.Context, w repo.JournalWrite) (*repo.Jou
 	}
 	s.current, s.digest = candidate, sha256.Sum256(raw)
 	return &repo.JournalReceipt{Write: w}, nil
+}
+
+// undoes reports a write that takes the last one's place: the cancel of the very
+// turn whose prepare intent is pending, as it was before that intent. The owner
+// proved that no browser was given the intent, so nothing followed from it. What
+// is left is a turn that was cancelled in the queue, which every release reads.
+func undoes(writes []repo.JournalWrite, w repo.JournalWrite) bool {
+	if len(writes) == 0 {
+		return false
+	}
+	last := writes[len(writes)-1]
+	return last.Entry.Effect == "prepare" && w.Entry.Kind == "cancel" && w.Revision == last.Revision && w.PreviousRevision == last.PreviousRevision &&
+		w.Entry.Binding == last.Entry.Binding && w.Entry.Before == last.Entry.Before
 }
 
 func (s *owner) checkContext(ctx context.Context) error {

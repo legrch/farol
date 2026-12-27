@@ -600,15 +600,18 @@ afterEach(async () => {
 });
 
 describe("original Ready observation (disposable files, no package/process effects)", () => {
+  const downloadId = "1".repeat(32);
+  function originalArchive() {
+    return path.join(
+      userData,
+      `installed-updates/download-${downloadId}/github-updates/3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip`,
+    );
+  }
   async function original(extra: Record<string, unknown> = {}) {
-    const downloadId = "1".repeat(32);
     const record = {
       schema: "farol.ready-update/1",
       manifest,
-      handle: path.join(
-        userData,
-        `installed-updates/download-${downloadId}/github-updates/original.zip`,
-      ),
+      handle: originalArchive(),
       operation: null,
       downloadId,
       ...extra,
@@ -628,6 +631,44 @@ describe("original Ready observation (disposable files, no package/process effec
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.importLocal).not.toHaveBeenCalled();
   });
+  const distinct = {
+    buildId: "2".repeat(64),
+    artifactSha256: "3".repeat(64),
+    archiveSha256: "4".repeat(64),
+  };
+  it.each([
+    ["distinct selection", distinct, true],
+    ["same build", { ...distinct, buildId: manifest.buildId }, false],
+    [
+      "same artifact",
+      { ...distinct, artifactSha256: manifest.artifactSha256 },
+      false,
+    ],
+    [
+      "same archive",
+      { ...distinct, archiveSha256: manifest.archiveSha256 },
+      false,
+    ],
+    ["exact repeat", manifest, false],
+  ] as const)(
+    "checks %s against the original Ready without effects",
+    async (_kind, candidate, allowed) => {
+      const expected = await original();
+      const priorReady = await fs.readFile(ready);
+      const archive = originalArchive();
+      const priorArchive = Buffer.alloc(manifest.archiveSize, 0x5a);
+      await fs.mkdir(path.dirname(archive), { recursive: true, mode: 0o700 });
+      await fs.writeFile(archive, priorArchive, { mode: 0o600 });
+      expect(
+        await observeSupervisedReadyUpdate(userData, expected, candidate),
+      ).toBe(allowed);
+      expect(mocks.verify).not.toHaveBeenCalled();
+      expect(mocks.importLocal).not.toHaveBeenCalled();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(await fs.readFile(ready)).toEqual(priorReady);
+      expect(await fs.readFile(archive)).toEqual(priorArchive);
+    },
+  );
   it.each(["digest", "build", "changed-bytes"])(
     "refuses %s without settling it",
     async (kind) => {
@@ -647,6 +688,7 @@ describe("original Ready observation (disposable files, no package/process effec
     { helper: { pid: 4001, processStart: "fixture" } },
     { archiveReleased: true },
     { handle: "/private/unselected.zip" },
+    { downloadId: "3".repeat(32) },
     { downloadId: undefined },
   ])("refuses non-archive-only or unbound Ready %#", async (extra) => {
     const expected = await original(extra);

@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+import { fstatSync } from "node:fs";
 import fs from "node:fs/promises";
+import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +10,10 @@ import {
   TREE_DIGEST_VERSION,
 } from "../../tooling/artifact-digest.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
-import { captureSupervisedUpdateResources } from "../../tooling/supervised-update-resources.mjs";
+import {
+  captureSupervisedUpdateResources,
+  captureClosedUpdateResources,
+} from "../../tooling/supervised-update-resources.mjs";
 
 // Only the full package verifier is mocked. These are disposable native-FS
 // identity/adapter tests, not real package, executable, or installed evidence.
@@ -155,6 +161,21 @@ describe("supervised resources (native FS, mocked package verifier)", () => {
       "Farol.app",
       "artifact.json",
     ]);
+  });
+
+  it("retains the digest of the exact verified metadata bytes", async () => {
+    const f = await fixture();
+    const noncanonical = JSON.stringify(f.artifact, null, 2) + "\n";
+    await fs.writeFile(f.artifactFile, noncanonical);
+    const result = await capture(f);
+    const digest = createHash("sha256").update(noncanonical).digest("hex");
+    expect(result.metadataSha256).toBe(digest);
+    expect(digest).not.toBe(createHash("sha256").update(f.bytes).digest("hex"));
+    expect(await result.verify()).toBe(true);
+    await fs.rename(f.artifactFile, path.join(f.root, "original.json"));
+    await fs.writeFile(f.artifactFile, f.bytes, { mode: 0o600 });
+    expect(await result.verify()).toBe(false);
+    expect(result.metadataSha256).toBe(digest);
   });
 
   it("accepts the exact 64 KiB read bound without changing artifact bytes", async () => {
@@ -473,4 +494,391 @@ it("refuses a stable version bound to an owner-beta artifact", async () => {
   await writeArtifact(f, f.artifact);
   await expect(capture(f)).rejects.toThrow("ARTIFACT_CLAIMS");
   expect(verifyPackageContent).not.toHaveBeenCalled();
+});
+
+async function closedPackage() {
+  const f = await fixture();
+  const build = createBuildIdentity({
+    ...f.expected,
+    builtAt: f.artifact.builtAt,
+    updateChannel: f.artifact.updateChannel,
+    sourceDirty: false,
+  });
+  f.expected.buildId = f.artifact.buildId = build.buildId;
+  f.bytes = JSON.stringify(f.artifact, null, 2) + "\n";
+  await fs.writeFile(f.artifactFile, f.bytes);
+  const core = {
+    schema: "farol-core-artifact/1",
+    build: {
+      buildId: build.buildId,
+      sourceSHA: build.sourceCommit,
+      sourceTreeDigest: build.sourceTreeDigest,
+      platform: { goos: "darwin", goarch: "arm64" },
+    },
+    binary: { path: "farol-backend", size: 123, sha256: "8".repeat(64) },
+  };
+  vi.mocked(verifyPackageContent).mockImplementation(async (options) => {
+    options.onVerifiedGoCore({ core, identity: build });
+    return identity(options);
+  });
+  return { f, build, core, resources: await capture(f) };
+}
+
+function updateRequest(f) {
+  return {
+    expectedSource: {
+      version: "0.1.0-owner.beta.1",
+      buildId: "a".repeat(64),
+      digest: "e".repeat(64),
+    },
+    archivePath: path.join(f.root, "candidate.zip"),
+    manifest: {
+      schema: "farol.github-release/1",
+      repository: "legrch/farol",
+      channel: "owner-beta",
+      product: "Farol",
+      bundleId: "io.github.legrch.farol",
+      ...f.expected,
+      archiveSha256: "f".repeat(64),
+      archiveName: "Farol-" + f.expected.version + "-darwin-arm64.zip",
+      archiveSize: 123,
+      platform: "darwin",
+      arch: "arm64",
+      signing: "unsigned",
+      notarized: false,
+      sourceDirty: false,
+    },
+    privateDirectory: path.join(f.root, "private"),
+    recoveryParent: path.join(f.root, "recovery"),
+  };
+}
+
+describe("closed update transport (mocked verifier, no process launch)", () => {
+  const profileMarkerSha256 = "0123456789abcdef".repeat(4);
+
+  it("snapshots one frame before awaiting verification and lends the original descriptors", async () => {
+    const { f, resources, build, core } = await closedPackage();
+    const request = updateRequest(f);
+    const expected = structuredClone(request);
+    const id = (s) => ({ device: String(s.dev), inode: String(s.ino) });
+    const app = await fs.lstat(f.appPath, { bigint: true });
+    const metadata = await fs.lstat(f.artifactFile, { bigint: true });
+    const use = vi.fn(async (item) => {
+      expect(Object.isFrozen(item)).toBe(true);
+      expect(item.goCoreBuild).toEqual(build);
+      expect(item.goCoreArtifact).toEqual(core);
+      expect(id(fstatSync(item.applicationFD, { bigint: true }))).toEqual(
+        id(app),
+      );
+      expect(id(fstatSync(item.metadataFD, { bigint: true }))).toEqual(
+        id(metadata),
+      );
+      expect(typeof item.frame).toBe("string");
+      const frame = JSON.parse(item.frame);
+      expect(frame.recoveryId).toMatch(/^[a-f0-9]{32}$/u);
+      expect(item.recoveryRoot).toBe(
+        path.join(
+          expected.recoveryParent,
+          `farol-closed-pair-${frame.recoveryId}`,
+        ),
+      );
+      expect(frame).toEqual({
+        schema: "farol.closed-update/1",
+        profileMarkerSha256,
+        recoveryId: frame.recoveryId,
+        selection: {
+          schema: "farol.closed-package/1",
+          appPath: f.appPath,
+          appIdentity: id(app),
+          artifactFile: f.artifactFile,
+          artifactIdentity: id(metadata),
+          metadataSha256: resources.metadataSha256,
+          expected: f.expected,
+        },
+        ...expected,
+      });
+      return "complete";
+    });
+    const pending = resources.withClosedUpdate(
+      request,
+      profileMarkerSha256,
+      use,
+    );
+    expect(request).toEqual(expected);
+    request.recoveryParent = "/changed";
+    request.expectedSource.digest = "0".repeat(64);
+    request.manifest.version = "different";
+    request.archivePath = "/different";
+    request.replaceReady = true;
+    await expect(resources.withClosedPackage(use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    await expect(pending).resolves.toBe("complete");
+    await expect(
+      resources.withClosedUpdate(expected, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
+    expect(use).toHaveBeenCalledTimes(1);
+    expect(verifyPackageContent).toHaveBeenCalledTimes(3);
+    expect(resources).not.toHaveProperty("recoveryRoot");
+    expect(resources).not.toHaveProperty("recoveryId");
+  });
+
+  it("keeps the lost attempt's private locator distinct from an earlier pair", async () => {
+    const { f, resources } = await closedPackage();
+    const request = updateRequest(f);
+    const previous = await capture(f);
+    let priorRoot;
+    await previous.withClosedUpdate(request, profileMarkerSha256, (item) => {
+      priorRoot = item.recoveryRoot;
+    });
+    let locator;
+    const launch = vi.fn((item) => {
+      locator = item.recoveryRoot;
+      throw new Error("lost reply");
+    });
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, launch),
+    ).rejects.toThrow(/^SUPERVISED_RESOURCES_SELECTION_UNKNOWN$/u);
+    expect(locator).toBe(
+      path.join(
+        request.recoveryParent,
+        `farol-closed-pair-${JSON.parse(launch.mock.calls[0][0].frame).recoveryId}`,
+      ),
+    );
+    expect(locator).not.toBe(priorRoot);
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, launch),
+    ).rejects.toThrow("SELECTION_SPENT");
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["short", "a".repeat(63)],
+    ["long", "a".repeat(65)],
+    ["uppercase", "A".repeat(64)],
+    ["non-hex", "g".repeat(64)],
+    ["boxed", Object(profileMarkerSha256)],
+  ])(
+    "rejects a %s profile marker before lending descriptors",
+    async (_, marker) => {
+      const { f, resources } = await closedPackage();
+      const use = vi.fn();
+      await expect(
+        resources.withClosedUpdate(updateRequest(f), marker, use),
+      ).rejects.toThrow("REQUEST_INVALID");
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+      expect(verifyPackageContent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["profile marker override", { profileMarkerSha256: "a".repeat(64) }],
+    ["replaceReady", { replaceReady: {} }],
+    ["selection", { selection: {} }],
+    ["recoveryId", { recoveryId: "a".repeat(32) }],
+    ["recoveryRoot", { recoveryRoot: "/previous" }],
+    ["symbol", { [Symbol("extra")]: true }],
+    ["missing path", { archivePath: undefined }],
+    ["noncanonical archive", { archivePath: "/archive/../other" }],
+    ["relative private directory", { privateDirectory: "private" }],
+    ["NUL in recovery parent", { recoveryParent: "/recovery\0" }],
+    ["array", { manifest: [] }],
+    ["stringified manifest", { manifest: "{}" }],
+    ["non-finite number", { manifest: { archiveSize: Infinity } }],
+    ["serialization hook", { manifest: { toJSON: () => ({}) } }],
+    ["oversized UTF-8 frame", { manifest: { version: "é".repeat(32768) } }],
+  ])(
+    "spends the loan without calling the launcher for %s",
+    async (_, fields) => {
+      const { f, resources } = await closedPackage();
+      const request = { ...updateRequest(f), ...fields };
+      const use = vi.fn();
+      await expect(
+        resources.withClosedUpdate(request, profileMarkerSha256, use),
+      ).rejects.toThrow(/SUPERVISED_RESOURCES_(REQUEST|PATH)/u);
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+      expect(verifyPackageContent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refuses hidden fields, malformed source records and accessors without evaluating them", async () => {
+    const { f, resources } = await closedPackage();
+    const request = updateRequest(f);
+    const get = vi.fn();
+    const use = vi.fn();
+    const hidden = Object.defineProperty({ ...request }, "launch", {
+      value: true,
+    });
+    const extra = { ...request.expectedSource, extra: true };
+    const numeric = { ...request.expectedSource, version: 2 };
+    const accessor = Object.defineProperty({ ...request.manifest }, "version", {
+      get,
+    });
+    for (const invalid of [
+      hidden,
+      { ...request, expectedSource: extra },
+      { ...request, expectedSource: numeric },
+      { ...request, manifest: accessor },
+    ]) {
+      const observation = await capture(f);
+      await expect(
+        observation.withClosedUpdate(invalid, profileMarkerSha256, use),
+      ).rejects.toThrow("REQUEST_INVALID");
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(use).not.toHaveBeenCalled();
+    await resources.withClosedPackage(use);
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
+    expect(use).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves refusal before entry and unknown after a lost response", async () => {
+    const { f, resources } = await closedPackage();
+    const stale = await capture(f);
+    const use = vi.fn(() => {
+      throw new Error("lost reply");
+    });
+    const request = updateRequest(f);
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_UNKNOWN");
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
+    await fs.appendFile(f.artifactFile, " ");
+    await expect(
+      stale.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("ARTIFACT_CHANGED");
+    expect(use).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("one closed package loan (mocked verifier, no process launch)", () => {
+  it("uses only the verifier's original declaration, claims, paths and borrowed identities", async () => {
+    const { f, build, core, resources } = await closedPackage();
+    const expected = { ...f.expected };
+    f.expected.buildId = "0".repeat(64);
+    const original = [
+      await fs.lstat(f.appPath, { bigint: true }),
+      await fs.lstat(f.artifactFile, { bigint: true }),
+    ];
+    const id = (s) => ({ device: String(s.dev), inode: String(s.ino) });
+    let calls = 0;
+    const use = async (item) => {
+      calls++;
+      expect(Object.isFrozen(item)).toBe(true);
+      expect(item).not.toHaveProperty("recoveryRoot");
+      expect(item).not.toHaveProperty("frame");
+      expect(item.goCoreBuild).toEqual(build);
+      expect(item.goCoreArtifact).toEqual(core);
+      expect(JSON.parse(item.selection)).toEqual({
+        schema: "farol.closed-package/1",
+        appPath: f.appPath,
+        appIdentity: id(original[0]),
+        artifactFile: f.artifactFile,
+        artifactIdentity: id(original[1]),
+        metadataSha256: createHash("sha256").update(f.bytes).digest("hex"),
+        expected,
+      });
+      expect(id(fstatSync(item.applicationFD, { bigint: true }))).toEqual(
+        id(original[0]),
+      );
+      expect(id(fstatSync(item.metadataFD, { bigint: true }))).toEqual(
+        id(original[1]),
+      );
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      return "complete";
+    };
+    await expect(resources.withClosedPackage(use)).resolves.toBe("complete");
+    await expect(resources.withClosedPackage(use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    expect(calls).toBe(1);
+    expect(verifyPackageContent).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["app", "artifact", "core", "throw"])(
+    "never reports success or lends twice after %s changes during use",
+    async (fault) => {
+      const { f, core, resources } = await closedPackage();
+      const use = vi.fn(async () => {
+        if (fault === "app") await replaceApp(f);
+        if (fault === "artifact") {
+          await fs.rename(f.artifactFile, f.artifactFile + ".old");
+          await fs.writeFile(f.artifactFile, f.bytes, { mode: 0o600 });
+        }
+        if (fault === "core") core.binary.size++;
+        if (fault === "throw") throw new Error("lost reply");
+        return "complete";
+      });
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_UNKNOWN",
+      );
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).toHaveBeenCalledTimes(1);
+      expect(await resources.verify()).toBe(false);
+    },
+  );
+
+  it.each(["no core", "stale", "swapped", "concurrent"])(
+    "refuses %s before handing off descriptors",
+    async (fault) => {
+      const { f, resources } =
+        fault === "no core"
+          ? await fixture().then(async (f) => ({
+              f,
+              resources: await capture(f),
+            }))
+          : await closedPackage();
+      let pending;
+      if (fault === "swapped") await replaceApp(f);
+      if (fault === "stale") await fs.writeFile(f.artifactFile, f.bytes + " ");
+      if (fault === "concurrent") pending = resources.verify();
+      const use = vi.fn();
+      await expect(resources.withClosedPackage(use)).rejects.toThrow();
+      if (pending) await pending;
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+    },
+  );
+});
+
+it("does not discard replacement intent or evaluate accessors at closed selection", async () => {
+  const { appPath, artifactFile, expected } = await fixture();
+  const selected = { appPath, artifactFile, expected };
+  const getter = vi.fn(() => appPath);
+  for (const input of [
+    { ...selected, replaceReady: { buildId: expected.buildId } },
+    { ...selected, executable: "/ignored" },
+    Object.defineProperty({ ...selected }, "appPath", { get: getter }),
+    {
+      ...selected,
+      expected: Object.defineProperty({ ...expected }, "version", {
+        get: getter,
+      }),
+    },
+  ]) {
+    await expect(captureClosedUpdateResources(input)).rejects.toThrow(
+      "REQUEST_INVALID",
+    );
+  }
+  expect(getter).not.toHaveBeenCalled();
+  expect(verifyPackageContent).not.toHaveBeenCalled();
+  const captured = await captureClosedUpdateResources(selected);
+  expect(captured.app).toBe(appPath);
 });

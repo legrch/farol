@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
@@ -27,6 +28,20 @@ const (
 	maxHeaderBytes = 16 * 1024
 	agent          = "Farol-Update/1"
 )
+
+// Offline refuses update requests without creating a host or performing I/O.
+type Offline struct{}
+
+var _ client.ReleaseReader = Offline{}
+var _ client.ArchiveSource = Offline{}
+
+func (Offline) Read(context.Context, selection.Read) selection.Answer {
+	return refused(download.Refuse(selection.NetworkFailure, download.ReasonNetwork))
+}
+
+func (Offline) Open(context.Context, string, int64) (client.ArchiveBody, error) {
+	return nil, download.Refuse(selection.NetworkFailure, download.ReasonNetwork)
+}
 
 // trustVariables replace the system's trust in certificates inside crypto/x509,
 // since Go 1.27 on macOS too. Trust in an update is not the environment's to

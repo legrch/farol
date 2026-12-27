@@ -15,6 +15,11 @@ import (
 // answer can come. It says nothing about what the page did.
 var ErrPageGone = errors.New("the page the desktop drives is gone")
 
+// ErrNotHandedOut refuses a command that no desktop was given and none can be
+// given any more, so it had no effect. An error that also is ErrPageGone is
+// proven by this one.
+var ErrNotHandedOut = errors.New("the command was not handed to a desktop")
+
 type PrepareRequest struct {
 	Target         conversation.Target
 	Lease          browser.Lease

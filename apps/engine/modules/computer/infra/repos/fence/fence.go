@@ -26,6 +26,7 @@ import (
 type Repo struct {
 	root, directory, mutation string
 	sync, close               func(int) error
+	pinned                    func() (int, error)
 }
 
 var _ repo.Fence = (*Repo)(nil)
@@ -44,6 +45,9 @@ func New(root string) (*Repo, error) {
 
 // open answers a descriptor of the fence directory.
 func (r *Repo) open() (int, error) {
+	if r.pinned != nil {
+		return r.pinned()
+	}
 	return unix.Open(r.directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 }
 

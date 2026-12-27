@@ -463,3 +463,106 @@ func TestBrowserExchangeOfAClosedRuntimeIsNotAGonePage(t *testing.T) {
 		t.Fatal(result.err)
 	}
 }
+
+// attach is the first poll of a desktop, which finds nothing.
+func attach(t *testing.T, b *Exchange) {
+	t.Helper()
+	if call, err := b.next(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
+		t.Fatal(call, err)
+	}
+}
+
+func TestWithoutAPeerACommandIsRefusedAsNeverHandedOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, _, command := exchangeFixture(t)
+		began := time.Now()
+		reply, err := b.Exchange(context.Background(), command)
+		if reply != nil || !errors.Is(err, client.ErrNotHandedOut) || time.Since(began) != attachWindow {
+			t.Fatal(reply, err, time.Since(began))
+		}
+		// A desktop that attaches afterwards is not given it.
+		attach(t, b)
+	})
+}
+
+func TestAPeerThatAttachesWithinTheWindowIsGivenTheCommand(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, _, command := exchangeFixture(t)
+		done := beginBrowserCall(b, context.Background(), command)
+		time.Sleep(attachWindow - time.Millisecond)
+		call := nextBrowserCall(t, b)
+		// From here its own deadline holds and no longer the window.
+		time.Sleep(attachWindow)
+		raw, _ := json.Marshal(wire.BrowserSent{Binding: bindingOf(t, call), VerificationId: "evidence", Status: "submitted"})
+		if err := b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: raw}); err != nil {
+			t.Fatal(err)
+		}
+		if result := awaitBrowserCall(t, done); result.err != nil {
+			t.Fatal(result.err)
+		}
+	})
+}
+
+func bindingOf(t *testing.T, call *wire.BrowserCommand) wire.BrowserBinding {
+	t.Helper()
+	var send wire.BrowserSend
+	if err := json.Unmarshal(call.Body, &send); err != nil {
+		t.Fatal(err)
+	}
+	return send.Binding
+}
+
+// What decides is whether a poll was given the command, not how the wait ended.
+func TestOnlyAnUndeliveredCommandIsProvenNotHandedOut(t *testing.T) {
+	for name, end := range map[string]func(*Exchange, context.CancelFunc){
+		"deadline":  func(*Exchange, context.CancelFunc) {},
+		"pipe":      func(b *Exchange, _ context.CancelFunc) { b.Disconnect() },
+		"cancelled": func(_ *Exchange, cancel context.CancelFunc) { cancel() },
+	} {
+		for _, delivered := range []bool{false, true} {
+			synctest.Test(t, func(t *testing.T) {
+				b, _, command := exchangeFixture(t)
+				attach(t, b)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				began := time.Now()
+				done := beginBrowserCall(b, ctx, command)
+				synctest.Wait()
+				if delivered {
+					nextBrowserCall(t, b)
+				}
+				end(b, cancel)
+				result := <-done
+				if result.err == nil || errors.Is(result.err, client.ErrNotHandedOut) == delivered {
+					t.Error(name, delivered, result.err)
+				}
+				if name == "pipe" && !errors.Is(result.err, client.ErrPageGone) {
+					t.Error("the end of the pipe is not told", result.err)
+				}
+				// A peer that attached once has the command's whole time.
+				if took := time.Since(began); name == "deadline" && took <= attachWindow {
+					t.Error("the window ended the wait for an attached peer", took)
+				}
+			})
+		}
+	}
+}
+
+func TestHandOutRacingTheDeadlineIsOneOrTheOther(t *testing.T) {
+	b, _, command := exchangeFixture(t)
+	attach(t, b)
+	for i := range 300 {
+		until := time.Now().Add(3 * time.Millisecond)
+		command.DeadlineMillis = uint64(until.UnixMilli())
+		given := make(chan bool, 1)
+		go func() {
+			time.Sleep(time.Until(time.UnixMilli(until.UnixMilli())) + time.Duration(i%21-10)*20*time.Microsecond)
+			call, _ := b.next(context.Background(), uint64(time.Now().Add(20*time.Millisecond).UnixMilli()))
+			given <- call != nil
+		}()
+		_, err := b.Exchange(context.Background(), command)
+		if err == nil || errors.Is(err, client.ErrNotHandedOut) == <-given {
+			t.Fatal("the answer contradicts the hand-out", err)
+		}
+	}
+}

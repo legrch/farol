@@ -31,6 +31,7 @@ type journalFixture struct {
 	opened    bool
 	scope     journal.Scope
 	writes    []repo.JournalWrite
+	undone    int
 	hook      func(repo.JournalWrite)
 	fault     string
 	openFault string
@@ -62,7 +63,12 @@ func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.J
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if w.Scope != j.scope || w.PreviousRevision != uint64(len(j.writes)) || w.Revision != w.PreviousRevision+1 {
+	// The cancel of a preparation that was not handed out takes its place; both are
+	// kept here, so that a case sees each.
+	if n := len(j.writes); n > 0 && w.Entry.Kind == "cancel" && w.Revision == j.writes[n-1].Revision && j.writes[n-1].Entry.Effect == "prepare" {
+		j.undone++
+	}
+	if w.Scope != j.scope || w.PreviousRevision != uint64(len(j.writes)-j.undone) || w.Revision != w.PreviousRevision+1 {
 		return nil, errors.New("fixture CAS failed")
 	}
 	j.writes = append(j.writes, w) // publication-before-reply-loss window

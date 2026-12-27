@@ -21,11 +21,12 @@ func (s *Ingress) Send(ctx context.Context, handle string, deadline uint64) erro
 func (s *Ingress) serveObserve(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	return s.serveAction(ctx, r, func(h Handle, ctx context.Context, deadline uint64) error {
 		// A busy observation took nothing that is not written and its event is
-		// served again. The caller is answered like one that found no news and
+		// served again. One that no browser was given read nothing, and the turn
+		// goes on. The caller is answered like one that found no news and
 		// asks again at its own pace; a refusal would end its response.
 		// The end of the pipe cuts the read itself; what was read is written.
 		err := h.Conversation.Observe(context.WithoutCancel(ctx), deadline)
-		if busy(err) {
+		if busy(err) || unavailable(err) {
 			return nil
 		}
 		return err

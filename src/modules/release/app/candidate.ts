@@ -19,15 +19,30 @@ export function candidateChanged(
   );
 }
 
+type LocalIdentity = Pick<
+  Identified["manifest"],
+  "buildId" | "archiveSha256" | "artifactSha256"
+>;
+
+/** Compare the selection before importing it under a new handle. */
+export function localManifestRepeats(
+  selected: LocalIdentity,
+  original: LocalIdentity,
+): boolean {
+  return (
+    selected.buildId === original.buildId ||
+    selected.archiveSha256 === original.archiveSha256 ||
+    selected.artifactSha256 === original.artifactSha256
+  );
+}
+
 /** A local import that repeats the original selected nothing new. */
 export function localCandidateRepeats(
   prepared: Identified,
   original: Identified,
 ): boolean {
   return (
-    prepared.manifest.buildId === original.manifest.buildId ||
     prepared.handle === original.handle ||
-    prepared.manifest.archiveSha256 === original.manifest.archiveSha256 ||
-    prepared.manifest.artifactSha256 === original.manifest.artifactSha256
+    localManifestRepeats(prepared.manifest, original.manifest)
   );
 }

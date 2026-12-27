@@ -43,12 +43,17 @@ type conversationBrowser struct {
 	observeFault                string
 	prepareOther                bool
 	// gone names the one wait that the end of the desktop's pipe cuts.
-	gone        string
+	gone string
+	// unsent names the one command that no desktop is given.
+	unsent      string
 	observeHook func(domainbrowser.ObserveRequest)
 }
 
 func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
+	if b.unsent == "prepare" {
+		return nil, client.ErrNotHandedOut
+	}
 	if b.gone == "prepare" {
 		return nil, client.ErrPageGone
 	}
@@ -72,6 +77,9 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 }
 func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
+	if b.unsent == "verify-send" {
+		return nil, client.ErrNotHandedOut
+	}
 	if b.gone == "verify-send" {
 		return nil, client.ErrPageGone
 	}
@@ -115,6 +123,9 @@ func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*do
 }
 func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sent = append(b.sent, r)
+	if b.unsent == "send" {
+		return nil, client.ErrNotHandedOut
+	}
 	if b.gone == "send" {
 		return nil, client.ErrPageGone
 	}
@@ -132,6 +143,9 @@ func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, 
 	return reply, nil
 }
 func (b *conversationBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+	if b.unsent == "observe" {
+		return nil, client.ErrNotHandedOut
+	}
 	if b.observeHook != nil {
 		b.observeHook(r)
 	}

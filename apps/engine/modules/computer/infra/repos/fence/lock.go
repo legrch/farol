@@ -92,20 +92,25 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 func (r *Repo) take(how int) (locked int, err error) {
 	locked = -1
 	err = r.in(func(dir int) error {
-		fd, err := unix.Openat(dir, domain.Admission, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
-		if err != nil {
-			return err
-		}
-		if err := unix.Flock(fd, how|unix.LOCK_NB); err != nil {
-			return errors.Join(err, unix.Close(fd))
-		}
-		locked = fd
-		return nil
+		var err error
+		locked, err = takeAt(dir, how)
+		return err
 	})
 	if err != nil && locked >= 0 {
 		return -1, errors.Join(err, unix.Close(locked))
 	}
 	return locked, err
+}
+
+func takeAt(dir, how int) (int, error) {
+	fd, err := unix.Openat(dir, domain.Admission, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return -1, err
+	}
+	if err := unix.Flock(fd, how|unix.LOCK_NB); err != nil {
+		return -1, errors.Join(err, unix.Close(fd))
+	}
+	return fd, nil
 }
 
 // Within is the clock of the fence's owner.
