@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"maps"
 	"net"
 	"regexp"
@@ -289,86 +288,6 @@ func (s *session) await(ctx context.Context, entry *pending) (client.MemberAnswe
 	return client.MemberAnswer{}, failure.Wrap(failure.Unknown, codeCancelled, ctx.Err())
 }
 
-// send writes one request in its turn. Every error it returns before the write
-// is a refusal; a write that fails leaves the outcome in entry.reply.
-func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
-	cancelled := func() error { return failure.Wrap(failure.Refused, codeCancelled, ctx.Err()) }
-	if ctx.Err() != nil {
-		return cancelled()
-	}
-	select {
-	case s.turn <- struct{}{}:
-	case <-ctx.Done():
-		return cancelled()
-	case <-s.done:
-		return failure.New(failure.Unavailable, codeUnavailable)
-	}
-	defer func() { <-s.turn }()
-	if s.sequence == ^uint64(0) {
-		return failure.New(failure.Unavailable, codeBusy)
-	}
-	entry.sequence = s.sequence + 1
-	id := s.requestID(entry.sequence)
-	current := wire.Context{ProfileId: s.binding.ProfileId, BackendGeneration: s.binding.BackendGeneration}
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: entry.method, Params: wire.Call{Context: &current, Body: body}}
-	if entry.operationID != "" {
-		request.Params.OperationId = &entry.operationID
-	}
-	encoded, err := json.Marshal(request)
-	if err != nil || len(encoded) > ipc.MaxFrameBytes || wire.Validate("Request", encoded) != nil {
-		return failure.New(failure.Refused, codeRequest)
-	}
-	// The write is interrupted by the context from here on.
-	if s.conn.SetWriteDeadline(time.Time{}) != nil {
-		return failure.New(failure.Unavailable, codeUnavailable)
-	}
-	if err := s.admit(ctx, id, entry); err != nil {
-		return err
-	}
-	s.sequence++
-	go s.expire(entry)
-	interrupted := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		_ = s.conn.SetWriteDeadline(time.Unix(1, 0))
-		close(interrupted)
-	})
-	err = ipc.WriteFrame(s.conn, encoded)
-	if !stop() {
-		<-interrupted
-	}
-	if err != nil {
-		// Part of the frame may be out, so the stream cannot go on.
-		s.end(failure.New(failure.Unknown, codeTransport))
-	}
-	return nil
-}
-
-// admit registers a request that is about to be written.
-func (s *session) admit(ctx context.Context, id string, entry *pending) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case ctx.Err() != nil:
-		return failure.Wrap(failure.Refused, codeCancelled, ctx.Err())
-	case s.ended != nil:
-		return failure.New(failure.Unavailable, codeUnavailable)
-	case s.left, s.leaving && entry.method != methodLeave:
-		return failure.New(failure.Refused, codeLeft)
-	case len(s.pending) >= unanswered:
-		return failure.New(failure.Unavailable, codeBusy)
-	}
-	if entry.operationID != "" {
-		for _, other := range s.pending {
-			if other.operationID == entry.operationID {
-				return failure.New(failure.Refused, codeDuplicate)
-			}
-		}
-	}
-	s.pending[id] = entry
-	s.left = s.left || entry.method == methodLeave
-	return nil
-}
-
 // expire ends the connection when the engine does not answer a request in time.
 func (s *session) expire(entry *pending) {
 	longest, stopLongest := s.timers.Timer(longestTime)
@@ -436,94 +355,6 @@ func (s *session) end(why error) {
 		entry.settle(reply{err: why})
 	}
 	_ = s.conn.Close()
-}
-
-// receive reads answers until the connection ends.
-func (s *session) receive() {
-	defer close(s.read)
-	for {
-		raw, err := ipc.ReadFrame(s.conn)
-		if err != nil {
-			code := codeTransport
-			switch err {
-			case io.EOF:
-				code = codeEnded
-			case ipc.ErrFrame:
-				code = codeViolation
-			}
-			s.end(failure.New(failure.Unknown, code))
-			return
-		}
-		if !s.deliver(raw) {
-			s.end(failure.New(failure.Unknown, codeViolation))
-			return
-		}
-	}
-}
-
-// deliver gives one answer to its request, false for one that no request of
-// this connection can have.
-func (s *session) deliver(raw []byte) bool {
-	response, ok := decode(raw)
-	if !ok || response.Id == nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	entry, ok := s.pending[*response.Id]
-	if !ok {
-		return false
-	}
-	for _, other := range s.pending {
-		if other.sequence > entry.sequence {
-			select {
-			case other.heard <- struct{}{}:
-			default:
-			}
-		}
-	}
-	var got reply
-	if result := response.Result; result != nil {
-		if !s.correlates(result, *response.Id, entry.operationID) {
-			return false
-		}
-		got.answer = client.MemberAnswer{Status: result.Status, Code: value(result.Code), RefusalReason: value(result.RefusalReason),
-			NativeRefusalReason: value(result.NativeRefusalReason), Data: result.Data}
-		s.unresolved = s.unresolved || entry.operationID != "" && uncertain(result)
-	} else {
-		// The server faults a request before any owner runs. A fault names no
-		// operation, so an effect cannot be shown to be that one.
-		if response.Error == nil || entry.operationID != "" {
-			return false
-		}
-		got.err = failure.New(failure.Refused, codeProtocol)
-	}
-	delete(s.pending, *response.Id)
-	close(s.changed)
-	s.changed = make(chan struct{})
-	entry.settle(got)
-	return true
-}
-
-// correlates reports an answer that names its request and this backend.
-func (s *session) correlates(result *wire.Outcome, id, operationID string) bool {
-	return result.RequestId == id && value(result.OperationId) == operationID && (result.OperationId == nil) == (operationID == "") &&
-		result.Context.ProfileId == s.binding.ProfileId && result.Context.BackendGeneration == s.binding.BackendGeneration
-}
-
-// decode admits one response of the closed wire.
-func decode(raw []byte) (wire.Response, bool) {
-	var response wire.Response
-	ok := ipc.ValidateJSON(raw) == nil && wire.Validate("Response", raw) == nil && json.Unmarshal(raw, &response) == nil
-	return response, ok
-}
-
-// uncertain reports an answer that leaves the effect's outcome open.
-func uncertain(result *wire.Outcome) bool {
-	var data struct {
-		Phase any `json:"phase"`
-	}
-	return result.Status == "unknown" || json.Unmarshal(result.Data, &data) == nil && data.Phase == "outcome_unknown"
 }
 
 func value(text *string) string {
