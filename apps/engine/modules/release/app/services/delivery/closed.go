@@ -196,6 +196,9 @@ type previous struct {
 // A marker can require a second pass. Only our own acknowledged changes
 // are allowed between passes. Keep watching the receipt behind an offer.
 func (p *previous) advance(at *start) {
+	if at.intent == nil {
+		p.pending, p.written = "", 0
+	}
 	if at.pending == nil {
 		p.back = ""
 	}

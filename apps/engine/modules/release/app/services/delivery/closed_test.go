@@ -435,6 +435,62 @@ func TestOfflineMarkerBindsSecondPassToWithdrawal(t *testing.T) {
 	}
 }
 
+// markedOffer needs two passes for its marker. A download may begin as the
+// marker goes.
+type markedOffer struct {
+	*settling
+	begins func()
+}
+
+func (markedOffer) Marker(string) (*settled.Marker, error) {
+	return &settled.Marker{Formed: true, Handle: root + "/held"}, nil
+}
+func (r markedOffer) DropMarker(string, settled.Marker, lease.Place) error {
+	if r.begins != nil {
+		r.begins()
+	}
+	return r.step("unfence")
+}
+
+// The first pass may end a download that was to replace the offer, so the second
+// one expects no record of it. It accepts no other one instead.
+func TestOfflineMarkerFollowsAnEndedReplacement(t *testing.T) {
+	const offered = "0f0e0d0c-0b0a-4908-8706-050403020100"
+	for _, another := range []bool{false, true} {
+		o, h, cmd, c := offlineFixture(t)
+		h.pending = abandoned().pending
+		h.pending.BuildID, h.pending.Folder.Producer.Start = "replacement", "s"
+		h.folders[folderName] = repo.DeliveryFound{Identity: made, Private: true}
+		h.folders[delivery.FolderPrefix+offered] = repo.DeliveryFound{Identity: made, Private: true}
+		h.ready = &delivery.Ready{}
+		h.update.ready = &settled.Kept{ID: offered, Handle: root + "/" + delivery.FolderPrefix + offered + "/github-updates/farol.zip", Manifest: []byte(readyManifest)}
+		h.update.record = settled.Record{Digest: "offer", Written: 1}
+		r := markedOffer{settling: &h.update}
+		if another {
+			r.begins = func() {
+				h.pending = &delivery.Intent{BuildID: "another", Written: 9, Folder: &delivery.Folder{ID: offered, Producer: delivery.Producer{PID: 9, Start: "s"}}}
+			}
+		}
+		o.Service.Updates = r
+		got, err := o.Settle(t.Context(), cmd, c)
+		_, ok := c.BeginHandoff()
+		r.wrote(t, "unfence")
+		steps := []string{"retire", "interrupted", "settle"}
+		if !another {
+			// The offer that stays is verified again.
+			steps = append(steps, "select", "open /"+delivery.FolderPrefix+offered, "remove package")
+		}
+		h.took(t, steps...)
+		if another {
+			if err == nil || got != nil || ok || h.pending == nil || h.pending.BuildID != "another" {
+				t.Fatal("accepted a download that began between the passes", got, err, ok)
+			}
+		} else if err != nil || got == nil || got.Outcome != Offered || got.Record != "offer" || !ok || h.pending != nil {
+			t.Fatalf("%+v %v %v", got, err, ok)
+		}
+	}
+}
+
 type changingRestore struct {
 	*changingHistory
 	back    *settled.Restore
