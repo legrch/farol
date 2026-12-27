@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -65,21 +66,24 @@ func once() func(string) error {
 
 // unwritten is the real publication over a file that must stay absent, and a
 // request that names it.
-func unwritten(t *testing.T, change func(map[string]any)) (Publisher, []byte, func()) {
+func unwritten(t *testing.T) (Publisher, []byte, func()) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "support.json")
 	real := service.New(service.Dependencies{Log: service.Unread{}, Settings: service.Unread{}, Files: evidencerepo.File{}, Timers: clock.System{}})
-	raw := body(func(in map[string]any) {
-		in["target"] = target
-		if change != nil {
-			change(in)
-		}
-	})
+	raw := body(func(in map[string]any) { in["target"] = target })
 	return real, raw, func() {
 		t.Helper()
 		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("a file was written", err)
 		}
+	}
+}
+
+// spent proves that raw, a whole request, is not published under operation.
+func spent(t *testing.T, methods map[string]envelope.Method, operation string, raw []byte) {
+	t.Helper()
+	if status, code, data := call(t, methods, operation, raw); status != "unknown" || code != codeUnknown || data != "" {
+		t.Fatal(status, code, data)
 	}
 }
 
@@ -100,7 +104,7 @@ func TestARepeatedOperationWritesNothing(t *testing.T) {
 	if status, code, _ := call(t, methods, "operation-1", body(nil)); status != "unknown" || code != codeUnknown || len(p.seen) != 1 {
 		t.Fatal(status, code, len(p.seen))
 	}
-	real, raw, absent := unwritten(t, nil)
+	real, raw, absent := unwritten(t)
 	claim := once()
 	if err := claim("operation-1"); err != nil {
 		t.Fatal(err)
@@ -113,15 +117,17 @@ func TestARepeatedOperationWritesNothing(t *testing.T) {
 
 // Its operation ID is spent by then, so the answer is that nothing is known.
 func TestACallerThatLeftWritesNothing(t *testing.T) {
-	real, raw, absent := unwritten(t, nil)
+	real, raw, absent := unwritten(t)
 	p := &publisher{}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for _, each := range []Publisher{p, real} {
-		out, err := served(t, each, once())["computer.support.export"].Handle(gone, envelope.Request{OperationID: "operation", Body: raw})
+		methods := served(t, each, once())
+		out, err := methods["computer.support.export"].Handle(gone, envelope.Request{OperationID: "operation", Body: raw})
 		if err != nil || out.Status != "unknown" || out.Code != codeUnknown || out.Data != nil {
 			t.Fatal(out, err)
 		}
+		spent(t, methods, "operation", raw)
 	}
 	if len(p.seen) != 0 {
 		t.Fatal("a caller that left reached the publisher")
@@ -130,9 +136,12 @@ func TestACallerThatLeftWritesNothing(t *testing.T) {
 }
 
 func TestARefusedWriterWritesNothing(t *testing.T) {
-	real, raw, absent := unwritten(t, func(in map[string]any) { in["writer"] = "another" })
-	if status, code, data := call(t, served(t, real, once()), "operation-1", raw); status != "refused" || code != "invalid_ingress_request" || data != "" {
+	real, raw, absent := unwritten(t)
+	methods := served(t, real, once())
+	refused := bytes.Replace(raw, []byte(writer), []byte("another"), 1)
+	if status, code, data := call(t, methods, "operation-1", refused); status != "refused" || code != "invalid_ingress_request" || data != "" {
 		t.Fatal(status, code, data)
 	}
+	spent(t, methods, "operation-1", raw)
 	absent()
 }
