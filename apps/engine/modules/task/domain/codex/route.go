@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"time"
@@ -63,7 +62,7 @@ func RefuseRoute(check string) *Failure { return &Failure{Code: RouteRefused, De
 
 // ControlSocket is where the Codex of that home listens for its proxies.
 func ControlSocket(home string) string {
-	return filepath.Join(home, "app-server-control", "app-server-control.sock")
+	return home + "/app-server-control/app-server-control.sock"
 }
 
 // Choice is everything the owner says of a route: the folder, the project of
