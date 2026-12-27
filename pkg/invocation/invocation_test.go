@@ -31,12 +31,15 @@ var (
 // ledger is a service that counts its calls and answers what a test says.
 type ledger struct {
 	chatv1connect.OperationServiceHandler
-	calls  int
-	answer func() (*chatv1.OperationRecord, error)
+	calls int
+	// operation is the ID that the last call named.
+	operation string
+	answer    func() (*chatv1.OperationRecord, error)
 }
 
-func (l *ledger) Acknowledge(_ context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
+func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
 	l.calls++
+	l.operation = Operation(ctx)
 	if l.answer != nil {
 		return l.answer()
 	}
@@ -220,5 +223,25 @@ func TestAnEffectThatIsServedOnceSpendsItsID(t *testing.T) {
 	}
 	if service.calls != 1 {
 		t.Fatal(service.calls)
+	}
+}
+
+// Every kind of effect names its operation to the method; a read names none.
+func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
+	service := &ledger{}
+	method := opened(t, service)
+	for want, served := range map[string]Served{
+		"one": acknowledge.Effect(passed),
+		"two": acknowledge.Once(fence.New().Claim, "repeated", passed).Beside(),
+		"":    acknowledge.Read(passed),
+	} {
+		service.operation = "unasked"
+		out, err := served(method).Handle(t.Context(), envelope.Request{OperationID: want, Body: []byte(body)})
+		if err != nil || out.Status != "ok" || service.operation != want {
+			t.Fatal(want, service.operation, out, err)
+		}
+	}
+	if got := Operation(t.Context()); got != "" {
+		t.Fatal("an operation outside a call", got)
 	}
 }

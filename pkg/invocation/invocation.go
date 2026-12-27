@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	methodv1 "github.com/legrch/farol/gen/method/v1"
@@ -32,6 +33,20 @@ var (
 func Name(method protoreflect.MethodDescriptor) string {
 	name, _ := proto.GetExtension(method.Options(), methodv1.E_OuterName).(string)
 	return name
+}
+
+// operationHeader carries the operation ID of an effect beside its request: a
+// contract describes what is asked, and the ID names the asking.
+const operationHeader = "Operation-Id"
+
+// Operation is the operation ID of the call that ctx belongs to, or "" for a
+// read. It is what the caller sent: a method that keeps it judges its form.
+func Operation(ctx context.Context) string {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return ""
+	}
+	return info.RequestHeader().Get(operationHeader)
 }
 
 // Call is one method as the wire of the desktop knows it. Body is its request
@@ -63,6 +78,10 @@ func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
 // shape of the wire. No error starts a second call. An error of the method comes
 // back as it is. A body may carry a secret: never log it or its bytes.
 func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body) (json.RawMessage, error) {
+	return c.ask(ctx, method, "", body)
+}
+
+func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation string, body *Body) (json.RawMessage, error) {
 	// The admitted values are decoded, not the bytes they came in: protobuf JSON
 	// refuses spellings of a number that the schema admits.
 	admitted, err := json.Marshal(body)
@@ -72,8 +91,11 @@ func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body)
 	// The method starts when it has its request. A call that ended before that
 	// acted on nothing; after that the method's own answer stands. Call decodes
 	// nothing for a caller that left or once it returned.
-	started := false
-	message, err := method.Call(ctx, nil, func(in proto.Message) error {
+	started, info := false, &connect.CallInfo{}
+	if operation != "" {
+		info.RequestHeader().Set(operationHeader, operation)
+	}
+	message, err := method.Call(ctx, info, func(in proto.Message) error {
 		err := protojson.Unmarshal(admitted, in)
 		started = err == nil
 		return err
@@ -145,7 +167,7 @@ func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed 
 			case err != nil:
 				return envelope.InvalidRequest()
 			}
-			return c.answer(ctx, method, body, failed)
+			return c.answer(ctx, method, request.OperationID, body, failed)
 		}}
 	}
 }
@@ -166,13 +188,13 @@ func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 			if err != nil || (request.OperationID != "") != effect {
 				return envelope.InvalidRequest()
 			}
-			return c.answer(ctx, method, body, failed)
+			return c.answer(ctx, method, request.OperationID, body, failed)
 		}}
 	}
 }
 
-func (c Call[Body, Out]) answer(ctx context.Context, method rpc.Method, body *Body, failed Failed) (*envelope.Outcome, error) {
-	data, err := c.Ask(ctx, method, body)
+func (c Call[Body, Out]) answer(ctx context.Context, method rpc.Method, operation string, body *Body, failed Failed) (*envelope.Outcome, error) {
+	data, err := c.ask(ctx, method, operation, body)
 	if err != nil {
 		return failed(err)
 	}
