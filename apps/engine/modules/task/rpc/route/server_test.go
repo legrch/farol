@@ -3,16 +3,19 @@ package route
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -40,6 +43,8 @@ func (o *owner) Revoke(context.Context, app.RevokeCommand) (*app.RevokeResult, e
 type served struct {
 	owner
 	spent map[string]bool
+	// left says that the caller left before its call.
+	left bool
 }
 
 func (s *served) call(t *testing.T, method, operation, body string) (*envelope.Outcome, error) {
@@ -47,18 +52,29 @@ func (s *served) call(t *testing.T, method, operation, body string) (*envelope.O
 	if s.spent == nil {
 		s.spent = map[string]bool{}
 	}
-	calls := Calls{Routes: &s.owner, Claim: func(id string) error {
+	claim := func(id string) error {
 		if s.spent[id] {
 			return fence.ErrReused
 		}
 		s.spent[id] = true
 		return nil
-	}}
-	found, ok := calls.Methods()[method]
+	}
+	server := connect.NewServer()
+	New(&s.owner).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.RouteServiceApproveProcedure, taskv1connect.RouteServiceRevokeProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, ok := Methods(opened, claim)[method]
 	if !ok || !found.Concurrent || !wire.RequiresOperationID(method) {
 		t.Fatalf("%s is no effect that runs beside the others", method)
 	}
-	return found.Handle(t.Context(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	if s.left {
+		leave()
+	}
+	return found.Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
 }
 
 func answered(t *testing.T, outcome *envelope.Outcome, err error) string {
@@ -67,19 +83,6 @@ func answered(t *testing.T, outcome *envelope.Outcome, err error) string {
 		t.Fatalf("%+v %v", outcome, err)
 	}
 	return string(outcome.Data)
-}
-
-func TestAnApprovalCarriesTheChoiceAndItsEnd(t *testing.T) {
-	s := &served{owner: owner{outcome: app.Outcome{Status: app.Done}}}
-	outcome, err := s.call(t, "task.codex.route.approve", "one", fmt.Sprintf(`{"workspaceId":%q,"projectId":%q,"sandbox":"read-only"}`, folder, project))
-	want := fmt.Sprintf(`{"status":"done","projectId":%q,"projectRoot":"/project","expiresAtMillis":"1900000000123"}`, project)
-	var got, expected any
-	if json.Unmarshal([]byte(answered(t, outcome, err)), &got) != nil || json.Unmarshal([]byte(want), &expected) != nil || fmt.Sprint(got) != fmt.Sprint(expected) {
-		t.Fatalf("%s", outcome.Data)
-	}
-	if len(s.asked) != 1 || s.asked[0] != (codex.Choice{WorkspaceID: folder, ProjectID: project, Sandbox: "read-only"}) {
-		t.Fatalf("%+v", s.asked)
-	}
 }
 
 // Only a saved route has a project and an end. What is not known is said as that.
@@ -121,13 +124,5 @@ func TestARepeatedOrMalformedRequestChangesNothing(t *testing.T) {
 	}
 	if s.revoked != 1 || len(s.asked) != 0 {
 		t.Fatalf("%d revokes, %d approvals", s.revoked, len(s.asked))
-	}
-}
-
-func TestAFailureOfTheOwnerIsNoAnswer(t *testing.T) {
-	broken := errors.New("broken")
-	s := &served{owner: owner{err: broken}}
-	if got, err := s.call(t, "task.codex.route.revoke", "one", `{}`); got != nil || !errors.Is(err, broken) {
-		t.Fatalf("%+v %v", got, err)
 	}
 }

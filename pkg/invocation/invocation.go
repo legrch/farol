@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	methodv1 "github.com/legrch/farol/gen/method/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -128,6 +129,36 @@ func (c Call[Body, Out]) Read(failed Failed) Served { return c.served(false, fai
 // Nothing here deduplicates that name: the desktop resends no call.
 func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, failed) }
 
+// Once serves an effect whose operation ID claim spends before the method is
+// asked. A spent one is answered as unknown under repeated: what the call that
+// spent it did is not known here. One that claim does not take is invalid.
+func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed Failed) Served {
+	return func(method rpc.Method) envelope.Method {
+		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			body, err := c.Admit(request)
+			if err != nil || request.OperationID == "" {
+				return envelope.InvalidRequest()
+			}
+			switch err := claim(request.OperationID); {
+			case errors.Is(err, fence.ErrReused):
+				return &envelope.Outcome{Status: "unknown", Code: repeated}, nil
+			case err != nil:
+				return envelope.InvalidRequest()
+			}
+			return c.answer(ctx, method, body, failed)
+		}}
+	}
+}
+
+// Beside serves the method beside the other calls: it may wait long.
+func (s Served) Beside() Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		served.Concurrent = true
+		return served
+	}
+}
+
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 	return func(method rpc.Method) envelope.Method {
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
@@ -135,11 +166,15 @@ func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 			if err != nil || (request.OperationID != "") != effect {
 				return envelope.InvalidRequest()
 			}
-			data, err := c.Ask(ctx, method, body)
-			if err != nil {
-				return failed(err)
-			}
-			return &envelope.Outcome{Status: "ok", Data: data}, nil
+			return c.answer(ctx, method, body, failed)
 		}}
 	}
+}
+
+func (c Call[Body, Out]) answer(ctx context.Context, method rpc.Method, body *Body, failed Failed) (*envelope.Outcome, error) {
+	data, err := c.Ask(ctx, method, body)
+	if err != nil {
+		return failed(err)
+	}
+	return &envelope.Outcome{Status: "ok", Data: data}, nil
 }

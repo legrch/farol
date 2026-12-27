@@ -574,7 +574,7 @@ and [CLI reference](https://code.claude.com/docs/en/cli-reference).
 not have to use the file picker. Go owns the whole read: `domain/codex` the
 rules, `app/services/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
-`desktop/discover` the wire. The request carries nothing; the answer names
+`rpc/codex` the wire. The request carries nothing; the answer names
 candidates and grants nothing. Nothing is executed: the desktop's
 `probeCodexHost` stays the only authority on whether a chosen binary runs, and
 its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
@@ -620,7 +620,7 @@ The tunnel client is not searched for: it is the one bundled with the app.
 ## Codex route approval
 
 `app/services/route` approves the one saved route by which coding tasks reach the
-owner's Codex, and forgets it. `desktop/route` serves it to the engine's callers as
+owner's Codex, and forgets it. `rpc/route` serves it to the engine's callers as
 `task.codex.route.approve` and `task.codex.route.revoke`. Both are effects: a
 repeated operation ID answers `unknown` and runs nothing. No window calls them yet.
 

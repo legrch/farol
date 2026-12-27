@@ -373,7 +373,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := invocation.Open(bind.Chat(r.retiredArchive, r.operations))
+	typed, err := invocation.Open(bind.Chat(r.retiredArchive, r.operations), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
 	if err != nil {
 		return nil, err
 	}
@@ -390,8 +390,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
-		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods),
-		envelope.When(r.connection != nil, r.codexRoute.Methods))...)
+		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

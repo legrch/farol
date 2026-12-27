@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -180,5 +181,44 @@ func TestOnlyAnOpenedMethodIsServed(t *testing.T) {
 	served := map[string]Served{"opened": acknowledge.Effect(passed), "closed": acknowledge.Effect(passed)}
 	if got := Opened(map[string]rpc.Method{"opened": method, "unserved": method}, served); len(got) != 1 || got["opened"].Handle == nil {
 		t.Error(got)
+	}
+}
+
+// An operation ID is spent once, before the method, and only by a call that was
+// admitted. Every other failure of the claim refuses the call.
+func TestAnEffectThatIsServedOnceSpendsItsID(t *testing.T) {
+	service, spent := &ledger{}, []string{}
+	var refusing error
+	method := acknowledge.Once(func(id string) error { spent = append(spent, id); return refusing }, "repeated", passed).Beside()(opened(t, service))
+	if !method.Concurrent {
+		t.Fatal("not beside the other calls")
+	}
+	ask := func(operation, body string) *envelope.Outcome {
+		t.Helper()
+		out, err := method.Handle(t.Context(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := ask("", body); out.Status != "refused" || len(spent) != 0 {
+		t.Fatal(out, spent)
+	}
+	if out := ask("one", `{"other":1}`); out.Status != "refused" || len(spent) != 0 {
+		t.Fatal(out, spent)
+	}
+	if out := ask("one", body); out.Status != "ok" || len(spent) != 1 || service.calls != 1 {
+		t.Fatal(out, spent, service.calls)
+	}
+	refusing = fence.ErrReused
+	if out := ask("one", body); out.Status != "unknown" || out.Code != "repeated" {
+		t.Fatal(out)
+	}
+	refusing = fence.ErrInvalid
+	if out := ask("two", body); out.Status != "refused" {
+		t.Fatal(out)
+	}
+	if service.calls != 1 {
+		t.Fatal(service.calls)
 	}
 }
