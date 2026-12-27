@@ -1,10 +1,12 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -271,5 +273,132 @@ func TestOpenDiskConstructorFailureClosesOnlyAcquiredDescriptions(t *testing.T) 
 				}
 			})
 		}
+	}
+}
+
+// These tests use disposable profiles and do not open a Store or a real profile.
+func TestClaimExisting(t *testing.T) {
+	root := privateAccessRoot(t)
+	lock := filepath.Join(root, lockName)
+	if claim, err := ClaimExisting(context.Background(), root); err == nil || claim != nil {
+		t.Fatal("missing lock accepted")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("missing lock changed root: %v %v", entries, err)
+	}
+	if err := os.WriteFile(lock, []byte("witness"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ordinary, err := openDisk(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claim, err := ClaimExisting(context.Background(), root); err == nil || claim != nil {
+		t.Fatal("ordinary holder did not exclude claim")
+	}
+	if err := ordinary.close(); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := ClaimExisting(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := openDisk(root); err == nil {
+		d.close()
+		t.Fatal("claim did not exclude ordinary holder")
+	}
+	if err := claim.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := claim.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(lock)
+	if err != nil || string(data) != "witness" {
+		t.Fatalf("lock changed: %q %v", data, err)
+	}
+	entries, err = os.ReadDir(root)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("unexpected state: %v %v", entries, err)
+	}
+}
+
+func TestClaimExistingReplacedIdentity(t *testing.T) {
+	for _, replace := range []string{"directory", "lock"} {
+		t.Run(replace, func(t *testing.T) {
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(parent, "profile")
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, lockName), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			claim, err := ClaimExisting(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer claim.Close()
+			if replace == "directory" {
+				if err := os.Rename(root, root+"-old"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(root, 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.Rename(filepath.Join(root, lockName), filepath.Join(root, "old")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, lockName), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := claim.Check(); err == nil {
+				t.Fatal("replacement accepted")
+			}
+		})
+	}
+}
+
+func TestClaimExistingConcurrentCopies(t *testing.T) {
+	root := privateAccessRoot(t)
+	if err := os.WriteFile(filepath.Join(root, lockName), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := ClaimExisting(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy := *claim
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if i%2 == 0 {
+				_ = claim.Check()
+			} else {
+				_ = copy.Close()
+			}
+		}(i)
+	}
+	wg.Wait()
+	if err := claim.Check(); err == nil {
+		t.Fatal("closed claim accepted")
+	}
+	if err := claim.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d, err := openDisk(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
 	}
 }

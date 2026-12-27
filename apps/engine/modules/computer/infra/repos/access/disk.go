@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -63,8 +64,58 @@ func Await(ctx context.Context, root string) error {
 	return nil
 }
 
+// Claim retains an existing profile lifetime lock for trusted boot. Copies share
+// ownership; closing any copy closes the claim exactly once.
+type Claim struct{ state *claimState }
+type claimState struct {
+	mu   sync.Mutex
+	disk *disk
+}
+
+// ClaimExisting takes an existing lock immediately, without creating profile state.
+func ClaimExisting(ctx context.Context, root string) (*Claim, error) {
+	if ctx == nil {
+		return nil, refuse()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, refuse(err)
+	}
+	d, err := openDiskMode(ctx, root, nativeCleanup{}, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, refuse(err, d.close())
+	}
+	return &Claim{state: &claimState{disk: d}}, nil
+}
+
+// Check verifies the held profile and its named lock still have their original identity.
+func (c *Claim) Check() error {
+	if c == nil || c.state == nil {
+		return refuse()
+	}
+	c.state.mu.Lock()
+	defer c.state.mu.Unlock()
+	return c.state.disk.check()
+}
+
+// Close releases the claim once, including when called through copies.
+func (c *Claim) Close() error {
+	if c == nil || c.state == nil {
+		return refuse()
+	}
+	c.state.mu.Lock()
+	defer c.state.mu.Unlock()
+	return c.state.disk.close()
+}
+
 // openDiskWithin waits for the lock as long as ctx waits for a predecessor.
 func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*disk, error) {
+	return openDiskMode(ctx, root, cleanup, true)
+}
+
+func openDiskMode(ctx context.Context, root string, cleanup nativeCleanup, create bool) (*disk, error) {
 	if !absolute(root) {
 		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
 	}
@@ -88,14 +139,23 @@ func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*d
 	if d.identity, err = descriptor.Stat(dir); err != nil || !private(d.identity, unix.S_IFDIR, 0700) {
 		return fail(refuse(err))
 	}
-	d.lock, err = unix.Openat(dir, lockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)
+	flags := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
+	if create {
+		flags |= unix.O_CREAT
+	}
+	d.lock, err = unix.Openat(dir, lockName, flags, 0600)
 	if err != nil {
 		return fail(refuse(err))
 	}
 	if d.lockIdentity, err = descriptor.Stat(d.lock); err != nil || !private(d.lockIdentity, unix.S_IFREG, 0600) {
 		return fail(refuse(err))
 	}
-	if err = descriptor.Flock(ctx, d.lock, unix.LOCK_EX); err != nil {
+	if create {
+		err = descriptor.Flock(ctx, d.lock, unix.LOCK_EX)
+	} else {
+		err = unix.Flock(d.lock, unix.LOCK_EX|unix.LOCK_NB)
+	}
+	if err != nil {
 		return fail(refuse(err))
 	}
 	if err = d.check(); err != nil {
