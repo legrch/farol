@@ -158,24 +158,25 @@ var cutSteps = []struct {
 	}, func(t *testing.T, c *cutOff, r *Repo) error {
 		return r.publishLocal(t.Context(), c.root, c.open(t, c.root), readyFile+"."+retiredID[:24], digestOf([]byte(c.offer)), digestOf([]byte(c.pending)), digestOf([]byte(c.previous)))
 	}, func(t *testing.T, c *cutOff, answer string) {
-		pending := ""
-		want := "ready"
+		if answer != "ready" || c.ends(t, intentFile) != "" {
+			t.Error(answer, c.ends(t, intentFile))
+		}
+		kept := []string{earlierID}
 		switch c.ends(t, readyFile) {
 		case c.offer:
+			kept = append(kept, downloadID)
+			if len(c.removed) != 0 {
+				t.Error("a folder was removed")
+			}
 		case c.previous:
-			// The new offer was never published, and a start does not judge a
-			// download beside the offer of another.
-			want, pending = unsettled, c.pending
+			// The new offer was never published: its download is over.
+			if _, err := os.Lstat(c.stage()); !errors.Is(err, fs.ErrNotExist) {
+				t.Error("the folder stays", err)
+			}
 		default:
 			t.Error("another offer")
 		}
-		if answer != want || c.ends(t, intentFile) != pending {
-			t.Errorf("%s, want %s; pending %q", answer, want, c.ends(t, intentFile))
-		}
-		if len(c.removed) != 0 {
-			t.Error("a folder was removed")
-		}
-		for _, id := range []string{downloadID, earlierID} {
+		for _, id := range kept {
 			if content(t, filepath.Join(c.root, delivery.FolderPrefix+id, "github-updates"), zip) != archived {
 				t.Error("an archive changed")
 			}
@@ -215,11 +216,11 @@ var cutSteps = []struct {
 		if c.ends(t, readyFile) != c.previous {
 			t.Error("the offer changed")
 		}
-		switch pending := c.ends(t, intentFile); {
-		case pending == "" && answer == "ready":
-		case pending == c.pending && answer == unsettled:
-		default:
-			t.Error(answer, pending)
+		if answer != "ready" || c.ends(t, intentFile) != "" {
+			t.Error(answer, c.ends(t, intentFile))
+		}
+		if _, err := os.Lstat(c.stage()); !errors.Is(err, fs.ErrNotExist) {
+			t.Error("the folder stays", err)
 		}
 	}},
 	{"settle a published download", func(t *testing.T, c *cutOff) {

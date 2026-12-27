@@ -1068,9 +1068,9 @@ the generic recovery-unavailable or staging code.
 
 **Interrupted download.** A download intent records a producer (pid and process
 start) and a phase, `downloading` and then `verifying` once the native verifier
-may run. At startup, with no ready record, an intent whose producer has
-provably ended has its stage directory removed, identity-bound, in either
-phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
+may run. At startup, with no ready record or beside the plain offer of another
+download (see below), an intent whose producer has provably ended has its stage
+directory removed, identity-bound, in either phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
 first and its report is bound to the directory that is then removed. The
 report lists every staging parent it scanned with the identity it captured,
 besides those it kept or skipped. The stage is removed only if the root was
@@ -1141,11 +1141,25 @@ origin, a file that is not a private regular file of this user with one link, an
 exchange in any other state. The route without an engine and the supervised
 controller recover none of these names.
 
-An earlier offer beside the intent of another download is still not settled: after an
-exchange that was cut off before the swap, or a supervised retirement cut off beside an
-earlier offer, both records are kept and the start reports
-`UPDATE_STAGING_OUTCOME_UNKNOWN`, as for any replacement that ended before its
-publication.
+**An offer beside an unfinished replacement.** Only the supervised controller
+downloads while an offer is there: the updater of the window refuses a download
+as long as it has an offer or an unresolved recovery. If the controller ends before
+it publishes the new offer, the earlier `ready.json` is left beside the intent of
+another download. The startup settlement of the engine ends that download by the
+proofs above, in every phase, records it in `last-interrupted-download.json`, and
+offers the earlier update again. It does so only if:
+
+- the earlier record is a plain offer: no operation, preparation or helper, an
+  archive that was not given up, and a handle in the folder of the download it names;
+- the intent names a folder, with another download ID than the offer; and
+- there is no `restore-pending.json`.
+
+The intent is retired only while `ready.json` still has the content that was
+admitted. The folder and the record of the earlier offer are not changed, and no
+download is repeated. Otherwise both records stay and the start reports
+`UPDATE_STAGING_OUTCOME_UNKNOWN`, or the reason the stage was kept. The live
+`Reconcile` command still refuses beside any offer, and so does the route without
+an engine.
 
 **Installs that are already fenced.** The fix runs inside the new build, so an
 install that is already fenced by an older build cannot receive it through the

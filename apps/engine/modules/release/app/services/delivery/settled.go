@@ -210,6 +210,14 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
+	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
+		if at.pending != nil || !settled.Replaces(*at.intent, at.kept, at.Root) {
+			return nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if err := s.interrupted(ctx, at); err != nil {
+			return nil, err
+		}
+	}
 	if at.pending != nil && at.pending.NotStartedAt != nil {
 		if err := s.unbegun(ctx, at); err != nil {
 			return nil, err
@@ -254,18 +262,10 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 		if at.pending != nil {
 			return false, delivery.Uncertain(settled.RestoreUnknown)
 		}
-		if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest); err != nil {
-			// These three say why the folder was kept.
-			var failure *delivery.Failure
-			if errors.As(err, &failure) {
-				switch failure.Code {
-				case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
-					return false, failure
-				}
-			}
-			return false, delivery.Uncertain(delivery.StagingUnknown)
+		if err := s.interrupted(ctx, at); err != nil {
+			return false, err
 		}
-		at.intent, interrupted = nil, true
+		interrupted = true
 	}
 	if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
 		return false, unread(err)
@@ -274,6 +274,24 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 		at.kept = at.receipt.Kept
 	}
 	return interrupted, nil
+}
+
+// interrupted ends the download that an ended process left, and keeps the offer
+// beside it, if there is one, as it is.
+func (s *Service) interrupted(ctx context.Context, at *start) error {
+	if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest, at.record.Digest); err != nil {
+		// These three say why the folder was kept.
+		var failure *delivery.Failure
+		if errors.As(err, &failure) {
+			switch failure.Code {
+			case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
+				return failure
+			}
+		}
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	at.intent = nil
+	return nil
 }
 
 // admit checks what the records name against each other, before any of it counts.
@@ -306,9 +324,6 @@ func (s *Service) admit(at *start) error {
 	at.manifest = read.Manifest
 	if first != nil && (first.Target != at.target() || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
 		return delivery.Uncertain(settled.IdentityMismatch)
-	}
-	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
-		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return nil
 }

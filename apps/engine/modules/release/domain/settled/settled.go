@@ -5,6 +5,7 @@
 package settled
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,6 +72,13 @@ type Record struct {
 
 // ArchiveGone is whether the archive holds no bytes any more.
 func (k Kept) ArchiveGone() bool { return k.GivenUp || k.Released != nil && *k.Released }
+
+// Plain is whether the record is only an offer: no restart began with it, and its
+// whole archive is in the folder of the download it names.
+func (k Kept) Plain(root string) bool {
+	return k.Operation == nil && k.Preparation == nil && k.Helper == nil && !k.ArchiveGone() && k.ID != "" &&
+		path.Dir(k.Handle) == path.Join(root, delivery.FolderPrefix+k.ID, "github-updates")
+}
 
 // Saved is the record as the rules of a selection read it.
 func (k Kept) Saved() selection.Saved {
@@ -158,6 +166,13 @@ func Conflicts(intent delivery.Intent, kept Kept, m selection.Manifest) bool {
 		id = intent.Folder.ID
 	}
 	return kept.Operation != nil || intent.BuildID != m.BuildID || intent.ArchiveSHA256 != m.ArchiveSha256 || id != kept.ID
+}
+
+// Replaces is whether a download was to replace this offer and has not: the offer
+// is plain and came of another download. It then says nothing of this one, which
+// ends as if there were no offer.
+func Replaces(intent delivery.Intent, kept Kept, root string) bool {
+	return intent.Folder != nil && intent.Folder.ID != kept.ID && kept.Plain(root)
 }
 
 // ended is the build a settled receipt says was left installed.

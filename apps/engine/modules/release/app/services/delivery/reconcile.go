@@ -43,10 +43,12 @@ func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*Rec
 	if err != nil || intent == nil || s.Records.Offered(command.Root) {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
-	return s.reconcile(ctx, command, intent, digest)
+	return s.reconcile(ctx, command, intent, digest, "")
 }
 
-func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, intent *delivery.Intent, digest string) (*ReconcileResult, error) {
+// reconcile ends it. ready is the digest of the offer beside it, empty for none:
+// the record of the download goes only while that is still so.
+func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, intent *delivery.Intent, digest, ready string) (*ReconcileResult, error) {
 	if intent == nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
@@ -57,7 +59,7 @@ func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, inten
 		return nil, err
 	}
 	now, _ := s.Clock.Milliseconds()
-	if s.Records.Interrupt(command.Root, *intent, now) != nil || s.Records.SettlePair(command.Root, digest, "", s.owner) != nil {
+	if s.Records.Interrupt(command.Root, *intent, now) != nil || s.Records.SettlePair(command.Root, digest, ready, s.owner) != nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return &ReconcileResult{}, nil

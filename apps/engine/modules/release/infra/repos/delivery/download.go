@@ -231,7 +231,7 @@ func localArchive(ready []byte, pending *codec.DownloadIntent, directory string)
 // replaceable is the download of a ready record that a new offer may replace.
 func replaceable(ready []byte, root string) (string, bool) {
 	kept, err := codec.DecodeRetained(ready)
-	if err != nil || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") {
+	if err != nil || !keptOf(*kept).Plain(root) {
 		return "", false
 	}
 	return kept.DownloadID, true
