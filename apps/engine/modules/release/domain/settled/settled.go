@@ -96,6 +96,8 @@ type Receipt struct {
 // Restore is the record of a way back to an earlier version, which Farol up to
 // 0.5.34 could begin. Helper is nil when no process was named.
 type Restore struct {
+	// Digest names the exact persisted bytes, including older encodings.
+	Digest                        string
 	Action                        string
 	Operation                     release.Operation
 	Prior                         string

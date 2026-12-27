@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
@@ -195,7 +196,7 @@ func TestOfflineRefusesEarlierProcessBeforeCleanup(t *testing.T) {
 				}
 			case "ready":
 				r.ready.Helper = old
-				r.restore = &settled.Restore{Operation: restart, Helper: &release.Helper{PID: 47}}
+				r.restore = &settled.Restore{Digest: "restore", Operation: restart, Helper: &release.Helper{PID: 47}}
 			case "before pid", "after reboot", "journal":
 				r.ready.Helper = nil
 				if fault != "before pid" {
@@ -205,9 +206,9 @@ func TestOfflineRefusesEarlierProcessBeforeCleanup(t *testing.T) {
 					r.journal = &release.Journal{Operation: restart, Phase: "verified"}
 				}
 			case "restore":
-				r.restore = &settled.Restore{Operation: restart, Helper: old}
+				r.restore = &settled.Restore{Digest: "restore", Operation: restart, Helper: old}
 			case "restore unnamed":
-				r.restore = &settled.Restore{Operation: restart}
+				r.restore = &settled.Restore{Digest: "restore", Operation: restart}
 			case "receipt behind ready":
 				r.receipt = &settled.Receipt{Kept: settled.Kept{Operation: &restart, Helper: old}}
 			case "replaced":
@@ -383,5 +384,56 @@ func TestOfflineMarkerBindsSecondPassToWithdrawal(t *testing.T) {
 				t.Fatal(err, ok, h.steps)
 			}
 		})
+	}
+}
+
+type changingRestore struct {
+	*changingHistory
+	back    *settled.Restore
+	changed bool
+}
+
+func (r *changingRestore) Restore(string) (*settled.Restore, error) { return r.back, nil }
+func (r *changingRestore) DropRestore(string, string, repo.DeliveryOwner) error {
+	r.back = nil
+	return r.step("drop restore")
+}
+func (r *changingRestore) Journal(string, release.Operation) (*release.Journal, error) {
+	r.back = &settled.Restore{Digest: "replacement", Operation: restart, Helper: &release.Helper{PID: 46, ProcessStart: "alive"}}
+	r.changed = true
+	return &release.Journal{Operation: restart, Phase: "prepared"}, nil
+}
+
+func TestOfflineKeepsRestoreChangedDuringJournal(t *testing.T) {
+	o, h, cmd, c := offlineFixture(t)
+	r := &changingRestore{changingHistory: &changingHistory{settling: &h.update, at: "withdraw"}, back: &settled.Restore{Digest: "restore", Operation: restart, NotStartedAt: &before, Prior: "prepared"}}
+	r.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Operation: &restart, Helper: &release.Helper{PID: 47}, Named: true}
+	r.record = settled.Record{Digest: "operation", Written: 1}
+	o.Service.Updates = r
+	got, err := o.Settle(t.Context(), cmd, c)
+	if _, ok := c.BeginHandoff(); !r.changed || got != nil || err == nil || ok || r.back == nil || r.back.Helper == nil || r.back.Helper.PID != 46 || len(r.steps) != 0 {
+		t.Fatal("lost replacement restore", err, ok, r.changed, r.steps)
+	}
+}
+
+type changingArchive struct{ *offlineHost }
+
+func (a changingArchive) GiveUp(context.Context, string, string, download.Archive) error {
+	a.update.record.Digest = "replacement"
+	return nil
+}
+
+func TestOfflineRetainsReadyChangedDuringReclaim(t *testing.T) {
+	o, h, _, c := offlineFixture(t)
+	later := release.Build{Digest: "l", Version: "0.5.36", BuildID: "later"}
+	h.update.slot = later
+	cmd := starting(later, &Source{Digest: later.Digest, Image: delivery.Image{Slot: userSlot}})
+	cmd.Running.BuildVersion = "91"
+	h.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest)}
+	h.update.record = settled.Record{Digest: "offer", Written: 1}
+	o.Service.Archives = changingArchive{h}
+	got, err := o.Settle(t.Context(), cmd, c)
+	if _, ok := c.BeginHandoff(); got != nil || err == nil || ok || h.update.ready == nil || h.update.record.Digest != "replacement" || len(h.update.steps) != 0 {
+		t.Fatal(err, ok, h.update.record, h.update.steps)
 	}
 }

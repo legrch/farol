@@ -114,7 +114,10 @@ func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, ph
 func (s *settling) DropCopy(string, farol.Operation, bool, settled.Removal, *delivery.Identity) error {
 	return s.step("drop copy")
 }
-func (s *settling) DropReady(string) error { s.ready = nil; return s.step("drop ready") }
+func (s *settling) DropReady(string, string, repo.DeliveryOwner) error {
+	s.ready = nil
+	return s.step("drop ready")
+}
 
 func (s *settling) Holds(_ context.Context, _ string, build farol.Build) (bool, error) {
 	held := s.slot == build

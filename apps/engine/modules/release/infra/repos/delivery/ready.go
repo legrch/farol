@@ -143,7 +143,14 @@ func claimed(dir *os.File, owner repo.DeliveryOwner) bool {
 }
 
 func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwner) error {
-	if owner == nil || pending == "" {
+	return r.retireRecord(root, intentFile, pending, owner, func(at int) bool { return r.readyMatches(at, record) })
+}
+
+// retireRecord compares the admitted bytes before moving the name and
+// verifies the actual displaced file before unlinking it. A paired record
+// must remain unchanged across the operation, including the final sync.
+func (r *Repo) retireRecord(root, name, digest string, owner repo.DeliveryOwner, paired func(int) bool) error {
+	if owner == nil || digest == "" {
 		return errChanged
 	}
 	dir, err := stage.Private(root)
@@ -152,18 +159,18 @@ func (r *Repo) settleRecord(root, pending, record string, owner repo.DeliveryOwn
 	}
 	defer dir.Close()
 	at := int(dir.Fd())
-	current := func() bool { return claimed(dir, owner) && r.readyMatches(at, record) }
-	raw, _, err := Read(at, intentFile)
-	if err != nil || raw == nil || digestOf(raw) != pending || !current() {
+	current := func() bool { return claimed(dir, owner) && (paired == nil || paired(at)) }
+	raw, _, err := Read(at, name)
+	if err != nil || raw == nil || digestOf(raw) != digest || !current() {
 		return errChanged
 	}
-	if err = r.retireWitness(dir, intentFile, pending, current); err != nil {
+	if err = r.retireWitness(dir, name, digest, current); err != nil {
 		return err
 	}
 	if err = r.system.sync(dir); err != nil {
 		return err
 	}
-	if !r.settledPair(at, record) || !claimed(dir, owner) {
+	if !r.absentIn(at, name) || !current() {
 		return errChanged
 	}
 	return nil

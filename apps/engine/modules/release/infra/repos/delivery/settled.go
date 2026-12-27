@@ -137,6 +137,7 @@ func (r *Repo) Restore(root string) (*settled.Restore, error) {
 	}
 	build := func(b codec.Build) release.Build { return release.Build(b) }
 	return &settled.Restore{
+		Digest: digestOf(data),
 		Action: record.Action, Operation: operationOf(record.Operation), Prior: record.PriorPhase,
 		NotStartedAt: optional(record.NotStartedAt, build), InstalledBefore: optional(record.InstalledBefore, build),
 		Named: record.HelperPresent, Helper: optional(record.Helper, helperOf),
@@ -629,10 +630,14 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how sett
 }
 
 // DropReady removes the update that waited for the owner.
-func (r *Repo) DropReady(root string) error { return r.remove(root, readyFile) }
+func (r *Repo) DropReady(root, digest string, owner repo.DeliveryOwner) error {
+	return r.retireRecord(root, readyFile, digest, owner, nil)
+}
 
 // DropRestore removes a way back.
-func (r *Repo) DropRestore(root string) error { return r.remove(root, restoreFile) }
+func (r *Repo) DropRestore(root, digest string, owner repo.DeliveryOwner) error {
+	return r.retireRecord(root, restoreFile, digest, owner, nil)
+}
 
 // DropMarker reads the marker again, as strictly as before, and removes it through
 // the same handle on its folder.

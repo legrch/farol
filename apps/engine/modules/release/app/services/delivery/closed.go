@@ -152,23 +152,14 @@ type previous struct {
 	written          int64
 	ready            settled.Record
 	rewritten        bool
-	back             previousRestore
-}
-
-type previousRestore struct {
-	present            bool
-	action, prior      string
-	operation          release.Operation
-	named              bool
-	helper             release.Helper
-	before, notStarted release.Build
+	back             string
 }
 
 // A marker can require a second pass. Only our own acknowledged changes
 // are allowed between passes. Keep watching the receipt behind an offer.
 func (p *previous) advance(at *start) {
 	if at.pending == nil {
-		p.back = previousRestore{}
+		p.back = ""
 	}
 	if at.ready && at.record.Digest != p.ready.Digest {
 		p.ready = settled.Record{Digest: at.record.Digest}
@@ -217,18 +208,14 @@ func (s *Service) previous(ctx context.Context, at *start, probe bool) (previous
 	gone := func(h *release.Helper) bool { return h != nil && h.PID > 1 && (!probe || s.Processes.Gone(ctx, h.PID)) }
 	back := at.pending
 	if back != nil {
-		p.back = previousRestore{present: true, action: back.Action, prior: back.Prior, operation: back.Operation, named: back.Named}
-		if back.InstalledBefore != nil {
-			p.back.before = *back.InstalledBefore
+		if back.Digest == "" {
+			return p, unknown
 		}
-		if back.NotStartedAt != nil {
-			p.back.notStarted = *back.NotStartedAt
-		}
+		p.back = back.Digest
 		if back.Helper != nil {
 			if !gone(back.Helper) {
 				return p, unknown
 			}
-			p.back.helper = *back.Helper
 		} else if back.NotStartedAt == nil {
 			return p, unknown
 		}

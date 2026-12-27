@@ -365,6 +365,25 @@ func (s *Service) installed(ctx context.Context, at *start, op release.Operation
 	return nil, nil
 }
 
+// A slow measurement, journal check or archive retirement can outlive
+// the record we admitted. Recheck before asking the repository to retire
+// only the same bytes under the original claim.
+func (s *Service) dropRestore(ctx context.Context, at *start) error {
+	current, err := s.Updates.Restore(at.Root)
+	if err != nil || current == nil || at.pending == nil || current.Digest == "" || current.Digest != at.pending.Digest || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.RestoreUnknown)
+	}
+	return s.Updates.DropRestore(at.Root, at.pending.Digest, s.owner)
+}
+
+func (s *Service) dropReady(ctx context.Context, at *start) error {
+	kept, record, err := s.Updates.Ready(at.Root)
+	if err != nil || kept == nil || record.Digest == "" || record.Digest != at.record.Digest || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.Unavailable)
+	}
+	return s.Updates.DropReady(at.Root, at.record.Digest, s.owner)
+}
+
 // unbegun gives up the record of a way back whose helper never started.
 func (s *Service) unbegun(ctx context.Context, at *start) error {
 	op := at.pending.Operation
@@ -382,7 +401,7 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	} else if journal.Phase != at.pending.Prior {
 		return mismatch
 	}
-	if s.Updates.DropRestore(at.Root) != nil {
+	if s.dropRestore(ctx, at) != nil {
 		return delivery.Uncertain(settled.Unavailable)
 	}
 	at.pending = nil
@@ -906,7 +925,7 @@ func (s *Service) close(ctx context.Context, at *start, op release.Operation, jo
 			return nil, unknown
 		}
 	}
-	if at.ready && s.Updates.DropReady(at.Root) != nil || at.pending != nil && s.Updates.DropRestore(at.Root) != nil {
+	if at.ready && s.dropReady(ctx, at) != nil || at.pending != nil && s.dropRestore(ctx, at) != nil {
 		return nil, unknown
 	}
 	result := &SettleResult{Outcome: Idle}
@@ -941,7 +960,7 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		if _, err := s.Reclaim(ctx, ReclaimCommand{Root: at.Root, ID: at.kept.ID, Handle: at.kept.Handle, Manifest: at.manifest}); err != nil {
 			return nil, delivery.Uncertain(settled.ArchiveUnconfirmed)
 		}
-		if s.Updates.DropReady(at.Root) != nil {
+		if s.dropReady(ctx, at) != nil {
 			return nil, delivery.Uncertain(settled.Unavailable)
 		}
 		return &SettleResult{Outcome: Idle}, nil

@@ -1412,7 +1412,7 @@ func TestRollbackReceiptSurvivesInterruptedReadyRemoval(t *testing.T) {
 		unlink := disk.system.unlink
 		cut := false
 		disk.system.unlink = func(at int, name string, flags int) error {
-			if name == readyFile {
+			if strings.HasPrefix(name, retirementPrefix) {
 				cut = true
 				return unix.EIO
 			}
@@ -2077,5 +2077,73 @@ func TestStartupCopyWithoutWitness(t *testing.T) {
 				t.Fatalf("absent copy: %v", err)
 			}
 		})
+	}
+}
+
+func TestRetireOnlyTheAdmittedRecoveryRecord(t *testing.T) {
+	for _, name := range []string{restoreFile, readyFile} {
+		for _, when := range []string{"before", "displace", "after", "exact"} {
+			t.Run(name+"/"+when, func(t *testing.T) {
+				root := updateRoot(t)
+				disk := New()
+				owner, err := disk.Claim(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					if owner != nil {
+						owner.Release()
+					}
+				}()
+				path := filepath.Join(root, name)
+				original := []byte("original")
+				other := []byte("replacement")
+				write := func(data []byte) {
+					t.Helper()
+					if err := os.WriteFile(path+".temp", data, 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Rename(path+".temp", path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				write(original)
+				drop := disk.DropRestore
+				if name == readyFile {
+					drop = disk.DropReady
+				}
+				if when == "before" {
+					write(other)
+				}
+				move := disk.system.exclusive
+				disk.system.exclusive = func(fd int, from, to string) error {
+					if from == name && when == "displace" {
+						write(other)
+					}
+					err := move(fd, from, to)
+					if err == nil && from == name && when == "after" {
+						write(other)
+					}
+					return err
+				}
+				err = drop(root, digestOf(original), owner)
+				got, readErr := os.ReadFile(path)
+				if when == "exact" {
+					if err != nil || !errors.Is(readErr, os.ErrNotExist) {
+						t.Fatal(err, readErr)
+					}
+				} else if err == nil || readErr != nil || !bytes.Equal(got, other) {
+					t.Fatal("lost replacement", err, readErr, string(got))
+				}
+				if when == "after" {
+					owner.Release()
+					owner = nil
+					if next, err := New().Claim(root); err == nil {
+						next.Release()
+						t.Fatal("unresolved retirement accepted on restart")
+					}
+				}
+			})
+		}
 	}
 }
