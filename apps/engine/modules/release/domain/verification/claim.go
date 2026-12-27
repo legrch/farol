@@ -93,9 +93,22 @@ func entryDigest(manifest []byte, entry string) (string, bool) {
 	return digest(hashes[entry])
 }
 
+// Binary describes the admitted engine executable.
+type Binary struct {
+	Digest string
+	Size   int64
+}
+
 // CoreClaims binds the engine in the package to the release: the build manifest
 // and the engine's own declaration name the same build, and the same bytes.
 func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
+	_, ok := CoreExecutable(manifest, core, m)
+	return ok
+}
+
+// CoreExecutable returns the executable described by a valid core declaration.
+// The caller must separately verify CoreDigest against the core document bytes.
+func CoreExecutable(manifest, core []byte, m selection.Manifest) (Binary, bool) {
 	e, c := read(manifest), read(core)
 	build, _ := c["build"].(map[string]any)
 	platform, _ := build["platform"].(map[string]any)
@@ -106,7 +119,7 @@ func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
 	binaryDigest, digested := digest(binary["sha256"])
 	_, ledger := digest(e["inputLedgerSha256"])
 	_, listed := digest(hashes[coreEntry])
-	return whole && generation == 4 && e["sourceMode"] == "head-exact" && e["inputExact"] == true && e["dirty"] == false && ledger &&
+	ok := whole && generation == 4 && e["sourceMode"] == "head-exact" && e["inputExact"] == true && e["dirty"] == false && ledger &&
 		e["product"] == m.Product && e["bundleId"] == m.BundleID && e["version"] == m.Version && e["buildId"] == m.BuildID &&
 		e["sourceCommit"] == m.SourceCommit && e["sourceTreeDigest"] == m.SourceTreeDigest &&
 		once(e["entries"], coreEntry) && once(e["entries"], binaryEntry) && embeds(manifest, core) &&
@@ -116,6 +129,10 @@ func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
 		document.Exactly(platform, []string{"goos", "goarch"}) && platform["goos"] == m.Platform && platform["goarch"] == m.Arch &&
 		document.Exactly(binary, []string{"path", "size", "sha256"}) && binary["path"] == binaryEntry &&
 		sized && size >= minBinary && size <= maxBinary && digested && hashes[binaryEntry] == binaryDigest && listed
+	if !ok {
+		return Binary{}, false
+	}
+	return Binary{Digest: binaryDigest, Size: int64(size)}, true
 }
 
 // Measured is whether what was measured in the unpacked bundle is the release. Of

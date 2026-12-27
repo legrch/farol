@@ -4,7 +4,11 @@ package verification
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,5 +137,155 @@ func TestTheExtractorIsPinnedByTheMeasuredImage(t *testing.T) {
 	image.Select(delivery.Image{Extractor: "/a/x", Verifier: "/a/v", Node: "/a/n"})
 	if _, err := image.Tools(t.Context()); err == nil {
 		t.Error("a signed build works with tools that nothing names")
+	}
+}
+
+// Synthetic, non-running bytes. The independent measurement is a double;
+// this checks the physical pins and declaration, not publisher trust.
+type helperTree struct {
+	app     string
+	build   release.Build
+	changed bool
+	measure func()
+}
+
+func (s *helperTree) Holds(ctx context.Context, app string, build release.Build) (bool, error) {
+	if s.measure != nil {
+		s.measure()
+	}
+	return s.app == app && s.build == build && !s.changed, ctx.Err()
+}
+
+func helperImageFixture(t *testing.T) (*helperTree, selection.Manifest, string, []byte) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil || os.Chmod(root, 0700) != nil {
+		t.Fatal("temporary root", err)
+	}
+	docs := cases(t).Package
+	body := []byte(strings.Repeat("x", 64))
+	set(docs["core"], []any{"binary", "sha256"}, sum(body))
+	decl := encode(t, docs["core"])
+	docs["build"]["core"] = docs["core"]
+	set(docs["build"], []any{"entrySha256", "core-artifact.json"}, sum(decl))
+	set(docs["build"], []any{"entrySha256", "farol-backend"}, sum(body))
+	write(t, filepath.Join(root, verification.Manifest), encode(t, docs["build"]))
+	write(t, filepath.Join(root, verification.Core), decl)
+	binary := filepath.Join(root, helperEntry)
+	write(t, binary, body)
+	if err := os.Chmod(binary, 0755); err != nil {
+		t.Fatal(err)
+	}
+	var m selection.Manifest
+	if err := json.Unmarshal(encode(t, docs["manifest"]), &m); err != nil {
+		t.Fatal(err)
+	}
+	return &helperTree{app: filepath.Join(root, verification.App), build: release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256}}, m, binary, body
+}
+
+func TestHelperImageChecksTheSamePrivateTarget(t *testing.T) {
+	for _, scenario := range []string{"valid", "replaced", "mode", "digest", "link", "tree", "directory", "core", "other target", "changed on launch", "changed during measurement", "cancelled", "closed"} {
+		t.Run(scenario, func(t *testing.T) {
+			tree, m, path, body := helperImageFixture(t)
+			image, err := CaptureHelper(t.Context(), tree.app, m, tree)
+			if err != nil {
+				t.Fatal(err)
+			}
+			copy := *image
+			defer image.Close()
+			require := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			replace := func() { require(os.Rename(path, path+".old")); require(os.WriteFile(path, body, 0755)) }
+			target := tree.build
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			switch scenario {
+			case "replaced":
+				replace()
+			case "mode":
+				require(os.Chmod(path, 0775))
+			case "digest":
+				require(os.WriteFile(path, []byte(strings.Repeat("y", len(body))), 0755))
+			case "link":
+				require(os.Rename(path, path+".old"))
+				require(os.Symlink("farol-backend.old", path))
+			case "tree":
+				tree.changed = true
+			case "directory":
+				require(os.Chmod(filepath.Dir(tree.app), 0755))
+			case "core":
+				require(os.WriteFile(filepath.Join(filepath.Dir(path), "core-artifact.json"), []byte("{}"), 0600))
+			case "other target":
+				target.Digest = strings.Repeat("f", 64)
+			case "changed during measurement":
+				tree.measure = replace
+			case "cancelled":
+				cancel()
+			case "closed":
+				require(copy.Close())
+			}
+			calls := 0
+			err = image.WithExecutable(ctx, target, func(got string) error {
+				calls++
+				if got != path {
+					t.Fatalf("unexpected binary %q", got)
+				}
+				if scenario == "changed on launch" {
+					replace()
+				}
+				return nil
+			})
+			if (err == nil) != (scenario == "valid") || (calls != 0) != (scenario == "valid" || scenario == "changed on launch") {
+				t.Fatalf("calls=%d err=%v", calls, err)
+			}
+			if scenario == "tree" || scenario == "other target" || scenario == "changed on launch" {
+				tree.changed = false
+				if copy.WithExecutable(t.Context(), tree.build, func(string) error { t.Fatal("used after refusal"); return nil }) == nil {
+					t.Fatal("cleared refusal")
+				}
+			}
+		})
+	}
+}
+
+func TestHelperImageCaptureRejectsUnboundBytes(t *testing.T) {
+	for _, scenario := range []string{"app", "core", "wrong build", "missing", "mode", "bytes", "tree", "parent"} {
+		t.Run(scenario, func(t *testing.T) {
+			tree, m, path, body := helperImageFixture(t)
+			app := tree.app
+			var err error
+			switch scenario {
+			case "app":
+				app = filepath.Dir(path)
+			case "core":
+				err = os.WriteFile(filepath.Join(filepath.Dir(path), "core-artifact.json"), []byte("{}"), 0600)
+			case "wrong build":
+				m.BuildID = strings.Repeat("0", 64)
+				tree.build.BuildID = m.BuildID
+			case "missing":
+				err = os.Remove(path)
+			case "mode":
+				err = os.Chmod(path, 0644)
+			case "bytes":
+				err = os.WriteFile(path, []byte(strings.Repeat("z", len(body))), 0755)
+			case "tree":
+				tree.changed = true
+			case "parent":
+				err = os.Chmod(filepath.Dir(app), 0755)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h, err := CaptureHelper(t.Context(), app, m, tree); err == nil || h != nil {
+				if h != nil {
+					h.Close()
+				}
+				t.Fatal("accepted changed target")
+			}
+		})
 	}
 }
