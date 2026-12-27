@@ -45,6 +45,7 @@ import (
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
 	handoffnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
@@ -61,6 +62,7 @@ import (
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // releaseArea is what Release's commands and serve's update methods are built
@@ -240,6 +242,22 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 		Service: composeDelivery(target, hostclient.Offline{}),
 		Owner:   owners, Work: owners.SavedWork, Backup: backup,
 	}
+}
+
+// ReleaseClosedInstallation wires an already selected legacy installation.
+// Account lookup, package borrowing and the original profile claim remain
+// deferred until this explicit command receives all five descriptors.
+func ReleaseClosedInstallation(buildID string) updatercommand.InstallationDependencies {
+	return updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(ctx context.Context, binding profile.Binding, request updaterdomain.Installation, files updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
+		loan, err := updaternative.LegacyPackageLoan(ctx, updaternative.PackageFiles{
+			Binding: binding, Selection: request.Selection, RecoveryID: request.RecoveryID,
+			Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery,
+		})
+		if err != nil {
+			return deliverysvc.Installation{}, err
+		}
+		return ReleaseInstallation(buildID, loan), nil
+	})
 }
 
 // ReleaseInstallation borrows the same trusted selection for one command.

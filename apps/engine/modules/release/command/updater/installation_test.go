@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -64,5 +65,70 @@ func TestInstallationOnlyOneCompleteReply(t *testing.T) {
 	cancel()
 	if code := confirmInstallation(ctx, &out, testID, domain.Installation{}); code != exitUnknown || out.writes != 1 {
 		t.Fatal(code, out.writes)
+	}
+}
+
+// No real Computer, profile or installation. An occupied lifetime is the
+// first and only observation, never a reason to run another owner.
+func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
+	b := profile.Binding{ProfileID: "p", Root: "/fixture/go-core", Device: 3, Inode: 4}
+	source := release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
+	target := release.Build{Version: "0.2.0-owner.beta.1", BuildID: strings.Repeat("3", 64), Digest: strings.Repeat("4", 64)}
+	request := domain.Installation{Source: source, Target: target, ArchivePath: "/fixture/archive", RecoveryID: strings.Repeat("a", 32), Manifest: []byte("original")}
+	for _, fault := range []string{"busy", "account", "canceled", "missing recovery", "unknown"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			i := request
+			i.Manifest = append([]byte(nil), request.Manifest...)
+			binds, claims := 0, 0
+			var entry InstallationDependencies
+			entry = VacantInstallation(target.BuildID, nil, func(active context.Context, binding profile.Binding, got domain.Installation, files InstallationFiles) (delivery.Installation, error) {
+				binds++
+				if active != ctx || b != binding || got.Source != source || got.Target != target || got.RecoveryID != i.RecoveryID || binds != 1 {
+					t.Fatal("request changed or routed twice")
+				}
+				alias := entry
+				if result, err := alias.Apply(ctx, b, i, files); result != nil || err == nil {
+					t.Fatal("reentered while binding")
+				}
+				if fault == "account" {
+					return delivery.Installation{}, os.ErrInvalid
+				}
+				got.Manifest[0] = 'x'
+				return delivery.Installation{WithOwner: func(_ context.Context, before release.Build, path string, raw []byte, _ func(context.Context, delivery.LocalUpdate) error) error {
+					claims++
+					if before != source || path != i.ArchivePath || string(raw) != "original" {
+						t.Fatal("crossed selection")
+					}
+					if fault == "unknown" {
+						return nil
+					}
+					return os.ErrExist
+				}}, nil
+			})
+			if fault == "canceled" {
+				cancel()
+			}
+			if fault == "missing recovery" {
+				i.RecoveryID = ""
+			}
+			if got, err := entry.Apply(ctx, b, i, InstallationFiles{}); got != nil || err == nil {
+				t.Fatal("unconfirmed installation")
+			}
+			if got, err := entry.Apply(t.Context(), b, request, InstallationFiles{}); got != nil || err == nil {
+				t.Fatal("replay")
+			}
+			wantBinds, wantClaims := 1, 1
+			if fault == "canceled" || fault == "missing recovery" {
+				wantBinds, wantClaims = 0, 0
+			}
+			if fault == "account" {
+				wantClaims = 0
+			}
+			if binds != wantBinds || claims != wantClaims {
+				t.Fatal(binds, claims)
+			}
+		})
 	}
 }

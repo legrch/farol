@@ -37,6 +37,33 @@ type InstallationDependencies struct {
 	Apply   func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (*delivery.ApplyResult, error)
 }
 
+// VacantInstallation assembles the explicit offline-only invocation. A live
+// owner makes the existing lifetime claim fail. There is no probe/unlock
+// window, forwarding attempt, second lease acquisition or retry on refusal.
+func VacantInstallation(buildID string, decode func([]byte, string) (domain.Installation, error),
+	bind func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (delivery.Installation, error)) InstallationDependencies {
+	// Even multiple command wrappers around this one binding get only one loan.
+	var spent atomic.Bool
+	return InstallationDependencies{BuildID: buildID, Decode: decode,
+		Apply: func(ctx context.Context, b profile.Binding, i domain.Installation, files InstallationFiles) (*delivery.ApplyResult, error) {
+			if !spent.CompareAndSwap(false, true) || bind == nil || ctx == nil || ctx.Err() != nil ||
+				!profile.ValidBinding(b) || !i.Advances(buildID) || !domain.ID(i.RecoveryID) {
+				return nil, os.ErrInvalid
+			}
+			session := domain.RequestClosedUpdate()
+			if session.ClaimIfVacant() != domain.ClaimProfile {
+				return nil, os.ErrInvalid
+			}
+			cmd := delivery.ApplyCommand{Session: session, Source: i.Source, Path: i.ArchivePath, Manifest: append([]byte(nil), i.Manifest...)}
+			service, err := bind(ctx, b, i, files)
+			if err != nil {
+				return nil, err
+			}
+			return service.Run(ctx, cmd)
+		},
+	}
+}
+
 // NewInstallation accepts a single explicit launch. Merely receiving an
 // instruction does not prove that no Engine is running. The injected owner
 // must establish the route, custody and closure before applying anything.

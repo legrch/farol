@@ -38,6 +38,28 @@ func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
 	}
 }
 
+func TestVacantClaimIsAnInitialObservationOnly(t *testing.T) {
+	for _, previous := range []EnginePresence{EngineRunning, EngineUnknown, EngineAbsent} {
+		c := RequestClosedUpdate()
+		copy := *c
+		c.Route(previous)
+		if copy.ClaimIfVacant() != NoRoute {
+			t.Fatal("attempted a fallback", previous)
+		}
+	}
+	for _, present := range []EnginePresence{EngineRunning, EngineUnknown, EngineAbsent} {
+		c := RequestClosedUpdate()
+		copy := *c
+		if c.ClaimIfVacant() != ClaimProfile || copy.ClaimIfVacant() != NoRoute || copy.Route(EngineRunning) != NoRoute || !c.BeginInspection() {
+			t.Fatal("first claim was not exclusive")
+		}
+		facts := ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: present, PreviousWriterGone: true, PreviousHelperGone: true}
+		if c.MaySettleLocally(facts) != (present == EngineAbsent) || copy.MaySettleLocally(facts) {
+			t.Fatal("did not require one confirmation from the owner", present)
+		}
+	}
+}
+
 func TestLocalInspectionCannotBeReused(t *testing.T) {
 	held := ClosedOwnership{true, true, true, EngineAbsent, true, true}
 	for _, stage := range []string{"before inspect", "inspecting", "observing", "admitted"} {

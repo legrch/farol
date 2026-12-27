@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
@@ -35,7 +36,8 @@ const transportID = "0123456789abcdef0123456789abcdef"
 var transportSource = release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
 
 // Exercise the command and real borrowed descriptors in a fresh process.
-// Only the apply callback is synthetic. No installed profile or helper runs.
+// Apply is synthetic except for the real composition refusing an unrelated
+// temporary root. No installed profile or helper runs.
 func TestInstallationTransport(t *testing.T) {
 	if len(os.Args) >= 4 && os.Args[2] == "--" && os.Args[3] == "installation-child" {
 		runInstallationChild(os.Args[4:])
@@ -53,6 +55,7 @@ func TestInstallationTransport(t *testing.T) {
 		{"lost response", 79, "apply\nborrow\n"},
 		{"closed stdout", 79, "apply\nborrow\n"},
 		{"regular stdout", 70, ""},
+		{"unrelated site", 79, ""},
 		{"read-only stdout", 70, ""},
 		{"different result", 79, "apply\nborrow\n"},
 	} {
@@ -236,6 +239,9 @@ func runInstallationChild(args []string) {
 			return &deliverysvc.ApplyResult{Operation: op, Helper: release.HelperSelfIdentity{PID: 42, ProcessStart: "fixture"}}, nil
 		},
 	})
+	if os.Getenv("FAROL_INSTALLATION_CASE") == "unrelated site" {
+		command = updatercommand.NewInstallation(container.ReleaseClosedInstallation(buildID))
+	}
 	code := command.Run(args, os.Stdin, os.Stdout, os.Stderr)
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "wrong application kind" {
 		for fd := 3; fd <= 7; fd++ {

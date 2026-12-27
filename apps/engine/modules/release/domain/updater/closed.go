@@ -56,16 +56,26 @@ func (c *ClosedCommand) Route(engine EnginePresence) ClosedRoute {
 	if c == nil || c.closedState == nil || c.step != requested {
 		return NoRoute
 	}
+	if engine == EngineAbsent {
+		return c.ClaimIfVacant()
+	}
 	c.step = stopped
-	switch engine {
-	case EngineRunning:
+	if engine == EngineRunning {
 		return SendToEngine
-	case EngineAbsent:
-		c.step = claiming
-		return ClaimProfile
-	default:
+	}
+	return NoRoute
+}
+
+// ClaimIfVacant selects a single nonblocking local claim as the initial
+// observation of the profile owner. It asserts no absence. Only the owner
+// holding that claim may supply the evidence required by MaySettleLocally.
+// A prior probe (including an unknown result) or send consumes this choice.
+func (c *ClosedCommand) ClaimIfVacant() ClosedRoute {
+	if c == nil || c.closedState == nil || c.step != requested {
 		return NoRoute
 	}
+	c.step = claiming
+	return ClaimProfile
 }
 
 // BeginInspection spends the local route before calling any physical reader.
