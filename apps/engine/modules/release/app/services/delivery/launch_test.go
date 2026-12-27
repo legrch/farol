@@ -51,6 +51,7 @@ type launchDouble struct {
 	unlaunch bool
 }
 
+func (l *launchDouble) Select(d.Image)                       {}
 func (l *launchDouble) Home(context.Context) (string, error) { return l.home, nil }
 func (l *launchDouble) Available() bool                      { return !l.unlaunch }
 func (l *launchDouble) Retain(context.Context, release.HelperRequest, release.HelperSelfIdentity) error {
@@ -130,13 +131,16 @@ func TestLaunchNeedsEveryDependency(t *testing.T) {
 	if !whole.complete() {
 		t.Fatal("the lifetime alone is judged by the launch")
 	}
+	if got, err := (&Service{Dependencies: Dependencies{Live: whole}}).Launch(t.Context(), LaunchCommand{Desktop: release.HelperSelfIdentity{PID: 9, ProcessStart: "start"}, Until: time.Now().Add(time.Hour)}); err != nil || got.Outcome != Unknown {
+		t.Errorf("without an image: %+v %v", got, err)
+	}
 	for name, edit := range map[string]func(*Live){
 		"process": func(l *Live) { l.Process = nil }, "protocols": func(l *Live) { l.Protocols = nil }, "encoder": func(l *Live) { l.Encode = nil },
 		"account": func(l *Live) { l.Account = nil }, "clock": func(l *Live) { l.Clock = nil },
 	} {
 		live := whole
 		edit(&live)
-		s := &Service{Dependencies: Dependencies{Live: live}}
+		s := &Service{Dependencies: Dependencies{Live: live, Image: double}}
 		got, err := s.Launch(t.Context(), LaunchCommand{Desktop: release.HelperSelfIdentity{PID: 9, ProcessStart: "start"}, Until: time.Now().Add(time.Hour)})
 		if err != nil || got.Outcome != Unknown {
 			t.Errorf("without its %s: %+v %v", name, got, err)

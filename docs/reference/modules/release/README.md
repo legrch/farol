@@ -144,6 +144,7 @@ through capability ports and keeps the records of `infra/repos/delivery`:
 | `retain`    | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
 | `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
 | `prepare`   | publishes the preparation for the archive that this engine just verified and returns the digest of the new record                                      |
+| `launch`    | hands exactly that preparation to the installer helper, once, and answers `accepted`, `blocked` with the digest of the offer, or `unknown`             |
 | `unprepare` | withdraws exactly that preparation on a known refusal before dispatch and returns the digest of the offer                                              |
 | `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
 | `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
@@ -192,7 +193,7 @@ never begun again: the engine of the next start judges what it left.
 
 At Restart Go publishes the slot binding and moves the verified bundle beside it. Before that it checks the running build, the verified extraction, its manifest and the exact offered record, and writes `preparation` in `ready.json`. A successful answer identifies those bytes for cancellation. A lost answer keeps admission held and leaves the extraction for recovery.
 
-The Go worker holds an exclusive claim on the profile directory during `prepare`, `unprepare` and `settle`, including startup cleanup. A successor refuses a busy profile even after desktop shutdown has stopped waiting. Go also records the dispatch intent and the helper process. The desktop owns the final browser check, the helper launch and Quit. Its admission covers the lifetime of the prepared copy.
+The Go worker holds an exclusive claim on the profile directory during `prepare`, `launch`, `unprepare` and `settle`, including startup cleanup. A successor refuses a busy profile even after desktop shutdown has stopped waiting. `launch` also owns the dispatch, the helper process and the withdrawal of a proven refusal. The desktop owns the final browser check and Quit. Its admission covers the lifetime of the prepared copy.
 
 ## Updater state machine
 

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"path"
 	"strconv"
+	"time"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -86,12 +88,8 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.byPackage(b), false
 	case "prepare":
 		return a.prepare(b), false
-	case "dispatchIntent":
-		return a.dispatchIntent(b), false
-	case "recordSpawn":
-		return a.recordSpawn(b), false
-	case "withdrawRefusal":
-		return a.withdrawRefusal(b), false
+	case "launch":
+		return a.launch(b), false
 	case "unprepare":
 		return a.unprepare(b), false
 	case "settle":
@@ -209,56 +207,31 @@ func (a *Adapter) prepare(b wire.ReleaseDeliveryBegin) run {
 	}
 }
 
-func (a *Adapter) dispatchIntent(b wire.ReleaseDeliveryBegin) run {
-	var body wire.ReleaseDeliveryDispatchIntent
-	if !decode("ReleaseDeliveryDispatchIntent", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
-		return nil
-	}
-	command := owner.DispatchIntentCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}
-	return func(ctx context.Context, _ *work) (any, error) {
-		result, err := a.service.DispatchIntent(ctx, command)
-		if err != nil {
-			return nil, err
-		}
-		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
-	}
-}
-
-func (a *Adapter) recordSpawn(b wire.ReleaseDeliveryBegin) run {
-	var body wire.ReleaseDeliveryRecordSpawn
-	if !decode("ReleaseDeliveryRecordSpawn", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+func (a *Adapter) launch(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryLaunch
+	if !decode("ReleaseDeliveryLaunch", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
 		return nil
 	}
 	pid, err := strconv.ParseInt(body.Pid, 10, 64)
 	if err != nil {
 		return nil
 	}
-	start := ""
-	if body.ProcessStart != nil {
-		start = *body.ProcessStart
-	}
-	command := owner.RecordSpawnCommand{UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}, PID: pid, ProcessStart: start}
-	return func(ctx context.Context, _ *work) (any, error) {
-		result, err := a.service.RecordSpawn(ctx, command)
-		if err != nil {
-			return nil, err
-		}
-		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
-	}
-}
-
-func (a *Adapter) withdrawRefusal(b wire.ReleaseDeliveryBegin) run {
-	var body wire.ReleaseDeliveryWithdrawRefusal
-	if !decode("ReleaseDeliveryWithdrawRefusal", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+	until, err := strconv.ParseInt(string(body.DeadlineMillis), 10, 64)
+	if err != nil {
 		return nil
 	}
-	command := owner.WithdrawRefusalCommand{UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}, Reason: body.Reason, Status: body.Status}
+	command := owner.LaunchCommand{
+		UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record},
+		Image:            delivery.Image{App: body.App, Digest: body.Digest},
+		Desktop:          release.HelperSelfIdentity{PID: pid, ProcessStart: body.ProcessStart},
+		Quit:             body.Quit, Presentation: text(body.Presentation), Until: time.UnixMilli(until),
+	}
 	return func(ctx context.Context, _ *work) (any, error) {
-		result, err := a.service.WithdrawRefusal(ctx, command)
+		result, err := a.service.Launch(ctx, command)
 		if err != nil {
 			return nil, err
 		}
-		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+		return wire.ReleaseDeliveryLaunched{Outcome: string(result.Outcome), Code: some(string(result.Code)), Reason: some(result.Reason), Record: some(result.Record)}, nil
 	}
 }
 

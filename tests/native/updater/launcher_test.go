@@ -26,8 +26,9 @@ import (
 )
 
 // LaunchServices starts the production CGO-free launcher and real Electron;
-// Electron uses the built production lifetime-channel adapter and the real
-// fd3/4 protocol to dispatch the Go live helper. Its explicitly bound home and
+// Electron holds the launcher's inherited pipes, over which the fixture has it
+// keep the helper as the engine does, and the real fd3/4 protocol dispatches the
+// Go live helper. Its explicitly bound home and
 // app trees are disposable; the desktop adapter's OS-home selection is not used.
 // No window, owner state, shared slot or package acceptance.
 func TestDesktopLauncherNativeRelaunchAfterHelper(t *testing.T) {
@@ -43,9 +44,8 @@ func desktopLauncherWitness(t *testing.T, untouched bool) {
 	}
 	liveNativeRequire(t)
 	electron := os.Getenv("FAROL_TEST_HELPER_ELECTRON")
-	adapter := os.Getenv("FAROL_TEST_LIFETIME_MODULE")
-	if !filepath.IsAbs(electron) || !filepath.IsAbs(adapter) {
-		t.Fatal("explicit reviewed runtime and built production adapter required")
+	if !filepath.IsAbs(electron) {
+		t.Fatal("explicit reviewed runtime required")
 	}
 	f := newLiveNativeFixture(t, true)
 	// No t.TempDir cleanup: any unknown process/effect retains this root.
@@ -93,17 +93,20 @@ func desktopLauncherWitness(t *testing.T, untouched bool) {
 		}
 	}
 	const source = `const {app}=require('electron'); const fs=require('node:fs'); const path=require('node:path'); const {execFileSync}=require('node:child_process');
-const root=ROOT; const adapter=ADAPTER; app.setPath('userData',path.join(root,'electron-profile'));
+const root=ROOT; app.setPath('userData',path.join(root,'electron-profile'));
 app.whenReady().then(()=>{app.dock?.hide(); let started=false;
 const watcher=fs.watch(root,()=>{if(started||!fs.existsSync(path.join(root,'plan.json')))return; started=true; watcher.close();
-(async()=>{const plan=JSON.parse(fs.readFileSync(path.join(root,'plan.json'),'utf8')); const api=require(adapter);
-const lifetime=api.createDesktopHelperLifetime(); if(!lifetime.available())throw Error('fixture guardian unavailable');
+(async()=>{const plan=JSON.parse(fs.readFileSync(path.join(root,'plan.json'),'utf8'));
+if(process.env.FAROL_DESKTOP_LIFETIME!=='1'||![7,8].every(fd=>fs.fstatSync(fd).isFIFO()))throw Error('fixture guardian unavailable');
 const out=fs.openSync(path.join(root,'terminal.json'),'wx',0o600), err=fs.openSync(path.join(root,'helper.stderr'),'wx',0o600);
 const child=require('node:child_process').spawn(plan.binary,['run-live-release-helper'],{cwd:'/',env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},detached:true,stdio:['ignore',out,err,'pipe','pipe']});
 fs.closeSync(out);fs.closeSync(err);child.unref();
 const helper={pid:child.pid,processStart:execFileSync('/bin/ps',['-p',String(child.pid),'-o','lstart='],{encoding:'utf8',env:{PATH:'/usr/bin:/bin',LC_ALL:'C'}}).trim()};
 fs.writeFileSync(path.join(root,'helper.json'),JSON.stringify(helper),{mode:0o600});
-await lifetime.retain(plan.request,helper,Date.now()+15000);
+const r=plan.request, build=b=>({buildId:b.buildId,digest:b.digest,version:b.version});
+const bound=JSON.stringify({schema:'farol.desktop-helper-lifetime/1',operationId:r.operationId,action:r.action,installLocation:r.installLocation??'legacy',source:build(r.source),target:build(r.target),predecessor:{pid:r.pid,processStart:r.processStart},helper,deadlineAt:Date.now()+15000})+'\n';
+fs.writeSync(7,bound); const kept=Buffer.alloc(bound.length+1);
+if(await new Promise((resolve,reject)=>fs.read(8,kept,0,kept.length,null,(e,n)=>e?reject(e):resolve(kept.toString('utf8',0,n))))!==bound)throw Error('fixture guardian did not keep the helper');
 child.stdio[3].end(JSON.stringify(plan.request)+'\n');
 const frame=await new Promise((resolve,reject)=>{let text='';child.stdio[4].on('data',b=>{text+=b;});child.stdio[4].on('error',reject);child.stdio[4].on('end',()=>resolve(JSON.parse(text)));});
 fs.writeFileSync(path.join(root,'handoff.tmp'),JSON.stringify(frame),{flag:'wx',mode:0o600});
@@ -115,7 +118,7 @@ fs.unlinkSync(path.join(plan.state,'running.json')); app.quit();
 const start=execFileSync('/bin/ps',['-p',String(process.pid),'-o','lstart='],{encoding:'utf8'}).trim();
 fs.writeFileSync(path.join(root,'desktop.tmp'),JSON.stringify({pid:process.pid,start,parent:process.ppid}),{flag:'wx',mode:0o600});
 fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
-	script := strings.ReplaceAll(strings.ReplaceAll(source, "ROOT", string(closedHelperJSON(t, f.dir))), "ADAPTER", string(closedHelperJSON(t, adapter)))
+	script := strings.ReplaceAll(source, "ROOT", string(closedHelperJSON(t, f.dir)))
 	if err := os.WriteFile(filepath.Join(resources, "index.cjs"), []byte(script), 0600); err != nil {
 		t.Fatal(err)
 	}

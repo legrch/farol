@@ -77,6 +77,9 @@ func arm(queue, pid int) error {
 		Fflags: unix.NOTE_EXIT | unix.NOTE_EXITSTATUS | unix.NOTE_EXIT_DETAIL}
 	var receipt [1]unix.Kevent_t
 	n, err := unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
+	for errors.Is(err, syscall.EINTR) { // a signal took the receipt; adding it again changes nothing
+		n, err = unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
+	}
 	if err != nil || n != 1 || receipt[0].Ident != uint64(pid) || receipt[0].Filter != unix.EVFILT_PROC || receipt[0].Flags&unix.EV_ERROR == 0 || receipt[0].Data != 0 {
 		return errObservationUnavailable
 	}

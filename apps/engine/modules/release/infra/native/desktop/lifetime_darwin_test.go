@@ -98,7 +98,7 @@ func TestLifetimeActor(t *testing.T) {
 		for range 2 {
 			var event [1]unix.Kevent_t
 			until := unix.NsecToTimespec(int64(5 * time.Second))
-			n, err := unix.Kevent(q, nil, event[:], &until)
+			n, err := observed(q, event[:], &until)
 			if err != nil || n != 1 || event[0].Fflags&unix.NOTE_EXIT == 0 {
 				os.Exit(74)
 			}
@@ -402,6 +402,16 @@ func testGuardianActor(t *testing.T, role string) {
 	}
 }
 
+// observed waits for events, past the signals of the Go runtime.
+func observed(queue int, events []unix.Kevent_t, timeout *unix.Timespec) (int, error) {
+	for {
+		n, err := unix.Kevent(queue, nil, events, timeout)
+		if err != unix.EINTR {
+			return n, err
+		}
+	}
+}
+
 // token is the ps start of a process as read in the zone at offset from UTC.
 func token(p identity, offset int) string {
 	return p.born().In(time.FixedZone("", offset)).Format("Mon Jan _2 15:04:05 2006")
@@ -418,7 +428,7 @@ func bindingOf(desktop, h identity) client.DesktopLifetimeBinding {
 	return client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
 		Source:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("b", 64), Digest: strings.Repeat("c", 64), Version: "0.5.2"},
 		Target:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("d", 64), Digest: strings.Repeat("e", 64), Version: "0.5.3"},
-		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: token(desktop, 0)}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: token(h, 0)}, Deadline: time.Now().Add(2 * time.Second).UnixMilli()}
+		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: token(desktop, 0)}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: token(h, 0)}, Deadline: time.Now().Add(20 * time.Second).UnixMilli()}
 }
 
 // launchOf is the launch that the engine describes with this binding.
@@ -615,7 +625,7 @@ func TestLifetimeNativeEnrollmentObservesOriginalTerminal(t *testing.T) {
 	var events [1]unix.Kevent_t
 	f.endEngine()
 	timeout := unix.NsecToTimespec(int64(100 * time.Millisecond))
-	if n, err := unix.Kevent(queue, nil, events[:], &timeout); err != nil || n != 0 {
+	if n, err := observed(queue, events[:], &timeout); err != nil || n != 0 {
 		t.Fatalf("the end of the engine disturbed the custody: %d %v", n, err)
 	}
 	if adopted := identified(t, f.helper.pid); adopted.parent != 1 || adopted.micros != f.helper.micros {
@@ -623,7 +633,7 @@ func TestLifetimeNativeEnrollmentObservesOriginalTerminal(t *testing.T) {
 	}
 	f.endHelper()
 	timeout = unix.NsecToTimespec(int64(time.Second))
-	n, err := unix.Kevent(queue, nil, events[:], &timeout)
+	n, err := observed(queue, events[:], &timeout)
 	if err != nil || n != 1 || int(events[0].Ident) != f.helper.pid || events[0].Fflags&unix.NOTE_EXIT == 0 {
 		t.Fatalf("original terminal missing: %d %v", n, err)
 	}

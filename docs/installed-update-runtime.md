@@ -520,29 +520,36 @@ entries again after syncing the parent. A mismatch preserves the ready record
 for reconciliation. The final empty-directory removal relies on exclusive
 profile ownership because the name check and removal are separate calls.
 
-After the final browser check, the desktop sends `dispatchIntent` with the
-operation ID and the digest returned by preparation. Under the profile lock
-the engine checks both builds, the binding, the staged directory and the
-absence of a journal or restore. It changes the preparation to an operation
-and returns the digest of that record. This transition starts no process.
+After the final browser check, the desktop sends one `launch` with the operation
+ID, the digest returned by preparation, the private image of the running build,
+its own PID and start, whether Farol stays closed, and an absolute deadline.
+Everything from there to the answer is one engine operation under the update
+lock ([launch.go](../apps/engine/modules/release/app/services/delivery/launch.go)):
 
-Desktop checks that digest after helper selection. On the engine route,
-two recordSpawn calls under the update lock record the original PID and
-then its observed start time. Each requires the previous digest, binding
-and staged directory identity. Desktop checks the last digest again after
-helper retention and lease verification, just before sending any bytes. These checks rely on exclusive profile ownership.
-They cannot make two filesystem calls atomic against a separate writer.
-A failed spawn record prevents the request from being sent. The apply request
-carries the prepared device, inode and birth time. The helper checks the
-directory before its first journal write and again before exchange.
+1. It checks both builds, the binding, the staged directory and the absence of a
+   journal or restore, and changes the preparation to an operation. This starts
+   no process.
+2. It starts the helper and records the original PID and then its observed start
+   time. Each write requires the previous digest, binding and staged directory
+   identity.
+3. It has the desktop launcher keep the helper alive, looks at the record once
+   more and only then sends the request, which carries the prepared device, inode
+   and birth time. The helper checks the directory before its first journal write
+   and again before exchange.
+4. It answers `accepted`, `blocked` or `unknown`.
 
-After a confirmed launch refusal, Desktop sends `withdrawRefusal` with the
-last acknowledged record digest, operation ID, status and reason. The engine
-checks the refusal record, original installation and staged directory under
-the update lock. Only an exited helper with a recorded start time may leave a
-log. A no-process refusal requires an untouched directory. The engine records
-preparation before reclaiming the witnessed copy. Losing the response keeps
-the operation blocked until recovery.
+A failed spawn record prevents the request from being sent. These checks rely on
+exclusive profile ownership; they cannot make two filesystem calls atomic
+against a separate writer.
+
+`accepted` lets the desktop quit. `blocked` carries the digest of the record that
+offers the update again: the helper provably never started, or exited after a
+refusal before any change, and the engine recorded the refusal, made the
+operation a preparation again and reclaimed the witnessed copy. Only that answer
+releases admission. `unknown`, and an answer that never came, keep it; nothing
+is launched a second time, and the next start settles what the records say. The
+code beside an outcome is for the message and decides nothing. The supervised
+importer has no engine and still starts its helper itself.
 
 The supervised importer records the verified bundle identity before calling
 the attested Go command `place-verified-update`. Under the profile claim the

@@ -41,9 +41,11 @@ func (l Live) complete() bool {
 // LaunchCommand hands the exact preparation to the helper. Desktop is the process
 // that the helper waits for. Quit leaves Farol closed after the installation;
 // otherwise the helper starts it again, with Presentation if there is one. Until
-// ends every step, whatever the context says.
+// ends every step, whatever the context says. Image is the private one of the
+// running build, whose engine becomes the helper.
 type LaunchCommand struct {
 	UnprepareCommand
+	Image        delivery.Image
 	Desktop      release.HelperSelfIdentity
 	Quit         bool
 	Presentation string
@@ -83,7 +85,7 @@ type LaunchResult struct {
 // Farol settles what the records say.
 func (s *Service) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResult, error) {
 	lost := &LaunchResult{Outcome: Unknown, Code: delivery.StagingUnknown}
-	if ctx == nil || cmd.Until.IsZero() || !s.Live.complete() || !cmd.sound() {
+	if ctx == nil || cmd.Until.IsZero() || s.Image == nil || !s.Live.complete() || !cmd.sound() {
 		return lost, nil
 	}
 	// What was observed is still written after the caller left, within Until.
@@ -97,6 +99,7 @@ func (s *Service) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResult,
 		return lost, nil
 	}
 	defer leave()
+	s.Image.Select(cmd.Image)
 	intent, err := s.dispatchOwned(active, DispatchIntentCommand(cmd.UnprepareCommand))
 	if err == nil {
 		l := launching{service: s, cmd: cmd, active: active, settling: settling, operation: intent.operation, staged: intent.staged, record: intent.Record}

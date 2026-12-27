@@ -13,6 +13,9 @@ import (
 	"github.com/legrch/netgex/command"
 )
 
+// lifetimeDescriptors are the only ones the launcher's lifetime pipes may come on.
+const lifetimeDescriptors = "4,5"
+
 // Name is the exact first argument that selects the command.
 const Name = "serve"
 
@@ -79,6 +82,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	previousDrain := flags.Bool("previous-host-drain-confirmed", false, "trusted exact-profile previous host drain witness; never inferred from journal")
 	childLaunch := flags.String("child-launch", "", "exact child launch identity")
 	shellFD := flags.Int("shell-support-fd", 0, "optional inherited trusted Shell metadata descriptor; only 3 is supported")
+	lifetimeFDs := flags.String("desktop-lifetime-fds", "", "optional inherited lifetime pipes of the desktop launcher; only 4,5 is supported")
 	var state once
 	flags.Var(&state, "state-directory", "optional desktop state directory of the live tasks and the promotion lease")
 	var codexReadHost, codexReadTemp F
@@ -87,7 +91,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *id == "" {
 		return 2
 	}
-	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) {
+	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) || (*lifetimeFDs != "" && (*lifetimeFDs != lifetimeDescriptors || *root == "")) {
 		return 2
 	}
 	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp, *root != "")
@@ -113,6 +117,9 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 			return 2
 		}
 		launch = &Launch[R, S]{Profile: profile.Binding{ProfileID: *id, Root: *root, Device: dev, Inode: ino}, OwnerID: *owner, ComputerID: *computer, Home: *home, StoreMode: *storeMode, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, SettingsMutations: *settingsMutations, CodexRead: codexRead, StateDirectory: state.value}
+		if *lifetimeFDs != "" {
+			launch.DesktopLifetime = [2]int{4, 5}
+		}
 	} else if *device != "" || *inode != "" || *owner != "" || *computer != "" || *home != "" || *storeMode != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *settingsMutations || *shellFD != 0 {
 		return 2
 	}

@@ -11,8 +11,7 @@ import {
   type PromotionLeaseTransfer,
   type InstalledHelperLifetime,
 } from "./helper.js";
-import type { Socket } from "node:net";
-import { lifetimeChannel } from "./lifetime.js";
+import { atDeadline, wallClock } from "../../../../pkg/deadline/deadline.js";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,
@@ -1184,18 +1183,21 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
     fireTimersEarly();
     const transport = new Transport();
     Object.defineProperty(transport, "pid", { value: process.pid });
-    const pipe = lifetimeChannel(
-      new PassThrough() as unknown as Socket,
-      new PassThrough() as unknown as Socket,
+    const retain = vi.fn(
+      (_request: unknown, _helper: unknown, deadlineAt: number) =>
+        new Promise<void>((_resolve, reject) => {
+          atDeadline(deadlineAt, wallClock, () =>
+            reject(new Error("UPDATE_HELPER_LIFETIME_UNKNOWN")),
+          );
+        }),
     );
-    const retain = vi.fn(pipe.retain);
     const { child, pending } = await launch(
       1000,
       request,
       async () => undefined,
       undefined,
       transport,
-      { ...quitOptions(), lifetime: { ...pipe, retain } },
+      { ...quitOptions(), lifetime: { available: () => true, retain } },
     );
     // Not vi.waitFor: under fake timers it moves the clock.
     while (!retain.mock.calls.length) await tick();

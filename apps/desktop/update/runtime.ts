@@ -61,7 +61,6 @@ import {
   type InstalledUpdateOperation,
   type InstalledUpdateLaunch,
   type InstalledUpdateHelperSelection,
-  type InstalledHelperLifetime,
 } from "../../../src/modules/release/infra/native/helper";
 import {
   BuildIdentitySchema,
@@ -160,7 +159,6 @@ import {
   downloadStageIdentityChanged,
   emptyRecoveryOutcome,
   handoffAdmitted,
-  helperNoEffectCode,
   increasingRelease,
   prepareFailureHandoff,
   preparationUnreconciled,
@@ -784,10 +782,15 @@ const absentCore: UpdateCore = {
     Promise.reject(new BridgeError("unavailable", "backend_unavailable")),
 };
 
+// How long the engine may take from the dispatch to the helper's answer.
+const LAUNCH_MS = 180_000;
+
 export type InstalledUpdateRuntimeOptions = Readonly<{
   /** Explicit test presentation from trusted process argv only. */
   relaunchPresentation?: "sidecar-only";
-  helperLifetime?: InstalledHelperLifetime;
+  /** The desktop launcher passed the pipes over which the engine has it keep an
+   * installer helper alive. */
+  helperLifetime?: boolean;
   operations?: OperationsRecorder;
   directory: string;
   userData: string;
@@ -3250,7 +3253,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       packageReady: !!retained && retained.handle === update.handle,
       goCoreRequired: options.goCoreArtifact === undefined,
       supervised: !!supervised,
-      lifetimeAvailable: () => !!options.helperLifetime?.available(),
+      lifetimeAvailable: () => options.helperLifetime === true,
     });
     if (entryRefusal) return entryRefusal;
     const confirmedManifest = confirmation
@@ -3601,7 +3604,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // browser state immediately before durable dispatch, not just at click.
         const finalRecheck = await wait(() => recheckAdmission(admitted));
         if (!finalRecheck.ok) {
+          keepAdmission = true;
+          preparationUnanswered = true;
           await undoPreparation();
+          preparationUnanswered = false;
           keepAdmission = false;
           return { status: "blocked", code: finalRecheck.code };
         }
@@ -3610,6 +3616,68 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         } catch {
           keepAdmission = true;
           return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
+        }
+        if (delivery) {
+          keepAdmission = true;
+          const image = await wait(() =>
+            captureHelperImage(source, ensureActive),
+          );
+          const record = readyDigest;
+          if (!image) throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
+          if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          ensureActive();
+          // The engine owns the record, the helper and the proof of what became
+          // of both. Without its answer nothing is known, and nothing is retried.
+          preparationUnanswered = true;
+          readyDigest = null;
+          retained = {
+            ...retained,
+            preparation: undefined,
+            operation: preparing,
+          };
+          const launched = await wait(() =>
+            delivery.launch({
+              slot,
+              version: source.version,
+              buildId: source.buildId,
+              operationId,
+              record,
+              app: image.app,
+              digest: image.digest,
+              pid: String(process.pid),
+              processStart,
+              quit: !!quitContext,
+              ...(!quitContext && options.relaunchPresentation
+                ? { presentation: options.relaunchPresentation }
+                : {}),
+              deadlineMillis: String(
+                quitContext?.deadlineAt ?? Date.now() + LAUNCH_MS,
+              ),
+            }),
+          );
+          if (!launched.ok) throw new Error(launched.code);
+          const { outcome, code } = launched.value;
+          if (outcome === "blocked" && launched.value.record && code) {
+            readyDigest = launched.value.record;
+            retained = {
+              ...retained,
+              operation: null,
+              helper: null,
+              stagedIdentity: undefined,
+            };
+            preparationUnanswered = false;
+            keepAdmission = false;
+            return { status: "blocked", code };
+          }
+          if (outcome !== "accepted")
+            return {
+              status: "unknown",
+              code: code ?? "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            };
+          preparationUnanswered = false;
+          ensureActive();
+          if (!quitContext) options.quit();
+          return { status: "accepted" };
         }
         // Rechecking the browser may yield long enough for an identical
         // directory to replace the application the engine prepared.
@@ -3649,30 +3717,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           preparation: undefined,
           operation: preparing,
         };
-        if (delivery) {
-          const record = readyDigest;
-          readyDigest = null;
-          preparationUnanswered = true;
-          if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          const intent = await wait(() =>
-            delivery.dispatchIntent({
-              slot,
-              version: source.version,
-              buildId: source.buildId,
-              operationId,
-              record,
-            }),
-          );
-          if (!intent.ok) throw new Error(intent.code);
-          readyDigest = intent.value.record;
-          if (!(await wait(readyUnchanged)))
-            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          preparationUnanswered = false;
-        } else {
-          const expected = readyDigest;
-          if (!expected) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          await wait(() => writeReady(ensureActive, expected));
-        }
+        const dispatching = readyDigest;
+        if (!dispatching) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+        await wait(() => writeReady(ensureActive, dispatching));
         let previous = readyDigest;
         const helper = await wait(() =>
           selectUpdateHelper(source, ensureActive),
@@ -3687,29 +3734,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           const expected = previous;
           if (!expected || expected !== readyDigest)
             throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          if (delivery) {
-            const child = retained?.helper;
-            if (!child) throw new Error("UPDATE_HELPER_IDENTITY_UNKNOWN");
-            readyDigest = null;
-            const result = await wait(() =>
-              delivery.recordSpawn({
-                slot,
-                version: source.version,
-                buildId: source.buildId,
-                operationId,
-                record: expected,
-                pid: String(child.pid),
-                ...(child.processStart === null
-                  ? {}
-                  : { processStart: child.processStart }),
-              }),
-            );
-            ensureActive();
-            if (!result.ok) throw new Error(result.code);
-            previous = readyDigest = result.value.record;
-          } else {
-            previous = await wait(() => writeReady(ensureActive, expected));
-          }
+          previous = await wait(() => writeReady(ensureActive, expected));
           if (previous !== readyDigest || !(await wait(readyUnchanged)))
             throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
         };
@@ -3733,9 +3758,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                 : {}),
             }),
             {
-              ...(!supervised && options.helperLifetime
-                ? { lifetime: options.helperLifetime }
-                : {}),
               ...(supervised ? { promotionLease: supervised.transfer } : {}),
               ...(quitContext
                 ? {
@@ -3814,13 +3836,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           if (
             !record ||
             record !== readyDigest ||
-            !(await wait(readyUnchanged)) ||
-            (delivery &&
-              (handoff.status === "refused"
-                ? !retained.helper?.processStart ||
-                  retained.helper.pid !== handoff.operation.pid ||
-                  retained.helper.pid <= 1
-                : retained.helper != null))
+            !(await wait(readyUnchanged))
           )
             return {
               status: "unknown",
@@ -3833,57 +3849,22 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
               ensureActive,
             ),
           );
-          if (delivery) {
-            // Only the owner holding the update root may reclaim the witnessed bundle.
-            preparationUnanswered = true;
-            readyDigest = null;
-            const undone = await wait(() =>
-              delivery.withdrawRefusal({
-                slot,
-                version: source.version,
-                buildId: source.buildId,
-                operationId,
-                record,
-                status: handoff.status,
-                reason: handoff.reason,
-              }),
-            );
-            if (!undone.ok) throw new Error(undone.code);
-            readyDigest = undone.value.record;
-            if (!(await wait(readyUnchanged)))
-              throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+          // No descriptor-backed removal is available until the next engine owner
+          // starts, so the copy stays. A named process proves its own end there.
+          // One that never started has nothing to name, and as a dispatch would
+          // hold the app closed until the Mac restarts: it is a preparation again.
+          if (handoff.status === "not_started") {
             retained = {
               ...retained,
               operation: null,
               helper: null,
-              preparation: undefined,
-              stagedIdentity: undefined,
+              preparation: preparing,
             };
-            preparationUnanswered = false;
-          } else {
-            // No descriptor-backed removal is available until the next engine owner
-            // starts, so the copy stays. A named process proves its own end there.
-            // One that never started has nothing to name, and as a dispatch would
-            // hold the app closed until the Mac restarts: it is a preparation again.
-            if (handoff.status === "not_started") {
-              retained = {
-                ...retained,
-                operation: null,
-                helper: null,
-                preparation: preparing,
-              };
-              await wait(() => writeReady(ensureActive, record));
-            }
-            return {
-              status: "unknown",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            };
+            await wait(() => writeReady(ensureActive, record));
           }
-          operation = null;
-          keepAdmission = false;
           return {
-            status: "blocked",
-            code: helperNoEffectCode(handoff.status),
+            status: "unknown",
+            code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
           };
         }
         // Keep the same operation observable even on an uncertain ACK. No substitute helper.

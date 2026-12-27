@@ -217,6 +217,7 @@ type launchFixture struct {
 	disk      *deliveryrepo.Repo
 	records   *watchedRecords
 	image     *scriptedImage
+	selected  delivery.Image
 	service   *service.Service
 	command   service.LaunchCommand
 	operation release.Operation
@@ -269,6 +270,9 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// Select takes the image of the running build, which every launch names anew.
+func (f *launchFixture) Select(image delivery.Image) { f.selected = image }
+
 func newLaunchFixture(t *testing.T, mode string) *launchFixture {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -306,6 +310,7 @@ func newLaunchFixture(t *testing.T, mode string) *launchFixture {
 	must(t, os.WriteFile(filepath.Join(dir, "mode"), []byte(mode), 0o600))
 	f.command = service.LaunchCommand{
 		UnprepareCommand: service.UnprepareCommand{Root: root, Slot: "/Applications/Farol.app", Version: op.Source.Version, BuildID: op.Source.BuildID, OperationID: op.ID, Record: digest},
+		Image:            delivery.Image{App: "/images/Farol.app", Digest: op.Source.Digest},
 		Desktop:          release.HelperSelfIdentity{PID: 4321, ProcessStart: "Sat Dec 27 09:00:00 2026"}, Until: time.Now().Add(10 * time.Second),
 	}
 	f.probe = func(int) (startProbe, error) { return scriptedProbe{measuredStart}, nil }
@@ -315,7 +320,7 @@ func newLaunchFixture(t *testing.T, mode string) *launchFixture {
 }
 
 func (f *launchFixture) newService() *service.Service {
-	return service.New(service.Dependencies{Records: f.disk, Updates: f.records, Folders: f.disk, Processes: f, Slot: f, Clock: Clock{}, ID: f.disk.ID,
+	return service.New(service.Dependencies{Records: f.disk, Updates: f.records, Folders: f.disk, Processes: f, Slot: f, Clock: Clock{}, ID: f.disk.ID, Image: f,
 		Live: service.Live{Process: f.process, Encode: input.EncodeLive, Account: f, Lifetime: f, Clock: Clock{},
 			Protocols: protocolapp.Binder{Parser: inputapp.NewRequests(input.JSONDecoder{}), Codec: protocol.JSONCodec{}}}})
 }
@@ -326,6 +331,9 @@ func (f *launchFixture) process() client.LiveProcess {
 	p.state.open = func(_ context.Context, running release.Build) (liveImage, error) {
 		if running != f.operation.Source {
 			f.t.Error("image of another build")
+		}
+		if f.selected != f.command.Image {
+			f.t.Error("the helper is not of the captured image")
 		}
 		if f.open != nil {
 			if err := f.open(); err != nil {

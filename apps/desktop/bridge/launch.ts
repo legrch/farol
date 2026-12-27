@@ -68,6 +68,9 @@ export interface NativeCoreLaunch {
   // Produced by the independently verified packaged host. The private Go
   // decoder binds these bytes to this exact profile/build/host/child launch.
   readonly shellMetadata?: Uint8Array;
+  // The desktop launcher's two inherited pipes, the one to write first. The
+  // engine gets them as its descriptors 4 and 5.
+  readonly desktopLifetime?: readonly [number, number];
   readonly onLifecycleObservation?: (
     observation: BackendLifecycleObservation,
   ) => void;
@@ -162,6 +165,7 @@ export function startupArguments(
   if (native?.settingsMutations === true) args.push("--settings-mutations");
   if (native?.stateDirectory !== undefined)
     args.push("--state-directory", native.stateDirectory);
+  if (native?.desktopLifetime) args.push("--desktop-lifetime-fds", "4,5");
   if (codexRead)
     args.push(
       "--codex-read-host",

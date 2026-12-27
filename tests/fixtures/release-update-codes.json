@@ -1,6 +1,6 @@
 {
   "schema": "farol.release-update-codes/1",
-  "note": "ports: a production updater port gives it. desktop: the driver says it for a port's answer. go: the rules put it on a view and a notice gives it back. table: only the scenario table's ports give it.",
+  "note": "ports: a production updater port gives it. desktop: the driver says it for a port's answer. go: the engine says it, in an outcome the desktop only passes on or on a view that a notice gives back. table: only the scenario table's ports give it.",
   "ports": [
     "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED",
     "UPDATE_ADOPTION_BUILD_INELIGIBLE",
@@ -46,7 +46,6 @@
     "UPDATE_HELPER_EXIT_UNCONFIRMED",
     "UPDATE_HELPER_GO_CORE_REQUIRED",
     "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
-    "UPDATE_HELPER_NOT_STARTED",
     "UPDATE_HELPER_REFUSED",
     "UPDATE_INTERRUPTED",
     "UPDATE_INVALID_INSTALLED_VERSION",
@@ -105,6 +104,7 @@
   ],
   "desktop": ["UPDATE_QUIT_PREFERENCE_ACK_MISMATCH"],
   "go": [
+    "UPDATE_HELPER_NOT_STARTED",
     "UPDATE_LATER_OUTCOME_UNKNOWN",
     "UPDATE_LOCAL_IMPORT_UNKNOWN",
     "UPDATE_SKIP_OUTCOME_UNKNOWN"

@@ -13,7 +13,6 @@ import {
   downloadStageIdentityChanged,
   emptyRecoveryOutcome,
   handoffAdmitted,
-  helperNoEffectCode,
   increasingRelease,
   prepareFailureHandoff,
   preparationUnreconciled,
@@ -776,11 +775,6 @@ describe("quit deadline arithmetic", () => {
 });
 
 describe("helper launch outcomes", () => {
-  it("names a confirmed no-effect launch by its own status", () => {
-    expect(helperNoEffectCode("refused")).toBe("UPDATE_HELPER_REFUSED");
-    expect(helperNoEffectCode("not_started")).toBe("UPDATE_HELPER_NOT_STARTED");
-  });
-
   const clean = {
     status: "terminal",
     result: {

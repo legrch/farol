@@ -129,6 +129,10 @@ func TestServeCarriesEveryFlagIntoTheLaunch(t *testing.T) {
 	if s.host != (occurrences{"b", 2}) || s.temp != (occurrences{"/tmp", 1}) {
 		t.Fatal("read flags", s.host, s.temp)
 	}
+	s = &spy{}
+	if code, _ := run(s, shellDescriptor, native("--desktop-lifetime-fds=4,5")...); code != 0 || s.launch.DesktopLifetime != [2]int{4, 5} {
+		t.Fatalf("%d %+v", code, s.launch)
+	}
 	// Defaults stay what they are: an unset flag is not invented.
 	s = &spy{}
 	if code, _ := run(s, shellDescriptor, native()...); code != 0 || *s.launch != (testLaunch{Profile: want.Profile, StartupMode: "normal"}) {
@@ -175,6 +179,8 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		"unclean state":           {args: asked("--state-directory=/state/../state")},
 		"trailing slash state":    {args: asked("--state-directory=/state/")},
 		"control in state":        {args: asked("--state-directory=/st\nate")},
+		"other lifetime fds":      {args: asked("--desktop-lifetime-fds=5,4")},
+		"rootless with lifetime":  {args: []string{"--profile=p", "--desktop-lifetime-fds=4,5"}},
 		"repeated state":          {args: asked("--state-directory=/state", "--state-directory=/state")},
 	} {
 		s := &spy{}

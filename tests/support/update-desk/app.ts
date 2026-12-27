@@ -53,10 +53,7 @@ async function run() {
       announceDrainedQuit: no,
       updateIdleCheckMs: 3_600_000,
       // The launcher that holds a helper beside a quitting app is macOS's.
-      createDesktopHelperLifetime: () => ({
-        available: () => true,
-        retain: nothing,
-      }),
+      desktopLifetimePipes: () => [7, 8],
     },
     environment: {
       buildIdentity: build,

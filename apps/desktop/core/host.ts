@@ -111,6 +111,8 @@ export type DesktopCoreSelection = Readonly<{
   startupPurpose?: "fresh";
   /** Told while the engine's start still reads what it retains. */
   onStartReading?: () => void;
+  /** The desktop launcher's inherited pipes, which the engine takes over. */
+  desktopLifetime?: readonly [number, number];
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -844,6 +846,9 @@ export async function startDesktopGoCore(
       ...(codexRead ? { codexRead } : {}),
       ...(selection.onStartReading
         ? { onStartReading: selection.onStartReading }
+        : {}),
+      ...(selection.desktopLifetime
+        ? { desktopLifetime: selection.desktopLifetime }
         : {}),
       // Go owns the settings document and the live tasks of this directory.
       stateDirectory: selection.stateRoot,

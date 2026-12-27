@@ -451,18 +451,6 @@ export function readinessTimeoutMs(now: number, deadlineAt: number): number {
   return Math.max(1, Math.min(300_000, deadlineAt - now));
 }
 
-// ---------------------------------------------------------------------------
-// Helper launch outcomes
-
-/** A refused or never-started launch with confirmed no effect has one code. */
-export function helperNoEffectCode(
-  status: "refused" | "not_started",
-): "UPDATE_HELPER_REFUSED" | "UPDATE_HELPER_NOT_STARTED" {
-  return status === "refused"
-    ? "UPDATE_HELPER_REFUSED"
-    : "UPDATE_HELPER_NOT_STARTED";
-}
-
 export type HelperLaunchFacts =
   | Readonly<{
       status: "terminal";
