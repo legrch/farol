@@ -10,8 +10,10 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
@@ -607,4 +609,40 @@ func TestOwnedProcessIdentifiesOriginalChild(t *testing.T) {
 			t.Fatalf("measured=%+v err=%v cancelled=%t", identity, err, cancelled)
 		}
 	}
+}
+
+// The child has been reaped. The image measurement reaches the original
+// deadline while cancellation delivery lags behind the clock.
+func TestOwnedProcessRefusesLateMeasurement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := deadlineContext{context.Background(), time.Now().Add(time.Second)}
+		helper := release.HelperSelfIdentity{PID: 123, ProcessStart: "original"}
+		p := NewOwnedProcess(nil)
+		s := p.state
+		s.attempted.Store(true)
+		s.launched, s.identified = true, true
+		s.exit.state = &childExitState{
+			retained: true, reaped: true, done: make(chan struct{}), helper: helper,
+			exit: client.ClosedExit{Helper: helper, Code: new(int)},
+		}
+		close(s.exit.state.done)
+		close(s.started)
+		calls := 0
+		measure := func() error {
+			calls++
+			time.Sleep(time.Second)
+			return nil
+		}
+		got, err := s.waitClosed(ctx, helper, measure)
+		if calls != 1 || ctx.Err() != nil || err == nil || got.Code != nil {
+			t.Fatalf("measurement count %d, exit %+v, error %v", calls, got, err)
+		}
+		if err = p.Join(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		fresh := deadlineContext{context.Background(), time.Now().Add(time.Second)}
+		if _, err = s.waitClosed(fresh, helper, measure); err == nil || calls != 1 {
+			t.Fatal("late exit became available again")
+		}
+	})
 }

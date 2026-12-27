@@ -3,7 +3,6 @@ package updater
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	"io"
 	"os"
 	"os/exec"
@@ -18,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/channel"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	"golang.org/x/sys/unix"
 )
 
@@ -306,6 +306,9 @@ func (p *OwnedProcess) Start(ctx context.Context, target release.Build, files []
 	if err != nil {
 		return release.HelperSelfIdentity{}, fail(s.launched, err)
 	}
+	if err = bound(ctx, until, time.Now); err != nil {
+		return release.HelperSelfIdentity{}, fail(true, err)
+	}
 	s.identified = true
 	return helper, nil
 }
@@ -380,6 +383,13 @@ func (p *OwnedProcess) WaitClosed(ctx context.Context, helper release.HelperSelf
 	if !s.identified {
 		return client.ClosedExit{}, fail(true)
 	}
+	return s.waitClosed(ctx, helper, func() error {
+		return s.image.WithExecutable(ctx, s.target, func(string) error { return nil })
+	})
+}
+
+func (s *ownedProcessState) waitClosed(ctx context.Context, helper release.HelperSelfIdentity, remeasure func() error) (client.ClosedExit, error) {
+	until, _ := ctx.Deadline()
 	exit, err := s.exit.WaitClosed(ctx, helper)
 	if err != nil {
 		return client.ClosedExit{}, err
@@ -387,7 +397,10 @@ func (p *OwnedProcess) WaitClosed(ctx context.Context, helper release.HelperSelf
 	if err = s.joinProbe(ctx); err != nil {
 		return client.ClosedExit{}, fail(true, err)
 	}
-	if err = s.image.WithExecutable(ctx, s.target, func(string) error { return nil }); err != nil {
+	if err = remeasure(); err != nil {
+		return client.ClosedExit{}, fail(true, err)
+	}
+	if err = bound(ctx, until, time.Now); err != nil {
 		return client.ClosedExit{}, fail(true, err)
 	}
 	return exit, nil
