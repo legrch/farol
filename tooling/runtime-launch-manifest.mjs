@@ -278,7 +278,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-route-proxy",
-      "apps/engine/modules/task/infra/clients/codex/connection.go",
+      "apps/engine/modules/task/infra/clients/codex/session.go",
       "connection.start",
       "go.Command",
       "c.host.Executable",
