@@ -14,10 +14,13 @@ import (
 
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	computercap "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
@@ -83,11 +86,21 @@ func ReleaseInitiator() *updaternative.Initiator {
 
 func releaseDrain(ctx context.Context, state string, current func() error) (updaternative.ComputerDrain, error) {
 	root := computerAuthority(state)
-	files, err := fencerepo.ForDrain(root, current)
+	members, err := lifecyclerepo.New(root)
 	if err != nil {
 		return nil, err
 	}
-	return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
+	claim, err := members.ClaimClosed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
+		files, err := fencerepo.ForDrain(root, func() error { return errors.Join(current(), check()) })
+		if err != nil {
+			return nil, err
+		}
+		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
+	})
 }
 
 // ReleaseWorkReaders composes only the pure decoders of the saved records.
