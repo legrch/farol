@@ -768,7 +768,16 @@ The adapter requires the caller to record the exact private recovery location
 before spawning the child. A deadline can make the result unknown while that
 child is still running. The caller retains the target resources until
 `settled`, which reports the end of the loan only. Neither a timeout nor a
-late reply authorizes a second launch. These checks cover the proposed
+late reply authorizes a second launch.
+
+The private child reply binds the operation to the recovery ID from the
+original request and the digest of the saved profile. Go checks the captured
+directory under its original parent and verifies the saved contents after
+the helper exits. The supervisor reports the pair as verified only after
+the exact reply, process exit and cleanup all succeed. It keeps the location
+and digest out of the public result. A partial copy and a complete copy with
+a lost reply both remain unconfirmed. Recovery must use the recorded location
+for this attempt, never the newest directory. These checks cover the proposed
 handoff. The existing external entry still uses the controller below.
 
 One private, hash-bound selection names the exact source, target, manifest and
