@@ -14,17 +14,11 @@ import (
 // seen keeps the command a change reached the owner as.
 type seen struct {
 	change *service.ChangeCommand
-	route  *service.RouteCommand
 }
 
 func (s *seen) Change(_ context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
 	s.change = &c
 	return &service.ChangeResult{Outcome: service.Outcome{Status: service.Done}}, nil
-}
-
-func (s *seen) Route(_ context.Context, c service.RouteCommand) (*service.RouteResult, error) {
-	s.route = &c
-	return &service.RouteResult{Outcome: service.Outcome{Status: service.Done}}, nil
 }
 
 func TestCommandRefusesBeforeTheOwner(t *testing.T) {

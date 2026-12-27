@@ -132,7 +132,7 @@ func (m *machine) verify() {
 }
 
 // route approves the folder's Git history, which takes a checked folder and asks
-// for another check, and then the route to Codex for that long.
+// for another check, and then saves the route to Codex for that long.
 func (m *machine) route(lifetime time.Duration) {
 	m.t.Helper()
 	m.verify()
@@ -142,11 +142,44 @@ func (m *machine) route(lifetime time.Duration) {
 	device, inode := identity(m)
 	rooted := map[string]any{"device": device, "inode": inode}
 	approved := time.Now().UTC()
-	m.decide("host.configure-codex-tasks", "codexRoute", map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
+	m.seed(map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
 		"workspaceId": m.folder, "projectId": m.projectID, "projectRoot": m.project, "projectIdentity": rooted, "writerIdentity": rooted,
 		"gitCommonDirectory": m.project + "/.git", "execution": map[string]any{"sandbox": "workspace-write", "approvalPolicy": "on-request"}, "harness": "codex",
 		"computerGeneration": held.Computer.Generation, "hostGeneration": held.NativeHosts.Generation,
 		"approvedAt": approved.Format(instant), "expiresAt": approved.Add(lifetime).UnixMilli()})
+}
+
+// seed saves an approved route as its one writer would, which proves it against
+// a Codex that this harness is not: into the document under its next revision,
+// while no engine runs. The next engine is started on it.
+func (m *machine) seed(route map[string]any) {
+	m.t.Helper()
+	m.engine.retire()
+	decoded := func(raw []byte) *document.Object {
+		m.t.Helper()
+		value, err := document.Decode(raw)
+		must(m.t, err)
+		made, ok := value.(*document.Object)
+		if !ok {
+			m.t.Fatal("no object: ", string(raw))
+		}
+		return made
+	}
+	raw, err := os.ReadFile(m.at("state/config.json"))
+	must(m.t, err)
+	held := decoded(raw)
+	told, err := json.Marshal(route)
+	must(m.t, err)
+	next := held.With("nativeHosts.taskRoute", decoded(told)).With("revision", held.Count("revision")+1)
+	must(m.t, os.WriteFile(m.at("state/config.json"), document.File(next), 0600))
+	m.start()
+	m.engine.push()
+	m.publish()
+	// What the desktop checks by itself is kept by no settings. An engine that
+	// serves no handoff takes none.
+	if m.rights != "" {
+		m.proves()
+	}
 }
 
 type saved struct {

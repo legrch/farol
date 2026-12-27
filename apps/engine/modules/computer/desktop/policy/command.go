@@ -17,7 +17,6 @@ import (
 // Writes is the owner of the document as a change reaches it.
 type Writes interface {
 	Change(context.Context, service.ChangeCommand) (*service.ChangeResult, error)
-	Route(context.Context, service.RouteCommand) (*service.RouteResult, error)
 }
 
 // Run makes one parsed change.
@@ -31,9 +30,6 @@ type Asked struct {
 	// BuildID is the running build, which no request names.
 	BuildID string
 }
-
-// routeKind approves one Task route.
-const routeKind = "codexRoute"
 
 // ruled are the kinds a domain rule decides, with what each asks of the write.
 var ruled = map[string]func(*service.ChangeCommand){
@@ -130,7 +126,7 @@ func onto(object *document.Object, into any) error {
 func Command(asked Asked) (Run, error) {
 	option, isRule := ruled[asked.Kind]
 	edit := edits[asked.Kind]
-	if !isRule && edit == nil && asked.Kind != routeKind {
+	if !isRule && edit == nil {
 		return nil, errInput
 	}
 	value, err := document.Decode(asked.Input)
@@ -140,15 +136,6 @@ func Command(asked Asked) (Run, error) {
 	input, err := document.Input(asked.Kind, value)
 	if err != nil {
 		return nil, errInput
-	}
-	if asked.Kind == routeKind {
-		return func(ctx context.Context, owner Writes) (service.Outcome, error) {
-			result, err := owner.Route(ctx, service.RouteCommand{Route: input, Revision: asked.Revision, Now: asked.Now})
-			if err != nil {
-				return service.Outcome{}, err
-			}
-			return result.Outcome, nil
-		}, nil
 	}
 	var command service.ChangeCommand
 	if isRule {
@@ -183,11 +170,6 @@ func (d *decided) Change(_ context.Context, command service.ChangeCommand) (*ser
 		d.change = command.Edit
 	}
 	return &service.ChangeResult{}, nil
-}
-
-func (d *decided) Route(_ context.Context, command service.RouteCommand) (*service.RouteResult, error) {
-	d.change = service.Routed(command.Route)
-	return &service.RouteResult{}, nil
 }
 
 // Decided is what a change makes of a document, without the revision it was

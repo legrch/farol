@@ -369,7 +369,7 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 		if len(d.step.A) > 1 {
 			d.arg(1, &revision)
 		}
-		return "codexRoute", raw(0), revision
+		return routeRow, raw(0), revision
 	case "recordComputerVerification":
 		var observed struct{ ExpectedRevision *uint64 }
 		d.arg(2, &observed)
@@ -404,6 +404,9 @@ func (d *desktop) command() policy.Run {
 	}
 	if run, ok := d.retiredRun(kind, input, now); ok {
 		return run
+	}
+	if kind == routeRow {
+		return d.routed(input, revision, now)
 	}
 	run, err := policy.Command(policy.Asked{Kind: kind, Now: now, Revision: revision, Input: input})
 	if err != nil {
@@ -586,7 +589,7 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	}
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
-	if kind, _, _ := d.shape(); admission.Applied(kind) && len(d.step.E) > 0 {
+	if kind, _, _ := d.shape(); (admission.Applied(kind) || kind == routeRow) && len(d.step.E) > 0 {
 		ctx = service.ByOwner(ctx)
 		d.keeps(ctx)
 	}
@@ -617,10 +620,6 @@ func (j judged) Change(ctx context.Context, command service.ChangeCommand) (*ser
 	j.d.arg(1, &complete)
 	command.Proof = func(*document.Object) bool { return complete }
 	return j.d.service.Change(ctx, command)
-}
-
-func (j judged) Route(ctx context.Context, command service.RouteCommand) (*service.RouteResult, error) {
-	return j.d.service.Route(ctx, command)
 }
 
 // status is what a recorded answer means: a call the desktop refused after the

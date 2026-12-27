@@ -44,7 +44,7 @@ func TestOneChangeIsMadeOverTheSavedFile(t *testing.T) {
 	if err != nil || !bytes.Contains(saved, []byte(`"Study"`)) {
 		t.Fatal(string(saved), err)
 	}
-	for _, input := range []string{rename + `,"revision":99}`, `{"kind":"forget","input":"{}"}`} {
+	for _, input := range []string{rename + `,"revision":99}`, `{"kind":"forget","input":"{}"}`, `{"kind":"codexRoute","input":"{}"}`} {
 		if got := ask(input); !strings.Contains(got, `"refused"`) {
 			t.Fatal(input, got)
 		}
