@@ -38,3 +38,9 @@ func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 func rootFromWire(r wire.TaskRoot) domain.CodexRoot {
 	return domain.CodexRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 }
+
+// Shapes is the desktop wire's own list of forms.
+type Shapes struct{}
+
+// Valid says whether a JSON value has the named form.
+func (Shapes) Valid(name string, raw []byte) bool { return wire.Validate(name, raw) == nil }

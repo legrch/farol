@@ -32,3 +32,9 @@ type AuditDetails struct{ Command, Stdout, Stderr AuditExcerpt }
 type AuditCodec interface {
 	Size(AuditDetails) (int, error)
 }
+
+// Shapes knows the closed forms of the desktop wire by name.
+type Shapes interface {
+	// Valid says whether a JSON value has the named form.
+	Valid(name string, raw []byte) bool
+}
