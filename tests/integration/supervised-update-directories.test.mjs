@@ -23,8 +23,11 @@ vi.mock("node:fs", async (load) => {
     ...actual,
     openSync: vi.fn(actual.openSync),
     closeSync: vi.fn(actual.closeSync),
+    fstatSync: vi.fn(actual.fstatSync),
   };
 });
+
+const actual = await vi.importActual("node:fs");
 
 // Disposable directories only. No Go command or installed profile is involved.
 describe("closed update directory ownership", () => {
@@ -34,7 +37,24 @@ describe("closed update directory ownership", () => {
   const invalid = /^UPDATE_CLOSED_DIRECTORIES_INVALID$/u;
   const unknown = /^UPDATE_CLOSED_RESULT_UNKNOWN$/u;
 
+  const closed = [];
+  let originalPrivate;
+  let originalRecovery;
+
+  function identity(stat) {
+    return { dev: stat.dev, ino: stat.ino };
+  }
+
+  function closeDirectory(fd) {
+    const original = identity(actual.fstatSync(fd, { bigint: true }));
+    actual.closeSync(fd);
+    closed.push({ fd, ...original });
+  }
+
   beforeEach(() => {
+    closed.length = 0;
+    closeSync.mockClear().mockImplementation(closeDirectory);
+    fstatSync.mockReset();
     root = mkdtempSync(
       join(realpathSync.native(tmpdir()), "closed-directories-"),
     );
@@ -42,15 +62,16 @@ describe("closed update directory ownership", () => {
     recoveryParent = join(root, "recovery");
     mkdirSync(privateDirectory, { mode: 0o700 });
     mkdirSync(recoveryParent, { mode: 0o700 });
+    originalPrivate = identity(statSync(privateDirectory, { bigint: true }));
+    originalRecovery = identity(statSync(recoveryParent, { bigint: true }));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   function expectClosed({ privateFD, recoveryFD, check }) {
-    for (const fd of [privateFD, recoveryFD]) {
-      expect(() => fstatSync(fd)).toThrow(
-        expect.objectContaining({ code: "EBADF" }),
-      );
-    }
+    expect(closeSync).toHaveBeenCalledTimes(2);
+    expect(closed).toHaveLength(2);
+    expect(closed).toContainEqual({ fd: privateFD, ...originalPrivate });
+    expect(closed).toContainEqual({ fd: recoveryFD, ...originalRecovery });
     expect(check).toThrow(unknown);
   }
 
@@ -83,6 +104,21 @@ describe("closed update directory ownership", () => {
       await expect(operation).resolves.toBe("done");
     }
     expect(use).toHaveBeenCalledOnce();
+    expectClosed(pins);
+  });
+
+  it("recognizes a closed pin when another directory reuses its number", async () => {
+    const pins = await withClosedDirectories(
+      privateDirectory,
+      recoveryParent,
+      (pins) => pins,
+    );
+    // Simulate reuse without opening or closing a replacement descriptor.
+    const replacement = statSync(root, { bigint: true });
+    fstatSync.mockImplementation((fd, options) =>
+      fd === pins.privateFD ? replacement : actual.fstatSync(fd, options),
+    );
+    expect(fstatSync(pins.privateFD, { bigint: true })).toBe(replacement);
     expectClosed(pins);
   });
 
@@ -140,7 +176,6 @@ describe("closed update directory ownership", () => {
   it.each([false, true])(
     "closes the first pin once if the second open fails, uncertain cleanup %s",
     async (uncertain) => {
-      const actual = await vi.importActual("node:fs");
       let held;
       openSync
         .mockImplementationOnce((...args) => {
@@ -150,10 +185,9 @@ describe("closed update directory ownership", () => {
         .mockImplementationOnce(() => {
           throw new Error(recoveryParent);
         });
-      closeSync.mockClear();
       if (uncertain)
         closeSync.mockImplementationOnce((fd) => {
-          actual.closeSync(fd);
+          closeDirectory(fd);
           throw new Error(privateDirectory);
         });
       const use = vi.fn();
@@ -162,9 +196,7 @@ describe("closed update directory ownership", () => {
       ).rejects.toThrow(uncertain ? unknown : invalid);
       expect(use).not.toHaveBeenCalled();
       expect(closeSync).toHaveBeenCalledExactlyOnceWith(held);
-      expect(() => fstatSync(held)).toThrow(
-        expect.objectContaining({ code: "EBADF" }),
-      );
+      expect(closed).toEqual([{ fd: held, ...originalPrivate }]);
     },
   );
 

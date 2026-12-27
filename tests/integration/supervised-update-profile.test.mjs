@@ -100,7 +100,7 @@ it.each([1, 2])(
     const original = fs.readFileSync(marker);
     const { dev, ino } = fs.lstatSync(marker, { bigint: true });
     const opened = vi.spyOn(fs, "openSync");
-    const release = vi.spyOn(fs, "closeSync");
+    const release = watchMarkerClose();
     const owner = qualifyClosedProfile();
     const fd = retainedMarker(opened);
     const expected = createHash("sha256")
@@ -124,13 +124,13 @@ it.each([1, 2])(
       code: "PROFILE_LAUNCH_CONSUMED",
     });
     expect(fs.fstatSync(fd, { bigint: true })).toMatchObject({ dev, ino });
-    expect(release).not.toHaveBeenCalledWith(fd);
+    expect(release.spy).not.toHaveBeenCalledWith(fd);
     expect(beforeSpawn).toHaveBeenCalledTimes(1);
     expect(close).not.toHaveBeenCalled();
     const closed = owner.close();
     expect(closed).toEqual({ state: "closed" });
     expect(owner.close()).toBe(closed);
-    expectReleasedOnce(release, fd);
+    expectReleasedOnce(release, fd, { dev, ino });
     expect(close).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync(marker)).toEqual(original);
     expect(fs.readdirSync(path.join(root, "computer"))).toEqual([]);
@@ -344,11 +344,23 @@ function retainedMarker(opened) {
   return opened.mock.results[index].value;
 }
 
-function expectReleasedOnce(release, fd) {
-  expect(release.mock.calls.filter(([value]) => value === fd)).toHaveLength(1);
-  expect(() => fs.fstatSync(fd)).toThrow(
-    expect.objectContaining({ code: "EBADF" }),
-  );
+// The OS can reuse a closed descriptor before the next assertion runs.
+function watchMarkerClose() {
+  const closeFile = fs.closeSync;
+  const closed = [];
+  const spy = vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+    const { dev, ino } = fs.fstatSync(fd, { bigint: true });
+    closeFile(fd);
+    closed.push({ fd, dev, ino });
+  });
+  return { spy, closed };
+}
+
+function expectReleasedOnce({ spy, closed }, fd, identity) {
+  expect(spy.mock.calls.filter(([value]) => value === fd)).toHaveLength(1);
+  expect(closed.filter((entry) => entry.fd === fd)).toEqual([
+    { fd, ...identity },
+  ]);
 }
 
 it("refuses a marker swapped during remember before the supervisor can spawn", async () => {
@@ -388,7 +400,7 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
   const run = await prepareClosedUpdate({ expected });
   const { dev, ino } = fs.lstatSync(marker, { bigint: true });
   const opened = vi.spyOn(fs, "openSync");
-  const release = vi.spyOn(fs, "closeSync");
+  const release = watchMarkerClose();
   const remember = vi.fn(() => {
     replaceMarker();
     return true;
@@ -408,7 +420,7 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
   expect(beforeSpawn).not.toHaveBeenCalled();
   expect(launch.spawn).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
-  expectReleasedOnce(release, retainedMarker(opened));
+  expectReleasedOnce(release, retainedMarker(opened), { dev, ino });
 });
 
 it("releases the descriptor on refusal even when the bridge loses custody", () => {
