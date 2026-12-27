@@ -1,0 +1,167 @@
+// Only the package-content verifier is synthetic. The host frame, inherited
+// descriptors, command parser and terminal pipe cross real process boundaries.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { mock } from "node:test";
+import { treeDigest } from "../../../../tooling/artifact-digest.mjs";
+import { createBuildIdentity } from "../../../../tooling/build-identity-contract.mjs";
+
+const [binary, root] = process.argv.slice(2);
+const build = createBuildIdentity({
+  version: "0.1.1-owner.beta.1",
+  buildVersion: "2",
+  updateChannel: "github-owner-beta",
+  sourceCommit: "a".repeat(40),
+  sourceTreeDigest: "b".repeat(64),
+  sourceDirty: false,
+  builtAt: "2026-01-01T00:00:00.000Z",
+});
+const core = {
+  schema: "farol-core-artifact/1",
+  build: {
+    buildId: build.buildId,
+    sourceSHA: build.sourceCommit,
+    sourceTreeDigest: build.sourceTreeDigest,
+    platform: { goos: "darwin", goarch: "arm64" },
+  },
+  binary: { path: "farol-backend", size: 64, sha256: "c".repeat(64) },
+};
+let observations = 0;
+mock.module("../../../../tooling/verify-package-content.mjs", {
+  exports: {
+    verifyPackageContent: async ({ artifact, onVerifiedGoCore }) => {
+      observations++;
+      onVerifiedGoCore({ core, identity: build });
+      return { ...artifact, signing: "unsigned", notarized: false };
+    },
+  },
+});
+const { captureSupervisedUpdateResources } =
+  await import("../../../../tooling/supervised-update-resources.mjs");
+const application = path.join(root, "test package", "Farol.app");
+const artifactFile = path.join(root, "test package", "artifact.json");
+const privateDirectory = path.join(root, "private");
+const recoveryParent = path.join(root, "recovery");
+for (const dir of [application, privateDirectory, recoveryParent])
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+await fs.writeFile(path.join(application, "sample"), "synthetic package\n", {
+  mode: 0o600,
+});
+const expected = {
+  version: build.version,
+  buildVersion: build.buildVersion,
+  buildId: build.buildId,
+  sourceCommit: build.sourceCommit,
+  sourceTreeDigest: build.sourceTreeDigest,
+  artifactSha256: await treeDigest(application),
+};
+await fs.writeFile(
+  artifactFile,
+  JSON.stringify({ ...build, ...expected, schema: 7 }, null, 2) + "\n",
+  { mode: 0o600 },
+);
+const resources = await captureSupervisedUpdateResources({
+  artifactFile,
+  appPath: application,
+  expected,
+});
+const source = {
+  version: "0.1.0-owner.beta.1",
+  buildId: "1".repeat(64),
+  digest: "2".repeat(64),
+};
+const manifest = {
+  schema: "farol.github-release/1",
+  repository: "legrch/farol",
+  channel: "owner-beta",
+  product: "Farol",
+  bundleId: build.bundleId,
+  ...expected,
+  archiveSha256: "d".repeat(64),
+  archiveName: "Farol-0.1.1-owner.beta.1-darwin-arm64.zip",
+  archiveSize: 123,
+  platform: "darwin",
+  arch: "arm64",
+  signing: "unsigned",
+  notarized: false,
+  sourceDirty: false,
+};
+const request = {
+  expectedSource: source,
+  archivePath: path.join(root, manifest.archiveName),
+  manifest,
+  privateDirectory,
+  recoveryParent,
+};
+const profile = await fs.stat(root, { bigint: true });
+const args = [
+  "-test.run=^TestClosedHostTransport$",
+  "--",
+  "closed-host-child",
+  "--profile",
+  "fixture",
+  "--profile-root",
+  root,
+  "--profile-device",
+  String(profile.dev),
+  "--profile-inode",
+  String(profile.ino),
+  "--expected-build",
+  build.buildId,
+];
+const scratch = await fs.open(privateDirectory, "r");
+try {
+  const recovery = await fs.open(recoveryParent, "r");
+  try {
+    let calls = 0;
+    const launch = async ({ frame, applicationFD, metadataFD }) => {
+      calls++;
+      const child = spawn(binary, args, {
+        cwd: root,
+        stdio: [
+          "ignore",
+          "pipe",
+          "inherit",
+          "pipe",
+          applicationFD,
+          metadataFD,
+          scratch.fd,
+          recovery.fd,
+        ],
+        timeout: 10000,
+      });
+      const closed = once(child, "close");
+      const chunks = [];
+      child.stdout.on("data", (chunk) => chunks.push(chunk));
+      child.stdio[3].end(frame);
+      const [code, signal] = await closed;
+      assert.equal(signal, null);
+      assert.equal(code, 0);
+      const line = Buffer.concat(chunks).toString("utf8");
+      assert.match(line, /^[^\n]+\n$/u);
+      assert.deepEqual(JSON.parse(line), {
+        schema: "farol.closed-update-result/1",
+        status: "verified_closed",
+        operationId: "3".repeat(32),
+        buildId: expected.buildId,
+        artifactSha256: expected.artifactSha256,
+      });
+    };
+    await resources.withClosedUpdate(request, launch);
+    await assert.rejects(
+      resources.withClosedUpdate(request, launch),
+      /SELECTION_SPENT/u,
+    );
+    assert.equal(calls, 1);
+    assert.equal(observations, 3);
+    assert.ok((await scratch.stat()).isDirectory());
+    assert.ok((await recovery.stat()).isDirectory());
+  } finally {
+    await recovery.close();
+  }
+} finally {
+  await scratch.close();
+}

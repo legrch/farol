@@ -521,6 +521,169 @@ async function closedPackage() {
   return { f, build, core, resources: await capture(f) };
 }
 
+function updateRequest(f) {
+  return {
+    expectedSource: {
+      version: "0.1.0-owner.beta.1",
+      buildId: "a".repeat(64),
+      digest: "e".repeat(64),
+    },
+    archivePath: path.join(f.root, "candidate.zip"),
+    manifest: {
+      schema: "farol.github-release/1",
+      repository: "legrch/farol",
+      channel: "owner-beta",
+      product: "Farol",
+      bundleId: "io.github.legrch.farol",
+      ...f.expected,
+      archiveSha256: "f".repeat(64),
+      archiveName: "Farol-" + f.expected.version + "-darwin-arm64.zip",
+      archiveSize: 123,
+      platform: "darwin",
+      arch: "arm64",
+      signing: "unsigned",
+      notarized: false,
+      sourceDirty: false,
+    },
+    privateDirectory: path.join(f.root, "private"),
+    recoveryParent: path.join(f.root, "recovery"),
+  };
+}
+
+describe("closed update transport (mocked verifier, no process launch)", () => {
+  it("snapshots one frame before awaiting verification and lends the original descriptors", async () => {
+    const { f, resources, build, core } = await closedPackage();
+    const request = updateRequest(f);
+    const expected = structuredClone(request);
+    const id = (s) => ({ device: String(s.dev), inode: String(s.ino) });
+    const app = await fs.lstat(f.appPath, { bigint: true });
+    const metadata = await fs.lstat(f.artifactFile, { bigint: true });
+    const use = vi.fn(async (item) => {
+      expect(Object.isFrozen(item)).toBe(true);
+      expect(item.goCoreBuild).toEqual(build);
+      expect(item.goCoreArtifact).toEqual(core);
+      expect(id(fstatSync(item.applicationFD, { bigint: true }))).toEqual(
+        id(app),
+      );
+      expect(id(fstatSync(item.metadataFD, { bigint: true }))).toEqual(
+        id(metadata),
+      );
+      expect(typeof item.frame).toBe("string");
+      expect(JSON.parse(item.frame)).toEqual({
+        schema: "farol.closed-update/1",
+        selection: {
+          schema: "farol.closed-package/1",
+          appPath: f.appPath,
+          appIdentity: id(app),
+          artifactFile: f.artifactFile,
+          artifactIdentity: id(metadata),
+          metadataSha256: resources.metadataSha256,
+          expected: f.expected,
+        },
+        ...expected,
+      });
+      return "complete";
+    });
+    const pending = resources.withClosedUpdate(request, use);
+    request.expectedSource.digest = "0".repeat(64);
+    request.manifest.version = "different";
+    request.archivePath = "/different";
+    request.replaceReady = true;
+    await expect(resources.withClosedPackage(use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    await expect(pending).resolves.toBe("complete");
+    await expect(resources.withClosedUpdate(expected, use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    expect(use).toHaveBeenCalledTimes(1);
+    expect(verifyPackageContent).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["replaceReady", { replaceReady: {} }],
+    ["selection", { selection: {} }],
+    ["symbol", { [Symbol("extra")]: true }],
+    ["missing path", { archivePath: undefined }],
+    ["noncanonical archive", { archivePath: "/archive/../other" }],
+    ["relative private directory", { privateDirectory: "private" }],
+    ["NUL in recovery parent", { recoveryParent: "/recovery\0" }],
+    ["array", { manifest: [] }],
+    ["stringified manifest", { manifest: "{}" }],
+    ["non-finite number", { manifest: { archiveSize: Infinity } }],
+    ["serialization hook", { manifest: { toJSON: () => ({}) } }],
+    ["oversized UTF-8 frame", { manifest: { version: "é".repeat(32768) } }],
+  ])(
+    "spends the loan without calling the launcher for %s",
+    async (_, fields) => {
+      const { f, resources } = await closedPackage();
+      const request = { ...updateRequest(f), ...fields };
+      const use = vi.fn();
+      await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
+        /SUPERVISED_RESOURCES_(REQUEST|PATH)/u,
+      );
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+      expect(verifyPackageContent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refuses hidden fields, malformed source records and accessors without evaluating them", async () => {
+    const { f, resources } = await closedPackage();
+    const request = updateRequest(f);
+    const get = vi.fn();
+    const use = vi.fn();
+    const hidden = Object.defineProperty({ ...request }, "launch", {
+      value: true,
+    });
+    const extra = { ...request.expectedSource, extra: true };
+    const numeric = { ...request.expectedSource, version: 2 };
+    const accessor = Object.defineProperty({ ...request.manifest }, "version", {
+      get,
+    });
+    for (const invalid of [
+      hidden,
+      { ...request, expectedSource: extra },
+      { ...request, expectedSource: numeric },
+      { ...request, manifest: accessor },
+    ]) {
+      const observation = await capture(f);
+      await expect(observation.withClosedUpdate(invalid, use)).rejects.toThrow(
+        "REQUEST_INVALID",
+      );
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(use).not.toHaveBeenCalled();
+    await resources.withClosedPackage(use);
+    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    expect(use).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves refusal before entry and unknown after a lost response", async () => {
+    const { f, resources } = await closedPackage();
+    const stale = await capture(f);
+    const use = vi.fn(() => {
+      throw new Error("lost reply");
+    });
+    const request = updateRequest(f);
+    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
+      "SELECTION_UNKNOWN",
+    );
+    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    await fs.appendFile(f.artifactFile, " ");
+    await expect(stale.withClosedUpdate(request, use)).rejects.toThrow(
+      "ARTIFACT_CHANGED",
+    );
+    expect(use).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("one closed package loan (mocked verifier, no process launch)", () => {
   it("uses only the verifier's original declaration, claims, paths and borrowed identities", async () => {
     const { f, build, core, resources } = await closedPackage();

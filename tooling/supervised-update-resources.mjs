@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { TextDecoder } from "node:util";
+import { TextDecoder, types } from "node:util";
 import { treeDigest } from "./artifact-digest.mjs";
 import { GO_PACKAGE_SCHEMA, PRODUCT_APP_NAME } from "./package-layout.mjs";
 import { selectSupervisedGoCore } from "./supervised-update-go-core.mjs";
@@ -43,6 +43,82 @@ function canonicalPath(value) {
     "PATH_INVALID",
   );
   return value;
+}
+
+// The launcher supplies flat JSON records. Never invoke accessors or serialization
+// hooks, or silently omit additional authority from the request.
+function plainRecord(value, keys) {
+  requireValue(
+    value !== null &&
+      typeof value === "object" &&
+      !types.isProxy(value) &&
+      [Object.prototype, null].includes(Object.getPrototypeOf(value)),
+    "REQUEST_INVALID",
+  );
+  const names = Reflect.ownKeys(value);
+  requireValue(
+    !keys ||
+      (names.length === keys.length &&
+        keys.every((key) => names.includes(key))),
+    "REQUEST_INVALID",
+  );
+  for (const name of names) {
+    const field = Object.getOwnPropertyDescriptor(value, name);
+    requireValue(
+      typeof name === "string" && field.enumerable && "value" in field,
+      "REQUEST_INVALID",
+    );
+  }
+  return value;
+}
+
+function closedUpdateFrame(selection, request) {
+  const {
+    expectedSource,
+    archivePath,
+    manifest,
+    privateDirectory,
+    recoveryParent,
+  } = plainRecord(request, [
+    "expectedSource",
+    "archivePath",
+    "manifest",
+    "privateDirectory",
+    "recoveryParent",
+  ]);
+  const source = plainRecord(expectedSource, ["version", "buildId", "digest"]);
+  requireValue(
+    typeof source.version === "string" &&
+      source.version.length > 0 &&
+      source.version.length <= 128 &&
+      typeof source.buildId === "string" &&
+      SHA256.test(source.buildId) &&
+      typeof source.digest === "string" &&
+      SHA256.test(source.digest),
+    "REQUEST_INVALID",
+  );
+  // Go admits the release manifest. Check only its wire shape and prevent
+  // lossy coercion or nested executable values before the first await.
+  requireValue(
+    Object.values(plainRecord(manifest)).every(
+      (value) =>
+        typeof value === "string" ||
+        typeof value === "boolean" ||
+        Number.isSafeInteger(value),
+    ),
+    "REQUEST_INVALID",
+  );
+  const frame = JSON.stringify({
+    schema: "farol.closed-update/1",
+    selection,
+    expectedSource: source,
+    archivePath: canonicalPath(archivePath),
+    manifest,
+    privateDirectory: canonicalPath(privateDirectory),
+    recoveryParent: canonicalPath(recoveryParent),
+  });
+  requireValue(Buffer.byteLength(frame) <= 65536, "REQUEST_SIZE");
+  return frame;
 }
 
 function expectedClaims(value) {
@@ -328,7 +404,7 @@ export async function captureSupervisedUpdateResources({
   // The trusted launcher borrows both originals until its child is finished.
   // This record carries observations, never a request, lease or permission.
   // No caller-supplied declaration or path can replace the verified selection.
-  async function withClosedPackage(use) {
+  async function lend(use, update) {
     requireValue(!lent, "SELECTION_SPENT");
     lent = true;
     requireValue(
@@ -347,7 +423,7 @@ export async function captureSupervisedUpdateResources({
       device: String(dev),
       inode: String(ino),
     });
-    const selection = JSON.stringify({
+    const selected = {
       schema: "farol.closed-package/1",
       appPath: app,
       appIdentity: describe(retained.root),
@@ -355,8 +431,12 @@ export async function captureSupervisedUpdateResources({
       artifactIdentity: describe(retained.artifactRead.info),
       metadataSha256,
       expected: claims,
-    });
+    };
+    const selection = JSON.stringify(selected);
     requireValue(Buffer.byteLength(selection) <= 32768, "SELECTION_SIZE");
+    const transport = update
+      ? { frame: closedUpdateFrame(selected, update.request) }
+      : { selection };
     let application, metadata;
     let entered = false;
     try {
@@ -382,7 +462,7 @@ export async function captureSupervisedUpdateResources({
           Object.freeze({
             applicationFD: application.fd,
             metadataFD: metadata.fd,
-            selection,
+            ...transport,
             ...core,
           }),
         );
@@ -409,7 +489,12 @@ export async function captureSupervisedUpdateResources({
     app,
     artifact: retained.artifact,
     metadataSha256,
-    withClosedPackage,
+    withClosedPackage(use) {
+      return lend(use);
+    },
+    withClosedUpdate(request, use) {
+      return lend(use, { request });
+    },
     // `{ core, identity }` from the verified package, or null without a core.
     goCore: retained.goCore,
     verify() {
