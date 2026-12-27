@@ -1,0 +1,142 @@
+package updater
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+)
+
+// Sender is the parent of an explicitly requested closed update. A successful
+// exchange authorizes waiting for this child only. It cannot certify installation.
+type Sender struct {
+	Protocols capability.ClosedProtocols
+	Checks    capability.ClosedChecks
+	Exchange  client.OwnedExchange
+}
+
+// SendCommand carries the exact durable dispatch digest and serialized request.
+type SendCommand struct {
+	Session *updaterdomain.ClosedCommand
+	Input   []byte
+	Record  string
+}
+
+type SendResult struct {
+	Record string
+	Helper release.HelperSelfIdentity
+}
+
+func recordDigest(d string) bool {
+	if len(d) != 64 {
+		return false
+	}
+	for _, b := range d {
+		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Send consumes the original closure before the first call out. The only two
+// writes before request exposure form a digest chain starting at dispatch.
+func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, err error) {
+	session := cmd.Session
+	closure, ok := session.BeginHandoff()
+	if !ok {
+		return nil, fail(false)
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			result, err = nil, fail(true, panicOf(p))
+		}
+		if !session.EndHandoff(err == nil && result != nil) && err == nil {
+			result, err = nil, fail(true)
+		}
+	}()
+	if ctx == nil || ctx.Err() != nil || s.Protocols == nil || s.Checks == nil || s.Exchange == nil || !recordDigest(cmd.Record) || len(cmd.Input) == 0 || len(cmd.Input) > 8192 {
+		return nil, fail(false)
+	}
+	input := append([]byte(nil), cmd.Input...)
+	protocol, err := s.Protocols.BindClosed(ctx, append([]byte(nil), input...))
+	if err != nil || protocol == nil {
+		return nil, fail(false, err)
+	}
+	r, err := protocol.Request(ctx)
+	if err != nil || !closedValid(r) || r.RelaunchPresentation != nil || *r.Predecessor != closure.Receipt ||
+		r.PID != closure.Desktop.PID || r.ProcessStart != closure.Desktop.ProcessStart || r.PID <= 1 || r.ProcessStart == "" ||
+		r.StagedIdentity.Device == "" || r.StagedIdentity.Inode == "" || r.StagedBirth == "" {
+		return nil, fail(false, err)
+	}
+	op := release.Operation{ID: r.OperationID, Source: release.Build(r.Source), Target: release.Build(r.Target)}
+	lease := *r.LeaseIdentity
+	record := cmd.Record
+	var helper release.HelperSelfIdentity
+	inspect := func(active context.Context, ack bool) error {
+		if active.Err() != nil || ctx.Err() != nil {
+			return fail(false, active.Err(), ctx.Err())
+		}
+		// Request returns an independent snapshot on every call, so the observer
+		// cannot mutate the request that authorizes the next transition.
+		snapshot, e := protocol.Request(active)
+		if e != nil {
+			return e
+		}
+		current, e := s.Checks.Inspect(active, snapshot, record, helper, ack)
+		if e != nil || current != closure || active.Err() != nil || ctx.Err() != nil {
+			return fail(false, e, active.Err(), ctx.Err())
+		}
+		return nil
+	}
+	if err = inspect(ctx, false); err != nil {
+		return nil, err
+	}
+	attempted, admitted, confirmed := false, false, false
+	before := func(active context.Context, child release.HelperSelfIdentity) error {
+		if attempted || child.PID <= 1 || child.ProcessStart == "" {
+			return fail(true)
+		}
+		attempted = true
+		helper = child
+		for _, stage := range []release.HelperSelfIdentity{{PID: child.PID}, child} {
+			if active.Err() != nil || ctx.Err() != nil {
+				return fail(true)
+			}
+			next, e := s.Checks.Record(active, op, record, stage)
+			if e != nil || !recordDigest(next) || next == record || next == cmd.Record {
+				return fail(true, e)
+			}
+			record = next
+		}
+		if e := inspect(active, false); e != nil {
+			return fail(true, e)
+		}
+		if !session.AllowSend(op, helper, closure) {
+			return fail(true)
+		}
+		admitted = true
+		return nil
+	}
+	confirm := func(active context.Context, child release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+		if !admitted || confirmed || helper != child || active.Err() != nil || ctx.Err() != nil {
+			return nil, fail(true)
+		}
+		admitted = false
+		frame, e := protocol.ConfirmClosed(active, ack)
+		if e != nil || len(frame) == 0 || len(frame) > 4096 {
+			return nil, fail(true, e)
+		}
+		if e = inspect(active, true); e != nil {
+			return nil, fail(true, e)
+		}
+		confirmed = true
+		return frame, nil
+	}
+	if err = s.Exchange.Exchange(ctx, input, lease, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
+		return nil, fail(true, err, ctx.Err())
+	}
+	return &SendResult{Helper: helper, Record: record}, nil
+}

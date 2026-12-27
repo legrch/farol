@@ -1,0 +1,120 @@
+package delivery
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+)
+
+// Handoff reads the exact durable dispatch under the delivery claim. Observe
+// supplies independently measured profile and helper liveness evidence.
+type Handoff struct {
+	Service          *Service
+	Root, Slot, Home string
+	Observe          func(context.Context, release.HelperSelfIdentity) (updaterdomain.Closure, error)
+}
+
+var _ capability.ClosedChecks = (*Handoff)(nil)
+
+func (h *Handoff) command(op release.Operation, record string) UnprepareCommand {
+	return UnprepareCommand{Root: h.Root, Slot: h.Slot, Version: op.Source.Version, BuildID: op.Source.BuildID, OperationID: op.ID, Record: record}
+}
+
+func (h *Handoff) Record(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (string, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if h == nil || h.Service == nil {
+		return "", unknown
+	}
+	result, err := h.Service.recordSpawn(ctx, RecordSpawnCommand{UnprepareCommand: h.command(op, record), PID: child.PID, ProcessStart: child.ProcessStart}, &op)
+	if err != nil {
+		return "", err
+	}
+	return result.Record, nil
+}
+
+func (h *Handoff) Inspect(ctx context.Context, input release.HelperRequest, record string, child release.HelperSelfIdentity, acknowledged bool) (updaterdomain.Closure, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if h == nil || h.Service == nil || h.Observe == nil || input.Home != h.Home || h.Home == "" || input.InstallLocation == nil {
+		return updaterdomain.Closure{}, unknown
+	}
+	switch *input.InstallLocation {
+	case "shared":
+		if h.Slot != sharedSlot {
+			return updaterdomain.Closure{}, unknown
+		}
+	case "legacy":
+		if h.Slot != h.Home+"/Applications/Farol.app" {
+			return updaterdomain.Closure{}, unknown
+		}
+	default:
+		return updaterdomain.Closure{}, unknown
+	}
+	op := release.Operation{ID: input.OperationID, Source: release.Build(input.Source), Target: release.Build(input.Target)}
+	s := h.Service
+	leave, err := s.enter(ctx, h.Root)
+	if err != nil {
+		return updaterdomain.Closure{}, err
+	}
+	defer leave()
+	how := settled.BeforeDispatch
+	if acknowledged {
+		how = settled.AfterRefusal
+	}
+	check := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+			return false
+		}
+		at, err := s.dispatched(h.command(op, record))
+		if err != nil || *at.kept.Operation != op || at.kept.Staged == nil {
+			return false
+		}
+		id := *at.kept.Staged
+		if id.Device != input.StagedIdentity.Device || id.Inode != input.StagedIdentity.Inode || id.Birth != input.StagedBirth || id.Device == "" || id.Inode == "" || id.Birth == "" {
+			return false
+		}
+		if child == (release.HelperSelfIdentity{}) {
+			if acknowledged || at.kept.Named || at.kept.Helper != nil {
+				return false
+			}
+		} else if child.PID <= 1 || child.ProcessStart == "" || !at.kept.Named || at.kept.Helper == nil || at.kept.Helper.PID != child.PID || at.kept.Helper.ProcessStart != child.ProcessStart {
+			return false
+		}
+		pending, err := s.Updates.Restore(h.Root)
+		if err != nil || pending != nil || s.journaled(h.Root, op) {
+			return false
+		}
+		intent, _, err := s.Records.PendingRecord(h.Root)
+		if err != nil || intent != nil || !s.Updates.Staged(h.Root, op, h.Slot == sharedSlot, id, how) {
+			return false
+		}
+		return ctx.Err() == nil && s.owner.Current(s.priorRoot())
+	}
+	if !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	ok, err := s.Slot.Holds(ctx, h.Root+"/"+op.ID+"/"+settled.Copy, op.Target)
+	if err != nil || !ok {
+		return updaterdomain.Closure{}, unknown
+	}
+	ok, err = s.Slot.Holds(ctx, h.Slot, op.Source)
+	if err != nil || !ok || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	closure, err := h.Observe(ctx, child)
+	if err != nil || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	ok, err = s.Slot.Holds(ctx, h.Root+"/"+op.ID+"/"+settled.Copy, op.Target)
+	if err != nil || !ok {
+		return updaterdomain.Closure{}, unknown
+	}
+	ok, err = s.Slot.Holds(ctx, h.Slot, op.Source)
+	if err != nil || !ok || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	return closure, nil
+}

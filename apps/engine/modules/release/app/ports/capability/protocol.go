@@ -4,6 +4,7 @@ import (
 	"context"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
 // UpdaterProtocol is one bound request's protocol owner.
@@ -18,4 +19,22 @@ type UpdaterProtocol interface {
 // UpdaterProtocols binds one captured request.
 type UpdaterProtocols interface {
 	Bind(context.Context, []byte) (UpdaterProtocol, error)
+}
+
+// ClosedChecks observes the original operation and closure before launch,
+// before exposure of the request and after the acknowledgement. Record moves
+// from dispatch intent to PID, then to that PID with its measured start.
+type ClosedChecks interface {
+	Record(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (string, error)
+	Inspect(ctx context.Context, input release.HelperRequest, record string, child release.HelperSelfIdentity, acknowledged bool) (updaterdomain.Closure, error)
+}
+
+// ClosedProtocols binds one frozen request for the sending side.
+type ClosedProtocols interface {
+	BindClosed(context.Context, []byte) (ClosedProtocol, error)
+}
+
+type ClosedProtocol interface {
+	Request(context.Context) (release.HelperRequest, error)
+	ConfirmClosed(context.Context, []byte) ([]byte, error)
 }

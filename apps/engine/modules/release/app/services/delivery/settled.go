@@ -593,6 +593,12 @@ type RecordSpawnResult struct{ Record string }
 // RecordSpawn holds the profile until publication finishes, even if the caller
 // leaves. An unanswered write can never be used to authorize the request.
 func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*RecordSpawnResult, error) {
+	return s.recordSpawn(ctx, cmd, nil)
+}
+
+// The closed parent binds both writes to the original operation and also
+// excludes a newly observed import, under this same delivery claim.
+func (s *Service) recordSpawn(ctx context.Context, cmd RecordSpawnCommand, expected *release.Operation) (*RecordSpawnResult, error) {
 	leave, err := s.enter(ctx, cmd.Root)
 	if err != nil {
 		return nil, err
@@ -615,9 +621,18 @@ func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*Rec
 		return nil, unknown
 	}
 	op := *at.kept.Operation
+	if expected != nil && *expected != op {
+		return nil, unknown
+	}
 	current := func() bool {
 		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.journaled(at.Root, op) {
 			return false
+		}
+		if expected != nil {
+			intent, _, err := s.Records.PendingRecord(cmd.Root)
+			if err != nil || intent != nil {
+				return false
+			}
 		}
 		pending, err := s.Updates.Restore(cmd.Root)
 		return err == nil && pending == nil && s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch) && ctx.Err() == nil

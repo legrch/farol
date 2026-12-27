@@ -5,13 +5,26 @@ package updater
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
+	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 )
 
 // The continuation is the desktop's answer to the ready ACK alone. This table
@@ -81,4 +94,225 @@ func closedHelperReadyFrame(t *testing.T, requestBytes []byte) []byte {
 		t.Fatal(err)
 	}
 	return ready
+}
+
+// TestClosedSenderComposition exercises a disposable child and real framing and
+// custody. It does not launch an installed helper or perform an update.
+func TestClosedSenderComposition(t *testing.T) {
+	const childEnv = "FAROL_TEST_CLOSED_COMPOSITION_CHILD"
+	if mode := os.Getenv(childEnv); mode != "" {
+		input, channels, held, err := (updaternative.OwnedCustody{}).TakeClosed()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer input.Close()
+		defer channels.Close()
+		if err = held.Borrow(func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		until := time.Now().Add(6 * time.Second)
+		request, err := input.Read(ctx, until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		binder := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}
+		bound, err := binder.Bind(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ackBound := bound
+		if mode == "stale" {
+			other := closedHelperRequestFixture()
+			other["operationId"] = strings.Repeat("2", 32)
+			ackBound, err = binder.Bind(ctx, closedHelperJSON(t, other))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		ack, err := ackBound.BuildHandoff(ctx, protocolapp.ClosedPredecessorReady, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = channels.Emit(ctx, until, ack); err != nil {
+			t.Fatal(err)
+		}
+		continuation, err := channels.AwaitContinue(ctx, until)
+		if mode == "success" {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = bound.ValidateContinuation(ctx, continuation); err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil || len(continuation) != 0 {
+			t.Fatal("unexpected continuation")
+		}
+		return
+	}
+	for _, mode := range []string{"success", "stale", "changed"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			until := time.Now().Add(7 * time.Second)
+			profilePath, slotPath := t.TempDir(), t.TempDir()
+			if err := os.Chmod(profilePath, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(slotPath, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(profilePath, "promotion.lease"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			profile, err := os.Open(profilePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer profile.Close()
+			slotDir, err := os.Open(slotPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slotDir.Close()
+			pi, err := closedHelperNativeIdentity(profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			si, err := closedHelperNativeIdentity(slotDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := func(f *os.File, id map[string]any) lock.Directory {
+				return lock.Directory{File: f, Identity: lock.Identity{Device: id["device"].(string), Inode: id["inode"].(string)}}
+			}
+			promotion, err := lock.AcquirePromotion(ctx, dir(profile, pi), until)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer promotion.Close()
+			slot, err := lock.AcquireSlot(ctx, dir(slotDir, si), until)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slot.Close()
+			var lease lock.Identity
+			if err := promotion.WithFile(ctx, func(_ *os.File, id lock.Identity) error { lease = id; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			fixture := closedHelperRequestFixture()
+			fixture["leaseIdentity"] = map[string]any{"device": lease.Device, "inode": lease.Inode}
+			stagedPath := t.TempDir()
+			var staged unix.Stat_t
+			if err := unix.Stat(stagedPath, &staged); err != nil {
+				t.Fatal(err)
+			}
+			fixture["stagedIdentity"] = map[string]any{"device": fmt.Sprint(staged.Dev), "inode": fmt.Sprint(staged.Ino), "birthtimeNs": fmt.Sprint(staged.Btim.Sec*1e9 + staged.Btim.Nsec)}
+			request := closedHelperJSON(t, fixture)
+			binder := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}
+			bound, err := binder.Bind(ctx, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := bound.Request(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			closure := updaterdomain.Closure{Receipt: *parsed.Predecessor, Desktop: release.HelperSelfIdentity{PID: parsed.PID, ProcessStart: parsed.ProcessStart}, MarkerAbsent: true, Drained: true, ProcessGone: true}
+			session := updaterdomain.RequestClosedUpdate()
+			ownership := updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
+			if session.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !session.MaySettleLocally(ownership) || !session.AdmitClosure(release.HelperSelfIdentity{}, closure, closure) {
+				t.Fatal("closure admission")
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestClosedSenderComposition$")
+			cmd.Env = append(os.Environ(), childEnv+"="+mode)
+			var output bytes.Buffer
+			cmd.Stdout = &output
+			cmd.Stderr = &output
+			starts := 0
+			native := updaternative.OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
+				starts++
+				cmd.ExtraFiles = files
+				if err := cmd.Start(); err != nil {
+					return release.HelperSelfIdentity{}, err
+				}
+				return release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture-child"}, nil
+			}}
+			checks := &compositionChecks{closure: closure, changed: mode == "changed"}
+			sender := updaterapp.Sender{Protocols: binder, Checks: checks, Exchange: native}
+			result, sendErr := sender.Send(ctx, updaterapp.SendCommand{Session: session, Input: request, Record: strings.Repeat("a", 64)})
+			if starts != 1 {
+				t.Fatalf("starts=%d send=%v", starts, sendErr)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("child: %v: %s", err, output.String())
+				}
+			case <-time.After(7 * time.Second):
+				_ = cmd.Process.Kill()
+				<-done
+				t.Fatal("child timed out")
+			}
+			if mode == "success" {
+				if sendErr != nil || result == nil || result.Record != strings.Repeat("c", 64) {
+					t.Fatalf("result=%+v err=%v", result, sendErr)
+				}
+			} else if sendErr == nil || result != nil {
+				t.Fatalf("unexpected result=%+v err=%v", result, sendErr)
+			}
+			if checks.records != 2 || checks.inspections != map[bool]int{true: 2, false: 3}[mode == "stale"] {
+				t.Fatalf("records=%d inspections=%d", checks.records, checks.inspections)
+			}
+			if _, err := sender.Send(ctx, updaterapp.SendCommand{Session: session, Input: request, Record: strings.Repeat("a", 64)}); err == nil || starts != 1 {
+				t.Fatal("replayed")
+			}
+		})
+	}
+}
+
+type compositionChecks struct {
+	closure              updaterdomain.Closure
+	changed              bool
+	records, inspections int
+	helper               release.HelperSelfIdentity
+}
+
+func (f *compositionChecks) Record(_ context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (string, error) {
+	f.records++
+	if op.ID != strings.Repeat("1", 32) || f.records > 2 || record != strings.Repeat(string(rune('a'+f.records-1)), 64) || child.PID <= 1 {
+		return "", errors.New("record chain")
+	}
+	if f.records == 1 {
+		if child.ProcessStart != "" {
+			return "", errors.New("unexpected start")
+		}
+		f.helper.PID = child.PID
+	} else if child.PID != f.helper.PID || child.ProcessStart != "fixture-child" {
+		return "", errors.New("helper identity")
+	} else {
+		f.helper = child
+	}
+	return strings.Repeat(string(rune('a'+f.records)), 64), nil
+}
+func (f *compositionChecks) Inspect(_ context.Context, req release.HelperRequest, record string, child release.HelperSelfIdentity, ack bool) (updaterdomain.Closure, error) {
+	f.inspections++
+	if req.PID != f.closure.Desktop.PID || req.ProcessStart != f.closure.Desktop.ProcessStart {
+		return updaterdomain.Closure{}, errors.New("desktop")
+	}
+	if f.inspections == 1 {
+		if record != strings.Repeat("a", 64) || child != (release.HelperSelfIdentity{}) || ack {
+			return updaterdomain.Closure{}, errors.New("initial observation")
+		}
+	} else if record != strings.Repeat("c", 64) || child != f.helper || ack != (f.inspections == 3) {
+		return updaterdomain.Closure{}, errors.New("observation chain")
+	}
+	result := f.closure
+	if ack && f.changed {
+		result.Receipt.LastQuitSHA256 = strings.Repeat("7", 64)
+	}
+	return result, nil
 }
