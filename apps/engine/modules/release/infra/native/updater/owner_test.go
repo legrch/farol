@@ -375,6 +375,8 @@ func TestChildExitProcess(t *testing.T) {
 	switch mode {
 	case "ok":
 		_, _ = os.Stdout.Write([]byte("exact output\x00\n"))
+	case "diagnostics":
+		_, _ = os.Stderr.WriteString("{\"phase\": \"verified\", \"operationId\": \"00000000000000000000000000000000\"}\n")
 	case "long":
 		_, _ = os.Stdout.Write(make([]byte, 4097))
 	case "nonzero":
@@ -490,25 +492,39 @@ func TestChildExitTimeoutStillReaps(t *testing.T) {
 	}
 }
 
-func TestChildExitWrongRetainedPIDStillReaps(t *testing.T) {
-	holder := NewChildExit()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestChildExitProcess$")
-	cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT=ok")
-	cmd.Stdout = holder.Output()
-	cmd.WaitDelay = time.Second
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	wrong := release.HelperSelfIdentity{PID: int64(cmd.Process.Pid) + 1, ProcessStart: "symbolic birth"}
-	if err := holder.Retain(cmd, wrong); err == nil {
-		t.Error("accepted a different PID")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	if err := holder.Join(ctx); err != nil {
-		t.Fatalf("failed to reap after rejected identity: %v", err)
-	}
-	if cmd.ProcessState == nil {
-		t.Fatal("original child was not reaped")
+func TestChildExitInvalidCustodyStillReaps(t *testing.T) {
+	for _, which := range []string{"wrong pid", "joined stderr"} {
+		t.Run(which, func(t *testing.T) {
+			holder := NewChildExit()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestChildExitProcess$")
+			cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT=ok")
+			cmd.Stdout = holder.Output()
+			if which == "joined stderr" {
+				cmd.Stderr = cmd.Stdout
+				cmd.Env = append(os.Environ(), "FAROL_TEST_CHILD_EXIT=diagnostics")
+			}
+			cmd.WaitDelay = time.Second
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			wrong := release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "symbolic birth"}
+			if which == "wrong pid" {
+				wrong.PID++
+			}
+			if err := holder.Retain(cmd, wrong); err == nil {
+				t.Error("accepted invalid child custody")
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			if err := holder.Join(ctx); err != nil {
+				t.Fatalf("failed to reap after rejected identity: %v", err)
+			}
+			if cmd.ProcessState == nil {
+				t.Fatal("original child was not reaped")
+			}
+			if _, err := holder.WaitClosed(ctx, wrong); err == nil {
+				t.Fatal("cleanup gave terminal authority")
+			}
+		})
 	}
 }

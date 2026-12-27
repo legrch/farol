@@ -160,7 +160,7 @@ func (c *ChildExit) Retain(cmd *exec.Cmd, helper release.HelperSelfIdentity) err
 	}
 	s.done = make(chan struct{})
 	s.helper = helper
-	s.retained = cmd.Stdout == s.output && cmd.Cancel == nil && cmd.WaitDelay > 0 &&
+	s.retained = cmd.Stdout == s.output && cmd.Stderr != s.output && cmd.Cancel == nil && cmd.WaitDelay > 0 &&
 		helper.PID > 1 && int64(cmd.Process.Pid) == helper.PID && helper.ProcessStart != ""
 	go s.reap(cmd)
 	if !s.retained {
