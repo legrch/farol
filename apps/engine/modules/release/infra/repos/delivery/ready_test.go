@@ -200,7 +200,7 @@ func checkExclusivePublication(t *testing.T) {
 }
 
 func TestOfferNewProtectsPendingDuringSyncAndSettlement(t *testing.T) {
-	for _, when := range []string{"sync", "settle", "confirmed"} {
+	for _, when := range []string{"sync", "settle", "before move", "at unlink", "confirmed"} {
 		t.Run(when, func(t *testing.T) {
 			root, r := updateRoot(t), New()
 			expected := localPending(t, root)
@@ -229,6 +229,19 @@ func TestOfferNewProtectsPendingDuringSyncAndSettlement(t *testing.T) {
 				}
 				if when == "settle" {
 					replace()
+				}
+				move, unlink := r.system.exclusive, r.system.unlink
+				r.system.exclusive = func(fd int, from, to string) error {
+					if when == "before move" && from == intentFile {
+						replace()
+					}
+					return move(fd, from, to)
+				}
+				r.system.unlink = func(fd int, name string, flags int) error {
+					if when == "at unlink" {
+						replace()
+					}
+					return unlink(fd, name, flags)
 				}
 				err = r.SettleNew(root, expected, record)
 				if when == "confirmed" {

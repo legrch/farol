@@ -121,7 +121,14 @@ func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) e
 	if err != nil || (record == "" && raw != nil) || (record != "" && (raw == nil || digestOf(raw) != record)) || !sameIntent(at, expected) {
 		return errChanged
 	}
-	if err := r.drop(dir, intentFile); err != nil {
+	want, err := encode(intentOf(expected))
+	if err != nil {
+		return err
+	}
+	if err := r.retireWitness(dir, intentFile, digestOf(want), func() bool { return r.readyMatches(at, record) }); err != nil {
+		return err
+	}
+	if err := r.system.sync(dir); err != nil {
 		return err
 	}
 	if !r.settledPair(at, record) {
@@ -131,6 +138,10 @@ func (r *Repo) SettleNew(root string, expected delivery.Intent, record string) e
 }
 
 func (r *Repo) settledPair(at int, record string) bool {
+	return r.readyMatches(at, record) && r.absentIn(at, intentFile)
+}
+
+func (r *Repo) readyMatches(at int, record string) bool {
 	raw, _, err := Read(at, readyFile)
-	return err == nil && ((record == "" && raw == nil) || (raw != nil && digestOf(raw) == record)) && r.absentIn(at, intentFile)
+	return err == nil && ((record == "" && raw == nil) || (raw != nil && digestOf(raw) == record))
 }

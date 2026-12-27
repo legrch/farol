@@ -107,13 +107,17 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 	if !current() {
 		return errChanged
 	}
+	owned := func() bool { return ctx.Err() == nil && os.Getppid() == pid && owner.Current(nil) }
 	if readyDigest != "" {
 		held, err := stage.New().Open(filepath.Join(root, name), handle, archive)
 		if err != nil {
 			return errChanged
 		}
 		defer held.Close()
-		if !current() || !held.Unchanged() || r.drop(folder.in, intentFile) != nil || !held.Unchanged() || !owner.Current(nil) || !r.settledPair(at, readyDigest) {
+		keep := func() bool {
+			return owned() && folder.placed() == nil && held.Unchanged() && r.readyMatches(at, readyDigest)
+		}
+		if !current() || r.retireWitness(folder.in, intentFile, digest, keep) != nil || r.system.sync(folder.in) != nil || !keep() || !r.settledPair(at, readyDigest) {
 			return errChanged
 		}
 		return nil
@@ -165,7 +169,14 @@ func (r *Repo) finishLocal(ctx context.Context, root string, parent *os.File, na
 	if r.system.sync(folder.in) != nil || !authorized() || !r.absentIn(at, name) {
 		return errChanged
 	}
-	return r.drop(folder.in, intentFile)
+	keep := func() bool { return owned() && r.absentIn(at, name) }
+	if err := r.retireWitness(folder.in, intentFile, digest, keep); err != nil {
+		return err
+	}
+	if r.system.sync(folder.in) != nil || !keep() || !r.absentIn(at, intentFile) {
+		return errChanged
+	}
+	return nil
 }
 
 // Never unlink the public archive name. Move it exclusively to a fresh name
