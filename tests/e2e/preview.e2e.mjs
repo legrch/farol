@@ -8157,8 +8157,8 @@ legacyStartOrderSegment: try {
   await closeLegacyAppFixture(legacyFirst);
 }
 
-// The "held:false desktop witness": at startup `reconcileContextAfterRestart`
-// (which recovers and records the summary execution fence) runs before
+// The "held:false desktop witness": at startup the engine's recovery (which
+// reconciles and records the summary execution fence) runs before
 // `installIpc()` installs the `connector.start` handler, so no request can reach the
 // connector before recovery has already settled. A recovery that could hold
 // no record at all — reconciliation failed and the sentinel could not be
@@ -8272,8 +8272,11 @@ fenceUnheldSegment: try {
 const reconciledFence = await launch([], "hidden", "ordinary");
 fenceReconciledSegment: try {
   if (!segmentSelected("fence-reconciled")) break fenceReconciledSegment;
-  const recovery = await readSummaryFenceRecovery(reconciledFence.userData);
-  assert.equal(recovery.status, "reconciled");
+  // No fence record stands on a first launch, so nothing is reconciled and
+  // nothing is recorded of it.
+  await assert.rejects(readSummaryFenceRecovery(reconciledFence.userData), {
+    code: "ENOENT",
+  });
 
   const result = await reconciledFence.window.evaluate(() =>
     window.farol.configure({ kind: "connector.start" }),

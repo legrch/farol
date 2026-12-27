@@ -122,7 +122,8 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 
 // inventory names the tasks, and says whether they are all of them: the registry
 // is open and holds something it was given. One that was never written may stand
-// for a lost one, and nothing is swept by it.
+// for a lost one, and one whose last save is in doubt may hold a task that it
+// does not name: nothing is swept by either.
 func (s *Service) inventory() ([]string, bool) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -133,7 +134,7 @@ func (s *Service) inventory() ([]string, bool) {
 	for _, task := range s.state.Stored().Tasks {
 		ids = append(ids, task.ID)
 	}
-	return ids, s.state.Revision() > 0 || len(ids) > 0
+	return ids, !s.fenced && (s.state.Revision() > 0 || len(ids) > 0)
 }
 
 // show writes what one task now shows of its context. A write that fails is not

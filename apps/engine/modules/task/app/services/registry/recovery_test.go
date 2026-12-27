@@ -138,6 +138,16 @@ func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 	}
 }
 
+// The file may hold a task that the state does not name.
+func TestARegistryWhoseSaveIsInDoubtSweepsNothing(t *testing.T) {
+	w, kept := keeping(t, 1)
+	w.s.fenced = true
+	_, _ = w.s.RecoverContexts(background, RecoverContextsCommand{})
+	if len(kept.loaded) != 1 || kept.loaded[0] || len(kept.asked[0]) != 1 {
+		t.Fatal(kept.asked, kept.loaded)
+	}
+}
+
 func TestARecoveryThatCannotBeAskedIsRefused(t *testing.T) {
 	w, kept := keeping(t, 1)
 	kept.err = errors.New("no store")
