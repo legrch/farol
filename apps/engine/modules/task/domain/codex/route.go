@@ -12,7 +12,6 @@ const (
 	InputInvalid         = "SETTINGS_INPUT_INVALID"
 	SettingsUnavailable  = "SETTINGS_UNAVAILABLE"
 	SettingsUnsaved      = "SETTINGS_WRITE_FAILED"
-	TaskInProgress       = "CODEX_HOST_TASK_IN_PROGRESS"
 	ChangeInProgress     = "AUTHORITY_CHANGE_IN_PROGRESS"
 	HostNotConfigured    = "CODEX_HOST_NOT_CONFIGURED"
 	HostRecheck          = "CODEX_HOST_RECHECK_REQUIRED"

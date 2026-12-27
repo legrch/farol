@@ -45,7 +45,7 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service makes one change of the route at a time.
+// Service makes one approval at a time. The end of the route waits for none.
 type Service struct {
 	d    Dependencies
 	lane chan struct{}
@@ -54,7 +54,7 @@ type Service struct {
 // New is inert.
 func New(d Dependencies) *Service { return &Service{d: d, lane: make(chan struct{}, 1)} }
 
-// enter takes the lane without waiting for it; nil says that a change is under
+// enter takes the lane without waiting for it; nil says that an approval is under
 // way.
 func (s *Service) enter() (leave func()) {
 	select {

@@ -84,7 +84,7 @@ func TestApproveRefusals(t *testing.T) {
 		"a connector runs":       {func(w *world, _ *ApproveCommand) { w.admits = "CONNECTOR_STOP_REQUIRED" }, codex.Failure{Code: "CONNECTOR_STOP_REQUIRED"}, "admits"},
 		"no admission":           {func(w *world, _ *ApproveCommand) { w.failures["admits"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
 		"no settings":            {func(w *world, _ *ApproveCommand) { w.failures["facts"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "facts"},
-		"unreadable settings":    {func(w *world, _ *ApproveCommand) { delete(w.facts, "computer") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "facts"},
+		"unreadable settings":    {func(w *world, _ *ApproveCommand) { delete(w.facts, "computer") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
 		"no model":               {func(w *world, _ *ApproveCommand) { w.model = "model-missing" }, *codex.RefuseRoute("model_policy"), "model"},
 		"an unread model":        {func(w *world, _ *ApproveCommand) { w.failures["model"] = errors.New("x") }, *codex.RefuseRoute("model_policy"), "model"},
 		"no Codex":               {func(w *world, _ *ApproveCommand) { w.facts["nativeHosts"].(map[string]any)["host"] = nil }, codex.Failure{Code: "CODEX_HOST_NOT_CONFIGURED"}, "model"},

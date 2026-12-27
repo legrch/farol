@@ -213,7 +213,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	})
 	r.judge = r.connection
 	r.authority = area.calls(r.connectionCommanded)
-	r.codexRoute = routedesktop.Calls{Routes: area.codexRoutes(), Claim: r.document.Claim, Commanded: r.connectionCommanded}
+	r.codexRoute = routedesktop.Calls{Routes: area.codexRoutes(r.connectionCommanded), Claim: r.document.Claim}
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
 	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, HandedOff: r.handedOff(), Claim: r.document.Claim}

@@ -12,7 +12,15 @@ import (
 )
 
 // Settings asks one contract. An absent contract refuses by itself.
-type Settings struct{ Contract *routect.Contract }
+type Settings struct {
+	Contract *routect.Contract
+	// Closed reports a desktop that quits, or has not said what it knows. It admits
+	// no change, so nothing may be given up for one.
+	Closed func() bool
+	// Commanded is told as a change of the settings begins, and as it was answered.
+	// What is only checked changes nothing, and nobody is told of it.
+	Commanded func(ctx context.Context, answered bool)
+}
 
 var _ peer.RouteSettings = Settings{}
 
@@ -24,11 +32,21 @@ func (s Settings) Facts(ctx context.Context) (peer.RouteFacts, error) {
 func (s Settings) Admits(ctx context.Context) (string, error) { return s.Contract.Admits(ctx) }
 
 func (s Settings) Record(ctx context.Context, route peer.Route, revision uint64) (peer.RouteAnswer, error) {
+	defer s.commanded(ctx)()
 	return answer(s.Contract.Record(ctx, request(route, revision)))
 }
 
 func (s Settings) Clear(ctx context.Context) (peer.RouteAnswer, error) {
+	defer s.commanded(ctx)()
 	return answer(s.Contract.Clear(ctx))
+}
+
+func (s Settings) commanded(ctx context.Context) (answered func()) {
+	if s.Commanded == nil || s.Closed != nil && s.Closed() {
+		return func() {}
+	}
+	s.Commanded(ctx, false)
+	return func() { s.Commanded(ctx, true) }
 }
 
 func request(route peer.Route, revision uint64) routect.Request {

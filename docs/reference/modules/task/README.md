@@ -616,9 +616,13 @@ The settings stay with the Computer: `contracts/route` there is the one writer o
 a route, admits the change and saves it over exactly the revision that was read. A lost answer is `Unknown` with
 `SETTINGS_WRITE_FAILED` and is never repeated by itself; the same approval may be
 given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,
-and is done where there is none. A clear that the owner asks of the Computer
-(`host.clear-codex-tasks`) ends an approval under way: that approval is refused
-and saves nothing.
+and is done where there is none. It does not wait for an approval under way. That
+approval is refused and saves nothing, as it also is after a clear that the owner
+asks of the Computer (`host.clear-codex-tasks`). A second approval meanwhile is
+refused with `AUTHORITY_CHANGE_IN_PROGRESS`.
+
+The turn is saved as the owner gives it: Codex is asked for the thread, not for its
+turns, so a turn that is not there shows only when it is read.
 
 The Codex home is `.codex` in the home folder that the engine was launched with. `CODEX_TASK_ROUTE_REFUSED` carries the
 check that refused in its detail.

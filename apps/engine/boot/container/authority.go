@@ -135,11 +135,11 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 // codexRoutes approves the one route to the Codex of this account over the
 // owners of the settings. It runs nothing until it is asked, and what it runs
 // works in folders of its own below the state directory.
-func (a *authorityArea) codexRoutes() *routesvc.Service {
+func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	work := filepath.Join(a.directory, "codex-route")
 	return routesvc.New(routesvc.Dependencies{
-		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority)}, Decoder: settingsnative.JSONDecoder{}, Models: taskpublication.Models(policy),
+		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: a.facts.Closed, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: taskpublication.Models(policy),
 		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
 		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
 	})

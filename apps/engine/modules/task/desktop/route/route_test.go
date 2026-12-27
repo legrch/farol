@@ -39,7 +39,6 @@ func (o *owner) Revoke(context.Context, app.RevokeCommand) (*app.RevokeResult, e
 
 type served struct {
 	owner
-	told  []bool
 	spent map[string]bool
 }
 
@@ -48,7 +47,7 @@ func (s *served) call(t *testing.T, method, operation, body string) (*envelope.O
 	if s.spent == nil {
 		s.spent = map[string]bool{}
 	}
-	calls := Calls{Routes: &s.owner, Commanded: func(_ context.Context, answered bool) { s.told = append(s.told, answered) }, Claim: func(id string) error {
+	calls := Calls{Routes: &s.owner, Claim: func(id string) error {
 		if s.spent[id] {
 			return fence.ErrReused
 		}
@@ -80,9 +79,6 @@ func TestAnApprovalCarriesTheChoiceAndItsEnd(t *testing.T) {
 	}
 	if len(s.asked) != 1 || s.asked[0] != (codex.Choice{WorkspaceID: folder, ProjectID: project, Sandbox: "read-only"}) {
 		t.Fatalf("%+v", s.asked)
-	}
-	if fmt.Sprint(s.told) != "[false true]" {
-		t.Fatalf("the connection was told %v", s.told)
 	}
 }
 
@@ -133,8 +129,5 @@ func TestAFailureOfTheOwnerIsNoAnswer(t *testing.T) {
 	s := &served{owner: owner{err: broken}}
 	if got, err := s.call(t, "task.codex.route.revoke", "one", `{}`); got != nil || !errors.Is(err, broken) {
 		t.Fatalf("%+v %v", got, err)
-	}
-	if fmt.Sprint(s.told) != "[false true]" {
-		t.Fatalf("the connection was told %v", s.told)
 	}
 }

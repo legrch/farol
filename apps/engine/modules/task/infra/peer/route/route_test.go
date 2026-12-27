@@ -3,6 +3,7 @@ package route
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,5 +49,28 @@ func TestAnAbsentContractRefuses(t *testing.T) {
 	}
 	if _, err := s.Clear(ctx); err == nil {
 		t.Error("clear")
+	}
+}
+
+// A closed desktop admits no change, and what is only looked at is none.
+func TestTheConnectionIsToldOfAChangeAlone(t *testing.T) {
+	ctx, closed := context.Background(), false
+	var told []bool
+	s := Settings{Closed: func() bool { return closed }, Commanded: func(_ context.Context, answered bool) { told = append(told, answered) }}
+	_, _ = s.Facts(ctx)
+	_, _ = s.Admits(ctx)
+	if len(told) != 0 {
+		t.Error("told of a look", told)
+	}
+	_, _ = s.Record(ctx, peer.Route{}, 1)
+	_, _ = s.Clear(ctx)
+	if !slices.Equal(told, []bool{false, true, false, true}) {
+		t.Error(told)
+	}
+	closed, told = true, nil
+	_, _ = s.Record(ctx, peer.Route{}, 1)
+	_, _ = s.Clear(ctx)
+	if len(told) != 0 {
+		t.Error("told by a closed desktop", told)
 	}
 }

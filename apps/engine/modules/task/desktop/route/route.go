@@ -30,8 +30,6 @@ type Calls struct {
 	Routes Owner
 	// Claim spends an effect's operation ID before the effect.
 	Claim func(string) error
-	// Commanded is told as a change begins, and as it was answered.
-	Commanded func(ctx context.Context, answered bool)
 }
 
 // Methods run beside the other calls: an approval asks Codex for up to half a
@@ -55,8 +53,6 @@ func effect[In any](c Calls, shape string, run func(context.Context, In) (wire.T
 		case err != nil:
 			return envelope.InvalidRequest()
 		}
-		c.Commanded(ctx, false)
-		defer c.Commanded(ctx, true)
 		answer, err := run(ctx, body)
 		return envelope.ShapedResult("TaskCodexRouteAnswer", answer, err)
 	}}

@@ -13,7 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ApproveCommand is everything the owner says of a route.
+// ApproveCommand is everything the owner says of a route. The turn is taken as he
+// gives it: the thread is asked for, its turns are not.
 type ApproveCommand struct{ codex.Choice }
 
 // ApproveResult is its answer. What was approved is there where it is saved.
@@ -32,15 +33,21 @@ func (s *Service) Approve(ctx context.Context, command ApproveCommand) (*Approve
 	}
 	leave := s.enter()
 	if leave == nil {
-		return &ApproveResult{Outcome: refused(codex.TaskInProgress)}, nil
+		return &ApproveResult{Outcome: refused(codex.ChangeInProgress)}, nil
 	}
 	defer leave()
+	// The first thing that is read: whatever is cleared from here on moves the
+	// revision that this approval is saved over.
+	shown, err := s.d.Settings.Facts(ctx)
+	if err != nil {
+		return &ApproveResult{Outcome: refused(codex.SettingsUnavailable)}, nil
+	}
 	if code, err := s.d.Settings.Admits(ctx); err != nil {
 		return &ApproveResult{Outcome: refused(codex.SettingsUnavailable)}, nil
 	} else if code != "" {
 		return &ApproveResult{Outcome: refused(code)}, nil
 	}
-	proven, err := s.prove(ctx, command.Choice)
+	proven, err := s.prove(ctx, command.Choice, shown)
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -68,13 +75,9 @@ type proof struct {
 
 // prove makes every check that needs no write, within the budget. Its error is a
 // *codex.Failure, or what ended the call.
-func (s *Service) prove(ctx context.Context, choice codex.Choice) (*proof, error) {
+func (s *Service) prove(ctx context.Context, choice codex.Choice, shown peer.RouteFacts) (*proof, error) {
 	ctx, cancel := s.d.WithTimeout(ctx, budget)
 	defer cancel()
-	shown, err := s.d.Settings.Facts(ctx)
-	if err != nil {
-		return nil, &codex.Failure{Code: codex.SettingsUnavailable}
-	}
 	facts, err := s.d.Decoder.Decode(slices.Clone(shown.Settings))
 	if err != nil || facts.Status != "parsed" {
 		return nil, &codex.Failure{Code: codex.SettingsUnavailable}

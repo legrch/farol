@@ -43,6 +43,22 @@ func TestAClearEndsAnApprovalUnderWay(t *testing.T) {
 	}
 }
 
+// The same through the route's own end, over the saved settings.
+func TestARevocationEndsAnApprovalUnderWay(t *testing.T) {
+	a := approves(t)
+	a.listing = func() {
+		if got, err := a.routes.Revoke(context.Background(), route.RevokeCommand{}); err != nil || got.Outcome != (route.Outcome{Status: route.Done}) {
+			t.Error("the revocation: ", got, err)
+		}
+	}
+	if got := a.approve(); got.Outcome != (route.Outcome{Status: route.Refused, Code: domain.InputInvalid}) {
+		t.Errorf("%+v", got)
+	}
+	if saved := a.records.Current(context.Background()).At("nativeHosts.taskRoute"); saved != nil {
+		t.Error("saved ", string(document.Compact(saved)))
+	}
+}
+
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() adapter.Calls {
 	shown := policy.Document{Owner: a.saved}

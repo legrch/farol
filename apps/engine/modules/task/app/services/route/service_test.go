@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,25 +162,33 @@ func approve(t *testing.T, s *Service, command ApproveCommand) *ApproveResult {
 	return result
 }
 
-func TestOneChangeAtATime(t *testing.T) {
+func TestOneApprovalAtATime(t *testing.T) {
 	s, w := open(t)
 	var approval *ApproveResult
-	var revocation *RevokeResult
-	w.on["same"] = func() {
-		approval, _ = s.Approve(context.Background(), chosen())
-		revocation, _ = s.Revoke(context.Background(), RevokeCommand{})
-	}
+	w.on["same"] = func() { approval, _ = s.Approve(context.Background(), chosen()) }
 	if first := approve(t, s, chosen()); first.Status != Done {
 		t.Fatal(first)
 	}
-	if approval.Outcome != refused(codex.TaskInProgress) || revocation.Outcome != refused(codex.ChangeInProgress) {
-		t.Error(approval, revocation)
-	}
-	if len(w.saved) != 1 || slices.Contains(w.asked, "clear") {
-		t.Error(w.asked)
+	if approval.Outcome != refused(codex.ChangeInProgress) || len(w.saved) != 1 {
+		t.Error(approval, w.asked)
 	}
 	if after := approve(t, s, chosen()); after.Status != Done {
 		t.Error("the lane was not left: ", after)
+	}
+}
+
+// Whenever the route is cleared, an approval that began before is offered over the
+// settings that were there before, which their owner refuses.
+func TestAClearIsNotHeldOffAndEndsAnApproval(t *testing.T) {
+	for _, during := range []string{"admits", "model", "same", "close"} {
+		s, w := open(t)
+		var revocation *RevokeResult
+		w.on["clear"] = func() { w.revision++ }
+		w.on[during] = func() { revocation, _ = s.Revoke(context.Background(), RevokeCommand{}) }
+		approve(t, s, chosen())
+		if revocation.Outcome != (Outcome{Status: Done}) || len(w.saved) != 1 || w.over != 5 || w.revision != 6 {
+			t.Error(during, revocation, w.over, w.asked)
+		}
 	}
 }
 
