@@ -410,6 +410,53 @@ describe("normal read conversation mechanical client", () => {
     expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
     expect(f.chat.dispatch).not.toHaveBeenCalled();
   });
+  it.each([
+    ["NOT_DISPATCHED", "cancelled", "cancelled", false],
+    ["SEND_NOT_SENT", "result-ready", "failed", false],
+    ["SEND_NOT_SENT", "result-ready", "failed", true],
+  ] as const)(
+    "asks nothing more of a turn that ended as %s, except its acknowledgement",
+    async (code, phase, outcome, sent) => {
+      const f = fixture();
+      f.submit.mockResolvedValueOnce({
+        started: structuredClone({ handle, ...selected }),
+        sent,
+      });
+      f.states.set(handle.handleId, {
+        ...state(handle),
+        phase,
+        hasResult: true,
+      });
+      f.chat.result.mockImplementation(async () => ({
+        ...terminal(
+          handle,
+          f.states.get(handle.handleId)!.deliveryAcknowledged,
+        ),
+        phase,
+        outcome,
+        code,
+        text: "",
+        complete: false,
+      }));
+      // Go repeats the refusal that ended the turn.
+      f.chat.dispatch.mockRejectedValue(
+        new BridgeError("refused", "CHAT_LIFECYCLE_UNAVAILABLE"),
+      );
+      const first = await f.client.start(f.submit);
+      expect(first.result?.code).toBe(code);
+      const later = await f.client.progress(handle.handleId, first.cursor);
+      expect(later.result?.code).toBe(code);
+      await f.client.acknowledge(handle.handleId, later.result!.resultId);
+      expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
+      expect(
+        (await f.client.progress(handle.handleId, later.cursor)).result
+          ?.acknowledged,
+      ).toBe(true);
+      expect(f.submit).toHaveBeenCalledTimes(1);
+      expect(f.chat.dispatch).not.toHaveBeenCalled();
+      expect(f.chat.observe).not.toHaveBeenCalled();
+    },
+  );
   it("submits once and asks for no other Send across repeated progress", async () => {
     const f = fixture();
     const attempt = f.client.start(f.submit);
