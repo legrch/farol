@@ -3,8 +3,9 @@
 // on disposable files, without installing, restoring or launching a helper.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
+import { renameSync, writeFileSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
@@ -15,9 +16,44 @@ import { createBuildIdentity } from "../../../../tooling/build-identity-contract
 
 const [binary, root] = process.argv.slice(2);
 const scenario = process.env.FIXTURE_REPLY;
-const lost = scenario === "lost" || scenario === "launch-lost";
+const interrupted = scenario === "launch-recorded-interrupted";
+const ownerFile = path.join(root, "owner.json");
+if (scenario === "reopen") {
+  const { readClosedAttempt } =
+    await import("../../../../tooling/supervised-update-attempt.mjs");
+  const { evidence, directory } = JSON.parse(
+    await fs.readFile(ownerFile, "utf8"),
+  );
+  const observed = readClosedAttempt(evidence);
+  assert.deepEqual(observed, { status: "unconfirmed", root: directory });
+  const receipt = JSON.parse(
+    await fs.readFile(path.join(observed.root, "preservation.json"), "utf8"),
+  );
+  assert.equal(receipt.schema, "farol.closed-installed-pair-preservation/1");
+  const previous = path.join(
+    root,
+    "recovery",
+    "farol-closed-pair-" + "0".repeat(32),
+    "preservation.json",
+  );
+  assert.equal(await fs.readFile(previous, "utf8"), "earlier attempt");
+  process.exit(0);
+}
+const recorded = scenario.startsWith("launch-recorded");
+const occupied = scenario === "launch-recorded-occupied";
+const stale = scenario === "launch-recorded-stale";
+const changedBefore = scenario === "launch-recorded-before";
+const changedAfter = scenario === "launch-recorded-after";
+const refused = occupied || stale || changedBefore;
+const lost =
+  scenario === "lost" ||
+  scenario === "launch-lost" ||
+  scenario === "launch-recorded-lost";
 const afterApp = scenario === "launch-after-app";
-const partial = scenario === "launch-partial" || afterApp;
+const partial =
+  scenario === "launch-partial" ||
+  scenario === "launch-recorded-partial" ||
+  afterApp;
 const build = createBuildIdentity({
   version: "0.1.1-owner.beta.1",
   buildVersion: "2",
@@ -286,6 +322,34 @@ async function runBorrowed() {
   }
 }
 
+// The owner issues the locator independently, before the supervisor runs.
+async function saveAttempt() {
+  const recoveryId = randomBytes(16).toString("hex");
+  const parent = await fs.stat(recoveryParent, { bigint: true });
+  const file = path.join(recoveryParent, "farol-closed-attempt-" + recoveryId);
+  const bytes =
+    JSON.stringify({
+      schema: "farol.closed-update-attempt/1",
+      recoveryId,
+      parentDevice: String(parent.dev),
+      parentInode: String(parent.ino),
+      profileMarkerSha256: markerSha256,
+      sourceBuildId: source.buildId,
+      sourceDigest: source.digest,
+      targetBuildId: expected.buildId,
+      targetDigest: expected.artifactSha256,
+      archiveSha256: stale ? "c".repeat(64) : manifest.archiveSha256,
+    }) + "\n";
+  await fs.writeFile(file, bytes, { flag: "wx", mode: 0o600, flush: true });
+  return {
+    evidence: Object.freeze({
+      file,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    }),
+    directory: path.join(recoveryParent, "farol-closed-pair-" + recoveryId),
+  };
+}
+
 // Exercise the real supervisor's one-shot frame, child lifetime and result
 // handling. The real compatibility check receives synthetic approvals in
 // this scenario's Node process only. No file from the target is executed.
@@ -294,7 +358,22 @@ async function runLauncher() {
   const earlier = path.join(recoveryParent, previous, "preservation.json");
   await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
   await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
-  let locator;
+  const saved = recorded ? await saveAttempt() : undefined;
+  if (interrupted) {
+    await fs.writeFile(ownerFile, JSON.stringify(saved), {
+      mode: 0o600,
+      flag: "wx",
+      flush: true,
+    });
+  }
+  let locator = saved?.directory;
+  if (occupied) await fs.mkdir(locator, { mode: 0o700 });
+  const replaceEvidence = () => {
+    const file = saved.evidence.file;
+    const bytes = readFileSync(file);
+    renameSync(file, path.join(root, "original-attempt"));
+    writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+  };
   let launches = 0;
   let closed = false;
   let profileReleased = false;
@@ -311,6 +390,8 @@ async function runLauncher() {
           assert.equal(input.artifactRoot, path.dirname(executable));
           assert.equal(closed, measured !== 0);
           measured++;
+          if (changedBefore && measured === 1) replaceEvidence();
+          if (changedAfter && measured === 2) replaceEvidence();
           return executable;
         },
       }),
@@ -328,7 +409,7 @@ async function runLauncher() {
       },
     }),
     close: () => {
-      assert.ok(closed);
+      assert.equal(closed, !refused);
       profileReleased = true;
       return { state: "closed" };
     },
@@ -366,6 +447,11 @@ async function runLauncher() {
           assert.equal(signal, null);
           assert.equal(code, lost || partial ? 79 : 0);
           assert.equal(profileReleased, false);
+          // The Go child has exited, but the supervisor hasn't handled close.
+          if (interrupted) {
+            assert.equal(launches, 1);
+            process.exit(79);
+          }
           closed = true;
         });
         return child;
@@ -410,8 +496,24 @@ async function runLauncher() {
     return;
   }
   const run = await prepareClosedUpdate(selection);
-  const attempt = run(request, remember);
-  if (lost || partial) {
+  const custody = saved?.evidence ?? remember;
+  const attempt = run(request, custody);
+  if (refused) {
+    await assert.rejects(
+      attempt.result,
+      /^Error: UPDATE_CLOSED_LAUNCH_REFUSED$/u,
+    );
+    await attempt.settled;
+    assert.equal(launches, 0);
+    assert.equal(measured, changedBefore ? 1 : 0);
+    assert.ok(profileReleased);
+    assert.throws(() => run(request, custody), /UPDATE_CLOSED_LAUNCH_SPENT/u);
+    assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
+    if (occupied) assert.deepEqual(await fs.readdir(locator), []);
+    else await assert.rejects(fs.lstat(locator), { code: "ENOENT" });
+    return;
+  }
+  if (lost || partial || changedAfter) {
     await assert.rejects(
       attempt.result,
       /^Error: UPDATE_CLOSED_RESULT_UNKNOWN$/u,
@@ -449,10 +551,18 @@ async function runLauncher() {
   assert.ok(profileReleased);
   await attempt.settled;
   assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
-  assert.deepEqual((await fs.readdir(recoveryParent)).sort(), [
-    previous,
-    path.basename(locator),
-  ]);
-  assert.throws(() => run(request, remember), /LAUNCH_SPENT/u);
+  const entries = [previous, path.basename(locator)];
+  if (saved) {
+    entries.push(path.basename(saved.evidence.file));
+    // Reopen from the owner's evidence alone, even for a completed pair.
+    const { readClosedAttempt } =
+      await import("../../../../tooling/supervised-update-attempt.mjs");
+    const reopened = readClosedAttempt(saved.evidence);
+    assert.ok(Object.isFrozen(reopened));
+    assert.deepEqual(reopened, { status: "unconfirmed", root: locator });
+    assert.equal(remember.mock.callCount(), 0);
+  }
+  assert.deepEqual((await fs.readdir(recoveryParent)).sort(), entries.sort());
+  assert.throws(() => run(request, custody), /LAUNCH_SPENT/u);
   assert.equal(launches, 1);
 }

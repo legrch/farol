@@ -73,7 +73,12 @@ function plainRecord(value, keys) {
   return value;
 }
 
-function closedUpdateTransport(selection, request, profileMarkerSha256) {
+function closedUpdateTransport(
+  selection,
+  request,
+  profileMarkerSha256,
+  recoveryId = randomBytes(16).toString("hex"),
+) {
   requireValue(
     typeof profileMarkerSha256 === "string" && SHA256.test(profileMarkerSha256),
     "REQUEST_INVALID",
@@ -113,7 +118,10 @@ function closedUpdateTransport(selection, request, profileMarkerSha256) {
     ),
     "REQUEST_INVALID",
   );
-  const recoveryId = randomBytes(16).toString("hex");
+  requireValue(
+    typeof recoveryId === "string" && /^[0-9a-f]{32}$/u.test(recoveryId),
+    "REQUEST_INVALID",
+  );
   const frame = JSON.stringify({
     schema: contract.request,
     profileMarkerSha256,
@@ -466,6 +474,7 @@ export async function captureSupervisedUpdateResources({
           selected,
           update.request,
           update.profileMarkerSha256,
+          update.recoveryId,
         )
       : { selection };
     let application, metadata;
@@ -523,8 +532,8 @@ export async function captureSupervisedUpdateResources({
     withClosedPackage(use) {
       return lend(use);
     },
-    withClosedUpdate(request, profileMarkerSha256, use) {
-      return lend(use, { request, profileMarkerSha256 });
+    withClosedUpdate(request, profileMarkerSha256, use, recoveryId) {
+      return lend(use, { request, profileMarkerSha256, recoveryId });
     },
     // `{ core, identity }` from the verified package, or null without a core.
     goCore: retained.goCore,

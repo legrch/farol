@@ -84,7 +84,11 @@ func TestClosedHostTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial", "launch-after-app", "launch-wrong-contract"} {
+	for _, scenario := range []string{
+		"success", "lost", "launch", "launch-lost", "launch-partial", "launch-after-app", "launch-wrong-contract",
+		"launch-recorded", "launch-recorded-lost", "launch-recorded-partial", "launch-recorded-interrupted",
+		"launch-recorded-occupied", "launch-recorded-stale", "launch-recorded-before", "launch-recorded-after",
+	} {
 		t.Run(scenario, func(t *testing.T) { runClosedHost(t, binary, scenario) })
 	}
 }
@@ -106,7 +110,19 @@ func runClosedHost(t *testing.T, binary, scenario string) {
 	}
 	cmd := exec.CommandContext(ctx, node, "--experimental-test-module-mocks", "testdata/closed.mjs", binary, root)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "FIXTURE_REPLY=" + scenario}
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if scenario == "launch-recorded-interrupted" {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 79 {
+			t.Fatalf("expected interruption before the supervisor could publish: %v: %s", err, out)
+		}
+		// A fresh process has only the pre-dispatch evidence. No active
+		// profile, target selection or child binding is passed to the reader.
+		reader := exec.CommandContext(ctx, node, "testdata/closed.mjs", "-", root)
+		reader.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "FIXTURE_REPLY=reopen"}
+		out, err = reader.CombinedOutput()
+	}
+	if err != nil {
 		t.Fatalf("host: %v: %s", err, out)
 	}
 }

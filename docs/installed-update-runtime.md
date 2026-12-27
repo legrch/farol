@@ -794,6 +794,17 @@ child is still running. The caller retains the target resources until
 `settled`, which reports the end of the loan only. Neither a timeout nor a
 late reply authorizes a second launch.
 
+The trusted caller can retain a private attempt file and its exact digest
+before handing control to the launch adapter. The file binds a random
+recovery ID to the recovery directory identity, profile marker, source and
+target builds and digests, and archive digest. The adapter holds the original
+file through child exit and cleanup. An occupied pair name or a change before
+launch stops dispatch. Loss of the file after launch leaves the result unknown.
+A fresh reader can use the retained reference to locate this attempt even
+after the supervisor exits without publishing a result. It always reports
+the location as unconfirmed. The caller owns durable issuance and must never
+resubmit an attempt. The fixture exercises process loss with temporary data.
+
 The private child reply binds the operation to the recovery ID from the
 original request and the digest of the saved profile. Go checks the captured
 directory under its original parent and verifies the saved contents after

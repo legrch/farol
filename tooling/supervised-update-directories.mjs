@@ -12,7 +12,7 @@ const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const invalid = "UPDATE_CLOSED_DIRECTORIES_INVALID";
 const unknown = "UPDATE_CLOSED_RESULT_UNKNOWN";
 
-function named(directory) {
+export function privateDirectoryIdentity(directory) {
   if (
     typeof directory !== "string" ||
     !path.isAbsolute(directory) ||
@@ -37,7 +37,7 @@ function same(left, right) {
 }
 
 function validate({ directory, original, fd }) {
-  const current = named(directory);
+  const current = privateDirectoryIdentity(directory);
   const opened = fstatSync(fd, { bigint: true });
   if (
     !same(original, current) ||
@@ -71,8 +71,8 @@ export async function withClosedDirectories(
 
   try {
     try {
-      const first = named(privateDirectory);
-      const second = named(recoveryParent);
+      const first = privateDirectoryIdentity(privateDirectory);
+      const second = privateDirectoryIdentity(recoveryParent);
       if (
         same(first, second) ||
         privateDirectory.startsWith(recoveryParent + path.sep) ||

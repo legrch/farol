@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { createCoreArtifactVerifier } from "../src/pkg/kernel/infra/artifact.ts";
+import { holdClosedAttempt } from "./supervised-update-attempt.mjs";
 import { requireClosedUpdateCompatibility } from "./supervised-update-compatibility.mjs";
 import { closedUpdateContract as contract } from "./supervised-update-contract.mjs";
 import { withClosedDirectories } from "./supervised-update-directories.mjs";
@@ -144,7 +145,9 @@ export async function prepareClosedUpdate(selection) {
     throw new Error(refused);
   }
   let spent = false;
-  return function run(request, remember) {
+  // Custody is either an existing external recorder or an independently
+  // retained file and digest. No field in the update request selects it.
+  return function run(request, custody) {
     if (spent) throw new Error("UPDATE_CLOSED_LAUNCH_SPENT");
     spent = true;
     // The deadline resolves only the public outcome. The caller must retain
@@ -157,9 +160,9 @@ export async function prepareClosedUpdate(selection) {
       // The location may hold a partial copy, a complete copy or nothing.
       // Neither a directory nor a receipt can confirm this installation.
       saved = Object.freeze({ status: "unconfirmed", root });
-      return remember(root);
+      return typeof custody === "function" ? custody(root) : true;
     };
-    const settled = own(request, retain, () => {
+    const settled = attempt(request, custody, retain, () => {
       expired = true;
       report.reject(new Error(unknown));
     })
@@ -190,7 +193,32 @@ export async function prepareClosedUpdate(selection) {
     });
   };
 
-  async function own(request, remember, expire) {
+  async function attempt(request, input, remember, expire) {
+    if (typeof input === "function") return own(request, remember, expire);
+    let held;
+    try {
+      held = holdClosedAttempt(input);
+    } catch {
+      throw new Error(refused);
+    }
+    try {
+      const result = await own(request, remember, expire, held);
+      try {
+        held.check();
+      } catch {
+        throw new Error(unknown);
+      }
+      return result;
+    } finally {
+      try {
+        held.close();
+      } catch {
+        throw new Error(unknown);
+      }
+    }
+  }
+
+  async function own(request, remember, expire, held) {
     // Capture the original marker independently of the caller's request.
     // Keep the inode pinned across serialization, child use and cleanup.
     let profile;
@@ -202,7 +230,7 @@ export async function prepareClosedUpdate(selection) {
       );
     }
     try {
-      return await lend(request, profile, remember, expire);
+      return await lend(request, profile, remember, expire, held);
     } finally {
       let released;
       try {
@@ -214,7 +242,7 @@ export async function prepareClosedUpdate(selection) {
     }
   }
 
-  async function lend(request, profile, remember, expire) {
+  async function lend(request, profile, remember, expire, held) {
     let borrowed = false;
     let result;
     try {
@@ -225,13 +253,14 @@ export async function prepareClosedUpdate(selection) {
           borrowed = true;
           // Consume only the frozen serializer output, never the caller's
           // mutable paths, expected identity or manifest after an await.
+          const frame = JSON.parse(loan.frame);
           const {
             selection: selected,
             privateDirectory,
             recoveryParent,
             recoveryId,
             profileMarkerSha256,
-          } = JSON.parse(loan.frame);
+          } = frame;
           const { expected } = selected;
           const artifact = loan.goCoreArtifact;
           const measure = () =>
@@ -246,6 +275,7 @@ export async function prepareClosedUpdate(selection) {
             async (directories) => {
               let executable;
               try {
+                held?.before(frame);
                 if (
                   profile.markerSha256 !== profileMarkerSha256 ||
                   expected.buildId !== approved.buildId ||
@@ -273,6 +303,11 @@ export async function prepareClosedUpdate(selection) {
               const current = profile.beforeSpawn();
               if (current.state === "unknown") throw new Error(unknown);
               if (current.state !== "qualified") return null;
+              try {
+                held?.before(frame);
+              } catch {
+                return null;
+              }
               const result = await exchange(
                 executable,
                 current.binding,
@@ -291,6 +326,7 @@ export async function prepareClosedUpdate(selection) {
             throw error;
           });
         },
+        held?.recoveryId,
       );
     } catch {
       // After borrowing begins, only a fully unwound, known refusal (null)
