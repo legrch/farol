@@ -387,6 +387,12 @@ func TestACancelledCallerIsNotToldThatThePackageIsWrong(t *testing.T) {
 				return Tools{}, ctx.Err()
 			}
 		},
+		"after the owner is identified before opening the archive": func(b *bench, cancel context.CancelFunc) {
+			b.observe = func(context.Context, int64) (client.ProcessObservation, error) {
+				cancel()
+				return client.ProcessObservation{Presence: client.ProcessPresent, Start: ownStart}, nil
+			}
+		},
 		"while its own start is read": func(b *bench, cancel context.CancelFunc) {
 			b.observe = func(context.Context, int64) (client.ProcessObservation, error) {
 				cancel()

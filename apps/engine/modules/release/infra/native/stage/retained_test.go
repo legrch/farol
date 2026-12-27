@@ -153,7 +153,7 @@ func TestReclaimIsUnknownWhenItCannotTell(t *testing.T) {
 }
 
 func TestOpenContextKeepsRetainedArchive(t *testing.T) {
-	for _, name := range []string{"nil", "already canceled", "during read", "active"} {
+	for _, name := range []string{"nil", "already canceled", "during read", "interrupted read", "active"} {
 		t.Run(name, func(t *testing.T) {
 			root, handle := retained(t, content)
 			want := archiveOf(content)
@@ -173,7 +173,16 @@ func TestOpenContextKeepsRetainedArchive(t *testing.T) {
 				}
 			}
 			read := s.system.read
+			reads := 0
 			s.system.read = func(fd int, p []byte, at int64) (int, error) {
+				reads++
+				if name == "interrupted read" {
+					if reads > 1 {
+						t.Fatal("retried interrupted read after cancellation")
+					}
+					cancel()
+					return -1, unix.EINTR
+				}
 				if name == "during read" {
 					if at != 0 {
 						t.Fatal("continued reading after cancellation")
@@ -196,6 +205,9 @@ func TestOpenContextKeepsRetainedArchive(t *testing.T) {
 				if held != nil {
 					t.Error("returned an archive after cancellation")
 				}
+			}
+			if name == "interrupted read" && reads != 1 {
+				t.Fatalf("read count = %d, want 1", reads)
 			}
 			holdsText(t, handle, content)
 			if info, err := os.Lstat(handle); err != nil || info.Mode() != 0o600 {
