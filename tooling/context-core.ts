@@ -24,6 +24,10 @@ export async function buildContextCore(
   return output;
 }
 
+// The one Computer of every start: a new Computer must be named by a version 4
+// UUID, and the settings of an earlier start keep its name.
+const computerId = "c0a7e000-0000-4000-8000-000000000001";
+
 // `root` is an existing private directory. The starts share the state under it,
 // which holds the context store: the next start sees what the last one left, as
 // after a crash. Each start has a new native profile there, as a profile itself
@@ -43,6 +47,6 @@ export async function startContextCore(
     stateDirectory: state,
     home,
     ownerId: "owner-context-core",
-    computerId: "computer-context-core",
+    computerId,
   });
 }

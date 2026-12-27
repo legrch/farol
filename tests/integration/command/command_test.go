@@ -45,7 +45,7 @@ const (
 	liveReleaseHelperCommand   = "run-live-release-helper"
 )
 
-const applicationUsage = "usage: farol serve --profile <id>\n"
+const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, or serve --profile <id>\n"
 
 // applicationCommands lists every one-shot command in dispatch order.
 var applicationCommands = []string{

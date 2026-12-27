@@ -15,7 +15,10 @@ import {
   type ContextHostPorts,
 } from "../../apps/desktop/task/context";
 import { startEngineContext } from "../../apps/desktop/task/launch";
+import { startContextCore } from "../../tooling/context-core";
 import { CONTEXT_CORE_MS, startContextOwner } from "../support/context";
+import { goCoreExecutable } from "../support/rules";
+import { profileParent } from "../support/settings";
 import { remoteOwner } from "../support/tasks";
 
 // A launch of the desktop over the context store and the execution fence that an
@@ -41,9 +44,9 @@ afterEach(async () => {
   );
 });
 
-async function privateRoot(): Promise<string> {
+async function privateRoot(parent = os.tmpdir()): Promise<string> {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-context-owner-")),
+    await fs.mkdtemp(path.join(parent, "farol-context-owner-")),
   );
   roots.push(root);
   const core = path.join(root, "core");
@@ -173,4 +176,16 @@ describe("a launch over the context an earlier version left", () => {
     await core.close();
     expect(await kept(root)).not.toEqual(before);
   });
+});
+
+it("starts the product's engine over the same state again", async () => {
+  const root = await privateRoot(profileParent());
+  const seen: string[] = [];
+  for (let start = 0; start < 2; start++) {
+    const core = await startContextCore(goCoreExecutable(), root);
+    cores.push(core);
+    seen.push(core.verifiedContext.profileId);
+    await core.close();
+  }
+  expect(new Set(seen).size).toBe(2);
 });

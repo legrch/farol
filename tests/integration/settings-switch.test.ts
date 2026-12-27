@@ -17,6 +17,7 @@ import {
   releasePromotionLease,
 } from "../../apps/desktop/update/lease";
 import {
+  goCoreExecutable,
   RuledConfigurationService,
   startSettingsCore,
   stopSettingsCore,
@@ -24,6 +25,7 @@ import {
 import { openAdmission, openAuthority } from "../support/desktop-admission";
 import {
   approving,
+  openSettingsCore,
   OwnerConfigurationService,
   tellCore,
   profileParent,
@@ -533,4 +535,24 @@ describe("a guarded edit and an installed update", () => {
       await stopSettingsCore(core);
     }
   });
+});
+
+it("starts no core over one whose end is not confirmed", async () => {
+  const input = {
+    executable: goCoreExecutable(),
+    stateDirectory: await directory(),
+  };
+  const first = await openSettingsCore(input);
+  const end = first.client.close.bind(first.client);
+  first.client.close = () =>
+    Promise.reject(new BridgeError("unknown", "backend_cleanup_unconfirmed"));
+  try {
+    for (let start = 0; start < 2; start++)
+      await expect(openSettingsCore(input)).rejects.toMatchObject({
+        code: "backend_cleanup_unconfirmed",
+      });
+    await expect(fs.stat(first.profileRoot)).resolves.toBeDefined();
+  } finally {
+    await end();
+  }
 });

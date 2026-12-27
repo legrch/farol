@@ -169,7 +169,7 @@ func (o opener) provision(parent, root pinned, computerID string) error {
 		return err
 	}
 	for _, held := range []pinned{computer, root, parent} {
-		if err := errors.Join(unix.Fsync(held.fd), held.unchanged()); err != nil {
+		if err := errors.Join(flush(held.fd), held.unchanged()); err != nil {
 			return err
 		}
 	}
@@ -311,5 +311,5 @@ func (o opener) publish(root int, computerID string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(unix.Fsync(fd), unix.Close(fd))
+	return errors.Join(flush(fd), unix.Close(fd))
 }

@@ -123,7 +123,9 @@ export async function openSettingsCore(
     (ended ??= (async () => {
       // Closing ends the wait; a stop alone would sit out its deadline.
       const stopped = documents.stop().catch(() => undefined);
-      await client.close().catch(() => undefined);
+      // An engine that may still run keeps its profile and its place: no later
+      // start over this directory can take either.
+      await client.close();
       await stopped;
       fs.rmSync(root, { recursive: true, force: true });
       running.delete(state);

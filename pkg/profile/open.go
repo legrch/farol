@@ -229,5 +229,14 @@ func AdmitHome(home string) error {
 			return Fail(PathRefused)
 		}
 	}
+	// Where names have no case, another spelling of HOME would go on as its path.
+	fd, err := unix.Open(home, OpenFlags, 0)
+	if err != nil {
+		return Fail(PathRefused)
+	}
+	defer unix.Close(fd)
+	if physical, err := (Native{}).PhysicalPath(fd); err != nil || physical != home {
+		return Fail(PathRefused)
+	}
 	return nil
 }

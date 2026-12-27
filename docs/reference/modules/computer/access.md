@@ -31,9 +31,9 @@ one stands: only a served profile leaves those.
 replacing, so no part of a store is ever at the store's name: a creation that was
 killed or met a full disk published nothing and can be run again.
 
-The desktop asks its core to create until the store is published, and only over a
+The engine creates until the store is published, and only over a
 profile holding no more than what is made before that, all of it the user's own
-and private, the lock still empty (`apps/desktop/bridge/storage.ts`). Anything
+and private, the lock still empty (`pkg/profile/prepare.go`). Anything
 else there is a former life, and a missing store stays refused. A lock that holds
 the transition mark is such a sign. The rest is judged from which files are
 there, so a served profile that never journalled a transition, stripped back to
