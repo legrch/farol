@@ -39,3 +39,9 @@ type Lifecycle interface {
 	// Identity answers a new random identity.
 	Identity() (string, error)
 }
+
+// CheckedLifetime owns an existing exclusive lock until Release.
+type CheckedLifetime interface {
+	LifetimeLock
+	Check() error
+}

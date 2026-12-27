@@ -98,3 +98,27 @@ type UpdaterCustody interface {
 	// Self is this process and a probe bound to it.
 	Self() (int, UpdaterProbe, error)
 }
+
+// OwnedExchange lends the promotion and installation locks to one measured
+// child. Inspect runs under both original deadlines before any launch.
+// Before runs after the start but before the first request byte.
+// Confirm receives the same child and its EOF-sealed ACK. Success proves
+// continuation was written and closed, never that the helper exited.
+type OwnedExchange interface {
+	Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
+		inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
+		confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error
+}
+
+// ClosedProcess reports only the original child, after both exit and stdout
+// EOF. A deadline must not trigger termination, a second wait or another start.
+type ClosedProcess interface {
+	WaitClosed(context.Context, release.HelperSelfIdentity) (ClosedExit, error)
+}
+
+type ClosedExit struct {
+	Helper release.HelperSelfIdentity
+	Code   *int
+	Signal string
+	Output []byte
+}

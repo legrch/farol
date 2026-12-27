@@ -60,7 +60,7 @@ func newMachine() *machine {
 
 func (m *machine) service() *Service {
 	return New(Dependencies{
-		Search: m, Archives: m, Packages: m, Records: m, Updates: &m.update, Folders: m, Processes: m, Image: m, Slot: &m.update, Clock: m, ID: func() string { return name }, Pin: m.pin,
+		Search: m, Fresh: localImportHost{m}, Archives: m, Packages: m, Records: m, Updates: &m.update, Folders: m, Processes: m, Image: m, Slot: &m.update, Clock: m, ID: func() string { return name }, Pin: m.pin,
 	})
 }
 
@@ -170,7 +170,9 @@ func (m *machine) Settle(string) error {
 	return nil
 }
 
-func (m *machine) Interrupt(string, delivery.Intent, int64) error { return m.step("interrupted") }
+func (m *machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string, string) error {
+	return m.step("interrupted")
+}
 
 func (m *machine) Offer(_ string, ready delivery.Ready) (string, error) {
 	if err := m.step("offer"); err != nil {
@@ -189,7 +191,7 @@ func (m *machine) Publisher(at string) installdomain.SignedRecords {
 
 func (m *machine) Offered(string) bool { return m.ready != nil }
 
-func (m *machine) Fence(string, string) error { return m.step("fence") }
+func (m *machine) FenceOwned(string, string, repo.DeliveryOwner) error { return m.step("fence") }
 
 func (m *machine) NoRoom(err error) bool { return errors.Is(err, errFull) }
 
@@ -198,6 +200,7 @@ func (m *machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryO
 	return m, nil
 }
 func (*machine) Current(*lease.Place) bool { return true }
+func (*machine) Whole() bool               { return true }
 func (*machine) Release()                  {}
 
 func (m *machine) Make(_, folder string) (delivery.Identity, error) {
@@ -410,3 +413,5 @@ func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwn
 	}
 	return m.Settle(root)
 }
+
+func (m *machine) GuardFolders(repo.DeliveryOwner, string, string) repo.PendingFolders { return m }

@@ -342,3 +342,24 @@ func TestCombineTypedNilAndMalformedErrorsKeepsClosedInternalCode(t *testing.T) 
 		})
 	}
 }
+
+func TestSameSharedApplicationsRequiresOriginalAdminDirectory(t *testing.T) {
+	original := unix.Stat_t{Dev: 1, Ino: 2, Mode: unix.S_IFDIR | 0775, Uid: 0, Gid: 80}
+	if !SameSharedApplications(original, original) {
+		t.Fatal("root:admin refused")
+	}
+	for _, change := range []func(*unix.Stat_t){
+		func(st *unix.Stat_t) { st.Gid = 20 }, func(st *unix.Stat_t) { st.Uid = 501 }, func(st *unix.Stat_t) { st.Mode |= 2 },
+	} {
+		bad := original
+		change(&bad)
+		if SameSharedApplications(bad, bad) {
+			t.Fatal("admitted untrusted directory")
+		}
+	}
+	swapped := original
+	swapped.Ino++
+	if SameSharedApplications(original, swapped) {
+		t.Fatal("admitted different directory")
+	}
+}

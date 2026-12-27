@@ -198,7 +198,14 @@ async function overlay(app, kind, label) {
   return performance.now() - startedAt;
 }
 
-async function batch(app, partition, timings, overlayKind, number) {
+async function batch(
+  app,
+  partition,
+  timings,
+  overlayKind,
+  number,
+  observations,
+) {
   const created = [];
   for (let index = 0; index < batchSize; index += 1) {
     const startedAt = performance.now();
@@ -225,6 +232,7 @@ async function batch(app, partition, timings, overlayKind, number) {
           batch: number,
           index,
           error: answer.error,
+          observations,
           admission,
         }),
       );
@@ -269,9 +277,10 @@ const { status, report } = await runLiveTaskLane(
   "lifecycle-soak",
   async (profile) => {
     const partition = profile.chatGptPartition;
+    let observations;
     const start = async () => {
       const launched = await profile.launch();
-      await launched.signIn();
+      observations = { verify: await launched.signIn() };
       return launched;
     };
     const load = () => ({
@@ -291,16 +300,28 @@ const { status, report } = await runLiveTaskLane(
     };
 
     let app = await start();
-    await batch(app, partition, null, null, 0);
+    await batch(app, partition, null, null, 0, observations);
     const baseline = await measure(app, partition);
     assert.equal(baseline.downloadListenerCount, 1);
     assertBounded(baseline, baseline);
     for (let number = 1; number <= batches; number += 1) {
-      await batch(app, partition, timings, overlayOf(number), number);
+      await batch(
+        app,
+        partition,
+        timings,
+        overlayOf(number),
+        number,
+        observations,
+      );
       if (recoveryBatches.includes(number)) {
         await profile.quit();
         app = await start();
-        assert.deepEqual(await app.tasks(), []);
+        assert.deepEqual(
+          await app.tasks((admission) => {
+            observations.bootstrap = admission;
+          }),
+          [],
+        );
         recoveryEvents.push({ batch: number, kind: "application-restart" });
       }
       if (number === idleBatch) {

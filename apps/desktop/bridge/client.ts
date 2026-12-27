@@ -18,6 +18,7 @@ import {
   type PollingObservation,
 } from "./observation.ts";
 import {
+  activityOf,
   lifecycleCode,
   lifecycleIdentity,
   lifecycleObservation,
@@ -25,6 +26,7 @@ import {
   type BackendLifecycleObservation,
   type ChildTerminalObservation,
   type LifecycleIdentity,
+  type ResponseCorrelation,
 } from "./lifecycle.ts";
 import {
   expiresAlone,
@@ -470,6 +472,7 @@ export class Client {
     state: BackendLifecycleObservation["state"],
     exitCode: unknown = null,
     signal: unknown = null,
+    correlation?: ResponseCorrelation,
   ): void {
     if (this.lifecycle.has(event)) return;
     const observation = lifecycleObservation({
@@ -481,6 +484,7 @@ export class Client {
       signal,
       forced: this.forcedTermination,
       identity: this.lifecycleIdentity,
+      ...(correlation ? { correlation } : {}),
     });
     this.lifecycle.set(event, observation);
     try {
@@ -794,6 +798,33 @@ export class Client {
       if (await this.askWhetherAlive())
         if (this.pending.has(wireId)) this.fail("response_timeout");
   }
+  private mismatch(
+    result: Outcome,
+    id: Response["id"],
+    operationId?: string,
+  ): ResponseCorrelation["mismatch"] | undefined {
+    if (result.requestId !== id) return "request";
+    if (result.operationId !== operationId) return "operation";
+    if (this.context) {
+      if (result.context.profileId !== this.context.profileId) return "profile";
+      if (result.context.backendGeneration !== this.context.backendGeneration)
+        return "generation";
+    }
+    return undefined;
+  }
+  // Only another call still pending at receipt can be recognized here.
+  // Never preserve the identities of calls that have already ended.
+  private operationDifference(
+    pending: Pending,
+    received: string | undefined,
+  ): NonNullable<ResponseCorrelation["operation"]> {
+    if (received === undefined) return "missing";
+    for (const other of this.pending.values()) {
+      if (other !== pending && other.operationId === received)
+        return "other-pending";
+    }
+    return pending.operationId === undefined ? "unexpected" : "different";
+  }
   private receive(value: unknown): void {
     if (this.stopped) return;
     if (validate("Event", value)) {
@@ -824,16 +855,14 @@ export class Client {
       : undefined;
     if (overdue) {
       const result = response.result;
-      if (
-        !result ||
-        result.requestId !== response.id ||
-        result.operationId !== overdue.operationId ||
-        (this.context &&
-          (result.context.profileId !== this.context.profileId ||
-            result.context.backendGeneration !==
-              this.context.backendGeneration))
-      ) {
-        this.fail("crossed_response_context");
+      const mismatch = result
+        ? this.mismatch(result, response.id, overdue.operationId)
+        : "fault";
+      if (!result || mismatch) {
+        this.fail("crossed_response_context", "unknown", {
+          lane: "expired-call",
+          mismatch: mismatch ?? "fault",
+        });
         return;
       }
       this.expiredCalls.delete(response.id!);
@@ -849,17 +878,13 @@ export class Client {
       : undefined;
     if (expired) {
       const result = response.result;
-      if (
-        !result ||
-        result.requestId !== response.id ||
-        result.operationId !== undefined ||
-        (this.context &&
-          (result.context.profileId !== this.context.profileId ||
-            result.context.backendGeneration !==
-              this.context.backendGeneration)) ||
-        !matchesDiagnostic(result, expired)
-      ) {
-        this.fail("crossed_response_context");
+      const mismatch = result ? this.mismatch(result, response.id) : "fault";
+      if (!result || mismatch || !matchesDiagnostic(result, expired)) {
+        this.fail("crossed_response_context", "unknown", {
+          lane:
+            expired.kind === "health" ? "expired-health" : "expired-polling",
+          mismatch: mismatch ?? "diagnostic",
+        });
         return;
       }
       this.expiredDiagnostics.delete(response.id!);
@@ -888,15 +913,21 @@ export class Client {
         Date.now() >= pending.healthObservation.deadlineMillis);
     if (response.result) {
       const result = response.result;
-      if (
-        result.requestId !== response.id ||
-        result.operationId !== pending.operationId ||
-        (this.context &&
-          (result.context.profileId !== this.context.profileId ||
-            result.context.backendGeneration !==
-              this.context.backendGeneration))
-      ) {
-        this.fail("crossed_response_context");
+      const mismatch = this.mismatch(result, response.id, pending.operationId);
+      if (mismatch) {
+        this.fail("crossed_response_context", "unknown", {
+          lane: "pending",
+          mismatch,
+          ...(mismatch === "operation"
+            ? {
+                activity: activityOf(pending.method),
+                operation: this.operationDifference(
+                  pending,
+                  result.operationId,
+                ),
+              }
+            : {}),
+        });
         return;
       }
       if (
@@ -974,6 +1005,7 @@ export class Client {
   private fail(
     code: string,
     state: "unknown" | "unavailable" = "unknown",
+    correlation?: ResponseCorrelation,
   ): void {
     if (this.stopped) return;
     this.stopped = true;
@@ -994,6 +1026,9 @@ export class Client {
         "failure",
         lifecycleCode(code),
         state === "unavailable" ? "unavailable" : "outcome_unknown",
+        null,
+        null,
+        correlation,
       );
     }
     for (const pending of this.pending.values()) {

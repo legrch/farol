@@ -4,6 +4,7 @@ import (
 	"context"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
 // UpdaterProtocol is one bound request's protocol owner.
@@ -18,4 +19,40 @@ type UpdaterProtocol interface {
 // UpdaterProtocols binds one captured request.
 type UpdaterProtocols interface {
 	Bind(context.Context, []byte) (UpdaterProtocol, error)
+}
+
+// ClosedChecks observes the original operation and closure before launch,
+// before exposure of the request and after the acknowledgement. Record moves
+// from dispatch intent to PID, then to that PID with its measured start.
+type ClosedChecks interface {
+	Record(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (string, error)
+	Inspect(ctx context.Context, input release.HelperRequest, record string, child release.HelperSelfIdentity, acknowledged bool) (updaterdomain.Closure, error)
+}
+
+// ClosedProtocols binds one frozen request for the sending side.
+type ClosedProtocols interface {
+	BindClosed(context.Context, []byte) (ClosedProtocol, error)
+}
+
+type ClosedProtocol interface {
+	Request(context.Context) (release.HelperRequest, error)
+	ConfirmClosed(context.Context, []byte) ([]byte, error)
+	Terminal(context.Context, []byte) (updaterdomain.Outcome, error)
+}
+
+// ClosedTarget proves that the original dispatch installed the expected
+// target and independently observes the closed profile after child exit.
+type ClosedTarget interface {
+	Installed(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updaterdomain.Closure, error)
+}
+
+// ClosedObserver supplies all observations for one closed transfer.
+type ClosedObserver interface {
+	ClosedChecks
+	ClosedTarget
+}
+
+// ClosedTransfer completes a single admitted transfer and verifies its outcome.
+type ClosedTransfer interface {
+	Complete(ctx context.Context, session *updaterdomain.ClosedCommand, input []byte, record string, observer ClosedObserver) (release.HelperSelfIdentity, error)
 }

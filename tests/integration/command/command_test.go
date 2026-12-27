@@ -21,6 +21,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -358,6 +359,27 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 	}
 }
 
+// The helper alone cannot qualify a target for closed updates. Source dispatch
+// detects registration only and never proves protocol compatibility or authorization.
+func TestClosedUpdateRegistrationBoundary(t *testing.T) {
+	for _, row := range []struct {
+		name, wantName, diagnostics string
+	}{
+		{updatercommand.OwnedName, ownedReleaseHelperCommand, "usage: farol run-owned-release-helper\n"},
+		{updatercommand.InstallationName, "apply-closed-release", applicationUsage},
+	} {
+		if row.name != row.wantName {
+			t.Fatalf("command name = %q, want %q", row.name, row.wantName)
+		}
+		var diagnostics bytes.Buffer
+		args := []string{row.name, "unexpected"}
+		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		if code != 2 || diagnostics.String() != row.diagnostics {
+			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), row.diagnostics)
+		}
+	}
+}
+
 func TestApplicationRunLauncherKeepsInheritedFilesUnwrapped(t *testing.T) {
 	// The launcher accepts only *os.File streams and exits 78 for anything
 	// else. Reaching its platform code with real files proves the dispatch hands
@@ -635,7 +657,7 @@ func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
 
 // updaterHelperDescriptors counts the inherited descriptors of each updater
 // helper, from 3 up: request, acknowledgement and, for the closed one, the
-// lease and the continuation. Only the owned entry adds fd9 separately.
+// lease and the continuation. Only the owned entry adds fd7–9 separately.
 var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, ownedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
 
 func TestUpdaterHelperChildProcess(t *testing.T) {
@@ -651,6 +673,26 @@ func TestUpdaterHelperChildProcess(t *testing.T) {
 		}
 		os.Exit(code)
 	}
+}
+
+// The owned helper also retains the two lifetime locks until it exits.
+// These disposable files model inherited claims, not an installed profile.
+func ownedLifetimes(t *testing.T) []*os.File {
+	t.Helper()
+	var held []*os.File
+	dir := t.TempDir()
+	for _, name := range []string{"access", "members"} {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = f.Close() })
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, f)
+	}
+	return held
 }
 
 // Each updater helper takes the request it was handed: a request that is no
@@ -695,7 +737,8 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer slot.Close()
-				files = append(files, nil, nil, slot)
+				files = append(files, ownedLifetimes(t)...)
+				files = append(files, slot)
 			}
 			child.ExtraFiles = files
 			child.WaitDelay = time.Second
@@ -1464,8 +1507,15 @@ func TestPublishLocalRecordInheritedProtocol(t *testing.T) {
 	}
 }
 
-// The owned helper must fail before reading or acknowledging a request when fd9 is absent.
+// An incomplete transfer must fail before reading or acknowledging the request.
 func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
+	for _, missing := range []string{"slot", "profile", "members", "aliased"} {
+		t.Run(missing, func(t *testing.T) { refuseOwnedTransfer(t, missing) })
+	}
+}
+
+func refuseOwnedTransfer(t *testing.T, missing string) {
+	t.Helper()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -1493,7 +1543,23 @@ func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
 	defer cancel()
 	child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
 	child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + ownedReleaseHelperCommand, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
-	// Only fd3 through fd6 are passed. In particular there is no fd9.
+	files = append(files, ownedLifetimes(t)...)
+	if missing != "slot" {
+		slot, err := os.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer slot.Close()
+		files = append(files, slot)
+		switch missing {
+		case "profile":
+			files[4] = nil
+		case "members":
+			files[5] = nil
+		case "aliased":
+			files[5] = files[4]
+		}
+	}
 	child.ExtraFiles = files
 	child.WaitDelay = time.Second
 	var out, diagnostics bytes.Buffer

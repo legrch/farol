@@ -111,6 +111,157 @@ const backend = {
 } as never;
 
 describe("backend lifecycle observation", () => {
+  const failure = {
+    source: "go-backend",
+    phase: "active",
+    event: "failure",
+    code: "crossed_response_context",
+    state: "outcome_unknown",
+    forced: false,
+  } as const;
+  const diagnostic = {
+    ...failure,
+    exitCode: null,
+    signal: null,
+    hostLifetimeId: "host",
+    childLaunchId: "child",
+  };
+  const correlation = {
+    lane: "expired-health",
+    mismatch: "diagnostic",
+  } as const;
+
+  function lifecycleLine() {
+    const calls = vi.mocked(console.warn).mock.calls;
+    expect(calls).toEqual([
+      [expect.stringMatching(/^FAROL_BACKEND_LIFECYCLE:/u)],
+    ]);
+    return JSON.parse(calls[0]![0].slice("FAROL_BACKEND_LIFECYCLE:".length));
+  }
+
+  it.each(["missing", "different", "unexpected", "other-pending"] as const)(
+    "reports only the classified operation difference in E2E (%s)",
+    (operation) => {
+      process.env.FAROL_E2E = "1";
+      const { reportOwnedBackendLifecycle, recentEnds, records } = build();
+      const facts = {
+        lane: "pending",
+        mismatch: "operation",
+        operation,
+        activity: "connection",
+      } as const;
+      const observation = {
+        ...diagnostic,
+        correlation: {
+          ...facts,
+          method: "private.method",
+          requestId: "secret-id",
+          operationId: "other-id",
+        },
+      };
+      reportOwnedBackendLifecycle(observation);
+      expect(lifecycleLine()).toEqual({
+        at: expect.any(String),
+        ...diagnostic,
+        correlation: facts,
+      });
+      expect(recentEnds()).toEqual([{ at: expect.any(String), ...failure }]);
+      expect(JSON.stringify(records)).not.toContain("connection");
+    },
+  );
+
+  it("discards unrecognized operation details without evaluating accessors", () => {
+    process.env.FAROL_E2E = "1";
+    const { reportOwnedBackendLifecycle } = build();
+    const base = { lane: "pending", mismatch: "operation" } as const;
+    const unsafe = vi.fn(() => "missing");
+    const details = Object.defineProperty(
+      { ...base, activity: "private" },
+      "operation",
+      { get: unsafe },
+    );
+    reportOwnedBackendLifecycle({
+      ...diagnostic,
+      correlation: details,
+    } as never);
+    expect(lifecycleLine()).toEqual({
+      at: expect.any(String),
+      ...diagnostic,
+      correlation: base,
+    });
+    expect(unsafe).not.toHaveBeenCalled();
+  });
+
+  it("limits E2E diagnostic correlation to two closed fields in the console alone", () => {
+    process.env.FAROL_E2E = "1";
+    const { reportOwnedBackendLifecycle, records, recentEnds } = build();
+    const observation = {
+      ...diagnostic,
+      correlation: { ...correlation, detail: "must-not-appear" },
+    };
+    reportOwnedBackendLifecycle(observation);
+    expect(lifecycleLine()).toEqual({
+      at: expect.any(String),
+      ...diagnostic,
+      correlation,
+    });
+    expect(records).toEqual([
+      [
+        { source: "Setup", kind: "hub.lifecycle", target: {} },
+        "unknown",
+        "crossed_response_context",
+        0,
+      ],
+    ]);
+    expect(recentEnds()).toEqual([{ at: expect.any(String), ...failure }]);
+  });
+
+  it.each(["dev", "production"])(
+    "omits correlation outside E2E in %s",
+    (environment) => {
+      if (environment === "dev") delete process.env.FAROL_E2E;
+      else process.env.FAROL_E2E = "0";
+      const { reportOwnedBackendLifecycle } = build(environment);
+      const observation = { ...diagnostic, correlation };
+      reportOwnedBackendLifecycle(observation);
+      expect(lifecycleLine()).toEqual({
+        at: expect.any(String),
+        ...diagnostic,
+      });
+    },
+  );
+
+  it.each([
+    { ...diagnostic, event: "child-close" },
+    { ...diagnostic, code: "crossed_response_id" },
+  ] as const)("omits E2E correlation for $event $code", (other) => {
+    process.env.FAROL_E2E = "1";
+    const { reportOwnedBackendLifecycle } = build();
+    const observation = { ...other, correlation };
+    reportOwnedBackendLifecycle(observation);
+    expect(lifecycleLine()).toEqual({ at: expect.any(String), ...other });
+  });
+
+  it.each([
+    { ...correlation, lane: "unknown-lane" },
+    { ...correlation, mismatch: "unknown-mismatch" },
+    { ...correlation, mismatch: ["diagnostic"] },
+  ])(
+    "keeps the original failure when correlation is malformed (%j)",
+    (invalid) => {
+      process.env.FAROL_E2E = "1";
+      const { reportOwnedBackendLifecycle } = build();
+      reportOwnedBackendLifecycle({
+        ...diagnostic,
+        correlation: invalid,
+      } as never);
+      expect(lifecycleLine()).toEqual({
+        at: expect.any(String),
+        ...diagnostic,
+      });
+    },
+  );
+
   it("records first, then writes the closed console line", () => {
     const { reportOwnedBackendLifecycle, log, records } = build();
     reportOwnedBackendLifecycle(backend);

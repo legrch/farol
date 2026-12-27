@@ -43,11 +43,13 @@ func (a *archive) recheck(ctx context.Context, before unix.Stat_t, want download
 	digest := newDigest()
 	buffer := make([]byte, 64*1024)
 	for at := int64(0); at < want.Size; {
-		if ctx.Err() != nil {
-			return unknown
-		}
 		part := buffer[:min(int64(len(buffer)), want.Size-at)]
-		count, err := interrupted(func() (int, error) { return a.system.read(int(a.file.Fd()), part, at) })
+		count, err := interrupted(func() (int, error) {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+			return a.system.read(int(a.file.Fd()), part, at)
+		})
 		if err != nil || count < 1 || count > len(part) {
 			return unknown
 		}
