@@ -626,6 +626,11 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 		return nil, err
 	}
 	defer leave()
+	return s.dispatchOwned(ctx, cmd)
+}
+
+// dispatchOwned is DispatchIntent under a claim that the caller keeps.
+func (s *Service) dispatchOwned(ctx context.Context, cmd DispatchIntentCommand) (*DispatchIntentResult, error) {
 	at, err := s.preparation(UnprepareCommand(cmd))
 	if err != nil {
 		return nil, err
@@ -703,6 +708,11 @@ func (s *Service) recordSpawn(ctx context.Context, cmd RecordSpawnCommand, expec
 		return nil, err
 	}
 	defer leave()
+	return s.recordOwned(ctx, cmd, expected)
+}
+
+// recordOwned is one RecordSpawn transition under a claim that the caller keeps.
+func (s *Service) recordOwned(ctx context.Context, cmd RecordSpawnCommand, expected *release.Operation) (*RecordSpawnResult, error) {
 	at, err := s.dispatched(cmd.UnprepareCommand)
 	if err != nil {
 		return nil, err
@@ -764,6 +774,13 @@ func (s *Service) WithdrawRefusal(ctx context.Context, cmd WithdrawRefusalComman
 		return nil, err
 	}
 	defer leave()
+	return s.withdrawOwned(ctx, cmd, false)
+}
+
+// withdrawOwned is WithdrawRefusal under a claim that the caller keeps. With
+// publish it also writes the refusal, once the record, the slot and the absent
+// journal have confirmed it. Otherwise the caller has written it before.
+func (s *Service) withdrawOwned(ctx context.Context, cmd WithdrawRefusalCommand, publish bool) (*WithdrawRefusalResult, error) {
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	at, err := s.dispatched(cmd.UnprepareCommand)
 	if err != nil {
@@ -787,7 +804,13 @@ func (s *Service) WithdrawRefusal(ctx context.Context, cmd WithdrawRefusalComman
 		return nil, unknown
 	}
 	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
-	if err != nil || !same || s.journaled(at.Root, op) || !s.Updates.MatchingRefusal(at.Root, op, cmd.Reason) ||
+	if err != nil || !same || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	if publish && (ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.Updates.KeepRefusal(at.Root, op, cmd.Reason) != nil) {
+		return nil, unknown
+	}
+	if !s.Updates.MatchingRefusal(at.Root, op, cmd.Reason) ||
 		!s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *kept.Staged, how) {
 		return nil, unknown
 	}
