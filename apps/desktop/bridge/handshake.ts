@@ -5,6 +5,10 @@ import {
   type Outcome,
 } from "./wire.ts";
 
+// The profile ID a native launch asks for: its engine opens the profile itself
+// and names it in its reply (server.Unstated).
+export const unstatedProfile = "unstated";
+
 export type HandshakeQualification =
   | Readonly<{ code: "invalid_backend_identity" | "wrong_backend_identity" }>
   | Readonly<{ identity: Identity }>;
@@ -23,7 +27,8 @@ export function qualifyHandshake(
     identity.protocolMajor !== expected.protocolMajor ||
     identity.protocolMinor < expected.protocolMinor ||
     identity.buildId !== expected.buildId ||
-    identity.profileId !== expected.profileId ||
+    (expected.profileId !== unstatedProfile &&
+      identity.profileId !== expected.profileId) ||
     result.context.backendGeneration !== identity.backendGeneration ||
     result.context.profileId !== identity.profileId
   )

@@ -8,6 +8,7 @@ import {
   ReadExpiredError,
   engineEnvironment,
   spawnCore,
+  unstatedProfile,
   type NativeCoreLaunch,
   type BackendLifecycleObservation,
 } from "./client.ts";
@@ -48,30 +49,17 @@ function fixture(closeOnEnd = true) {
     capabilities: [],
     maxFrameBytes: 1048576,
   });
-  const profile = {
-    beforeSpawn: vi.fn(() => ({
-      state: "qualified" as const,
-      binding: {
-        profileId: "profile",
-        root: "/private/profile",
-        home: "/Users/owner",
-        device: "18446744073709551615",
-        inode: "9007199254740993",
-      },
-    })),
-    close: vi.fn(() => ({ state: "closed" as const })),
-  };
   const native: NativeCoreLaunch = {
-    profile,
+    stateDirectory: "/private/state",
+    home: "/Users/owner",
     ownerId: "owner",
     computerId: "computer",
-    storeMode: "open",
   };
-  return { child, handshake, native, profile };
+  return { child, handshake, native };
 }
 // A connected client over a framed in-memory peer that answers the handshake
 // alone. It proves the client's rules, not what Go does.
-async function connected(release?: () => void) {
+async function connected() {
   const child = Object.assign(new EventEmitter(), {
     pid: 123,
     exitCode: null,
@@ -121,7 +109,6 @@ async function connected(release?: () => void) {
   const client = new Client(
     child as unknown as ChildProcessWithoutNullStreams,
     true,
-    release,
   );
   await client.handshake(
     {
@@ -870,10 +857,9 @@ describe("the loss of the backend", () => {
 });
 
 describe("the end of the child", () => {
-  it("tells a crash once with its exit, after the launch was let go", async () => {
-    const release = vi.fn();
-    const f = await connected(release);
-    const ended = vi.fn(() => expect(release).toHaveBeenCalledTimes(1));
+  it("tells a crash once with its exit", async () => {
+    const f = await connected();
+    const ended = vi.fn();
     f.client.onEnded(ended);
     f.child.emit("close", null, "SIGSEGV");
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1));
@@ -881,7 +867,6 @@ describe("the end of the child", () => {
       phase: "active",
       terminal: { exitCode: null, signal: "SIGSEGV", forced: false },
     });
-    expect(ended).toHaveReturned();
     await f.client.close();
     expect(ended).toHaveBeenCalledTimes(1);
   });
@@ -959,52 +944,24 @@ describe("the end of the child", () => {
     f.client.onEnded(after);
     expect(after).toHaveBeenCalledExactlyOnceWith(seen);
   });
-});
 
-describe("what the launch held at the end of the child", () => {
-  it("is let go before an exit is told that came after the cleanup gave up", async () => {
+  it("tells an exit that came after the cleanup gave up", async () => {
     vi.useFakeTimers();
-    const release = vi.fn();
-    const f = await connected(release);
+    const f = await connected();
     const told: unknown[] = [];
-    f.client.onEnded(({ terminal }) =>
-      told.push([terminal, release.mock.calls.length]),
-    );
+    f.client.onEnded(({ terminal }) => told.push(terminal));
     f.child.stdout.write(Buffer.alloc(4));
     await vi.advanceTimersByTimeAsync(6000);
-    expect(told).toEqual([["unobserved", 0]]);
+    expect(told).toEqual(["unobserved"]);
     f.child.emit("close", null, "SIGKILL");
     await vi.advanceTimersByTimeAsync(0);
     expect(told.slice(1)).toEqual([
-      [{ exitCode: null, signal: "SIGKILL", forced: true }, 1],
+      { exitCode: null, signal: "SIGKILL", forced: true },
     ]);
     await expect(f.client.close()).rejects.toMatchObject({
       code: "backend_cleanup_unconfirmed",
     });
-    expect(release).toHaveBeenCalledTimes(1);
   });
-
-  it.each([
-    ["in time", 0],
-    ["late", 6000],
-  ])(
-    "keeps the end unobserved when it cannot be let go after an exit %s",
-    async (_name, exitAtMillis) => {
-      vi.useFakeTimers();
-      const f = await connected(() => {
-        throw new Error("the profile is still held");
-      });
-      const ended = vi.fn();
-      f.client.onEnded(ended);
-      f.child.stdout.write(Buffer.alloc(4));
-      await vi.advanceTimersByTimeAsync(exitAtMillis);
-      f.child.emit("close", 0, null);
-      await vi.advanceTimersByTimeAsync(10000);
-      expect(ended.mock.calls).toEqual([
-        [{ phase: "active", terminal: "unobserved" }],
-      ]);
-    },
-  );
 });
 
 describe("inherited Shell startup metadata", () => {
@@ -1015,7 +972,6 @@ describe("inherited Shell startup metadata", () => {
     });
     const native: NativeCoreLaunch = {
       ...f.native,
-      settingsMutations: true,
       hostLifetimeId: "host-one",
       childLaunchId: "child-one",
       shellMetadata: Buffer.from("synthetic startup metadata"),
@@ -1063,7 +1019,6 @@ describe("inherited Shell startup metadata", () => {
       f.pipe.emit("error", new Error("late private diagnostic")),
     ).not.toThrow();
     await client.close();
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
     expect(spawn).toHaveBeenCalledTimes(1);
   });
   it("preserves Shell descriptor 3 with the optional selected-read arguments", async () => {
@@ -1116,9 +1071,8 @@ describe("inherited Shell startup metadata", () => {
       await client.close();
     },
   );
-  it("rejects missing storage, lifetime or oversized metadata before spawn", async () => {
+  it("rejects a missing lifetime or oversized metadata before spawn", async () => {
     for (const override of [
-      { settingsMutations: false },
       { hostLifetimeId: undefined, childLaunchId: undefined },
       { shellMetadata: Buffer.alloc(0) },
       { shellMetadata: Buffer.alloc(256 * 1024 + 1) },
@@ -1130,7 +1084,6 @@ describe("inherited Shell startup metadata", () => {
         spawnCore("/owned/backend", "profile", "test", 1000, input),
       ).rejects.toMatchObject({ code: "invalid_shell_launch_metadata" });
       expect(spawn).not.toHaveBeenCalled();
-      expect(f.profile.close).toHaveBeenCalledTimes(1);
     }
   });
   it("closes only the original child when delivery fails", async () => {
@@ -1145,7 +1098,6 @@ describe("inherited Shell startup metadata", () => {
     ).rejects.toMatchObject({ code: "shell_metadata_delivery_failed" });
     expect(f.handshake).not.toHaveBeenCalled();
     expect(spawn).toHaveBeenCalledTimes(1);
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
   });
   it("bounds a stalled write without renewing startup", async () => {
     vi.useFakeTimers();
@@ -1162,7 +1114,6 @@ describe("inherited Shell startup metadata", () => {
     await vi.advanceTimersByTimeAsync(101);
     await rejected;
     expect(f.handshake).not.toHaveBeenCalled();
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
     expect(spawn).toHaveBeenCalledTimes(1);
   });
   it("subtracts delivery time from the original handshake budget", async () => {
@@ -1208,7 +1159,6 @@ describe("native backend launch binding", () => {
       const client = new Client(
         child as unknown as ChildProcessWithoutNullStreams,
         true,
-        undefined,
         diagnostic,
         identity,
       );
@@ -1302,7 +1252,6 @@ describe("native backend launch binding", () => {
     const client = new Client(
       child as unknown as ChildProcessWithoutNullStreams,
       true,
-      undefined,
       diagnostic,
     );
     const pending = expect(
@@ -1371,7 +1320,6 @@ describe("native backend launch binding", () => {
     const client = new Client(
       child as unknown as ChildProcessWithoutNullStreams,
       true,
-      undefined,
       diagnostic,
     );
     child.emit("error", new Error("private credential content"));
@@ -1403,7 +1351,6 @@ describe("native backend launch binding", () => {
     const client = new Client(
       child as unknown as ChildProcessWithoutNullStreams,
       true,
-      undefined,
       diagnostic,
     );
     child.emit("close", 17, null);
@@ -1520,11 +1467,11 @@ describe("native backend launch binding", () => {
     expect(child.kill).not.toHaveBeenCalled();
     await client.close();
   });
-  it("passes exact decimal identities and holds the profile until this child closes", async () => {
-    const { native, profile } = fixture();
+  it("names the state directory and the native identity alone", async () => {
+    const { native } = fixture();
     const client = await spawnCore(
       "/owned/backend",
-      "profile",
+      unstatedProfile,
       "test",
       1000,
       native,
@@ -1533,74 +1480,56 @@ describe("native backend launch binding", () => {
       "/owned/backend",
       [
         "serve",
-        "--profile",
-        "profile",
-        "--profile-root",
-        "/private/profile",
-        "--profile-device",
-        "18446744073709551615",
-        "--profile-inode",
-        "9007199254740993",
+        "--state-directory",
+        "/private/state",
         "--owner",
         "owner",
         "--computer",
         "computer",
         "--home",
         "/Users/owner",
-        "--store-mode",
-        "open",
       ],
       {
         env: engineEnvironment(process.env),
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
-    expect(profile.close).not.toHaveBeenCalled();
     await client.close();
     await client.close();
     expect(client.cleanupState).toBe("confirmed");
-    expect(profile.close).toHaveBeenCalledTimes(1);
   });
-  it("retains the originally selected profile owner through caller mutation", async () => {
-    const { native, profile } = fixture();
-    const client = await spawnCore(
-      "/owned/backend",
-      "profile",
-      "test",
-      1000,
-      native,
-    );
-    const replacement = { beforeSpawn: vi.fn(), close: vi.fn() };
-    Object.assign(native, { profile: replacement });
-    await client.close();
-    expect(profile.close).toHaveBeenCalledTimes(1);
-    expect(replacement.close).not.toHaveBeenCalled();
-  });
-  it("refuses crossed profile before dispatch and releases its qualifier", async () => {
-    const { native, profile } = fixture();
+  it("tells the caller before it spawns, and spawns nothing when that refuses", async () => {
+    const { native } = fixture();
+    const refusal = new Error("not now");
+    const beforeSpawn = vi.fn(() => {
+      throw refusal;
+    });
     await expect(
-      spawnCore("/owned/backend", "other", "test", 1000, native),
-    ).rejects.toMatchObject({ code: "profile_binding_mismatch" });
+      spawnCore("/owned/backend", "profile", "test", 1000, {
+        ...native,
+        beforeSpawn,
+      }),
+    ).rejects.toBe(refusal);
+    expect(beforeSpawn).toHaveBeenCalledTimes(1);
     expect(spawn).not.toHaveBeenCalled();
-    expect(profile.close).toHaveBeenCalledTimes(1);
   });
-  it("does not spawn after profile revalidation refuses", async () => {
-    const { native, profile } = fixture();
-    profile.beforeSpawn.mockReturnValue({
-      state: "refused",
-      code: "PROFILE_CHANGED",
-      retry: "never",
-    } as never);
-    await expect(
-      spawnCore("/owned/backend", "profile", "test", 1000, native),
-    ).rejects.toMatchObject({ code: "PROFILE_CHANGED" });
-    expect(spawn).not.toHaveBeenCalled();
-    expect(profile.close).toHaveBeenCalledTimes(1);
-  });
+  it.each(["state", undefined])(
+    "refuses a state directory that is no absolute path: %s",
+    async (stateDirectory) => {
+      const { native } = fixture();
+      await expect(
+        spawnCore("/owned/backend", "profile", "test", 1000, {
+          ...native,
+          stateDirectory,
+        } as NativeCoreLaunch),
+      ).rejects.toMatchObject({ code: "invalid_native_launch" });
+      expect(spawn).not.toHaveBeenCalled();
+    },
+  );
   it.each(["invalid identity", "", undefined])(
-    "rejects malformed owner %s before profile consumption",
+    "rejects malformed owner %s before spawning",
     async (ownerId) => {
-      const { native, profile } = fixture();
+      const { native } = fixture();
       await expect(
         spawnCore("/owned/backend", "profile", "test", 1000, {
           ...native,
@@ -1608,23 +1537,20 @@ describe("native backend launch binding", () => {
         } as NativeCoreLaunch),
       ).rejects.toMatchObject({ code: "invalid_native_launch" });
       expect(spawn).not.toHaveBeenCalled();
-      expect(profile.beforeSpawn).not.toHaveBeenCalled();
-      expect(profile.close).toHaveBeenCalledTimes(1);
     },
   );
-  it("cleans the exact child and profile after known handshake refusal", async () => {
-    const { native, profile, handshake } = fixture();
+  it("cleans the exact child after known handshake refusal", async () => {
+    const { native, handshake } = fixture();
     const original = new Error("handshake refused");
     handshake.mockRejectedValue(original);
     await expect(
       spawnCore("/owned/backend", "profile", "test", 1000, native),
     ).rejects.toBe(original);
-    expect(profile.close).toHaveBeenCalledTimes(1);
     expect(spawn).toHaveBeenCalledTimes(1);
   });
-  it("keeps the profile retained when child termination is unknown", async () => {
+  it("keeps an unknown child termination unknown", async () => {
     vi.useFakeTimers();
-    const { native, profile } = fixture(false);
+    const { native } = fixture(false);
     const client = await spawnCore(
       "/owned/backend",
       "profile",
@@ -1638,61 +1564,8 @@ describe("native backend launch binding", () => {
     await vi.advanceTimersByTimeAsync(6001);
     await closing;
     expect(client.cleanupState).toBe("unknown");
-    expect(profile.close).not.toHaveBeenCalled();
     expect(spawn).toHaveBeenCalledTimes(1);
   });
-  it("reports descriptor cleanup failure without retrying it", async () => {
-    const { native, profile } = fixture();
-    profile.close.mockReturnValue({
-      state: "unknown",
-      code: "PROFILE_CLEANUP_UNKNOWN",
-      retry: "never",
-    } as never);
-    const client = await spawnCore(
-      "/owned/backend",
-      "profile",
-      "test",
-      1000,
-      native,
-    );
-    await expect(client.close()).rejects.toMatchObject({
-      code: "profile_cleanup_unconfirmed",
-    });
-    await expect(client.closeAndObserve()).rejects.toMatchObject({
-      code: "profile_cleanup_unconfirmed",
-    });
-    await expect(client.close()).rejects.toMatchObject({
-      code: "profile_cleanup_unconfirmed",
-    });
-    expect(profile.close).toHaveBeenCalledTimes(1);
-  });
-});
-
-it.each([true, false, undefined])(
-  "maps only explicit mutation storage selection %s",
-  async (settingsMutations) => {
-    const { native } = fixture();
-    const client = await spawnCore("/owned/backend", "profile", "test", 1000, {
-      ...native,
-      ...(settingsMutations === undefined ? {} : { settingsMutations }),
-    });
-    const args = vi.mocked(spawn).mock.calls[0]![1] as readonly string[];
-    expect(args.includes("--settings-mutations")).toBe(
-      settingsMutations === true,
-    );
-    await client.close();
-  },
-);
-
-it("refuses malformed mutation storage selection before spawning", async () => {
-  const { native } = fixture();
-  await expect(
-    spawnCore("/owned/backend", "profile", "test", 1000, {
-      ...native,
-      settingsMutations: "true" as unknown as boolean,
-    }),
-  ).rejects.toMatchObject({ code: "invalid_native_launch" });
-  expect(spawn).not.toHaveBeenCalled();
 });
 
 describe("optional trusted Codex read launch", () => {
@@ -1748,8 +1621,6 @@ describe("optional trusted Codex read launch", () => {
         } as NativeCoreLaunch),
       ).rejects.toMatchObject({ code: "invalid_codex_read_launch" });
       expect(spawn).not.toHaveBeenCalled();
-      expect(f.profile.beforeSpawn).not.toHaveBeenCalled();
-      expect(f.profile.close).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -1805,7 +1676,7 @@ describe("retired recovery launch mode", () => {
     { startupMode: "fresh", hostLifetimeId: undefined },
     { startupMode: "fresh", childLaunchId: undefined },
   ])(
-    "refuses an unsupported or contradictory startup mode before profile consumption: %j",
+    "refuses an unsupported or contradictory startup mode before spawning: %j",
     async (override) => {
       const f = fixture();
       const native = {
@@ -1818,8 +1689,6 @@ describe("retired recovery launch mode", () => {
         spawnCore("/owned/backend", "profile", "test", 1000, native),
       ).rejects.toMatchObject({ state: "refused" });
       expect(spawn).not.toHaveBeenCalled();
-      expect(f.profile.beforeSpawn).not.toHaveBeenCalled();
-      expect(f.profile.close).toHaveBeenCalledTimes(1);
     },
   );
 });
@@ -1848,7 +1717,6 @@ describe("a start that still reads", () => {
     const client = new Client(
       child as unknown as ChildProcessWithoutNullStreams,
       true,
-      undefined,
       undefined,
       undefined,
       moved,
@@ -1993,18 +1861,16 @@ describe("a start that still reads", () => {
 });
 
 describe("explicit fresh launch", () => {
-  it("keeps current mutation and Codex-read selections without an old drain acknowledgement", async () => {
+  it("keeps the Codex-read selection without an old drain acknowledgement", async () => {
     const f = fixture();
     const client = await spawnCore("/owned/backend", "profile", "test", 1000, {
       ...f.native,
       startupMode: "fresh",
       hostLifetimeId: "fresh-host",
       childLaunchId: "fresh-child",
-      settingsMutations: true,
       codexRead: { hostId: "codex", trustedTemp: "/fixture/tmp" },
     });
     const args = vi.mocked(spawn).mock.calls[0]![1]!;
-    expect(args).toContain("--settings-mutations");
     expect(args).toContain("--codex-read-host");
     expect(
       args.slice(
@@ -2047,13 +1913,11 @@ describe("a start that is given up", () => {
       f.quit.abort();
       await vi.waitFor(() => expect(f.child.stdin.writableEnded).toBe(true));
       expect(f.child.kill).toHaveBeenCalledWith("SIGTERM");
-      expect(f.profile.close).not.toHaveBeenCalled();
       f.end(code, signal);
       await expect(failure).resolves.toMatchObject({
         message: "backend_start_abandoned",
         clean,
       });
-      expect(f.profile.close).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -2084,7 +1948,6 @@ describe("a start that is given up", () => {
     Object.assign(f.child, { signalCode: "SIGTERM" });
     f.child.emit("close", null, "SIGTERM");
     await expect(failure).resolves.toEqual(new StartAbandoned(true));
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
   });
 
   it("ends an engine that has not taken its Shell metadata", async () => {
@@ -2097,7 +1960,6 @@ describe("a start that is given up", () => {
     const quit = new AbortController();
     const failure = spawnCore("/owned/backend", "profile", "test", 15_000, {
       ...f.native,
-      settingsMutations: true,
       hostLifetimeId: "host-one",
       childLaunchId: "child-one",
       shellMetadata: Buffer.from("synthetic startup metadata"),
@@ -2111,7 +1973,6 @@ describe("a start that is given up", () => {
     await expect(failure).resolves.toEqual(new StartAbandoned(true));
     expect(f.handshake).not.toHaveBeenCalled();
     expect(pipe.destroyed).toBe(true);
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the engine's own failure when it did not end cleanly", async () => {
@@ -2144,7 +2005,6 @@ describe("a start that is given up", () => {
       state: "unknown",
       code: "backend_cleanup_unconfirmed",
     });
-    expect(f.profile.close).not.toHaveBeenCalled();
   });
 
   it("spawns nothing once it was given up", async () => {
@@ -2157,6 +2017,5 @@ describe("a start that is given up", () => {
       }),
     ).rejects.toMatchObject({ clean: true });
     expect(spawn).not.toHaveBeenCalled();
-    expect(f.profile.close).toHaveBeenCalledTimes(1);
   });
 });

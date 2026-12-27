@@ -38,22 +38,9 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const launch = (stateDirectory: string): Promise<Client> =>
   spawnCore(executable, "profile", "task-registry-peer", 15_000, {
-    profile: {
-      beforeSpawn: () => ({
-        state: "qualified",
-        binding: {
-          profileId: "profile",
-          root: stateDirectory,
-          home: stateDirectory,
-          device: "1",
-          inode: "1",
-        },
-      }),
-      close: () => ({ state: "closed" }),
-    },
+    home: stateDirectory,
     ownerId: "owner",
     computerId: "computer",
-    storeMode: "open",
     stateDirectory,
   });
 

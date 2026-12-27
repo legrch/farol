@@ -8,8 +8,11 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
-import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import {
+  spawnCore,
+  unstatedProfile,
+  type Client,
+} from "../../apps/desktop/bridge/client";
 import { TunnelBridge } from "../../apps/desktop/bridge/tunnel";
 import type { Json } from "../../apps/desktop/bridge/wire";
 import {
@@ -62,28 +65,13 @@ async function parts(root: string, spawned: (client: Client) => void) {
     ],
     { cwd: path.resolve(import.meta.dirname, "../..") },
   );
-  // The app's layout: the profile is in the state directory.
   const state = path.join(root, "state");
-  const profileRoot = path.join(state, "go-core");
-  for (const folder of ["computer/mutations", "chat", "task"])
-    await fs.mkdir(path.join(profileRoot, folder), {
-      recursive: true,
-      mode: 0o700,
-    });
-  const profileId = randomUUID();
-  const qualified = qualifyProfileLaunch({
-    profileId,
-    root: profileRoot,
+  await fs.mkdir(state, { mode: 0o700 });
+  const client = await spawnCore(binary, unstatedProfile, buildId, 15_000, {
+    stateDirectory: state,
     home: root,
-  });
-  if (qualified.state !== "qualified") throw new Error(qualified.code);
-  const client = await spawnCore(binary, profileId, buildId, 15_000, {
-    profile: qualified.profile,
     ownerId: "owner-desktop",
     computerId: randomUUID(),
-    storeMode: "create",
-    stateDirectory: state,
-    settingsMutations: true,
     hostLifetimeId: randomUUID(),
     childLaunchId: randomUUID(),
   });

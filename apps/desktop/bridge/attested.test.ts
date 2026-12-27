@@ -13,7 +13,8 @@ import {
 import { BridgeError, spawnCore, type Client } from "./client.ts";
 
 import { recordTerminal } from "./recorder.ts";
-vi.mock("./recorder.ts", () => ({
+vi.mock("./recorder.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./recorder.ts")>()),
   recordTerminal: vi.fn(),
 }));
 
@@ -74,6 +75,7 @@ function declaration(bytes: Buffer): CoreArtifactDeclaration {
 }
 const mockSpawn = vi.mocked(spawnCore);
 let root: string;
+const states: string[] = [];
 let executable: string;
 let artifact: CoreArtifactDeclaration;
 let expected: TrustedCoreExpectation;
@@ -102,6 +104,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
+  for (const state of states.splice(0))
+    fs.rmSync(state, { recursive: true, force: true });
 });
 async function refused(core: AttestedCore, code: string): Promise<void> {
   const result = core.start();
@@ -692,18 +696,17 @@ describe("retirement recorder attestation", () => {
     ackDigest: "a".repeat(64),
   };
   async function started() {
-    const profile = {
-      beforeSpawn: vi.fn(() => ({
-        state: "qualified" as const,
-        binding: {
-          profileId: expected.profileId,
-          root: "/synthetic/profile",
-          home: "/synthetic/home",
-          device: "1",
-          inode: "2",
-        },
-      })),
-      close: vi.fn(() => ({ state: "closed" as const })),
+    // The profile the engine made below its state directory.
+    const state = fs.mkdtempSync(join(tmpdir(), "farol-attested-state-"));
+    states.push(state);
+    const root = join(state, "go-core");
+    fs.mkdirSync(root, { mode: 0o700 });
+    const stat = fs.lstatSync(root, { bigint: true });
+    const binding = {
+      profileId: expected.profileId,
+      root,
+      device: String(stat.dev),
+      inode: String(stat.ino),
     };
     const observe = vi
       .fn()
@@ -715,38 +718,26 @@ describe("retirement recorder attestation", () => {
       },
       closeAndObserve: observe,
     });
-    mockSpawn.mockImplementationOnce(
-      async (_path, _profile, _build, _timeout, native) => {
-        native!.profile.beforeSpawn();
-        return client;
-      },
-    );
+    mockSpawn.mockResolvedValueOnce(client);
     const core = new AttestedCore(artifact, expected);
     await core.start(1000, {
-      profile,
+      stateDirectory: state,
+      home: "/synthetic/home",
       ownerId: "owner",
       computerId: "computer",
-      storeMode: "create",
       hostLifetimeId: "host-1",
       childLaunchId: "child-1",
     });
-    return { core, profile, observe };
+    return { core, binding, observe };
   }
-  it("retains original context and profile without another qualification", async () => {
+  it("records the profile the engine opened, once", async () => {
     const f = await started();
     await f.core.completeRetirement(ack);
     await f.core.completeRetirement(ack);
     expect(f.observe).toHaveBeenCalledTimes(1);
-    expect(f.profile.beforeSpawn).toHaveBeenCalledTimes(1);
     expect(recordTerminal).toHaveBeenCalledExactlyOnceWith(
       executable,
-      {
-        profileId: expected.profileId,
-        root: "/synthetic/profile",
-        home: "/synthetic/home",
-        device: "1",
-        inode: "2",
-      },
+      f.binding,
       {
         ...ack,
         backendGeneration: "generation-1",

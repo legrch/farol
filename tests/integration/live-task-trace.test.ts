@@ -839,22 +839,9 @@ describe("the assembled owners over the Go registry", () => {
       "task-registry-peer",
       15_000,
       {
-        profile: {
-          beforeSpawn: () => ({
-            state: "qualified",
-            binding: {
-              profileId: "profile",
-              root: directory,
-              home: directory,
-              device: "1",
-              inode: "1",
-            },
-          }),
-          close: () => ({ state: "closed" }),
-        },
+        home: directory,
         ownerId: "owner",
         computerId: "computer",
-        storeMode: "open",
         stateDirectory: path.join(directory, `state-${++states}`),
       },
     );

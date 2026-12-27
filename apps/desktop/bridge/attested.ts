@@ -20,8 +20,11 @@ import {
   validate,
   type CoreRetirementAcknowledged,
 } from "./wire.ts";
-import type { ProfileLaunchBinding } from "./profile.ts";
-import { recordTerminal } from "./recorder.ts";
+import {
+  profileBinding,
+  recordTerminal,
+  type ProfileBinding,
+} from "./recorder.ts";
 
 export interface TrustedCoreExpectation extends CoreArtifactExpectation {
   readonly profileId: string;
@@ -95,7 +98,7 @@ export class AttestedCore {
   private verified: TrustedCoreExpectation | undefined;
   private terminalBinding:
     | Readonly<{
-        profile: ProfileLaunchBinding;
+        profile: ProfileBinding;
         hostLifetimeId: string;
         childLaunchId: string;
       }>
@@ -118,31 +121,9 @@ export class AttestedCore {
       verification.bind(artifact, expected);
       const executable = verification.verifyBinary(expected);
       this.verified = expected;
-      let selectedNative = native;
-      if (
-        native?.hostLifetimeId !== undefined &&
-        native.childLaunchId !== undefined
-      ) {
-        const originalProfile = native.profile;
-        const hostLifetimeId = native.hostLifetimeId;
-        const childLaunchId = native.childLaunchId;
-        selectedNative = {
-          ...native,
-          profile: {
-            beforeSpawn: () => {
-              const selected = originalProfile.beforeSpawn();
-              if (selected.state === "qualified")
-                this.terminalBinding = Object.freeze({
-                  profile: Object.freeze({ ...selected.binding }),
-                  hostLifetimeId,
-                  childLaunchId,
-                });
-              return selected;
-            },
-            close: () => originalProfile.close(),
-          },
-        };
-      }
+      const stateDirectory = native?.stateDirectory;
+      const hostLifetimeId = native?.hostLifetimeId;
+      const childLaunchId = native?.childLaunchId;
       // spawnCore alone performs the one handshake and any owned-child cleanup.
       // Propagate its original rejection, including cleanup unknown, unchanged.
       return spawnCore(
@@ -150,9 +131,25 @@ export class AttestedCore {
         expected.profileId,
         expected.build.buildId,
         timeoutMs,
-        ...(selectedNative ? ([selectedNative] as const) : []),
+        ...(native ? ([native] as const) : []),
       ).then((client) => {
         this.child = client;
+        if (
+          stateDirectory !== undefined &&
+          hostLifetimeId !== undefined &&
+          childLaunchId !== undefined
+        ) {
+          const profile = profileBinding(
+            stateDirectory,
+            client.verifiedContext.profileId,
+          );
+          if (profile)
+            this.terminalBinding = Object.freeze({
+              profile,
+              hostLifetimeId,
+              childLaunchId,
+            });
+        }
         return client;
       });
     } catch (error) {

@@ -6,8 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
-import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import {
+  spawnCore,
+  unstatedProfile,
+  type Client,
+} from "../../apps/desktop/bridge/client";
 import {
   changeAuthority,
   type AuthorityReply,
@@ -61,8 +64,6 @@ export async function openSettingsCore(
     buildId?: string;
     computerId?: string;
     home?: string;
-    /** Where its disposable profile goes, in place of `profileParent`'s. */
-    parent?: string;
     /** Serves guarded edits, as a profile with mutation storage does. */
     mutations?: boolean;
     /** Leaves the core as it starts, for a desktop that pushes what it knows. */
@@ -70,38 +71,22 @@ export async function openSettingsCore(
   }>,
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
-  const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(profileParent(input.parent), "farol-profile-")),
-  );
-  for (const child of ["computer", "chat", "task"])
-    fs.mkdirSync(path.join(root, child), { mode: 0o700 });
-  if (input.mutations)
-    fs.mkdirSync(path.join(root, "computer", "mutations"), { mode: 0o700 });
-  const profileId = randomUUID();
-  const qualified = qualifyProfileLaunch({
-    profileId,
-    root,
-    home: fs.realpathSync(input.home ?? os.homedir()),
-  });
-  if (qualified.state !== "qualified") throw new Error(qualified.code);
+  const state = fs.realpathSync(input.stateDirectory);
+  // The engine makes its profile there; closing removes it again.
+  const root = path.join(state, "go-core");
   const client = await spawnCore(
     input.executable,
-    profileId,
+    unstatedProfile,
     input.buildId ?? "development",
     15_000,
     {
-      profile: qualified.profile,
+      stateDirectory: state,
+      home: fs.realpathSync(input.home ?? os.homedir()),
       ownerId: "owner-desktop",
       computerId: input.computerId ?? randomUUID(),
-      storeMode: "create",
-      stateDirectory: fs.realpathSync(input.stateDirectory),
       // Mutation storage is bound to one host and one child of it.
       ...(input.mutations
-        ? {
-            settingsMutations: true,
-            hostLifetimeId: randomUUID(),
-            childLaunchId: randomUUID(),
-          }
+        ? { hostLifetimeId: randomUUID(), childLaunchId: randomUUID() }
         : {}),
     },
   );

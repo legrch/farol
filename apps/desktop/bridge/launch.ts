@@ -1,10 +1,7 @@
+import { isAbsolute } from "node:path";
 import type { Writable } from "node:stream";
 import { BridgeError } from "./errors.ts";
 import { safeIdentity, type BackendLifecycleObservation } from "./lifecycle.ts";
-import type {
-  ProfileLaunchBinding,
-  QualifiedProfileLaunch,
-} from "./profile.ts";
 
 // Trusted launcher input only, naming the existing native host slot and temp
 // parent. Neither field comes from renderer IPC or a read request.
@@ -48,25 +45,27 @@ export function copyNativeCodexReadLaunch(
   });
 }
 
-// The profile qualifier is held for this exact trusted backend lifetime.
+// The engine opens the profile of the state directory itself, and names it in
+// its handshake.
 export interface NativeCoreLaunch {
-  readonly profile: QualifiedProfileLaunch;
+  // The private directory holding the native profile, the live tasks and the
+  // promotion lease.
+  readonly stateDirectory: string;
+  readonly home: string;
   readonly ownerId: string;
   readonly computerId: string;
-  readonly storeMode: "create" | "open";
   readonly startupMode?: "normal" | "fresh";
-  readonly settingsMutations?: boolean;
   readonly previousHostDrainConfirmed?: boolean;
   readonly hostLifetimeId?: string;
   readonly childLaunchId?: string;
   readonly codexRead?: NativeCodexReadSelection;
-  // The directory of the live tasks and the promotion lease. Given, the Go
-  // task registry can be opened; the product does not give it.
-  readonly stateDirectory?: string;
+  // Told just before the engine is spawned.
+  readonly beforeSpawn?: () => void;
   // Told while the started engine says that its start still reads.
   readonly onStartReading?: () => void;
   // Produced by the independently verified packaged host. The private Go
-  // decoder binds these bytes to this exact profile/build/host/child launch.
+  // decoder binds these bytes to this exact build/host/child launch, and drops
+  // them for a profile without mutation storage.
   readonly shellMetadata?: Uint8Array;
   // The desktop launcher's two inherited pipes, the one to write first. The
   // engine gets them as its descriptors 4 and 5.
@@ -91,8 +90,7 @@ export function refuseInvalidStartup(
     throw new BridgeError("refused", "invalid_native_launch");
   if (
     native?.startupMode === "fresh" &&
-    ((native.storeMode !== "open" && native.storeMode !== "create") ||
-      !native.hostLifetimeId ||
+    (!native.hostLifetimeId ||
       !native.childLaunchId ||
       (native.previousHostDrainConfirmed !== undefined &&
         native.previousHostDrainConfirmed !== false))
@@ -100,10 +98,13 @@ export function refuseInvalidStartup(
     throw new BridgeError("refused", "invalid_recovery_launch");
 }
 
-// Shape of the native identifiers, before any profile is consumed.
+// Shape of the native identifiers and paths, before anything is spawned.
 export function refuseInvalidNative(native: NativeCoreLaunch): void {
   const id = safeIdentity;
   if (
+    typeof native.stateDirectory !== "string" ||
+    !isAbsolute(native.stateDirectory) ||
+    typeof native.home !== "string" ||
     typeof native.ownerId !== "string" ||
     typeof native.computerId !== "string" ||
     !id.test(native.ownerId) ||
@@ -113,34 +114,22 @@ export function refuseInvalidNative(native: NativeCoreLaunch): void {
       (typeof native.hostLifetimeId !== "string" ||
         typeof native.childLaunchId !== "string" ||
         !id.test(native.hostLifetimeId) ||
-        !id.test(native.childLaunchId))) ||
-    (native.storeMode !== "create" && native.storeMode !== "open") ||
-    (native.settingsMutations !== undefined &&
-      typeof native.settingsMutations !== "boolean")
+        !id.test(native.childLaunchId)))
   )
     throw new BridgeError("refused", "invalid_native_launch");
 }
 
-// Arguments that bind the child to the qualified profile and native identity.
-export function nativeArguments(
-  native: NativeCoreLaunch,
-  binding: ProfileLaunchBinding,
-): string[] {
+// Arguments that name the state directory and the native identity.
+export function nativeArguments(native: NativeCoreLaunch): string[] {
   const args = [
-    "--profile-root",
-    binding.root,
-    "--profile-device",
-    binding.device,
-    "--profile-inode",
-    binding.inode,
+    "--state-directory",
+    native.stateDirectory,
     "--owner",
     native.ownerId,
     "--computer",
     native.computerId,
     "--home",
-    binding.home,
-    "--store-mode",
-    native.storeMode,
+    native.home,
   ];
   if (native.hostLifetimeId !== undefined && native.childLaunchId !== undefined)
     args.push(
@@ -152,7 +141,7 @@ export function nativeArguments(
   return args;
 }
 
-// Optional startup flags, appended after the profile arguments.
+// Optional startup flags, appended after the native arguments.
 export function startupArguments(
   native: NativeCoreLaunch | undefined,
   codexRead: NativeCodexReadSelection | undefined,
@@ -162,9 +151,6 @@ export function startupArguments(
     args.push("--startup-mode", native.startupMode);
   if (native?.previousHostDrainConfirmed === true)
     args.push("--previous-host-drain-confirmed");
-  if (native?.settingsMutations === true) args.push("--settings-mutations");
-  if (native?.stateDirectory !== undefined)
-    args.push("--state-directory", native.stateDirectory);
   if (native?.desktopLifetime) args.push("--desktop-lifetime-fds", "4,5");
   if (codexRead)
     args.push(
@@ -185,7 +171,6 @@ export function copyShellMetadata(
     !(native.shellMetadata instanceof Uint8Array) ||
     native.shellMetadata.byteLength === 0 ||
     native.shellMetadata.byteLength > 256 * 1024 ||
-    native.settingsMutations !== true ||
     native.hostLifetimeId === undefined ||
     native.childLaunchId === undefined
   )

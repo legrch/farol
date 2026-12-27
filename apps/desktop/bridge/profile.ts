@@ -1,3 +1,5 @@
+// Only the closed update tool (tooling/supervised-update-profile.mjs) uses this
+// qualifier; it goes with that tool. The engine qualifies its own profile.
 import fs, { type BigIntStats } from "node:fs";
 import { posix } from "node:path";
 

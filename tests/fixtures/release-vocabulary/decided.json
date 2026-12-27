@@ -1673,17 +1673,23 @@
       "added": ["linux"]
     },
     {
-      "why": "Text of the implementation: error codes a failed call is compared with, states of the marker read, identifiers, and the name of the Access Store's lock, which the desktop only reads and the release writes itself.",
+      "why": "Text of the implementation: step names a test cuts a first run at, fields of values held in memory, a path segment, and the name of the Access Store's lock, which only the release writes itself.",
       "added": [
-        "ENOENT",
-        "ENOTDIR",
-        "absent",
+        "Binding",
+        "Create",
+        "Mutations",
         "computer-access.lock",
-        "directory",
-        "parent",
-        "partial",
+        "computer/mutations",
+        "linked",
+        "reading",
+        "synced",
+        "temporary",
         "written"
       ]
+    },
+    {
+      "why": "Words of the TypeScript writer, which is gone: an error code it compared with, a store mode it passed in a flag and a parameter name. No file holds them.",
+      "gone": ["EEXIST", "create", "existingOnly"]
     }
   ],
   "file-names": [
