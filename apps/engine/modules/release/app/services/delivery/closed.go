@@ -100,7 +100,7 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if err != nil {
 		return nil, err
 	}
-	prior, err := s.previous(ctx, cmd.Root, true)
+	prior, err := s.previous(ctx, &start{SettleCommand: cmd}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if !ok || !current() {
 		return nil, unknown
 	}
-	again, err := s.previous(ctx, cmd.Root, false)
+	again, err := s.previous(ctx, &start{SettleCommand: cmd}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if !session.MaySettleLocally(held) || !last.Confirms(first) {
 		return nil, unknown
 	}
-	got, err := s.settleOwned(ctx, cmd)
+	got, err := s.settleOwned(ctx, cmd, &prior)
 	if err != nil {
 		return nil, err
 	}
@@ -148,10 +148,15 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 // previous is a read-only observation under the delivery claim. Do not use
 // read here: it can reconcile a download before the helper checks have run.
 type previous struct {
-	pending, receipt   string
-	written            int64
-	ready              settled.Record
-	restore            bool
+	pending, receipt string
+	written          int64
+	ready            settled.Record
+	rewritten        bool
+	back             previousRestore
+}
+
+type previousRestore struct {
+	present            bool
 	action, prior      string
 	operation          release.Operation
 	named              bool
@@ -159,16 +164,49 @@ type previous struct {
 	before, notStarted release.Build
 }
 
-// Probe only on the first observation. The final pass rereads the same
-// records after all potentially blocking process probes, without accepting
-// a replacement that appeared during a probe.
-func (s *Service) previous(ctx context.Context, root string, probe bool) (previous, error) {
+// A marker can require a second pass. Only our own acknowledged changes
+// are allowed between passes. Keep watching the receipt behind an offer.
+func (p *previous) advance(at *start) {
+	if at.pending == nil {
+		p.back = previousRestore{}
+	}
+	if at.ready && at.record.Digest != p.ready.Digest {
+		p.ready = settled.Record{Digest: at.record.Digest}
+		p.rewritten = true
+	}
+}
+
+func (s *Service) confirmPrevious(ctx context.Context, at *start, want previous) error {
+	got, err := s.previous(ctx, at, false)
+	if err != nil {
+		return err
+	}
+	if want.rewritten {
+		want.rewritten = false
+		// Keep returned the new digest but does not return the write time.
+		want.ready.Written = got.ready.Written
+	}
+	if got != want || ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.HelperUnconfirmed)
+	}
+	return nil
+}
+
+// Probe only on the first observation. Read ready last, after inspecting
+// even a receipt hidden by an offer. Return the actual records alongside
+// their comparable evidence so recovery cannot silently read a new set.
+func (s *Service) previous(ctx context.Context, at *start, probe bool) (previous, error) {
 	var p previous
 	unknown := delivery.Uncertain(settled.HelperUnconfirmed)
-	pending, digest, err := s.Records.PendingRecord(root)
+	root := at.Root
+	receipt, raw, err := s.Updates.Receipt(root)
 	if err != nil {
 		return p, unread(err)
 	}
+	if err := s.readStart(at); err != nil {
+		return p, err
+	}
+	pending, digest := at.intent, at.intentDigest
 	if pending != nil {
 		f := pending.Folder
 		if digest == "" || f == nil || f.Producer.PID <= 1 || f.Producer.Start == "" || probe && !s.Processes.Ended(ctx, f.Producer.PID, pending.Written) {
@@ -177,32 +215,26 @@ func (s *Service) previous(ctx context.Context, root string, probe bool) (previo
 		p.pending, p.written = digest, pending.Written
 	}
 	gone := func(h *release.Helper) bool { return h != nil && h.PID > 1 && (!probe || s.Processes.Gone(ctx, h.PID)) }
-	back, err := s.Updates.Restore(root)
-	if err != nil {
-		return p, unread(err)
-	}
+	back := at.pending
 	if back != nil {
-		p.restore, p.action, p.prior, p.operation, p.named = true, back.Action, back.Prior, back.Operation, back.Named
+		p.back = previousRestore{present: true, action: back.Action, prior: back.Prior, operation: back.Operation, named: back.Named}
 		if back.InstalledBefore != nil {
-			p.before = *back.InstalledBefore
+			p.back.before = *back.InstalledBefore
 		}
 		if back.NotStartedAt != nil {
-			p.notStarted = *back.NotStartedAt
+			p.back.notStarted = *back.NotStartedAt
 		}
 		if back.Helper != nil {
 			if !gone(back.Helper) {
 				return p, unknown
 			}
-			p.helper = *back.Helper
+			p.back.helper = *back.Helper
 		} else if back.NotStartedAt == nil {
 			return p, unknown
 		}
 	}
-	ready, record, err := s.Updates.Ready(root)
-	if err != nil {
-		return p, unread(err)
-	}
-	if ready != nil {
+	if at.ready {
+		ready, record := &at.kept, at.record
 		if record.Digest == "" {
 			return p, unknown
 		}
@@ -219,9 +251,8 @@ func (s *Service) previous(ctx context.Context, root string, probe bool) (previo
 			}
 		}
 	}
-	receipt, raw, err := s.Updates.Receipt(root)
-	if err != nil {
-		return p, unread(err)
+	if !at.ready {
+		at.receipt, at.raw = receipt, raw
 	}
 	if receipt != nil {
 		if len(raw) == 0 || receipt.Operation == nil || !gone(receipt.Helper) {

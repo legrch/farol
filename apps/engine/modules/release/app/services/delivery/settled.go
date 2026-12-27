@@ -116,22 +116,37 @@ func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleRes
 		return nil, err
 	}
 	defer leave()
-	return s.settleOwned(ctx, command)
+	return s.settleOwned(ctx, command, nil)
 }
 
 // Both startup and an explicit offline command enter once, retaining the
 // same delivery claim from their first observation through recovery.
-func (s *Service) settleOwned(ctx context.Context, command SettleCommand) (*SettleResult, error) {
+func (s *Service) settleOwned(ctx context.Context, command SettleCommand, prior *previous) (*SettleResult, error) {
 	marker, damaged := s.Updates.Marker(command.Root)
+	if prior != nil {
+		if damaged != nil {
+			return nil, unread(damaged)
+		}
+		// Reading the marker can block. Confirm the original processes still
+		// describe these records immediately before we touch any extractions.
+		if err := s.confirmPrevious(ctx, &start{SettleCommand: command}, *prior); err != nil {
+			return nil, err
+		}
+	}
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {
 		if _, err := s.Cleanup(ctx, CleanupCommand{Root: command.Root}); err != nil {
 			return nil, err
 		}
 	}
+	if prior != nil && (s.cleanup == nil || s.cleanup.Root == nil || !s.cleanup.Complete() || ctx.Err() != nil || !s.owner.Current(s.cleanup.Root)) {
+		return nil, delivery.Uncertain(delivery.ExtractionUnconfirmed)
+	}
 	if marker != nil || damaged != nil {
 		// The marker may name a copy that a record is about to give up.
-		_, _ = s.settle(ctx, command, true)
+		if _, err := s.settle(ctx, command, true, prior); err != nil && prior != nil {
+			return nil, err
+		}
 	}
 	if damaged != nil {
 		return nil, unread(damaged)
@@ -141,7 +156,7 @@ func (s *Service) settleOwned(ctx context.Context, command SettleCommand) (*Sett
 			return nil, err
 		}
 	}
-	return s.settle(ctx, command, false)
+	return s.settle(ctx, command, false, prior)
 }
 
 // unread is a record that could not be read: damaged, or for an unknown reason.
@@ -181,9 +196,9 @@ func (s *Service) unfence(root string, marker settled.Marker) error {
 }
 
 // settle does it. copies ends it behind the copy of a restart that did not begin.
-func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool) (*SettleResult, error) {
+func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool, prior *previous) (*SettleResult, error) {
 	at := &start{SettleCommand: command}
-	interrupted, err := s.read(ctx, at)
+	interrupted, err := s.read(ctx, at, prior)
 	if err != nil {
 		return nil, err
 	}
@@ -219,6 +234,9 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 		}
 	}
 	if copies {
+		if prior != nil {
+			prior.advance(at)
+		}
 		return &SettleResult{Outcome: Idle}, nil
 	}
 	if at.kept.Operation != nil {
@@ -232,20 +250,35 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 	return s.offer(ctx, at)
 }
 
-// read reads the records and ends a download that no ready update came of.
-func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err error) {
+// readStart only observes records. Nothing is reconciled before they are admitted.
+func (s *Service) readStart(at *start) (err error) {
 	if at.intent, at.intentDigest, err = s.Records.PendingRecord(at.Root); err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	if at.pending, err = s.Updates.Restore(at.Root); err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	kept, record, err := s.Updates.Ready(at.Root)
 	if err != nil {
-		return false, unread(err)
+		return unread(err)
 	}
 	if kept != nil {
 		at.ready, at.record, at.kept = true, record, *kept
+	}
+	return nil
+}
+
+// read checks the exact records it will use, before even reconciling a
+// download. An offline reader already saw the receipt behind any offer.
+func (s *Service) read(ctx context.Context, at *start, prior *previous) (interrupted bool, err error) {
+	if prior != nil {
+		if err := s.confirmPrevious(ctx, at, *prior); err != nil {
+			return false, err
+		}
+	} else if err := s.readStart(at); err != nil {
+		return false, err
+	}
+	if at.ready {
 		return false, nil
 	}
 	if at.intent != nil {
@@ -264,9 +297,14 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 			return false, delivery.Uncertain(delivery.StagingUnknown)
 		}
 		at.intent, interrupted = nil, true
+		if prior != nil {
+			prior.pending, prior.written = "", 0
+		}
 	}
-	if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
-		return false, unread(err)
+	if prior == nil {
+		if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
+			return false, unread(err)
+		}
 	}
 	if at.receipt != nil {
 		at.kept = at.receipt.Kept

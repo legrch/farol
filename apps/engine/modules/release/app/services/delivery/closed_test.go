@@ -276,3 +276,112 @@ func TestOfflineTaskChecksAtRecoveryBoundary(t *testing.T) {
 		})
 	}
 }
+
+type changingHistory struct {
+	*settling
+	receiptReads int
+	at           string
+	changed      bool
+}
+
+func (r *changingHistory) replace(at string) {
+	if r.at != at {
+		return
+	}
+	r.changed = true
+	r.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Preparation: &restart}
+	r.record = settled.Record{Digest: "another preparation", Written: 2}
+}
+
+func (r *changingHistory) Receipt(string) (*settled.Receipt, []byte, error) {
+	r.receiptReads++
+	if r.receiptReads == 2 {
+		r.replace("receipt")
+	}
+	return nil, nil, nil
+}
+
+func (r *changingHistory) Marker(string) (*settled.Marker, error) {
+	r.replace("marker")
+	if r.at == "unfence" || r.at == "withdraw" {
+		return &settled.Marker{Formed: true, Handle: root + "/held"}, nil
+	}
+	return nil, nil
+}
+
+func TestOfflineBindsRecoveryToPreviousOwners(t *testing.T) {
+	for _, fault := range []string{"receipt", "marker", "cleanup"} {
+		t.Run(fault, func(t *testing.T) {
+			o, h, cmd, c := offlineFixture(t)
+			r := &changingHistory{settling: &h.update, at: fault}
+			o.Service.Updates = r
+			h.report = func(int) lease.Report { r.replace("cleanup"); return h.whole() }
+			got, err := o.Settle(t.Context(), cmd, c)
+			wantCleanup := 0
+			if fault == "cleanup" {
+				wantCleanup = 1
+			}
+			if _, ok := c.BeginHandoff(); !r.changed || err == nil || got != nil || ok || h.cleaned != wantCleanup || r.ready == nil || r.ready.Preparation == nil || len(r.steps) != 0 || len(h.steps) != 0 {
+				t.Fatal("recovered replacement", got != nil, err, ok, h.cleaned, r.steps, h.steps)
+			}
+		})
+	}
+}
+
+func TestOfflineRequiresCompleteCleanupBeforeRetiringAnOffer(t *testing.T) {
+	for _, partial := range []bool{false, true} {
+		o, h, cmd, c := offlineFixture(t)
+		later := release.Build{Digest: "l", Version: "0.5.36", BuildID: "later"}
+		h.update.slot = later
+		cmd = starting(later, &Source{Digest: later.Digest, Image: delivery.Image{Slot: userSlot}})
+		cmd.Running.BuildVersion = "91"
+		h.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest)}
+		h.update.record = settled.Record{Digest: "offer", Written: 1}
+		if partial {
+			h.report = func(int) lease.Report { out := h.whole(); out.Kept = []lease.Kept{{Entry: "held"}}; return out }
+		}
+		got, err := o.Settle(t.Context(), cmd, c)
+		_, ok := c.BeginHandoff()
+		if partial {
+			if h.cleaned != 1 || err == nil || ok || got != nil || h.update.ready == nil || len(h.steps) != 0 || len(h.update.steps) != 0 {
+				t.Fatal("retired an offer during incomplete cleanup", got, err, ok, h.cleaned, h.steps, h.update.steps)
+			}
+		} else {
+			if err != nil || !ok || got == nil || got.Outcome != Idle || h.update.ready != nil {
+				t.Fatal(got, err, ok, h.steps, h.update.steps)
+			}
+			h.update.wrote(t, "drop ready")
+			h.took(t, "give up "+root+" /handle")
+		}
+	}
+}
+
+func (r *changingHistory) DropMarker(string, settled.Marker, lease.Place) error {
+	r.record.Written = 2
+	r.replace("unfence")
+	return r.step("unfence")
+}
+
+// The marker needs two passes. The second may accept the first pass's
+// new offer and write time, but never a replacement after DropMarker.
+func TestOfflineMarkerBindsSecondPassToWithdrawal(t *testing.T) {
+	for _, fault := range []string{"withdraw", "unfence"} {
+		t.Run(fault, func(t *testing.T) {
+			o, h, cmd, c := offlineFixture(t)
+			r := &changingHistory{settling: &h.update, at: fault}
+			r.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest), Preparation: &restart}
+			r.record = settled.Record{Digest: "before", Written: 1}
+			o.Service.Updates = r
+			got, err := o.Settle(t.Context(), cmd, c)
+			_, ok := c.BeginHandoff()
+			r.wrote(t, "drop copy", "ready", "unfence")
+			if fault == "unfence" {
+				if !r.changed || got != nil || err == nil || ok || r.ready.Preparation == nil || len(h.steps) > 0 {
+					t.Fatal("accepted a replacement after marker removal", err, ok, h.steps)
+				}
+			} else if err != nil || !ok || got == nil || got.Outcome != Offered || got.Record != "ready" {
+				t.Fatal(err, ok, h.steps)
+			}
+		})
+	}
+}
