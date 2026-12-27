@@ -1,0 +1,255 @@
+package updater
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
+	"github.com/legrch/farol/pkg/profile"
+)
+
+type lifetimeFixture struct {
+	closed   int
+	changed  bool
+	closeErr error
+}
+
+func (f *lifetimeFixture) Check() error {
+	if f.closed != 0 || f.changed {
+		return errors.New("profile changed")
+	}
+	return nil
+}
+func (f *lifetimeFixture) Close() error { f.closed++; return f.closeErr }
+
+// Use real private directory descriptions, promotion and slot locks. Profile
+// qualification, the lifetime lock and the outer pinned walk are stand-ins.
+func localFixture(t *testing.T) (route.Parents, string) {
+	t.Helper()
+	state, apps := t.TempDir(), t.TempDir()
+	for _, path := range []string{state, apps} {
+		if err := os.Chmod(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(state, "promotion.lease"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var p route.Parents
+	p.State, p.StateIdentity = borrowedState(t, state)
+	p.Applications, p.ApplicationsIdentity = borrowedState(t, apps)
+	return p, state
+}
+
+func TestInitiatorOrderedExclusion(t *testing.T) {
+	for _, obstacle := range []string{"none", "engine", "promotion", "slot", "changed profile", "changed route", "changed lease", "close", "cancel"} {
+		t.Run(obstacle, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			until, _ := ctx.Deadline()
+			p, state := localFixture(t)
+			lease := lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}
+			slot := lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}
+			occupied := func(wantLease, wantSlot bool) {
+				t.Helper()
+				l, le := lock.AcquirePromotion(t.Context(), lease, until)
+				if l != nil {
+					defer l.Close()
+				}
+				s, se := lock.AcquireSlot(t.Context(), slot, until)
+				if s != nil {
+					defer s.Close()
+				}
+				if (le != nil) != wantLease || (se != nil) != wantSlot {
+					t.Fatalf("wrong exclusion: lease %v slot %v", le, se)
+				}
+			}
+			f := &lifetimeFixture{}
+			lost := errors.New("lost close")
+			if obstacle == "close" {
+				f.closeErr = lost
+			}
+			if obstacle == "promotion" {
+				release := holdPromotion(t, state)
+				defer release()
+			}
+			if obstacle == "slot" {
+				other, err := lock.AcquireSlot(ctx, slot, until)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer other.Close()
+			}
+			claims, runs := 0, 0
+			s := initiatorState{claim: func(active context.Context, computer string) (ProfileClaim, error) {
+				claims++
+				if active != ctx || computer != "computer" {
+					t.Fatal("wrong lifetime input")
+				}
+				occupied(obstacle == "promotion", obstacle == "slot")
+				if obstacle == "engine" {
+					return nil, errors.New("busy")
+				}
+				return f, nil
+			}}
+			var saved *LocalOwners
+			changed := false
+			check := func(context.Context) error {
+				if changed {
+					return errors.New("route changed")
+				}
+				return nil
+			}
+			err := s.hold(ctx, p, "computer", check, func(active context.Context, o *LocalOwners) error {
+				runs++
+				saved = o
+				occupied(true, true)
+				id, err := o.LeaseIdentity(active)
+				if err != nil || id.Device == "" || id.Inode == "" || f.closed != 0 {
+					t.Fatal("owner not held", err)
+				}
+				switch obstacle {
+				case "changed profile":
+					f.changed = true
+				case "changed route":
+					changed = true
+				case "changed lease":
+					name := filepath.Join(state, "promotion.lease")
+					if err := os.Rename(name, name+".prior"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(name, nil, 0600); err != nil {
+						t.Fatal(err)
+					}
+				case "cancel":
+					cancel()
+					if o.CheckProfile(context.Background()) == nil {
+						t.Fatal("renewed cancelled owner")
+					}
+				}
+				return nil
+			})
+			wantRuns, wantCloses := 1, 1
+			switch obstacle {
+			case "engine":
+				wantRuns, wantCloses = 0, 0
+			case "promotion", "slot":
+				wantRuns = 0
+			case "close":
+				if !errors.Is(err, lost) {
+					t.Fatal("lost cleanup error")
+				}
+			}
+			if claims != 1 || runs != wantRuns || f.closed != wantCloses || (err == nil) != (obstacle == "none") {
+				t.Fatalf("claims=%d runs=%d closes=%d err=%v", claims, runs, f.closed, err)
+			}
+			if saved != nil && saved.CheckProfile(t.Context()) == nil {
+				t.Fatal("profile escaped")
+			}
+			occupied(obstacle == "promotion", obstacle == "slot")
+		})
+	}
+}
+
+func TestInitiatorDoesNotReplayAMismatchedLease(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p, _ := localFixture(t)
+	f := &lifetimeFixture{}
+	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
+	entered := 0
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+		copy := *o
+		id, err := o.LeaseIdentity(active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrong := id
+		wrong.Inode += "0"
+		process := NewOwnedProcess(nil)
+		for _, attempt := range []struct {
+			owner *LocalOwners
+			id    release.HelperIdentity
+		}{{o, wrong}, {&copy, id}} {
+			err = attempt.owner.Sender(process).Exchange(active, nil, attempt.id, release.Build{},
+				func(context.Context) error { entered++; return nil },
+				func(context.Context, release.HelperSelfIdentity) error { t.Fatal("request"); return nil },
+				func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+					t.Fatal("ack")
+					return nil, nil
+				})
+			if err == nil || process.state.attempted.Load() || attempt.owner.Check(active) == nil {
+				t.Fatal("authority after refusal")
+			}
+		}
+		return nil // caller cannot swallow a failed transfer
+	})
+	if err == nil || entered != 0 || f.closed != 1 {
+		t.Fatal(err, entered, f.closed)
+	}
+}
+
+func TestInitiatorRejectsCrossedProfileAndConsumesRoute(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	calls := 0
+	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil })
+	copy := *i
+	b := profile.Binding{ProfileID: "test", Root: "/unrelated/go-core", Device: 1, Inode: 2}
+	run := func(context.Context, *LocalOwners) error { calls++; return nil }
+	if i.Local(ctx, "/home", "legacy", b, run) == nil || !copy.state.spent.Load() {
+		t.Fatal("crossed profile or unspent route")
+	}
+	b.Root = "/home/Library/Application Support/io.github.legrch.farol/farol-state/go-core"
+	if copy.Local(ctx, "/home", "legacy", b, run) == nil || calls != 0 {
+		t.Fatal("replayed local route")
+	}
+}
+
+// Inspect runs under both transfer gates. A replaced lifetime at its return
+// must refuse the start without reentering either gate or accepting a replay.
+func TestInitiatorLosesProfileDuringInspection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p, _ := localFixture(t)
+	f := &lifetimeFixture{}
+	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
+	process := NewOwnedProcess(nil)
+	inspections := 0
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+		id, err := o.LeaseIdentity(active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send := func() error {
+			return o.Sender(process).Exchange(active, []byte("request"), id, release.Build{},
+				func(inside context.Context) error {
+					inspections++
+					if err := o.CheckProfile(inside); err != nil {
+						t.Fatal(err)
+					}
+					f.changed = true
+					return nil
+				},
+				func(context.Context, release.HelperSelfIdentity) error { t.Fatal("request"); return nil },
+				func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+					t.Fatal("ack")
+					return nil, nil
+				})
+		}
+		if send() == nil || !f.changed {
+			t.Fatal("accepted changed owner")
+		}
+		f.changed = false
+		return send()
+	})
+	if err == nil || ctx.Err() != nil || process.state.attempted.Load() || inspections != 1 || f.closed != 1 {
+		t.Fatalf("err=%v inspection=%d close=%d", err, inspections, f.closed)
+	}
+}

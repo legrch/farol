@@ -1,0 +1,241 @@
+package updater
+
+import (
+	"context"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
+	"github.com/legrch/farol/pkg/profile"
+)
+
+// ProfileClaim is the existing lifetime lock held by a running engine.
+// Boot wires the same non-creating lock to the one-shot initiator.
+type ProfileClaim interface {
+	Check() error
+	Close() error
+}
+
+type Initiator struct{ state *initiatorState }
+
+type initiatorState struct {
+	claim         func(context.Context, string) (ProfileClaim, error)
+	refusePending func(profile.Binding) error
+	spent         atomic.Bool
+}
+
+func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error) *Initiator {
+	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending}}
+}
+
+// Local is only for the explicit local route after observed engine absence.
+// The trusted binding belongs to the selected installed profile. No launch
+// arguments, paths or asserted lock state come from the update request.
+// Acquiring these locks does not prove a previous helper or writer has exited.
+func (i *Initiator) Local(ctx context.Context, home, location string, binding profile.Binding, run func(context.Context, *LocalOwners) error) error {
+	if i == nil || i.state == nil || !i.state.spent.CompareAndSwap(false, true) {
+		return fail(true)
+	}
+	s := i.state
+	if ctx == nil || s.claim == nil || s.refusePending == nil || run == nil || !profile.ValidBinding(binding) ||
+		binding.Root != home+"/Library/Application Support/io.github.legrch.farol/farol-state/go-core" {
+		return fail(false)
+	}
+	until, ok := ctx.Deadline()
+	if !ok || bound(ctx, until, time.Now) != nil {
+		return fail(false)
+	}
+	entered := false
+	err := route.WithParents(ctx, home, location, until, func(active context.Context, parents route.Parents) (result error) {
+		q, err := profile.Qualify(binding)
+		if err != nil {
+			return err
+		}
+		defer func() { result = join(entered, result, q.Close()) }()
+		computer, _, err := q.Roots()
+		if err != nil {
+			return err
+		}
+		check := func(ctx context.Context) error {
+			if err := parents.Reverify(ctx); err != nil {
+				return err
+			}
+			current, _, err := q.Roots()
+			if err != nil || current != computer {
+				return fail(false, err)
+			}
+			if err := s.refusePending(binding); err != nil {
+				return err
+			}
+			return parents.Reverify(ctx)
+		}
+		return s.hold(active, parents, computer.Path, check, func(active context.Context, o *LocalOwners) error {
+			entered = true
+			return run(active, o)
+		})
+	})
+	return join(entered, err)
+}
+
+// LocalOwners is borrowed synchronously for one local command. The lifetime
+// claim stays with the initiator through exit observation. The promotion and
+// slot descriptions move together to the original helper before continuation.
+type LocalOwners struct{ local *localOwnership }
+
+type localOwnership struct {
+	spent, transferred bool
+	checkProfile       func(context.Context) error
+	promotion          *lock.Lease
+	slot               *lock.Slot
+	identity           release.HelperIdentity
+}
+
+// Check rechecks all owners before local effects. During StartOwned the
+// transfer itself holds both lease gates: use CheckProfile inside that call.
+func (o *LocalOwners) Check(ctx context.Context) error {
+	if err := o.CheckProfile(ctx); err != nil {
+		return err
+	}
+	if o.local.spent {
+		return fail(true)
+	}
+	if err := o.local.promotion.Verify(ctx); err != nil {
+		return err
+	}
+	if err := o.local.slot.Verify(ctx); err != nil {
+		return err
+	}
+	return o.CheckProfile(ctx)
+}
+
+// CheckProfile also works after the two leases have moved to the child.
+func (o *LocalOwners) CheckProfile(ctx context.Context) error {
+	if o == nil || o.local == nil || o.local.checkProfile == nil || ctx == nil {
+		return fail(false)
+	}
+	return o.local.checkProfile(ctx)
+}
+
+func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer string, check func(context.Context) error, run func(context.Context, *LocalOwners) error) (result error) {
+	until, ok := ctx.Deadline()
+	if !ok || bound(ctx, until, time.Now) != nil {
+		return fail(false)
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
+	claim, err := s.claim(ctx, computer)
+	if err != nil || claim == nil {
+		return fail(false, err)
+	}
+	entered := false
+	defer func() { result = join(entered, result, claim.Close()) }()
+	o := &LocalOwners{local: &localOwnership{checkProfile: func(active context.Context) error {
+		if err := bound(active, until, time.Now); err != nil {
+			return err
+		}
+		if err := bound(ctx, until, time.Now); err != nil {
+			return err
+		}
+		if err := claim.Check(); err != nil {
+			return err
+		}
+		if err := check(active); err != nil {
+			return err
+		}
+		return join(false, claim.Check(), bound(active, until, time.Now), bound(ctx, until, time.Now))
+	}}}
+	if err = o.CheckProfile(ctx); err != nil {
+		return err
+	}
+	o.local.promotion, err = lock.AcquirePromotion(ctx, lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}, until)
+	if err != nil {
+		return err
+	}
+	defer func() { result = join(entered, result, o.local.promotion.Close()) }()
+	if err = o.local.promotion.WithFile(ctx, func(_ *os.File, id lock.Identity) error {
+		o.local.identity = release.HelperIdentity(id)
+		return o.CheckProfile(ctx)
+	}); err != nil {
+		return err
+	}
+	o.local.slot, err = lock.AcquireSlot(ctx, lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}, until)
+	if err != nil {
+		return err
+	}
+	defer func() { result = join(entered, result, o.local.slot.Close()) }()
+	if err = o.Check(ctx); err != nil {
+		return err
+	}
+	entered = true
+	result = run(ctx, o)
+	if !o.local.spent {
+		return join(true, result, o.Check(ctx))
+	}
+	if !o.local.transferred {
+		return fail(true, result)
+	}
+	return join(true, result, o.CheckProfile(ctx))
+}
+
+// LeaseIdentity is captured from the acquired promotion file, never a request.
+func (o *LocalOwners) LeaseIdentity(ctx context.Context) (release.HelperIdentity, error) {
+	if err := o.Check(ctx); err != nil {
+		return release.HelperIdentity{}, err
+	}
+	return o.local.identity, nil
+}
+
+// Sender is for the same synchronous local callback as Check. It never
+// exposes the owning descriptors or accepts a caller-selected executable.
+func (o *LocalOwners) Sender(process *OwnedProcess) client.OwnedExchange {
+	return localExchange{o, process}
+}
+
+type localExchange struct {
+	owners  *LocalOwners
+	process *OwnedProcess
+}
+
+func (x localExchange) Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
+	inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
+	confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
+	o := x.owners
+	if o == nil || o.local == nil || o.local.spent {
+		return fail(true)
+	}
+	s := o.local
+	err := o.Check(ctx)
+	s.spent = true
+	if err != nil || x.process == nil || lease != s.identity || inspect == nil || before == nil || confirm == nil {
+		return fail(false, err)
+	}
+	// StartOwned holds both gates. Reentering Check here would deadlock.
+	sender := OwnedSender{Promotion: s.promotion, Slot: s.slot, Start: x.process.Start}
+	err = sender.Exchange(ctx, request, lease, target, func(active context.Context) error {
+		if err := inspect(active); err != nil {
+			return err
+		}
+		return o.CheckProfile(active)
+	}, func(active context.Context, child release.HelperSelfIdentity) error {
+		if err := o.CheckProfile(active); err != nil {
+			return err
+		}
+		if err := before(active, child); err != nil {
+			return err
+		}
+		return o.CheckProfile(active)
+	}, func(active context.Context, child release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+		frame, err := confirm(active, child, ack)
+		if err != nil {
+			return nil, err
+		}
+		return frame, o.CheckProfile(active)
+	})
+	s.transferred = err == nil
+	return err
+}

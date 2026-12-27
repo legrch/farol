@@ -6,11 +6,14 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
 	"time"
 
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
@@ -62,6 +65,14 @@ func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher(
 
 // ReleaseClosedHelper is the role of the closed updater helper.
 func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
+
+// ReleaseInitiator wires the explicit local entry without opening serve,
+// creating a store or taking a lock at composition time.
+func ReleaseInitiator() *updaternative.Initiator {
+	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
+		return accessrepo.ClaimExisting(ctx, computer)
+	}, recoverynative.RefusePending)
+}
 
 // ReleaseOwnedHelper accepts only a transferred installation slot.
 func ReleaseOwnedHelper() updatercommand.OwnedDependencies {
