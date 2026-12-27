@@ -171,8 +171,10 @@ func TestOwnedSender(t *testing.T) {
 				}
 			}()
 			starts, befores, confirms := 0, 0, 0
-			sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(_ context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
+			var startup context.Context
+			sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, files []*os.File) (release.HelperSelfIdentity, error) {
 				starts++
+				startup = active
 				cmd.ExtraFiles = files
 				if err := cmd.Start(); err != nil {
 					return release.HelperSelfIdentity{}, err
@@ -212,6 +214,9 @@ func TestOwnedSender(t *testing.T) {
 				t.Fatalf("starts=%d before=%d confirm=%d", starts, befores, confirms)
 			}
 			if mode != "wrong-lease" {
+				if startup == nil || startup.Err() == nil {
+					t.Fatal("expected expired startup context before observing live child")
+				}
 				if err := promotion.Close(); err != nil {
 					t.Fatal(err)
 				}
@@ -253,5 +258,61 @@ func TestOwnedSender(t *testing.T) {
 				started = false
 			}
 		})
+	}
+}
+
+func TestOwnedSenderBoundsPromotionQueueBySlot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	state, slotPath := t.TempDir(), t.TempDir()
+	if os.Chmod(state, 0700) != nil || os.Chmod(slotPath, 0700) != nil || os.WriteFile(filepath.Join(state, "promotion.lease"), nil, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	profile, pi := borrowedState(t, state)
+	app, ai := borrowedState(t, slotPath)
+	p, err := lock.AcquirePromotion(ctx, lock.Directory{File: profile, Identity: lock.Identity(pi)}, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	busy := make(chan lock.Identity, 1)
+	releaseGate := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- p.WithFile(ctx, func(_ *os.File, id lock.Identity) error {
+			busy <- id
+			select {
+			case <-releaseGate:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}()
+	defer func() {
+		close(releaseGate)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	var expected lock.Identity
+	select {
+	case expected = <-busy:
+	case <-ctx.Done():
+		t.Fatal("promotion gate not acquired")
+	}
+	until := time.Now().Add(150 * time.Millisecond)
+	slot, err := lock.AcquireSlot(ctx, lock.Directory{File: app, Identity: lock.Identity(ai)}, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer slot.Close()
+	sender := OwnedSender{Promotion: p, Slot: slot, Start: func(context.Context, []*os.File) (release.HelperSelfIdentity, error) {
+		t.Fatal("started")
+		return release.HelperSelfIdentity{}, nil
+	}}
+	err = sender.Exchange(ctx, []byte("request"), release.HelperIdentity(expected), func(context.Context, release.HelperSelfIdentity) error { return nil }, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) { return nil, nil })
+	if err == nil || time.Now().Before(until) || time.Since(until) > time.Second || ctx.Err() != nil {
+		t.Fatal("missed slot deadline", err)
 	}
 }

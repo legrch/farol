@@ -130,7 +130,7 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 				}
 				failure(t, e, "update_busy", false, false)
 			}
-			err = StartOwned(ctx, promotion, slot,
+			err = StartOwned(ctx, promotion, slot, promotion.owner.filePin.identity(),
 				func(effective context.Context, p, s *os.File) ([]byte, error) {
 					starts++
 					cmd.ExtraFiles = []*os.File{releaseRead, observedWrite, p, nil, nil, nil, s}
@@ -203,7 +203,7 @@ func TestStartOwnedTransfersBothLeases(t *testing.T) {
 				if ctx.Err() != nil {
 					t.Fatal("parent deadline expired")
 				}
-				replay := StartOwned(ctx, promotion, slot,
+				replay := StartOwned(ctx, promotion, slot, promotion.owner.filePin.identity(),
 					func(context.Context, *os.File, *os.File) ([]byte, error) { starts++; return nil, nil },
 					func(context.Context, []byte) ([]byte, error) { confirms++; return nil, nil },
 					func(context.Context, []byte) error { sends++; return nil })

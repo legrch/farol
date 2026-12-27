@@ -70,6 +70,8 @@ var _ client.OwnedExchange = OwnedSender{}
 // OwnedSender performs one exchange while lending the caller's two owners.
 // Start must synchronously transfer the borrowed descriptors to one trusted child
 // and return its measured identity. Defer both original closes even on failure.
+// The callback context bounds startup only. The process must have a separate
+// lifetime: cancellation after a successful exchange must not kill it.
 // StartOwned closes the originals before continuation on the success path.
 type OwnedSender struct {
 	Promotion *lock.Lease
@@ -83,14 +85,6 @@ func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected rele
 	if ctx == nil || s.Promotion == nil || s.Slot == nil || s.Start == nil || before == nil || confirm == nil {
 		return fail(false)
 	}
-	if err := s.Promotion.WithFile(ctx, func(_ *os.File, actual lock.Identity) error {
-		if expected.Device != actual.Device || expected.Inode != actual.Inode {
-			return fail(false)
-		}
-		return nil
-	}); err != nil {
-		return fail(false, err)
-	}
 	parent, err := channel.NewParent()
 	if err != nil {
 		return fail(false, err)
@@ -98,7 +92,7 @@ func (s OwnedSender) Exchange(ctx context.Context, request []byte, expected rele
 	started := false
 	defer func() { result = join(started, result, parent.Close()) }()
 	var identity release.HelperSelfIdentity
-	err = lock.StartOwned(ctx, s.Promotion, s.Slot,
+	err = lock.StartOwned(ctx, s.Promotion, s.Slot, lock.Identity(expected),
 		func(active context.Context, promotion, slot *os.File) ([]byte, error) {
 			return parent.Exchange(active, request, func(req, ack, continuation *os.File) error {
 				started = true
