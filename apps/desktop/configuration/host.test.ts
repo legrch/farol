@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { codexTaskRouteFailureCode } from "../../../src/apps/desktop/codex-task-route-error";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
 import {
   fixtureBuildId,
-  fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
 import {
@@ -18,12 +16,10 @@ import {
 } from "./host";
 
 // These scripted ports cover command routing, refusal order and admission
-// handling only. They do not qualify a real Codex App Server, the shared proxy,
-// a native filesystem, a live provider or a production profile.
+// handling only. They do not qualify a real Codex App Server, a native
+// filesystem, a live provider or a production profile.
 const sha = (character: string) => character.repeat(64);
 const verifiedAt = "2026-11-23T10:00:00.000Z";
-const projectId = "00000000-0000-4000-8000-000000000003";
-const threadId = "0e4b2463-5506-47d5-a1a0-b4b84e941301";
 
 const hostRecord = {
   executablePath: "/fixture/codex",
@@ -85,20 +81,6 @@ function command(value: object): HostConfigurationCommand {
   return value as HostConfigurationCommand;
 }
 
-type Stat = Readonly<{
-  isDirectory: () => boolean;
-  isSymbolicLink: () => boolean;
-  dev: bigint;
-  ino: bigint;
-}>;
-
-class FakeProxy {
-  request = vi.fn(async (..._arguments: unknown[]) => ({
-    thread: { id: threadId, projectId, cwd: "/fixture/writer" },
-  }));
-  close = vi.fn(() => undefined);
-}
-
 // One scene scripts every port; tests change only what the branch under test
 // reads. `events` records the call order of the effects that matter.
 function scene() {
@@ -128,21 +110,8 @@ function scene() {
     snapshot: state.snapshot,
     ...extra,
   });
-  const proxy = new FakeProxy();
-  const attach = vi.fn(async (input: unknown) => {
-    events.push("attach");
-    void input;
-    return proxy;
-  });
   const configuration = {
     snapshot: vi.fn(() => state.snapshot),
-    resolveTaskModel: vi.fn(async (..._arguments: unknown[]) => ({
-      status: "ready",
-    })),
-    recordCodexTaskRoute: vi.fn(async (..._arguments: unknown[]) => {
-      events.push("recordCodexTaskRoute");
-      return okResult();
-    }),
     clearCodexTaskRoute: vi.fn(async () => okResult()),
     clearCodexHost: vi.fn(async () => okResult()),
     recordCodexHostFailure: vi.fn(async (..._arguments: unknown[]) => {
@@ -159,49 +128,17 @@ function scene() {
     events.push("verify");
     return okResult();
   });
-  const authority = {
-    resolve: vi.fn(async (..._arguments: unknown[]) => true),
-  };
-  const grants: unknown[] = [];
-  class Authority {
-    constructor(grant: unknown) {
-      grants.push(grant);
-    }
-    resolve = authority.resolve;
-  }
-  const fileSystem = {
-    chmod: vi.fn(async (..._arguments: unknown[]) => undefined),
-    lstat: vi.fn(async (..._arguments: unknown[]): Promise<Stat> => ({
-      isDirectory: () => true,
-      isSymbolicLink: () => false,
-      dev: 5n,
-      ino: 10n,
-    })),
-    realpath: vi.fn(async (value: string) => value),
-    mkdtemp: vi.fn(async (..._arguments: unknown[]) => "/fixture/scratch"),
-    rm: vi.fn(async (..._arguments: unknown[]) => {
-      events.push("rm");
-    }),
-  };
   const desktopAdmission = admissionFixture({}).desktopAdmission;
-  const stderr: string[] = [];
   const boundary = {
     configuration: () => configuration,
     desktopGoCore: () => state.goCore,
     desktopAdmission,
     // Go's change of the document, as what each command asks of it.
     authorityCommands: {
-      change: async (
-        _command: unknown,
-        kind: string,
-        input: object,
-        revision?: number,
-      ) =>
-        kind === "codexRoute"
-          ? configuration.recordCodexTaskRoute(input, revision)
-          : kind === "clearCodexRoute"
-            ? configuration.clearCodexTaskRoute()
-            : configuration.clearCodexHost(),
+      change: async (_command: unknown, kind: string) =>
+        kind === "clearCodexRoute"
+          ? configuration.clearCodexTaskRoute()
+          : configuration.clearCodexHost(),
     },
     connectorRunning: () => state.connectorRunning,
     configurationFailure: failure,
@@ -217,13 +154,6 @@ function scene() {
       candidates: [],
       searched: ["/fixture/bin"],
     })),
-    SharedCodexProxyHost: { attach },
-    PhysicalCodexHandoffAuthority: Authority,
-    exactProject: vi.fn(async (..._arguments: unknown[]) => true),
-    fileSystem,
-    writeStderr: (text: string) => {
-      stderr.push(text);
-    },
   };
   // One test-only cast admits partial owners. A port a test did not script
   // fails when called instead of hiding an effect.
@@ -237,13 +167,7 @@ function scene() {
     state,
     boundary,
     configuration,
-    proxy,
-    attach,
-    authority,
-    grants,
-    fileSystem,
     desktopAdmission,
-    stderr,
     selectedCodexExecutable,
     verifyCodexExecutable,
     okResult,
@@ -459,241 +383,6 @@ describe("host.verify-codex", () => {
       expect(s.configuration.clearCodexHost).not.toHaveBeenCalled();
     },
   );
-});
-
-describe("host.configure-codex-tasks", () => {
-  const configure = {
-    kind: "host.configure-codex-tasks",
-    socketPath: "/fixture/codex.sock",
-    expectedCodexHome: "/fixture/codex-home",
-    workspaceId: fixtureWorkspaceId,
-    projectId,
-    projectRoot: "/fixture/project",
-    sandbox: "read-only",
-    approvalPolicy: "on-request",
-  };
-  const withGit = {
-    gitMetadata: {
-      gitDirectory: "/fixture/project/.git/worktrees/writer",
-      commonDirectory: "/fixture/project/.git",
-    },
-  };
-  const wired = (s: Scene, options: SettingsOptions = {}) => {
-    s.state.snapshot = ready({ workspace: withGit, ...options });
-  };
-
-  it.each([
-    ["an occupied host lane", "lane"],
-    ["an active Codex task", "agent"],
-  ] as const)("refuses %s first", async (_name, kind) => {
-    const s = scene();
-    wired(s);
-    const held = kind === "lane" ? await occupied(s) : null;
-    s.state.agentActive = kind === "agent";
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.resolveTaskModel).not.toHaveBeenCalled();
-    held?.release();
-  });
-
-  it("refuses unreadable settings before the Go policy", async () => {
-    const s = scene();
-    s.state.snapshot = unavailableSnapshot;
-    expect(await s.run(configure)).toMatchObject({
-      error: "SETTINGS_UNAVAILABLE",
-    });
-    expect(s.configuration.resolveTaskModel).not.toHaveBeenCalled();
-  });
-
-  it("refuses a missing local verification after the policy and reports no route", async () => {
-    const s = scene();
-    wired(s, { codex: { ...hostRecord, localVerification: null } });
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_HOST_NOT_CONFIGURED",
-    });
-    expect(s.stderr).toEqual([]);
-    expect(s.attach).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      "an unknown workspace",
-      { workspaceId: "00000000-0000-4000-8000-0000000000ff" },
-      undefined,
-    ],
-    ["a workspace without a measured root", {}, { rootIdentity: undefined }],
-    ["a workspace without Git metadata", {}, { gitMetadata: undefined }],
-    [
-      "a write sandbox on a read workspace",
-      { sandbox: "workspace-write" },
-      undefined,
-    ],
-  ] as const)(
-    "refuses %s as a workspace identity",
-    async (_name, extra, workspace) => {
-      const s = scene();
-      wired(s);
-      if (workspace)
-        s.state.snapshot = ready({ workspace: { ...withGit, ...workspace } });
-      const result = await s.run({ ...configure, ...extra });
-      expect(result).toMatchObject({ error: "CODEX_TASK_ROUTE_REFUSED" });
-      expect(s.stderr).toHaveLength(1);
-      expect(s.stderr[0]).toContain("workspace_identity");
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-      expect(s.attach).not.toHaveBeenCalled();
-    },
-  );
-
-  it("refuses a project root that is not a plain directory", async () => {
-    const s = scene();
-    wired(s);
-    s.fileSystem.lstat.mockResolvedValueOnce({
-      isDirectory: () => false,
-      isSymbolicLink: () => false,
-      dev: 5n,
-      ino: 10n,
-    });
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_TASK_ROUTE_REFUSED",
-    });
-    expect(s.stderr[0]).toContain("project_root");
-    expect(s.attach).not.toHaveBeenCalled();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("refuses a writer root that is a symbolic link", async () => {
-    const s = scene();
-    wired(s);
-    s.fileSystem.lstat
-      .mockResolvedValueOnce({
-        isDirectory: () => true,
-        isSymbolicLink: () => false,
-        dev: 5n,
-        ino: 10n,
-      })
-      .mockResolvedValueOnce({
-        isDirectory: () => true,
-        isSymbolicLink: () => true,
-        dev: 5n,
-        ino: 11n,
-      });
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_TASK_ROUTE_REFUSED",
-    });
-    expect(s.stderr[0]).toContain("workspace_identity");
-    expect(s.grants).toHaveLength(0);
-  });
-
-  it("refuses an unconfirmed Git identity before creating scratch", async () => {
-    const s = scene();
-    wired(s);
-    s.authority.resolve.mockResolvedValue(false);
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_TASK_ROUTE_REFUSED",
-    });
-    expect(s.stderr[0]).toContain("git_identity");
-    expect(s.fileSystem.mkdtemp).not.toHaveBeenCalled();
-    expect(s.attach).not.toHaveBeenCalled();
-  });
-
-  it("binds the frozen writer and project witnesses into the authority", async () => {
-    const s = scene();
-    wired(s);
-    await s.run(configure);
-    expect(s.grants[0]).toEqual({
-      workspaceId: fixtureWorkspaceId,
-      writerRoot: "/tmp/farol-onboarding-fixture",
-      writerIdentity: { device: "5", inode: "10" },
-      projectRoot: "/fixture/project",
-      projectIdentity: { device: "5", inode: "10" },
-      gitCommonDirectory: "/fixture/project/.git",
-      execution: { sandbox: "read-only", approvalPolicy: "on-request" },
-    });
-  });
-
-  it("refuses a project that the catalogue does not list, and cleans up", async () => {
-    const s = scene();
-    wired(s);
-    s.boundary.exactProject.mockResolvedValue(false);
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_TASK_ROUTE_REFUSED",
-    });
-    expect(s.stderr[0]).toContain("project_catalogue");
-    expect(s.proxy.close).toHaveBeenCalledOnce();
-    expect(s.fileSystem.rm).toHaveBeenCalledOnce();
-    expect(s.configuration.recordCodexTaskRoute).not.toHaveBeenCalled();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("refuses a writer folder replaced while the proxy attached", async () => {
-    const s = scene();
-    wired(s);
-    s.fileSystem.lstat.mockImplementation(async () => ({
-      isDirectory: () => true,
-      isSymbolicLink: () => false,
-      dev: 5n,
-      ino: 10n,
-    }));
-    s.attach.mockImplementation(async () => {
-      s.fileSystem.lstat.mockResolvedValue({
-        isDirectory: () => true,
-        isSymbolicLink: () => false,
-        dev: 5n,
-        ino: 99n,
-      });
-      return s.proxy;
-    });
-    expect(await s.run(configure)).toMatchObject({
-      error: "CODEX_TASK_ROUTE_REFUSED",
-    });
-    expect(s.stderr[0]).toContain("workspace_identity");
-    expect(s.configuration.recordCodexTaskRoute).not.toHaveBeenCalled();
-    expect(s.proxy.close).toHaveBeenCalledOnce();
-  });
-
-  it("classifies a thrown failure from the exact route error and logs its record", async () => {
-    const s = scene();
-    wired(s);
-    const failure = new Error("attach failed");
-    s.attach.mockRejectedValue(failure);
-    expect(await s.run(configure)).toMatchObject({
-      ok: false,
-      error: codexTaskRouteFailureCode(failure),
-    });
-    expect(s.stderr).toHaveLength(1);
-    expect(s.stderr[0]).toMatch(/^farol-codex-task-route /u);
-    expect(s.fileSystem.rm).toHaveBeenCalledOnce();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("saves the route only after the policy, proxy and identity checks, in order", async () => {
-    const s = scene();
-    wired(s);
-    s.configuration.resolveTaskModel.mockImplementation(async () => {
-      s.events.push("policy");
-      return { status: "ready" };
-    });
-    expect(await s.run(configure)).toMatchObject({ ok: true });
-    expect(s.events).toEqual([
-      "policy",
-      "attach",
-      "recordCodexTaskRoute",
-      "rm",
-    ]);
-    expect(
-      s.configuration.recordCodexTaskRoute,
-    ).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        transport: "codex-shared-proxy/v1",
-        workspaceId: fixtureWorkspaceId,
-        harness: "codex",
-        computerGeneration: 1,
-        hostGeneration: 1,
-      }),
-      1,
-    );
-  });
 });
 
 describe("host.clear-codex-tasks", () => {

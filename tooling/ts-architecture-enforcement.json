@@ -117,23 +117,8 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-task-route-error.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -219,11 +204,6 @@
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/updates-panel.ts",
       "detail": "File name is not one lowercase word: updates-panel"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-task-route-error.ts",
-      "detail": "File name is not one lowercase word: codex-task-route-error"
     },
     {
       "code": "TS_FILE_WORD",
@@ -499,11 +479,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/updates-panel.ts",
       "detail": "File with behavior has no co-located test: updates-panel.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-task-route-error.ts",
-      "detail": "File with behavior has no co-located test: codex-task-route-error.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

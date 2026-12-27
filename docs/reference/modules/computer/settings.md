@@ -58,6 +58,10 @@ of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime and the challenge of its start
 through the connection. A new kind is refused until this list admits it.
 
+The Task route has no kind on the wire. Its one writer is `contracts/route`,
+which saves what the Task module proved; a route that
+`computer.authority.change` states is refused like any other kind it cannot read.
+
 `publish` withdraws and publishes under the [reservation](authority.md) that a
 start of the connector takes. The core of a connector serves only the publication
 it began with, so while one runs or starts it is refused with
@@ -172,6 +176,10 @@ of the same saved file takes it back as it was saved, within the time it was
 approved for. A check of another file drops it, so that the owner chooses the
 route again; so does a proven host that replaces a proven one in use, as do
 removing the host and clearing the route.
+
+A clear of the route always moves the revision, also where there is no route:
+an approval is saved over the revision it read, so one that was under way saves
+nothing after the clear.
 
 Nothing checks by itself when the Codex binary changes: a check is the owner's
 command. The General page of Settings then names the version, and the support log
@@ -395,7 +403,7 @@ or withheld (`unanswered`, at most 32). Each is applied to the saved document an
 compared, and nothing is written. One that takes nothing away from it was saved,
 or gave access: nothing is held for it and nothing is said. One that still takes
 something away is held as if this core had refused it, and so is one that cannot
-be decided. Where the desktop cannot name them all it says `withheld` alone, and
+be decided, such as a route change that an earlier core took from the wire. Where the desktop cannot name them all it says `withheld` alone, and
 the whole approval is held. What a living core answered as unknown is not named
 to the next one, unless that core withheld it: its own state speaks. A change of
 Farol's own, such as the record of an edit or a page visit, is held by no next

@@ -59,7 +59,6 @@ const shownBySettings = new Set<Kind>([
   "host.select-discovered-codex",
   "host.verify-codex",
   "host.remove-codex",
-  "host.configure-codex-tasks",
   "host.clear-codex-tasks",
   "connector.select-chatgpt-app",
   "setup.progress",

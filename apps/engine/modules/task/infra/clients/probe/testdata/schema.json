@@ -1,0 +1,1248 @@
+{
+  "ClientRequest.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ProjectListParams": {
+        "properties": {
+          "cursor": { "type": ["string", "null"] },
+          "limit": { "type": ["integer", "null"] }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "ThreadItemsListParams": {
+        "properties": {
+          "cursor": { "type": ["string", "null"] },
+          "limit": { "type": ["integer", "null"] },
+          "sortDirection": {
+            "anyOf": [
+              { "$ref": "#/definitions/SortDirection" },
+              { "type": "null" }
+            ]
+          },
+          "threadId": { "type": "string" },
+          "turnId": { "type": ["string", "null"] }
+        },
+        "required": ["threadId"],
+        "type": "object"
+      },
+      "ThreadReadParams": {
+        "properties": {
+          "includeTurns": { "type": "boolean" },
+          "threadId": { "type": "string" }
+        },
+        "required": ["threadId"],
+        "type": "object"
+      },
+      "ThreadStartParams": {
+        "properties": {
+          "allowProviderModelFallback": { "type": "boolean" },
+          "approvalPolicy": {
+            "anyOf": [
+              { "$ref": "#/definitions/AskForApproval" },
+              { "type": "null" }
+            ]
+          },
+          "cwd": { "type": ["string", "null"] },
+          "dynamicTools": {
+            "items": { "$ref": "#/definitions/DynamicToolSpec" }
+          },
+          "ephemeral": { "type": ["boolean", "null"] },
+          "model": { "type": ["string", "null"] },
+          "projectId": { "type": ["string", "null"] },
+          "sandbox": {
+            "anyOf": [
+              { "$ref": "#/definitions/SandboxMode" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "ThreadTurnsListParams": {
+        "properties": {
+          "cursor": { "type": ["string", "null"] },
+          "itemsView": {
+            "anyOf": [
+              { "$ref": "#/definitions/TurnItemsView" },
+              { "type": "null" }
+            ]
+          },
+          "limit": { "type": ["integer", "null"] },
+          "sortDirection": {
+            "anyOf": [
+              { "$ref": "#/definitions/SortDirection" },
+              { "type": "null" }
+            ]
+          },
+          "threadId": { "type": "string" }
+        },
+        "required": ["threadId"],
+        "type": "object"
+      },
+      "TurnInterruptParams": {
+        "properties": {
+          "threadId": { "type": "string" },
+          "turnId": { "type": "string" }
+        },
+        "required": ["threadId", "turnId"],
+        "type": "object"
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "TurnStartParams": {
+        "properties": {
+          "approvalPolicy": {
+            "anyOf": [
+              { "$ref": "#/definitions/AskForApproval" },
+              { "type": "null" }
+            ]
+          },
+          "clientUserMessageId": { "type": ["string", "null"] },
+          "cwd": { "type": ["string", "null"] },
+          "effort": {
+            "anyOf": [
+              { "$ref": "#/definitions/ReasoningEffort" },
+              { "type": "null" }
+            ]
+          },
+          "input": {
+            "items": { "$ref": "#/definitions/UserInput" },
+            "type": "array"
+          },
+          "model": { "type": ["string", "null"] },
+          "sandboxPolicy": {
+            "anyOf": [
+              { "$ref": "#/definitions/SandboxPolicy" },
+              { "type": "null" }
+            ]
+          },
+          "threadId": { "type": "string" }
+        },
+        "required": ["threadId", "input"],
+        "type": "object"
+      },
+      "TurnSteerParams": {
+        "properties": {
+          "clientUserMessageId": { "type": ["string", "null"] },
+          "expectedTurnId": { "type": "string" },
+          "input": {
+            "items": { "$ref": "#/definitions/UserInput" },
+            "type": "array"
+          },
+          "threadId": { "type": "string" }
+        },
+        "required": ["threadId", "expectedTurnId", "input"],
+        "type": "object"
+      },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "oneOf": [
+      { "properties": { "method": { "enum": ["thread/compact/start"] } } },
+      {
+        "properties": {
+          "method": { "enum": ["project/list"], "type": "string" },
+          "params": { "$ref": "#/definitions/ProjectListParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["thread/start"], "type": "string" },
+          "params": { "$ref": "#/definitions/ThreadStartParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["thread/read"], "type": "string" },
+          "params": { "$ref": "#/definitions/ThreadReadParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["thread/turns/list"], "type": "string" },
+          "params": { "$ref": "#/definitions/ThreadTurnsListParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["thread/items/list"], "type": "string" },
+          "params": { "$ref": "#/definitions/ThreadItemsListParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["turn/start"], "type": "string" },
+          "params": { "$ref": "#/definitions/TurnStartParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["turn/steer"], "type": "string" },
+          "params": { "$ref": "#/definitions/TurnSteerParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["turn/interrupt"], "type": "string" },
+          "params": { "$ref": "#/definitions/TurnInterruptParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      }
+    ]
+  },
+  "DynamicToolCallParams.json": {
+    "required": ["threadId", "turnId", "callId", "tool", "arguments"]
+  },
+  "ServerRequest.json": {
+    "oneOf": [{ "properties": { "method": { "enum": ["item/tool/call"] } } }]
+  },
+  "v2/ProjectListParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "cursor": { "type": ["string", "null"] },
+      "limit": { "type": ["integer", "null"] }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "v2/ProjectListResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "Project": {
+        "properties": {
+          "id": { "type": "string" },
+          "roots": {
+            "items": { "$ref": "#/definitions/ProjectRoot" },
+            "type": "array"
+          }
+        },
+        "required": ["id", "roots"],
+        "type": "object"
+      },
+      "ProjectRoot": {
+        "properties": { "path": { "$ref": "#/definitions/AbsolutePathBuf" } },
+        "required": ["path"],
+        "type": "object"
+      },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "data": { "items": { "$ref": "#/definitions/Project" }, "type": "array" },
+      "nextCursor": { "type": ["string", "null"] }
+    },
+    "required": ["data"],
+    "type": "object"
+  },
+  "v2/ThreadItemsListParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "cursor": { "type": ["string", "null"] },
+      "limit": { "type": ["integer", "null"] },
+      "sortDirection": {
+        "anyOf": [{ "$ref": "#/definitions/SortDirection" }, { "type": "null" }]
+      },
+      "threadId": { "type": "string" },
+      "turnId": { "type": ["string", "null"] }
+    },
+    "required": ["threadId"],
+    "type": "object"
+  },
+  "v2/ThreadItemsListResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "MessagePhase": {
+        "enum": ["commentary", "final_answer"],
+        "type": "string"
+      },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "ThreadItem": {
+        "oneOf": [
+          {
+            "properties": {
+              "id": { "type": "string" },
+              "phase": {
+                "anyOf": [
+                  { "$ref": "#/definitions/MessagePhase" },
+                  { "type": "null" }
+                ]
+              },
+              "text": { "type": "string" },
+              "type": { "enum": ["agentMessage"], "type": "string" }
+            },
+            "required": ["id", "text", "type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "clientId": { "type": ["string", "null"] },
+              "id": { "type": "string" },
+              "type": { "enum": ["userMessage"], "type": "string" }
+            },
+            "required": ["id", "type"],
+            "type": "object"
+          }
+        ]
+      },
+      "ThreadItemEntry": {
+        "properties": {
+          "item": { "$ref": "#/definitions/ThreadItem" },
+          "turnId": { "type": "string" }
+        },
+        "required": ["item", "turnId"],
+        "type": "object"
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "data": {
+        "items": { "$ref": "#/definitions/ThreadItemEntry" },
+        "type": "array"
+      },
+      "nextCursor": { "type": ["string", "null"] }
+    },
+    "required": ["data"],
+    "type": "object"
+  },
+  "v2/ThreadListParams.json": {
+    "properties": { "ancestorThreadId": {}, "parentThreadId": {} }
+  },
+  "v2/ThreadReadParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "includeTurns": { "type": "boolean" },
+      "threadId": { "type": "string" }
+    },
+    "required": ["threadId"],
+    "type": "object"
+  },
+  "v2/ThreadReadResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "Thread": {
+        "properties": {
+          "cwd": { "$ref": "#/definitions/AbsolutePathBuf" },
+          "id": { "type": "string" },
+          "model": { "type": ["string", "null"] },
+          "name": { "type": ["string", "null"] },
+          "parentThreadId": { "type": ["string", "null"] },
+          "projectId": { "type": ["string", "null"] }
+        },
+        "required": ["id", "projectId", "cwd"],
+        "type": "object"
+      },
+      "ThreadItem": {
+        "oneOf": [
+          { "properties": { "type": { "enum": ["collabAgentToolCall"] } } }
+        ]
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": { "thread": { "$ref": "#/definitions/Thread" } },
+    "required": ["thread"],
+    "type": "object"
+  },
+  "v2/ThreadStartParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "allowProviderModelFallback": { "type": "boolean" },
+      "approvalPolicy": {
+        "anyOf": [
+          { "$ref": "#/definitions/AskForApproval" },
+          { "type": "null" }
+        ]
+      },
+      "cwd": { "type": ["string", "null"] },
+      "dynamicTools": { "items": { "$ref": "#/definitions/DynamicToolSpec" } },
+      "ephemeral": { "type": ["boolean", "null"] },
+      "model": { "type": ["string", "null"] },
+      "projectId": { "type": ["string", "null"] },
+      "sandbox": {
+        "anyOf": [{ "$ref": "#/definitions/SandboxMode" }, { "type": "null" }]
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "v2/ThreadStartResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "Thread": {
+        "properties": {
+          "cwd": { "$ref": "#/definitions/AbsolutePathBuf" },
+          "id": { "type": "string" },
+          "model": { "type": ["string", "null"] },
+          "name": { "type": ["string", "null"] },
+          "parentThreadId": { "type": ["string", "null"] },
+          "projectId": { "type": ["string", "null"] }
+        },
+        "required": ["id", "projectId", "cwd"],
+        "type": "object"
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "approvalPolicy": { "$ref": "#/definitions/AskForApproval" },
+      "cwd": { "$ref": "#/definitions/AbsolutePathBuf" },
+      "model": { "type": "string" },
+      "sandbox": { "$ref": "#/definitions/SandboxPolicy" },
+      "thread": { "$ref": "#/definitions/Thread" }
+    },
+    "required": ["thread", "cwd", "model", "sandbox", "approvalPolicy"],
+    "type": "object"
+  },
+  "v2/ThreadTurnsListParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "cursor": { "type": ["string", "null"] },
+      "itemsView": {
+        "anyOf": [{ "$ref": "#/definitions/TurnItemsView" }, { "type": "null" }]
+      },
+      "limit": { "type": ["integer", "null"] },
+      "sortDirection": {
+        "anyOf": [{ "$ref": "#/definitions/SortDirection" }, { "type": "null" }]
+      },
+      "threadId": { "type": "string" }
+    },
+    "required": ["threadId"],
+    "type": "object"
+  },
+  "v2/ThreadTurnsListResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "Turn": {
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "$ref": "#/definitions/TurnStatus" }
+        },
+        "required": ["id", "status"],
+        "type": "object"
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "TurnStatus": {
+        "enum": ["completed", "interrupted", "failed", "inProgress"],
+        "type": "string"
+      },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "data": { "items": { "$ref": "#/definitions/Turn" }, "type": "array" },
+      "nextCursor": { "type": ["string", "null"] }
+    },
+    "required": ["data"],
+    "type": "object"
+  },
+  "v2/TurnInterruptParams.json": {
+    "properties": {
+      "threadId": { "type": "string" },
+      "turnId": { "type": "string" }
+    },
+    "required": ["threadId", "turnId"],
+    "type": "object"
+  },
+  "v2/TurnInterruptResponse.json": { "type": "object" },
+  "v2/TurnStartParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "approvalPolicy": {
+        "anyOf": [
+          { "$ref": "#/definitions/AskForApproval" },
+          { "type": "null" }
+        ]
+      },
+      "clientUserMessageId": { "type": ["string", "null"] },
+      "cwd": { "type": ["string", "null"] },
+      "effort": {
+        "anyOf": [
+          { "$ref": "#/definitions/ReasoningEffort" },
+          { "type": "null" }
+        ]
+      },
+      "input": {
+        "items": { "$ref": "#/definitions/UserInput" },
+        "type": "array"
+      },
+      "model": { "type": ["string", "null"] },
+      "sandboxPolicy": {
+        "anyOf": [{ "$ref": "#/definitions/SandboxPolicy" }, { "type": "null" }]
+      },
+      "threadId": { "type": "string" }
+    },
+    "required": ["threadId", "input"],
+    "type": "object"
+  },
+  "v2/TurnStartResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "Turn": {
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"],
+        "type": "object"
+      },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": { "turn": { "$ref": "#/definitions/Turn" } },
+    "required": ["turn"],
+    "type": "object"
+  },
+  "v2/TurnSteerParams.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "clientUserMessageId": { "type": ["string", "null"] },
+      "expectedTurnId": { "type": "string" },
+      "input": {
+        "items": { "$ref": "#/definitions/UserInput" },
+        "type": "array"
+      },
+      "threadId": { "type": "string" }
+    },
+    "required": ["threadId", "expectedTurnId", "input"],
+    "type": "object"
+  },
+  "v2/TurnSteerResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": { "type": "string" },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": { "type": "object" },
+      "ReasoningEffort": { "type": "string" },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["readOnly"], "type": "string" }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": { "type": "boolean" },
+              "type": { "enum": ["workspaceWrite"], "type": "string" },
+              "writableRoots": {
+                "items": { "$ref": "#/definitions/AbsolutePathBuf" },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": { "enum": ["asc", "desc"], "type": "string" },
+      "TurnItemsView": { "enum": ["notLoaded"], "type": "string" },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": { "type": "string" },
+              "type": { "enum": ["text"], "type": "string" }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": { "turnId": { "type": "string" } },
+    "required": ["turnId"],
+    "type": "object"
+  }
+}

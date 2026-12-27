@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -104,39 +105,17 @@ func (c *Client) project(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		rows, ok := array(m, "data", pageSize)
+		found, n, done, ok := projectPage(m, ids)
 		if !ok {
 			return protocolError()
 		}
-		for _, raw := range rows {
-			r, err := parse(raw)
-			if err != nil {
-				return err
-			}
-			id, ok := str(r, "id")
-			roots, haveRoots := array(r, "roots", 100)
-			if !ok || !providerID(id) || ids[id] || !haveRoots {
-				return protocolError()
-			}
-			ids[id] = true
-			for _, rawRoot := range roots {
-				root, err := parse(rawRoot)
-				if err != nil {
-					return err
-				}
-				p, ok := str(root, "path")
-				if !ok || !canonical(p) {
-					return protocolError()
-				}
-				if p == c.selection.Binding.Project.Path {
+		for _, project := range found {
+			for _, root := range project.Roots {
+				if root == c.selection.Binding.Project.Path {
 					matches++
-					matched = id == c.selection.Binding.ProjectID
+					matched = project.ID == c.selection.Binding.ProjectID
 				}
 			}
-		}
-		n, done, ok := next(m)
-		if !ok {
-			return protocolError()
 		}
 		if done {
 			if matches == 1 && matched {
@@ -151,6 +130,41 @@ func (c *Client) project(ctx context.Context) error {
 		cursor = n
 	}
 	return protocolError()
+}
+
+// The most roots one project may list.
+const maxRoots = 100
+
+// projectPage is the one reading of a page of project/list, for the approval of
+// a route and for the client that works over it: a route is approved only over
+// pages that the client will read. ids are those of the pages before. done says
+// that no page follows, else following asks for the next one.
+func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects []domain.Project, following string, done, ok bool) {
+	rows, ok := array(page, "data", pageSize)
+	if !ok {
+		return nil, "", false, false
+	}
+	for _, raw := range rows {
+		row, err := parse(raw)
+		id, named := str(row, "id")
+		roots, listed := array(row, "roots", maxRoots)
+		if err != nil || !named || !providerID(id) || ids[id] || !listed {
+			return nil, "", false, false
+		}
+		ids[id] = true
+		project := domain.Project{ID: id}
+		for _, raw := range roots {
+			root, err := parse(raw)
+			path, is := str(root, "path")
+			if err != nil || !is || !canonical(path) {
+				return nil, "", false, false
+			}
+			project.Roots = append(project.Roots, path)
+		}
+		projects = append(projects, project)
+	}
+	following, done, ok = next(page)
+	return projects, following, done, ok
 }
 
 func turnLifecycle(m map[string]json.RawMessage) (task.Lifecycle, bool) {

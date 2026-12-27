@@ -36,6 +36,8 @@
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
     "task.codex.discover": "read",
+    "task.codex.route.approve": "effect",
+    "task.codex.route.revoke": "effect",
     "task.resume": "effect",
     "task.message": "effect",
     "core.retirement.prepare": "effect",
@@ -1632,6 +1634,38 @@
         },
         "incomplete": {
           "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "TaskCodexRouteApprove": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "projectId": { "type": "id", "optional": true },
+        "threadId": { "type": "id", "optional": true },
+        "turnId": { "type": "id", "optional": true },
+        "sandbox": {
+          "type": "text",
+          "values": ["read-only", "workspace-write"]
+        }
+      }
+    },
+    "TaskCodexRouteAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "detail": { "type": "text", "optional": true },
+        "projectId": { "type": "id", "optional": true },
+        "projectRoot": {
+          "type": "string",
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "expiresAtMillis": {
+          "type": "text",
+          "description": "When the approval ends, as Unix milliseconds in decimal.",
           "optional": true
         }
       }

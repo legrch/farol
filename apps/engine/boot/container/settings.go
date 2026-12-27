@@ -314,7 +314,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
 	})
-	r.startConnection(newAuthority(r, directory, area.writer, commands))
+	r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 	return nil
 }
 

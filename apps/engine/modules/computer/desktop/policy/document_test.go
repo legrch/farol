@@ -192,10 +192,17 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	}
 	// A change without an answer comes as itself, and one that is none of the
 	// owner's as a change nobody can name.
+	// A route change that an earlier engine left open reads no more, well formed
+	// as it is: what it was to give or take is unknown.
+	route := `"{\"workspaceId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"transport\":\"codex-shared-proxy/v1\",\"socketPath\":\"/s\",` +
+		`\"expectedCodexHome\":\"/h\",\"projectId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"projectRoot\":\"/p\",` +
+		`\"projectIdentity\":{\"device\":\"1\",\"inode\":\"2\"},\"gitCommonDirectory\":\"/p/.git\",` +
+		`\"execution\":{\"sandbox\":\"read-only\",\"approvalPolicy\":\"on-request\"},\"harness\":\"codex\",` +
+		`\"computerGeneration\":1,\"hostGeneration\":1,\"approvedAt\":\"2026-12-23T00:00:00.000Z\",\"expiresAt\":1}"`
 	o.asked = nil
 	call(t, d, "computer.settings.document.publish", "op-unanswered", `{"unanswered":[
 		{"kind":"commands","now":"","revision":"1","input":"{\"commands\":\"none\"}"},
-		{"kind":"codexRoute","now":"","input":"{}"},
+		{"kind":"codexRoute","now":"","input":`+route+`},
 		{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}]}`)
 	if !slices.Equal(o.asked, []string{"withhold"}) || !o.left.Unknown || len(o.left.Changes) != 1 {
 		t.Fatalf("the unanswered changes: %+v, asked %v", o.left, o.asked)
@@ -349,9 +356,6 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
 		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
 		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`, "keep": `{}`,
-		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
-			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,
 		// These two have both ways.
 		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
@@ -371,7 +375,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
 			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
 	}
-	kinds := map[string]bool{routeKind: true}
+	kinds := map[string]bool{}
 	for kind := range ruled {
 		kinds[kind] = true
 	}
@@ -404,7 +408,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, answer := call(t, Document{Owner: o, Claim: Lifetime()}, "computer.settings.document.change", "op", string(body))
-		if asked := o.change != nil || o.route != nil; asked != records || records != (answer.Status == "done") {
+		if asked := o.change != nil; asked != records || records != (answer.Status == "done") {
 			t.Errorf("%s asked the owner: %v, %+v", kind, asked, answer)
 		}
 		if _, err := (Document{Owner: o}).Applied(change); (err == nil) != applies {

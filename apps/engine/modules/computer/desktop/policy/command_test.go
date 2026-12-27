@@ -14,17 +14,11 @@ import (
 // seen keeps the command a change reached the owner as.
 type seen struct {
 	change *service.ChangeCommand
-	route  *service.RouteCommand
 }
 
 func (s *seen) Change(_ context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
 	s.change = &c
 	return &service.ChangeResult{Outcome: service.Outcome{Status: service.Done}}, nil
-}
-
-func (s *seen) Route(_ context.Context, c service.RouteCommand) (*service.RouteResult, error) {
-	s.route = &c
-	return &service.RouteResult{Outcome: service.Outcome{Status: service.Done}}, nil
 }
 
 func TestCommandRefusesBeforeTheOwner(t *testing.T) {
@@ -105,6 +99,7 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			func(c *service.ChangeCommand) bool { return c.Edit != nil && c.Finishing && !c.Proof(document.New()) }},
 		{"journey", `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 			func(c *service.ChangeCommand) bool { return !c.Finishing && !c.Proof(document.New()) }},
+		{"clearCodexRoute", `{}`, func(c *service.ChangeCommand) bool { return c.Edit != nil && c.Supersedes }},
 		{"keep", `{}`, func(c *service.ChangeCommand) bool {
 			held, err := document.Default("00000000-0000-4000-8000-000000000001")
 			if err != nil {

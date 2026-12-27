@@ -441,7 +441,6 @@ describe("configuration dispatch", () => {
       "host.discover-codex",
       "host.select-discovered-codex",
       "host.verify-codex",
-      "host.configure-codex-tasks",
       "host.clear-codex-tasks",
       "host.remove-codex",
     ];
