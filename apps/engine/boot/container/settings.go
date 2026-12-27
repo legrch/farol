@@ -156,12 +156,12 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 		return err
 	}
 	r.claims = claims
-	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
+	r.custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
-		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
+		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
 	return nil
 }
 
@@ -364,6 +364,8 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
 		}),
 		bind.Route(r.codexRoute, claim),
+		// A launch without a settings document has no owner of the key either.
+		bind.Custody(r.custody, func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) }, claim),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

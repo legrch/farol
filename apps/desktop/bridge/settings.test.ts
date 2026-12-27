@@ -334,6 +334,8 @@ describe("the settings document bridge", () => {
     // leaves the recovery unsaid.
     for (const lose of [
       (call: Call) =>
+        call.answer({ status: "unknown", code: "computer_custody_repeated" }),
+      (call: Call) =>
         call.answer({ status: "refused", code: "computer_custody_repeated" }),
       (call: Call) =>
         call.fail(new BridgeError("unknown", "deadline_exceeded")),
@@ -342,7 +344,7 @@ describe("the settings document bridge", () => {
       lose(custody("settle").at(-1)!);
       await expect(reply).resolves.toEqual({ status: "unknown" });
     }
-    expect(custody("settle")).toHaveLength(2);
+    expect(custody("settle")).toHaveLength(3);
     await expect(
       h.documents.custody("begin", { scope: 1 } as never),
     ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });

@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The settings document as its owner shows it, for the answer of a call that may
+// have changed it. A message has the name of its shape in
+// api/desktop/v1/schema.json, shortened, and the same JSON fields. Its decimals
+// are the owner's own text.
+
+// The place of one publication of the authority.
+message AuthorityPublication {
+  string fence = 1;
+  string store_revision = 2;
+  string settings_revision = 3;
+  string generation = 4;
+  string approval_digest = 5;
+  string publish_operation_id = 6;
+}
+
+// The Codex to be checked again.
+message SettingsUnproven {
+  string executable_path = 1;
+  string executable_sha256 = 2;
+}
+
+message SettingsState {
+  string sequence = 1;
+  // The document's own bytes in base64.
+  optional string document = 2;
+  optional string error = 3;
+  optional string held = 4;
+  optional bool withheld = 5;
+  string served = 6;
+  AuthorityPublication publication = 7;
+  SettingsUnproven unproven = 8;
+}
