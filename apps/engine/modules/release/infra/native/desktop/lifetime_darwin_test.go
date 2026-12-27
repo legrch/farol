@@ -5,11 +5,13 @@ package desktop
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	desktopapp "github.com/legrch/farol/apps/engine/modules/release/app/services/desktop"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
@@ -68,27 +70,38 @@ func TestLifetimeActor(t *testing.T) {
 		os.Exit(0)
 	}
 	if role == "helper" {
-		// The fixture's Go desktop does not have libuv's spawn fd closure.
-		// Model the production helper's explicit fd layout: no guardian channel.
-		_ = unix.Close(7)
-		_ = unix.Close(8)
-		pid, _ := strconv.Atoi(os.Getenv("FAROL_LIFETIME_TEST_PREDECESSOR"))
+		// What this process inherited beyond its standard streams.
+		var leaked []string
+		for fd := 3; fd < 64; fd++ {
+			var is unix.Stat_t
+			if unix.Fstat(fd, &is) == nil && is.Mode&unix.S_IFMT == unix.S_IFIFO {
+				leaked = append(leaked, strconv.Itoa(fd))
+			}
+		}
+		if os.WriteFile(filepath.Join(root, "helper-pipes"), []byte(strings.Join(leaked, ",")), 0600) != nil {
+			os.Exit(70)
+		}
 		q, err := unix.Kqueue()
 		if err != nil {
 			os.Exit(71)
 		}
 		defer unix.Close(q)
-		if arm(q, pid) != nil {
-			os.Exit(72)
+		for _, name := range []string{"DESKTOP", "ENGINE"} {
+			pid, _ := strconv.Atoi(os.Getenv("FAROL_LIFETIME_TEST_" + name))
+			if arm(q, pid) != nil {
+				os.Exit(72)
+			}
 		}
 		if os.WriteFile(filepath.Join(root, "helper-armed"), nil, 0600) != nil {
 			os.Exit(73)
 		}
-		var event [1]unix.Kevent_t
-		until := unix.NsecToTimespec(int64(5 * time.Second))
-		n, err := unix.Kevent(q, nil, event[:], &until)
-		if err != nil || n != 1 || event[0].Fflags&unix.NOTE_EXIT == 0 {
-			os.Exit(74)
+		for range 2 {
+			var event [1]unix.Kevent_t
+			until := unix.NsecToTimespec(int64(5 * time.Second))
+			n, err := unix.Kevent(q, nil, event[:], &until)
+			if err != nil || n != 1 || event[0].Fflags&unix.NOTE_EXIT == 0 {
+				os.Exit(74)
+			}
 		}
 		// Test-only delayed completion discriminates a real guardian from an
 		// exec launcher. Production lifetime never depends on this sleep.
@@ -98,48 +111,91 @@ func TestLifetimeActor(t *testing.T) {
 		}
 		os.Exit(0)
 	}
-	if role == "desktop" {
+	if role == "engine" {
+		// Its descriptors 4 and 5 are the desktop's 7 and 8.
+		send, receive := os.NewFile(4, "metadata"), os.NewFile(5, "ack")
+		var channel *Channel
+		lost := os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") == "1"
+		if lost {
+			unix.CloseOnExec(4)
+			receive.Close()
+		} else if channel = NewChannel(send, receive); !channel.Available() {
+			os.Exit(86)
+		}
 		helper := actor("helper")
-		helper.Env = append(helper.Env, fmt.Sprintf("FAROL_LIFETIME_TEST_PREDECESSOR=%d", os.Getpid()))
+		helper.Env = append(helper.Env, fmt.Sprintf("FAROL_LIFETIME_TEST_DESKTOP=%d", os.Getppid()), fmt.Sprintf("FAROL_LIFETIME_TEST_ENGINE=%d", os.Getpid()))
 		if helper.Start() != nil {
 			os.Exit(76)
 		}
 		until := time.Now().Add(3 * time.Second)
-		for {
-			if _, err := os.Stat(filepath.Join(root, "helper-armed")); err == nil {
-				break
-			}
-			if time.Now().After(until) {
-				os.Exit(77)
-			}
-			time.Sleep(time.Millisecond)
-		}
-		_, binding := nativeBinding(t, helper)
-		binding.Deadline = until.UnixMilli()
-		frame, _ := json.Marshal(framed(binding))
-		metadata, ack := os.NewFile(7, "metadata"), os.NewFile(8, "ack")
-		if os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") == "1" {
-			ack.Close()
-		}
-		if _, err := metadata.Write(append(frame, '\n')); err != nil {
-			os.Exit(78)
-		}
-		if os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") == "1" {
+		await := func(name string, code int) {
 			for {
-				if _, err := os.Stat(filepath.Join(root, "ack-lost")); err == nil {
-					os.Exit(0)
+				if _, err := os.Stat(filepath.Join(root, name)); err == nil {
+					return
 				}
 				if time.Now().After(until) {
-					os.Exit(84)
+					os.Exit(code)
 				}
 				time.Sleep(time.Millisecond)
 			}
 		}
-		_ = ack.SetReadDeadline(until)
-		line, err := bufio.NewReader(ack).ReadBytes('\n')
-		if err != nil || !bytes.Equal(line, append(frame, '\n')) {
+		await("helper-armed", 77)
+		desktop, _ := snapshot(os.Getppid())
+		h, err := snapshot(helper.Process.Pid)
+		if err != nil {
+			os.Exit(87)
+		}
+		request, child := launchOf(bindingOf(desktop, h))
+		if lost {
+			frame, _ := bindingFrame(request, child, until)
+			if _, err := send.Write(frame); err != nil {
+				os.Exit(78)
+			}
+			await("ack-lost", 84)
+			os.Exit(0)
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), until)
+		defer cancel()
+		if channel.Retain(ctx, request, child) != nil || !channel.Available() {
 			os.Exit(79)
 		}
+		// The helper outlives this engine too.
+		os.Exit(0)
+	}
+	if role == "desktop" {
+		engine := actor("engine")
+		engine.Env = append(engine.Env, "FAROL_LIFETIME_TEST_DROP_ACK="+os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK"))
+		metadata, ack := os.NewFile(7, "metadata"), os.NewFile(8, "ack")
+		// libuv starts a child with its stdio table only.
+		unix.CloseOnExec(7)
+		unix.CloseOnExec(8)
+		engine.ExtraFiles = []*os.File{nil, metadata, ack}
+		if engine.Start() != nil {
+			os.Exit(88)
+		}
+		if os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") == "1" {
+			ack.Close()
+		}
+		if engine.Wait() != nil {
+			os.Exit(89)
+		}
+		// The desktop still announces its own Quit after the engine is gone.
+		if _, err := metadata.Write(append(quitFrame, '\n')); err != nil && os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") != "1" {
+			os.Exit(90)
+		}
+		os.Exit(0)
+	}
+	if role == "parent" {
+		// An engine that only starts /bin/cat, names it and ends with its input.
+		stdin := os.NewFile(3, "helper-input")
+		c := exec.Command("/bin/cat")
+		c.Stdin = stdin
+		unix.CloseOnExec(3)
+		if c.Start() != nil {
+			os.Exit(91)
+		}
+		fmt.Println(c.Process.Pid)
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
 	if strings.HasPrefix(role, "quit-desktop-") {
@@ -332,6 +388,9 @@ func testGuardianActor(t *testing.T, role string) {
 	if _, err := os.Stat(filepath.Join(root, "helper-finished")); err != nil {
 		t.Fatalf("guardian retired before helper: %v %s", err, out.String())
 	}
+	if leaked, err := os.ReadFile(filepath.Join(root, "helper-pipes")); err != nil || len(leaked) != 0 {
+		t.Fatalf("the helper inherited the pipes %q: %v", leaked, err)
+	}
 	if role != "guardian-closed-diagnostics" && (!strings.Contains(out.String(), "desktop_launcher_desktop_exit") || !strings.Contains(out.String(), "desktop_launcher_helper_exit") || !strings.Contains(out.String(), "waitStatus=0")) {
 		t.Fatal(out.String())
 	}
@@ -355,20 +414,108 @@ func framed(b client.DesktopLifetimeBinding) frameBinding {
 		Predecessor: frameProcess(b.Predecessor), Helper: frameProcess(b.Helper), Deadline: b.Deadline}
 }
 
-func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, client.DesktopLifetimeBinding) {
-	t.Helper()
-	desktop, err := snapshot(os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := snapshot(helper.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return desktop, client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
+func bindingOf(desktop, h identity) client.DesktopLifetimeBinding {
+	return client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
 		Source:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("b", 64), Digest: strings.Repeat("c", 64), Version: "0.5.2"},
 		Target:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("d", 64), Digest: strings.Repeat("e", 64), Version: "0.5.3"},
-		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: token(desktop, 0)}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: token(h, 0)}, Deadline: time.Now().Add(time.Second).UnixMilli()}
+		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: token(desktop, 0)}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: token(h, 0)}, Deadline: time.Now().Add(2 * time.Second).UnixMilli()}
+}
+
+// launchOf is the launch that the engine describes with this binding.
+func launchOf(b client.DesktopLifetimeBinding) (release.HelperRequest, release.HelperSelfIdentity) {
+	build := func(b client.DesktopLifetimeBuild) release.HelperBuild {
+		return release.HelperBuild{BuildID: b.BuildID, Digest: b.Digest, Version: b.Version}
+	}
+	return release.HelperRequest{OperationID: b.OperationID, Action: b.Action, InstallLocation: &b.Location, Source: build(b.Source), Target: build(b.Target),
+			PID: int64(b.Predecessor.PID), ProcessStart: b.Predecessor.Start},
+		release.HelperSelfIdentity{PID: int64(b.Helper.PID), ProcessStart: b.Helper.Start}
+}
+
+func identified(t *testing.T, pid int) identity {
+	t.Helper()
+	is, err := snapshot(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is
+}
+
+// family is a real engine of this process, which stands for the desktop, and a
+// real helper of that engine. Each ends when its own input does.
+type family struct {
+	t                          *testing.T
+	command                    *exec.Cmd
+	engineInput, helperInput   *os.File
+	desktop, engine, helper    identity
+	engineEnded, helperRetired bool
+}
+
+func newFamily(t *testing.T) *family {
+	t.Helper()
+	pipe := func() (*os.File, *os.File) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, w
+	}
+	f := &family{t: t}
+	engineRead, engineInput := pipe()
+	helperRead, helperInput := pipe()
+	names, output := pipe()
+	defer names.Close()
+	f.engineInput, f.helperInput = engineInput, helperInput
+	executable, _ := os.Executable()
+	f.command = exec.Command(executable, "-test.run=^TestLifetimeActor$")
+	f.command.Env = append(withoutActorEnvironment(os.Environ()), "FAROL_LIFETIME_TEST_ACTOR=parent")
+	f.command.Stdin, f.command.Stdout, f.command.ExtraFiles = engineRead, output, []*os.File{helperRead}
+	if err := f.command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	engineRead.Close()
+	helperRead.Close()
+	output.Close()
+	t.Cleanup(func() { f.endHelper(); f.endEngine() })
+	line, err := bufio.NewReader(names).ReadString('\n')
+	pid, parsed := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || parsed != nil {
+		t.Fatal(line, err, parsed)
+	}
+	f.desktop, f.engine, f.helper = identified(t, os.Getpid()), identified(t, f.command.Process.Pid), identified(t, pid)
+	return f
+}
+
+func (f *family) endEngine() {
+	if f.engineEnded {
+		return
+	}
+	f.engineEnded = true
+	f.engineInput.Close()
+	if err := f.command.Wait(); err != nil {
+		f.t.Error(err)
+	}
+}
+
+// endHelper returns once the helper is gone or only waits for its engine.
+func (f *family) endHelper() {
+	if f.helperRetired {
+		return
+	}
+	f.helperRetired = true
+	f.helperInput.Close()
+	if f.helper.pid == 0 {
+		return
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		p, err := unix.SysctlKinfoProc("kern.proc.pid", f.helper.pid)
+		if err != nil || p == nil || int(p.Proc.P_pid) != f.helper.pid || p.Proc.P_stat == 5 /* SZOMB */ {
+			return
+		}
+		if time.Now().After(end) {
+			f.t.Error("a test helper was left", f.helper.pid)
+			return
+		}
+	}
 }
 
 func child(t *testing.T) *exec.Cmd {
@@ -385,13 +532,21 @@ func child(t *testing.T) *exec.Cmd {
 	r.Close()
 	t.Cleanup(func() {
 		w.Close()
-		if c.ProcessState == nil {
-			if err := c.Wait(); err != nil {
-				t.Error(err)
-			}
+		if err := c.Wait(); err != nil {
+			t.Error(err)
 		}
 	})
 	return c
+}
+
+func testQueue(t *testing.T) (int, func(int) error) {
+	t.Helper()
+	queue, err := unix.Kqueue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(queue) })
+	return queue, func(pid int) error { return arm(queue, pid) }
 }
 
 // The frame the desktop writes, byte for byte. A frame parses only when it
@@ -428,8 +583,8 @@ func TestLifetimeFrameGoldenBytes(t *testing.T) {
 }
 
 func TestLifetimeCanonicalFrameAndDeadline(t *testing.T) {
-	c := child(t)
-	desktop, b := nativeBinding(t, c)
+	desktop := identified(t, os.Getpid())
+	b := bindingOf(desktop, identified(t, child(t).Process.Pid))
 	line, _ := json.Marshal(framed(b))
 	if _, err := parse(line, desktop.pid, time.Now().UnixMilli(), desktopapp.Valid); err != nil {
 		t.Fatal(err)
@@ -449,73 +604,126 @@ func TestLifetimeCanonicalFrameAndDeadline(t *testing.T) {
 	}
 }
 
+// The end of the engine after the enrolment is no event and releases nothing;
+// the end of the original helper is the one event.
 func TestLifetimeNativeEnrollmentObservesOriginalTerminal(t *testing.T) {
-	c := child(t)
-	desktop, b := nativeBinding(t, c)
-	queue, err := unix.Kqueue()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unix.Close(queue)
-	if err := enroll(queue, desktop, b); err != nil {
-		t.Fatal(err)
-	}
-	// No production process is controlled. This is the retained test child,
-	// still unreaped, terminated once to witness its actual kernel event.
-	if err := c.Process.Kill(); err != nil {
+	f := newFamily(t)
+	queue, register := testQueue(t)
+	if err := enroll(f.desktop, bindingOf(f.desktop, f.helper), register); err != nil {
 		t.Fatal(err)
 	}
 	var events [1]unix.Kevent_t
-	timeout := unix.NsecToTimespec(int64(time.Second))
-	n, err := unix.Kevent(queue, nil, events[:], &timeout)
-	if err != nil || n != 1 || int(events[0].Ident) != c.Process.Pid || events[0].Fflags&unix.NOTE_EXIT == 0 {
-		t.Fatalf("original terminal missing: %d %v", n, err)
+	f.endEngine()
+	timeout := unix.NsecToTimespec(int64(100 * time.Millisecond))
+	if n, err := unix.Kevent(queue, nil, events[:], &timeout); err != nil || n != 0 {
+		t.Fatalf("the end of the engine disturbed the custody: %d %v", n, err)
 	}
-	// Cleanup's Wait observes the deliberate signal; this is not helper success.
-	if err := c.Wait(); err == nil {
-		t.Fatal("expected signaled fixture")
+	if adopted := identified(t, f.helper.pid); adopted.parent != 1 || adopted.micros != f.helper.micros {
+		t.Fatalf("not the original helper: %+v", adopted)
+	}
+	f.endHelper()
+	timeout = unix.NsecToTimespec(int64(time.Second))
+	n, err := unix.Kevent(queue, nil, events[:], &timeout)
+	if err != nil || n != 1 || int(events[0].Ident) != f.helper.pid || events[0].Fflags&unix.NOTE_EXIT == 0 {
+		t.Fatalf("original terminal missing: %d %v", n, err)
 	}
 }
 
 // The desktop reads its tokens after a zone change; the launcher keeps the zone
 // it started in.
 func TestLifetimeNativeEnrollmentReadsTokensOfAnotherZone(t *testing.T) {
-	c := child(t)
-	desktop, b := nativeBinding(t, c)
-	h, err := snapshot(c.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	queue, err := unix.Kqueue()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unix.Close(queue)
-	b.Predecessor.Start, b.Helper.Start = token(desktop, -4*3600), token(h, -4*3600)
-	if err := enroll(queue, desktop, b); err != nil {
+	f := newFamily(t)
+	_, register := testQueue(t)
+	b := bindingOf(f.desktop, f.helper)
+	b.Predecessor.Start, b.Helper.Start = token(f.desktop, -4*3600), token(f.helper, -4*3600)
+	if err := enroll(f.desktop, b, register); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestLifetimeNativeEnrollmentRefusesBirthAndPredecessorDrift(t *testing.T) {
-	c := child(t)
-	desktop, b := nativeBinding(t, c)
-	queue, err := unix.Kqueue()
-	if err != nil {
-		t.Fatal(err)
+func TestLifetimeNativeEnrollmentRefusesEveryOtherLineage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want error
+		edit func(*testing.T, *family, *client.DesktopLifetimeBinding)
+	}{
+		{"direct child of the desktop", errEngineChanged, func(t *testing.T, f *family, b *client.DesktopLifetimeBinding) {
+			f2 := identified(t, child(t).Process.Pid)
+			b.Helper = client.DesktopLifetimeProcess{PID: f2.pid, Start: token(f2, 0)}
+		}},
+		{"engine of a foreign parent", errEngineChanged, func(t *testing.T, f *family, b *client.DesktopLifetimeBinding) {
+			f.desktop = identified(t, child(t).Process.Pid)
+			b.Predecessor = client.DesktopLifetimeProcess{PID: f.desktop.pid, Start: token(f.desktop, 0)}
+		}},
+		{"engine that is the launcher", errEngineChanged, func(t *testing.T, f *family, b *client.DesktopLifetimeBinding) {
+			// This process as the launcher, its own parent as the desktop.
+			f.desktop = identified(t, os.Getppid())
+			direct := identified(t, child(t).Process.Pid)
+			b.Predecessor = client.DesktopLifetimeProcess{PID: f.desktop.pid, Start: token(f.desktop, 0)}
+			b.Helper = client.DesktopLifetimeProcess{PID: direct.pid, Start: token(direct, 0)}
+		}},
+		{"helper without an engine", errEngineChanged, func(_ *testing.T, f *family, _ *client.DesktopLifetimeBinding) { f.endEngine() }},
+		{"other helper start", errHelperChanged, func(_ *testing.T, _ *family, b *client.DesktopLifetimeBinding) { b.Helper.Start = "wrong" }},
+		{"other desktop start", errPredecessorChanged, func(_ *testing.T, _ *family, b *client.DesktopLifetimeBinding) { b.Predecessor.Start = "wrong" }},
+		{"other desktop microsecond", errPredecessorChanged, func(_ *testing.T, f *family, _ *client.DesktopLifetimeBinding) { f.desktop.micros++ }},
+		{"other desktop parent", errPredecessorChanged, func(_ *testing.T, f *family, _ *client.DesktopLifetimeBinding) { f.desktop.parent++ }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFamily(t)
+			b := bindingOf(f.desktop, f.helper)
+			tc.edit(t, f, &b)
+			registered := false
+			if err := enroll(f.desktop, b, func(int) error { registered = true; return nil }); !errors.Is(err, tc.want) || registered {
+				t.Fatalf("registered %v: %v", registered, err)
+			}
+		})
 	}
-	defer unix.Close(queue)
-	b.Helper.Start = "wrong"
-	if enroll(queue, desktop, b) == nil {
-		t.Fatal("helper birth drift accepted")
-	}
-	b.Helper.Start, b.Predecessor.Start = token(desktop, 0), "wrong"
-	if enroll(queue, desktop, b) == nil {
-		t.Fatal("predecessor drift accepted")
-	}
-	desktop.micros++
-	if enroll(queue, desktop, b) == nil {
-		t.Fatal("kernel predecessor drift accepted")
+}
+
+// Each change comes between the two looks, while the helper is being registered.
+func TestLifetimeNativeEnrollmentLooksAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		want  error
+		meant func(*family, *client.DesktopLifetimeBinding, func(int) error) error
+	}{
+		{"nothing", nil, func(f *family, _ *client.DesktopLifetimeBinding, register func(int) error) error {
+			return register(f.helper.pid)
+		}},
+		{"engine ended", errEngineChanged, func(f *family, _ *client.DesktopLifetimeBinding, register func(int) error) error {
+			err := register(f.helper.pid)
+			f.endEngine()
+			return err
+		}},
+		{"helper reaped", errHelperChanged, func(f *family, _ *client.DesktopLifetimeBinding, register func(int) error) error {
+			err := register(f.helper.pid)
+			f.endEngine()
+			f.endHelper()
+			// launchd reaps it.
+			for end := time.Now().Add(time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+				if _, gone := snapshot(f.helper.pid); gone != nil {
+					break
+				}
+			}
+			return err
+		}},
+		{"deadline", errHelperChanged, func(f *family, b *client.DesktopLifetimeBinding, register func(int) error) error {
+			time.Sleep(time.Until(time.UnixMilli(b.Deadline)))
+			return register(f.helper.pid)
+		}},
+		{"no observer", errObservationUnavailable, func(*family, *client.DesktopLifetimeBinding, func(int) error) error { return errObservationUnavailable }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFamily(t)
+			_, register := testQueue(t)
+			b := bindingOf(f.desktop, f.helper)
+			if tc.name == "deadline" {
+				b.Deadline = time.Now().Add(50 * time.Millisecond).UnixMilli()
+			}
+			if err := enroll(f.desktop, b, func(int) error { return tc.meant(f, &b, register) }); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 

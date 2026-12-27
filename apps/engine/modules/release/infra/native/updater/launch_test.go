@@ -5,6 +5,7 @@ package updater
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -451,7 +452,7 @@ func TestLaunchHandsTheRequestToOneIndependentHelper(t *testing.T) {
 func TestLaunchSendsNothingAfterADisturbance(t *testing.T) {
 	points := []string{"before the start", "before the first record", "before the measurement", "between the records", "after the records"}
 	for at, point := range points {
-		for _, disturbance := range []string{"cancelled", "deadline", "record", "staged", "journal", "restore", "root", "profile"} {
+		for _, disturbance := range []string{"cancelled", "deadline", "record", "staged", "journal", "damaged restore", "restore", "root", "profile"} {
 			t.Run(point+"/"+disturbance, func(t *testing.T) {
 				f := newLaunchFixture(t, "ready")
 				ctx, cancel := context.WithCancel(t.Context())
@@ -479,6 +480,17 @@ func TestLaunchSendsNothingAfterADisturbance(t *testing.T) {
 					case "journal":
 						must(t, os.WriteFile(filepath.Join(folder, "journal.json"), []byte("{}"), 0o600))
 					case "restore":
+						is := func(b release.Build) map[string]string {
+							return map[string]string{"digest": b.Digest, "version": b.Version, "buildId": b.BuildID}
+						}
+						data, err := json.Marshal(map[string]any{"schema": "farol.update-restore-intent/1", "action": "recover", "priorPhase": "verified",
+							"operation": map[string]any{"operationId": f.operation.ID, "source": is(f.operation.Source), "target": is(f.operation.Target)}})
+						must(t, err)
+						must(t, os.WriteFile(filepath.Join(root, "restore-pending.json"), data, 0o600))
+						if pending, err := f.disk.Restore(root); err != nil || pending == nil {
+							t.Error("not a valid restore record", err)
+						}
+					case "damaged restore":
 						must(t, os.WriteFile(filepath.Join(root, "restore-pending.json"), []byte("null"), 0o600))
 					case "profile":
 						// The folder of the updates itself stays the same.
@@ -560,6 +572,19 @@ func TestLaunchNamesAHelperWhoseImageChanged(t *testing.T) {
 	}
 	if kept, pids := f.ready(), f.children(); len(pids) != 1 || kept.Operation == nil || kept.Helper == nil || kept.Helper.PID != int64(pids[0]) || kept.Helper.ProcessStart != "" {
 		t.Fatalf("%+v %v", kept.Helper, pids)
+	}
+	f.again()
+}
+
+// The launcher was there, but it did not confirm the helper.
+func TestLaunchWithoutAConfirmedLifetimeStaysUnknown(t *testing.T) {
+	f := newLaunchFixture(t, "ready")
+	f.retain = func() { f.available = false }
+	if got := f.launch(t.Context()); got.Outcome != service.Unknown || got.Code != settled.HandoffUnknown || f.request() != "" {
+		t.Fatalf("%+v", got)
+	}
+	if kept := f.ready(); len(f.children()) != 1 || kept.Operation == nil || kept.Helper == nil || kept.Helper.ProcessStart != measuredStart {
+		t.Fatalf("%+v", kept)
 	}
 	f.again()
 }
