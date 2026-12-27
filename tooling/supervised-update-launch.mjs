@@ -151,42 +151,62 @@ export async function prepareClosedUpdate(selection) {
   };
 
   async function own(request, remember, expire) {
+    // Capture the original marker independently of the caller's request.
+    // Keep the inode pinned across serialization, child use and cleanup.
+    let profile;
+    try {
+      profile = qualifyClosedProfile();
+    } catch (error) {
+      throw new Error(
+        error?.message === "UPDATE_CLOSED_PROFILE_REFUSED" ? refused : unknown,
+      );
+    }
+    try {
+      return await lend(request, profile, remember, expire);
+    } finally {
+      let released;
+      try {
+        released = profile.close();
+      } catch {
+        throw new Error(unknown);
+      }
+      if (released?.state !== "closed") throw new Error(unknown);
+    }
+  }
+
+  async function lend(request, profile, remember, expire) {
     let borrowed = false;
     let result;
     try {
-      result = await resources.withClosedUpdate(request, async (loan) => {
-        borrowed = true;
-        // Consume only the frozen serializer output, never the caller's
-        // mutable paths, expected identity or manifest after an await.
-        const {
-          selection: selected,
-          privateDirectory,
-          recoveryParent,
-        } = JSON.parse(loan.frame);
-        const { expected } = selected;
-        const artifact = loan.goCoreArtifact;
-        const measure = () =>
-          verification.verifyCoreExecutable(artifact, {
-            artifactRoot: path.join(resources.app, "Contents/Resources/app"),
-            build: artifact.build,
-            binary: artifact.binary,
-          });
-        return withClosedDirectories(
-          privateDirectory,
-          recoveryParent,
-          async (directories) => {
-            let profile;
-            try {
-              profile = qualifyClosedProfile();
-            } catch (error) {
-              if (error?.message === "UPDATE_CLOSED_PROFILE_REFUSED")
-                return null;
-              throw error;
-            }
-            try {
+      result = await resources.withClosedUpdate(
+        request,
+        profile.markerSha256,
+        async (loan) => {
+          borrowed = true;
+          // Consume only the frozen serializer output, never the caller's
+          // mutable paths, expected identity or manifest after an await.
+          const {
+            selection: selected,
+            privateDirectory,
+            recoveryParent,
+            profileMarkerSha256,
+          } = JSON.parse(loan.frame);
+          const { expected } = selected;
+          const artifact = loan.goCoreArtifact;
+          const measure = () =>
+            verification.verifyCoreExecutable(artifact, {
+              artifactRoot: path.join(resources.app, "Contents/Resources/app"),
+              build: artifact.build,
+              binary: artifact.binary,
+            });
+          return withClosedDirectories(
+            privateDirectory,
+            recoveryParent,
+            async (directories) => {
               let executable;
               try {
                 if (
+                  profile.markerSha256 !== profileMarkerSha256 ||
                   loan.goCoreBuild.buildId !== expected.buildId ||
                   artifact.build.buildId !== expected.buildId ||
                   artifact.binary.path !== "farol-backend" ||
@@ -212,16 +232,14 @@ export async function prepareClosedUpdate(selection) {
               );
               if (measure() !== executable) throw new Error(unknown);
               return result;
-            } finally {
-              if (profile.close().state !== "closed") throw new Error(unknown);
-            }
-          },
-        ).catch((error) => {
-          if (error?.message === "UPDATE_CLOSED_DIRECTORIES_INVALID")
-            return null;
-          throw error;
-        });
-      });
+            },
+          ).catch((error) => {
+            if (error?.message === "UPDATE_CLOSED_DIRECTORIES_INVALID")
+              return null;
+            throw error;
+          });
+        },
+      );
     } catch {
       // After borrowing begins, only a fully unwound, known refusal (null)
       // can report that no launch took place. Never downgrade loss of custody.

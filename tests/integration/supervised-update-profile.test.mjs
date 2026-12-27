@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -74,6 +75,17 @@ it.each([1, 2])(
     writeMarker({ schema: `farol-native-profile/${version}` });
     const original = fs.readFileSync(marker);
     const owner = qualifyClosedProfile();
+    const { dev, ino } = fs.lstatSync(marker, { bigint: true });
+    const expected = createHash("sha256")
+      .update(
+        Buffer.concat([
+          Buffer.from(["farol.profile-marker/1", dev, ino, ""].join("\n")),
+          original,
+        ]),
+      )
+      .digest("hex");
+    expect(Object.isFrozen(owner)).toBe(true);
+    expect(owner.markerSha256).toBe(expected);
     const selection = { home, root, profileId: "test-profile" };
     expect(qualify).toHaveBeenCalledWith(selection);
     expect(owner.beforeSpawn()).toEqual({
@@ -85,7 +97,9 @@ it.each([1, 2])(
     });
     expect(beforeSpawn).toHaveBeenCalledTimes(1);
     expect(close).not.toHaveBeenCalled();
-    expect(owner.close()).toEqual({ state: "closed" });
+    const closed = owner.close();
+    expect(closed).toEqual({ state: "closed" });
+    expect(owner.close()).toBe(closed);
     expect(close).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync(marker)).toEqual(original);
     expect(fs.readdirSync(path.join(root, "computer"))).toEqual([]);
@@ -141,7 +155,20 @@ it("preserves the bridge's unknown result and retains pins until close", () => {
   expect(close).toHaveBeenCalledTimes(1);
 });
 
+function replaceMarker() {
+  const replacement = marker + ".other";
+  fs.writeFileSync(replacement, fs.readFileSync(marker), { mode: 0o600 });
+  fs.renameSync(replacement, marker);
+}
+
 const changes = [
+  ["identical marker on a new inode", replaceMarker],
+  [
+    "trailing whitespace on the original inode",
+    () => fs.appendFileSync(marker, " "),
+  ],
+  ["another link to the marker", () => fs.linkSync(marker, marker + ".alias")],
+  ["marker permissions", () => fs.chmodSync(marker, 0o640)],
   ["computer", () => writeMarker({ computerId: "other-computer" })],
   ["profile", () => writeMarker({ profileId: "other-profile" })],
   [
@@ -242,3 +269,96 @@ it.each(["reported", "thrown"])(
     expect(close).toHaveBeenCalledOnce();
   },
 );
+
+it("checks again after the bridge consumes the launch", () => {
+  const owner = qualifyClosedProfile();
+  beforeSpawn.mockImplementationOnce(() => {
+    replaceMarker();
+    return {
+      state: "qualified",
+      binding: { home, root, profileId: "test-profile", ...identity },
+    };
+  });
+  expect(owner.beforeSpawn()).toMatchObject({ code: "PROFILE_CHANGED" });
+  owner.close();
+});
+
+it("checks exact bytes even when metadata looks unchanged", () => {
+  fs.appendFileSync(marker, " ");
+  const owner = qualifyClosedProfile();
+  const original = fs.lstatSync(marker, { bigint: true });
+  const stat = fs.lstatSync;
+  const fstat = fs.fstatSync;
+  vi.spyOn(fs, "lstatSync").mockImplementation((name, options) =>
+    name === marker && options?.bigint ? original : stat(name, options),
+  );
+  vi.spyOn(fs, "fstatSync").mockImplementation((fd, options) => {
+    const current = fstat(fd, options);
+    return current.ino === original.ino && current.dev === original.dev
+      ? original
+      : current;
+  });
+  fs.writeFileSync(marker, fs.readFileSync(marker, "utf8").trimEnd() + "\n");
+  expect(owner.beforeSpawn()).toMatchObject({ code: "PROFILE_CHANGED" });
+  expect(beforeSpawn).not.toHaveBeenCalled();
+  owner.close();
+});
+
+function retainedMarker(opened) {
+  const index = opened.mock.calls.findIndex(([name]) => name === marker);
+  expect(index).toBeGreaterThanOrEqual(0);
+  expect(opened.mock.calls[index][1]).toBe(
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+  );
+  return opened.mock.results[index].value;
+}
+
+it("releases the descriptor on refusal even when the bridge loses custody", () => {
+  const opened = vi.spyOn(fs, "openSync");
+  let release;
+  qualify.mockImplementationOnce(() => {
+    release = vi.spyOn(fs, "closeSync");
+    return {
+      state: "unknown",
+      code: "PROFILE_CLEANUP_UNKNOWN",
+      retry: "never",
+    };
+  });
+  expect(qualifyClosedProfile).toThrow(/^UPDATE_CLOSED_PROFILE_UNKNOWN$/u);
+  expect(release).toHaveBeenCalledExactlyOnceWith(retainedMarker(opened));
+});
+
+it("closes the retained marker once despite uncertain bridge cleanup", () => {
+  const opened = vi.spyOn(fs, "openSync");
+  const owner = qualifyClosedProfile();
+  const fd = retainedMarker(opened);
+  expect(fs.fstatSync(fd).isFile()).toBe(true);
+  close.mockImplementationOnce(() => {
+    throw new Error(root);
+  });
+  const release = vi.spyOn(fs, "closeSync");
+  expect(owner.close()).toEqual({
+    state: "unknown",
+    code: "PROFILE_CLEANUP_UNKNOWN",
+    retry: "never",
+  });
+  expect(owner.close()).toMatchObject({ state: "unknown" });
+  expect(release).toHaveBeenCalledExactlyOnceWith(fd);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("reports an uncertain marker close once and never retries the descriptor", () => {
+  const owner = qualifyClosedProfile();
+  const realClose = fs.closeSync;
+  const release = vi.spyOn(fs, "closeSync").mockImplementationOnce((fd) => {
+    realClose(fd);
+    throw new Error(marker);
+  });
+  expect(owner.close()).toMatchObject({
+    state: "unknown",
+    code: "PROFILE_CLEANUP_UNKNOWN",
+  });
+  expect(owner.close()).toMatchObject({ state: "unknown" });
+  expect(release).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+});

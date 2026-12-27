@@ -4,6 +4,7 @@ package startup_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"os/exec"
@@ -40,6 +41,12 @@ func TestClosedHostTransport(t *testing.T) {
 				if b.ProfileID != "fixture" || i.Source != source || files.Private.Name() != filepath.Join(b.Root, "private") || files.Recovery.Name() != filepath.Join(b.Root, "recovery") {
 					return nil, os.ErrInvalid
 				}
+				var marker unix.Stat_t
+				name := filepath.Join(b.Root, "profile.json")
+				raw, err := os.ReadFile(name)
+				if err != nil || unix.Lstat(name, &marker) != nil || i.ProfileMarkerSHA256 != fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "farol.profile-marker/1\n%d\n%d\n%s", marker.Dev, marker.Ino, raw))) {
+					return nil, os.ErrInvalid
+				}
 				for _, f := range []*os.File{files.Application, files.Metadata, files.Private, files.Recovery} {
 					flags, err := unix.FcntlInt(f.Fd(), unix.F_GETFD, 0)
 					if err != nil || flags&unix.FD_CLOEXEC == 0 {
@@ -54,7 +61,7 @@ func TestClosedHostTransport(t *testing.T) {
 					}
 				}
 				borrow := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, RecoveryID: i.RecoveryID, Selection: i.Selection}).Bind(buildID)
-				err := borrow(ctx, i.Manifest, func(pkg native.LocalPackage) error {
+				err = borrow(ctx, i.Manifest, func(pkg native.LocalPackage) error {
 					if !domain.ID(pkg.RecoveryID) || pkg.RecoveryID != i.RecoveryID || pkg.Application.Name() != filepath.Join(b.Root, "test package", "Farol.app") || pkg.Artifact != filepath.Join(b.Root, "test package", "artifact.json") || pkg.Approved.Artifact != i.Target.Digest {
 						return os.ErrInvalid
 					}

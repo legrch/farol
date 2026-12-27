@@ -554,6 +554,8 @@ function updateRequest(f) {
 }
 
 describe("closed update transport (mocked verifier, no process launch)", () => {
+  const profileMarkerSha256 = "0123456789abcdef".repeat(4);
+
   it("snapshots one frame before awaiting verification and lends the original descriptors", async () => {
     const { f, resources, build, core } = await closedPackage();
     const request = updateRequest(f);
@@ -582,6 +584,7 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       );
       expect(frame).toEqual({
         schema: "farol.closed-update/1",
+        profileMarkerSha256,
         recoveryId: frame.recoveryId,
         selection: {
           schema: "farol.closed-package/1",
@@ -596,7 +599,11 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       });
       return "complete";
     });
-    const pending = resources.withClosedUpdate(request, use);
+    const pending = resources.withClosedUpdate(
+      request,
+      profileMarkerSha256,
+      use,
+    );
     expect(request).toEqual(expected);
     request.recoveryParent = "/changed";
     request.expectedSource.digest = "0".repeat(64);
@@ -607,9 +614,9 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       "SELECTION_SPENT",
     );
     await expect(pending).resolves.toBe("complete");
-    await expect(resources.withClosedUpdate(expected, use)).rejects.toThrow(
-      "SELECTION_SPENT",
-    );
+    await expect(
+      resources.withClosedUpdate(expected, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
     expect(use).toHaveBeenCalledTimes(1);
     expect(verifyPackageContent).toHaveBeenCalledTimes(3);
     expect(resources).not.toHaveProperty("recoveryRoot");
@@ -621,7 +628,7 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
     const request = updateRequest(f);
     const previous = await capture(f);
     let priorRoot;
-    await previous.withClosedUpdate(request, (item) => {
+    await previous.withClosedUpdate(request, profileMarkerSha256, (item) => {
       priorRoot = item.recoveryRoot;
     });
     let locator;
@@ -629,9 +636,9 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       locator = item.recoveryRoot;
       throw new Error("lost reply");
     });
-    await expect(resources.withClosedUpdate(request, launch)).rejects.toThrow(
-      /^SUPERVISED_RESOURCES_SELECTION_UNKNOWN$/u,
-    );
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, launch),
+    ).rejects.toThrow(/^SUPERVISED_RESOURCES_SELECTION_UNKNOWN$/u);
     expect(locator).toBe(
       path.join(
         request.recoveryParent,
@@ -639,13 +646,37 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       ),
     );
     expect(locator).not.toBe(priorRoot);
-    await expect(resources.withClosedUpdate(request, launch)).rejects.toThrow(
-      "SELECTION_SPENT",
-    );
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, launch),
+    ).rejects.toThrow("SELECTION_SPENT");
     expect(launch).toHaveBeenCalledTimes(1);
   });
 
   it.each([
+    ["missing", undefined],
+    ["short", "a".repeat(63)],
+    ["long", "a".repeat(65)],
+    ["uppercase", "A".repeat(64)],
+    ["non-hex", "g".repeat(64)],
+    ["boxed", Object(profileMarkerSha256)],
+  ])(
+    "rejects a %s profile marker before lending descriptors",
+    async (_, marker) => {
+      const { f, resources } = await closedPackage();
+      const use = vi.fn();
+      await expect(
+        resources.withClosedUpdate(updateRequest(f), marker, use),
+      ).rejects.toThrow("REQUEST_INVALID");
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+      expect(verifyPackageContent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["profile marker override", { profileMarkerSha256: "a".repeat(64) }],
     ["replaceReady", { replaceReady: {} }],
     ["selection", { selection: {} }],
     ["recoveryId", { recoveryId: "a".repeat(32) }],
@@ -666,9 +697,9 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       const { f, resources } = await closedPackage();
       const request = { ...updateRequest(f), ...fields };
       const use = vi.fn();
-      await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
-        /SUPERVISED_RESOURCES_(REQUEST|PATH)/u,
-      );
+      await expect(
+        resources.withClosedUpdate(request, profileMarkerSha256, use),
+      ).rejects.toThrow(/SUPERVISED_RESOURCES_(REQUEST|PATH)/u);
       await expect(resources.withClosedPackage(use)).rejects.toThrow(
         "SELECTION_SPENT",
       );
@@ -697,16 +728,16 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       { ...request, manifest: accessor },
     ]) {
       const observation = await capture(f);
-      await expect(observation.withClosedUpdate(invalid, use)).rejects.toThrow(
-        "REQUEST_INVALID",
-      );
+      await expect(
+        observation.withClosedUpdate(invalid, profileMarkerSha256, use),
+      ).rejects.toThrow("REQUEST_INVALID");
     }
     expect(get).not.toHaveBeenCalled();
     expect(use).not.toHaveBeenCalled();
     await resources.withClosedPackage(use);
-    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
-      "SELECTION_SPENT",
-    );
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
     expect(use).toHaveBeenCalledTimes(1);
   });
 
@@ -717,16 +748,16 @@ describe("closed update transport (mocked verifier, no process launch)", () => {
       throw new Error("lost reply");
     });
     const request = updateRequest(f);
-    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
-      "SELECTION_UNKNOWN",
-    );
-    await expect(resources.withClosedUpdate(request, use)).rejects.toThrow(
-      "SELECTION_SPENT",
-    );
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_UNKNOWN");
+    await expect(
+      resources.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("SELECTION_SPENT");
     await fs.appendFile(f.artifactFile, " ");
-    await expect(stale.withClosedUpdate(request, use)).rejects.toThrow(
-      "ARTIFACT_CHANGED",
-    );
+    await expect(
+      stale.withClosedUpdate(request, profileMarkerSha256, use),
+    ).rejects.toThrow("ARTIFACT_CHANGED");
     expect(use).toHaveBeenCalledTimes(1);
   });
 });

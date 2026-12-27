@@ -4,6 +4,8 @@ package updater
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -39,6 +41,39 @@ func requireBindingSetup(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func hostMarker(t *testing.T, path string) string {
+	t.Helper()
+	var st unix.Stat_t
+	requireBindingSetup(t, unix.Stat(path, &st))
+	data, err := os.ReadFile(path)
+	requireBindingSetup(t, err)
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "farol.profile-marker/1\n%d\n%d\n%s", st.Dev, st.Ino, data)))
+}
+
+func TestProfileMarkerBeforePin(t *testing.T) {
+	for _, change := range []string{"same bytes", "different computer", "whitespace", "unchanged"} {
+		t.Run(change, func(t *testing.T) {
+			b, marker := bindingFixture(t, bindingV1)
+			expected := hostMarker(t, marker)
+			switch change {
+			case "same bytes":
+				requireBindingSetup(t, os.WriteFile(marker+".new", []byte(bindingV1), 0600))
+				requireBindingSetup(t, os.Rename(marker+".new", marker))
+			case "different computer":
+				requireBindingSetup(t, os.WriteFile(marker, []byte(strings.Replace(bindingV1, `"computer"`, `"another1"`, 1)), 0600))
+			case "whitespace":
+				requireBindingSetup(t, os.WriteFile(marker, []byte(bindingV1+" "), 0600))
+			}
+			w, err := pinProfileBinding(t.Context(), b)
+			requireBindingSetup(t, err)
+			defer w.Close()
+			if w.matchesHost("") || w.matchesHost(expected) != (change == "unchanged") {
+				t.Fatal("wrong host marker comparison")
+			}
+		})
 	}
 }
 
@@ -193,7 +228,7 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
 		t.Setenv("TMPDIR", dir)
 	}
-	for _, stage := range []string{"unchanged", "claim", "ack"} {
+	for _, stage := range []string{"unchanged", "before pin", "computer before pin", "claim", "ack"} {
 		t.Run(stage, func(t *testing.T) {
 			home, err := filepath.EvalSymlinks(t.TempDir())
 			requireBindingSetup(t, err)
@@ -227,7 +262,14 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 			drain := &drainFixture{}
 			claims, drains, entries, starts, acks := 0, 0, 0, 0, 0
 			computer := ""
-			i := NewInitiator(func(_ context.Context, path string) (ProfileClaim, error) {
+			expected := hostMarker(t, marker)
+			switch stage {
+			case "before pin":
+				replace()
+			case "computer before pin":
+				requireBindingSetup(t, os.WriteFile(marker, []byte(strings.Replace(bindingV2, `"computer"`, `"another1"`, 1)), 0600))
+			}
+			i := NewInitiator(expected, func(_ context.Context, path string) (ProfileClaim, error) {
 				claims++
 				if path != filepath.Join(root, "computer") {
 					t.Fatal("crossed computer root")
@@ -280,6 +322,12 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 					return []byte("continue"), nil
 				})
 			})
+			if stage == "before pin" || stage == "computer before pin" {
+				if err == nil || claims+drains+entries+starts+acks != 0 || computer != "" {
+					t.Fatal("marker changed between supervisor and owner")
+				}
+				return
+			}
 			if claims != 1 || lifetime.closed != 1 || (err == nil) != (stage == "unchanged") {
 				t.Fatal(stage, err, claims, lifetime.closed)
 			}

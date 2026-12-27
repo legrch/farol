@@ -34,6 +34,7 @@ type ComputerDrain interface {
 type Initiator struct{ state *initiatorState }
 
 type initiatorState struct {
+	markerSHA256  string
 	readers       func(string) handoff.WorkReaders
 	drain         func(context.Context, string, func() error) (ComputerDrain, error)
 	claim         func(context.Context, string) (ProfileClaim, error)
@@ -41,9 +42,9 @@ type initiatorState struct {
 	spent         atomic.Bool
 }
 
-func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
+func NewInitiator(markerSHA256 string, claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
 	drain func(context.Context, string, func() error) (ComputerDrain, error)) *Initiator {
-	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers, drain: drain}}
+	return &Initiator{state: &initiatorState{markerSHA256: markerSHA256, claim: claim, refusePending: refusePending, readers: readers, drain: drain}}
 }
 
 // Local is only for the explicit local route after observed engine absence.
@@ -84,6 +85,10 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 			return err
 		}
 		defer func() { result = join(entered, result, witness.Close()) }()
+		if !witness.matchesHost(s.markerSHA256) {
+			return fail(false)
+		}
+		// Check the same pinned bytes before and under the lifetime claim.
 		check := func(ctx context.Context) error {
 			if err := parents.Reverify(ctx); err != nil {
 				return err

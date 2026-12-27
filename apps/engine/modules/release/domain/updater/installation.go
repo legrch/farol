@@ -13,7 +13,9 @@ type Installation struct {
 	Source, Target                                release.Build
 	ArchivePath, PrivateDirectory, RecoveryParent string
 	Selection, RecoveryID                         string
-	Manifest                                      []byte
+	// ProfileMarkerSHA256 records the launcher's observation for the owner to verify.
+	ProfileMarkerSHA256 string
+	Manifest            []byte
 }
 
 const InstallationLimit = 65536
@@ -28,7 +30,7 @@ func (i Installation) Advances(buildID string) bool {
 	if !selection.OwnerBeta.Holds(s.Version) || !selection.OwnerBeta.Holds(t.Version) || t.BuildID != buildID || t.BuildID == s.BuildID || t.Digest == s.Digest {
 		return false
 	}
-	for _, value := range []string{s.Digest, s.BuildID, t.Digest, t.BuildID} {
+	for _, value := range []string{s.Digest, s.BuildID, t.Digest, t.BuildID, i.ProfileMarkerSHA256} {
 		if !installationDigest.MatchString(value) {
 			return false
 		}

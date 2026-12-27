@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -203,7 +204,7 @@ func TestInitiatorRejectsCrossedProfileAndConsumesRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	calls := 0
-	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, func(string) handoff.WorkReaders { calls++; return handoff.WorkReaders{} }, func(context.Context, string, func() error) (ComputerDrain, error) { calls++; return nil, nil })
+	i := NewInitiator(strings.Repeat("a", 64), func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, func(string) handoff.WorkReaders { calls++; return handoff.WorkReaders{} }, func(context.Context, string, func() error) (ComputerDrain, error) { calls++; return nil, nil })
 	copy := *i
 	b := profile.Binding{ProfileID: "test", Root: "/unrelated/go-core", Device: 1, Inode: 2}
 	run := func(context.Context, *LocalOwners) error { calls++; return nil }

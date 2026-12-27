@@ -16,12 +16,13 @@ func DecodeClosedUpdate(raw []byte, buildID string) (updater.Installation, error
 	if len(raw) == 0 || len(raw) > updater.InstallationLimit || !utf8.Valid(raw) || !safeEscapes(raw) {
 		return zero, errInput
 	}
-	root, ok := object(raw, []string{"schema", "selection", "expectedSource", "archivePath", "manifest", "privateDirectory", "recoveryParent", "recoveryId"}, nil)
+	root, ok := object(raw, []string{"schema", "selection", "expectedSource", "archivePath", "manifest", "privateDirectory", "recoveryParent", "recoveryId", "profileMarkerSha256"}, nil)
 	var schema string
 	var source release.HelperBuild
 	var i updater.Installation
 	if !ok || !texts(root, map[string]*string{
-		"schema": &schema, "recoveryId": &i.RecoveryID, "archivePath": &i.ArchivePath, "privateDirectory": &i.PrivateDirectory, "recoveryParent": &i.RecoveryParent,
+		"profileMarkerSha256": &i.ProfileMarkerSHA256,
+		"schema":              &schema, "recoveryId": &i.RecoveryID, "archivePath": &i.ArchivePath, "privateDirectory": &i.PrivateDirectory, "recoveryParent": &i.RecoveryParent,
 	}) || schema != "farol.closed-update/1" || !updater.ID(i.RecoveryID) || !build(root["expectedSource"], &source) {
 		return zero, errInput
 	}

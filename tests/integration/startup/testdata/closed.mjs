@@ -3,6 +3,7 @@
 // on disposable files, without installing, restoring or launching a helper.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -99,6 +100,19 @@ const request = {
   recoveryParent,
 };
 const profile = await fs.stat(root, { bigint: true });
+const marker = path.join(root, "profile.json");
+const raw = Buffer.from(
+  '{"schema":"farol-native-profile/2","profileId":"fixture","computerId":"other"}\n',
+);
+await fs.writeFile(marker, raw, { mode: 0o600 });
+const opened = await fs.open(marker, "r");
+const markerStat = await opened.stat({ bigint: true });
+const markerSha256 = createHash("sha256")
+  .update(
+    "farol.profile-marker/1\n" + markerStat.dev + "\n" + markerStat.ino + "\n",
+  )
+  .update(raw)
+  .digest("hex");
 const args = [
   "-test.run=^TestClosedHostTransport$",
   "--",
@@ -114,10 +128,14 @@ const args = [
   "--expected-build",
   build.buildId,
 ];
-if (scenario === "launch" || scenario === "launch-lost") {
-  await runLauncher();
-} else {
-  await runBorrowed();
+try {
+  if (scenario === "launch" || scenario === "launch-lost") {
+    await runLauncher();
+  } else {
+    await runBorrowed();
+  }
+} finally {
+  await opened.close();
 }
 
 async function runBorrowed() {
@@ -197,7 +215,7 @@ async function runBorrowed() {
         await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
         await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
         await assert.rejects(
-          resources.withClosedUpdate(request, launch),
+          resources.withClosedUpdate(request, markerSha256, launch),
           (error) =>
             error.message === "SUPERVISED_RESOURCES_SELECTION_UNKNOWN" &&
             error.cause?.message === "UPDATE_CLOSED_RESULT_UNKNOWN",
@@ -222,10 +240,10 @@ async function runBorrowed() {
           '{"enabled":true}',
         );
       } else {
-        await resources.withClosedUpdate(request, launch);
+        await resources.withClosedUpdate(request, markerSha256, launch);
       }
       await assert.rejects(
-        resources.withClosedUpdate(request, launch),
+        resources.withClosedUpdate(request, markerSha256, launch),
         /SELECTION_SPENT/u,
       );
       assert.equal(calls, 1);
@@ -269,6 +287,7 @@ async function runLauncher() {
   mock.module("../../../../tooling/supervised-update-profile.mjs", {
     exports: {
       qualifyClosedProfile: () => ({
+        markerSha256,
         beforeSpawn: () => ({
           state: "qualified",
           binding: {

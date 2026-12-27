@@ -81,8 +81,8 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 
 // ReleaseInitiator wires the explicit local entry without opening serve,
 // creating a store or taking a lock at composition time.
-func ReleaseInitiator() *updaternative.Initiator {
-	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
+func ReleaseInitiator(markerSHA256 string) *updaternative.Initiator {
+	return updaternative.NewInitiator(markerSHA256, func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
 	}, recoverynative.RefusePending, ReleaseWorkReadersFor, ReleaseDrain)
 }
@@ -256,15 +256,15 @@ func ReleaseClosedInstallation(buildID string) updatercommand.InstallationDepend
 		if err != nil {
 			return deliverysvc.Installation{}, err
 		}
-		return ReleaseInstallation(buildID, loan), nil
+		return ReleaseInstallation(buildID, request.ProfileMarkerSHA256, loan), nil
 	})
 }
 
 // ReleaseInstallation borrows the same trusted selection for one command.
 // All claims and I/O are deferred until the local route has been consumed.
-func ReleaseInstallation(buildID string, loan updaternative.PackageLoan) deliverysvc.Installation {
+func ReleaseInstallation(buildID, markerSHA256 string, loan updaternative.PackageLoan) deliverysvc.Installation {
 	borrow := loan.Bind(buildID)
-	initiator := ReleaseInitiator()
+	initiator := ReleaseInitiator(markerSHA256)
 	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
 		return borrow(ctx, manifest, func(pkg updaternative.LocalPackage) error {
 			return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {

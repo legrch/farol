@@ -32,16 +32,18 @@ func closedUpdateFrame(t *testing.T) (string, updater.Installation) {
 		},
 	})
 	want := updater.Installation{
-		Source:      release.Build{Version: "0.1.0-owner.beta.9", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)},
-		Target:      release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256},
-		ArchivePath: "/archive/" + m.ArchiveName, PrivateDirectory: "/scratch", RecoveryParent: "/recovery", RecoveryID: strings.Repeat("3", 32),
+		ProfileMarkerSHA256: strings.Repeat("7", 64),
+		Source:              release.Build{Version: "0.1.0-owner.beta.9", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)},
+		Target:              release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256},
+		ArchivePath:         "/archive/" + m.ArchiveName, PrivateDirectory: "/scratch", RecoveryParent: "/recovery", RecoveryID: strings.Repeat("3", 32),
 		Selection: strings.Replace(string(record), "{", "{\n  ", 1),
 		Manifest:  []byte(strings.Replace(string(marshal(t, m)), "{", "{\n\t", 1)),
 	}
 	source := marshal(t, map[string]string{"version": want.Source.Version, "buildId": want.Source.BuildID, "digest": want.Source.Digest})
 	frame := `{"schema":"farol.closed-update/1","selection":` + want.Selection +
 		`,"expectedSource":` + string(source) + `,"archivePath":"` + want.ArchivePath +
-		`","manifest":` + string(want.Manifest) + `,"privateDirectory":"/scratch","recoveryParent":"/recovery","recoveryId":"` + want.RecoveryID + `"}`
+		`","manifest":` + string(want.Manifest) + `,"privateDirectory":"/scratch","recoveryParent":"/recovery","recoveryId":"` + want.RecoveryID +
+		`","profileMarkerSha256":"` + want.ProfileMarkerSHA256 + `"}`
 	return frame, want
 }
 
@@ -67,8 +69,17 @@ func TestDecodeClosedUpdateRefusesPartialResults(t *testing.T) {
 	refuse(t, frame+strings.Repeat(" ", 65537-len(frame)), want.Target.BuildID)
 	refuse(t, frame+" {}", want.Target.BuildID)
 	refuse(t, "", want.Target.BuildID)
+	marker := `"profileMarkerSha256":"` + want.ProfileMarkerSHA256 + `"`
 	for name, change := range map[string][2]string{
 		"schema":                 {"farol.closed-update/1", "farol.closed-update/2"},
+		"missing marker":         {"," + marker, ""},
+		"marker case alias":      {"profileMarkerSha256", "profileMarkerSHA256"},
+		"duplicate marker":       {marker, marker + "," + marker},
+		"marker number":          {marker, `"profileMarkerSha256":123`},
+		"marker null":            {marker, `"profileMarkerSha256":null`},
+		"marker length":          {want.ProfileMarkerSHA256, strings.Repeat("7", 63)},
+		"marker case":            {want.ProfileMarkerSHA256, strings.Repeat("A", 64)},
+		"marker alphabet":        {want.ProfileMarkerSHA256, strings.Repeat("g", 64)},
 		"missing recovery ID":    {"recoveryId", "otherId"},
 		"invalid recovery ID":    {want.RecoveryID, strings.Repeat("F", 32)},
 		"recovery as path":       {want.RecoveryID, "../saved"},

@@ -95,7 +95,8 @@ func TestInstallationTransport(t *testing.T) {
 				ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
 			}
 			wire := map[string]any{
-				"schema": "farol.closed-update/1", "recoveryId": strings.Repeat("4", 32), "archivePath": filepath.Join(root, m.ArchiveName),
+				"profileMarkerSha256": strings.Repeat("5", 64),
+				"schema":              "farol.closed-update/1", "recoveryId": strings.Repeat("4", 32), "archivePath": filepath.Join(root, m.ArchiveName),
 				"manifest": m, "privateDirectory": filepath.Join(root, "private"), "recoveryParent": filepath.Join(root, "recovery"),
 				"expectedSource": map[string]string{"version": transportSource.Version, "buildId": transportSource.BuildID, "digest": transportSource.Digest},
 				"selection": map[string]any{
@@ -208,7 +209,7 @@ func runInstallationChild(args []string) {
 			target := release.Build{Version: "0.2.0-owner.beta.1", BuildID: buildID, Digest: strings.Repeat("e", 64)}
 			if !ok || binding != want || in.Source != transportSource || in.Target != target ||
 				in.ArchivePath != filepath.Join(binding.Root, "Farol-0.2.0-owner.beta.1-darwin-arm64.zip") ||
-				in.RecoveryID != strings.Repeat("4", 32) || in.PrivateDirectory != filepath.Join(binding.Root, "private") || in.RecoveryParent != filepath.Join(binding.Root, "recovery") {
+				in.ProfileMarkerSHA256 != strings.Repeat("5", 64) || in.RecoveryID != strings.Repeat("4", 32) || in.PrivateDirectory != filepath.Join(binding.Root, "private") || in.RecoveryParent != filepath.Join(binding.Root, "recovery") {
 				os.Exit(22)
 			}
 			loan := native.NewPackageLoan(native.PackageFiles{Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery, RecoveryID: in.RecoveryID, Selection: in.Selection})

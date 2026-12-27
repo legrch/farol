@@ -92,8 +92,11 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 	b := profile.Binding{ProfileID: "p", Root: "/fixture/go-core", Device: 3, Inode: 4}
 	source := release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
 	target := release.Build{Version: "0.2.0-owner.beta.1", BuildID: strings.Repeat("3", 64), Digest: strings.Repeat("4", 64)}
-	request := domain.Installation{Source: source, Target: target, ArchivePath: "/fixture/archive", RecoveryID: strings.Repeat("a", 32), Manifest: []byte("original")}
-	for _, fault := range []string{"busy", "account", "canceled", "missing recovery", "unknown"} {
+	request := domain.Installation{
+		Source: source, Target: target, ArchivePath: "/fixture/archive", RecoveryID: strings.Repeat("a", 32),
+		ProfileMarkerSHA256: strings.Repeat("5", 64), Manifest: []byte("original"),
+	}
+	for _, fault := range []string{"busy", "account", "canceled", "missing recovery", "missing marker", "invalid marker", "unknown"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -103,7 +106,8 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 			var entry InstallationDependencies
 			entry = VacantInstallation(target.BuildID, nil, func(active context.Context, binding profile.Binding, got domain.Installation, files InstallationFiles) (delivery.Installation, error) {
 				binds++
-				if active != ctx || b != binding || got.Source != source || got.Target != target || got.RecoveryID != i.RecoveryID || binds != 1 {
+				if active != ctx || b != binding || got.Source != source || got.Target != target || got.RecoveryID != i.RecoveryID ||
+					got.ProfileMarkerSHA256 != request.ProfileMarkerSHA256 || binds != 1 {
 					t.Fatal("request changed or routed twice")
 				}
 				alias := entry
@@ -128,7 +132,12 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 			if fault == "canceled" {
 				cancel()
 			}
-			if fault == "missing recovery" {
+			switch fault {
+			case "missing marker":
+				i.ProfileMarkerSHA256 = ""
+			case "invalid marker":
+				i.ProfileMarkerSHA256 = strings.Repeat("F", 64)
+			case "missing recovery":
 				i.RecoveryID = ""
 			}
 			if got, err := entry.ports.Apply(ctx, b, i, InstallationFiles{}); got != nil || err == nil {
@@ -138,7 +147,8 @@ func TestVacantInstallationSpendsBeforeBinding(t *testing.T) {
 				t.Fatal("replay")
 			}
 			wantBinds, wantClaims := 1, 1
-			if fault == "canceled" || fault == "missing recovery" {
+			switch fault {
+			case "canceled", "missing recovery", "missing marker", "invalid marker":
 				wantBinds, wantClaims = 0, 0
 			}
 			if fault == "account" {

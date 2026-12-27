@@ -48,7 +48,12 @@ const request = {
 };
 const recoveryRoot =
   request.recoveryParent + "/farol-closed-pair-" + "7".repeat(32);
-const frame = JSON.stringify({ selection: { expected }, ...request });
+const profileMarkerSha256 = "7".repeat(64);
+const frame = JSON.stringify({
+  selection: { expected },
+  ...request,
+  profileMarkerSha256,
+});
 const binding = {
   profileId: "fixture",
   root: "/fixture/profile",
@@ -73,15 +78,23 @@ async function fixture(refusal, noPipes = false) {
   const remember = vi.fn(() => true);
   const beforeSpawn = vi.fn(() => ({ state: "qualified", binding }));
   const check = vi.fn();
-  mocks.qualify.mockReturnValue({ beforeSpawn, close });
+  mocks.qualify.mockReturnValue({
+    beforeSpawn,
+    close,
+    markerSha256: profileMarkerSha256,
+  });
   mocks.capture.mockResolvedValue({
     app: appPath,
     verify,
-    async withClosedUpdate(input, use) {
+    async withClosedUpdate(input, marker, use) {
       expect(input).toStrictEqual(request);
+      expect(marker).toBe(profileMarkerSha256);
       try {
         return await use({
-          frame,
+          frame:
+            refusal === "marker"
+              ? frame.replace(profileMarkerSha256, "1".repeat(64))
+              : frame,
           applicationFD: 41,
           metadataFD: 42,
           recoveryRoot,
@@ -173,8 +186,10 @@ async function fixture(refusal, noPipes = false) {
     );
     expect(() => run(request, remember)).toThrow("UPDATE_CLOSED_LAUNCH_SPENT");
     expect(close).toHaveBeenCalledTimes(refusal === "profile unknown" ? 0 : 1);
-    expect(releaseDirectories).toHaveBeenCalledOnce();
-    expect(releaseResources).toHaveBeenCalledOnce();
+    const loans = refusal === "profile unknown" ? 0 : 1;
+    expect(releaseDirectories).toHaveBeenCalledTimes(loans);
+    expect(releaseResources).toHaveBeenCalledTimes(loans);
+    if (refusal === "marker") expect(remember).not.toHaveBeenCalled();
     expect(mocks.spawn).not.toHaveBeenCalled();
     return;
   }
@@ -295,6 +310,7 @@ it.each(["loss", "overflow", "child error", "timeout", "target changed"])(
 
 it.each([
   "locator",
+  "marker",
   "exception",
   "resources",
   "binary",

@@ -72,7 +72,11 @@ function plainRecord(value, keys) {
   return value;
 }
 
-function closedUpdateTransport(selection, request) {
+function closedUpdateTransport(selection, request, profileMarkerSha256) {
+  requireValue(
+    typeof profileMarkerSha256 === "string" && SHA256.test(profileMarkerSha256),
+    "REQUEST_INVALID",
+  );
   const {
     expectedSource,
     archivePath,
@@ -111,6 +115,7 @@ function closedUpdateTransport(selection, request) {
   const recoveryId = randomBytes(16).toString("hex");
   const frame = JSON.stringify({
     schema: "farol.closed-update/1",
+    profileMarkerSha256,
     selection,
     expectedSource: source,
     archivePath: canonicalPath(archivePath),
@@ -453,7 +458,11 @@ export async function captureSupervisedUpdateResources({
     const selection = JSON.stringify(selected);
     requireValue(Buffer.byteLength(selection) <= 32768, "SELECTION_SIZE");
     const transport = update
-      ? closedUpdateTransport(selected, update.request)
+      ? closedUpdateTransport(
+          selected,
+          update.request,
+          update.profileMarkerSha256,
+        )
       : { selection };
     let application, metadata;
     let entered = false;
@@ -510,8 +519,8 @@ export async function captureSupervisedUpdateResources({
     withClosedPackage(use) {
       return lend(use);
     },
-    withClosedUpdate(request, use) {
-      return lend(use, { request });
+    withClosedUpdate(request, profileMarkerSha256, use) {
+      return lend(use, { request, profileMarkerSha256 });
     },
     // `{ core, identity }` from the verified package, or null without a core.
     goCore: retained.goCore,

@@ -5,9 +5,12 @@ package updater
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
@@ -60,6 +63,16 @@ func pinProfileBinding(ctx context.Context, b profile.Binding) (*profileWitness,
 		return refuse()
 	}
 	return w, nil
+}
+
+// The supervisor holds the original marker open through child close. Bind
+// that observation to this pinned file, including its exact v1/v2 bytes.
+// A matching profileId alone cannot detect another Computer in the same root.
+func (w *profileWitness) matchesHost(expected string) bool {
+	h := sha256.New()
+	h.Write([]byte("farol.profile-marker/1\n" + strconv.FormatUint(uint64(w.stat.Dev), 10) + "\n" + strconv.FormatUint(w.stat.Ino, 10) + "\n"))
+	h.Write(w.raw)
+	return hex.EncodeToString(h.Sum(nil)) == expected
 }
 
 func (w *profileWitness) sameRoot() bool {
