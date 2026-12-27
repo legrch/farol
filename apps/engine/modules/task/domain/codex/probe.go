@@ -1,0 +1,102 @@
+package codex
+
+// Protocol is the one App Server protocol that Farol reads.
+const Protocol = "codex-app-server/v2"
+
+// The kinds of the schema proofs beyond the saved project handoff.
+const (
+	FollowupKind  = "codex-followup-schema/v1"
+	InterruptKind = "codex-interrupt-schema/v1"
+	MessageKind   = "codex-message-schema/v1"
+)
+
+// The codes of a check of a Codex executable, as the desktop has always spelled
+// them.
+const (
+	SelectionInvalid      = "CODEX_HOST_SELECTION_INVALID"
+	ExecutableUnsafe      = "CODEX_HOST_EXECUTABLE_UNSAFE"
+	CandidateStale        = "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"
+	ProbeFailed           = "CODEX_HOST_PROBE_FAILED"
+	Incompatible          = "CODEX_HOST_INCOMPATIBLE"
+	VersionInvalid        = "CODEX_HOST_VERSION_INVALID"
+	DynamicToolsLacking   = "CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE"
+	CorrelationLacking    = "CODEX_HOST_TOOL_CORRELATION_UNAVAILABLE"
+	DescendantsLacking    = "CODEX_HOST_DESCENDANT_OBSERVATION_UNAVAILABLE"
+	AgentsLacking         = "CODEX_HOST_AGENT_OBSERVATION_UNAVAILABLE"
+	CompactionLacking     = "CODEX_HOST_COMPACTION_UNAVAILABLE"
+	SchemaUnsafe          = "CODEX_HOST_SCHEMA_UNSAFE"
+	SchemaInvalid         = "CODEX_HOST_SCHEMA_INVALID"
+	HandoffLacking        = "CODEX_HOST_HANDOFF_UNAVAILABLE"
+	FollowupLacking       = "CODEX_HOST_FOLLOWUP_UNAVAILABLE"
+	MessageLacking        = "CODEX_HOST_MESSAGE_UNAVAILABLE"
+	InterruptLacking      = "CODEX_HOST_INTERRUPT_UNAVAILABLE"
+	TaskSourceChanged     = "CODEX_HOST_TASK_SOURCE_CHANGED"
+	TaskSourceUnconfirmed = "CODEX_HOST_TASK_SOURCE_UNCONFIRMED"
+)
+
+// Failure is one closed code. Detail narrows it by another closed word: the
+// check that refused a route, or the baseline check that found a Codex
+// incompatible. Version is the refused one, where it was read. No path, process
+// output or provider payload is in any of them.
+type Failure struct{ Code, Detail, Version string }
+
+func (f *Failure) Error() string {
+	if f == nil {
+		return ProbeFailed
+	}
+	return f.Code
+}
+
+// Witness is one schema proof: a digest over the files that were read, or the
+// code of why there is none. It grants nothing. The zero value says that nothing
+// was asked.
+type Witness struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
+
+// Supported reports a proof.
+func (w Witness) Supported() bool { return w.Code == "" && w.SchemaSHA256 != "" }
+
+// Probed is what one check found of one executable: its canonical path, the
+// digest of its bytes before and after it ran, and what its own schema proves.
+type Probed struct {
+	Path, SHA256, Version, Protocol, SchemaSHA256 string
+	// Handoff and Followup are the two proofs of a Task source.
+	Handoff, Followup Witness
+	// Message and Interrupt are the further controls of a handed off task. Both
+	// are zero where the handoff itself is not proven.
+	Message, Interrupt Witness
+}
+
+// Joined keeps the proofs that stand together. A proof stands only over the
+// handoff it was read with, and files that moved while one of the two proofs of a
+// Task source was read withdraw both.
+func (p Probed) Joined() Probed {
+	if p.Followup.Code == TaskSourceChanged || p.Handoff.Code == TaskSourceChanged ||
+		p.Followup.Supported() && p.Followup.BaseSchemaSHA256 != p.Handoff.SchemaSHA256 {
+		moved := Witness{Code: TaskSourceChanged}
+		p.Handoff, p.Followup = moved, moved
+	}
+	p.Message, p.Interrupt = p.over(p.Message), p.over(p.Interrupt)
+	return p
+}
+
+func (p Probed) over(control Witness) Witness {
+	switch {
+	case !p.Handoff.Supported():
+		return Witness{}
+	case control.Supported() && control.BaseSchemaSHA256 != p.Handoff.SchemaSHA256:
+		return Witness{Code: TaskSourceChanged}
+	}
+	return control
+}
+
+// Selected is the Codex that the saved settings name, with its saved proof.
+type Selected struct {
+	Path, SHA256, Version, Protocol, SchemaSHA256, HandoffSHA256 string
+}
+
+// Proves reports a check of exactly the saved executable that proves exactly what
+// was saved of it.
+func (p Probed) Proves(s Selected) bool {
+	return p.Handoff.Supported() && s == Selected{Path: p.Path, SHA256: p.SHA256, Version: p.Version,
+		Protocol: p.Protocol, SchemaSHA256: p.SchemaSHA256, HandoffSHA256: p.Handoff.SchemaSHA256}
+}

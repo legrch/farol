@@ -1,0 +1,145 @@
+//go:build darwin || linux
+
+// Package probe runs one chosen Codex executable for its version and for the
+// schema it generates, and says what they prove. It runs nothing else, uses no
+// shell, opens no connection and gives the program an empty home, so that no
+// profile of the owner is read or changed.
+package probe
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+)
+
+const (
+	versionTime = 5 * time.Second
+	schemaTime  = 15 * time.Second
+	outputBytes = 256 << 10
+	endGrace    = time.Second
+	// A folder of a killed engine goes once no probe could still use it.
+	abandoned = 24 * time.Hour
+	prefix    = "probe-"
+	// safePath follows the folder of the executable: its npm entry looks for node.
+	safePath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+)
+
+// Client probes in private folders below one scratch root, and removes each.
+type Client struct {
+	root            string
+	version, schema limits
+	now             func() time.Time
+}
+
+var _ client.CodexProbe = (*Client)(nil)
+
+// New is inert. The scratch root is created by the first probe.
+func New(scratchRoot string) *Client {
+	return &Client{root: scratchRoot, version: limits{versionTime, outputBytes, endGrace},
+		schema: limits{schemaTime, outputBytes, endGrace}, now: time.Now}
+}
+
+// Probe reads the executable in full before and after it ran. What it answers is
+// about those bytes alone.
+func (c *Client) Probe(ctx context.Context, name string) (codex.Probed, error) {
+	before, err := pin(ctx, name)
+	if ctx.Err() != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	if err != nil {
+		return codex.Probed{}, err
+	}
+	work, err := c.folder()
+	if err != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	defer os.RemoveAll(work)
+	home, schema := filepath.Join(work, "home"), filepath.Join(work, "schema")
+	if os.Mkdir(home, 0o700) != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	environment := []string{"HOME=" + home, "PATH=" + filepath.Dir(before.path) + ":" + safePath, "NO_COLOR=1", "TERM=dumb"}
+	said, err := run(ctx, work, environment, c.version, before.path, "--version")
+	if err != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	if _, err := run(ctx, work, environment, c.schema, before.path, "app-server", "generate-json-schema", "--experimental", "--out", schema); err != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	output, read := string(said), within(schema)
+	base, err := read.inspect(schema, output)
+	if err != nil {
+		return codex.Probed{}, incompatible(err, output)
+	}
+	found := codex.Probed{Path: before.path, SHA256: before.sha256, Version: versionOf(output), Protocol: codex.Protocol, SchemaSHA256: base,
+		Handoff: witness(read.handoff(output)), Followup: witness(read.control(output, followup)),
+		Message: witness(read.control(output, message)), Interrupt: witness(read.control(output, interrupt))}
+	// One generated schema is read by every proof, and one file ran. Either that
+	// is another now proves nothing.
+	again, err := read.inspect(schema, output)
+	after, unpinned := pin(ctx, name)
+	if err != nil || unpinned != nil || again != base || after != before ||
+		found.Handoff.Supported() && (found.Handoff.BaseSchemaSHA256 != base || witness(read.handoff(output)) != found.Handoff) {
+		found.Handoff = codex.Witness{Code: codex.TaskSourceChanged}
+	}
+	if ctx.Err() != nil {
+		return codex.Probed{}, refuse(codex.ProbeFailed)
+	}
+	return found.Joined(), nil
+}
+
+func (read source) inspect(root, output string) (string, error) {
+	if !owned(root) {
+		return "", refuse(codex.SchemaUnsafe)
+	}
+	base, _, err := read.base(output)
+	return base, err
+}
+
+// incompatible names the baseline check that refused and the version it refused.
+func incompatible(err error, output string) error {
+	detail := codex.Incompatible
+	var failed *codex.Failure
+	if errors.As(err, &failed) {
+		detail = failed.Code
+	}
+	return &codex.Failure{Code: codex.Incompatible, Detail: detail, Version: versionOf(output)}
+}
+
+// folder is a new private one, by its canonical path.
+func (c *Client) folder() (string, error) {
+	if !filepath.IsAbs(c.root) || strings.ContainsRune(c.root, 0) {
+		return "", errRun
+	}
+	if err := os.MkdirAll(c.root, 0o700); err != nil {
+		return "", err
+	}
+	if !owned(c.root) {
+		return "", errRun
+	}
+	if err := os.Chmod(c.root, 0o700); err != nil {
+		return "", err
+	}
+	c.sweep()
+	root, err := filepath.EvalSymlinks(c.root)
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, prefix)
+}
+
+func (c *Client) sweep() {
+	names, _ := os.ReadDir(c.root)
+	for _, name := range names {
+		info, err := name.Info()
+		if err == nil && info.IsDir() && strings.HasPrefix(name.Name(), prefix) && c.now().Sub(info.ModTime()) > abandoned {
+			_ = os.RemoveAll(filepath.Join(c.root, name.Name()))
+		}
+	}
+}

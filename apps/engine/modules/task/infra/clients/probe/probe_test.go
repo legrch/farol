@@ -1,0 +1,191 @@
+//go:build darwin || linux
+
+package probe
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+)
+
+// installed is a stand-in Codex: a script beside the schema that it generates.
+type installed struct{ root, name, scratch string }
+
+const (
+	printsVersion = `if [ "$1" = --version ]; then echo "codex-cli 0.153.4"; exit; fi`
+	generates     = `[ "$*" = "app-server generate-json-schema --experimental --out $5" ] || exit 9; cp -R "$0.schema" "$5"`
+)
+
+func install(t *testing.T, files generated, text string) installed {
+	t.Helper()
+	root := temporary(t)
+	must(t, os.MkdirAll(filepath.Join(root, "codex.schema", "v2"), 0o700))
+	for name, value := range files {
+		raw, err := json.Marshal(value)
+		must(t, err)
+		must(t, os.WriteFile(filepath.Join(root, "codex.schema", name), raw, 0o600))
+	}
+	return installed{root, script(t, root, text), filepath.Join(root, "scratch")}
+}
+
+func (i installed) probe(ctx context.Context) (codex.Probed, error) {
+	return New(i.scratch).Probe(ctx, i.name)
+}
+
+// clean fails while a probe left anything in its scratch root.
+func (i installed) clean(t *testing.T) {
+	t.Helper()
+	if names, err := os.ReadDir(i.scratch); err != nil || len(names) != 0 {
+		t.Error("left in the scratch root: ", names, err)
+	}
+}
+
+func TestProbeProvesTheExecutableItRan(t *testing.T) {
+	i := install(t, compatible(t), `env > "$0.environment"; ls -A "$HOME" > "$0.home"; `+printsVersion+"\n"+generates)
+	t.Setenv("CODEX_HOME", "/private/profile")
+	want := desktop
+	pinned, err := pin(context.Background(), i.name)
+	must(t, err)
+	want.Path, want.SHA256 = i.name, pinned.sha256
+	got, err := i.probe(context.Background())
+	if err != nil || got != want {
+		t.Errorf("%+v %v", got, err)
+	}
+	i.clean(t)
+	environment, err := os.ReadFile(i.name + ".environment")
+	must(t, err)
+	home, err := os.ReadFile(i.name + ".home")
+	must(t, err)
+	if !strings.Contains(string(environment), "HOME="+i.scratch+"/probe-") || strings.Contains(string(environment), "CODEX_HOME") || len(home) != 0 {
+		t.Errorf("Codex could reach a profile: %s %q", environment, home)
+	}
+	if again, err := i.probe(context.Background()); err != nil || again != got {
+		t.Error("the same executable proved something else: ", again, err)
+	}
+}
+
+func TestProbeRefusals(t *testing.T) {
+	both := printsVersion + "\n" + generates
+	withoutTools := func(g generated) { drop(t, g["v2/ThreadStartParams.json"], "properties", "dynamicTools") }
+	for name, tc := range map[string]struct {
+		text   string
+		change func(generated)
+		want   codex.Failure
+	}{
+		"a crash":              {`kill -9 $$`, nil, codex.Failure{Code: codex.ProbeFailed}},
+		"a failed schema":      {printsVersion + "\nexit 1", nil, codex.Failure{Code: codex.ProbeFailed}},
+		"too much output":      {`while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done`, nil, codex.Failure{Code: codex.ProbeFailed}},
+		"another program":      {`if [ "$1" = --version ]; then echo "other 1"; exit; fi` + "\n" + generates, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.VersionInvalid}},
+		"no schema":            {printsVersion, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"a linked schema":      {printsVersion + "\n" + `ln -s "$0.schema" "$5"`, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"an older app server":  {both, withoutTools, codex.Failure{Code: codex.Incompatible, Detail: codex.DynamicToolsLacking, Version: "0.153.4"}},
+		"a schema of no files": {printsVersion + "\n" + `mkdir -p "$5/v2"`, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+	} {
+		files := compatible(t)
+		if tc.change != nil {
+			tc.change(files)
+		}
+		i := install(t, files, tc.text)
+		got, err := i.probe(context.Background())
+		if failed, _ := err.(*codex.Failure); failed == nil || *failed != tc.want || got != (codex.Probed{}) {
+			t.Errorf("%s: %+v %#v", name, got, err)
+		}
+		i.clean(t)
+	}
+}
+
+func TestProbeWithdrawsTheProofOfAReplacedExecutable(t *testing.T) {
+	for name, replace := range map[string]string{
+		"other bytes":              `echo "#!/bin/sh" > "$0.new"; chmod 700 "$0.new"; mv "$0.new" "$0"`,
+		"the same bytes elsewhere": `cp "$0" "$0.new"; mv "$0.new" "$0"`,
+		"another name":             `mv "$0" "$0.old"; ln -s "$0.old" "$0"`,
+		"nothing":                  `rm "$0"`,
+	} {
+		i := install(t, compatible(t), "{\n"+printsVersion+"\n"+generates+"\n"+replace+"\nexit\n}")
+		got, err := i.probe(context.Background())
+		moved := codex.Witness{Code: codex.TaskSourceChanged}
+		if err != nil || got.Handoff != moved || got.Followup != moved || got.Message != (codex.Witness{}) || got.Interrupt != (codex.Witness{}) {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}
+
+func TestProbeKeepsAnOrdinaryCodexWithoutHandoff(t *testing.T) {
+	files := compatible(t)
+	drop(t, files["v2/ProjectListResponse.json"], "definitions", "Project")
+	got, err := install(t, files, printsVersion+"\n"+generates).probe(context.Background())
+	lacking := codex.Witness{Code: codex.HandoffLacking}
+	if err != nil || got.Version != "0.153.4" || got.Handoff != lacking || got.Followup != lacking || got.Message != (codex.Witness{}) {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+func TestProbeIsBoundedAndCancelled(t *testing.T) {
+	const waits = `echo $$ > "$0.notes"; while :; do sleep 0.05; done`
+	i := install(t, nil, waits)
+	slow := New(i.scratch)
+	slow.version.time = 300 * time.Millisecond
+	if _, err := slow.Probe(context.Background(), i.name); code(err) != codex.ProbeFailed {
+		t.Error("slow: ", err)
+	}
+	left(t, i.name+".notes")
+	i.clean(t)
+
+	i = install(t, compatible(t), printsVersion+"\n"+waits)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Lstat(i.name + ".notes"); err == nil {
+				cancel()
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	started := time.Now()
+	if _, err := i.probe(ctx); code(err) != codex.ProbeFailed || time.Since(started) > 5*time.Second {
+		t.Error("cancelled: ", err, time.Since(started))
+	}
+	left(t, i.name+".notes")
+	i.clean(t)
+	if _, err := i.probe(ctx); code(err) != codex.ProbeFailed {
+		t.Error("cancelled before: ", err)
+	}
+}
+
+func TestProbeSweepsOnlyWhatIsAbandoned(t *testing.T) {
+	i := install(t, compatible(t), printsVersion+"\n"+generates)
+	old := time.Now().Add(-abandoned - time.Hour)
+	for _, name := range []string{"probe-old", "probe-new", "other"} {
+		must(t, os.MkdirAll(filepath.Join(i.scratch, name), 0o700))
+		if name != "probe-new" {
+			must(t, os.Chtimes(filepath.Join(i.scratch, name), old, old))
+		}
+	}
+	if _, err := i.probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := os.ReadDir(i.scratch)
+	if len(names) != 2 || names[0].Name() != "other" || names[1].Name() != "probe-new" {
+		t.Error(names)
+	}
+}
+
+func TestProbeRefusesAnotherScratchRoot(t *testing.T) {
+	i := install(t, compatible(t), printsVersion+"\n"+generates)
+	link := filepath.Join(i.root, "link")
+	must(t, os.Symlink(i.root, link))
+	for _, root := range []string{link, "relative", ""} {
+		if _, err := New(root).Probe(context.Background(), i.name); code(err) != codex.ProbeFailed {
+			t.Errorf("%q: %v", root, err)
+		}
+	}
+	if _, err := New(i.scratch).Probe(context.Background(), "codex"); code(err) != codex.SelectionInvalid {
+		t.Error("a relative name: ", err)
+	}
+}
