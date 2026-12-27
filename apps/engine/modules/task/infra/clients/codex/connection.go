@@ -331,7 +331,7 @@ func (c *connection) ask(method string, params map[string]any) (map[string]json.
 func (c *connection) Projects(ctx context.Context) ([]domain.Project, error) {
 	var projects []domain.Project
 	var cursor any
-	asked := map[string]bool{}
+	asked, ids := map[string]bool{}, map[string]bool{}
 	for range maxPages {
 		var page map[string]json.RawMessage
 		if err := c.within(ctx, func() (err error) {
@@ -340,46 +340,20 @@ func (c *connection) Projects(ctx context.Context) ([]domain.Project, error) {
 		}); err != nil {
 			return nil, err
 		}
-		found, ok := projectsOf(page)
+		found, following, done, ok := projectPage(page, ids)
 		if !ok {
 			break
 		}
 		projects = append(projects, found...)
-		if raw, present := page["nextCursor"]; !present || string(raw) == "null" {
+		if done {
 			return projects, nil
 		}
-		following, _ := str(page, "nextCursor")
-		if following == "" || asked[following] {
+		if asked[following] {
 			break
 		}
 		asked[following], cursor = true, following
 	}
 	return nil, domain.RefuseRoute(domain.ProjectCatalogue)
-}
-
-func projectsOf(page map[string]json.RawMessage) ([]domain.Project, bool) {
-	rows, ok := array(page, "data", maxMessageBytes)
-	if !ok {
-		return nil, false
-	}
-	projects := make([]domain.Project, 0, len(rows))
-	for _, raw := range rows {
-		row, err := parse(raw)
-		id, named := str(row, "id")
-		roots, listed := array(row, "roots", maxMessageBytes)
-		if err != nil || !named || !providerID(id) || !listed {
-			return nil, false
-		}
-		project := domain.Project{ID: id}
-		for _, raw := range roots {
-			root, _ := parse(raw)
-			if path, is := str(root, "path"); is {
-				project.Roots = append(project.Roots, path)
-			}
-		}
-		projects = append(projects, project)
-	}
-	return projects, true
 }
 
 // Thread reads where one thread works, without its turns.

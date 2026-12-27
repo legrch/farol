@@ -97,16 +97,14 @@ type Project struct {
 // Thread is what a followed thread says about where it works.
 type Thread struct{ ID, ProjectID, Directory string }
 
-// RootsOf are the roots that Codex gives this project alone: a root of two
-// projects belongs to neither. They are nil where the project is not listed.
+// RootsOf are the roots that Codex gives this project alone, once: a root of two
+// projects belongs to neither, and one that is listed twice is refused by the
+// client that would work over it. They are nil where the project is not listed.
 func RootsOf(listed []Project, id string) []string {
 	owners := map[string]int{}
 	var own []string
 	for _, project := range listed {
-		for at, root := range project.Roots {
-			if slices.Contains(project.Roots[:at], root) {
-				continue
-			}
+		for _, root := range project.Roots {
 			owners[root]++
 			if project.ID == id {
 				own = append(own, root)

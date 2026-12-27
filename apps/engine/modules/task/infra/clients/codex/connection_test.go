@@ -221,9 +221,9 @@ func TestConnectionOnlyReadsProjectsAndOneThread(t *testing.T) {
 			t.Error("limit ", params["limit"])
 		}
 		if params["cursor"] == nil {
-			return result(map[string]any{"data": []any{map[string]any{"id": "one", "roots": []any{map[string]any{"path": "/a"}, map[string]any{}, "odd"}}}, "nextCursor": "2"})
+			return result(map[string]any{"data": []any{map[string]any{"id": "one", "roots": []any{map[string]any{"path": "/a"}}}}, "nextCursor": "2"})
 		}
-		return result(map[string]any{"data": []any{map[string]any{"id": "two", "roots": []any{}}}})
+		return result(map[string]any{"data": []any{map[string]any{"id": "two", "roots": []any{}}}, "nextCursor": nil})
 	}
 	r.said["thread/read"] = func(params map[string]any) any {
 		if !reflect.DeepEqual(params, map[string]any{"threadId": "t", "includeTurns": false}) {
@@ -443,7 +443,7 @@ func TestProjectsRefuseAListThatIsNone(t *testing.T) {
 		"a number":       pages(2, row),
 		"without an end": func(params map[string]any) any {
 			from, _ := params["cursor"].(string)
-			return result(map[string]any{"data": []any{row}, "nextCursor": from + "x"})
+			return result(map[string]any{"data": []any{map[string]any{"id": "p" + from, "roots": []any{}}}, "nextCursor": from + "x"})
 		},
 	} {
 		r := run(t, "")

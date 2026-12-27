@@ -32,7 +32,7 @@ func TestChoiceNamesAFolderAndWhatToFollow(t *testing.T) {
 }
 
 func TestRootsOfAProjectAreItsOwnAlone(t *testing.T) {
-	listed := []Project{{"a", []string{"/one", "/one", "/shared"}}, {"b", []string{"/shared"}}, {"c", nil}}
+	listed := []Project{{"a", []string{"/one", "/two", "/two", "/shared"}}, {"b", []string{"/shared"}}, {"c", nil}}
 	for id, want := range map[string][]string{"a": {"/one"}, "b": {}, "c": nil, "d": nil} {
 		if got := RootsOf(listed, id); !slices.Equal(got, want) {
 			t.Error(id, got)

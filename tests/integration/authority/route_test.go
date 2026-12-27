@@ -188,7 +188,7 @@ func (a *approving) serve(stream net.Conn) {
 			if a.listing != nil {
 				a.listing()
 			}
-			result = map[string]any{"data": []any{map[string]any{"id": a.projectID, "roots": []any{map[string]any{"path": a.project}}}}}
+			result = map[string]any{"data": []any{map[string]any{"id": a.projectID, "roots": []any{map[string]any{"path": a.project}}}}, "nextCursor": nil}
 		case "thread/read":
 			result = map[string]any{"thread": map[string]any{"id": id("04"), "projectId": a.projectID, "cwd": a.folder}}
 		default:

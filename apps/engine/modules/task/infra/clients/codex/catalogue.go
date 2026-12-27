@@ -104,39 +104,17 @@ func (c *Client) project(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		rows, ok := array(m, "data", pageSize)
+		found, n, done, ok := projectPage(m, ids)
 		if !ok {
 			return protocolError()
 		}
-		for _, raw := range rows {
-			r, err := parse(raw)
-			if err != nil {
-				return err
-			}
-			id, ok := str(r, "id")
-			roots, haveRoots := array(r, "roots", 100)
-			if !ok || !providerID(id) || ids[id] || !haveRoots {
-				return protocolError()
-			}
-			ids[id] = true
-			for _, rawRoot := range roots {
-				root, err := parse(rawRoot)
-				if err != nil {
-					return err
-				}
-				p, ok := str(root, "path")
-				if !ok || !canonical(p) {
-					return protocolError()
-				}
-				if p == c.selection.Binding.Project.Path {
+		for _, project := range found {
+			for _, root := range project.Roots {
+				if root == c.selection.Binding.Project.Path {
 					matches++
-					matched = id == c.selection.Binding.ProjectID
+					matched = project.ID == c.selection.Binding.ProjectID
 				}
 			}
-		}
-		n, done, ok := next(m)
-		if !ok {
-			return protocolError()
 		}
 		if done {
 			if matches == 1 && matched {
