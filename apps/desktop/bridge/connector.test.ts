@@ -2201,9 +2201,14 @@ it("isolates a missing original health reply without replay", async () => {
   }
 });
 
-it.each([true, false])(
-  "preserves the existing polling diagnostic expiry and correlation (matching=%s)",
-  async (matching) => {
+it.each([
+  { matching: true, expiredFirst: false },
+  { matching: false, expiredFirst: false },
+  { matching: true, expiredFirst: true },
+  { matching: false, expiredFirst: true },
+])(
+  "preserves polling diagnostic expiry and correlation (matching=$matching expired=$expiredFirst)",
+  async ({ matching, expiredFirst }) => {
     const f = await healthPipePeer();
     try {
       const pending = f.client.request(
@@ -2214,15 +2219,19 @@ it.each([true, false])(
         },
         { timeoutMs: 100 },
       );
-      const rejected = matching
-        ? expect(pending).rejects.toBeInstanceOf(PollingObservationExpiredError)
-        : expect(pending).rejects.toMatchObject({
-            state: "unknown",
-            code: "response_timeout",
-          });
+      const rejected =
+        matching || expiredFirst
+          ? expect(pending).rejects.toBeInstanceOf(
+              PollingObservationExpiredError,
+            )
+          : expect(pending).rejects.toMatchObject({
+              state: "unknown",
+              code: "response_timeout",
+            });
       const request = f.calls.at(-1)!;
       expect(request.id).not.toMatch(/^desktop-poll-/u);
-      vi.setSystemTime(Date.now() + 100);
+      if (expiredFirst) await vi.advanceTimersByTimeAsync(101);
+      else vi.setSystemTime(Date.now() + 100);
       f.receive(
         response(request.id, {
           binding: { ...endpoint().binding },
@@ -2235,7 +2244,20 @@ it.each([true, false])(
       );
       await rejected;
       if (matching) expect(f.client.verifiedContext).toEqual(context);
-      else expect(() => f.client.verifiedContext).toThrow();
+      else {
+        expect(() => f.client.verifiedContext).toThrow();
+        const [failure] = f.client.lifecycleObservations;
+        expect(failure).toMatchObject({
+          event: "failure",
+          code: expiredFirst ? "crossed_response_context" : "response_timeout",
+          state: "outcome_unknown",
+        });
+        expect(failure?.correlation).toEqual(
+          expiredFirst
+            ? { lane: "expired-polling", mismatch: "diagnostic" }
+            : undefined,
+        );
+      }
       expect(
         f.calls.filter((call) => call.method === "computer.connector.polling"),
       ).toHaveLength(1);
