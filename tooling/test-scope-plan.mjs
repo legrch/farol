@@ -83,9 +83,12 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/fixture-socket-failures.test.mjs",
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);
-// One file that kills an update at every step: minutes alone, so it would take
-// the time of the group it stood in.
-const slowFile = "tests/integration/update-kills.test.ts";
+// The two halves of the suite that kills an update at every step: minutes each,
+// so one would take the time of the group it stood in.
+const slowFiles = Object.freeze([
+  "tests/integration/update-kills.test.ts",
+  "tests/integration/update-kills-together.test.ts",
+]);
 
 export const nodeSelftests = Object.freeze([
   "tests/fixtures/ordinary-git-environment.selftest.mjs",
@@ -248,7 +251,9 @@ export function planTests(scope, files, only) {
     cloud = cloudSelection([...classified.nodeUnit, ...classified.integration]);
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
     const ordinary = narrow(
-      cloud.selected.filter((file) => !mixed.has(file) && file !== slowFile),
+      cloud.selected.filter(
+        (file) => !mixed.has(file) && !slowFiles.includes(file),
+      ),
     ).sort();
     // Dealt out in turn: the long files are neighbours by name, and together
     // they would come near the time limit of one group.
@@ -261,9 +266,10 @@ export function planTests(scope, files, only) {
       plan.at(-1).timeoutMs = 300000;
       plan.at(-1).workers = 2;
     }
-    const slow = narrow(cloud.selected.filter((file) => file === slowFile));
-    if (slow.length) {
-      vitest("node-slow", slow);
+    for (const [index, file] of slowFiles.entries()) {
+      const slow = narrow(cloud.selected.filter((one) => one === file));
+      if (!slow.length) continue;
+      vitest("node-slow-" + String(index + 1), slow);
       // Longer than the limits inside the file together.
       plan.at(-1).timeoutMs = 870000;
     }

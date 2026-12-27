@@ -151,10 +151,12 @@ export const goSeconds = Object.freeze({
   "pkg/socket": 14,
 });
 // As measured on hosted Linux machines (2026-12); a file under 5 seconds is not
-// listed. The first two are a part's longest work by far, so they must not meet
-// in one. Machines differ: they took 270 to 390 and 220 to 390 seconds.
+// listed. The first and the third are a part's longest work by far, so they must
+// not meet in one. Machines differ: the renderer file took 220 to 390 seconds, and
+// both halves of the kills took 350 to 540 in one file.
 export const fileSeconds = Object.freeze({
-  "tests/integration/update-kills.test.ts": 390,
+  "tests/integration/update-kills.test.ts": 350,
+  "tests/integration/update-kills-together.test.ts": 160,
   "tests/renderer/window-refusals.test.tsx": 330,
   "apps/desktop/provider/probe.test.ts": 16,
   "tests/architecture/go-architecture.test.ts": 51,
