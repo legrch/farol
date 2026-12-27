@@ -73,6 +73,18 @@ export const closedUpdateContract = Object.freeze({
     "target",
     "waitSeconds",
   ]),
+  // The request and replies have different producers. Compare nested
+  // key sets in sorted order independently of producer-specific ordering.
+  helperBuildFields: Object.freeze(["buildId", "digest", "version"]),
+  drainFields: Object.freeze(["acceptedSource", "acceptedTarget", "status"]),
+  predecessorFields: Object.freeze([
+    "kind",
+    "lastQuitSha256",
+    "startedAt",
+    "stateIdentity",
+  ]),
+  identityFields: Object.freeze(["device", "inode"]),
+  stagedFields: Object.freeze(["birthtimeNs", "device", "inode"]),
   handoff: "farol.installed-update-handoff/1",
   ready: "closed_predecessor_ready",
   handoffFields: Object.freeze([

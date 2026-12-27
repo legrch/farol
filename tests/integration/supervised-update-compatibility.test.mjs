@@ -59,7 +59,7 @@ const approval = Object.freeze({
   schema: "farol.closed-update-approval/1",
   ...approved,
   contractSha256:
-    "8529dd8644dc072a395f41868617f2d214ddbf08121665b248f6fd57be899f66",
+    "11f84d97c3f34490bfef8c6750dd458d6444d72e5de5d3316313d055f93ab2a8",
 });
 
 function digest(value) {
