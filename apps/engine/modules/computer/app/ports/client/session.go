@@ -42,13 +42,16 @@ type Member interface {
 	// Call asks one method. A nil error means that the engine answered; the
 	// answer carries what it said, which may itself be a refusal or unknown.
 	Call(context.Context, MemberCall) (MemberAnswer, error)
-	// Leave is the last call of the connection, sent at most once. It waits
+	// Leave is the last call of the connection, sent once; only a leave that the
+	// engine refused as COMPUTER_MCP_MEMBER_BUSY may be sent again. It waits
 	// until every call sent before it is answered. effectsUnresolved is also
-	// taken as true when an effect of this connection has no known outcome.
-	Leave(ctx context.Context, effectsUnresolved bool) error
+	// taken as true when an effect of this connection has no known outcome;
+	// unresolved is what the engine was told.
+	Leave(ctx context.Context, effectsUnresolved bool) (unresolved bool, err error)
 	// Capabilities are the methods the engine said it serves on this connection.
 	Capabilities() []string
-	// Done is closed when the connection has ended, for whatever reason.
+	// Done is closed when the connection has ended, for whatever reason, and
+	// before any call hears of it.
 	Done() <-chan struct{}
 	// Close ends the connection and leaves every unanswered call Unknown. It
 	// cancels nothing that the engine already does.

@@ -19,6 +19,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
+// departed is what a leave failed with.
+func departed(_ bool, err error) error { return err }
+
 type result struct {
 	answer client.MemberAnswer
 	err    error
@@ -117,7 +120,7 @@ func TestALateAnswerIsDroppedAndNothingIsSentAgain(t *testing.T) {
 	}
 	// The effect stays unresolved, whatever the late answer said.
 	left := make(chan error, 1)
-	go func() { left <- member.Leave(bounded(t), false) }()
+	go func() { left <- departed(member.Leave(bounded(t), false)) }()
 	leave := peer.request()
 	if leave.Method != methodLeave || string(leave.Params.Body) != `{"effectsUnresolved":true}` {
 		t.Fatal(leave.Method, string(leave.Params.Body))
@@ -331,15 +334,15 @@ func TestLeaveWaitsForTheOtherCallsButNotAReadThatWaits(t *testing.T) {
 	// Given up while it drains, the leave is not sent and may be asked again.
 	giving, give := context.WithCancel(bounded(t))
 	ended := make(chan error, 1)
-	go func() { ended <- member.Leave(giving, false) }()
+	go func() { ended <- departed(member.Leave(giving, false)) }()
 	until(t, member, func(s *session) bool { return s.leaving })
-	kind(t, member.Leave(bounded(t), false), failure.Refused, secret)
+	kind(t, departed(member.Leave(bounded(t), false)), failure.Refused, secret)
 	_, err := member.Call(bounded(t), list(`{}`))
 	kind(t, err, failure.Refused, secret)
 	give()
 	kind(t, <-ended, failure.Refused, secret)
 
-	go func() { ended <- member.Leave(bounded(t), false) }()
+	go func() { ended <- departed(member.Leave(bounded(t), false)) }()
 	until(t, member, func(s *session) bool { return s.leaving && !s.left })
 	peer.reply(request, "ok", "", "")
 	<-out
@@ -349,8 +352,11 @@ func TestLeaveWaitsForTheOtherCallsButNotAReadThatWaits(t *testing.T) {
 	}
 	peer.reply(leave, "refused", "COMPUTER_MCP_MEMBER_BUSY", "")
 	kind(t, <-ended, failure.Refused, secret)
-	// Sent once, whatever it was answered.
-	kind(t, member.Leave(bounded(t), false), failure.Refused, secret)
+	// Asked again only because the engine was still at work.
+	go func() { ended <- departed(member.Leave(bounded(t), false)) }()
+	peer.reply(peer.request(), "refused", "COMPUTER_MCP_MEMBER_REVOKED", "")
+	kind(t, <-ended, failure.Refused, secret)
+	kind(t, departed(member.Leave(bounded(t), false)), failure.Refused, secret)
 	if err := member.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +375,13 @@ func TestAnOpenOutcomeMarksTheDeparture(t *testing.T) {
 			peer.reply(peer.request(), answer[0], "", answer[1])
 			<-out
 			left := make(chan error, 1)
-			go func() { left <- member.Leave(bounded(t), false) }()
+			go func() {
+				told, err := member.Leave(bounded(t), false)
+				if !told {
+					t.Error("the caller does not know what the engine was told")
+				}
+				left <- err
+			}()
 			leave := peer.request()
 			var body wire.ComputerMemberLeave
 			if json.Unmarshal(leave.Params.Body, &body) != nil || !body.EffectsUnresolved {
@@ -380,6 +392,27 @@ func TestAnOpenOutcomeMarksTheDeparture(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// Whoever hears that a call failed must find the connection ended already.
+func TestTheEndIsKnownBeforeACallHearsOfIt(t *testing.T) {
+	member, peer := joined(t)
+	out := start(bounded(t), member, write("op"))
+	peer.request()
+	if err := peer.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-out
+	select {
+	case <-member.Done():
+	default:
+		t.Error("the connection still looks alive")
+	}
+	kind(t, got.err, failure.Unknown, secret)
+	var classified *failure.Error
+	if !errors.As(got.err, &classified) || classified.Code() != codeEnded {
+		t.Fatal(got.err)
 	}
 }
 
@@ -395,7 +428,7 @@ func TestCloseLeavesNothingBehind(t *testing.T) {
 	<-member.Done()
 	kind(t, (<-out).err, failure.Unknown, secret)
 	peer.gone()
-	kind(t, member.Leave(bounded(t), false), failure.Unavailable, secret)
+	kind(t, departed(member.Leave(bounded(t), false)), failure.Unavailable, secret)
 	// No goroutine of a session stays. One that has signalled its end may still
 	// be returning.
 	stacks := make([]byte, 1<<20)

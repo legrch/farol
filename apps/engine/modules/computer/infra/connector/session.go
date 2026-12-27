@@ -3,6 +3,8 @@ package connector
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"regexp"
 	"slices"
@@ -113,35 +115,40 @@ func (s *session) Call(ctx context.Context, call client.MemberCall) (client.Memb
 // Leave sends the departure once nothing sent before it is unanswered, so that
 // the server never finds a call of this member under way and refuses it. A
 // waiting read is not such a call.
-func (s *session) Leave(ctx context.Context, effectsUnresolved bool) error {
+func (s *session) Leave(ctx context.Context, effectsUnresolved bool) (bool, error) {
 	s.mu.Lock()
 	if s.leaving {
 		s.mu.Unlock()
-		return failure.New(failure.Refused, codeLeft)
+		return effectsUnresolved, failure.New(failure.Refused, codeLeft)
 	}
 	s.leaving = true
 	s.mu.Unlock()
-	err := s.leave(ctx, effectsUnresolved)
+	unresolved, err := s.leave(ctx, effectsUnresolved)
 	s.mu.Lock()
-	// A departure that was never sent may be asked for again.
+	// A departure that was never sent, or that the engine refused because it
+	// still works on a call, may be asked for again.
+	var refused *failure.Error
+	if errors.As(err, &refused) && refused.Code() == codeWorking {
+		s.left = false
+	}
 	s.leaving = s.left
 	s.mu.Unlock()
-	return err
+	return unresolved, err
 }
 
-func (s *session) leave(ctx context.Context, effectsUnresolved bool) error {
+func (s *session) leave(ctx context.Context, effectsUnresolved bool) (bool, error) {
 	if err := s.drain(ctx); err != nil {
-		return err
+		return effectsUnresolved, err
 	}
 	s.mu.Lock()
 	effectsUnresolved = effectsUnresolved || s.unresolved
 	s.mu.Unlock()
 	body, err := json.Marshal(wire.ComputerMemberLeave{EffectsUnresolved: effectsUnresolved})
 	if err != nil {
-		return failure.New(failure.Refused, codeRequest)
+		return effectsUnresolved, failure.New(failure.Refused, codeRequest)
 	}
 	_, err = s.accepted(ctx, methodLeave, body)
-	return err
+	return effectsUnresolved, err
 }
 
 // drain waits until every request but the waiting reads is answered.
@@ -321,13 +328,13 @@ func (s *session) end(why error) {
 		return
 	}
 	s.ended = why
+	close(s.done)
 	for id, entry := range s.pending {
 		delete(s.pending, id)
 		s.unresolved = s.unresolved || entry.operationID != ""
 		entry.reply <- reply{err: why}
 	}
 	_ = s.conn.Close()
-	close(s.done)
 }
 
 // receive reads answers until the connection ends.
@@ -337,7 +344,10 @@ func (s *session) receive() {
 		raw, err := ipc.ReadFrame(s.conn)
 		if err != nil {
 			code := codeTransport
-			if err == ipc.ErrFrame {
+			switch err {
+			case io.EOF:
+				code = codeEnded
+			case ipc.ErrFrame:
 				code = codeViolation
 			}
 			s.end(failure.New(failure.Unknown, code))

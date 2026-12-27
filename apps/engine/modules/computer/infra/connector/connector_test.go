@@ -221,7 +221,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 		t.Fatal("cause", err)
 	}
 	left := make(chan error, 1)
-	go func() { left <- member.Leave(ctx, false) }()
+	go func() { left <- departed(member.Leave(ctx, false)) }()
 	close(p.held)
 	if err := <-left; err != nil {
 		t.Fatal("leave", err)
@@ -229,7 +229,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 	if p.writes != 1 {
 		t.Fatal("writes", p.writes)
 	}
-	kind(t, member.Leave(ctx, false), failure.Refused, endpoint.Token)
+	kind(t, departed(member.Leave(ctx, false)), failure.Refused, endpoint.Token)
 	_, err = member.Call(ctx, list(`{}`))
 	kind(t, err, failure.Refused, endpoint.Token)
 	if err := member.Close(); err != nil {
@@ -258,7 +258,7 @@ func TestTheRealEngineSaysThatAStopArrived(t *testing.T) {
 	if err != nil || answer.Status != "refused" {
 		t.Fatal("a write after a Stop", answer, err)
 	}
-	if err := member.Leave(ctx, false); err != nil {
+	if err := departed(member.Leave(ctx, false)); err != nil {
 		t.Fatal(err)
 	}
 }
