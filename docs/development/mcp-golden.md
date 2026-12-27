@@ -15,6 +15,9 @@ The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 ```sh
 npx vitest run tests/integration/computer/mcp-golden.test.ts
 
+# The engine's own server, built from this tree. The hosted tests run it too.
+npx vitest run tests/integration/computer/mcp-golden-engine.test.ts
+
 # Another server: a JSON array, the command (an absolute path) and its first
 # arguments. The runner appends --launch-contract <file>.
 FAROL_MCP_GOLDEN_SERVER='["/path/to/farol","computer-mcp"]' \

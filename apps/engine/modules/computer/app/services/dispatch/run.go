@@ -78,10 +78,11 @@ func (c *Call) Cancelled() bool { return c.ctx.Err() != nil }
 
 // Run does the call and gives the result of tools/call as JSON, or one of the
 // errors of the tools' port. A panic of the tools outside Run of their work is
-// a problem in the result; an effect that it followed is already counted.
+// a problem in the result, which does not say what became of an effect.
 func (c *Call) Run() (result []byte, err error) {
 	defer func() {
 		if recover() != nil {
+			c.Undelivered()
 			result, err = []byte(problem), nil
 		}
 		if !c.overdue {
@@ -147,7 +148,9 @@ func (c *Call) pass(work capability.ToolWork) *document.Object {
 }
 
 // judge is the last classification: what the client or a Stop overtook has no
-// known outcome, whatever the engine still said.
+// known outcome, whatever the engine still said. That holds for a request that
+// was never written, too: it is too cautious and never wrong, and it is what the
+// JavaScript server says.
 func (c *Call) judge(work capability.ToolWork, attempt capability.ToolAttempt, answer *document.Object, effect capability.ToolEffect, dispatched, cut bool) *document.Object {
 	closing, stopping := c.session.closing()
 	// The engine ends what a Stop overtakes and says so itself: that stands.

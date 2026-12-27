@@ -23,6 +23,7 @@ type owner struct {
 	mu       sync.Mutex
 	scripted map[string][]reply
 	asked    map[string][]*document.Object
+	contexts []context.Context
 	arrived  chan string
 	done     chan struct{}
 }
@@ -45,6 +46,7 @@ func (o *owner) Call(ctx context.Context, call client.MemberCall) (client.Member
 		methodLabels: `{"workspaces":[{"id":"w","label":"Mine"},{"id":"w","label":"Second"}]}`,
 		methodAppend: kept(value), methodFlush: `{"saved":true,"drained":true}`}[call.Method]}
 	o.mu.Lock()
+	o.contexts = append(o.contexts, ctx)
 	o.asked[call.Method] = append(o.asked[call.Method], value.(*document.Object))
 	if script := o.scripted[call.Method]; len(script) > 0 {
 		next, o.scripted[call.Method] = script[0], script[1:]
@@ -124,6 +126,33 @@ func TestAJournalKnowsTheNamesOfTheWorkspaces(t *testing.T) {
 	for _, want := range []string{"Old", "", "Mine"} {
 		if got := j.Label(context.Background(), "w"); got != want {
 			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// A context that ends while its frame is written ends the whole connection, so
+// no deadline of the log may reach the connector.
+func TestAnImpatientCallerLeavesTheRequestToItsOwnEnd(t *testing.T) {
+	o := newOwner()
+	j, _, _ := opened(t, o)
+	ended := make(chan struct{})
+	defer close(ended)
+	o.scripted[methodLabels] = []reply{{hold: ended}}
+	o.scripted[methodFlush] = []reply{{hold: ended}}
+	if got := j.Label(context.Background(), "w"); got != "Mine" {
+		t.Errorf("%q", got)
+	}
+	if _, _, ok := j.Flush(context.Background(), 20*time.Millisecond); ok {
+		t.Error("a log that did not answer was flushed")
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.contexts) != 3 {
+		t.Fatal(len(o.contexts))
+	}
+	for _, ctx := range o.contexts {
+		if _, bounded := ctx.Deadline(); bounded || ctx.Err() != nil {
+			t.Error("the request ends with its caller")
 		}
 	}
 }

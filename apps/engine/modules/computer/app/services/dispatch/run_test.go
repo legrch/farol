@@ -156,6 +156,21 @@ func TestAPanicOfTheToolsIsAProblemAndEndsTheCall(t *testing.T) {
 	}
 }
 
+func TestAPanicAfterAnEffectLeavesItUnresolved(t *testing.T) {
+	session, e, _ := started(t)
+	e.call = func(ctx context.Context, _ []byte) []byte {
+		session.Pass(ctx, &work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object { return said("ok", "") }})
+		panic("secret")
+	}
+	if got := run(session.Enter("tool", nil)); got != problem {
+		t.Fatal(got)
+	}
+	session.Answer()
+	if got := session.Leave(); !got.Unresolved {
+		t.Fatal("nobody was told what became of the effect", got)
+	}
+}
+
 func TestTheGateRefusesWorkOfNoCall(t *testing.T) {
 	session, _, _ := started(t)
 	if got := session.Pass(context.Background(), &work{}); got.Text("status") != statusRefused {
