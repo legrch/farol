@@ -7,6 +7,7 @@ package engine
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -177,10 +178,18 @@ func (fx *fixture) journals(t *testing.T, text string) bool {
 	t.Helper()
 	found := false
 	must(t, filepath.WalkDir(filepath.Join(fx.profile, "chat"), func(path string, entry fs.DirEntry, err error) error {
+		// The engine writes meanwhile: a file listed a moment ago may have its
+		// final name by now, under which the next look finds it.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
 		content, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		found = found || bytes.Contains(content, []byte(text))
 		return err
 	}))
