@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"io"
 	"math"
@@ -275,11 +274,7 @@ func (l *Live) Closure(ctx context.Context, observer ProcessObserver) (updater.C
 		if err := v.verifyClosed(ctx, state); err != nil {
 			return err
 		}
-		proof = updater.Closure{
-			Desktop:     release.HelperSelfIdentity{PID: int64(expected.PID), ProcessStart: expected.ProcessStart},
-			Receipt:     release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: expected.StartedAt, LastQuitSHA256: expected.LastQuitSHA256, StateIdentity: release.HelperIdentity(expected.StateIdentity)},
-			ProcessGone: true, MarkerAbsent: true, Drained: true,
-		}
+		proof = confirmedClosure(expected)
 		return nil
 	})
 	if err != nil {
