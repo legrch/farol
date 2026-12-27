@@ -22,12 +22,12 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
-// lifetime-frame.json holds what bindingFrame of
-// src/modules/release/infra/native/lifetime.ts wrote for the launch below.
-//
 // fionread is FIONREAD of <sys/filio.h>, which x/sys/unix does not name here.
 const fionread = 0x4004667f
 
+// lifetime-frame.json holds what bindingFrame of
+// src/modules/release/infra/native/lifetime.ts wrote for the launch below.
+//
 //go:embed testdata/lifetime-frame.json
 var desktopFrame []byte
 
