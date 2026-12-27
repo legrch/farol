@@ -270,3 +270,32 @@ func TestOutcomesAreToldInTheOrderTheyCame(t *testing.T) {
 		}
 	}
 }
+
+// The connection is told when nobody waits any more, so that a request which is
+// still waiting to be written is not sent.
+func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
+	session, e, _ := started(t)
+	call := session.Enter("tool", nil)
+	out := make(chan string, 1)
+	go func() {
+		// The tool reaches the connection with the context of its work.
+		out <- string(shown(session.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+			_, _ = e.session.Member.Call(ctx, client.MemberCall{Method: "one"})
+			return said("ok", "")
+		}})))
+	}()
+	asked := <-e.requests
+	select {
+	case <-asked.Withdrawn:
+		t.Fatal("withdrawn before the cancellation")
+	default:
+	}
+	call.Cancel()
+	select {
+	case <-asked.Withdrawn:
+	case <-time.After(20 * time.Second):
+		t.Fatal("not withdrawn")
+	}
+	close(asked.returns)
+	<-out
+}

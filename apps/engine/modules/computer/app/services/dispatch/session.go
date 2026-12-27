@@ -257,6 +257,8 @@ func (t tracked) Call(ctx context.Context, asked client.MemberCall) (client.Memb
 		// A call that asks again has no outcome yet.
 		t.session.forget(call)
 		asked.Arrived = func() { t.session.arrive(call) }
+		// A call that is cancelled while it waits to be written is not sent.
+		asked.Withdrawn = call.ctx.Done()
 	}
 	return t.Member.Call(ctx, asked)
 }

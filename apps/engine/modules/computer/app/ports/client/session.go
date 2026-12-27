@@ -65,6 +65,9 @@ type MemberCall struct {
 	Method      string
 	OperationID string
 	Body        []byte
+	// Withdrawn, where set and closed, withdraws a request that was not written
+	// yet: it is refused as cancelled. It has no effect afterwards.
+	Withdrawn <-chan struct{}
 	// Arrived, where set, is called when the outcome of a request that was sent
 	// is here: for one request after the other, in the order the outcomes came,
 	// and before its Call returns. It must not wait or use the connection.

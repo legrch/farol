@@ -32,6 +32,9 @@ const (
 	// not given up while the engine may still answer.
 	leaseTime   = 18 * time.Second
 	longestTime = 30 * time.Second
+	// turnTime is how long a request waits for one that is being written. A peer
+	// that reads takes a frame far sooner.
+	turnTime = 250 * time.Millisecond
 )
 
 // journalPrefix begins the methods of the operations log.
@@ -87,6 +90,8 @@ type pending struct {
 	settled chan struct{}
 	// arrived, where set, is told of the reply first.
 	arrived func()
+	// withdrawn, once closed, keeps a request that is not written from being so.
+	withdrawn <-chan struct{}
 }
 
 func newPending(method, operationID string) *pending {
@@ -157,7 +162,7 @@ func (s *session) Call(ctx context.Context, call client.MemberCall) (client.Memb
 		return client.MemberAnswer{}, failure.New(failure.Refused, codeRequest)
 	}
 	entry := newPending(call.Method, call.OperationID)
-	entry.arrived = call.Arrived
+	entry.arrived, entry.withdrawn = call.Arrived, call.Withdrawn
 	if err := s.send(ctx, entry, call.Body); err != nil {
 		return client.MemberAnswer{}, err
 	}

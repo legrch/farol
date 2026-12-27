@@ -124,6 +124,7 @@ func TestNothingIsSentAgain(t *testing.T) {
 		{failure.Unavailable, "backpressure", "refused", "refused", "refused"},
 		{failure.Refused, "connector_member_left", "refused", "refused", "refused"},
 		{failure.Refused, "invalid_request", "refused", "refused", "refused"},
+		{failure.Refused, "connector_call_cancelled", "refused", "refused", "refused"},
 		{failure.Refused, "duplicate_operation_id", "unknown", "unknown", "unknown"},
 		{failure.Unknown, "connector_transport_ended", "unknown", "unknown", "unknown"},
 		{failure.Unknown, "connector_protocol_violation", "unknown", "unknown", "unknown"},
@@ -136,6 +137,11 @@ func TestNothingIsSentAgain(t *testing.T) {
 			raw, err := s.Call(context.Background(), tool, []byte(call[0]))
 			if err != nil || !strings.Contains(string(raw), `"status":"`+call[1]+`"`) || len(s.engine.asked) != 1 {
 				t.Errorf("%s %s: %s %v", tool, test.code, raw, err)
+			}
+			// The first one may be running: nothing tells the caller to repeat it
+			// under another operation ID.
+			if test.code == "duplicate_operation_id" && strings.Contains(string(raw), "needs a new operationId") {
+				t.Errorf("%s advises a repeat: %s", tool, raw)
 			}
 		}
 	}

@@ -71,7 +71,7 @@ func (a *attempt) send(ctx context.Context, method, operationID string, body *do
 			out.status, out.unsent = "unavailable", true
 		case failure.Refused:
 			out.status = "refused"
-			out.unsent = out.code == "invalid_request" || out.code == "connector_member_left"
+			out.unsent = out.code == "invalid_request" || out.code == "connector_member_left" || out.code == "connector_call_cancelled"
 		}
 		return response.Reply{}, out
 	}

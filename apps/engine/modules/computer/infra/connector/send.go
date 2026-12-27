@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -19,10 +20,10 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	}
 	select {
 	case s.turn <- struct{}{}:
-	case <-ctx.Done():
-		return cancelled()
-	case <-s.done:
-		return failure.New(failure.Unavailable, codeUnavailable)
+	default:
+		if err := s.queued(ctx, entry); err != nil {
+			return err
+		}
 	}
 	defer func() { <-s.turn }()
 	if s.sequence == ^uint64(0) {
@@ -35,7 +36,7 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	if entry.operationID != "" {
 		request.Params.OperationId = &entry.operationID
 	}
-	encoded, err := json.Marshal(request)
+	encoded, err := compact(request)
 	if err != nil || len(encoded) > ipc.MaxFrameBytes || wire.Validate("Request", encoded) != nil {
 		return failure.New(failure.Refused, codeRequest)
 	}
@@ -64,6 +65,35 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	return nil
 }
 
+// queued waits, but not for long, while another request is written: a peer that
+// does not read must not hold up every caller. Nothing of this one is sent.
+func (s *session) queued(ctx context.Context, entry *pending) error {
+	due, stop := s.timers.Timer(turnTime)
+	defer stop()
+	select {
+	case s.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return failure.Wrap(failure.Refused, codeCancelled, ctx.Err())
+	case <-entry.withdrawn:
+		return failure.New(failure.Refused, codeCancelled)
+	case <-s.done:
+		return failure.New(failure.Unavailable, codeUnavailable)
+	case <-due:
+		return failure.New(failure.Unavailable, codeBusy)
+	}
+}
+
+// compact writes a value without the escapes for HTML: the engine bounds a body
+// by its bytes, so it gets those that the caller counted.
+func compact(value any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), err
+}
+
 // admit registers a request that is about to be written.
 func (s *session) admit(ctx context.Context, id string, entry *pending) error {
 	s.mu.Lock()
@@ -75,15 +105,24 @@ func (s *session) admit(ctx context.Context, id string, entry *pending) error {
 		return failure.New(failure.Unavailable, codeUnavailable)
 	case s.left, s.leaving && entry.method != methodLeave:
 		return failure.New(failure.Refused, codeLeft)
-	case len(s.pending) >= unanswered:
-		return failure.New(failure.Unavailable, codeBusy)
 	}
+	// Before the limit: whoever is told that there is no room may try again under
+	// a new operation ID, which repeats an effect that is still under way.
 	if entry.operationID != "" {
 		for _, other := range s.pending {
 			if other.operationID == entry.operationID {
 				return failure.New(failure.Refused, codeDuplicate)
 			}
 		}
+	}
+	if len(s.pending) >= unanswered {
+		return failure.New(failure.Unavailable, codeBusy)
+	}
+	// Asked last: from here on the request is written.
+	select {
+	case <-entry.withdrawn:
+		return failure.New(failure.Refused, codeCancelled)
+	default:
 	}
 	s.pending[id] = entry
 	s.left = s.left || entry.method == methodLeave
