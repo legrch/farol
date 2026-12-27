@@ -1,0 +1,2979 @@
+{
+  "input": [
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "clientInfo": { "name": "golden", "version": "1" }
+        }
+      }
+    },
+    { "line": { "jsonrpc": "2.0", "method": "notifications/initialized" } },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": { "name": "computer_connection_status", "arguments": {} }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_connection_status",
+          "arguments": { "checkId": "00000000-0000-4000-8000-000000000001" }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "farol_connector_verify_catalogue",
+          "arguments": { "challenge": "synthetic-challenge" }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "farol_connector_verify",
+          "arguments": {
+            "challenge": "synthetic-challenge",
+            "workspaceId": "workspace"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": { "name": "computer_workspace_catalogue", "arguments": {} }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_bootstrap",
+          "arguments": { "workspaceId": "workspace", "relativeDirectory": "." }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_list",
+          "arguments": { "workspaceId": "workspace", "relativePath": "." }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_read",
+          "arguments": { "workspaceId": "workspace", "relativePath": "a.ts" }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_read",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "offset": 0,
+            "length": 10
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_search",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": ".",
+            "pattern": "needle"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_diagnostic_read",
+          "arguments": {
+            "requestId": "00000000-0000-4000-8000-000000000002",
+            "workspaceId": "workspace",
+            "relativePath": "a.ts"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_write",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "write-1",
+            "content": "x",
+            "expectedSha256": null
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_edit",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "edit-1",
+            "expectedSha256": "<RUN:a:64>",
+            "edits": [{ "oldText": "a", "newText": "b" }]
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_remove",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "remove-1",
+            "expectedSha256": "<RUN:a:64>"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_mutation_read",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "write-1"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_shell_start",
+          "arguments": {
+            "operationId": "command-1",
+            "workspaceId": "workspace",
+            "relativeCwd": ".",
+            "command": "true",
+            "write": false
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_shell_read",
+          "arguments": { "operationId": "command-1", "handle": "process-1" }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_shell_cancel",
+          "arguments": {
+            "operationId": "command-1",
+            "handle": "process-1",
+            "cancelOperationId": "cancel-1"
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": { "name": "codex_selected_thread_read", "arguments": {} }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 21,
+        "method": "tools/call",
+        "params": {
+          "name": "codex_selected_thread_read",
+          "arguments": { "includeResult": true }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 22,
+        "method": "tools/call",
+        "params": { "name": "coding_project_list", "arguments": {} }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 23,
+        "method": "tools/call",
+        "params": { "name": "coding_task_list", "arguments": { "limit": 10 } }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 24,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_status",
+          "arguments": {
+            "taskId": "t-000000000000000000000001",
+            "includeEvidence": true,
+            "includeResult": true
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 25,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_operation_read",
+          "arguments": { "operationId": "00000000-0000-4000-8000-000000000003" }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 26,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_create",
+          "arguments": {
+            "operationId": "00000000-0000-4000-8000-000000000003",
+            "projectId": "project",
+            "expectedRevision": "0123456789abcdef0123456789abcdef01234567",
+            "message": "Synthetic task."
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 27,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_message",
+          "arguments": {
+            "operationId": "00000000-0000-4000-8000-000000000004",
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1",
+            "message": "Synthetic correction."
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 28,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_continue",
+          "arguments": {
+            "operationId": "00000000-0000-4000-8000-000000000005",
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1",
+            "message": "Synthetic next step."
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "method": "tools/call",
+        "params": {
+          "name": "coding_task_stop",
+          "arguments": {
+            "operationId": "00000000-0000-4000-8000-000000000006",
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1"
+          }
+        }
+      }
+    },
+    { "do": "end stdin" }
+  ],
+  "socket": [
+    {
+      "from": "server",
+      "frame": {
+        "binding": {
+          "buildId": "build",
+          "profileId": "profile",
+          "backendGeneration": "backend",
+          "runtimeId": "runtime",
+          "connectorGeneration": "1"
+        },
+        "token": "<TOKEN>"
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "buildId": "build",
+        "profileId": "profile",
+        "backendGeneration": "backend",
+        "runtimeId": "runtime",
+        "connectorGeneration": "1"
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_1>",
+        "method": "core.handshake",
+        "params": {
+          "body": {
+            "protocolMajor": 2,
+            "protocolMinor": 0,
+            "buildId": "build",
+            "profileId": "profile"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_1>",
+        "result": {
+          "requestId": "<WIRE_1>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {
+            "protocolMajor": 2,
+            "protocolMinor": 0,
+            "maxFrameBytes": 1048576,
+            "buildId": "build",
+            "profileId": "profile",
+            "backendGeneration": "backend",
+            "capabilities": [
+              "operation.log.append",
+              "operation.log.labels",
+              "operation.log.flush",
+              "computer.workspace.write",
+              "computer.workspace.edit",
+              "computer.workspace.mutation.read",
+              "computer.workspace.remove",
+              "computer.process.start",
+              "computer.process.read",
+              "computer.process.cancel",
+              "computer.connector.verification",
+              "operation.log.lookup",
+              "task.codex.selected.read",
+              "task.handoff.catalogue",
+              "task.handoff.list",
+              "task.handoff.status",
+              "task.handoff.result",
+              "task.handoff.operation",
+              "task.handoff.create",
+              "task.handoff.message",
+              "task.handoff.continue",
+              "task.handoff.stop"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_2>",
+        "method": "computer.member.join",
+        "params": {
+          "body": { "digest": "<LAUNCH_SHA256>" },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_2>",
+        "result": {
+          "requestId": "<WIRE_2>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {}
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_3>",
+        "method": "operation.log.labels",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_3>",
+        "result": {
+          "requestId": "<WIRE_3>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": { "workspaces": [], "saved": true }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_4>",
+        "method": "computer.member.observe",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_5>",
+        "method": "computer.connector.verification",
+        "params": {
+          "body": {
+            "binding": {
+              "buildId": "build",
+              "profileId": "profile",
+              "backendGeneration": "backend",
+              "runtimeId": "runtime",
+              "connectorGeneration": "1"
+            }
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_5>",
+        "result": {
+          "requestId": "<WIRE_5>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_6>",
+        "method": "computer.connector.verification",
+        "params": {
+          "body": {
+            "binding": {
+              "buildId": "build",
+              "profileId": "profile",
+              "backendGeneration": "backend",
+              "runtimeId": "runtime",
+              "connectorGeneration": "1"
+            },
+            "checkId": "00000000-0000-4000-8000-000000000001"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_6>",
+        "result": {
+          "requestId": "<WIRE_6>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_7>",
+        "method": "computer.connector.catalogueverify",
+        "params": {
+          "body": { "challenge": "synthetic-challenge", "callId": "<UUID_1>" },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_7>",
+        "result": {
+          "requestId": "<WIRE_7>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_8>",
+        "method": "computer.connector.verify",
+        "params": {
+          "body": {
+            "challenge": "synthetic-challenge",
+            "workspaceId": "workspace",
+            "callId": "<UUID_2>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_8>",
+        "result": {
+          "requestId": "<WIRE_8>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_9>",
+        "method": "computer.workspace.catalogue",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_3>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_9>",
+        "result": {
+          "requestId": "<WIRE_9>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_10>",
+        "method": "computer.workspace.bootstrap",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_4>",
+            "workspaceId": "workspace",
+            "relativeDirectory": "."
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_10>",
+        "result": {
+          "requestId": "<WIRE_10>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_11>",
+        "method": "computer.workspace.list",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_5>",
+            "workspaceId": "workspace",
+            "relativePath": "."
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_11>",
+        "result": {
+          "requestId": "<WIRE_11>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_12>",
+        "method": "computer.workspace.read",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_6>",
+            "workspaceId": "workspace",
+            "relativePath": "a.ts"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_12>",
+        "result": {
+          "requestId": "<WIRE_12>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_PATH_REFUSED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_13>",
+        "method": "computer.workspace.read",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_7>",
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "range": { "offset": "0", "length": 10 }
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_13>",
+        "result": {
+          "requestId": "<WIRE_13>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_PATH_REFUSED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_14>",
+        "method": "computer.workspace.search",
+        "params": {
+          "body": {
+            "ownerId": "owner",
+            "sessionId": "session",
+            "taskId": "task",
+            "taskEpoch": "1",
+            "participantId": "participant",
+            "turnId": "turn",
+            "generation": "1",
+            "callId": "<UUID_8>",
+            "workspaceId": "workspace",
+            "relativePath": ".",
+            "pattern": "needle"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_14>",
+        "result": {
+          "requestId": "<WIRE_14>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_INVALID_REQUEST"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_15>",
+        "method": "operation.log.flush",
+        "params": {
+          "body": { "writer": "<TIME>-<UUID_9>" },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_15>",
+        "result": {
+          "requestId": "<WIRE_15>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": { "saved": true, "drained": true }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_16>",
+        "method": "operation.log.lookup",
+        "params": {
+          "body": {
+            "writer": "<TIME>-<UUID_9>",
+            "diagnostics": {
+              "unmappedCodes": 0,
+              "rejectedMetadata": 0,
+              "recentRejections": [],
+              "writeFailures": 0,
+              "droppedEntries": 0,
+              "unrecordedUncertainEntries": 0
+            },
+            "requestId": "00000000-0000-4000-8000-000000000002",
+            "read": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1",
+              "callId": "<UUID_10>",
+              "workspaceId": "workspace",
+              "relativePath": "a.ts"
+            }
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_16>",
+        "result": {
+          "requestId": "<WIRE_16>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_17>",
+        "method": "computer.workspace.write",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "content": "x",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_11>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_17>",
+        "result": {
+          "requestId": "<WIRE_17>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1",
+          "status": "refused",
+          "code": "WORKSPACE_MUTATION_CONFLICT"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_18>",
+        "method": "computer.workspace.edit",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "edits": [{ "oldText": "a", "newText": "b" }],
+            "expectedSHA256": "<RUN:a:64>",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_12>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "edit-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_18>",
+        "result": {
+          "requestId": "<WIRE_18>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "edit-1",
+          "status": "refused",
+          "code": "WORKSPACE_EDIT_NO_MATCH"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_19>",
+        "method": "computer.workspace.remove",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "expectedSHA256": "<RUN:a:64>",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_13>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_19>",
+        "result": {
+          "requestId": "<WIRE_19>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1",
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_20>",
+        "method": "computer.workspace.mutation.read",
+        "params": {
+          "body": {
+            "operationId": "write-1",
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_14>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_20>",
+        "result": {
+          "requestId": "<WIRE_20>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_21>",
+        "method": "computer.process.start",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativeCwd": ".",
+            "command": "true",
+            "write": false,
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_15>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "command-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_21>",
+        "result": {
+          "requestId": "<WIRE_21>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "command-1",
+          "status": "refused",
+          "code": "AUTHORITY_COMMAND_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_22>",
+        "method": "computer.process.read",
+        "params": {
+          "body": {
+            "operationId": "command-1",
+            "handle": "process-1",
+            "stdoutOffset": "0",
+            "stderrOffset": "0",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_16>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_22>",
+        "result": {
+          "requestId": "<WIRE_22>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_23>",
+        "method": "computer.process.cancel",
+        "params": {
+          "body": {
+            "operationId": "command-1",
+            "handle": "process-1",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_17>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "cancel-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_23>",
+        "result": {
+          "requestId": "<WIRE_23>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "cancel-1",
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_24>",
+        "method": "task.codex.selected.read",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_24>",
+        "result": {
+          "requestId": "<WIRE_24>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_25>",
+        "method": "task.codex.selected.read",
+        "params": {
+          "body": { "includeResult": true },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_25>",
+        "result": {
+          "requestId": "<WIRE_25>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_26>",
+        "method": "task.handoff.catalogue",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_26>",
+        "result": {
+          "requestId": "<WIRE_26>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_27>",
+        "method": "task.handoff.list",
+        "params": {
+          "body": { "limit": 10 },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_27>",
+        "result": {
+          "requestId": "<WIRE_27>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_28>",
+        "method": "task.handoff.status",
+        "params": {
+          "body": {
+            "taskId": "t-000000000000000000000001",
+            "includeEvidence": true
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_28>",
+        "result": {
+          "requestId": "<WIRE_28>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_29>",
+        "method": "task.handoff.operation",
+        "params": {
+          "body": { "operationId": "00000000-0000-4000-8000-000000000003" },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_29>",
+        "result": {
+          "requestId": "<WIRE_29>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_30>",
+        "method": "task.handoff.create",
+        "params": {
+          "body": {
+            "projectId": "project",
+            "expectedRevision": "0123456789abcdef0123456789abcdef01234567",
+            "message": "Synthetic task.",
+            "deadlineMillis": "<DEADLINE>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000003"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_30>",
+        "result": {
+          "requestId": "<WIRE_30>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "status": "refused",
+          "code": "TASK_PROJECT_BUSY"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_31>",
+        "method": "task.handoff.message",
+        "params": {
+          "body": {
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1",
+            "message": "Synthetic correction.",
+            "deadlineMillis": "<DEADLINE>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_31>",
+        "result": {
+          "requestId": "<WIRE_31>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000004",
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_32>",
+        "method": "task.handoff.continue",
+        "params": {
+          "body": {
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1",
+            "message": "Synthetic next step.",
+            "deadlineMillis": "<DEADLINE>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_32>",
+        "result": {
+          "requestId": "<WIRE_32>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000005",
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_33>",
+        "method": "task.handoff.stop",
+        "params": {
+          "body": {
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "dispatch-1",
+            "deadlineMillis": "<DEADLINE>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000006"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_33>",
+        "result": {
+          "requestId": "<WIRE_33>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000006",
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_34>",
+        "method": "operation.log.flush",
+        "params": {
+          "body": { "writer": "<TIME>-<UUID_9>", "closing": true },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_34>",
+        "result": {
+          "requestId": "<WIRE_34>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": { "saved": true, "drained": true }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_35>",
+        "method": "computer.member.leave",
+        "params": {
+          "body": { "effectsUnresolved": false },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_35>",
+        "result": {
+          "requestId": "<WIRE_35>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {}
+        }
+      }
+    }
+  ],
+  "log": [
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_connection_status",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_18>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_connection_status",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_18>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_connection_status",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_19>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_connection_status",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_19>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "farol_connector_verify_catalogue",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_20>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "farol_connector_verify_catalogue",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_20>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "farol_connector_verify",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_21>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "farol_connector_verify",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_21>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_catalogue",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_22>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_catalogue",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_22>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_bootstrap",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_23>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_bootstrap",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_23>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_list",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_24>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_list",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_24>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": { "relativePath": "a.ts" },
+        "requestId": "<UUID_6>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_25>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": { "relativePath": "a.ts" },
+        "requestId": "<UUID_6>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "WORKSPACE_PATH_REFUSED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_25>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": { "relativePath": "a.ts" },
+        "requestId": "<UUID_7>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_26>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": { "relativePath": "a.ts" },
+        "requestId": "<UUID_7>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "WORKSPACE_PATH_REFUSED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_26>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_search",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_27>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_search",
+        "target": { "relativePath": "." },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "WORKSPACE_INVALID_REQUEST", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_27>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_diagnostic_read",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_28>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_diagnostic_read",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_28>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_write",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_29>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_write",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": {
+            "code": "WORKSPACE_MUTATION_CONFLICT",
+            "status": "refused"
+          }
+        },
+        "lifecycle": { "id": "<UUID_29>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_edit",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_30>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_edit",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "WORKSPACE_EDIT_NO_MATCH", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_30>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_remove",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_31>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_remove",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_31>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_mutation_read",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_32>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_mutation_read",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_32>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": { "relativePath": ".", "command": "other" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_33>", "phase": "started" },
+        "execution": {
+          "operationRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "subjectRef": null,
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": { "relativePath": ".", "command": "other" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_COMMAND_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_33>", "phase": "observed" },
+        "execution": {
+          "operationRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "subjectRef": null,
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_read",
+        "target": { "handle": "unrecognized", "start": "unknown" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_34>", "phase": "started" },
+        "execution": {
+          "operationRef": null,
+          "subjectRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_read",
+        "target": { "handle": "unrecognized", "start": "unknown" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_34>", "phase": "observed" },
+        "execution": {
+          "operationRef": null,
+          "subjectRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": { "handle": "unrecognized", "start": "unknown" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_35>", "phase": "started" },
+        "execution": {
+          "operationRef": {
+            "owner": "computer.process",
+            "operationId": "cancel-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "subjectRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": { "handle": "unrecognized", "start": "unknown" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_35>", "phase": "observed" },
+        "execution": {
+          "operationRef": {
+            "owner": "computer.process",
+            "operationId": "cancel-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "subjectRef": {
+            "owner": "computer.process",
+            "operationId": "command-1",
+            "buildId": "build",
+            "runtimeId": "runtime",
+            "backendGeneration": "backend",
+            "binding": "requested"
+          },
+          "requestedAt": "<TIME>"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": "Codex",
+        "kind": "codex_selected_thread_read",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_36>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "Codex",
+        "kind": "codex_selected_thread_read",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": {
+            "code": "selected_codex_read_unavailable",
+            "status": "refused"
+          }
+        },
+        "lifecycle": { "id": "<UUID_36>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "Codex",
+        "kind": "codex_selected_thread_read",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_37>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "Codex",
+        "kind": "codex_selected_thread_read",
+        "target": {},
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": {
+            "code": "selected_codex_read_unavailable",
+            "status": "refused"
+          }
+        },
+        "lifecycle": { "id": "<UUID_37>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
+        "target": {},
+        "requestId": "<UUID_38>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_39>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
+        "target": {},
+        "requestId": "<UUID_38>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_39>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_list",
+        "target": {},
+        "requestId": "<UUID_40>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_41>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_list",
+        "target": {},
+        "requestId": "<UUID_40>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_41>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_status",
+        "target": {},
+        "requestId": "<UUID_42>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_43>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_status",
+        "target": {},
+        "requestId": "<UUID_42>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_43>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_operation_read",
+        "target": {},
+        "requestId": "<UUID_44>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_45>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_operation_read",
+        "target": {},
+        "requestId": "<UUID_44>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_45>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_create",
+        "target": {},
+        "requestId": "<UUID_46>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_47>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_create",
+        "target": {},
+        "requestId": "<UUID_46>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "TASK_PROJECT_BUSY", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_47>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_message",
+        "target": {},
+        "requestId": "<UUID_48>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_49>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_message",
+        "target": {},
+        "requestId": "<UUID_48>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_49>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_continue",
+        "target": {},
+        "requestId": "<UUID_50>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_51>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_continue",
+        "target": {},
+        "requestId": "<UUID_50>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_51>", "phase": "observed" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_stop",
+        "target": {},
+        "requestId": "<UUID_52>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_53>", "phase": "started" }
+      }
+    },
+    {
+      "event": {
+        "source": "ChatGPT",
+        "kind": "coding_task_stop",
+        "target": {},
+        "requestId": "<UUID_52>",
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": { "code": "AUTHORITY_PATH_DENIED", "status": "refused" }
+        },
+        "lifecycle": { "id": "<UUID_53>", "phase": "observed" }
+      }
+    }
+  ],
+  "output": [
+    {
+      "result": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": { "tools": { "listChanged": true } },
+        "serverInfo": { "name": "farol-computer", "version": "0.1.0-preview.0" }
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_54>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_54>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 2
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_55>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_55>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 3
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_1>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 4
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_2>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_2>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 5
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_3>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_3>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 6
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_4>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_4>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 7
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_5>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_5>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 8
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_6>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"WORKSPACE_PATH_REFUSED\",\"retry\":\"never\",\"message\":\"Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_6>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_PATH_REFUSED",
+          "retry": "never",
+          "message": "Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 9
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_7>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"WORKSPACE_PATH_REFUSED\",\"retry\":\"never\",\"message\":\"Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_7>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_PATH_REFUSED",
+          "retry": "never",
+          "message": "Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 10
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_8>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"WORKSPACE_INVALID_REQUEST\",\"retry\":\"never\",\"message\":\"The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\\\t] for \\\\d, \\\\w, \\\\s, drop \\\\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_8>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "WORKSPACE_INVALID_REQUEST",
+          "retry": "never",
+          "message": "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 11
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_56>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_56>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 12
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_11>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"write-1\",\"code\":\"WORKSPACE_MUTATION_CONFLICT\",\"retry\":\"never\",\"message\":\"This call changed nothing. The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change. A new attempt needs a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_11>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1",
+          "code": "WORKSPACE_MUTATION_CONFLICT",
+          "retry": "never",
+          "message": "This call changed nothing. The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change. A new attempt needs a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 13
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_12>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"edit-1\",\"code\":\"WORKSPACE_EDIT_NO_MATCH\",\"retry\":\"never\",\"message\":\"This call changed nothing. An oldText is not in the file as written. Read it again and copy the text. A new attempt needs a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_12>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "edit-1",
+          "code": "WORKSPACE_EDIT_NO_MATCH",
+          "retry": "never",
+          "message": "This call changed nothing. An oldText is not in the file as written. Read it again and copy the text. A new attempt needs a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 14
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_13>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"remove-1\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_13>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 15
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_14>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"write-1\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This says nothing about whether that change was made. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_14>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This says nothing about whether that change was made. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 16
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_15>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"command-1\",\"code\":\"AUTHORITY_COMMAND_DENIED\",\"retry\":\"never\",\"message\":\"This call started nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_15>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "command-1",
+          "code": "AUTHORITY_COMMAND_DENIED",
+          "retry": "never",
+          "message": "This call started nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 17
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_16>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"command-1\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This says nothing about what the command did. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_16>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "command-1",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This says nothing about what the command did. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 18
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_17>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"command-1\",\"cancelOperationId\":\"cancel-1\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call cancelled nothing. Read the command with computer_shell_read for how it stands. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_17>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "command-1",
+          "cancelOperationId": "cancel-1",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 19
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_57>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"selected_codex_read_unavailable\",\"retry\":\"never\",\"message\":\"The selected Codex turn cannot be read now: ask the owner.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_57>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "selected_codex_read_unavailable",
+          "retry": "never",
+          "message": "The selected Codex turn cannot be read now: ask the owner."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 20
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"<UUID_58>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"selected_codex_read_unavailable\",\"retry\":\"never\",\"message\":\"The selected Codex turn cannot be read now: ask the owner.\"}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "<UUID_58>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "refused",
+          "code": "selected_codex_read_unavailable",
+          "retry": "never",
+          "message": "The selected Codex turn cannot be read now: ask the owner."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 21
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_38>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_38>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 22
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_40>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_40>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 23
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_42>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_42>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 24
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_44>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This says nothing about what became of that request. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_44>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This says nothing about what became of that request. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 25
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_46>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"code\":\"TASK_PROJECT_BUSY\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. A task already works in this folder, or in one inside or around it: see it with coding_task_list. A new request needs a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_46>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "code": "TASK_PROJECT_BUSY",
+          "retry": "never",
+          "message": "This call did not do what was asked. A task already works in this folder, or in one inside or around it: see it with coding_task_list. A new request needs a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 26
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_48>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000004\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_48>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000004",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call did not do what was asked. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 27
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_50>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000005\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_50>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000005",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call did not do what was asked. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 28
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_52>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000006\",\"code\":\"AUTHORITY_PATH_DENIED\",\"retry\":\"never\",\"message\":\"This call did not stop the turn. Read coding_task_status before any other request. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_52>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000006",
+          "code": "AUTHORITY_PATH_DENIED",
+          "retry": "never",
+          "message": "This call did not stop the turn. Read coding_task_status before any other request. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 29
+    }
+  ],
+  "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+  "exit": { "code": 0, "signal": null }
+}
