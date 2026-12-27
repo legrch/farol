@@ -88,6 +88,7 @@ func commandTable() (command.Table, error) {
 		deferred(updatercommand.NewClosed, container.ReleaseClosedHelper),
 		deferred(updatercommand.NewOwned, container.ReleaseOwnedHelper),
 		deferred(updatercommand.NewLive, container.ReleaseLiveHelper),
+		deferred(updatercommand.NewInstallation, func() updatercommand.InstallationDependencies { return container.ReleaseInstallation(BuildID) }),
 		deferred(recoverycommand.NewDiscover, preservation),
 		deferred(recoverycommand.NewObserve, preservation),
 		deferred(recoverycommand.NewPreserve, preservation),

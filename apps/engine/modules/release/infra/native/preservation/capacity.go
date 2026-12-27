@@ -3,6 +3,7 @@
 package preservation
 
 import (
+	"errors"
 	"math"
 	"os"
 
@@ -54,9 +55,11 @@ func preflightSpace(parent *os.File, expected unix.Stat_t, b budget) error {
 	var before, after unix.Stat_t
 	var space unix.Statfs_t
 	if unix.Fstat(fd, &before) != nil || !capacityParent(before, expected) ||
-		unix.Fstatfs(fd, &space) != nil || capacityEnough(uint64(space.Bsize), uint64(space.Bavail), b) != nil ||
-		unix.Fstat(fd, &after) != nil || !capacityParent(after, expected) {
+		unix.Fstatfs(fd, &space) != nil || unix.Fstat(fd, &after) != nil || !capacityParent(after, expected) {
 		return errInventory
+	}
+	if capacityEnough(uint64(space.Bsize), uint64(space.Bavail), b) != nil {
+		return errors.Join(errInventory, unix.ENOSPC)
 	}
 	return nil
 }

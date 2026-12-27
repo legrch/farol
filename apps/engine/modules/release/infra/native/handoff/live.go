@@ -91,6 +91,52 @@ func (l *Live) CaptureMarker(ctx context.Context) error {
 	}, func() { l.state.captured = true })
 }
 
+// Started is the start of the desktop as its captured marker has it.
+func (l *Live) Started() string { return l.state.started }
+
+// Running reads whom the run marker names, 0 without a marker, and the digest of
+// the last quit receipt, empty without one. It proves neither to be true.
+func Running(ctx context.Context, state *os.File) (pid int, receipt string, err error) {
+	if err := canceled(ctx); err != nil {
+		return 0, "", err
+	}
+	if state == nil {
+		return 0, "", ErrDependency
+	}
+	raw, err := native(ctx).conn(state)
+	if err != nil {
+		return 0, "", nativeFailure(ctx, ErrDescriptor, err)
+	}
+	var observed error
+	err = raw.Control(func(fd uintptr) { pid, receipt, observed = running(ctx, int(fd)) })
+	if err != nil {
+		return 0, "", nativeFailure(ctx, ErrDescriptor, err, observed)
+	}
+	return pid, receipt, observed
+}
+
+func running(ctx context.Context, state int) (pid int, receipt string, err error) {
+	if _, present, err := named(ctx, state, "running.json", ErrRunningMarker); err != nil || !present {
+		return 0, "", err
+	}
+	data, err := readRecord(ctx, state, "running.json", 4096)
+	if err != nil {
+		return 0, "", err
+	}
+	fields, err := recordFields(data)
+	if err != nil || json.Unmarshal(fields["pid"], &pid) != nil || pid <= 1 {
+		return 0, "", errRunMarkerMismatch
+	}
+	if _, present, err := named(ctx, state, "last-quit.json", ErrQuitChanged); err != nil || !present {
+		return pid, "", err
+	}
+	if data, err = readQuit(ctx, state); err != nil {
+		return 0, "", err
+	}
+	sum := sha256.Sum256(data)
+	return pid, hex.EncodeToString(sum[:]), nil
+}
+
 func liveMarker(data []byte, expectedPID int, expectedStart string) (string, error) {
 	fields, err := recordFields(data)
 	if err != nil || len(fields) != 5 || !bytes.Equal(bytes.TrimSpace(fields["schema"]), []byte("1")) {

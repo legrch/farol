@@ -1,242 +1,175 @@
-//go:build darwin || linux
-
 package updater
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
-	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/legrch/netgex/command"
-	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/pkg/pipe"
-	"github.com/legrch/farol/pkg/profile"
 )
 
-const InstallationName = "apply-closed-release"
+const (
+	InstallationName = "apply-closed-release"
 
-// InstallationFiles are borrowed only during Apply, in the same order as
-// the trusted launcher's descriptors 4-7. The JSON input arrives on fd3.
-// These are separate from the internal helper's channels and lifetime locks.
-type InstallationFiles struct {
-	Application, Metadata, Private, Recovery *os.File
-}
+	installationUsage = "usage: farol-backend " + InstallationName + ` --input <absolute JSON file> --sha256 <its digest>
 
-// InstallationDependencies represents one invocation. Wrapping a copy in
-// another command cannot reopen its descriptors after any refusal.
+Replaces the installed Farol of this user with the package that holds this very
+program. An open Farol gets one normal Quit. Farol is not started again.
+Progress and one result go to stdout as JSON lines.
+Exit codes: 0 replaced, 2 refused and unchanged, 3 unknown or not reported.
+`
+
+	installationInstalled = 0
+	installationRefused   = 2
+	installationUnknown   = 3
+
+	// reportWait is how long a reader that stopped reading can hold the update up.
+	reportWait = 5 * time.Second
+)
+
+// InstallationDependencies is one invocation from outside the application. Open
+// reads the request file and Run owns everything that it names.
 type InstallationDependencies struct {
-	ports   InstallationPorts
-	started *atomic.Bool
+	Open func(path, digest string) (domain.Installation, error)
+	ID   func() string
+	Run  func(context.Context, domain.Installation, delivery.ApplyCommand) (*delivery.ApplyResult, error)
 }
 
-func BindInstallation(ports InstallationPorts) InstallationDependencies {
-	return InstallationDependencies{ports: ports, started: new(atomic.Bool)}
+// installationProgress says how far the update came. It is no result.
+type installationProgress struct {
+	Schema           string       `json:"schema"`
+	Stage            domain.Stage `json:"stage"`
+	RecoveryID       string       `json:"recoveryId,omitempty"`
+	RecoveryLocation string       `json:"recoveryLocation,omitempty"`
 }
 
-type InstallationPorts struct {
-	BuildID string
-	Decode  func([]byte, string) (domain.Installation, error)
-	Apply   func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (*delivery.ApplyResult, error)
+// installationResult is the last line. The recovery members are there from
+// `prepared` on: only then may something have been saved under that name.
+type installationResult struct {
+	Schema           string              `json:"schema"`
+	Status           string              `json:"status"`
+	Code             deliverydomain.Code `json:"code,omitempty"`
+	OperationID      string              `json:"operationId,omitempty"`
+	BuildID          string              `json:"buildId,omitempty"`
+	ArtifactSHA256   string              `json:"artifactSha256,omitempty"`
+	RecoveryID       string              `json:"recoveryId,omitempty"`
+	RecoveryLocation string              `json:"recoveryLocation,omitempty"`
 }
 
-// VacantInstallation assembles the explicit offline-only invocation. A live
-// owner makes the existing lifetime claim fail. There is no probe/unlock
-// window, forwarding attempt, second lease acquisition or retry on refusal.
-func VacantInstallation(buildID string, decode func([]byte, string) (domain.Installation, error),
-	bind func(context.Context, profile.Binding, domain.Installation, InstallationFiles) (delivery.Installation, error)) InstallationDependencies {
-	// Even multiple command wrappers around this one binding get only one loan.
-	var spent atomic.Bool
-	return BindInstallation(InstallationPorts{BuildID: buildID, Decode: decode,
-		Apply: func(ctx context.Context, b profile.Binding, i domain.Installation, files InstallationFiles) (*delivery.ApplyResult, error) {
-			if !spent.CompareAndSwap(false, true) || bind == nil || ctx == nil || ctx.Err() != nil ||
-				!profile.ValidBinding(b) || !i.Advances(buildID) || !domain.ID(i.RecoveryID) {
-				return nil, os.ErrInvalid
-			}
-			session := domain.RequestClosedUpdate()
-			if session.ClaimIfVacant() != domain.ClaimProfile {
-				return nil, os.ErrInvalid
-			}
-			cmd := delivery.ApplyCommand{RecoveryID: i.RecoveryID, Session: session, Source: i.Source, Path: i.ArchivePath, Manifest: append([]byte(nil), i.Manifest...)}
-			service, err := bind(ctx, b, i, files)
-			if err != nil {
-				return nil, err
-			}
-			return service.Run(ctx, cmd)
-		},
-	})
-}
-
-// NewInstallation accepts a single explicit launch. Merely receiving an
-// instruction does not prove that no Engine is running. The injected owner
-// must establish the route, custody and closure before applying anything.
-func NewInstallation(invocation InstallationDependencies) command.Command {
-	d := invocation.ports
-	return command.Command{Name: InstallationName, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, _ io.Writer) (exit int) {
-		if invocation.started == nil {
-			return 2
+// NewInstallation replaces the installed application once. An unknown outcome is
+// final for it: it repeats, repairs and cleans nothing.
+func NewInstallation(d InstallationDependencies) command.Command {
+	return command.Command{Name: InstallationName, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		if len(args) == 1 && args[0] == "--help" {
+			_, _ = io.WriteString(out, installationUsage)
+			return installationInstalled
 		}
-		if !invocation.started.CompareAndSwap(false, true) {
-			return exitUnknown
+		if len(args) != 4 || args[0] != "--input" || args[2] != "--sha256" || !install.HexString(args[3], 64) {
+			_, _ = io.WriteString(diagnostics, installationUsage)
+			return installationRefused
 		}
-		start := time.Now()
-		binding, valid := profile.ParseBinding(args, d.BuildID)
-		if !valid || d.Decode == nil || d.Apply == nil || out == nil || len(d.BuildID) != 64 || strings.ToLower(d.BuildID) != d.BuildID {
-			return 2
+		defer pipe.BrokenPipeIsAnError()()
+		lines := &report{out: out, wait: reportWait}
+		result := d.apply(args[1], args[3], lines)
+		lines.write(result)
+		switch {
+		case lines.lost || result.Status == "unknown":
+			return installationUnknown
+		case result.Status == "refused":
+			return installationRefused
 		}
-		if _, err := hex.DecodeString(d.BuildID); err != nil {
-			return 2
-		}
-		ctx, cancel := context.WithDeadline(context.Background(), start.Add(domain.EntryBudget))
-		defer cancel()
-		defer func() {
-			if recover() != nil {
-				exit = exitUnknown
-			}
-		}()
-		reply, code := receiveInstallation(ctx, start.Add(10*time.Second), binding, d, out)
-		if code != exitSucceeded {
-			return code
-		}
-		return confirmInstallation(ctx, out, reply)
+		return installationInstalled
 	}}
 }
 
-// Claim all inputs before reading the frame. An fd reused by this process
-// already has CLOEXEC and must be left alone. All claimed descriptors close
-// before the result is exposed, even when the owner fails or panics.
-func receiveInstallation(ctx context.Context, readUntil time.Time, binding profile.Binding, d InstallationPorts, out io.Writer) (reply map[string]string, exit int) {
-	var raw [4]int
-	var files [4]*os.File
-	entered := false
+func (d InstallationDependencies) apply(path, digest string, lines *report) (result installationResult) {
+	result = installationResult{Schema: "farol.closed-update-result/2", Status: "unknown", Code: deliverydomain.SupervisorFailed}
 	defer func() {
-		var closeErr error
-		for i, fd := range raw {
-			if files[i] != nil {
-				closeErr = errors.Join(closeErr, files[i].Close())
-			} else if fd != 0 {
-				closeErr = errors.Join(closeErr, unix.Close(fd))
-			}
-		}
-		if closeErr != nil {
-			exit = exitRefused
-			if entered {
-				exit = exitUnknown
-			}
+		// Whoever failed this way cannot say what it had done.
+		if recover() != nil {
+			result.Status, result.Code, result.OperationID = "unknown", deliverydomain.SupervisorFailed, ""
 		}
 	}()
-	frame, err := pipe.Claim(3, "closed-update")
-	valid := err == nil
-	if valid {
-		defer frame.Close()
-	}
-	// A refused early descriptor must not strand the remaining loans.
-	// Keep scanning only inherited slots, before opening anything else.
-	for i, kind := range []uint32{unix.S_IFDIR, unix.S_IFREG, unix.S_IFDIR, unix.S_IFDIR} {
-		fd := 4 + i
-		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
-		if err != nil || flags&unix.FD_CLOEXEC != 0 {
-			valid = false
-			continue
-		}
-		raw[i] = fd
-		if _, err = unix.FcntlInt(uintptr(fd), unix.F_SETFD, flags|unix.FD_CLOEXEC); err != nil {
-			valid = false
-			continue
-		}
-		access, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-		var st unix.Stat_t
-		if err != nil || access&unix.O_ACCMODE != unix.O_RDONLY || unix.Fstat(fd, &st) != nil || uint32(st.Mode)&unix.S_IFMT != kind {
-			valid = false
-		}
-	}
-	if !valid {
-		return nil, exitRefused
-	}
-	data, err := frame.Read(readUntil, domain.InstallationLimit)
-	if err != nil || ctx.Err() != nil {
-		return nil, exitRefused
-	}
-	request, err := d.Decode(data, d.BuildID)
-	if err != nil || !request.Advances(d.BuildID) || ctx.Err() != nil {
-		return nil, exitRefused
-	}
-	for i, name := range []string{"closed-application", "closed-metadata", request.PrivateDirectory, request.RecoveryParent} {
-		files[i] = os.NewFile(uintptr(raw[i]), name)
-		if files[i] == nil {
-			return nil, exitRefused
-		}
-	}
-	// A known unusable transport is a refusal before any installation.
-	// This cannot predict a lost reader after the operation has started.
-	file, ok := out.(*os.File)
-	if !ok || file == nil || !installationOutput(file.Fd()) || ctx.Err() != nil {
-		return nil, exitRefused
-	}
-	entered = true
-	result, err := d.Apply(ctx, binding, request, InstallationFiles{Application: files[0], Metadata: files[1], Private: files[2], Recovery: files[3]})
-	if err != nil || ctx.Err() != nil || result == nil || !request.Matches(result.Operation, result.Helper) ||
-		result.RecoveryID != request.RecoveryID || !domain.ID(result.RecoveryID) || !install.HexString(result.ProfileDigest, 64) {
-		return nil, exitUnknown
-	}
-	return map[string]string{
-		"artifactSha256": request.Target.Digest,
-		"buildId":        request.Target.BuildID,
-		"operationId":    result.Operation.ID,
-		"profileDigest":  result.ProfileDigest,
-		"recoveryId":     request.RecoveryID,
-		"schema":         "farol.closed-update-result/1",
-		"status":         "verified_closed",
-	}, exitSucceeded
-}
-
-func installationOutput(fd uintptr) bool {
-	var st unix.Stat_t
-	if unix.Fstat(int(fd), &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO && st.Mode&unix.S_IFMT != unix.S_IFSOCK {
-		return false
-	}
-	flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0)
-	return err == nil && (flags&unix.O_ACCMODE == unix.O_WRONLY || flags&unix.O_ACCMODE == unix.O_RDWR)
-}
-
-// A short or lost reply cannot be followed by a second write. The receiver
-// must also require EOF and the original process's successful exit.
-func confirmInstallation(ctx context.Context, out io.Writer, reply map[string]string) int {
-	data, err := json.Marshal(reply)
-	if err != nil || len(data)+1 > 512 || ctx.Err() != nil {
-		return exitUnknown
-	}
-	line := append(data, '\n')
-	if file, ok := out.(*os.File); ok {
-		conn, err := file.SyscallConn()
-		if err != nil {
-			return exitUnknown
-		}
-		defer pipe.BrokenPipeIsAnError()()
-		written := false
-		if err = conn.Control(func(fd uintptr) {
-			if !installationOutput(fd) || unix.SetNonblock(int(fd), true) != nil || ctx.Err() != nil {
-				return
+	refused := func(err error) installationResult {
+		var failure *deliverydomain.Failure
+		result.Status, result.Code = "refused", deliverydomain.SupervisorFailed
+		if errors.As(err, &failure) {
+			result.Code = failure.Code
+			if failure.Unknown {
+				result.Status = "unknown"
 			}
-			n, e := unix.Write(int(fd), line)
-			written = e == nil && n == len(line)
-		}); err != nil || !written {
-			return exitUnknown
 		}
-	} else if n, err := out.Write(line); err != nil || n != len(line) {
-		return exitUnknown
+		return result
 	}
-	if ctx.Err() != nil {
-		return exitUnknown
+	ctx, cancel := context.WithTimeout(context.Background(), domain.PreflightBudget+domain.QuitWait+domain.EntryBudget)
+	defer cancel()
+	request, err := d.Open(path, digest)
+	if err != nil {
+		return refused(err)
 	}
-	return exitSucceeded
+	result.BuildID, result.ArtifactSHA256 = request.Target.BuildID, request.Target.Digest
+	recovery := d.ID()
+	if !domain.ID(recovery) {
+		return refused(nil)
+	}
+	got, err := d.Run(ctx, request, delivery.ApplyCommand{
+		RecoveryID: recovery, Session: domain.RequestClosedUpdate(), Source: request.Source, Path: request.ArchivePath, Manifest: request.Manifest,
+		Report: func(stage domain.Stage) {
+			line := installationProgress{Schema: "farol.closed-update-progress/1", Stage: stage}
+			if stage == domain.Prepared {
+				result.RecoveryID, result.RecoveryLocation = recovery, request.RecoveryParent+"/"+domain.PairPrefix+recovery
+				line.RecoveryID, line.RecoveryLocation = result.RecoveryID, result.RecoveryLocation
+			}
+			lines.write(line)
+		},
+	})
+	if err != nil {
+		return refused(err)
+	}
+	if got == nil || !request.Matches(got.Operation, got.Helper) || got.RecoveryID != recovery {
+		return result
+	}
+	result.Status, result.Code, result.OperationID = "verified_closed", "", got.Operation.ID
+	return result
+}
+
+// report writes JSON lines, each once. The first one that is not taken in time is
+// the last one: the update goes on without a reader, and only its exit code says so.
+type report struct {
+	out  io.Writer
+	wait time.Duration
+	lost bool
+}
+
+func (r *report) write(value any) {
+	if r.lost {
+		return
+	}
+	line, err := json.Marshal(value)
+	if err != nil {
+		r.lost = true
+		return
+	}
+	line = append(line, '\n')
+	written := make(chan bool, 1)
+	go func() {
+		n, err := r.out.Write(line)
+		written <- err == nil && n == len(line)
+	}()
+	timer := time.NewTimer(r.wait)
+	defer timer.Stop()
+	select {
+	case ok := <-written:
+		r.lost = !ok
+	case <-timer.C:
+		r.lost = true
+	}
 }

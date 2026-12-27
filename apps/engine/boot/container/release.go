@@ -43,7 +43,6 @@ import (
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
@@ -62,7 +61,6 @@ import (
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/profile"
 )
 
 // releaseArea is what Release's commands and serve's update methods are built
@@ -94,12 +92,12 @@ func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher(
 // ReleaseClosedHelper is the role of the closed updater helper.
 func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
 
-// ReleaseInitiator wires the explicit local entry without opening serve,
-// creating a store or taking a lock at composition time.
-func ReleaseInitiator(markerSHA256 string) *updaternative.Initiator {
-	return updaternative.NewInitiator(markerSHA256, func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
+// releaseInitiator wires the replacement from outside the application without
+// opening serve, creating a store or taking a lock at composition time.
+func releaseInitiator() *updaternative.Initiator {
+	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
-	}, recoverynative.RefusePending, ReleaseWorkReadersFor, ReleaseDrain)
+	}, recoverynative.RefusePending, ReleaseWorkReadersFor, ReleaseDrain, wait.Waits{})
 }
 
 // ReleaseDrain excludes MCP sessions and Computer mutations under the
@@ -265,33 +263,35 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 	}
 }
 
-// ReleaseClosedInstallation wires an already selected legacy installation.
-// Account lookup, package borrowing and the original profile claim remain
-// deferred until this explicit command receives all five descriptors.
-func ReleaseClosedInstallation(buildID string) updatercommand.InstallationDependencies {
-	return updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(ctx context.Context, binding profile.Binding, request updaterdomain.Installation, files updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
-		loan, err := updaternative.LegacyPackageLoan(ctx, updaternative.PackageFiles{
-			Binding: binding, Selection: request.Selection, RecoveryID: request.RecoveryID,
-			Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery,
-		})
-		if err != nil {
-			return deliverysvc.Installation{}, err
-		}
-		return ReleaseInstallation(buildID, request, loan), nil
-	})
+// ReleaseInstallation builds the replacement from outside the application. The
+// account, the files and every claim are deferred until the command has read its
+// request.
+func ReleaseInstallation(buildID string) updatercommand.InstallationDependencies {
+	return updatercommand.InstallationDependencies{
+		ID: deliveryrepo.New().ID,
+		Open: func(path, digest string) (updaterdomain.Installation, error) {
+			raw, err := inputnative.ReadInstallation(path, digest)
+			if err != nil {
+				return updaterdomain.Installation{}, err
+			}
+			return inputnative.DecodeInstallation(raw, buildID)
+		},
+		Run: func(ctx context.Context, request updaterdomain.Installation, cmd deliverysvc.ApplyCommand) (*deliverysvc.ApplyResult, error) {
+			return releaseInstallation(request, cmd.RecoveryID).Run(ctx, cmd)
+		},
+	}
 }
 
-// ReleaseInstallation borrows the same trusted selection for one command.
-// All claims and I/O are deferred until the local route has been consumed.
-func ReleaseInstallation(buildID string, request updaterdomain.Installation, loan updaternative.PackageLoan) deliverysvc.Installation {
-	borrow := loan.Bind(buildID)
-	initiator := ReleaseInitiator(request.ProfileMarkerSHA256)
-	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
-		return borrow(ctx, manifest, func(pkg updaternative.LocalPackage) error {
-			return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
+func releaseInstallation(request updaterdomain.Installation, recoveryID string) deliverysvc.Installation {
+	return deliverysvc.Installation{Now: time.Now, WithOwner: func(ctx context.Context, session *updaterdomain.ClosedCommand, prepare func(context.Context, client.ClosedSite) (time.Time, error), run func(context.Context, deliverysvc.LocalUpdate) error) error {
+		home, err := updaternative.Account{}.Home(ctx)
+		if err != nil {
+			return err
+		}
+		return releaseInitiator().WithPackage(ctx, session, updaternative.LocalPackage{Home: home, RecoveryID: recoveryID, Installation: request}, stagenative.New().CheckLocal, prepare,
+			func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
 				return run(active, ReleaseLocalUpdate(target, backup))
 			})
-		})
 	}}
 }
 

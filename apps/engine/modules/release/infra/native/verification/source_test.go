@@ -332,7 +332,7 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 			if err := os.WriteFile(metadata, document, 0644); err != nil {
 				t.Fatal(err)
 			}
-			input := TargetInput{MetadataSHA256: attested, Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
+			input := TargetInput{Application: open(app), Private: open(private), Installed: installed, Approved: approved, Artifact: metadata, Manifest: raw}
 			target, err := captureSupervised(t.Context(), input, targetExtractorDigest)
 			if change != "none" && change != "private root" && change != "artifact" && change != "during" {
 				if target != nil || err == nil {

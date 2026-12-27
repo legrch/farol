@@ -48,18 +48,16 @@ const (
 
 // TargetInput describes a separately approved package. The caller retains
 // both handles through capture, and owns cleanup of the private directory.
-// MetadataSHA256 is the digest of the exact external artifact.json bytes
-// read by the trusted package attestation. It is not the application digest.
+// Artifact is the artifact.json beside it, whose claims must be the manifest's.
 // Installed is the known source slot and must never supply the update tools.
 type TargetInput struct {
-	Application, Private                *os.File
-	Artifact, Installed, MetadataSHA256 string
-	Approved                            selection.Running
-	Manifest                            []byte
+	Application, Private *os.File
+	Artifact, Installed  string
+	Approved             selection.Running
+	Manifest             []byte
 }
 
 // CaptureTarget copies the approved package before selecting any executable.
-// Package-content attestation by trusted tooling remains a prerequisite.
 func CaptureTarget(ctx context.Context, in TargetInput) (*Target, error) {
 	return captureSupervised(ctx, in, extractorPin())
 }
@@ -92,7 +90,7 @@ func captureSupervised(ctx context.Context, in TargetInput, extractor string) (*
 	if !ok {
 		return nil, errFile
 	}
-	artifact, err := holdArtifact(ctx, in.Artifact, m, in.MetadataSHA256)
+	artifact, err := holdArtifact(ctx, in.Artifact, m)
 	if err != nil {
 		return nil, err
 	}

@@ -73,7 +73,10 @@ func (s Installation) Run(ctx context.Context, cmd ApplyCommand) (*ApplyResult, 
 	if err == nil && result != nil && !invalid && ctx.Err() == nil {
 		return result, nil
 	}
-	return nil, failureOf(errors.Join(err, ctx.Err()), session.Unsettled())
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && !session.Unsettled() {
+		return nil, delivery.Refuse(delivery.PreflightExpired)
+	}
+	return nil, settledAs(err, session.Unsettled())
 }
 
 // prepare is everything before the claim of the profile. Up to the permission of
@@ -125,9 +128,9 @@ func (c ApplyCommand) report(stage updater.Stage) {
 	}
 }
 
-// failureOf is the one failure that a caller hears. A code that says only that a
+// settledAs is the one failure that a caller hears. A code that says only that a
 // preparation or a recovery stopped gives way to the reason beneath it.
-func failureOf(err error, unsettled bool) *delivery.Failure {
+func settledAs(err error, unsettled bool) *delivery.Failure {
 	code := delivery.SupervisorFailed
 	if unsettled {
 		code = settled.PreparationUnknown

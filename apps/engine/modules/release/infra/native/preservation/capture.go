@@ -249,7 +249,7 @@ func capture(ctx context.Context, r Request, recoveryID string) (pair *Pair, err
 	if err = pins.observe(ctx, r); err != nil {
 		return nil, err
 	}
-	const prefix = "farol-closed-pair-"
+	const prefix = updater.PairPrefix
 	name := prefix + recoveryID
 	if recoveryID == "" {
 		name, err = descriptor.Name(prefix, 16, "")

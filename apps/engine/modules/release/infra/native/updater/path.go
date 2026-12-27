@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -54,7 +55,7 @@ func checkLocalPaths(ctx context.Context, profile, slot, archive, metadata strin
 			return fail(false)
 		}
 		if i > 0 && !descriptor.Private(held, unix.S_IFDIR, 0700, uint32(os.Geteuid())) {
-			return fail(false)
+			return coded(delivery.RecoveryParentUnsafe)
 		}
 	}
 	// An inode comparison, rather than a string prefix, detects aliases on
@@ -66,13 +67,13 @@ func checkLocalPaths(ctx context.Context, profile, slot, archive, metadata strin
 			}
 			for _, ancestor := range chains[j] {
 				if descriptor.Same(chains[i][0], ancestor) {
-					return fail(false)
+					return coded(delivery.ResourceOverlap)
 				}
 			}
 		}
 	}
 	if descriptor.Same(chains[5][0], chains[6][0]) {
-		return fail(false)
+		return coded(delivery.ResourceOverlap)
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(false, err)

@@ -2,10 +2,13 @@ package updater
 
 import (
 	"context"
+	"errors"
+	"os"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
@@ -33,7 +36,7 @@ func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (
 	if err := o.Check(ctx); err != nil {
 		return updater.ClosedOwnership{}, err
 	}
-	return updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}, nil
+	return updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true}, nil
 }
 
 // Source reads only Farol.app below the parent's original Applications
@@ -64,7 +67,7 @@ func (o *LocalOwners) SavedWork(ctx context.Context, root string) (*int64, error
 	if err := o.Check(ctx); err != nil {
 		return nil, err
 	}
-	expiry, err := o.local.readers.Inspect(ctx, o.local.state)
+	expiry, err := savedWork(ctx, o.local.readers, o.local.state)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +75,40 @@ func (o *LocalOwners) SavedWork(ctx context.Context, root string) (*int64, error
 		return nil, err
 	}
 	return expiry, nil
+}
+
+// savedWork says which of the two refusals it is: work that waits for a running
+// owner, or records that nobody can read.
+func savedWork(ctx context.Context, readers handoff.WorkReaders, state *os.File) (*int64, error) {
+	expiry, err := readers.Inspect(ctx, state)
+	if errors.Is(err, handoff.ErrWorkPending) {
+		return nil, coded(delivery.WorkPending, err)
+	}
+	if err != nil {
+		return nil, coded(delivery.WorkUnreadable, err)
+	}
+	return expiry, nil
+}
+
+// grantEnded refuses while a task of the retired journal may still use the saved
+// route that ends at expiry.
+func grantEnded(ctx context.Context, state *os.File, expiry *int64) error {
+	now, ok := (Clock{}).Milliseconds()
+	if !ok {
+		return fail(false)
+	}
+	grant := updater.TaskGrant{NowMS: now, ExpiresMS: expiry}
+	if grant.Expired() {
+		return nil
+	}
+	count, newest, err := handoff.LegacyTasks(ctx, state)
+	if err != nil {
+		return coded(delivery.WorkUnreadable, err)
+	}
+	if !grant.Clear(count, newest) {
+		return coded(delivery.WorkPending)
+	}
+	return nil
 }
 
 // LegacyTasks never opens a profile chosen by the caller. The route and
@@ -220,7 +257,7 @@ func (o *LocalOwners) ObserveOffline(ctx context.Context, child release.HelperSe
 	// A marker created during the helper probe must still refuse this check.
 	proof, err := v.closure(ctx, &v.desktop)
 	if err != nil {
-		return zero, fail(s.spent, err)
+		return zero, fail(s.spent, delivery.Refuse(delivery.ClosureUnconfirmed), err)
 	}
 	if err := check(ctx); err != nil {
 		return zero, fail(s.spent, err)

@@ -190,16 +190,8 @@ func (b *Backup) Observe(ctx context.Context, child release.HelperSelfIdentity) 
 	if err != nil {
 		return zero, fail(true, err)
 	}
-	now, ok := (Clock{}).Milliseconds()
-	if !ok {
-		return zero, fail(true)
-	}
-	grant := updater.TaskGrant{NowMS: now, ExpiresMS: expiry}
-	if !grant.Expired() {
-		count, newest, err := handoff.LegacyTasks(active, l.state)
-		if err != nil || !grant.Clear(count, newest) {
-			return zero, fail(true, err)
-		}
+	if err := grantEnded(active, l.state, expiry); err != nil {
+		return zero, fail(true, err)
 	}
 	proof, err := s.owner.ObserveOffline(active, child)
 	if err != nil {
@@ -287,7 +279,7 @@ func (b *Backup) RecoveryID() string {
 	}
 	s := b.state
 	if s.closed || s.failed || !updater.ID(s.recoveryID) ||
-		!s.pair.HoldsRoot(s.parent, "farol-closed-pair-"+s.recoveryID) {
+		!s.pair.HoldsRoot(s.parent, updater.PairPrefix+s.recoveryID) {
 		return ""
 	}
 	return s.recoveryID
