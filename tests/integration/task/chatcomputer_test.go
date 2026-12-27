@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -35,6 +36,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
@@ -369,7 +371,7 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *Compu
 		cancel()
 		t.Fatal(err)
 	}
-	methods, err := envelope.Merge(computer.Methods(), browser.Methods(), f.ingress.Methods())
+	methods, err := envelope.Merge(computer.Methods(), browser.Methods(), chatMethods(t, f.ingress))
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -435,10 +437,25 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 	}
 }
 
+// chatMethods are the calls of one conversation owner and of its sender, opened as
+// boot does.
+func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
+	t.Helper()
+	sending, err := invocation.Open(bind.Chat(bind.ChatServices{Sender: ingress.Sender}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods, err := envelope.Merge(ingress.Methods(), sending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
+}
+
 func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
 	f := newChatComputerFixture(t)
 	var got []string
-	for name, method := range f.ingress.Methods() {
+	for name, method := range chatMethods(t, f.ingress) {
 		if method.Handle == nil || method.AfterReply != nil {
 			t.Fatal("method shape changed", name)
 		}

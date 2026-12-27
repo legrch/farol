@@ -14,7 +14,7 @@ var recovering = invocation.Call[wire.ChatOperationRecover, *chatv1.OperationRec
 	Result: func(out *chatv1.OperationRecovered) (any, error) {
 		records := make([]wire.ChatOperationRecord, len(out.GetRecords()))
 		for i, each := range out.GetRecords() {
-			records[i] = shown(each)
+			records[i] = Shown(each)
 		}
 		return wire.ChatOperationRecovered{Records: records}, nil
 	},
@@ -30,7 +30,7 @@ func (s *Server) Recover(ctx context.Context, in *chatv1.OperationRecover) (*cha
 			return nil, err
 		}
 		for _, each := range answer.Outstanding {
-			out.Records = append(out.Records, record(each))
+			out.Records = append(out.Records, Message(each))
 		}
 		return out, nil
 	}
@@ -39,7 +39,7 @@ func (s *Server) Recover(ctx context.Context, in *chatv1.OperationRecover) (*cha
 		return nil, err
 	}
 	if answer.Outstanding {
-		out.Records = append(out.Records, record(answer.Record))
+		out.Records = append(out.Records, Message(answer.Record))
 	}
 	return out, nil
 }

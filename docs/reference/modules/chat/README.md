@@ -322,7 +322,7 @@ steps that take it, so one owner writes the ledger at a time.
 acknowledge; a launch without a state directory has none of them. What is
 prepared, sent and retained is written in process: in the shared journal by the
 prepared task's owner, and in the journal of a deep-test attempt by
-`app/services/check`, which `desktop/check` serves as `chat.check.*` (see
+`app/services/check`, which `rpc/check` serves as `chat.check.*` (see
 [one-shot operations](oneshot.md#deep-test-and-connection-test)).
 `apps/desktop/chat/ledger.ts` is the one caller of both in the app:
 

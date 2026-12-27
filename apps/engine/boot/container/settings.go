@@ -10,13 +10,13 @@ import (
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
 	taskdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/task"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	"github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -361,13 +361,11 @@ func preparedMethods(prepared *chattask.Service) func() map[string]envelope.Meth
 	}
 }
 
-// oneShots are the methods of the one-shot ChatGPT operations and of the
-// conversation they leave, as far as this launch has them.
+// oneShots are the methods of the prepared ChatGPT task and of the read-only one,
+// as far as this launch has them.
 func (r *owners) oneShots() []map[string]envelope.Method {
 	return []map[string]envelope.Method{
-		envelope.When(r.savedChat != nil, func() map[string]envelope.Method { return conversation.Saved(r.savedChat) }),
 		envelope.When(r.prepared != nil, preparedMethods(r.prepared)),
-		envelope.When(r.checks != nil, checkMethods(r.checks)),
 		envelope.When(r.reads != nil, readOnlyMethods(r.reads)),
 	}
 }

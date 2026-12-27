@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -25,7 +24,6 @@ import (
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
-	dispatchdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/dispatch"
 	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
 	retirementdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
@@ -186,14 +184,7 @@ func (a *chatArea) openHistory() error {
 // adapter, which owns the handle registry, and the one sender of its turns.
 type ChatIngress struct {
 	*turndesktop.Ingress
-	sender *dispatch.Service
-}
-
-// Methods is the conversations' whole method set.
-func (s *ChatIngress) Methods() map[string]envelope.Method {
-	methods := s.Ingress.Methods()
-	maps.Copy(methods, dispatchdesktop.Methods(s.sender))
-	return methods
+	Sender *dispatch.Service
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
@@ -212,7 +203,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations, sender: sender}, nil
+	return &ChatIngress{Ingress: conversations, Sender: sender}, nil
 }
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
@@ -221,7 +212,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 func readOnlyTask(state func(func(string) error) error, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
 	err = state(func(string) error {
 		owned, err = chatread.New(chatread.Dependencies{
-			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.sender},
+			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.Sender},
 			Intents: readintents.New(intentct.New(computer.intents), computer.route.Read, envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		})

@@ -11,7 +11,7 @@ import (
 
 var acknowledging = invocation.Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
 	Request: "ChatOperationKey", Response: "ChatOperationRecord", Ended: ended[wire.ChatOperationKey],
-	Result: func(out *chatv1.OperationRecord) (any, error) { return shown(out), nil },
+	Result: func(out *chatv1.OperationRecord) (any, error) { return Shown(out), nil },
 }
 
 // Acknowledge ends an operation whose retained result was delivered.
@@ -20,5 +20,5 @@ func (s *Server) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*cha
 	if err != nil {
 		return nil, err
 	}
-	return record(answer.Record), nil
+	return Message(answer.Record), nil
 }
