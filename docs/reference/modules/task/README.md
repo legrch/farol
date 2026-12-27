@@ -597,6 +597,28 @@ removed TypeScript discovery and is frozen. Go replays it; the one difference is
 that a matched requirement without an intact signature is no longer offered.
 The tunnel client is not searched for: it is the one bundled with the app.
 
+## Codex route approval
+
+`app/services/route` approves the one saved route by which coding tasks reach the
+owner's Codex, and forgets it. It is composed by nothing yet: the desktop command
+`host.configure-codex-tasks` still has its own copy of these checks.
+
+`Approve` takes a folder, a project or a thread (with an optional turn) and a
+sandbox. It reads the settings, runs the saved Codex again through
+`infra/clients/probe`, asks the running Codex for its projects and that thread
+through a proxy of the same file, and measures both folders before and after. It
+starts no task and sends no other method. A proof that differs from the saved one
+is `CODEX_HOST_RECHECK_REQUIRED`. Everything before the save has 25 seconds.
+
+The settings stay with the Computer: `contracts/route` there admits the change and
+saves it over exactly the revision that was read. A lost answer is `Unknown` with
+`SETTINGS_WRITE_FAILED` and is never repeated by itself; the same approval may be
+given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,
+and is done where there is none.
+
+The Codex home is given by the composition. `CODEX_TASK_ROUTE_REFUSED` carries the
+check that refused in its detail.
+
 ## Verification and integration
 
 The pre-K0 disposable module scaffold is retired; Task packages are verified by
