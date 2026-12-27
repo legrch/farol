@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The saved conversation of a profile. What a finished task keeps is written in
+// process. api/desktop/v1/schema.json decides which bodies are admitted.
+service ConversationService {
+  // Reads the record back at the start of the app, and once more after the
+  // window has the notice that a record was set aside.
+  rpc Recover(SavedRecover) returns (Saved) {
+    option (farol.method.v1.outer_name) = "chat.conversation.recover";
+  }
+  // Forgets the conversation: the owner's reset.
+  rpc Remove(SavedRemove) returns (Saved) {
+    option (farol.method.v1.outer_name) = "chat.conversation.remove";
+  }
+}
+
+message SavedRecover {
+  // The loopback page of an end-to-end test, absent for none.
+  optional string fixture_origin = 1;
+}
+
+message SavedRemove {}
+
+message Saved {
+  string view = 1;
+  string continuity = 2;
+  optional string refusal = 3;
+  // Only from Recover.
+  optional string address = 4;
+  // Only from Recover: the record could not be read and was set aside.
+  bool set_aside = 5;
+  // Only from Remove: the operation that the reset dismissed.
+  optional string dismissed = 6;
+}

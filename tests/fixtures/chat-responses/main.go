@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -29,6 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
@@ -179,7 +181,14 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	methods := ingress.Methods()
+	sending, err := invocation.Open(bind.Chat(bind.ChatServices{Sender: ingress.Sender}))
+	if err != nil {
+		return nil, nil, err
+	}
+	methods, err := envelope.Merge(ingress.Methods(), sending)
+	if err != nil {
+		return nil, nil, err
+	}
 	if scenario == "reciprocal" {
 		for name, method := range exchange.Methods() {
 			methods[name] = method

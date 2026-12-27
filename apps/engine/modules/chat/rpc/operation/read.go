@@ -15,7 +15,7 @@ var reading = invocation.Call[wire.ChatOperationRead, *chatv1.OperationFound]{
 		if out.GetRecord() == nil {
 			return wire.ChatOperationFound{}, nil
 		}
-		held := shown(out.GetRecord())
+		held := Shown(out.GetRecord())
 		return wire.ChatOperationFound{Record: &held}, nil
 	},
 }
@@ -26,5 +26,5 @@ func (s *Server) Read(ctx context.Context, in *chatv1.OperationRead) (*chatv1.Op
 	if err != nil || !answer.Found {
 		return &chatv1.OperationFound{}, err
 	}
-	return &chatv1.OperationFound{Record: record(answer.Record)}, nil
+	return &chatv1.OperationFound{Record: Message(answer.Record)}, nil
 }

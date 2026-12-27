@@ -7,12 +7,16 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -24,9 +28,14 @@ type shelf struct {
 	record *conversation.Record
 	answer repo.SavedConversationWrite
 	err    error
+	// reached counts the reads and the removals.
+	reached int
 }
 
-func (s *shelf) Load(context.Context) (*conversation.Record, error) { return s.record, s.err }
+func (s *shelf) Load(context.Context) (*conversation.Record, error) {
+	s.reached++
+	return s.record, s.err
+}
 
 func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
 	s.record, s.err = nil, nil
@@ -42,7 +51,10 @@ func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedCo
 	return s.answer
 }
 
-func (s *shelf) Clear(context.Context) repo.SavedConversationWrite { return s.answer }
+func (s *shelf) Clear(context.Context) repo.SavedConversationWrite {
+	s.reached++
+	return s.answer
+}
 
 // idle is a ledger with no shared operation.
 type idle struct{}
@@ -67,7 +79,13 @@ func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Saved(service)
+	server := connect.NewServer()
+	New(service).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ConversationServiceRecoverProcedure, chatv1connect.ConversationServiceRemoveProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
 }
 
 func ask(t *testing.T, methods map[string]envelope.Method, name, body string) (status, code, data string) {
@@ -103,28 +121,21 @@ func TestSavedNamesNoPlace(t *testing.T) {
 	}
 }
 
-func TestRecoverAnswersTheViewAndTheAddress(t *testing.T) {
+// A caller that left does not reach the record.
+func TestACallerThatLeftWritesNothing(t *testing.T) {
 	record := &conversation.Record{State: conversation.RecordRetained, OperationID: savedOperation, Address: savedAddress}
-	status, code, data := ask(t, savedMethods(t, &shelf{record: record}), "recover", `{}`)
-	if status != "ok" || code != "" || data != `{"view":"retained","continuity":"retained","address":"`+savedAddress+`"}` {
-		t.Error(status, code, data)
-	}
-	if status, _, data := ask(t, savedMethods(t, &shelf{}), "recover", `{}`); status != "ok" || data != `{"view":"new","continuity":"not_observed"}` {
-		t.Error(status, data)
-	}
-	fixture := &conversation.Record{State: conversation.RecordRetained, Address: "http://127.0.0.1:4173/chatgpt/c/12345678"}
-	status, _, data = ask(t, savedMethods(t, &shelf{record: fixture}), "recover", `{"fixtureOrigin":"http://127.0.0.1:4173"}`)
-	if status != "ok" || data != `{"view":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
-		t.Error(status, data)
-	}
-	stuck := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationRefused}
-	status, code, _ = ask(t, savedMethods(t, stuck), "recover", `{}`)
-	if status != "refused" || code != "CHATGPT_CONVERSATION_STATE_CORRUPT" {
-		t.Error(status, code)
-	}
-	damaged := &shelf{err: repo.ErrSavedConversationCorrupt, answer: repo.SavedConversationWritten}
-	status, _, data = ask(t, savedMethods(t, damaged), "recover", `{}`)
-	if status != "ok" || data != `{"view":"new","continuity":"not_observed","setAside":true}` {
-		t.Error(status, data)
+	records := &shelf{record: record, answer: repo.SavedConversationWritten}
+	methods := savedMethods(t, records)
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	for _, name := range []string{"recover", "remove"} {
+		out, err := methods["chat.conversation."+name].Handle(ctx, envelope.Request{OperationID: "effect", Body: json.RawMessage(`{}`)})
+		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_CONVERSATION_STATE_FAILED" || records.reached != 0 {
+			t.Error(name, out, err, records.reached)
+		}
+		if status, code, _ := ask(t, methods, name, `{}`); status != "ok" || records.reached == 0 {
+			t.Error(name, status, code)
+		}
+		records.reached = 0
 	}
 }

@@ -5,8 +5,14 @@ package bind
 import (
 	"connectrpc.com/connect/v2"
 	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	checkapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
+	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	dispatchapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/archive"
+	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/check"
+	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
+	dispatchrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/dispatch"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -14,12 +20,26 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-// Chat is the calls of the chat services that this launch has.
-func Chat(archive *archiveapp.Service, operations *operationapp.Service) invocation.Group {
+// ChatServices are the chat services that this launch has. An absent one is nil
+// and its calls are not opened.
+type ChatServices struct {
+	Archive    *archiveapp.Service
+	Operations *operationapp.Service
+	Saved      *savedapp.Service
+	Checks     *checkapp.Service
+	Sender     *dispatchapp.Service
+}
+
+// Chat is the calls of services.
+func Chat(services ChatServices) invocation.Group {
+	records := checkrpc.Mapping{Record: operationrpc.Message, Shown: operationrpc.Shown}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
-			archiverpc.New(archive).Register(server)
-			operationrpc.New(operations).Register(server)
+			archiverpc.New(services.Archive).Register(server)
+			operationrpc.New(services.Operations).Register(server)
+			conversationrpc.New(services.Saved).Register(server)
+			checkrpc.New(services.Checks, records).Register(server)
+			dispatchrpc.New(services.Sender).Register(server)
 		},
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,
@@ -27,11 +47,20 @@ func Chat(archive *archiveapp.Service, operations *operationapp.Service) invocat
 			chatv1connect.OperationServiceReadProcedure,
 			chatv1connect.OperationServiceAcknowledgeProcedure,
 			chatv1connect.OperationServiceRecoverProcedure,
+			chatv1connect.ConversationServiceRecoverProcedure,
+			chatv1connect.ConversationServiceRemoveProcedure,
+			chatv1connect.CheckServiceBeginProcedure,
+			chatv1connect.CheckServiceIntentProcedure,
+			chatv1connect.CheckServiceFinishProcedure,
+			chatv1connect.DispatchServiceSendProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(archive != nil, func() map[string]envelope.Method { return archiverpc.Methods(opened) }),
-				envelope.When(operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
+				envelope.When(services.Archive != nil, func() map[string]envelope.Method { return archiverpc.Methods(opened) }),
+				envelope.When(services.Operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
+				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
+				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened, records) }),
+				envelope.When(services.Sender != nil, func() map[string]envelope.Method { return dispatchrpc.Methods(opened) }),
 			}
 		},
 	}

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
@@ -17,8 +18,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -77,6 +81,19 @@ type host struct {
 	methods map[string]envelope.Method
 }
 
+// served are the methods over checks, opened as boot does.
+func served(t *testing.T, checks *service.Service) map[string]envelope.Method {
+	t.Helper()
+	records := Mapping{Record: ledgerwire.Message, Shown: ledgerwire.Shown}
+	server := connect.NewServer()
+	New(checks, records).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.CheckServiceBeginProcedure, chatv1connect.CheckServiceIntentProcedure, chatv1connect.CheckServiceFinishProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened, records)
+}
+
 func private(t *testing.T) string {
 	t.Helper()
 	directory := t.TempDir()
@@ -111,7 +128,7 @@ func started(t *testing.T, directory string) (host, []operation.Record) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, owner, over, Methods(checks, Mapping{Record: ledgerwire.Record})}, waiting.Outstanding
+	return host{t, owner, over, served(t, checks)}, waiting.Outstanding
 }
 
 func (h host) send(method, body string) *envelope.Outcome {
@@ -184,5 +201,29 @@ func TestAFailureKeepsItsKind(t *testing.T) {
 	other := errors.New("anything")
 	if out, err := refusal(other); out != nil || err != other {
 		t.Error(out, err)
+	}
+}
+
+// A caller that left permits no Send and changes nothing of the held check.
+func TestACallerThatLeftWritesNothing(t *testing.T) {
+	h, _ := started(t, private(t))
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	abandoned := func(method, body string) {
+		t.Helper()
+		out, err := h.methods[method].Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+		if err != nil || out.Status != "refused" || out.Code != failed {
+			t.Fatal(method, out, err)
+		}
+	}
+	abandoned("chat.check.begin", begins)
+	h.begun()
+	abandoned("chat.check.intent", key)
+	if !h.granted() {
+		t.Fatal("the intent was spent by a caller that left")
+	}
+	abandoned("chat.check.finish", ended)
+	if held := h.finished(ended); held.Phase != "result_retained" {
+		t.Fatal(held)
 	}
 }

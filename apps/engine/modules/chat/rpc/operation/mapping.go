@@ -29,11 +29,11 @@ func optional(value string) *string {
 
 // Record spells a stored record as its file does. The prepared task and the deep
 // tests answer with the same spelling.
-func Record(r operation.Record) wire.ChatOperationRecord { return shown(record(r)) }
+func Record(r operation.Record) wire.ChatOperationRecord { return Shown(Message(r)) }
 
-// record is a stored record in the contract. Every stored time has a spelling,
+// Message is a stored record in the contract. Every stored time has a spelling,
 // or the record was not read or saved.
-func record(r operation.Record) *chatv1.OperationRecord {
+func Message(r operation.Record) *chatv1.OperationRecord {
 	created, _ := clock.Stamp(r.Created)
 	updated, _ := clock.Stamp(r.Updated)
 	out := &chatv1.OperationRecord{OperationId: r.ID, Kind: string(r.Kind), Phase: string(r.Phase), CreatedAt: created, UpdatedAt: updated}
@@ -48,8 +48,8 @@ func record(r operation.Record) *chatv1.OperationRecord {
 	return out
 }
 
-// shown is a record as the wire spells it.
-func shown(r *chatv1.OperationRecord) wire.ChatOperationRecord {
+// Shown is a record as the wire spells it.
+func Shown(r *chatv1.OperationRecord) wire.ChatOperationRecord {
 	out := wire.ChatOperationRecord{OperationId: r.GetOperationId(), Kind: r.GetKind(), Phase: r.GetPhase(), CreatedAt: r.GetCreatedAt(), UpdatedAt: r.GetUpdatedAt()}
 	if held := r.GetResult(); held != nil {
 		out.Result = &wire.ChatOperationResult{
