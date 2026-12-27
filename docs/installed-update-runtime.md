@@ -773,6 +773,13 @@ cannot qualify a target. The strict `farol-core-artifact/1` declaration is
 unchanged. No target is qualified yet. The registration test exercises the
 actual command table and the transport tests use synthetic approvals only.
 
+A separate process test passes the four helper frames through the Go
+codecs, the inherited channels and the original child waiter. The external
+supervisor's contract is checked against those bytes, including the staged
+identity, closed predecessor and lease. A stale acknowledgement receives no
+continuation. The fixture uses disposable claims and a simulated installation
+callback. It cannot qualify a packaged executable or a native update.
+
 The adapter requires the caller to record the exact private recovery location
 before spawning the child. A deadline can make the result unknown while that
 child is still running. The caller retains the target resources until

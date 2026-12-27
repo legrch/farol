@@ -380,7 +380,7 @@ async function runLauncher() {
     binarySha256: core.binary.sha256,
     contractSha256: wrongContract
       ? "0".repeat(64)
-      : "249422759b3b10d233acf18de8beba96c72c701c72c74be22209c8cf9ebfc81b",
+      : "8529dd8644dc072a395f41868617f2d214ddbf08121665b248f6fd57be899f66",
   });
   mock.module("../../../../tooling/supervised-update-approvals.mjs", {
     exports: { closedUpdateApprovals: Object.freeze([approval]) },
