@@ -11,9 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 )

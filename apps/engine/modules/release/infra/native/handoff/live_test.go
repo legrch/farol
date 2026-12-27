@@ -515,3 +515,49 @@ func TestLiveClosure(t *testing.T) {
 		})
 	}
 }
+
+// Running only reads: whom the marker names and which receipt was there before.
+func TestRunningNamesTheMarkedDesktop(t *testing.T) {
+	marker := `{"schema":1,"pid":42,"startedAt":"2026-10-18T00:00:00.000Z","bootTime":null,"processStart":"birth"}`
+	for _, tc := range []struct {
+		name, marker string
+		quit         bool
+		mode         os.FileMode
+		pid          int
+		receipt      string
+		refused      bool
+	}{
+		{name: "closed", quit: true, mode: 0600},
+		{name: "running", marker: marker, quit: true, mode: 0600, pid: 42, receipt: digest(goodQuit)},
+		{name: "first run", marker: marker, mode: 0600, pid: 42},
+		{name: "no process", marker: `{"schema":1,"pid":1}`, mode: 0600, refused: true},
+		{name: "no JSON", marker: `running`, mode: 0600, refused: true},
+		{name: "open to others", marker: marker, mode: 0644, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			if !tc.quit {
+				if err := os.Remove(filepath.Join(f.statePath, "last-quit.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.marker != "" {
+				if err := os.WriteFile(filepath.Join(f.statePath, "running.json"), []byte(tc.marker), tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pid, receipt, err := Running(t.Context(), f.state)
+			if pid != tc.pid || receipt != tc.receipt || (err != nil) != tc.refused {
+				t.Fatal(pid, receipt, err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if _, _, err := Running(ctx, f.state); err == nil {
+				t.Fatal("cancelled read accepted")
+			}
+		})
+	}
+	if _, _, err := Running(t.Context(), nil); err == nil {
+		t.Fatal("read without a profile")
+	}
+}

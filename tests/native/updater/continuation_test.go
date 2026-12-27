@@ -230,8 +230,8 @@ func TestClosedSenderComposition(t *testing.T) {
 			}
 			closure := updaterdomain.Closure{Receipt: *parsed.Predecessor, Desktop: release.HelperSelfIdentity{PID: parsed.PID, ProcessStart: parsed.ProcessStart}, MarkerAbsent: true, Drained: true, ProcessGone: true}
 			session := updaterdomain.RequestClosedUpdate()
-			ownership := updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
-			if session.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !session.BeginInspection() || !session.MaySettleLocally(ownership) || !session.AdmitClosure(release.HelperSelfIdentity{}, closure, closure) {
+			ownership := updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, PreviousWriterGone: true, PreviousHelperGone: true}
+			if !session.BeginPreflight() || !session.ClaimIfVacant() || !session.BeginInspection() || !session.MaySettleLocally(ownership, closure) || !session.AdmitClosure(closure) {
 				t.Fatal("closure admission")
 			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestClosedSenderComposition$")

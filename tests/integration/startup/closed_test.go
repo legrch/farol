@@ -3,18 +3,19 @@
 package startup_test
 
 import (
-	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
-	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 )
 
 func TestReleaseOfflineUsesOnlyLocalInputs(t *testing.T) {
@@ -30,7 +31,7 @@ func TestReleaseOfflineUsesOnlyLocalInputs(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	session := updater.RequestClosedUpdate()
-	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
+	if !session.BeginPreflight() || !session.ClaimIfVacant() {
 		t.Fatal("missing route")
 	}
 	if got, err := one.Settle(t.Context(), service.SettleCommand{}, session); got != nil || err == nil {
@@ -51,7 +52,7 @@ func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
 		t.Fatal("admitted unclaimed route", got, err)
 	}
 	session := updater.RequestClosedUpdate()
-	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
+	if !session.BeginPreflight() || !session.ClaimIfVacant() {
 		t.Fatal("missing local route")
 	}
 	command := service.ApplyCommand{Session: session}
@@ -61,32 +62,35 @@ func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
 	if got, err := local.Apply(t.Context(), command); got != nil || err == nil {
 		t.Fatal("replayed spent route", got, err)
 	}
-	if session.Route(updater.EngineAbsent) != updater.NoRoute {
+	if session.BeginPreflight() || session.ClaimIfVacant() {
 		t.Fatal("reopened spent route")
 	}
 }
 
-func TestReleaseInstallationConsumesInvalidLocalSelection(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	entry := container.ReleaseInstallation("invalid", updater.Installation{}, native.PackageLoan{})
-	if entry.WithOwner == nil {
-		t.Fatal("missing local owner")
+// Nothing but the request file is read here: a valid one would act for the
+// account that runs the tests.
+func TestReleaseInstallationRefusesAnInvalidRequest(t *testing.T) {
+	entry := container.ReleaseInstallation(strings.Repeat("a", 64))
+	if first, second := entry.ID(), entry.ID(); !updater.ID(first) || first == second {
+		t.Fatal("recovery IDs", first, second)
 	}
-	session := updater.RequestClosedUpdate()
-	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
-		t.Fatal("route")
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	alias := *session
-	cmd := service.ApplyCommand{Session: session, Source: release.Build{Version: "old", BuildID: "invalid", Digest: "invalid"}, Path: "invalid", Manifest: []byte("{}")}
-	if got, err := entry.Run(ctx, cmd); got != nil || err == nil {
-		t.Fatal("admitted invalid package")
+	path := filepath.Join(directory, "request.json")
+	data := []byte(`{"replaceReady":{}}`)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
 	}
-	if alias.BeginInspection() {
-		t.Fatal("retained inspection permission")
-	}
-	cmd.Session = &alias
-	if got, err := entry.Run(ctx, cmd); got != nil || err == nil {
-		t.Fatal("replayed local route")
+	for digest, code := range map[string]delivery.Code{
+		strings.Repeat("0", 64):                delivery.InputChanged,
+		fmt.Sprintf("%x", sha256.Sum256(data)): delivery.ReplaceReadyUnsupported,
+	} {
+		_, err := entry.Open(path, digest)
+		var failure *delivery.Failure
+		if !errors.As(err, &failure) || failure.Code != code || failure.Unknown {
+			t.Fatal(err)
+		}
 	}
 }

@@ -18,6 +18,7 @@ import (
 	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
 	command "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
@@ -25,6 +26,20 @@ import (
 	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
 )
+
+const transportID = "0123456789abcdef0123456789abcdef"
+
+var transportSource = release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
+
+func transportManifest() selection.Manifest {
+	return selection.Manifest{
+		Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.OwnerBeta,
+		Product: "Farol", BundleID: "io.github.legrch.farol", Version: "0.2.0-owner.beta.1", BuildVersion: "15",
+		SourceCommit: strings.Repeat("c", 40), SourceTreeDigest: strings.Repeat("d", 64),
+		BuildID: strings.Repeat("b", 64), ArtifactSha256: strings.Repeat("e", 64), ArchiveSha256: strings.Repeat("f", 64),
+		ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123, Platform: "darwin", Arch: "arm64", Signing: "unsigned",
+	}
+}
 
 // The actual helper exchange with a disposable child. Its application callback
 // substitutes for installation. Neither an artifact nor the installed app runs.
