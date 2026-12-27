@@ -606,16 +606,19 @@ repeated operation ID answers `unknown` and runs nothing. No window calls them y
 
 `Approve` takes a folder, a project or a thread (with an optional turn) and a
 sandbox. It reads the settings, runs the saved Codex again through
-`infra/clients/probe`, asks the running Codex for its projects and that thread
+`infra/clients/probe`, which runs nothing unless the file at the saved path has
+the saved bytes, asks the running Codex for its projects and that thread
 through a proxy of the same file, and measures both folders before and after. It
 starts no task and sends no other method. A proof that differs from the saved one
 is `CODEX_HOST_RECHECK_REQUIRED`. Everything before the save has 25 seconds.
 
-The settings stay with the Computer: `contracts/route` there admits the change and
-saves it over exactly the revision that was read. A lost answer is `Unknown` with
+The settings stay with the Computer: `contracts/route` there is the one writer of
+a route, admits the change and saves it over exactly the revision that was read. A lost answer is `Unknown` with
 `SETTINGS_WRITE_FAILED` and is never repeated by itself; the same approval may be
 given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,
-and is done where there is none.
+and is done where there is none. A clear that the owner asks of the Computer
+(`host.clear-codex-tasks`) ends an approval under way: that approval is refused
+and saves nothing.
 
 The Codex home is `.codex` in the home folder that the engine was launched with. `CODEX_TASK_ROUTE_REFUSED` carries the
 check that refused in its detail.
