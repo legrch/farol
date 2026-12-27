@@ -19,6 +19,12 @@ func TestOfflineClosure(t *testing.T) {
 	for _, scenario := range []string{"stable-copy", "recheck-quit", "recheck-companion", "missing-companion", "foreign-pair", "marker-present", "marker-reappears", "pid-present", "pid-reused", "nil-observer", "observer-error", "observer-unknown", "quit-replaced", "companion-replaced", "stale", "undrained", "expired"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newFixture(t)
+			wantQuit := goodQuit
+			if scenario == "stable-copy" {
+				// Same bytes as the durable connector stop in collect.test.ts.
+				wantQuit = "{\"schema\":1,\"at\":\"2026-10-15T12:00:01.000Z\",\"drained\":true,\"unconfirmed\":[]}\n"
+				f.writeQuit(wantQuit)
+			}
 			quitPath := filepath.Join(f.statePath, "last-quit.json")
 			companionPath := filepath.Join(f.statePath, "last-closed.json")
 			runningPath := filepath.Join(f.statePath, "running.json")
@@ -89,7 +95,7 @@ func TestOfflineClosure(t *testing.T) {
 					t.Fatalf("%s: evidence after refusal: %#v, %v", scenario, proof, err)
 				}
 			} else {
-				if err != nil || proof.Desktop.PID != 42 || proof.Desktop.ProcessStart != f.v.expected.ProcessStart || !proof.MarkerAbsent || !proof.Drained || !proof.ProcessGone || proof.Receipt.Kind != "confirmed_closed" || proof.Receipt.LastQuitSHA256 != digest(goodQuit) || proof.Receipt.StateIdentity.Device != stateIdentity.Device || proof.Receipt.StateIdentity.Inode != stateIdentity.Inode {
+				if err != nil || proof.Desktop.PID != 42 || proof.Desktop.ProcessStart != f.v.expected.ProcessStart || !proof.MarkerAbsent || !proof.Drained || !proof.ProcessGone || proof.Receipt.Kind != "confirmed_closed" || proof.Receipt.LastQuitSHA256 != digest(wantQuit) || proof.Receipt.StateIdentity.Device != stateIdentity.Device || proof.Receipt.StateIdentity.Inode != stateIdentity.Inode {
 					t.Fatalf("wrong closure: %#v, %v", proof, err)
 				}
 				if scenario == "recheck-quit" {

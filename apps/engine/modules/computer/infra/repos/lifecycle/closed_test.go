@@ -238,3 +238,17 @@ func TestClaimDuplicateRejectsInvalidOrReplaced(t *testing.T) {
 		})
 	}
 }
+
+// The owned updater will accept precisely 0600 for the inherited file.
+// Fail before preparing work even when the ordinary member accepts this file.
+func TestClaimClosedRejectsIncompatibleHelperMode(t *testing.T) {
+	r := fixture(t)
+	existingLifetime(t, r)
+	if err := os.Chmod(filepath.Join(r.directory, domain.Lock), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := r.ClaimClosed(t.Context()); err == nil {
+		_ = c.Release()
+		t.Fatal("accepted a lifetime lock the helper would refuse")
+	}
+}

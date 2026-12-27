@@ -65,7 +65,14 @@ func (r *Repo) ClaimClosed(ctx context.Context) (*Claim, error) {
 
 func matches(parent int, name string, fd int, want uint32) bool {
 	info, ok := descriptor.Named(parent, name, fd)
-	return ok && kind(info) == want && owned(info) && (want == unix.S_IFDIR || info.Nlink == 1)
+	if !ok {
+		return false
+	}
+	if want == unix.S_IFREG {
+		// The local updater hands this exact file to the owned helper.
+		return descriptor.Private(info, unix.S_IFREG, 0600, uint32(os.Geteuid()))
+	}
+	return kind(info) == want && owned(info)
 }
 
 func (s *claimState) check() error {

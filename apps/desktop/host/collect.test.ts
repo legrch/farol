@@ -904,16 +904,16 @@ describe("quitCollect connector stop and durable closed proof", () => {
       const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-chain-"));
       try {
         const input = {
-          pid: 12345,
-          now: Date.now(),
-          bootTime: 1234,
-          processStart: "previous",
+          pid: 42,
+          now: Date.parse("2026-10-15T11:00:00.000Z"),
+          bootTime: null,
+          processStart: "Thu Oct 15 11:00:00 2026",
         };
         const prior = await writeOwnedRunMarker(root, input);
         await writeQuitReceipt(
           root,
           { drained: true, unconfirmed: [] },
-          new Date().toISOString(),
+          "2026-10-15T11:00:01.000Z",
           prior.witness,
         );
         expect(
@@ -925,7 +925,8 @@ describe("quitCollect connector stop and durable closed proof", () => {
         );
         const current = await writeOwnedRunMarker(root, {
           ...input,
-          processStart: "current",
+          now: Date.parse("2026-10-15T12:00:00.000Z"),
+          processStart: "Thu Oct 15 12:00:00 2026",
         });
         const marker = await readFile(path.join(root, "running.json"), "utf8");
         const stop = vi.fn(async () => {
@@ -949,7 +950,7 @@ describe("quitCollect connector stop and durable closed proof", () => {
               writeQuitReceipt(
                 root,
                 receipt,
-                new Date().toISOString(),
+                "2026-10-15T12:00:01.000Z",
                 current.witness,
               ),
             forced: () => false,
@@ -974,6 +975,13 @@ describe("quitCollect connector stop and durable closed proof", () => {
           "utf8",
         );
         if (result === "confirmed") {
+          // Same marker and receipt bytes as TestOfflineClosure/stable-copy.
+          expect(marker).toBe(
+            '{"schema":1,"pid":42,"startedAt":"2026-10-15T12:00:00.000Z","bootTime":null,"processStart":"Thu Oct 15 12:00:00 2026"}\n',
+          );
+          expect(receiptBytes).toBe(
+            '{"schema":1,"at":"2026-10-15T12:00:01.000Z","drained":true,"unconfirmed":[]}\n',
+          );
           expect(receipt.drained).toBe(true);
           expect(receipt.unconfirmed).toEqual([]);
           const closed = JSON.parse(closedBytes);
