@@ -126,15 +126,15 @@ func (j *Journal) pump() {
 	j.pumping = true
 	go func() {
 		for {
-			taken := j.send(j.ctx)
 			j.mu.Lock()
+			// What is left at the close is sent by the close, and nothing after it.
 			if j.closed || !j.queue.waits() {
 				j.pumping = false
 				j.mu.Unlock()
 				return
 			}
 			j.mu.Unlock()
-			if !taken && !j.pause(j.ctx, sendAgain) {
+			if !j.send(j.ctx) && !j.pause(j.ctx, sendAgain) {
 				// There is nobody to send to any more.
 				return
 			}
