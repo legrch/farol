@@ -79,13 +79,13 @@ func TestReleaseInstallationRefusesAnInvalidRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, "request.json")
-	data := []byte(`{"replaceReady":{}}`)
+	data := []byte(`{"path":"/elsewhere"}`)
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	for digest, code := range map[string]delivery.Code{
 		strings.Repeat("0", 64):                delivery.InputChanged,
-		fmt.Sprintf("%x", sha256.Sum256(data)): delivery.ReplaceReadyUnsupported,
+		fmt.Sprintf("%x", sha256.Sum256(data)): delivery.ArgumentsInvalid,
 	} {
 		_, err := entry.Open(path, digest)
 		var failure *delivery.Failure

@@ -769,79 +769,89 @@ ready update by itself only while the updater's timer will.
 
 ## Prepared external transition
 
-`tooling/supervised-update.mjs` is an external owner-transition entry, composed
-with the existing installed updater. It is prepared source, not an accepted
-public installer or an installed-upgrade result. Its bundled entry has been
-compiled and exercised with `--help` outside the checkout; apply remains subject
-to native helper, accepted-package, state and recovery qualification.
+A maintainer replaces an installed Farol from outside the app with one command
+of the engine that is inside the package to be installed:
 
-The separate Go command `apply-closed-release` is still outside the command
-table. Its private launch adapter pins the original `profile.json` and sends
-a digest of its device, inode and exact bytes in the request. Go compares the
-marker before acquiring the profile lifetime lock and rechecks the pinned
-file under ownership. Replacing the file with identical bytes or changing
-the Computer in place invalidates admission.
+```
+<package>/…/farol-backend apply-closed-release --input <absolute JSON file> --sha256 <its digest>
+```
 
-Before accessing the profile or requesting Quit, the external supervisor
-requires an independent qualification record for the exact target build,
-package digest, executable digest and private protocol digest. The protocol
-covers both commands, request and result fields, and descriptor roles. The
-supervisor never executes a candidate to discover support. A helper alone
-cannot qualify a target. The strict `farol-core-artifact/1` declaration is
-unchanged. No target is qualified yet. The registration test exercises the
-actual command table and the transport tests use synthetic approvals only.
+It has not replaced an installed Farol on a Mac yet. Until it has,
+`tooling/supervised-update.mjs` and the controller behind it stay in the tree;
+they are described [below](#the-javascript-entry) and are to be removed then.
 
-A separate process test passes the four helper frames through the Go
-codecs, the inherited channels and the original child waiter. The external
-supervisor's contract is checked against those bytes, including the staged
-identity, closed predecessor and lease. A stale acknowledgement receives no
-continuation. The fixture uses disposable claims and a simulated installation
-callback. It cannot qualify a packaged executable or a native update.
+The command works on macOS, with Farol open or closed, and never starts Farol
+afterwards. The build ID compiled into it must be the one of the selected
+target. It opens every file by itself: there is no supervisor, list of approvals,
+attempt file or inherited descriptor.
 
-An explicit first import must find no pending update or repair. The Go
-owner checks the held update and Applications directories under the profile
-and slot claims before preservation, again before cleanup, and under the
-delivery claim before importing. An existing offer, interrupted exchange
-or pending repair remains for its own recovery path. Ordinary startup
-reconciliation is unchanged. Replacing an existing ready update is outside
-this first-import command.
+**Input.** The file is absolute, regular, with one link, owned by the user, without
+rights for others and at most 32 KiB. It is read once and compared with `--sha256`
+before it is parsed. Its members are `artifactFile`, `appPath`, `expected`
+(`version`, `buildVersion`, `buildId`, `sourceCommit`, `sourceTreeDigest`,
+`artifactSha256`), `expectedSource` (`digest`, `version`, `buildId`),
+`archivePath`, `manifest` and `recoveryParent`. A duplicate or unknown member is
+refused, and so is `replaceReady` (`UPDATE_REPLACE_READY_UNSUPPORTED`): the
+command does not replace a ready update yet. The home comes from the account
+database, the profile ID from the pinned `profile.json`, and the slot from where
+Farol is, `/Applications` or `~/Applications`. Farol in both places is refused.
 
-The adapter requires the caller to record the exact private recovery location
-before spawning the child. A deadline can make the result unknown while that
-child is still running. The supervisor never signals the child: it is the
-process that waits for the helper and holds the claims meanwhile. The caller
-retains the target resources until `settled`, which reports the end of the loan
-only. Neither a timeout nor a late reply authorizes a second launch.
+**Order.** Up to the Quit only the promotion lease and the private copy are made.
 
-The Go command holds the profile, the promotion lease, the installation slot and
-the delivery claim from admission until the original helper has ended and the
-final checks are over. No desktop can start and no other import can enter in
-between, also when the command has already given up on the answer. If the command
+1. The package, the artifact file, the archive and the recovery parent (existing,
+   0700, owned by the user) are checked and may not overlap each other, the profile
+   or the slot. The target is copied into a new private directory below the
+   temporary one and verified there.
+2. The profile and the installed source are measured. The source must be
+   `expectedSource` and older than the target.
+3. The promotion lease is taken and held to the end.
+4. A pending update, exchange, repair or cleanup, and saved work that needs a
+   running owner, refuse.
+5. `prepared` is reported with the recovery ID and location. The archive, the
+   records and the source are checked again.
+6. If `running.json` names a live desktop, its process is measured and confirmed
+   and gets **one SIGTERM**. It has 120 seconds to exit and to leave a new, drained
+   quit receipt. A marker whose process is gone or is another one refuses. Without
+   a marker nothing is signalled.
+7. The profile's lifetime lock is claimed, again and again only until the end of
+   those 120 seconds, because an engine ends just after its desktop. An engine that
+   runs without a desktop therefore refuses. The slot, the Computer drain and the
+   delivery claim follow, and the checks of step 4 are repeated under them.
+8. The closed app and profile are preserved, the archive is imported, and the
+   original helper is dispatched, joined and compared with the slot, as below.
+
+Every other lock is asked for once. The command holds the profile, the
+promotion lease, the slot and the delivery claim until the helper has ended and
+the final checks are over, so no desktop can start in between. If the command
 itself dies, the helper goes on under its inherited duplicates of the profile
-claim, the Computer drain, the promotion lease and the slot. The delivery claim
-is not among them: an engine takes the profile claim first. The loan of the
-supervisor ends in that case, and the result stays unknown.
+claim, the Computer drain, the lease and the slot. A command that dies before the
+dispatch leaves no claim: before the Quit nothing has changed, and later the next
+command finds a closed Farol and what the previous one saved or recorded.
 
-The trusted caller can retain a private attempt file and its exact digest
-before handing control to the launch adapter. The file binds a random
-recovery ID to the recovery directory identity, profile marker, source and
-target builds and digests, and archive digest. The adapter holds the original
-file through child exit and cleanup. An occupied pair name or a change before
-launch stops dispatch. Loss of the file after launch leaves the result unknown.
-A fresh reader can use the retained reference to locate this attempt even
-after the supervisor exits without publishing a result. It always reports
-the location as unconfirmed. The caller owns durable issuance and must never
-resubmit an attempt. The fixture exercises process loss with temporary data.
+**Outcome.** Progress goes to stdout as `farol.closed-update-progress/1` lines
+(`prepared`, `quitting`, `installing`), then exactly one
+`farol.closed-update-result/2` line with `status`, `code`, `operationId`,
+`buildId`, `artifactSha256`, `recoveryId` and `recoveryLocation`.
 
-The private child reply binds the operation to the recovery ID from the
-original request and the digest of the saved profile. Go checks the captured
-directory under its original parent and verifies the saved contents after
-the helper exits. The supervisor reports the pair as verified only after
-the exact reply, process exit and cleanup all succeed. It keeps the location
-and digest out of the public result. A partial copy and a complete copy with
-a lost reply both remain unconfirmed. Recovery must use the recorded location
-for this attempt, never the newest directory. These checks cover the proposed
-handoff. The existing external entry still uses the controller below.
+| `status`          | exit | meaning                                                                                                         |
+| ----------------- | ---- | --------------------------------------------------------------------------------------------------------------- |
+| `verified_closed` | 0    | the target is in the slot and Farol is closed                                                                   |
+| `refused`         | 2    | the installation is unchanged; `code` says why. Farol may have been closed when the refusal came after the Quit |
+| `unknown`         | 3    | nobody can say; the command does not retry, repair or clean anything                                            |
+
+A desktop that does not exit or whose closure is not proven is `unknown`. So is
+every failure from the first write on, except a refusal that the helper itself
+proves. A code never carries an error text, a path or file content. If stdout is
+closed or not read, the update goes on and the exit code is 3. The private copy is
+removed unless the outcome is unknown. The saved pair always stays.
+
+### The JavaScript entry
+
+`tooling/supervised-update.mjs` is the entry that the command replaces. It is
+composed with the existing installed updater and has been compiled and exercised
+with `--help` outside the checkout only. Its launch adapter for a Go child
+(`tooling/supervised-update-launch.mjs`) speaks a descriptor protocol that the
+engine no longer has; the controller never used it.
 
 One private, hash-bound selection names the exact source, target, manifest and
 local archive. The controller attests resources without executing candidate code,
@@ -866,8 +876,8 @@ can verify the published candidate and settle its matching pending record
 without publishing again. A remaining exchange or retirement witness makes
 every ordinary command refuse. Only the engine's startup settlement recovers a
 single one that it recognises, and preserves the evidence of any other; see "A
-retirement or an exchange that was cut off". The separate Go import still
-requires the absence of an existing offer.
+retirement or an exchange that was cut off". `apply-closed-release` requires the
+absence of an existing offer.
 
 The preservation adapter copies the closed app and profile into a private root.
 It retains file bytes, POSIX modes and literal symlinks under bounded inventory,
