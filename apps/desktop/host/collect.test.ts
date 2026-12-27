@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import { UpdateChannel } from "../bridge/channel";
@@ -10,6 +14,12 @@ import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
 import { done, preparedBridge } from "../../../tests/support/prepared";
 import { quitCollect } from "./collect";
+import { recordQuit } from "./record";
+import { writeQuitReceipt } from "../quit/store";
+import {
+  removeRunMarker,
+  writeOwnedRunMarker,
+} from "../../../src/apps/desktop/run-marker";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
@@ -884,4 +894,110 @@ describe("quitCollect with the update driver and its channel", () => {
       quit.channel.request("release.update.status", {}),
     ).rejects.toMatchObject({ code: "backend_unavailable" });
   });
+});
+
+// The real collector, drain, record step and durable writer with disposable state.
+describe("quitCollect connector stop and durable closed proof", () => {
+  it.each(["unconfirmed", "unknown", "rejects", "confirmed"] as const)(
+    "records %s without admitting a false closed proof",
+    async (result) => {
+      const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-chain-"));
+      try {
+        const input = {
+          pid: 12345,
+          now: Date.now(),
+          bootTime: 1234,
+          processStart: "previous",
+        };
+        const prior = await writeOwnedRunMarker(root, input);
+        await writeQuitReceipt(
+          root,
+          { drained: true, unconfirmed: [] },
+          new Date().toISOString(),
+          prior.witness,
+        );
+        expect(
+          (await removeRunMarker(root, input.pid, prior.witness)).removed,
+        ).toBe(true);
+        const oldClosed = await readFile(
+          path.join(root, "last-closed.json"),
+          "utf8",
+        );
+        const current = await writeOwnedRunMarker(root, {
+          ...input,
+          processStart: "current",
+        });
+        const marker = await readFile(path.join(root, "running.json"), "utf8");
+        const stop = vi.fn(async () => {
+          if (result === "rejects") throw new Error("lost stop response");
+          if (result === "unknown") return { status: "unknown" };
+          if (result === "unconfirmed")
+            return { status: "refused", code: "CONNECTOR_STOP_UNCONFIRMED" };
+          return { status: "done" };
+        });
+        const quit = vi.fn();
+        const drain = createQuitDrain({
+          deadlineMs: 5_000,
+          collect: quitCollect(
+            ports([], { desktopGoCore: serving(stop), now: () => Date.now() }),
+          ),
+          record: recordQuit({
+            operationsLog: () => undefined,
+            recordReserveMs: 1_000,
+            warn: () => {},
+            recordQuitReceipt: (receipt) =>
+              writeQuitReceipt(
+                root,
+                receipt,
+                new Date().toISOString(),
+                current.witness,
+              ),
+            forced: () => false,
+            setQuitDrained: () => {},
+            setQuitRecorded: () => {},
+            removeMarker: () =>
+              removeRunMarker(root, input.pid, current.witness),
+            quitTrace: () => null,
+          }),
+          quit,
+        });
+        drain.onBeforeQuit({ preventDefault() {} });
+        await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
+        expect(stop).toHaveBeenCalledOnce();
+        const receiptBytes = await readFile(
+          path.join(root, "last-quit.json"),
+          "utf8",
+        );
+        const receipt = JSON.parse(receiptBytes);
+        const closedBytes = await readFile(
+          path.join(root, "last-closed.json"),
+          "utf8",
+        );
+        if (result === "confirmed") {
+          expect(receipt.drained).toBe(true);
+          expect(receipt.unconfirmed).toEqual([]);
+          const closed = JSON.parse(closedBytes);
+          expect(closed.marker).toBe(current.witness.marker);
+          expect(closed.lastQuitSha256).toBe(
+            createHash("sha256").update(receiptBytes).digest("hex"),
+          );
+          await expect(
+            readFile(path.join(root, "running.json")),
+          ).rejects.toMatchObject({ code: "ENOENT" });
+        } else {
+          expect(receipt.drained).toBe(false);
+          expect(receipt.unconfirmed).toContain("connector");
+          expect(await readFile(path.join(root, "running.json"), "utf8")).toBe(
+            marker,
+          );
+          expect(closedBytes).toBe(oldClosed);
+          expect(JSON.parse(closedBytes).lastQuitSha256).not.toBe(
+            createHash("sha256").update(receiptBytes).digest("hex"),
+          );
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
