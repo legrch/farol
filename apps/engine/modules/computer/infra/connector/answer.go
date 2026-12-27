@@ -20,31 +20,37 @@ func (s *session) receive() {
 			switch err {
 			case io.EOF:
 				code = codeEnded
+			case io.ErrUnexpectedEOF:
+				code = codeTruncated
 			case ipc.ErrFrame:
 				code = codeViolation
 			}
 			s.end(failure.New(failure.Unknown, code))
 			return
 		}
-		if !s.deliver(raw) {
-			s.end(failure.New(failure.Unknown, codeViolation))
+		if err := s.deliver(raw); err != nil {
+			s.end(err)
 			return
 		}
 	}
 }
 
-// deliver gives one answer to its request, false for one that no request of
-// this connection can have.
-func (s *session) deliver(raw []byte) bool {
-	response, ok := decode(raw)
-	if !ok || response.Id == nil {
-		return false
+// deliver gives one answer to its request. An answer that no request of this
+// connection can have is why the connection ends, in the Node adapter's codes.
+func (s *session) deliver(raw []byte) error {
+	broken := func(code string) error { return failure.New(failure.Unknown, code) }
+	response, code := decode(raw)
+	if code != "" {
+		return broken(code)
+	}
+	if response.Id == nil {
+		return broken(codeCrossedID)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.pending[*response.Id]
 	if !ok {
-		return false
+		return broken(codeCrossedID)
 	}
 	for _, other := range s.pending {
 		if other.sequence > entry.sequence {
@@ -57,7 +63,7 @@ func (s *session) deliver(raw []byte) bool {
 	var got reply
 	if result := response.Result; result != nil {
 		if !s.correlates(result, *response.Id, entry.operationID) {
-			return false
+			return broken(codeCrossed)
 		}
 		got.answer = client.MemberAnswer{Status: result.Status, Code: value(result.Code), RefusalReason: value(result.RefusalReason),
 			NativeRefusalReason: value(result.NativeRefusalReason), Data: result.Data}
@@ -65,8 +71,8 @@ func (s *session) deliver(raw []byte) bool {
 	} else {
 		// The server faults a request before any owner runs. A fault names no
 		// operation, so an effect cannot be shown to be that one.
-		if response.Error == nil || entry.operationID != "" {
-			return false
+		if entry.operationID != "" {
+			return broken(codeUncorrelated)
 		}
 		got.err = failure.New(failure.Refused, codeProtocol)
 	}
@@ -74,7 +80,7 @@ func (s *session) deliver(raw []byte) bool {
 	close(s.changed)
 	s.changed = make(chan struct{})
 	entry.settle(got)
-	return true
+	return nil
 }
 
 // correlates reports an answer that names its request and this backend.
@@ -83,11 +89,44 @@ func (s *session) correlates(result *wire.Outcome, id, operationID string) bool 
 		result.Context.ProfileId == s.binding.ProfileId && result.Context.BackendGeneration == s.binding.BackendGeneration
 }
 
-// decode admits one response of the closed wire.
-func decode(raw []byte) (wire.Response, bool) {
+// decode admits one response of the closed wire, else it says why not.
+func decode(raw []byte) (wire.Response, string) {
 	var response wire.Response
-	ok := ipc.ValidateJSON(raw) == nil && wire.Validate("Response", raw) == nil && json.Unmarshal(raw, &response) == nil
-	return response, ok
+	if ipc.ValidateJSON(raw) != nil {
+		return response, codeViolation
+	}
+	raw = unclassified(raw)
+	if wire.Validate("Response", raw) != nil || json.Unmarshal(raw, &response) != nil {
+		return response, codeResponse
+	}
+	return response, ""
+}
+
+// unclassified gives a natively refused command whose reason is missing, or is
+// none that the wire knows, the reason "unclassified": the reason only
+// diagnoses, and is no cause to lose the answer and the connection with it.
+// Nothing else is changed.
+func unclassified(raw []byte) []byte {
+	var whole, result map[string]json.RawMessage
+	var status, code string
+	if json.Unmarshal(raw, &whole) != nil || json.Unmarshal(whole["result"], &result) != nil ||
+		json.Unmarshal(result["status"], &status) != nil || status != "refused" ||
+		json.Unmarshal(result["code"], &code) != nil || code != "PROCESS_NATIVE_REFUSED" {
+		return raw
+	}
+	if _, given := result["nativeRefusalReason"]; given && wire.Validate("Response", raw) == nil {
+		return raw
+	}
+	result["nativeRefusalReason"] = json.RawMessage(`"unclassified"`)
+	changed, err := compact(result)
+	if err == nil {
+		whole["result"] = changed
+		changed, err = compact(whole)
+	}
+	if err != nil {
+		return raw
+	}
+	return changed
 }
 
 // uncertain reports an answer that leaves the effect's outcome open.

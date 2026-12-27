@@ -22,23 +22,28 @@ import (
 
 // The codes of this side's own refusals. An answer of the engine keeps its own.
 const (
-	codeLaunch      = "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE"
-	codeEndpoint    = "invalid_connector_endpoint"
-	codeUnavailable = "connector_unavailable"
-	codeIdentity    = "wrong_backend_identity"
-	codeCancelled   = "connector_call_cancelled"
-	codeRequest     = "invalid_request"
-	codeDuplicate   = "duplicate_operation_id"
-	codeBusy        = "backpressure"
-	codeWorking     = "COMPUTER_MCP_MEMBER_BUSY"
-	codeLeft        = "connector_member_left"
-	codeProtocol    = "connector_protocol_refused"
-	codeViolation   = "connector_protocol_violation"
-	codeEnded       = "connector_transport_ended"
-	codeTransport   = "connector_transport_failed"
-	codeTimeout     = "response_timeout"
-	codeClosed      = "connector_closed"
-	codeAnswer      = "connector_answer_invalid"
+	codeLaunch       = "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE"
+	codeEndpoint     = "invalid_connector_endpoint"
+	codeUnavailable  = "connector_unavailable"
+	codeIdentity     = "wrong_backend_identity"
+	codeCancelled    = "connector_call_cancelled"
+	codeRequest      = "invalid_request"
+	codeDuplicate    = "duplicate_operation_id"
+	codeBusy         = "backpressure"
+	codeWorking      = "COMPUTER_MCP_MEMBER_BUSY"
+	codeLeft         = "connector_member_left"
+	codeProtocol     = "connector_protocol_refused"
+	codeViolation    = "connector_protocol_violation"
+	codeTruncated    = "connector_truncated_frame"
+	codeResponse     = "invalid_connector_response"
+	codeCrossedID    = "crossed_response_id"
+	codeCrossed      = "crossed_response_context"
+	codeUncorrelated = "uncorrelated_effect_response"
+	codeEnded        = "connector_transport_ended"
+	codeTransport    = "connector_transport_failed"
+	codeTimeout      = "response_timeout"
+	codeClosed       = "connector_closed"
+	codeAnswer       = "connector_answer_invalid"
 )
 
 // handshakeTime bounds the socket, the greeting and the handshake together.
@@ -141,8 +146,8 @@ func (s *session) greet(token string) error {
 	if err != nil {
 		return failure.New(failure.Unavailable, codeUnavailable)
 	}
-	response, ok := decode(raw)
-	if !ok || response.Id == nil || *response.Id != id || response.Result == nil || !s.correlates(response.Result, id, "") {
+	response, code := decode(raw)
+	if code != "" || response.Id == nil || *response.Id != id || response.Result == nil || !s.correlates(response.Result, id, "") {
 		return failure.New(failure.Refused, codeProtocol)
 	}
 	var identity wire.Identity

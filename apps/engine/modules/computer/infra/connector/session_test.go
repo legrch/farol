@@ -220,23 +220,31 @@ func TestAnAnswerThatDoesNotFitEndsTheSession(t *testing.T) {
 		return append(binary.BigEndian.AppendUint32(nil, uint32(len(text))), text...)
 	}
 	other := "desktop-call:other:2"
-	for name, damage := range map[string]func(*peer, wire.Request){
-		"wrong id":           framed(func(r *wire.Response) { r.Id, r.Result.RequestId = &other, other }),
-		"null id":            framed(func(r *wire.Response) { r.Id = nil }),
-		"crossed request":    framed(func(r *wire.Response) { r.Result.RequestId = other }),
-		"wrong profile":      framed(func(r *wire.Response) { r.Result.Context.ProfileId = "other" }),
-		"wrong generation":   framed(func(r *wire.Response) { r.Result.Context.BackendGeneration = "other" }),
-		"wrong operation":    framed(func(r *wire.Response) { text := "other"; r.Result.OperationId = &text }),
-		"missing operation":  framed(func(r *wire.Response) { r.Result.OperationId = nil }),
-		"fault of an effect": framed(func(r *wire.Response) { r.Result, r.Error = nil, &wire.Fault{Code: -32600, Message: "no"} }),
-		"neither":            framed(func(r *wire.Response) { r.Result = nil }),
-		"malformed":          raw(body(`{`)),
-		"duplicate key":      raw(body(`{"jsonrpc":"2.0","jsonrpc":"2.0"}`)),
-		"unknown field":      raw(body(`{"jsonrpc":"2.0","id":null,"extra":1}`)),
-		"empty frame":        raw([]byte{0, 0, 0, 0}),
-		"oversized frame":    raw([]byte{0, 0x10, 0, 1}),
-		"truncated frame":    func(p *peer, _ wire.Request) { _, _ = p.conn.Write([]byte{0, 0, 0, 9, '{'}); _ = p.conn.Close() },
-		"end of stream":      func(p *peer, _ wire.Request) { _ = p.conn.Close() },
+	for name, test := range map[string]struct {
+		code   string
+		damage func(*peer, wire.Request)
+	}{
+		"wrong id":           {codeCrossedID, framed(func(r *wire.Response) { r.Id, r.Result.RequestId = &other, other })},
+		"null id":            {codeCrossedID, framed(func(r *wire.Response) { r.Id = nil })},
+		"crossed request":    {codeCrossed, framed(func(r *wire.Response) { r.Result.RequestId = other })},
+		"wrong profile":      {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.ProfileId = "other" })},
+		"wrong generation":   {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.BackendGeneration = "other" })},
+		"wrong operation":    {codeCrossed, framed(func(r *wire.Response) { text := "other"; r.Result.OperationId = &text })},
+		"missing operation":  {codeCrossed, framed(func(r *wire.Response) { r.Result.OperationId = nil })},
+		"fault of an effect": {codeUncorrelated, framed(func(r *wire.Response) { r.Result, r.Error = nil, &wire.Fault{Code: -32600, Message: "no"} })},
+		"neither":            {codeResponse, framed(func(r *wire.Response) { r.Result = nil })},
+		"malformed":          {codeViolation, raw(body(`{`))},
+		"duplicate key":      {codeViolation, raw(body(`{"jsonrpc":"2.0","jsonrpc":"2.0"}`))},
+		"unknown field":      {codeResponse, raw(body(`{"jsonrpc":"2.0","id":null,"extra":1}`))},
+		"empty frame":        {codeViolation, raw([]byte{0, 0, 0, 0})},
+		"oversized frame":    {codeViolation, raw([]byte{0, 0x10, 0, 1})},
+		// The wire takes neither for a response, so the Node adapter says so too.
+		"missing id":       {codeResponse, raw(body(`{"jsonrpc":"2.0","error":{"code":-32600,"message":"no"}}`))},
+		"not the protocol": {codeResponse, raw(body(`{"jsonrpc":"1.0","id":null,"error":{"code":-32600,"message":"no"}}`))},
+		"a list":           {codeResponse, raw(body(`[]`))},
+		"truncated header": {codeTruncated, func(p *peer, _ wire.Request) { _, _ = p.conn.Write([]byte{0, 0}); _ = p.conn.Close() }},
+		"truncated frame":  {codeTruncated, func(p *peer, _ wire.Request) { _, _ = p.conn.Write([]byte{0, 0, 0, 9, '{'}); _ = p.conn.Close() }},
+		"end of stream":    {codeEnded, func(p *peer, _ wire.Request) { _ = p.conn.Close() }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			member, peer := joined(t)
@@ -244,11 +252,14 @@ func TestAnAnswerThatDoesNotFitEndsTheSession(t *testing.T) {
 			request := peer.request()
 			read := start(bounded(t), member, list(`{}`))
 			peer.request()
-			damage(peer, request)
-			kind(t, (<-effect).err, failure.Unknown, secret)
-			kind(t, (<-read).err, failure.Unknown, secret)
+			test.damage(peer, request)
+			for _, out := range []<-chan result{effect, read} {
+				err := (<-out).err
+				kind(t, err, failure.Unknown, secret)
+				coded(t, err, test.code)
+			}
 			<-member.Done()
-			if name != "truncated frame" && name != "end of stream" {
+			if test.code != codeTruncated && test.code != codeEnded {
 				peer.gone()
 			}
 			_, err := member.Call(bounded(t), list(`{}`))
