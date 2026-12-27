@@ -62,6 +62,16 @@ func (o *LocalOwners) WithPreservation(ctx context.Context, parent *os.File, run
 	return result
 }
 
+// Owners returns the original claims for wiring this callback. The copy
+// shares their lifetime without exposing a mutable pointer to our selector.
+func (b *Backup) Owners() *LocalOwners {
+	if b == nil || b.state == nil || b.state.closed || b.state.failed {
+		return nil
+	}
+	held := *b.state.owner
+	return &held
+}
+
 // Bound all disk traversal by both the operation and the original owner,
 // even if an adapter supplies a different context after cancellation.
 func (s *backupState) bound(ctx context.Context) (context.Context, func(), error) {

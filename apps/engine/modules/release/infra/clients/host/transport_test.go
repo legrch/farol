@@ -327,3 +327,25 @@ func TestTheProductsClientIsFixed(t *testing.T) {
 		t.Fatalf("answer = %+v", got)
 	}
 }
+
+func TestOffline(t *testing.T) {
+	var offline Offline
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, ctx := range []context.Context{t.Context(), ctx} {
+		for _, url := range []string{page, archiveURL, "", "invalid"} {
+			answer := offline.Read(ctx, selection.Read{URL: url, Limit: 100})
+			want := refused(download.Refuse(selection.NetworkFailure, download.ReasonNetwork))
+			if answer.Refusal != want.Refusal || answer.Reason != want.Reason || answer.RetryAt != 0 ||
+				answer.Body != nil || answer.FinalURL != "" || len(answer.Redirects) != 0 {
+				t.Errorf("Read(%q) = %+v, want %+v", url, answer, want)
+			}
+			body, err := offline.Open(ctx, url, 100)
+			var failure *download.Failure
+			if body != nil || !errors.As(err, &failure) || failure.Refusal != selection.NetworkFailure ||
+				failure.Reason != download.ReasonNetwork || failure.RetryAt != 0 || failure.Unknown {
+				t.Errorf("Open(%q) = %v, %v", url, body, err)
+			}
+		}
+	}
+}

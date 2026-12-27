@@ -153,6 +153,53 @@ func TestLocalImportStagesAndOffers(t *testing.T) {
 	}
 }
 
+type observingPackages struct {
+	*machine
+	folder, handle string
+	manifest       selection.Manifest
+}
+
+func (p *observingPackages) Open(ctx context.Context, folder, handle string, manifest selection.Manifest) (string, client.PackageExtraction, error) {
+	p.folder, p.handle, p.manifest = folder, handle, manifest
+	return p.machine.Open(ctx, folder, handle, manifest)
+}
+
+func TestImportResultMatchesPublishedOffer(t *testing.T) {
+	m, s, start := localImportMachine()
+	manifest := []byte(readyManifest)
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: manifest})
+	if err != nil || got == nil || m.ready == nil {
+		t.Fatalf("result %+v, error %v, ready %+v", got, err, m.ready)
+	}
+	if got.Record != "the offer" || got.ID != m.ready.ID || got.Handle != m.ready.Handle || got.Manifest != m.ready.Manifest {
+		t.Fatalf("result %+v does not match ready %+v", got, m.ready)
+	}
+	want := got.Manifest
+	clear(manifest)
+	m.ready.Manifest.Version = "changed"
+	if got.Manifest != want {
+		t.Fatal("result manifest changed with input or ready")
+	}
+	packages := &observingPackages{machine: m}
+	s.Packages = packages
+	verified, err := s.Verify(t.Context(), VerifyCommand{Root: start.Root, ID: got.ID, Handle: got.Handle, Manifest: got.Manifest, Image: start.Source.Image})
+	if err != nil || verified == nil {
+		t.Fatalf("verify result %+v, error %v", verified, err)
+	}
+	if packages.folder != folder(start.Root, got.ID) || packages.handle != got.Handle || packages.manifest != got.Manifest {
+		t.Fatalf("verify opened folder %q handle %q manifest %+v", packages.folder, packages.handle, packages.manifest)
+	}
+}
+
+func TestImportResultAbsentOnFailedSettlement(t *testing.T) {
+	m, s, start := localImportMachine()
+	m.fails["settle"] = errDisk
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+	if got != nil || err == nil || m.ready == nil {
+		t.Fatalf("result %+v, error %v, ready %+v", got, err, m.ready)
+	}
+}
+
 func TestLocalImportRejectsBeforeBringing(t *testing.T) {
 	for label, change := range map[string]func(*machine, *SettleCommand, *[]byte){
 		"retired repository": func(_ *machine, _ *SettleCommand, b *[]byte) {

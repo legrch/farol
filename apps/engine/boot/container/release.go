@@ -216,16 +216,40 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 // holds the claim of the profile.
 func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 	return a.bringing.Get(func() *deliverydesktop.Adapter {
-		archives, image := stagenative.New(), verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
-		packages := verificationnative.New(archives, image.Tools)
-		github, disk := hostclient.New(), deliveryrepo.New()
-		return deliverydesktop.New(deliverysvc.New(deliverysvc.Dependencies{
-			Search:   search.Searches{Service: search.New(github, signature.Pinned())},
-			Archives: download.Archives{Service: download.New(github, archives)},
-			Local:    download.NewLocal(archives), Fresh: disk,
-			Packages: verify.Packages{Service: verify.New(packages)},
-			Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
-		}), sweepsvc.New(sweepnative.New()))
+		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
+		return deliverydesktop.New(composeDelivery(image, hostclient.New()), sweepsvc.New(sweepnative.New()))
+	})
+}
+
+// ReleaseOffline wires only the borrowed owners and the independently
+// selected private tools. There is no browser, network client or sweep.
+func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.Offline {
+	owners := backup.Owners()
+	return deliverysvc.Offline{
+		Service: composeDelivery(target, hostclient.Offline{}),
+		Owner:   owners, Work: owners.SavedWork, Backup: backup,
+	}
+}
+
+type releaseImage interface {
+	client.DeliveryImage
+	Tools(context.Context) (verificationnative.Tools, error)
+}
+
+type releaseTransport interface {
+	client.ReleaseReader
+	client.ArchiveSource
+}
+
+func composeDelivery(image releaseImage, source releaseTransport) *deliverysvc.Service {
+	archives, disk := stagenative.New(), deliveryrepo.New()
+	packages := verificationnative.New(archives, image.Tools)
+	return deliverysvc.New(deliverysvc.Dependencies{
+		Search:   search.Searches{Service: search.New(source, signature.Pinned())},
+		Archives: download.Archives{Service: download.New(source, archives)},
+		Local:    download.NewLocal(archives), Fresh: disk,
+		Packages: verify.Packages{Service: verify.New(packages)},
+		Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
 	})
 }
 

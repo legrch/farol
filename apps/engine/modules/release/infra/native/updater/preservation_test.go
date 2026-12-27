@@ -90,6 +90,14 @@ func TestLocalPreservation(t *testing.T) {
 				o.local.observation = &observation{closure: func(context.Context, handoff.ProcessObserver) (du.Closure, error) { return proof, nil }}
 				return o.WithPreservation(ctx, parent, func(b *Backup) error {
 					escaped = b
+					owners := b.Owners()
+					if owners == nil || owners.local != o.local {
+						t.Fatal("backup detached from original owner")
+					}
+					*owners = LocalOwners{}
+					if b.Owners().local != o.local {
+						t.Fatal("changed the captured owner")
+					}
 					if mode != "success" && mode != "replay" && mode != "copy" {
 						r, slotPath, candidate, prior := updates, app, source, proof
 						operation, stop := context.WithCancel(ctx)
@@ -148,7 +156,7 @@ func TestLocalPreservation(t *testing.T) {
 			if (err == nil) != (mode == "success" || mode == "replay" || mode == "copy") {
 				t.Fatalf("unexpected hold result: %v", err)
 			}
-			if escaped == nil || escaped.Verify(context.Background()) == nil {
+			if escaped == nil || escaped.Owners() != nil || escaped.Verify(context.Background()) == nil {
 				t.Fatal("backup escaped callback")
 			}
 		})

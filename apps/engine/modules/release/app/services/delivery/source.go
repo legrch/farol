@@ -15,7 +15,10 @@ type ImportCommand struct {
 	Manifest []byte
 }
 
-type ImportResult struct{ Record string }
+type ImportResult struct {
+	Record, ID, Handle string
+	Manifest           selection.Manifest
+}
 
 // Import is for the explicit closed-owner operation after startup recovery.
 // It neither replaces a prior ready update nor creates a network candidate.
@@ -86,5 +89,5 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 	if !s.owner.Current(s.priorRoot()) || s.discard() != nil || !s.owner.Current(s.priorRoot()) || !pin.Unchanged() || s.Fresh.SettleNew(start.Root, held.intent, record, s.owner) != nil || !pin.Unchanged() {
 		return nil, unknown
 	}
-	return &ImportResult{Record: record}, nil
+	return &ImportResult{Record: record, ID: got.ID, Handle: got.Handle, Manifest: m}, nil
 }
