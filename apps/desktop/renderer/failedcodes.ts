@@ -124,4 +124,6 @@ export const failedCodes = [
   // The resume Farol runs by itself: a folder check did not pass, or a stop
   // for it was not confirmed.
   "check-failed",
+  // An update from outside the application that ended in a known state.
+  "UPDATE_SUPERVISOR_FAILED",
 ] as const;
