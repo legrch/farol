@@ -41,6 +41,8 @@ type Dependencies struct {
 	ID        func() string
 	// Pin is the publisher of this build.
 	Pin signature.Pin
+	// Live is what Launch needs beside that. Without it nothing is launched.
+	Live Live
 }
 
 // Service brings updates in.
