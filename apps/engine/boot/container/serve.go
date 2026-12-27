@@ -41,6 +41,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
+	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -97,7 +98,7 @@ type owners struct {
 	handoff                  *handoffdesktop.Ingress
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
-	support                  func() map[string]envelope.Method // the support report over the connector's log
+	support                  func() evidencerpc.Publisher // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	checks                   *check.Service
@@ -373,7 +374,7 @@ func (r *nativeRuntime) ready() bool {
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
-	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }))
+	typed, err := invocation.Open(bind.Chat(bind.ChatServices{Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks, Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement}), bind.Route(r.codexRoute, func(id string) error { return r.document.Claim(id) }), bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), func(id string) error { return r.document.Claim(id) }))
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +386,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(), r.conversations.Methods(),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
-		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }), envelope.When(r.document != nil && r.support != nil, r.support),
+		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),

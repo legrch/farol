@@ -25,13 +25,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
 	inspectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/inspection"
-	evidencedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/evidence"
 	childinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/child"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -102,7 +102,7 @@ func (a *recoveryArea) inspection() inspectioncommand.Dependencies {
 func SupportReport() evidencecommand.Dependencies {
 	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
 		Files: evidencerepo.File{}, Timers: systemclock.System{}})
-	return evidencecommand.Dependencies{Read: evidencedesktop.Read, Publish: publisher.Publish}
+	return evidencecommand.Dependencies{Read: evidencerpc.Read, Publish: publisher.Publish}
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
@@ -123,9 +123,9 @@ func ComputerServer() *dispatch.Service {
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *owners) supportOver(log *auditsvc.Service) func() map[string]envelope.Method {
-	return func() map[string]envelope.Method {
-		return evidencedesktop.Methods(evidencesvc.New(evidencesvc.Dependencies{Log: evidencedesktop.Log{Service: log},
-			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}}), o.document.Claim)
+func (o *owners) supportOver(log *auditsvc.Service) func() evidencerpc.Publisher {
+	return func() evidencerpc.Publisher {
+		return evidencesvc.New(evidencesvc.Dependencies{Log: evidencerpc.Log{Service: log},
+			Settings: evidencerpc.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}})
 	}
 }
