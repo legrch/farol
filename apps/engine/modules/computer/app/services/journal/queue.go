@@ -201,7 +201,11 @@ func (j *Journal) transfer(entries []any, told counts, tell bool) bool {
 		return false
 	}
 	j.queue.drop(len(entries))
-	if err != nil || answer.Status != statusOK {
+	var saved, unkept, fits bool
+	if err == nil && answer.Status == statusOK {
+		saved, unkept, fits = receipt(answer.Data, len(entries))
+	}
+	if !fits {
 		// Counts alone lose no event, and telling them again at once could go on
 		// for ever. The next record or flush takes them.
 		j.queue.counts.failures++
@@ -210,18 +214,44 @@ func (j *Journal) transfer(entries []any, told counts, tell bool) bool {
 		}
 		return true
 	}
-	value, _ := document.Decode(answer.Data)
-	data, _ := value.(*document.Object)
-	saved := data.Flag("saved")
 	if tell && saved {
 		j.queue.saved = told
 	}
-	if slices.Contains(data.List("entries"), any("unknown")) {
+	if unkept {
 		j.queue.unkept++
 	} else if tell && !saved {
 		j.queue.counts.failures++
 	}
 	return true
+}
+
+// What became of one record, as the log owner says it (the audit service).
+const (
+	entryKept    = "kept"
+	entryRefused = "refused"
+	entryUnknown = "unknown"
+)
+
+// receipt reads the owner's answer to a batch. fits says that it answers every
+// record and whether the counts were stored, unkept that a record was not
+// written.
+func receipt(raw []byte, batch int) (saved, unkept, fits bool) {
+	value, _ := document.Decode(raw)
+	data, _ := value.(*document.Object)
+	if data == nil {
+		return false, false, false
+	}
+	member, _ := data.Member("saved")
+	saved, fits = member.(bool)
+	listed, _ := data.Member("entries")
+	entries, isList := listed.([]any)
+	fits = fits && isList && len(entries) == batch
+	for _, entry := range entries {
+		word, _ := entry.(string)
+		fits = fits && (word == entryKept || word == entryRefused || word == entryUnknown)
+		unkept = unkept || word == entryUnknown
+	}
+	return saved, unkept, fits
 }
 
 // untaken says that asking again cannot repeat anything: the request was never

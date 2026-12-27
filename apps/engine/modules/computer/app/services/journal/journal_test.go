@@ -43,7 +43,7 @@ func (o *owner) Call(ctx context.Context, call client.MemberCall) (client.Member
 	value, _ := document.Decode(call.Body)
 	next := reply{status: "ok", data: map[string]string{
 		methodLabels: `{"workspaces":[{"id":"w","label":"Mine"},{"id":"w","label":"Second"}]}`,
-		methodAppend: `{"entries":["recorded"],"saved":true}`, methodFlush: `{"saved":true,"drained":true}`}[call.Method]}
+		methodAppend: kept(value), methodFlush: `{"saved":true,"drained":true}`}[call.Method]}
 	o.mu.Lock()
 	o.asked[call.Method] = append(o.asked[call.Method], value.(*document.Object))
 	if script := o.scripted[call.Method]; len(script) > 0 {
@@ -65,6 +65,19 @@ func (o *owner) bodies(method string) []*document.Object {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return append([]*document.Object(nil), o.asked[method]...)
+}
+
+// kept is the answer of a log that keeps a whole batch.
+func kept(body any) string {
+	batch, _ := body.(*document.Object)
+	if batch == nil {
+		return ""
+	}
+	words := make([]string, len(batch.List("entries")))
+	for i := range words {
+		words[i] = `"kept"`
+	}
+	return `{"entries":[` + strings.Join(words, ",") + `],"saved":true}`
 }
 
 type names struct {

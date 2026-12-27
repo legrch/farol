@@ -96,7 +96,7 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 		"refused":         {reply{status: "refused", code: "no"}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
 		"other away":      {reply{status: "unavailable", code: "other"}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
 		"kept unwritten":  {reply{status: "ok", data: `{"entries":["unknown"],"saved":false}`}, false, ""},
-		"kept and stored": {reply{status: "ok", data: `{"entries":["recorded"],"saved":true}`}, false, ""},
+		"kept and stored": {reply{status: "ok", data: `{"entries":["kept"],"saved":true}`}, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := newOwner()
@@ -130,7 +130,7 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 func TestBatchesGoOneAtATime(t *testing.T) {
 	o := newOwner()
 	hold := make(chan struct{})
-	o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":[],"saved":true}`, hold: hold}}
+	o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":["kept"],"saved":true}`, hold: hold}}
 	j, _, _ := opened(t, o)
 	j.record(numbered(0), true)
 	o.arrive(t, methodAppend)
@@ -201,7 +201,7 @@ func TestAFlushAsksAgainUntilItIsTaken(t *testing.T) {
 func TestAFlushIsBounded(t *testing.T) {
 	o := newOwner()
 	hold := make(chan struct{})
-	o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":[],"saved":true}`, hold: hold}}
+	o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":["kept"],"saved":true}`, hold: hold}}
 	j, _, _ := opened(t, o)
 	ends, end := context.WithCancel(context.Background())
 	j.deps.WithTimeout = func(context.Context, time.Duration) (context.Context, context.CancelFunc) { return ends, end }
@@ -267,5 +267,44 @@ func TestNothingIsSentAfterTheClose(t *testing.T) {
 	}
 	if sent := o.bodies(methodAppend); len(sent) != 0 {
 		t.Errorf("%d batches after the close", len(sent))
+	}
+}
+
+// A receipt that does not answer every record of the batch proves nothing was
+// kept: the records are counted as lost and never sent again.
+func TestAnAnswerThatDoesNotFitTheBatchLosesIt(t *testing.T) {
+	for name, data := range map[string]string{
+		"empty":        `{"entries":[],"saved":true}`,
+		"too many":     `{"entries":["kept","kept"],"saved":true}`,
+		"unknown word": `{"entries":["recorded"],"saved":true}`,
+		"not a word":   `{"entries":[1],"saved":true}`,
+		"no saved":     `{"entries":["kept"]}`,
+		"saved a text": `{"entries":["kept"],"saved":"true"}`,
+		"no entries":   `{"saved":true}`,
+	} {
+		o := newOwner()
+		o.scripted[methodAppend] = []reply{{status: "ok", data: data}}
+		j, _, _ := opened(t, o)
+		// The pump is kept out, so that the flush itself sends the record.
+		j.pumping = true
+		j.record(numbered(1), true)
+		_, counts, stored := j.Flush(context.Background(), time.Minute)
+		sent := 0
+		for _, body := range o.bodies(methodAppend) {
+			sent += len(body.List("entries"))
+		}
+		if stored || !strings.Contains(string(counts), `"writeFailures":1,"droppedEntries":1`) || sent != 1 {
+			t.Errorf("%s: %v %d %s", name, stored, sent, counts)
+		}
+	}
+	for _, word := range []string{"kept", "refused", "unknown"} {
+		o := newOwner()
+		o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":["` + word + `"],"saved":true}`}}
+		j, _, _ := opened(t, o)
+		j.pumping = true
+		j.record(numbered(1), true)
+		if _, counts, _ := j.Flush(context.Background(), time.Minute); !strings.Contains(string(counts), `"droppedEntries":0`) {
+			t.Errorf("%s: %s", word, counts)
+		}
 	}
 }
