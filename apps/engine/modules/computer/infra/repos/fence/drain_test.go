@@ -199,3 +199,60 @@ func TestDrainMarkerReadsNeverShareAListCursor(t *testing.T) {
 		}
 	}
 }
+
+func occupiedMutation(t *testing.T) {
+	r := fixture(t)
+	held, err := r.Mutation(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	before, err := os.Lstat(r.mutation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := ForDrain(r.root, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Mutation(t.Context(), 0); !errors.Is(err, domain.ErrHeld) {
+		t.Fatal(err)
+	}
+	after, err := os.Lstat(r.mutation)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("original lock replaced", err)
+	}
+	if entries, err := os.ReadDir(r.root); err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestDrainNeverAdoptsReplacementAtPublication(t *testing.T) {
+	r := fixture(t)
+	d, err := ForDrain(r.root, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foreign os.FileInfo
+	d.publish = func(dir int, temporary, name string) error {
+		if err := publish(dir, temporary, name); err != nil {
+			return err
+		}
+		if err := os.Rename(r.mutation, r.mutation+".prior"); err != nil {
+			return err
+		}
+		if err := os.Mkdir(r.mutation, 0700); err != nil {
+			return err
+		}
+		var err error
+		foreign, err = os.Lstat(r.mutation)
+		return err
+	}
+	if lock, err := d.Mutation(t.Context(), 0); err == nil || lock != nil {
+		t.Fatal("acquired another owner's lock")
+	}
+	after, err := os.Lstat(r.mutation)
+	if err != nil || foreign == nil || !os.SameFile(after, foreign) {
+		t.Fatal("lost foreign directory", err)
+	}
+}

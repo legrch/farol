@@ -21,6 +21,7 @@ import (
 type Drain struct {
 	*Repo
 	profile                                      func() error
+	publish                                      func(int, string, string) error
 	rootFD, mutationFD, directoryFD, admissionFD int
 	started                                      bool
 }
@@ -35,7 +36,7 @@ func ForDrain(root string, profile func() error) (*Drain, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Drain{Repo: r, profile: profile, rootFD: -1, mutationFD: -1, directoryFD: -1, admissionFD: -1}
+	d := &Drain{Repo: r, profile: profile, publish: publish, rootFD: -1, mutationFD: -1, directoryFD: -1, admissionFD: -1}
 	// Read the markers under the same directory as the admission lock.
 	// Each listing gets its own cursor, including repeated work checks.
 	r.pinned = func() (int, error) {
@@ -96,16 +97,9 @@ func (d *Drain) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLo
 	if !d.currentRoot() || ctx.Err() != nil {
 		return reject(domain.ErrUnsafe)
 	}
-	if err := unix.Mkdirat(root, domain.Mutation, 0700); err != nil {
-		if errors.Is(err, unix.EEXIST) {
-			return reject(domain.ErrHeld)
-		}
-		return reject(err)
-	}
-	fd, err := unix.Openat(root, domain.Mutation, readDirectory, 0)
+	fd, err := d.publishMutation(ctx)
 	if err != nil {
-		// With no witness the directory must stay for startup recovery.
-		return reject(domain.Doubtful(err))
+		return reject(err)
 	}
 	d.mutationFD = fd
 	held := &lease{release: func() error {
@@ -120,6 +114,47 @@ func (d *Drain) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLo
 		return nil, errors.Join(domain.ErrLock, held.Release())
 	}
 	return held, nil
+}
+
+// Keep an open witness before publishing the name a live owner can see.
+// If that name is taken or replaced, never adopt or remove the other lock.
+func (d *Drain) publishMutation(ctx context.Context) (int, error) {
+	root := d.rootFD
+	name, err := descriptor.Name(".drain-", 16, "")
+	if err != nil {
+		return -1, err
+	}
+	if err = unix.Mkdirat(root, name, 0700); err != nil {
+		return -1, err
+	}
+	fd, err := unix.Openat(root, name, readDirectory, 0)
+	if err != nil {
+		return -1, domain.Doubtful(err)
+	}
+	reject := func(err error) (int, error) {
+		// Only a private name still bound to the held directory is ours.
+		if !sameEntry(root, name, fd, unix.S_IFDIR) {
+			return -1, domain.Doubtful(errors.Join(err, domain.ErrLock, unix.Close(fd)))
+		}
+		cleanup := errors.Join(unix.Unlinkat(root, name, unix.AT_REMOVEDIR), d.sync(root), unix.Close(fd))
+		if cleanup != nil {
+			return -1, domain.Doubtful(errors.Join(err, cleanup))
+		}
+		return -1, err
+	}
+	if !d.currentRoot() || !sameEntry(root, name, fd, unix.S_IFDIR) || ctx.Err() != nil {
+		return reject(domain.ErrLock)
+	}
+	if err := d.publish(root, name, domain.Mutation); err != nil {
+		if errors.Is(err, unix.EEXIST) {
+			return reject(domain.ErrHeld)
+		}
+		return reject(err)
+	}
+	if !sameEntry(root, domain.Mutation, fd, unix.S_IFDIR) {
+		return -1, domain.Doubtful(errors.Join(domain.ErrLock, unix.Close(fd)))
+	}
+	return fd, nil
 }
 
 func (d *Drain) removeMutation() error {
