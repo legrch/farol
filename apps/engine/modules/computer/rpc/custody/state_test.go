@@ -1,4 +1,4 @@
-package settings
+package custody
 
 import (
 	"context"
@@ -20,19 +20,19 @@ func full() wire.SettingsDocumentState {
 
 func TestAStateSurvivesBothWaysUnchanged(t *testing.T) {
 	for name, state := range map[string]wire.SettingsDocumentState{"full": full(), "minimal": {Sequence: "0", Served: "none"}} {
-		if got := Shown(Message(state)); !reflect.DeepEqual(got, state) {
+		if got := shownState(message(state)); !reflect.DeepEqual(got, state) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
 
 func TestAReadIsGivenAsItCame(t *testing.T) {
-	got, err := Reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), nil })(t.Context())
-	if err != nil || !reflect.DeepEqual(Shown(got), full()) {
+	got, err := reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), nil })(t.Context())
+	if err != nil || !reflect.DeepEqual(shownState(got), full()) {
 		t.Fatal(got, err)
 	}
 	lost := errors.New("lost")
-	got, err = Reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), lost })(t.Context())
+	got, err = reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), lost })(t.Context())
 	if got != nil || !errors.Is(err, lost) {
 		t.Fatal(got, err)
 	}

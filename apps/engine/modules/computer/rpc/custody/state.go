@@ -1,6 +1,4 @@
-// Package settings spells the state of the settings document in the contract,
-// for the typed adapters whose answers carry it. Composition hands it to them.
-package settings
+package custody
 
 import (
 	"context"
@@ -9,19 +7,19 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// Reading is read as an adapter asks it.
-func Reading(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
+// reading is the settings as their owner shows them, in the contract.
+func reading(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
 	return func(ctx context.Context) (*computerv1.SettingsState, error) {
 		shown, err := read(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return Message(shown), nil
+		return message(shown), nil
 	}
 }
 
-// Message is a state of the wire in the contract.
-func Message(state wire.SettingsDocumentState) *computerv1.SettingsState {
+// message is a state of the wire in the contract.
+func message(state wire.SettingsDocumentState) *computerv1.SettingsState {
 	out := &computerv1.SettingsState{Sequence: state.Sequence, Document: state.Document, Error: state.Error, Held: state.Held,
 		Withheld: state.Withheld, Served: state.Served}
 	if p := state.Publication; p != nil {
@@ -35,8 +33,8 @@ func Message(state wire.SettingsDocumentState) *computerv1.SettingsState {
 	return out
 }
 
-// Shown is a state of the contract as the wire spells it.
-func Shown(state *computerv1.SettingsState) wire.SettingsDocumentState {
+// shownState is a state of the contract as the wire spells it.
+func shownState(state *computerv1.SettingsState) wire.SettingsDocumentState {
 	if state == nil {
 		return wire.SettingsDocumentState{}
 	}

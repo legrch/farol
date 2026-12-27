@@ -9,16 +9,16 @@ import (
 )
 
 // call is one method on the wire: every one answers ComputerCustodyAnswer.
-func call[Body any](request string, mapping Mapping) invocation.Call[Body, *computerv1.CustodyAnswer] {
+func call[Body any](request string) invocation.Call[Body, *computerv1.CustodyAnswer] {
 	return invocation.Call[Body, *computerv1.CustodyAnswer]{
 		Request: request, Response: "ComputerCustodyAnswer", Ended: ended[Body],
-		Result: func(out *computerv1.CustodyAnswer) (any, error) { return shown(out, mapping), nil },
+		Result: func(out *computerv1.CustodyAnswer) (any, error) { return shown(out), nil },
 	}
 }
 
 // shown is an answer as the wire spells it.
-func shown(out *computerv1.CustodyAnswer, mapping Mapping) wire.ComputerCustodyAnswer {
-	answer := wire.ComputerCustodyAnswer{Status: out.GetStatus(), Code: out.Code, State: mapping.State(out.GetState()), Stored: out.Stored}
+func shown(out *computerv1.CustodyAnswer) wire.ComputerCustodyAnswer {
+	answer := wire.ComputerCustodyAnswer{Status: out.GetStatus(), Code: out.Code, State: shownState(out.GetState()), Stored: out.Stored}
 	if held := out.GetRecovery(); held != nil {
 		answer.Recovery = &wire.ComputerCustodyRecovery{Generation: envelope.Decimal(held.GetGeneration()),
 			Revision: envelope.Decimal(held.GetRevision()), TunnelId: held.TunnelId}

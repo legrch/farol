@@ -20,12 +20,6 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-// Mapping is how the adapter of the settings state spells it. Composition
-// supplies it.
-type Mapping struct {
-	State func(*computerv1.SettingsState) wire.SettingsDocumentState
-}
-
 // Server holds the one owner of the key.
 type Server struct {
 	custody *service.Service
@@ -34,8 +28,8 @@ type Server struct {
 }
 
 // New returns the server over custody, whose answers carry what state reads.
-func New(custody *service.Service, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
-	return &Server{custody, state}
+func New(custody *service.Service, state func(context.Context) (wire.SettingsDocumentState, error)) *Server {
+	return &Server{custody, reading(state)}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
@@ -47,14 +41,14 @@ func (s *Server) Register(server *connect.Server) {
 // Methods are the desktop methods of the opened ones. claim spends an effect's
 // operation ID before the effect. Each may wait for the key owner's turn or the
 // settings writer's, so all run beside the other calls.
-func Methods(opened map[string]rpc.Method, claim func(string) error, mapping Mapping) map[string]envelope.Method {
+func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.custody.configure": call[wire.ComputerCustodyConfigure]("ComputerCustodyConfigure", mapping).Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.begin":     call[wire.ComputerCustodyBegin]("ComputerCustodyBegin", mapping).Read(refusal).Beside(),
-		"computer.custody.claim":     call[wire.ComputerCustodyClaim]("ComputerCustodyClaim", mapping).Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.clear":     call[wire.ComputerCustodyClear]("ComputerCustodyClear", mapping).Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.attach":    call[wire.ComputerCustodyAttach]("ComputerCustodyAttach", mapping).Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.settle":    call[wire.Empty]("Empty", mapping).Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.configure": call[wire.ComputerCustodyConfigure]("ComputerCustodyConfigure").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.begin":     call[wire.ComputerCustodyBegin]("ComputerCustodyBegin").Read(refusal).Beside(),
+		"computer.custody.claim":     call[wire.ComputerCustodyClaim]("ComputerCustodyClaim").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.clear":     call[wire.ComputerCustodyClear]("ComputerCustodyClear").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.attach":    call[wire.ComputerCustodyAttach]("ComputerCustodyAttach").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.settle":    call[wire.Empty]("Empty").Once(claim, codeRepeated, refusal).Beside(),
 	})
 }
 

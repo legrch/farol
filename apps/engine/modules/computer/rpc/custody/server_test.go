@@ -21,7 +21,6 @@ import (
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -126,10 +125,10 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
-	New(custody, settingsrpc.Reading(func(context.Context) (wire.SettingsDocumentState, error) {
+	New(custody, func(context.Context) (wire.SettingsDocumentState, error) {
 		*reads++
 		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, nil
-	})).Register(server)
+	}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
 		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,
 		computerv1connect.CustodyServiceClearProcedure, computerv1connect.CustodyServiceAttachProcedure,
@@ -137,7 +136,7 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := Methods(opened, ids.Claim, Mapping{State: settingsrpc.Shown})
+	methods := Methods(opened, ids.Claim)
 	return routed{t: t, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads}
 }
 
