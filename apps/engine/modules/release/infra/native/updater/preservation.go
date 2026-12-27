@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
 	"github.com/legrch/farol/pkg/descriptor"
 )
@@ -29,7 +30,7 @@ type backupState struct {
 	started, closed, failed bool
 }
 
-var _ client.OfflinePreservation = (*Backup)(nil)
+var _ client.LocalBackup = (*Backup)(nil)
 
 // WithPreservation is called only after the explicit local route is claimed.
 // The caller retains the empty or previously used destination parent. Each
@@ -159,7 +160,69 @@ func (b *Backup) Preserve(ctx context.Context, root, slot string, source release
 	return nil
 }
 
+// Observe may run inside the exchange's two lease gates. Reentering Check
+// here would deadlock. ObserveOffline checks the actual profile, the current
+// child and the original closed desktop on the correct side of the transfer.
+func (b *Backup) Observe(ctx context.Context, child release.HelperSelfIdentity) (updater.Closure, error) {
+	var zero updater.Closure
+	if b == nil || b.state == nil || b.state.pair == nil {
+		return zero, fail(true)
+	}
+	s := b.state
+	active, finish, err := s.bound(ctx)
+	if err != nil {
+		s.failed = true
+		return zero, err
+	}
+	defer finish()
+	s.failed = true
+	l := s.owner.local
+	if err := s.owner.CheckProfile(active); err != nil {
+		return zero, err
+	}
+	if err := handoff.CheckSettings(active, l.state, s.pair.SettingsSHA256()); err != nil {
+		return zero, fail(true, err)
+	}
+	expiry, err := l.readers.InspectAfterDrain(active, l.state)
+	if err != nil {
+		return zero, fail(true, err)
+	}
+	now, ok := (Clock{}).Milliseconds()
+	if !ok {
+		return zero, fail(true)
+	}
+	grant := updater.TaskGrant{NowMS: now, ExpiresMS: expiry}
+	if !grant.Expired() {
+		count, newest, err := handoff.LegacyTasks(active, l.state)
+		if err != nil || !grant.Clear(count, newest) {
+			return zero, fail(true, err)
+		}
+	}
+	proof, err := s.owner.ObserveOffline(active, child)
+	if err != nil {
+		return zero, err
+	}
+	if err := handoff.CheckSettings(active, l.state, s.pair.SettingsSHA256()); err != nil {
+		return zero, fail(true, err)
+	}
+	if err := s.owner.CheckProfile(active); err != nil || active.Err() != nil {
+		return zero, fail(true, err, active.Err())
+	}
+	s.failed = false
+	return proof, nil
+}
+
 func (b *Backup) Verify(ctx context.Context) error {
+	return b.verify(ctx, false)
+}
+
+// VerifySaved runs after the original child exited and the installation
+// was confirmed independently. The slot now contains the new application.
+func (b *Backup) VerifySaved(ctx context.Context) error {
+	return b.verify(ctx, true)
+}
+
+func (b *Backup) verify(ctx context.Context, installed bool) error {
 	if b == nil || b.state == nil || b.state.pair == nil {
 		return fail(true)
 	}
@@ -171,7 +234,22 @@ func (b *Backup) Verify(ctx context.Context) error {
 	}
 	defer finish()
 	s.failed = true
-	if err := s.pair.Verify(active); err != nil || active.Err() != nil {
+	l := s.owner.local
+	if installed != l.transferred || installed && (l.child.PID <= 1 || l.child.ProcessStart == "") {
+		return fail(true)
+	}
+	check := func() error { return handoff.CheckSettings(active, l.state, s.pair.SettingsSHA256()) }
+	if err := check(); err != nil {
+		return fail(true, err)
+	}
+	verify := s.pair.Verify
+	if installed {
+		verify = s.pair.VerifySaved
+	}
+	if err := verify(active); err != nil || active.Err() != nil {
+		return fail(true, err, active.Err())
+	}
+	if err := check(); err != nil {
 		return fail(true, err)
 	}
 	s.failed = false

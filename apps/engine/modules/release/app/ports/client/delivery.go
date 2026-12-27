@@ -54,3 +54,24 @@ type OfflinePreservation interface {
 	Preserve(ctx context.Context, root, slot string, source release.Build, proof updater.Closure) error
 	Verify(context.Context) error
 }
+
+// LocalUpdateOwner derives the physical paths and the source identity from
+// the same lifetime claim used during recovery.
+type LocalUpdateOwner interface {
+	OfflineOwner
+	LocalSource(ctx context.Context, expected release.Build) (home, root, slot string, running selection.Running, err error)
+	LeaseIdentity(context.Context) (release.HelperIdentity, error)
+}
+
+// LocalBackup observes the held claims through the transfer of the two leases.
+// The saved pair outlives the original installed application.
+type LocalBackup interface {
+	OfflinePreservation
+	Observe(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
+	VerifySaved(context.Context) error
+}
+
+type LocalImage interface {
+	ImportImage
+	Image() delivery.Image
+}

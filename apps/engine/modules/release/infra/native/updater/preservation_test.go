@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	du "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
@@ -42,7 +43,7 @@ func TestLocalPreservation(t *testing.T) {
 	const identity = `{"schema":1,"product":"Farol","version":"1.2.3-owner.beta.4","bundleId":"io.github.legrch.farol","updateChannel":"github-owner-beta","buildVersion":"76","builtAt":"2026-12-26T00:00:00.000Z","sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sourceTreeDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sourceDirty":false,"buildId":"7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}`
 	const plist = `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.legrch.farol</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>76</string></dict></plist>`
 	source := release.Build{Digest: "bf004085721e5e795ddba9e5599455eff829efd3a1bd66a12e6c624d8986e341", Version: "1.2.3-owner.beta.4", BuildID: "7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}
-	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation"} {
+	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -87,6 +88,11 @@ func TestLocalPreservation(t *testing.T) {
 				o.local.root = updates
 				o.local.slotPath = app
 				o.local.drain = &preservationDrain{path: mutation}
+				o.local.readers = handoff.WorkReaders{
+					Settings: func([]byte) (*int64, error) { return nil, nil },
+					Tasks:    func([]byte) (bool, error) { return true, nil },
+					Journal:  func([]byte, string, bool) (bool, error) { return true, nil },
+				}
 				o.local.observation = &observation{closure: func(context.Context, handoff.ProcessObserver) (du.Closure, error) { return proof, nil }}
 				return o.WithPreservation(ctx, parent, func(b *Backup) error {
 					escaped = b
@@ -98,7 +104,7 @@ func TestLocalPreservation(t *testing.T) {
 					if b.Owners().local != o.local {
 						t.Fatal("changed the captured owner")
 					}
-					if mode != "success" && mode != "replay" && mode != "copy" {
+					if mode != "success" && mode != "replay" && mode != "copy" && mode != "observe" && mode != "exchange" && mode != "settings changed" && mode != "premature saved" {
 						r, slotPath, candidate, prior := updates, app, source, proof
 						operation, stop := context.WithCancel(ctx)
 						defer stop()
@@ -139,6 +145,35 @@ func TestLocalPreservation(t *testing.T) {
 					switch mode {
 					case "success":
 						return nil
+					case "observe":
+						got, err := b.Observe(ctx, release.HelperSelfIdentity{})
+						if err != nil || got != proof {
+							t.Fatalf("held observation: %v %v", got, err)
+						}
+					case "exchange":
+						child := release.HelperSelfIdentity{PID: 45, ProcessStart: "synthetic-child"}
+						until := time.Now().Add(time.Minute)
+						probe := &closureProbe{until: until, result: client.ProcessObservation{Presence: client.ProcessPresent, Start: child.ProcessStart}}
+						o.local.observation.helper = watched{until: until, open: func(int) (client.UpdaterProbe, error) { return probe, nil }}
+						o.local.child, o.local.spent, o.local.exchanging = child, true, true
+						got, err := b.Observe(ctx, child)
+						o.local.child, o.local.spent, o.local.exchanging = release.HelperSelfIdentity{}, false, false
+						if err != nil || got != proof || probe.observed != 1 || probe.joined != 1 {
+							t.Fatalf("exchange observation: %v %v %+v", got, err, probe)
+						}
+					case "settings changed":
+						if err := os.WriteFile(filepath.Join(state, "config.json"), []byte(`{"enabled":false}`), 0600); err != nil {
+							t.Fatal(err)
+						}
+						copied := *b
+						if _, err := b.Observe(ctx, release.HelperSelfIdentity{}); err == nil || copied.Owners() != nil || copied.Verify(ctx) == nil {
+							t.Fatal("changed settings accepted or revocation not shared")
+						}
+					case "premature saved":
+						copied := *b
+						if b.VerifySaved(ctx) == nil || copied.Owners() != nil || copied.Verify(ctx) == nil {
+							t.Fatal("premature saved verification accepted or revocation not shared")
+						}
 					case "replay":
 						if b.Preserve(ctx, updates, app, source, proof) == nil {
 							t.Fatal("replay accepted")
@@ -153,7 +188,7 @@ func TestLocalPreservation(t *testing.T) {
 					return nil
 				})
 			})
-			if (err == nil) != (mode == "success" || mode == "replay" || mode == "copy") {
+			if (err == nil) != (mode == "success" || mode == "replay" || mode == "copy" || mode == "observe" || mode == "exchange") {
 				t.Fatalf("unexpected hold result: %v", err)
 			}
 			if escaped == nil || escaped.Owners() != nil || escaped.Verify(context.Background()) == nil {

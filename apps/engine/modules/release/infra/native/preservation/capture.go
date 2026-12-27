@@ -145,16 +145,27 @@ func pinRoots(r Request) (roots, error) {
 }
 
 func (p roots) check(ctx context.Context, r Request) error {
+	return p.checkMode(ctx, r, false)
+}
+
+func (p roots) checkMode(ctx context.Context, r Request, savedOnly bool) error {
 	if ctx == nil || ctx.Err() != nil {
 		return errInventory
 	}
 	for name, initial := range p {
+		if savedOnly && name == r.Application.Name() {
+			continue
+		}
 		var current unix.Stat_t
 		if unix.Lstat(name, &current) != nil || !sameDirectory(initial, current) {
 			return errInventory
 		}
 	}
-	if !p.application(r) {
+	apps, err := descriptor.Stat(int(r.Applications.Fd()))
+	if err != nil || !sameDirectory(apps, p[filepath.Dir(r.Application.Name())]) {
+		return errInventory
+	}
+	if !savedOnly && !p.application(r) {
 		return errInventory
 	}
 	var mutation unix.Stat_t
@@ -162,6 +173,9 @@ func (p roots) check(ctx context.Context, r Request) error {
 		return errInventory
 	}
 	for _, f := range []*os.File{r.Application, r.Profile, r.Parent, r.Mutation} {
+		if savedOnly && f == r.Application {
+			continue
+		}
 		held, err := descriptor.Stat(int(f.Fd()))
 		if err != nil || !sameDirectory(held, p[f.Name()]) {
 			return errInventory
@@ -171,14 +185,18 @@ func (p roots) check(ctx context.Context, r Request) error {
 }
 
 func (p roots) observe(ctx context.Context, r Request) error {
-	if err := p.check(ctx, r); err != nil {
+	return p.observeMode(ctx, r, false)
+}
+
+func (p roots) observeMode(ctx context.Context, r Request, savedOnly bool) error {
+	if err := p.checkMode(ctx, r, savedOnly); err != nil {
 		return err
 	}
 	closure, err := r.Observe(ctx)
 	if err != nil || !closure.Confirms(r.Proof) {
 		return errors.Join(errInventory, err)
 	}
-	return p.check(ctx, r)
+	return p.checkMode(ctx, r, savedOnly)
 }
 
 // Capture creates an independently measured application/profile pair. The
@@ -307,7 +325,7 @@ func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
 	if s.identity, err = descriptor.Stat(int(wrapper.Fd())); err != nil {
 		return nil, err
 	}
-	if err = s.verify(ctx, []sourceTree{app, profile}); err != nil {
+	if err = s.verify(ctx, []sourceTree{app, profile}, false); err != nil {
 		return nil, err
 	}
 	return &Pair{state: s}, nil

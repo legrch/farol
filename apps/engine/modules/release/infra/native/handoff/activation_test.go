@@ -2,6 +2,8 @@ package handoff
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -251,6 +253,112 @@ func TestSavedWorkCancellationKeepsBorrowedState(t *testing.T) {
 			got, err := savedReaders().Inspect(t.Context(), state)
 			if err != nil || got == nil || *got != 42 {
 				t.Fatal(got, err)
+			}
+		})
+	}
+}
+
+func settingsDigest(data string) string {
+	sum := sha256.Sum256([]byte(data))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestCheckSettings(t *testing.T) {
+	t.Run("absent", func(t *testing.T) {
+		dir, state := savedState(t)
+		if err := CheckSettings(t.Context(), state, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckSettings(t.Context(), state, settingsDigest("settings")); err == nil {
+			t.Fatal("missing file accepted")
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 0 {
+			t.Fatal(entries, err)
+		}
+	})
+	t.Run("exact bytes and digest syntax", func(t *testing.T) {
+		dir, state := savedState(t)
+		savedWrite(t, dir, "config.json", "settings")
+		for _, tc := range []struct {
+			digest string
+			valid  bool
+		}{
+			{settingsDigest("settings"), true}, {"", false}, {settingsDigest("settings2"), false},
+			{strings.ToUpper(settingsDigest("settings")), false}, {"xyz", false},
+		} {
+			if err := CheckSettings(t.Context(), state, tc.digest); (err == nil) != tc.valid {
+				t.Fatalf("digest %q: %v", tc.digest, err)
+			}
+		}
+	})
+	for _, kind := range []string{"legacy", "symlink", "hardlink", "mode", "empty", "oversized", "state mode"} {
+		t.Run(kind, func(t *testing.T) {
+			dir, state := savedState(t)
+			path := filepath.Join(dir, "config.json")
+			switch kind {
+			case "legacy":
+				if err := os.Symlink("missing", filepath.Join(dir, "product-settings.json")); err != nil {
+					t.Fatal(err)
+				}
+			case "symlink":
+				savedWrite(t, dir, "other", "settings")
+				if err := os.Symlink("other", path); err != nil {
+					t.Fatal(err)
+				}
+			case "hardlink":
+				savedWrite(t, dir, "other", "settings")
+				if err := os.Link(filepath.Join(dir, "other"), path); err != nil {
+					t.Fatal(err)
+				}
+			case "mode":
+				savedWrite(t, dir, "config.json", "settings")
+				if err := os.Chmod(path, 0644); err != nil {
+					t.Fatal(err)
+				}
+			case "empty":
+				savedWrite(t, dir, "config.json", "")
+			case "oversized":
+				savedWrite(t, dir, "config.json", strings.Repeat("x", maxSettings+1))
+			case "state mode":
+				if err := os.Chmod(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := CheckSettings(t.Context(), state, ""); err == nil {
+				t.Fatal("unsafe state accepted")
+			}
+		})
+	}
+	for _, kind := range []string{"replace same bytes", "change bytes", "legacy appears", "cancel"} {
+		t.Run(kind, func(t *testing.T) {
+			dir, state := savedState(t)
+			savedWrite(t, dir, "config.json", "settings")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			err := checkSettings(ctx, state, settingsDigest("settings"), func() {
+				p := filepath.Join(dir, "config.json")
+				switch kind {
+				case "replace same bytes":
+					savedWrite(t, dir, "replacement", "settings")
+					if e := os.Rename(filepath.Join(dir, "replacement"), p); e != nil {
+						t.Fatal(e)
+					}
+				case "change bytes":
+					if e := os.WriteFile(p, []byte("settings2"), 0600); e != nil {
+						t.Fatal(e)
+					}
+				case "legacy appears":
+					savedWrite(t, dir, "product-settings.json", "old")
+				case "cancel":
+					cancel()
+				}
+			})
+			if err == nil {
+				t.Fatal("changed or cancelled state accepted")
+			}
+			if _, err := state.Stat(); err != nil {
+				t.Fatal("borrowed state closed", err)
 			}
 		})
 	}

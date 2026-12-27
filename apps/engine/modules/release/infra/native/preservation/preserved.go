@@ -57,6 +57,16 @@ func (p *Pair) SettingsSHA256() string {
 // Verify permits subsequent staging in the live profile. The original roots,
 // closed predecessor, immutable pair and receipt still have to match.
 func (p *Pair) Verify(ctx context.Context) error {
+	return p.verify(ctx, false)
+}
+
+// VerifySaved checks the preserved pair after an externally confirmed installation.
+// It does not authorize or confirm installation.
+func (p *Pair) VerifySaved(ctx context.Context) error {
+	return p.verify(ctx, true)
+}
+
+func (p *Pair) verify(ctx context.Context, savedOnly bool) error {
 	if p == nil || p.state == nil {
 		return errInventory
 	}
@@ -66,16 +76,16 @@ func (p *Pair) Verify(ctx context.Context) error {
 		return errInventory
 	}
 	defer s.busy.Store(false)
-	if err := s.verify(ctx, nil); err != nil || s.refused.Load() {
+	if err := s.verify(ctx, nil, savedOnly); err != nil || s.refused.Load() {
 		s.refused.Store(true)
 		return errors.Join(errInventory, err)
 	}
 	return nil
 }
 
-func (s *savedPair) verify(ctx context.Context, original []sourceTree) (err error) {
+func (s *savedPair) verify(ctx context.Context, original []sourceTree, savedOnly bool) (err error) {
 	r := s.request
-	if err = s.pins.observe(ctx, r); err != nil {
+	if err = s.pins.observeMode(ctx, r, savedOnly); err != nil {
 		return err
 	}
 	wrapper, err := openDirectory(r.Parent, filepath.Base(s.root), s.root)
@@ -84,7 +94,7 @@ func (s *savedPair) verify(ctx context.Context, original []sourceTree) (err erro
 	}
 	defer func() { err = errors.Join(err, wrapper.Close()) }()
 	check := func() error {
-		if err := s.pins.check(ctx, r); err != nil {
+		if err := s.pins.checkMode(ctx, r, savedOnly); err != nil {
 			return err
 		}
 		held, ok := descriptor.Named(int(r.Parent.Fd()), filepath.Base(s.root), int(wrapper.Fd()))
@@ -125,7 +135,7 @@ func (s *savedPair) verify(ctx context.Context, original []sourceTree) (err erro
 			return err
 		}
 	}
-	if err = s.pins.observe(ctx, r); err != nil {
+	if err = s.pins.observeMode(ctx, r, savedOnly); err != nil {
 		return err
 	}
 	// The observation callback may have taken time. Compare all names again

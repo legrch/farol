@@ -13,7 +13,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 )
 
-var _ client.OfflineOwner = (*LocalOwners)(nil)
+var _ client.LocalUpdateOwner = (*LocalOwners)(nil)
+
+// LocalSource only exposes paths established while pinning this profile.
+func (o *LocalOwners) LocalSource(ctx context.Context, expected release.Build) (string, string, string, selection.Running, error) {
+	running, err := o.Source(ctx, expected)
+	if err != nil || o.local.home == "" || o.local.root == "" || o.local.slotPath == "" {
+		return "", "", "", selection.Running{}, fail(false, err)
+	}
+	return o.local.home, o.local.root, o.local.slotPath, running, nil
+}
 
 // OfflineOwnership is available only in the lifetime-claim callback and
 // before transferring either lease. The caller separately owns delivery.

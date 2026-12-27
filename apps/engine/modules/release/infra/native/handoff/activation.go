@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"hash"
 	"io"
 	"os"
@@ -159,6 +160,93 @@ func (r WorkReaders) scan(ctx context.Context, state int, allowSettled bool) (wo
 	}
 	copy(out.sum[:], stream.Sum(nil))
 	return out, canceled(ctx)
+}
+
+// CheckSettings compares the held profile's exact settings bytes with the
+// backup digest. The caller retains exclusive profile custody and must check
+// again at its effect boundary.
+func CheckSettings(ctx context.Context, state *os.File, expected string) error {
+	return checkSettings(ctx, state, expected, nil)
+}
+
+func checkSettings(ctx context.Context, state *os.File, expected string, between func()) error {
+	if state == nil {
+		return ErrDependency
+	}
+	if expected != "" {
+		decoded, err := hex.DecodeString(expected)
+		if err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != expected {
+			return ErrStateChanged
+		}
+	}
+	if err := canceled(ctx); err != nil {
+		return err
+	}
+	raw, err := native(ctx).conn(state)
+	if err != nil {
+		return nativeFailure(ctx, ErrDescriptor, err)
+	}
+	var observed error
+	err = raw.Control(func(fd uintptr) {
+		first, digest, e := observeSettings(ctx, int(fd))
+		if e != nil {
+			observed = e
+			return
+		}
+		if between != nil {
+			between()
+		}
+		second, nextDigest, e := observeSettings(ctx, int(fd))
+		if e != nil {
+			observed = e
+			return
+		}
+		if first != second || digest != nextDigest || digest != expected {
+			observed = ErrStateChanged
+		}
+	})
+	if err != nil {
+		return nativeFailure(ctx, ErrDescriptor, err, observed)
+	}
+	if observed != nil {
+		return observed
+	}
+	return canceled(ctx)
+}
+
+func observeSettings(ctx context.Context, state int) ([sha256.Size]byte, string, error) {
+	var result [sha256.Size]byte
+	root, err := held(ctx, state, ErrStateChanged)
+	if err != nil {
+		return result, "", err
+	}
+	if !root.directory() || root.uid != uint32(unix.Geteuid()) || root.mode&0077 != 0 {
+		return result, "", ErrStateChanged
+	}
+	if _, exists, err := named(ctx, state, "product-settings.json", ErrStateChanged); err != nil {
+		return result, "", err
+	} else if exists {
+		return result, "", ErrStateChanged
+	}
+	stream := sha256.New()
+	fingerprintName(stream, "", root)
+	data, err := workBytes(ctx, state, "config.json", maxSettings, stream)
+	if err != nil {
+		return result, "", err
+	}
+	end, err := held(ctx, state, ErrStateChanged)
+	if err != nil {
+		return result, "", err
+	}
+	if end != root {
+		return result, "", ErrStateChanged
+	}
+	copy(result[:], stream.Sum(nil))
+	if data == nil {
+		return result, "", canceled(ctx)
+	}
+	digest := sha256.Sum256(data)
+	return result, hex.EncodeToString(digest[:]), canceled(ctx)
 }
 
 // ErrWorkPending means a valid record still needs a running owner.

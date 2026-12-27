@@ -591,3 +591,46 @@ func TestLocalOwnersJoinRetainedChildBeforeRelease(t *testing.T) {
 		})
 	}
 }
+
+// Model the point after both the sender and the helper have closed their
+// ends. A second profile must still be excluded during final verification.
+func TestInitiatorRetainsSlotThroughFinalChecks(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	until, _ := ctx.Deadline()
+	p, _ := localFixture(t)
+	slot := lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}
+	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return &lifetimeFixture{}, nil }}
+	var borrower *LocalOwners
+	checkBusy := func() {
+		t.Helper()
+		other, err := lock.AcquireSlot(ctx, slot, until)
+		if other != nil {
+			_ = other.Close()
+			t.Fatal("second profile entered before verification ended")
+		}
+		if err == nil || ctx.Err() != nil {
+			t.Fatal("failed to measure exclusion", err, ctx.Err())
+		}
+	}
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+		borrower = o
+		if err := errors.Join(o.local.slot.Close(), o.local.promotion.Close()); err != nil {
+			return err
+		}
+		o.local.spent, o.local.transferred = true, true
+		o.local.drain = &drainFixture{check: func() error { checkBusy(); return nil }, close: func() error { checkBusy(); return nil }}
+		checkBusy()
+		return o.CheckProfile(ctx)
+	})
+	if err != nil || borrower == nil || borrower.CheckProfile(ctx) == nil {
+		t.Fatal("incorrect owner lifetime", err)
+	}
+	other, err := lock.AcquireSlot(ctx, slot, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

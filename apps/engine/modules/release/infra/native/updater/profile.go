@@ -92,6 +92,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 			if err != nil {
 				return err
 			}
+			o.local.home = home
 			o.local.root = home + "/Library/Application Support/io.github.legrch.farol/installed-updates"
 			o.local.slotPath = home + "/Applications/Farol.app"
 			if parents.SharedParent {
@@ -111,8 +112,9 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 }
 
 // LocalOwners is borrowed synchronously for one local command. The lifetime
-// claim stays with the initiator through exit observation. The promotion and
-// slot descriptions move together to the original helper before continuation.
+// claim stays with the initiator through exit observation. The original helper
+// inherits promotion and slot together. A non-transferable duplicate protects
+// the common installation until the initiator finishes its final checks.
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
@@ -121,7 +123,7 @@ type localOwnership struct {
 	drain                          ComputerDrain
 	claim                          ProfileClaim
 	process                        *OwnedProcess
-	root, slotPath                 string
+	home, root, slotPath           string
 	origin                         context.Context
 	spent, exchanging, transferred bool
 	preservationStarted            bool
@@ -270,6 +272,20 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 		return err
 	}
 	defer func() { result = join(entered, result, o.local.slot.Close()) }()
+	// This is the same locked description, not a second acquisition. Its
+	// independent gate is usable inside StartOwned and after the child exits.
+	verification, err := o.local.slot.Retain(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { result = join(entered, result, verification.Close()) }()
+	checkProfile := o.local.checkProfile
+	o.local.checkProfile = func(active context.Context) error {
+		if err := checkProfile(active); err != nil {
+			return err
+		}
+		return verification.Verify(active)
+	}
 	if err = o.Check(ctx); err != nil {
 		return err
 	}
