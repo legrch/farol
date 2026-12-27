@@ -31,7 +31,8 @@ const (
 	codeUnwritten = "RUN_OUTPUT_UNWRITTEN"
 )
 
-// serving is the one line of stdout, written once the engine serves.
+// serving is the one line of stdout, written once the engine serves and the
+// connector it was asked for runs.
 type serving struct {
 	Schema    int    `json:"schema"`
 	Status    string `json:"status"`
@@ -116,16 +117,20 @@ func word(err error) string {
 	return run.CodeUnconfirmed
 }
 
-// arguments are --state-directory, an absolute clean path, and --home, the
-// user's home directory where it is not given. Each is given at most once.
+// arguments are --state-directory, an absolute clean path, --home, the user's
+// home directory where it is not given, --connect and, only with that,
+// --tunnel-client. Each is given at most once.
 func arguments(args []string) (run.StartCommand, bool) {
-	var state, home given
+	var state, home, tunnel given
+	var connect bool
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
 	// The flag package's messages repeat what was given.
 	flags.SetOutput(io.Discard)
 	flags.Var(&state, "state-directory", "private state directory, which exists")
 	flags.Var(&home, "home", "HOME of the engine; the user's own where not given")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 {
+	flags.BoolVar(&connect, "connect", false, "start the connector the profile has saved")
+	flags.Var(&tunnel, "tunnel-client", "tunnel client to run, saved in place of the profile's own")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 || tunnel.count > 1 {
 		return run.StartCommand{}, false
 	}
 	if home.count == 0 {
@@ -135,10 +140,11 @@ func arguments(args []string) (run.StartCommand, bool) {
 		}
 		home.value = directory
 	}
-	if !profile.ValidPath(state.value) || !profile.ValidPath(home.value) {
+	if !profile.ValidPath(state.value) || !profile.ValidPath(home.value) ||
+		tunnel.count == 1 && (!connect || !profile.ValidPath(tunnel.value)) {
 		return run.StartCommand{}, false
 	}
-	return run.StartCommand{StateDirectory: state.value, Home: home.value}, true
+	return run.StartCommand{StateDirectory: state.value, Home: home.value, Connect: connect, Tunnel: tunnel.value}, true
 }
 
 // given is a flag that knows how often it was given.

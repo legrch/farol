@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -19,7 +20,10 @@ type scripted struct {
 	mu    sync.Mutex
 	asked []string
 
-	greet, flush, drain func(context.Context) error
+	greet, flush, drain, prepare, tell, connect, disconnect func(context.Context) error
+	// told are the facts it was given, until the limit of its last stop.
+	told  []client.HostFacts
+	until time.Time
 	// leaves says whether the end of the input makes it leave, with exit.
 	leaves bool
 	exit   client.EngineExit
@@ -58,6 +62,16 @@ func (s *scripted) request(ctx context.Context, what string, answer func(context
 func (s *scripted) Start(client.EngineLaunch) (client.Engine, error) { return s, nil }
 func (s *scripted) Greet(ctx context.Context) (client.EngineIdentity, error) {
 	return client.EngineIdentity{ProfileID: "p", BuildID: "b"}, s.request(ctx, "greet", s.greet)
+}
+func (s *scripted) Prepare(ctx context.Context) error { return s.request(ctx, "prepare", s.prepare) }
+func (s *scripted) Tell(ctx context.Context, facts client.HostFacts) error {
+	s.told = append(s.told, facts)
+	return s.request(ctx, "tell", s.tell)
+}
+func (s *scripted) Connect(ctx context.Context) error { return s.request(ctx, "connect", s.connect) }
+func (s *scripted) Disconnect(ctx context.Context, until time.Time) error {
+	s.until = until
+	return s.request(ctx, "disconnect", s.disconnect)
 }
 func (s *scripted) Flush(ctx context.Context) error { return s.request(ctx, "flush", s.flush) }
 func (s *scripted) Drain(ctx context.Context) error { return s.request(ctx, "drain", s.drain) }
@@ -173,6 +187,138 @@ func TestAnEngineThatIsNeverReapedIsGivenUp(t *testing.T) {
 type unkillable struct{ *scripted }
 
 func (unkillable) Kill() {}
+
+// programs names every client but one.
+type programs struct{}
+
+func (programs) Named(path string) (*client.TunnelExecutable, error) {
+	if path == "/unsafe" {
+		return nil, failure.New(failure.Refused, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
+	}
+	return &client.TunnelExecutable{Path: "/canonical" + path, SHA256: "digest"}, nil
+}
+
+var began = time.Unix(1_000, 0)
+
+func connecting(engine *scripted) (*Service, *fake.Timers) {
+	timers := &fake.Timers{}
+	return New(Dependencies{Engines: engine, Programs: programs{}, Timers: timers, Now: func() time.Time { return began }}), timers
+}
+
+var (
+	connected = []string{"greet", "prepare", "tell", "connect"}
+	quit      = []string{"tell", "disconnect", "flush", "drain", "close"}
+)
+
+func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
+	for given, tunnel := range map[string]*client.TunnelExecutable{
+		"": nil, "/client": {Path: "/canonical/client", SHA256: "digest"},
+	} {
+		engine := newScripted()
+		service, timers := connecting(engine)
+		started, err := service.Start(context.Background(), StartCommand{Home: "/home", Connect: true, Tunnel: given})
+		if err != nil || !slices.Equal(engine.said(), connected) || len(timers.Durations()) != 0 {
+			t.Fatal(err, engine.said(), timers.Durations())
+		}
+		if _, err := started.Session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
+			t.Fatal(err, engine.said())
+		}
+		facts := client.HostFacts{Home: "/home", Tunnel: tunnel}
+		if len(engine.told) != 2 || !reflect.DeepEqual(engine.told[0], facts) || !engine.told[1].Quitting || !engine.until.Equal(began.Add(8*time.Second)) {
+			t.Fatal(engine.told, engine.until)
+		}
+		if engine.told[1].Quitting = false; !reflect.DeepEqual(engine.told[1], facts) {
+			t.Fatal(engine.told[1])
+		}
+	}
+}
+
+// An engine that serves without the connector it was started for is ended in
+// order, and the code is that of the start.
+func TestAStartWithoutItsConnectorFails(t *testing.T) {
+	lost := errors.New("the answers ended")
+	for name, c := range map[string]struct {
+		edit  func(*scripted)
+		steps []string
+		want  string
+	}{
+		"refused": {func(s *scripted) {
+			s.connect = func(context.Context) error { return failure.New(failure.Refused, "CONNECTOR_START_FAILED") }
+		}, slices.Concat(connected, quit), "CONNECTOR_START_FAILED"},
+		"the facts are not taken": {func(s *scripted) {
+			s.tell = func(context.Context) error { return failure.New(failure.Unknown, "RUN_ANSWER_INVALID") }
+		}, slices.Concat([]string{"greet", "prepare", "tell"}, quit), "RUN_ANSWER_INVALID"},
+		"nothing was asked for yet": {func(s *scripted) { s.prepare = func(context.Context) error { return lost } },
+			[]string{"greet", "prepare", "flush", "drain", "close"}, CodeEnded},
+		"its stop is not confirmed": {func(s *scripted) {
+			s.connect = func(context.Context) error { return failure.New(failure.Unknown, "CONNECTOR_START_FAILED") }
+			s.disconnect = func(context.Context) error { return failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED") }
+		}, slices.Concat(connected, quit), CodeUnconfirmed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine := newScripted()
+			c.edit(engine)
+			service, _ := connecting(engine)
+			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			if started != nil || code(err) != c.want || !slices.Equal(engine.said(), c.steps) {
+				t.Fatal(started, err, engine.said())
+			}
+		})
+	}
+	engine := newScripted()
+	service, _ := connecting(engine)
+	if _, err := service.Start(context.Background(), StartCommand{Connect: true, Tunnel: "/unsafe"}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
+		t.Fatal(err, engine.said())
+	}
+}
+
+// The signal ends the wait for a start; the stop ends the start itself.
+func TestASignalDuringTheConnectorsStartStopsIt(t *testing.T) {
+	for stop, want := range map[error]string{nil: "", failure.New(failure.Unknown, "X"): CodeUnconfirmed} {
+		engine := newScripted()
+		ctx, ask := context.WithCancel(context.Background())
+		engine.connect = func(ctx context.Context) error { ask(); return hang(ctx) }
+		engine.disconnect = func(context.Context) error { return stop }
+		service, _ := connecting(engine)
+		started, err := service.Start(ctx, StartCommand{Connect: true})
+		if started != nil || code(err) != want || (err == nil) != (want == "") || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
+			t.Fatal(started, err, engine.said())
+		}
+	}
+}
+
+// Neither a stop that is not answered nor one that is not confirmed holds back
+// the rest of the end, and neither is an orderly one.
+func TestAConnectorThatIsNotConfirmedStopped(t *testing.T) {
+	refused := func(context.Context) error { return failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED") }
+	for name, c := range map[string]struct {
+		edit  func(*scripted)
+		fired []int
+		want  string
+	}{
+		"not confirmed":          {func(s *scripted) { s.disconnect = refused }, nil, CodeUnconfirmed},
+		"never answered":         {func(s *scripted) { s.disconnect = hang }, []int{1}, CodeUnconfirmed},
+		"the facts not answered": {func(s *scripted) { s.tell = hang }, []int{0}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine := newScripted()
+			service, timers := connecting(engine)
+			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.edit(engine)
+			fire(t, timers, c.fired...)
+			_, err = started.Session.End(context.Background(), EndCommand{})
+			if code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
+				t.Fatal(err, engine.said())
+			}
+			if want := []time.Duration{time.Second, 10 * time.Second, time.Second, 16 * time.Second, 5 * time.Second}; !slices.Equal(timers.Durations(), want) {
+				t.Fatal(timers.Durations())
+			}
+		})
+	}
+}
 
 func TestAnEngineThatLeftByItselfIsAskedNothing(t *testing.T) {
 	engine := newScripted()

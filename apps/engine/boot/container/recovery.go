@@ -31,6 +31,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -107,7 +108,7 @@ func SupportReport() evidencecommand.Dependencies {
 // ComputerHost is the service of an engine without a desktop, which starts this
 // binary as its child under the build that runs it.
 func ComputerHost(buildID string) *run.Service {
-	return run.New(run.Dependencies{Engines: childinfra.Entry{BuildID: buildID}, Timers: systemclock.System{}})
+	return run.New(run.Dependencies{Engines: childinfra.Entry{BuildID: buildID}, Programs: tunnelinfra.Programs{}, Timers: systemclock.System{}, Now: time.Now})
 }
 
 // ComputerServer is the role of the command that serves the Computer tools to a

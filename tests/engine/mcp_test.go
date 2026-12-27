@@ -89,7 +89,13 @@ func modelClient(t *testing.T, before func(contract string)) (*fixture, *engine,
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
+	return fx, e, fx.model(t, before)
+}
 
+// model speaks to the MCP command of the client that ran last, and requires that
+// the command is the engine's own and that it serves.
+func (fx *fixture) model(t *testing.T, before func(contract string)) *mcpClient {
+	t.Helper()
 	var address string
 	until(t, "the client's MCP side", func() bool {
 		log, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
@@ -117,8 +123,8 @@ func modelClient(t *testing.T, before func(contract string)) (*fixture, *engine,
 	// The line, word for word: this engine, its command and the launch file.
 	log, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
 	must(t, err)
-	_, after, _ := strings.Cut(string(log), " --mcp-command ")
-	line, _, _ := strings.Cut(after, "\n")
+	said := strings.Split(string(log), " --mcp-command ")
+	line, _, _ := strings.Cut(said[len(said)-1], "\n")
 	program, rest, _ := strings.Cut(strings.TrimPrefix(line, "'"), "' ")
 	if rest != "'computer-mcp' '--launch-contract' '"+c.contract+"'" || resolved(t, program) != resolved(t, binary) {
 		t.Fatalf("the MCP command: %s", line)
@@ -127,7 +133,7 @@ func modelClient(t *testing.T, before func(contract string)) (*fixture, *engine,
 	if !slices.ContainsFunc(running, func(command string) bool { return strings.HasPrefix(command, program+" computer-mcp ") }) {
 		t.Fatalf("the MCP process: %q", running)
 	}
-	return fx, e, c
+	return c
 }
 
 // relay takes the connector's address before the command is run and passes on

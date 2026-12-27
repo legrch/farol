@@ -22,21 +22,27 @@ const (
 	CodeUnconfirmed  = "RUN_END_UNCONFIRMED"
 )
 
-// The limits of the desktop's own Quit: the wait for the log's closing flush,
-// for the answer to the close, for the engine to leave once its input ended,
-// and for a killed engine to be reaped. A start has none: an engine that reads
-// a long history is waited for.
+// The limits of the desktop's own Quit: the wait for the connector's stop, for
+// the log's closing flush, for the answer to the close, for the engine to leave
+// once its input ended, and for a killed engine to be reaped. A start has none:
+// an engine that reads a long history is waited for, and a connector's start
+// ends by the engine's own limits.
 const (
+	stopLimit  = 8 * time.Second
 	flushLimit = time.Second
 	drainLimit = 16 * time.Second
-	exitLimit  = 5 * time.Second
-	reapLimit  = time.Second
+	// answerLimit is how long an answer may come after the engine's own limit.
+	answerLimit = 2 * time.Second
+	exitLimit   = 5 * time.Second
+	reapLimit   = time.Second
 )
 
 // Dependencies are what the service needs from its caller.
 type Dependencies struct {
-	Engines client.EngineEntry
-	Timers  client.Timers
+	Engines  client.EngineEntry
+	Programs client.TunnelPrograms
+	Timers   client.Timers
+	Now      func() time.Time
 }
 
 // Service starts engines.
@@ -48,7 +54,11 @@ func New(deps Dependencies) *Service { return &Service{deps: deps} }
 // StartCommand names what the engine serves and where its diagnostics go.
 type StartCommand struct {
 	StateDirectory, Home string
-	Diagnostics          client.Diagnostics
+	// Connect starts the connector that the profile has saved. Tunnel is the path
+	// of the tunnel client to save and run in place of its own, empty for that.
+	Connect     bool
+	Tunnel      string
+	Diagnostics client.Diagnostics
 }
 
 // StartResult is one serving engine.
@@ -60,18 +70,36 @@ type StartResult struct {
 // Start starts an engine and waits until it serves. Ending ctx gives the start
 // up: the engine is then asked nothing more, its input ends and it is waited
 // for, and Start answers no result and, where the engine left cleanly, no
-// failure.
+// failure. An engine that serves is not left without the connector it was
+// started for: it is ended in order, and Start fails with the start's code.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
 	if ctx.Err() != nil {
 		return nil, nil
+	}
+	facts := client.HostFacts{Home: command.Home}
+	if command.Tunnel != "" {
+		named, err := s.deps.Programs.Named(command.Tunnel)
+		if err != nil {
+			return nil, err
+		}
+		facts.Tunnel = named
 	}
 	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: command.StateDirectory, Home: command.Home, Diagnostics: command.Diagnostics})
 	if err != nil {
 		return nil, failure.Wrap(failure.Unavailable, CodeNotStarted, err)
 	}
-	session := &Session{engine: engine, timers: s.deps.Timers}
+	session := &Session{engine: engine, timers: s.deps.Timers, now: s.deps.Now}
 	identity, err := engine.Greet(ctx)
 	if err == nil {
+		if command.Connect {
+			if err := session.connect(ctx, facts); err != nil {
+				_, unended := session.End(context.WithoutCancel(ctx), EndCommand{})
+				if unended != nil || ctx.Err() != nil {
+					return nil, unended
+				}
+				return nil, failure.Wrap(failure.Of(err), refusal(err, engine), err)
+			}
+		}
 		return &StartResult{Session: session, ProfileID: identity.ProfileID, BuildID: identity.BuildID}, nil
 	}
 	left := session.leave()
@@ -114,6 +142,36 @@ func refusal(err error, engine client.Engine) string {
 type Session struct {
 	engine client.Engine
 	timers client.Timers
+	now    func() time.Time
+	// facts are what the engine was last told, nil while it was told nothing and
+	// starts no connector.
+	facts *client.HostFacts
+}
+
+// connect asks for what a start needs and then for the one start.
+func (s *Session) connect(ctx context.Context, facts client.HostFacts) error {
+	if err := s.engine.Prepare(ctx); err != nil {
+		return err
+	}
+	s.facts = &facts
+	if err := s.engine.Tell(ctx, facts); err != nil {
+		return err
+	}
+	return s.engine.Connect(ctx)
+}
+
+// disconnect says that the host quits, which ends a start still under way, and
+// stops the connector. A client that is not confirmed gone may still serve.
+func (s *Session) disconnect(ctx context.Context) error {
+	if s.facts == nil {
+		return nil
+	}
+	quitting := *s.facts
+	quitting.Quitting = true
+	// The stop ends the start too, so its answer alone decides.
+	_ = s.within(ctx, flushLimit, func(ctx context.Context) error { return s.engine.Tell(ctx, quitting) })
+	until := s.now().Add(stopLimit)
+	return s.within(ctx, stopLimit+answerLimit, func(ctx context.Context) error { return s.engine.Disconnect(ctx, until) })
 }
 
 // Over is closed when the engine's process left.
@@ -126,9 +184,10 @@ type EndCommand struct{}
 // itself with success.
 type EndResult struct{}
 
-// End ends the engine as the desktop's Quit ends one: the closing flush of the
-// operations log, the close of the session, the end of the input and the exit.
-// Each is sent once. An engine that had already left is reported as such.
+// End ends the engine as the desktop's Quit ends one: the stop of the connector,
+// where one was asked for, the closing flush of the operations log, the close of
+// the session, the end of the input and the exit. Each is sent once. An engine
+// that had already left is reported as such.
 func (s *Session) End(ctx context.Context, _ EndCommand) (*EndResult, error) {
 	select {
 	case <-s.engine.Exited():
@@ -136,10 +195,11 @@ func (s *Session) End(ctx context.Context, _ EndCommand) (*EndResult, error) {
 		return nil, failure.New(failure.Unknown, CodeEnded)
 	default:
 	}
+	stopped := s.disconnect(ctx)
 	// A flush that fails holds nothing back, as in the desktop.
 	_ = s.within(ctx, flushLimit, s.engine.Flush)
 	drained := s.within(ctx, drainLimit, s.engine.Drain)
-	if left := s.leave(); drained != nil || left != clean {
+	if left := s.leave(); stopped != nil || drained != nil || left != clean {
 		return nil, failure.New(failure.Unknown, CodeUnconfirmed)
 	}
 	return &EndResult{}, nil

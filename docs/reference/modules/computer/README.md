@@ -20,31 +20,51 @@
 
 ### Hosting an engine without a desktop
 
-`farol run --state-directory <path> [--home <path>]` hosts an engine on macOS and
-Linux. It starts this same binary with `serve` as a child, as the desktop starts
-one: a fresh session, owner `owner-desktop`, and the Computer the profile
-records. The state directory is absolute, clean and already there; `--home` is
-the user's home directory where not given.
+`farol run --state-directory <path> [--home <path>] [--connect [--tunnel-client
+<path>]]` hosts an engine on macOS and Linux. It starts this same binary with
+`serve` as a child, as the desktop starts one: a fresh session, owner
+`owner-desktop`, and the Computer the profile records. The state directory is
+absolute, clean and already there; `--home` is the user's home directory where not
+given.
 
-It does not yet start the connector, give the engine the facts a desktop gives,
-or offer a control channel. It only keeps the engine's lifecycle.
+Without `--connect` it only keeps the engine's lifecycle. With it, the host also
+starts the connector that the profile has saved, so the tools serve with no
+desktop. As the desktop's launch does, it opens the task registry, asks for the
+recovery of the tasks' contexts, has the saved settings served, gives the engine
+the facts of its host and asks for one start. The folders, the tunnel and its key
+are those the owner saved earlier: there is no control channel yet, so nothing can
+be approved or changed here.
 
-- Once the engine serves, stdout takes one line and nothing else:
+- `--tunnel-client` names the tunnel client by an absolute path, for a machine
+  without the saved one. The host gives the engine the file behind the path and
+  its digest. As for the client a new desktop app carries, the engine checks its
+  version and flags and saves it as the profile's client.
+- A connector that does not start ends the engine in order, and the host leaves
+  with the start's code: `CONNECTOR_CONFIGURE_FAILED` where nothing is saved,
+  `TUNNEL_CLIENT_EXECUTABLE_UNSAFE` where the client is missing.
+- One that is lost later is the engine's to recover, by the rule of
+  [the connector](connector.md); the host asks for no second start.
+
+What the host says and how it ends:
+
+- Once the engine serves, and with `--connect` once the connector runs, stdout
+  takes one line and nothing else:
   `{"schema":1,"status":"serving","profileId":"…","buildId":"…"}`. A start has no
   time limit of its own.
 - stderr carries the engine's own diagnostics, and on a failure one line
   `farol run: <CODE>`.
-- SIGINT or SIGTERM ends it in order, as the desktop's Quit does: the closing
-  flush of the operations log (1 s), `core.fresh.close` (16 s), the end of the
-  engine's input and its exit (5 s, then it is killed). The same signal again
-  ends the host at once; the engine leaves as its input ends. Before the engine
-  serves there is no close, only the end of its input.
-- Exit 0 is an orderly end. Exit 2 is `RUN_ARGUMENTS_INVALID`. Exit 1 is a
-  refused start, with the engine's code where it gave one (else
-  `RUN_START_REFUSED` or `RUN_ENGINE_ENDED`, and `RUN_ENGINE_NOT_STARTED` where no
-  process started); `RUN_ENGINE_ENDED` for an engine that left by itself, which
-  is not started again; `RUN_END_UNCONFIRMED` for an end that is not confirmed;
-  and `RUN_OUTPUT_UNWRITTEN` where nobody reads stdout.
+- SIGINT or SIGTERM ends it in order, as the desktop's Quit does: with `--connect`
+  the word that the host quits and the connector's stop (8 s, and 2 s for the
+  answer), then the closing flush of the operations log (1 s), `core.fresh.close`
+  (16 s), the end of the engine's input and its exit (5 s, then it is killed). The
+  same signal again ends the host at once; the engine leaves as its input ends.
+  Before the engine serves there is no close, only the end of its input.
+- Exit 0 is an orderly end. Exit 2 is `RUN_ARGUMENTS_INVALID`. Exit 1 is a refused
+  start, with the engine's code where it gave one (else `RUN_START_REFUSED` or
+  `RUN_ENGINE_ENDED`, and `RUN_ENGINE_NOT_STARTED` where no process started);
+  `RUN_ENGINE_ENDED` for an engine that left by itself, which is not started again;
+  `RUN_END_UNCONFIRMED` for an end that is not confirmed, the connector's stop
+  included; and `RUN_OUTPUT_UNWRITTEN` where nobody reads stdout.
 
 ### Serving
 

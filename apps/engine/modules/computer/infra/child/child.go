@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -87,7 +88,7 @@ func (e Entry) Start(launch client.EngineLaunch) (client.Engine, error) {
 	if err != nil {
 		return nil, errors.Join(err, write.Close(), read.Close())
 	}
-	child := &engine{buildID: e.BuildID, command: command, input: write, said: said, nonce: profile.NewID(),
+	child := &engine{buildID: e.BuildID, command: command, input: write, said: said, nonce: profile.NewID(), temp: filepath.Clean(os.TempDir()),
 		frames: make(chan []byte), closed: make(chan struct{}), exited: make(chan struct{})}
 	go child.receive(read)
 	go child.wait(read)
@@ -112,8 +113,11 @@ type engine struct {
 	input   *os.File
 	said    *diagnostics
 	nonce   string
-	sent    int
-	context *wire.Context
+	// temp is TMPDIR of what the engine starts.
+	temp string
+	// sent counts the requests, told the facts.
+	sent, told int
+	context    *wire.Context
 	// frames are the engine's answers until closed, after which none is kept.
 	frames chan []byte
 	closed chan struct{}
@@ -191,6 +195,92 @@ func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
 	return client.EngineIdentity{ProfileID: identity.ProfileId, BuildID: identity.BuildId}, nil
 }
 
+// Prepare opens the task registry, asks for the one recovery of the tasks'
+// contexts and has the saved settings served, as the desktop's launch does. An
+// engine that could not do one of them says so itself: it then refuses the
+// start under its own code. Only a request without an answer fails here.
+func (e *engine) Prepare(ctx context.Context) error {
+	for _, step := range []struct {
+		method string
+		body   any
+	}{
+		{"task.registry.open", wire.Empty{}},
+		{"task.context.recover", wire.Empty{}},
+		{"computer.settings.document.publish", wire.SettingsDocumentPublish{}},
+	} {
+		if _, err := e.call(ctx, step.method, profile.NewID(), step.body); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Tell pushes the facts. The host runs from no private copy of an app, works no
+// Agent of its own and has no window, and its session is a fresh one.
+func (e *engine) Tell(ctx context.Context, facts client.HostFacts) error {
+	e.told++
+	resources := wire.ComputerDesktopResources{Executable: e.command.Path, Directory: filepath.Dir(e.command.Path),
+		Home: &facts.Home, Temp: &e.temp}
+	if named := facts.Tunnel; named != nil {
+		resources.Client = &wire.ComputerTunnelExecutable{Path: named.Path, Sha256: named.SHA256}
+	}
+	var answer wire.ComputerDesktopFactsResponse
+	if err := e.ask(ctx, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.told),
+		Quit: facts.Quitting, Fresh: true, Resources: &resources}, "ComputerDesktopFactsResponse", &answer); err != nil {
+		return err
+	}
+	if !answer.Applied {
+		return failure.New(failure.Unknown, codeAnswer)
+	}
+	return nil
+}
+
+// Connect makes one start of the owner's.
+func (e *engine) Connect(ctx context.Context) error {
+	var answer wire.ComputerConnectorStarted
+	if err := e.ask(ctx, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "ComputerConnectorStarted", &answer); err != nil {
+		return err
+	}
+	return ended(answer.Status, answer.Code)
+}
+
+// Disconnect is the Stop of a Quit.
+func (e *engine) Disconnect(ctx context.Context, until time.Time) error {
+	deadline := strconv.FormatInt(until.UnixMilli(), 10)
+	var answer wire.ComputerConnectorStopped
+	if err := e.ask(ctx, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &deadline}, "ComputerConnectorStopped", &answer); err != nil {
+		return err
+	}
+	return ended(answer.Status, answer.Code)
+}
+
+// ended is how a command of the connector ended.
+func ended(status string, code *string) error {
+	if status == "done" {
+		return nil
+	}
+	kind, said := failure.Unknown, codeAnswer
+	if status == "refused" {
+		kind = failure.Refused
+	}
+	if code != nil {
+		said = *code
+	}
+	return failure.New(kind, said)
+}
+
+// ask makes one request with an effect and reads its answer of that shape.
+func (e *engine) ask(ctx context.Context, method string, body any, shape string, answer any) error {
+	data, err := e.done(ctx, method, profile.NewID(), body)
+	if err != nil {
+		return err
+	}
+	if wire.Validate(shape, data) != nil || json.Unmarshal(data, answer) != nil {
+		return failure.New(failure.Unknown, codeAnswer)
+	}
+	return nil
+}
+
 // Flush is the closing flush of the operations log. The host records nothing of
 // its own there, so it sends no counts.
 func (e *engine) Flush(ctx context.Context) error {
@@ -203,12 +293,11 @@ func (e *engine) Flush(ctx context.Context) error {
 
 // Drain closes the fresh session.
 func (e *engine) Drain(ctx context.Context) error {
-	data, err := e.done(ctx, "core.fresh.close", profile.NewID(), wire.CoreFreshClose{})
-	if err != nil {
+	var answer wire.CoreFreshClosed
+	if err := e.ask(ctx, "core.fresh.close", wire.CoreFreshClose{}, "CoreFreshClosed", &answer); err != nil {
 		return err
 	}
-	var answer wire.CoreFreshClosed
-	if wire.Validate("CoreFreshClosed", data) != nil || json.Unmarshal(data, &answer) != nil || !answer.Drained {
+	if !answer.Drained {
 		return failure.New(failure.Unknown, codeAnswer)
 	}
 	return nil

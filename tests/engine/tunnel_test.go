@@ -107,6 +107,11 @@ func tunnelClient() int {
 	if len(os.Args) == 2 && os.Args[1] == childCommand {
 		return clientChild()
 	}
+	// What a client is asked before it is saved, with no HOME to note it in.
+	if os.Getenv("HOME") == "" {
+		fmt.Println(map[bool]string{true: "tunnel-client version 1.0.0", false: strings.Join(clientFlags, " ")}[os.Args[1] == "--version"])
+		return 0
+	}
 	var names []string
 	for _, pair := range os.Environ() {
 		name, _, _ := strings.Cut(pair, "=")
@@ -185,6 +190,10 @@ func tunnelClient() int {
 	}))
 	return 0
 }
+
+// clientFlags are those that the engine's check looks for in the help texts.
+var clientFlags = []string{"--profile", "--profile-dir", "--tunnel-id", "--control-plane-api-key-ref", "--health-listen-addr", "--mcp-command",
+	"--json", "--explain", "--health.listen-addr", "--health.url-file", "--pid.file"}
 
 // mcpName is the file in HOME that makes a running stand-in run its MCP command
 // for a test, bridgesPrefix the line of its log that names where.
