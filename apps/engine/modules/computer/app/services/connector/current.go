@@ -27,6 +27,10 @@ func (o *ConnectionCheckOwner) Current(ctx context.Context, _ CurrentQuery) (*Cu
 	if o == nil || o.readiness == nil {
 		return nil, check.CheckUnreadable
 	}
+	// A connector that may not start over this launch's fence carries no check.
+	if r := o.readiness.Recovered; r == nil || r.Fence().Refuses() {
+		return nil, check.CheckUnresolved
+	}
 	shown := o.readiness.Records.Current(ctx)
 	held, _, err := o.judged(ctx, shown, shown != nil && settings.Unfinished(shown))
 	if err != nil {

@@ -296,8 +296,8 @@ the answer. Quit waits at most two seconds and then stops the connector all the
 same.
 
 - `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
-  installed update, Agent, configuration request, fresh session, fence recovery
-  and the paths of the running app. An older or equal counter changes nothing
+  installed update, Agent, configuration request, fresh session and the paths of
+  the running app. An older or equal counter changes nothing
   and is answered `applied: false`. Quit never opens again; an installed update
   that is called off does. Until the first push every answer is the careful one,
   so the desktop pushes before it opens admission.

@@ -53,11 +53,10 @@ const quiet = `"quit":false,"update":false,"agent":false,"configuring":false,"fr
 func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	s := serve(t)
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"closed"}`)
-	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`,"fence":{"status":"recovered","code":"C","held":true},`+
-		`"resources":{"executable":"/app/run","directory":"/app/code","pinned":false}}`, `{"applied":true}`)
+	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`,"resources":{"executable":"/app/run","directory":"/app/code","pinned":false}}`, `{"applied":true}`)
 	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`}`, `{"applied":false}`)
 	held, err := s.owner.Facts(context.Background(), app.FactsQuery{})
-	if err != nil || held.Closed || held.Fence.Status != "recovered" || held.Fence.Code != "C" || !held.Fence.Held {
+	if err != nil || held.Closed {
 		t.Fatalf("%+v %v", held, err)
 	}
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)

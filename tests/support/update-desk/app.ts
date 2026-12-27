@@ -107,12 +107,7 @@ async function run() {
     reportOwnedBackendLifecycle: none,
     reportQualificationObservation: none,
     codexHostProcessHomePath: async () => home,
-    contextHost: absent("contextHost", {
-      recovery: { get: () => ({ status: "reconciled", unresolved: 0 }) },
-      initializeCodexContextController: nothing,
-      reconcileContextAfterRestart: nothing,
-      forgetController: none,
-    }),
+    recoverTaskContexts: nothing,
     modelHost: {},
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
@@ -159,7 +154,6 @@ async function run() {
     composeAuthority(base, {
       desktopAdmission: () => done.desktopAdmission,
       codexAgentOperationActive: no,
-      fenceRecovery: () => done.contextHost.recovery.get(),
       installedUpdates: () => done.installedUpdates,
       e2eTunnelClientExecutable: () => undefined,
     }),

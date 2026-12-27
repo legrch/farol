@@ -44,6 +44,12 @@ func TestAFullCheckIsRefusedByItsFirstCause(t *testing.T) {
 		change func(*readyDouble)
 		want   error
 	}{
+		// Before every other cause: a launch whose fence holds no call back.
+		"nothing concluded of the fence": {func(d *readyDouble) { d.document, d.fence = nil, nil }, check.CheckUnresolved},
+		"a fence that holds nothing": {func(d *readyDouble) {
+			unset(d)
+			d.fence = &check.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}
+		}, check.CheckUnresolved},
 		"settings that cannot be shown": {func(d *readyDouble) { d.document = nil }, check.CheckUnreadable},
 		"settings that cannot be read": {func(d *readyDouble) {
 			d.document = d.document.With("computer.generation", "none")

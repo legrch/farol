@@ -145,6 +145,9 @@ export async function connectStandIn(
   input: Readonly<{ root: string; home: string; executable: StandIn }>,
 ): Promise<Readonly<{ challenge: string }>> {
   const { root, home, executable } = input;
+  // Go recovers before it lets a connector start. This host opens no registry,
+  // so the recovery concludes and answers no state.
+  await call("task.context.recover", {}).catch(() => undefined);
   await call("computer.desktop.facts", {
     // Newer than what a test told the core before.
     counter: "2",
@@ -153,7 +156,6 @@ export async function connectStandIn(
     agent: false,
     configuring: false,
     fresh: false,
-    fence: { status: "kept", held: true },
     resources: {
       executable: process.execPath,
       directory: root,

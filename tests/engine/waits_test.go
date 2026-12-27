@@ -89,7 +89,6 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 
 			yes := true
 			e.start("chat.browser.next", wire.BrowserNext{DeadlineMillis: soon(14 * time.Second)}, "")
-			e.start("chat.session.next", wire.Empty{}, "")
 			e.start("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("computer.settings.document.next", wire.SettingsDocumentNext{After: state.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("computer.tunnel.observe", wire.ComputerTunnelObserve{Next: &yes}, "")

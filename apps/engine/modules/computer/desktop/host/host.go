@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -85,16 +84,6 @@ func (a *adapter) push(ctx context.Context, raw json.RawMessage) (*envelope.Outc
 	}
 	snapshot := app.Snapshot{Quit: request.Quit, Update: request.Update, Agent: request.Agent,
 		Configuring: request.Configuring, Fresh: request.Fresh}
-	if fenced := request.Fence; fenced != nil {
-		recovery := &connector.FenceRecovery{Status: fenced.Status}
-		if fenced.Code != nil {
-			recovery.Code = *fenced.Code
-		}
-		if fenced.Held != nil {
-			recovery.Held = *fenced.Held
-		}
-		snapshot.Fence = recovery
-	}
 	if told := request.Resources; told != nil {
 		snapshot.Resources = &app.Resources{Executable: told.Executable, Directory: told.Directory, Pinned: told.Pinned,
 			Digest: value(told.Digest), Home: value(told.Home), Temp: value(told.Temp), Runtime: value(told.Runtime)}

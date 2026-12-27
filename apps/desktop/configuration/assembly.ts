@@ -22,7 +22,6 @@ import {
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
 } from "../model/block";
-import { computerConnectorAdmission } from "../recovery/fence";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type {
   ProductConfigurationCommand,
@@ -143,7 +142,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       selectedTaskId: () => string;
       browserHomeSurfaceOpen: () => boolean;
       setBrowserHomeSurfaceOpen: (value: boolean) => void;
-      summaryFenceRecovery: () => ReturnType<Deep["summaryFenceRecovery"]>;
       desktopAdmission: DesktopAdmission;
       liveTaskRoutes: Map<string, ChatGptRoute>;
       buildIdentity: Chatgpt["buildIdentity"] & Support["buildIdentity"];
@@ -353,14 +351,12 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       recoverableChatGptTask: recovery.task.get,
       connectorStartInFlight,
-      summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
       operationLedger: ports.operationLedger,
       configurationFailure,
       directChatStart: ports.directChatStart,
       goReadonlyConversation: ports.goReadonlyConversation,
       currentSurfaceLayout: ports.currentSurfaceLayout,
-      computerConnectorAdmission,
       selectedConnectorApp,
     }));
   }

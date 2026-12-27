@@ -16,7 +16,10 @@ type CheckReadiness struct {
 	Records capability.CheckRecords
 	Process capability.CheckProcess
 	Claims  capability.CheckClaims
-	BuildID string
+	// Recovered is what this launch concluded of the execution fence. A Full check
+	// asks it; a Ping needs a connector that runs, which none does before that.
+	Recovered capability.LaunchRecovery
+	BuildID   string
 }
 
 // Judges makes this owner refuse a check that the connector cannot carry or

@@ -58,7 +58,6 @@ const desktopAdmission = new DesktopAdmission({
   engineRestart:()=>false, engineDown:()=>false,
 }, facts);
 const chatGptConversationAdmissionFailure=()=>null;
-const computerConnectorAdmission=()=>({admissible:true});
 const currentSurfaceLayout=()=>({pageVisible:shellOverlay==='none'}), selectedConnectorApp=()=> ${JSON.stringify(productName)};
 const configurationFailure=(error)=>({ok:false,error});
 const { runManualDeepTest } = createConfigurationDeep({
@@ -75,10 +74,9 @@ const { runManualDeepTest } = createConfigurationDeep({
   recoverableChatGptTask: () => recoverableChatGptTask,
   connectorStartInFlight: () => connectorStartInFlight,
   directChatStart: () => null, goReadonlyConversation: () => null,
-  summaryFenceRecovery: () => null,
   desktopAdmission, authority, operationLedger, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout,
-  computerConnectorAdmission, selectedConnectorApp,
+  selectedConnectorApp,
 });
 app.whenReady().then(async()=>{
   try {

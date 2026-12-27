@@ -128,10 +128,7 @@ function build() {
       },
       records: async () => step("records"),
       tasks: async () => step("tasks"),
-      context: async () => {
-        step("context");
-        return !untold.has("context");
-      },
+      context: async () => step("context"),
       folders: async () => {
         step("folders");
         return true;
@@ -276,22 +273,19 @@ describe("the restart of a lost engine", () => {
   });
 });
 
-it.each(["facts", "context"] as const)(
-  "counts an engine that does not hold the facts after %s as a failed one",
-  async (step) => {
-    const h = build();
-    const first = h.up();
-    h.untold.add(step);
-    first.lose();
-    first.end();
-    await h.after(0);
-    expect(h.log).toContain("discard:2");
-    expect(h.log).not.toContain("state:restarted");
-    h.untold.clear();
-    await h.after(600_000);
-    expect(h.log).toContain("state:restarted");
-  },
-);
+it("counts an engine that does not hold the facts as a failed one", async () => {
+  const h = build();
+  const first = h.up();
+  h.untold.add("facts");
+  first.lose();
+  first.end();
+  await h.after(0);
+  expect(h.log).toContain("discard:2");
+  expect(h.log).not.toContain("state:restarted");
+  h.untold.clear();
+  await h.after(600_000);
+  expect(h.log).toContain("state:restarted");
+});
 
 describe("a loss at another time", () => {
   it("is only noted until startup has finished", async () => {

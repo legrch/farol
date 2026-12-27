@@ -6,6 +6,7 @@ package session
 // read proves nothing, so every raised fence stays.
 
 import (
+	"cmp"
 	"context"
 	"regexp"
 	"slices"
@@ -53,7 +54,8 @@ type RecoverResult struct {
 	Held       bool
 }
 
-// Recover reconciles the connector's execution fence with the store.
+// Recover reconciles the connector's execution fence with the store. It fails
+// only where the caller's end cut it off.
 func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*RecoverResult, error) {
 	kept := func(code string) (*RecoverResult, error) {
 		return &RecoverResult{Status: FenceKept, Code: code}, nil
@@ -103,6 +105,9 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 	// The caller's context ends a wait for the right to raise; what was raised
 	// by then stays.
 	if deps.Fence.Reconcile(ctx, open) != nil {
+		if cut := ctx.Err(); cut != nil {
+			return nil, cut
+		}
 		held := deps.Fence.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
 		return &RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: held}, nil
 	}
@@ -210,7 +215,8 @@ type RestoreResult struct {
 
 // Restore runs before any work is admitted: it reads what each task shows,
 // removes what closed tasks left, only when the registry was read, and then
-// reconciles the fence with what is left.
+// reconciles the fence with what is left, which takes down theirs. The caller's
+// end leaves the rest to the next start, and nothing is recorded.
 func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
 	c.settleAll(ctx, cmd)
 	result := &RestoreResult{}
@@ -224,15 +230,12 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 		func(task string) session.Binding { return c.binding(task, cmd.ModelID) })
 	if err == nil {
 		result.Swept = swept.Deleted
-		for _, task := range swept.Deleted {
-			// A release that fails leaves the records up.
-			_ = c.deps.Fences.Release(context.WithoutCancel(ctx), task)
-		}
 	}
 	fence, err := Recover(ctx, RecoverDependencies{
 		Tasks: c.deps.Tasks, Store: c.deps.Store, Engine: c.deps.Engine, Fence: c.deps.Fences,
 	}, RecoverCommand{})
-	if err != nil {
+	// What a cut off start read is not what the store holds.
+	if err = cmp.Or(err, ctx.Err()); err != nil {
 		return nil, err
 	}
 	result.Fence = *fence
@@ -249,6 +252,9 @@ func (c *Continuity) settleAll(ctx context.Context, cmd RestoreCommand) {
 		return
 	}
 	for _, task := range tasks {
+		if ctx.Err() != nil {
+			return
+		}
 		if !task.Readable {
 			continue
 		}
@@ -332,6 +338,10 @@ func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResu
 	defer end()
 	binding := c.binding(cmd.TaskID, cmd.ModelID)
 	c.closed(ctx, binding)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Once begun it is finished: one that stops part way leaves a lease.
 	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), binding); err != nil {
 		return nil, err
 	}

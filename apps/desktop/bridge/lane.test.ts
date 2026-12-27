@@ -36,7 +36,6 @@ describe("expiresAlone", () => {
       "core.fresh.close",
       "task.registry.edit",
       "chat.browser.next",
-      "chat.session.next",
       "computer.settings.document.next",
       "release.update.next",
       "release.update.status",
@@ -88,6 +87,17 @@ describe("wire request identifiers", () => {
 });
 
 describe("validCallDeadline", () => {
+  it.each(["task.context.recover", "task.context.delete"])(
+    "lets %s wait longer than Go waits for the fence",
+    (method) => {
+      expect(validCallDeadline(75_000, undefined, method)).toBe(true);
+      expect(validCallDeadline(75_001, undefined, method)).toBe(false);
+      expect(validCallDeadline(75_000, undefined, "task.registry.read")).toBe(
+        false,
+      );
+    },
+  );
+
   it("accepts a positive budget up to thirty seconds", () => {
     expect(validCallDeadline(1, undefined)).toBe(true);
     expect(validCallDeadline(30000, undefined)).toBe(true);

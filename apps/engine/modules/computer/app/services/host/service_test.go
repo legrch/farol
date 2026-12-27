@@ -6,8 +6,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func push(t *testing.T, s *Service, counter uint64, snapshot Snapshot) bool {
@@ -56,24 +54,22 @@ func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 
 func TestOnlyANewerPushChangesAnything(t *testing.T) {
 	s := New(Dependencies{})
-	fence := &connector.FenceRecovery{Status: "recovered"}
-	if !push(t, s, 5, Snapshot{Fresh: true, Fence: fence}) {
+	if !push(t, s, 5, Snapshot{Fresh: true}) {
 		t.Fatal("first push")
 	}
-	fence.Status = "changed by the caller"
 	for _, counter := range []uint64{5, 4, 0} {
 		if push(t, s, counter, Snapshot{Quit: true, Agent: true, Configuring: true}) {
 			t.Fatal("taken", counter)
 		}
 	}
 	got := facts(t, s)
-	if got.Closed || got.Agent || got.Configuring || !got.Fresh || got.Fence.Status != "recovered" {
-		t.Fatalf("%+v %+v", got, got.Fence)
+	if got.Closed || got.Agent || got.Configuring || !got.Fresh {
+		t.Fatalf("%+v", got)
 	}
 	if !push(t, s, 6, Snapshot{Agent: true, Configuring: true}) {
 		t.Fatal("newer")
 	}
-	if got := facts(t, s); !got.Agent || !got.Configuring || got.Fresh || got.Fence != nil {
+	if got := facts(t, s); !got.Agent || !got.Configuring || got.Fresh {
 		t.Fatalf("%+v", got)
 	}
 }

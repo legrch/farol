@@ -57,7 +57,6 @@ export async function deepFixture() {
     pendingReadonly: null as object | null,
     recoverableTask: null as object | null,
     connectorStart: null as Promise<void> | null,
-    fenceAdmissible: true,
     directStart: null as object | null,
     readonlyConversation: null as object | null,
     pageVisible: true,
@@ -144,7 +143,6 @@ export async function deepFixture() {
     pendingChatGptReadonlyTask: () => state.pendingReadonly,
     recoverableChatGptTask: () => state.recoverableTask,
     connectorStartInFlight: () => state.connectorStart,
-    summaryFenceRecovery: () => null,
     desktopAdmission: admission,
     authority: openAuthority(),
     operationLedger,
@@ -152,9 +150,6 @@ export async function deepFixture() {
     directChatStart: () => state.directStart,
     goReadonlyConversation: () => state.readonlyConversation,
     currentSurfaceLayout: () => ({ pageVisible: state.pageVisible }),
-    computerConnectorAdmission: (() => ({
-      admissible: state.fenceAdmissible,
-    })) as never,
     selectedConnectorApp: (() => state.appName) as never,
   });
   const deep = createConfigurationDeep(ports);

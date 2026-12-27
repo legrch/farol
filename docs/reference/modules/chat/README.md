@@ -110,26 +110,42 @@ session record and no summary request is no unreadable store: its first
 compaction ended before the session was stored. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
 and only once every task, attempt and session was read. After the fence follows
-the store, the start writes what it concluded to `summary-fence-recovery.json`
+the store, the start, unless the close cut it off, writes what it concluded to `summary-fence-recovery.json`
 in the state directory, for diagnostics only; a write that fails decides
 nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
-`desktop/continuity` serves this as `chat.session.open`, `restore`, `delete` and
-`next`. A `restore` or a `delete` answers with a job number at once and its
-result comes on the queue that the desktop polls with `next`, as does each stored
-state that a task shows. A lost channel leaves the call unknown: what it stored
-stays for the next start. The close waits for the calls under way. Without the
-core nothing is restored or deleted. Tests that drive the bridge against it on
-any platform use `tests/fixtures/context-session`: `farol serve` takes a state
-directory only with a macOS profile.
+The engine runs this itself; a host only asks for it, without arguments.
+`contracts/continuity` publishes it, and [the task module](../task/README.md)
+serves it as `task.context.recover` and `task.context.delete` and copies what it
+found into its registry. `app/services/session` asks the launch root once per
+engine whether a record stands in the fence, one it cannot list counting as
+standing. Where none does, the store is not opened, read or changed. Where one
+does, `Continuity.Restore` runs as above with the registry's task IDs, saying
+whether the registry was read, so only a summary that may have left stays fenced.
 
-A launch asks Go whether a record stands in the fence
-(`computer.launch.observe`). Where none does, no context session is opened and
-the store stays as an earlier build left it, until a task is closed: the session
-is then opened and that task's context deleted. Where one does, or Go does not
-say, the context owner starts and reconciles as above, so only a summary that
-may have left stays fenced.
+The owner, profile and model that the stored contexts are keyed by are constants
+of that package: a changed value loses them.
+
+A fence record is also what makes the next launch look into the store, so none
+comes down before the recovery concluded: neither what is found over, nor the
+sweep, nor a deletion lowers one before that. The reconciliation first raises
+every missing record and then takes down those that are over. A start that could
+not read everything, or whose recovery failed, raised nothing, so in it no record
+comes down at all, not even with its task: Computer calls stay refused until a
+later launch reads the store. Where the reconciliation failed and the sentinel
+stands, records come down again, since the sentinel sends the next launch into
+the store. Where not even the sentinel could be raised, none does.
+
+The engine keeps the conclusion, which the connector's start gate and the Full
+check read through `contracts/continuity`; a Ping needs a connector that runs. A recovery that failed or
+was cut off concludes nothing, and the connector is refused. A second call
+answers the state and runs nothing again. A deletion is refused for a task that
+is still in the registry; a store that the recovery left alone is opened for it.
+The close lets no recovery or deletion start, cancels one under way at its waits
+and joins it before the store and the claim go. Tests that drive the desktop's
+client against it on any platform use `tests/fixtures/context-session`: `farol
+serve` takes a state directory only with a macOS profile.
 
 ## Saved conversation record
 

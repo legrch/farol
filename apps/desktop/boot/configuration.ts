@@ -83,7 +83,6 @@ export function composeConfiguration(
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
-    summaryFenceRecovery: () => done.contextHost.recovery.get(),
     openExternal: (url) => shell.openExternal(url),
     desktopAdmission: done.desktopAdmission,
     buildIdentity,

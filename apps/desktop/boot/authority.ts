@@ -11,7 +11,6 @@ import {
   measureFacts,
   type DesktopFactsOwner,
 } from "../host/facts";
-import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { createInstalledUpdateHost } from "../update/host";
 import type { DesktopBase } from "./base";
 
@@ -25,7 +24,6 @@ export type AuthorityStepPorts = Readonly<{
     "quitInProgress" | "installedUpdateAdmission" | "configurationRequests"
   >;
   codexAgentOperationActive: () => boolean;
-  fenceRecovery: () => SummaryFenceRecovery | null;
   installedUpdates: () => Pick<
     ReturnType<typeof createInstalledUpdateHost>,
     "resources" | "resourcesOrigin"
@@ -58,7 +56,6 @@ export function composeAuthority(
         home,
         admission: later.desktopAdmission,
         agent: later.codexAgentOperationActive,
-        fence: later.fenceRecovery,
         app: () => ({
           ...later.installedUpdates().resources(),
           image: later.installedUpdates().resourcesOrigin?.execution,

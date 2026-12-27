@@ -25,8 +25,8 @@ var key = strings.Repeat("k", 32)
 // saved is the tunnel and its key as the owner types them.
 var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key}
 
-// push says what the desktop knows, which opens admission: no Quit, no Agent, a
-// kept fence, and where the app has what the client runs.
+// push says what the desktop knows, which opens admission: no Quit, no Agent and
+// where the app has what the client runs.
 func (e *engine) push(client tunnel, quit bool) {
 	e.t.Helper()
 	e.pushed(client, quit, false)
@@ -35,15 +35,25 @@ func (e *engine) push(client tunnel, quit bool) {
 // pushed is push, which also says whether a command of the window is served.
 func (e *engine) pushed(client tunnel, quit, configuring bool) {
 	e.t.Helper()
+	e.recovers()
 	e.pushes++
-	held := true
 	applied := data[wire.ComputerDesktopFactsResponse](e.t, "ComputerDesktopFactsResponse",
 		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit, Configuring: configuring,
-			Fresh: e.fresh, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
+			Fresh: e.fresh,
 			Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
 				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(e.pushes)))
 	if !applied.Applied {
 		e.t.Fatal("the facts were not taken")
+	}
+}
+
+// recovers is the desktop's one recovery of an engine, before which no connector
+// starts. Without an open registry it concludes and answers no state.
+func (e *engine) recovers() {
+	e.t.Helper()
+	if !e.recovered {
+		e.recovered = true
+		e.call("task.context.recover", wire.Empty{}, "recover")
 	}
 }
 
@@ -675,10 +685,8 @@ func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
 	starting := e.start("computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "start")
 	// The resources were read and the client configured with them.
 	fx.asks(t, "doctor", 2)
-	kept := true
 	e.pushes++
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh,
-		Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &kept},
 		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: fx.root,
 			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-moved")
 	must(t, held.Close())

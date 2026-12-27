@@ -11,11 +11,18 @@ import {
 } from "../../../src/modules/chat/contract/product-task.ts";
 import { conversationAddressSchema } from "../task/record.ts";
 import { behindSaveMillis, type Client } from "./client.ts";
-import { BridgeError, RequestNotSentError } from "./errors.ts";
+import { fenceAnswerMillis } from "./lane.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "./errors.ts";
 import {
   validate,
   validUnicode,
   type Json,
+  type Outcome,
+  type TaskContextDeletion,
   type TaskRegistryChange,
   type TaskRegistryCommand,
   type TaskRegistryDrained,
@@ -28,7 +35,9 @@ import {
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.
  * `unknown` may have: nothing here repeats it or calls it refused, and `seen`
- * is what one later read answered, which proves nothing durable.
+ * is what one later read answered, which proves nothing durable. `later` is
+ * there where only the wait for the answer ended: how the call ended, once Go
+ * says so. It never settles where the engine is gone first.
  */
 export type RegistryAnswer<T> =
   | Readonly<{ status: "done"; value: T }>
@@ -38,6 +47,7 @@ export type RegistryAnswer<T> =
       status: "unknown";
       code: string;
       seen: ProductTasksState | null;
+      later?: Promise<"done" | "refused" | "unavailable" | "unknown">;
     }>;
 
 /** The task a command is about and the admission that made it. */
@@ -166,6 +176,27 @@ export class TaskRegistryBridge {
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
     return this.whole("task.registry.read", false);
+  }
+
+  recover(): Promise<RegistryAnswer<ProductTasksState>> {
+    return this.afterUnknown(
+      this.roomy(() => this.whole("task.context.recover", true)),
+    );
+  }
+
+  async deleteContext(taskId: string): Promise<"deleted" | "failed"> {
+    const answer = await this.roomy(() =>
+      this.send(
+        "task.context.delete",
+        "TaskContextDelete",
+        { taskId },
+        [taskId],
+        "TaskContextDeletion",
+        (data) => (data as TaskContextDeletion).status,
+      ),
+    );
+    // Without an answer nothing shows the context is gone.
+    return answer.status === "done" ? answer.value : "failed";
   }
 
   /** What the desktop does for a command, or why not; it changes nothing. */
@@ -405,7 +436,8 @@ export class TaskRegistryBridge {
   }
 
   private async whole(
-    method: "task.registry.open" | "task.registry.read",
+    method:
+      "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
   ): Promise<RegistryAnswer<ProductTasksState>> {
     const answer = await this.send(
@@ -422,7 +454,13 @@ export class TaskRegistryBridge {
     );
     if (answer.status !== "done") return answer;
     const { state, urls } = answer.value;
-    if (this.held === null || state.revision >= this.held.state.revision) {
+    const held = this.held?.state.revision ?? -1;
+    if (method === "task.context.recover") {
+      // Go answers it beside other requests, so an answer that came first may
+      // show more: an older address too, which moves no revision. Only a newer
+      // revision holds all of them.
+      if (state.revision > held) this.held = { state, urls };
+    } else if (state.revision >= held) {
       this.held = { state, urls };
       this.behind = false;
     }
@@ -438,6 +476,24 @@ export class TaskRegistryBridge {
     this.behind = true;
     const read = await this.read();
     return { ...answer, seen: read.status === "done" ? read.value : null };
+  }
+
+  // Go runs only so many calls beside each other. One it had no room for did
+  // nothing, so it is asked for again as a new call.
+  private async roomy<T>(
+    call: () => Promise<RegistryAnswer<T>>,
+  ): Promise<RegistryAnswer<T>> {
+    for (const pause of roomPausesMs) {
+      const answer = await call();
+      if (
+        answer.status !== "unavailable" ||
+        answer.code !== "handler_backpressure"
+      )
+        return answer;
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (this.givenUp) return answer;
+    }
+    return call();
   }
 
   // A request refused because the pipe is full was not written, so asking for
@@ -478,6 +534,7 @@ export class TaskRegistryBridge {
     if (identities.some((value) => !validUnicode(value)))
       return refused("TASK_IDENTITY_INVALID");
     if (!validate(shape, body)) return refused("TASK_COMMAND_INVALID");
+    const waits = method.startsWith("task.context.");
     const id = randomUUID();
     const operationId = effect ? randomUUID() : undefined;
     const unknown = (code: string) =>
@@ -491,17 +548,59 @@ export class TaskRegistryBridge {
         code: error instanceof BridgeError ? error.code : "backend_unavailable",
       };
     }
+    const judged = (out: Outcome): RegistryAnswer<T> => {
+      if (
+        !validate("Outcome", out) ||
+        out.requestId !== id ||
+        out.operationId !== operationId ||
+        out.context.profileId !== context.profileId ||
+        out.context.backendGeneration !== context.backendGeneration
+      )
+        return unknown("task_registry_answer_crossed");
+      if (out.status !== "ok") {
+        const code = out.code ?? "task_registry_failed";
+        if (out.status === "unknown") return unknown(code);
+        return out.status === "refused"
+          ? { status: "refused", code }
+          : { status: "unavailable", code };
+      }
+      if (out.code !== undefined || !validate(answerShape, out.data))
+        return unknown(unreadable);
+      const value = parse(out.data);
+      return value === null ? unknown(unreadable) : { status: "done", value };
+    };
+    let answered: (status: RegistryAnswer<T>["status"]) => void;
+    const later = new Promise<RegistryAnswer<T>["status"]>(
+      (resolve) => (answered = resolve),
+    );
     let out;
     try {
       out = await this.written(method, body, {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         // Losing an effect ends the client (client.ts), so a save gets its time.
-        timeoutMs: effect ? 8_000 : behindSaveMillis,
+        // A call that may wait for the execution fence gets longer and ends
+        // alone when its time is over; what it stored shows with the next read.
+        timeoutMs: waits
+          ? fenceAnswerMillis
+          : effect
+            ? 8_000
+            : behindSaveMillis,
+        ...(waits
+          ? {
+              late: (outcome: Outcome) => {
+                this.behind = true;
+                answered(judged(outcome).status);
+              },
+            }
+          : {}),
       });
     } catch (error) {
       if (!(error instanceof BridgeError))
         return unknown("task_registry_request_failed");
+      // Only the wait ended: Go may still be at it.
+      if (error instanceof ReadExpiredError)
+        return { ...unknown("task_registry_answer_late"), later };
       const { state, code } = error;
       if (error instanceof RequestNotSentError || neverSent.has(code))
         return { status: "unavailable", code };
@@ -511,30 +610,13 @@ export class TaskRegistryBridge {
         ? { status: "refused", code }
         : { status: "unavailable", code };
     }
-    if (
-      !validate("Outcome", out) ||
-      out.requestId !== id ||
-      out.operationId !== operationId ||
-      out.context.profileId !== context.profileId ||
-      out.context.backendGeneration !== context.backendGeneration
-    )
-      return unknown("task_registry_answer_crossed");
-    if (out.status !== "ok") {
-      const code = out.code ?? "task_registry_failed";
-      if (out.status === "unknown") return unknown(code);
-      return out.status === "refused"
-        ? { status: "refused", code }
-        : { status: "unavailable", code };
-    }
-    if (out.code !== undefined || !validate(answerShape, out.data))
-      return unknown(unreadable);
-    const value = parse(out.data);
-    return value === null ? unknown(unreadable) : { status: "done", value };
+    return judged(out);
   }
 }
 
 const pipeWaitMs = 2_000;
 const pipePollMs = 10;
+const roomPausesMs = [100, 200, 400, 800];
 
 const refused = (code: string): Promise<RegistryAnswer<never>> =>
   Promise.resolve({ status: "refused", code });

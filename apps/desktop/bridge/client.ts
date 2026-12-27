@@ -550,7 +550,7 @@ export class Client {
     // sequence and effect fences are module operation IDs.
     if ([...this.pending.values()].some((item) => item.callerId === id))
       return Promise.reject(new BridgeError("refused", "duplicate_request_id"));
-    if (!validCallDeadline(timeoutMs, deadlineAtMillis))
+    if (!validCallDeadline(timeoutMs, deadlineAtMillis, method))
       return Promise.reject(new BridgeError("refused", "invalid_deadline"));
     if (
       !validCallBody({
