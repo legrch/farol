@@ -5,7 +5,6 @@
 package settled
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,8 +75,9 @@ func (k Kept) ArchiveGone() bool { return k.GivenUp || k.Released != nil && *k.R
 // Plain is whether the record is only an offer: no restart began with it, and its
 // whole archive is in the folder of the download it names.
 func (k Kept) Plain(root string) bool {
+	file, inside := strings.CutPrefix(k.Handle, root+"/"+delivery.FolderPrefix+k.ID+"/github-updates/")
 	return k.Operation == nil && k.Preparation == nil && k.Helper == nil && !k.ArchiveGone() && k.ID != "" &&
-		path.Dir(k.Handle) == path.Join(root, delivery.FolderPrefix+k.ID, "github-updates")
+		inside && file != "" && !strings.Contains(file, "/")
 }
 
 // Saved is the record as the rules of a selection read it.
