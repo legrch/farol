@@ -234,11 +234,14 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 
 // ReleaseInstallation borrows the same trusted selection for one command.
 // All claims and I/O are deferred until the local route has been consumed.
-func ReleaseInstallation(pkg updaternative.LocalPackage) deliverysvc.Installation {
+func ReleaseInstallation(buildID string, loan updaternative.PackageLoan) deliverysvc.Installation {
+	borrow := loan.Bind(buildID)
 	initiator := ReleaseInitiator()
 	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
-		return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
-			return run(active, ReleaseLocalUpdate(target, backup))
+		return borrow(ctx, manifest, func(pkg updaternative.LocalPackage) error {
+			return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
+				return run(active, ReleaseLocalUpdate(target, backup))
+			})
 		})
 	}}
 }

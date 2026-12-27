@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { fstatSync } from "node:fs";
 import fs from "node:fs/promises";
+import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -489,4 +491,126 @@ it("refuses a stable version bound to an owner-beta artifact", async () => {
   await writeArtifact(f, f.artifact);
   await expect(capture(f)).rejects.toThrow("ARTIFACT_CLAIMS");
   expect(verifyPackageContent).not.toHaveBeenCalled();
+});
+
+async function closedPackage() {
+  const f = await fixture();
+  const build = createBuildIdentity({
+    ...f.expected,
+    builtAt: f.artifact.builtAt,
+    updateChannel: f.artifact.updateChannel,
+    sourceDirty: false,
+  });
+  f.expected.buildId = f.artifact.buildId = build.buildId;
+  f.bytes = JSON.stringify(f.artifact, null, 2) + "\n";
+  await fs.writeFile(f.artifactFile, f.bytes);
+  const core = {
+    schema: "farol-core-artifact/1",
+    build: {
+      buildId: build.buildId,
+      sourceSHA: build.sourceCommit,
+      sourceTreeDigest: build.sourceTreeDigest,
+      platform: { goos: "darwin", goarch: "arm64" },
+    },
+    binary: { path: "farol-backend", size: 123, sha256: "8".repeat(64) },
+  };
+  vi.mocked(verifyPackageContent).mockImplementation(async (options) => {
+    options.onVerifiedGoCore({ core, identity: build });
+    return identity(options);
+  });
+  return { f, build, core, resources: await capture(f) };
+}
+
+describe("one closed package loan (mocked verifier, no process launch)", () => {
+  it("uses only the verifier's original declaration, claims, paths and borrowed identities", async () => {
+    const { f, build, core, resources } = await closedPackage();
+    const expected = { ...f.expected };
+    f.expected.buildId = "0".repeat(64);
+    const original = [
+      await fs.lstat(f.appPath, { bigint: true }),
+      await fs.lstat(f.artifactFile, { bigint: true }),
+    ];
+    const id = (s) => ({ device: String(s.dev), inode: String(s.ino) });
+    let calls = 0;
+    const use = async (item) => {
+      calls++;
+      expect(Object.isFrozen(item)).toBe(true);
+      expect(item.goCoreBuild).toEqual(build);
+      expect(item.goCoreArtifact).toEqual(core);
+      expect(JSON.parse(item.selection)).toEqual({
+        schema: "farol.closed-package/1",
+        appPath: f.appPath,
+        appIdentity: id(original[0]),
+        artifactFile: f.artifactFile,
+        artifactIdentity: id(original[1]),
+        metadataSha256: createHash("sha256").update(f.bytes).digest("hex"),
+        expected,
+      });
+      expect(id(fstatSync(item.applicationFD, { bigint: true }))).toEqual(
+        id(original[0]),
+      );
+      expect(id(fstatSync(item.metadataFD, { bigint: true }))).toEqual(
+        id(original[1]),
+      );
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      return "complete";
+    };
+    await expect(resources.withClosedPackage(use)).resolves.toBe("complete");
+    await expect(resources.withClosedPackage(use)).rejects.toThrow(
+      "SELECTION_SPENT",
+    );
+    expect(calls).toBe(1);
+    expect(verifyPackageContent).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["app", "artifact", "core", "throw"])(
+    "never reports success or lends twice after %s changes during use",
+    async (fault) => {
+      const { f, core, resources } = await closedPackage();
+      const use = vi.fn(async () => {
+        if (fault === "app") await replaceApp(f);
+        if (fault === "artifact") {
+          await fs.rename(f.artifactFile, f.artifactFile + ".old");
+          await fs.writeFile(f.artifactFile, f.bytes, { mode: 0o600 });
+        }
+        if (fault === "core") core.binary.size++;
+        if (fault === "throw") throw new Error("lost reply");
+        return "complete";
+      });
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_UNKNOWN",
+      );
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).toHaveBeenCalledTimes(1);
+      expect(await resources.verify()).toBe(false);
+    },
+  );
+
+  it.each(["no core", "stale", "swapped", "concurrent"])(
+    "refuses %s before handing off descriptors",
+    async (fault) => {
+      const { f, resources } =
+        fault === "no core"
+          ? await fixture().then(async (f) => ({
+              f,
+              resources: await capture(f),
+            }))
+          : await closedPackage();
+      let pending;
+      if (fault === "swapped") await replaceApp(f);
+      if (fault === "stale") await fs.writeFile(f.artifactFile, f.bytes + " ");
+      if (fault === "concurrent") pending = resources.verify();
+      const use = vi.fn();
+      await expect(resources.withClosedPackage(use)).rejects.toThrow();
+      if (pending) await pending;
+      await expect(resources.withClosedPackage(use)).rejects.toThrow(
+        "SELECTION_SPENT",
+      );
+      expect(use).not.toHaveBeenCalled();
+    },
+  );
 });

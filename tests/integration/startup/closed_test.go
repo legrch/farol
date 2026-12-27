@@ -69,7 +69,7 @@ func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
 func TestReleaseInstallationConsumesInvalidLocalSelection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	entry := container.ReleaseInstallation(native.LocalPackage{})
+	entry := container.ReleaseInstallation("invalid", native.PackageLoan{})
 	if entry.WithOwner == nil {
 		t.Fatal("missing local owner")
 	}

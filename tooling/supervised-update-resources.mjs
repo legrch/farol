@@ -5,6 +5,7 @@ import path from "node:path";
 import { TextDecoder } from "node:util";
 import { treeDigest } from "./artifact-digest.mjs";
 import { GO_PACKAGE_SCHEMA, PRODUCT_APP_NAME } from "./package-layout.mjs";
+import { selectSupervisedGoCore } from "./supervised-update-go-core.mjs";
 import { verifyPackageContent } from "./verify-package-content.mjs";
 
 const MAX_ARTIFACT_BYTES = 64 * 1024;
@@ -317,14 +318,98 @@ export async function captureSupervisedUpdateResources({
   }
 
   const retained = await inspect();
+  const metadataSha256 = createHash("sha256")
+    .update(retained.artifactRead.bytes)
+    .digest("hex");
   let refused = false;
   let inFlight = null;
+  let lent = false;
+
+  // The trusted launcher borrows both originals until its child is finished.
+  // This record carries observations, never a request, lease or permission.
+  // No caller-supplied declaration or path can replace the verified selection.
+  async function withClosedPackage(use) {
+    requireValue(!lent, "SELECTION_SPENT");
+    lent = true;
+    requireValue(
+      !refused &&
+        !inFlight &&
+        typeof use === "function" &&
+        OWNER_BETA.test(claims.version) &&
+        path.basename(file) === "artifact.json",
+      "SELECTION_REFUSED",
+    );
+    const core = selectSupervisedGoCore({
+      goCore: retained.goCore,
+      expected: claims,
+    });
+    const describe = ({ dev, ino }) => ({
+      device: String(dev),
+      inode: String(ino),
+    });
+    const selection = JSON.stringify({
+      schema: "farol.closed-package/1",
+      appPath: app,
+      appIdentity: describe(retained.root),
+      artifactFile: file,
+      artifactIdentity: describe(retained.artifactRead.info),
+      metadataSha256,
+      expected: claims,
+    });
+    requireValue(Buffer.byteLength(selection) <= 32768, "SELECTION_SIZE");
+    let application, metadata;
+    let entered = false;
+    try {
+      try {
+        application = await fs.open(app, READ_FLAGS | constants.O_DIRECTORY);
+        metadata = await fs.open(file, READ_FLAGS);
+        const confirm = async () => {
+          await inspect(retained);
+          requireValue(
+            sameFile(await application.stat({ bigint: true }), retained.root) &&
+              sameFile(
+                await metadata.stat({ bigint: true }),
+                retained.artifactRead.info,
+              ) &&
+              !refused &&
+              !inFlight,
+            "SELECTION_CHANGED",
+          );
+        };
+        await confirm();
+        entered = true;
+        const result = await use(
+          Object.freeze({
+            applicationFD: application.fd,
+            metadataFD: metadata.fd,
+            selection,
+            ...core,
+          }),
+        );
+        await confirm();
+        return result;
+      } finally {
+        try {
+          await metadata?.close();
+        } finally {
+          await application?.close();
+        }
+      }
+    } catch (error) {
+      refused = true;
+      if (entered)
+        throw new Error("SUPERVISED_RESOURCES_SELECTION_UNKNOWN", {
+          cause: error,
+        });
+      throw error;
+    }
+  }
+
   return Object.freeze({
     app,
     artifact: retained.artifact,
-    metadataSha256: createHash("sha256")
-      .update(retained.artifactRead.bytes)
-      .digest("hex"),
+    metadataSha256,
+    withClosedPackage,
     // `{ core, identity }` from the verified package, or null without a core.
     goCore: retained.goCore,
     verify() {
