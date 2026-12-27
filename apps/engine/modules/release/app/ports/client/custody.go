@@ -129,10 +129,11 @@ type ClosedExit struct {
 type LiveProcess interface {
 	// Exchange starts at most one helper, sends it the request and returns the
 	// acknowledgement, which is complete up to the end of its channel. Inspect runs
-	// once the image was measured, right before the start. Named runs at once after the start with the process ID, also when the context has just
-	// ended. Before runs once the process start was measured. No byte of the
-	// request is sent unless all of them succeed. No failure and no cancelled context
-	// ends the helper.
+	// once the image was measured, right before the start. Named runs at once after
+	// the start with the process ID, also when the context has just ended. Before
+	// runs once the process start was measured. No byte of the request is sent
+	// unless all of them succeed. No failure and no cancelled context ends the
+	// helper.
 	Exchange(ctx context.Context, request []byte, running release.Build, inspect func(context.Context) error, named func(pid int64) error,
 		before func(context.Context, release.HelperSelfIdentity) error) ([]byte, error)
 	// WaitClosed reports the exit of that helper, after its executable was
