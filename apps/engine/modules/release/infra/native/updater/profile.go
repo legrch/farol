@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/pkg/profile"
@@ -74,6 +75,11 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 			return parents.Reverify(ctx)
 		}
 		return s.hold(active, parents, computer.Path, check, func(active context.Context, o *LocalOwners) error {
+			offline, err := handoff.NewOffline(home, parents.Home, parents.State, handoff.Identity(parents.StateIdentity), until)
+			if err != nil {
+				return err
+			}
+			o.local.observation = newObservation(offline, until)
 			entered = true
 			return run(active, o)
 		})
@@ -87,12 +93,14 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
-	origin             context.Context
-	spent, transferred bool
-	checkProfile       func(context.Context) error
-	promotion          *lock.Lease
-	slot               *lock.Slot
-	identity           release.HelperIdentity
+	origin                         context.Context
+	spent, exchanging, transferred bool
+	observation                    *observation
+	child                          release.HelperSelfIdentity
+	checkProfile                   func(context.Context) error
+	promotion                      *lock.Lease
+	slot                           *lock.Slot
+	identity                       release.HelperIdentity
 }
 
 // Check rechecks all owners before local effects. During StartOwned the
@@ -117,6 +125,9 @@ func (o *LocalOwners) Check(ctx context.Context) error {
 func (o *LocalOwners) CheckProfile(ctx context.Context) error {
 	if o == nil || o.local == nil || o.local.checkProfile == nil || ctx == nil {
 		return fail(false)
+	}
+	if v := o.local.observation; v != nil && v.failed {
+		return fail(o.local.spent)
 	}
 	return o.local.checkProfile(ctx)
 }
@@ -227,6 +238,8 @@ func (x localExchange) Exchange(ctx context.Context, request []byte, lease relea
 	defer cancel()
 	stop := context.AfterFunc(s.origin, cancel)
 	defer stop()
+	s.exchanging = true
+	defer func() { s.exchanging = false }()
 	err = sender.Exchange(active, request, lease, target, func(active context.Context) error {
 		if err := o.CheckProfile(active); err != nil {
 			return err
@@ -239,6 +252,7 @@ func (x localExchange) Exchange(ctx context.Context, request []byte, lease relea
 		if err := o.CheckProfile(active); err != nil {
 			return err
 		}
+		s.child = child
 		if err := before(active, child); err != nil {
 			return err
 		}
