@@ -92,6 +92,11 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return result, nil
 	}
 	sent, err := s.parts.Sender.Send(ctx, started.Turn.HandleID)
+	// The message was not sent and its turn has ended, which the next question
+	// about the turn answers.
+	if errors.Is(err, client.ErrNotHandedOut) {
+		return result, nil
+	}
 	if err != nil {
 		return nil, failure.Wrap(failure.Unknown, rules.ErrUnconfirmed.Code(), err)
 	}

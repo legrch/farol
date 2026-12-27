@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -48,5 +49,12 @@ func TestAFailureStaysUnknownAndABadCallAsksNothing(t *testing.T) {
 		if out, err := call(owner, operation, body); err != nil || out.Status != "refused" || owner.asked != "" {
 			t.Fatal(out, err)
 		}
+	}
+}
+
+func TestATurnThatNoBrowserWasGivenIsRefused(t *testing.T) {
+	out, err := call(&sending{err: client.ErrNotHandedOut}, "op", `{"handleId":"turn"}`)
+	if err != nil || out.Status != "refused" || out.Code != "CHAT_LIFECYCLE_UNAVAILABLE" {
+		t.Fatal(out, err)
 	}
 }
