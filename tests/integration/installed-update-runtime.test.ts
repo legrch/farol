@@ -4045,6 +4045,38 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  it("says on stderr why the engine did not launch the helper", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: {} },
+      launch: {
+        state: "done",
+        result: {
+          outcome: "unknown",
+          code: "UPDATE_HANDOFF_UNKNOWN",
+          reason: "helper_spawn_failed",
+        },
+      },
+    });
+    const controller = (await overCore(go.core, {
+      acquireAdmission: async () => ({ ok: true, release: async () => {} }),
+    }))!;
+    await controller.initialize();
+    const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await controller.restart();
+      expect(said.mock.calls.map(([line]) => String(line))).toEqual([
+        expect.stringMatching(
+          /^farol-update-helper \{"operationId":"[a-f0-9]{32}","outcome":"unknown","code":"UPDATE_HANDOFF_UNKNOWN","reason":"helper_spawn_failed"\}\n$/u,
+        ),
+      ]);
+    } finally {
+      said.mockRestore();
+    }
+    await controller.close();
+  });
+
   it("launches the exact preparation with the image of the running build", async () => {
     await (await prepared()).close();
     const go = scriptedCore({

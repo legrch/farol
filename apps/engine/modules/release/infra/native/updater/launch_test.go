@@ -539,9 +539,9 @@ func TestLaunchSendsNothingAfterADisturbance(t *testing.T) {
 					if len(f.children()) != 0 {
 						t.Error("a helper was started")
 					}
-					if disturbance == "cancelled" {
+					if reason := map[string]string{"cancelled": "quit_effect_not_allowed", "deadline": "quit_deadline_expired"}[disturbance]; reason != "" {
 						kept := f.ready()
-						if got.Outcome != service.Blocked || got.Code != settled.HelperNotStarted || got.Reason != "quit_effect_not_allowed" || kept.Operation != nil || kept.Preparation != nil {
+						if got.Outcome != service.Blocked || got.Code != settled.HelperNotStarted || got.Reason != reason || kept.Operation != nil || kept.Preparation != nil {
 							t.Fatalf("%+v %+v", got, kept)
 						}
 						f.again()
@@ -653,6 +653,36 @@ func TestLaunchWithdrawsOnlyWhatNeverStarted(t *testing.T) {
 				t.Error("a helper ran")
 			}
 		})
+	}
+}
+
+// Start needs files and a pipe before it forks. This process may open no more, so
+// it fails there, and nothing ran.
+func TestAStartWithoutFilesNeverRan(t *testing.T) {
+	var limit unix.Rlimit
+	must(t, unix.Getrlimit(unix.RLIMIT_NOFILE, &limit))
+	none := limit
+	none.Cur = 0
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	must(t, unix.Setrlimit(unix.RLIMIT_NOFILE, &none))
+	refused := cmd.Start()
+	must(t, unix.Setrlimit(unix.RLIMIT_NOFILE, &limit))
+	if refused == nil {
+		_ = cmd.Wait()
+		t.Fatal("started without files")
+	}
+	if never := neverRan(refused); cmd.Process != nil || never == nil || never.Reason != "helper_spawn_failed" || never.Code == nil || *never.Code != -int(unix.EMFILE) {
+		t.Fatalf("%v %+v", refused, never)
+	}
+	for _, refused := range []error{os.NewSyscallError("pipe", unix.ENFILE), &os.PathError{Op: "fork/exec", Path: "farol", Err: unix.ENOENT}} {
+		if neverRan(refused) == nil {
+			t.Errorf("%v proves nothing", refused)
+		}
+	}
+	for _, refused := range []error{&os.PathError{Op: "fork/exec", Path: "farol", Err: unix.EIO}, context.Canceled, exec.ErrNotFound} {
+		if never := neverRan(refused); never != nil {
+			t.Errorf("%v proves %+v", refused, never)
+		}
 	}
 }
 

@@ -3,7 +3,6 @@ package updater
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -21,11 +20,17 @@ import (
 
 const liveMode = "run-live-release-helper"
 
-// The errors of a spawn that never ran a program. After any other one the
-// outcome stays unknown.
-func neverRan(errno syscall.Errno) bool {
-	return slices.Contains([]syscall.Errno{syscall.ENOENT, syscall.EACCES, syscall.EPERM, syscall.ENOEXEC,
-		syscall.ENOMEM, syscall.EAGAIN, syscall.EMFILE, syscall.ENFILE}, errno)
+// neverRan is the proof in an error of Start that no program ran. Start has no
+// process when it gives one, whether the fork, the exec or a file or pipe that it
+// opened before them was refused. After any other error the outcome stays unknown.
+func neverRan(refused error) *updaterdomain.NotStarted {
+	var errno syscall.Errno
+	if !errors.As(refused, &errno) || !slices.Contains([]syscall.Errno{syscall.ENOENT, syscall.EACCES, syscall.EPERM, syscall.ENOEXEC,
+		syscall.ENOMEM, syscall.EAGAIN, syscall.EMFILE, syscall.ENFILE}, errno) {
+		return nil
+	}
+	code := -int(errno)
+	return &updaterdomain.NotStarted{Reason: "helper_spawn_failed", Code: &code}
 }
 
 // LiveProcess starts the live helper from the private image of the running
@@ -138,11 +143,8 @@ func (p *LiveProcess) Exchange(ctx context.Context, request []byte, running rele
 	case s.launched:
 		return ack, join(true, err)
 	case refused != nil:
-		var failed *fs.PathError
-		var errno syscall.Errno
-		if errors.As(refused, &failed) && failed.Op == "fork/exec" && errors.As(failed.Err, &errno) && neverRan(errno) {
-			code := -int(errno)
-			return nil, &updaterdomain.NotStarted{Reason: "helper_spawn_failed", Code: &code}
+		if never := neverRan(refused); never != nil {
+			return nil, never
 		}
 		return nil, fail(true, refused)
 	}

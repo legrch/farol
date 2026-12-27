@@ -17,6 +17,10 @@ import (
 const (
 	// refusedExitBound is how long the exit of a helper that refused is waited for.
 	refusedExitBound = 3 * time.Second
+	// lateWithdrawal is how long a dispatch without a process is still taken back
+	// after the launch ran out of time. It is less than what the desktop's
+	// connection leaves for its work to stop.
+	lateWithdrawal = 4 * time.Second
 	// predecessorWait is how many seconds the helper waits for the desktop to quit.
 	predecessorWait = 120
 	// presentedAside is the only presentation of the desktop that is started again.
@@ -41,7 +45,8 @@ func (l Live) complete() bool {
 // LaunchCommand hands the exact preparation to the helper. Desktop is the process
 // that the helper waits for. Quit leaves Farol closed after the installation;
 // otherwise the helper starts it again, with Presentation if there is one. Until
-// ends every step, whatever the context says. Image is the private one of the
+// ends every step, whatever the context says, except for taking back a dispatch
+// that no process ever got. Image is the private one of the
 // running build, whose engine becomes the helper.
 type LaunchCommand struct {
 	UnprepareCommand
@@ -306,7 +311,16 @@ func (l *launching) withdraw(seen updater.Launch) *LaunchResult {
 		}
 		return unknownLaunch(settled.HandoffUnknown, seen.Reason)
 	}
-	result, err := l.service.withdrawOwned(l.settling, WithdrawRefusalCommand{UnprepareCommand: l.last(), Status: seen.Status, Reason: seen.Reason}, true)
+	settling := l.settling
+	if clock := l.service.Live.Clock; code == settled.HelperNotStarted && settling.Err() != nil {
+		// Without a process ID the dispatch would hold Farol closed until the
+		// Mac restarts, although it is certain that nothing ran.
+		kept := context.WithoutCancel(l.active)
+		late, done := clock.Effective(kept, kept, clock.Now().Add(lateWithdrawal))
+		defer done()
+		settling = late
+	}
+	result, err := l.service.withdrawOwned(settling, WithdrawRefusalCommand{UnprepareCommand: l.last(), Status: seen.Status, Reason: seen.Reason}, true)
 	if err != nil {
 		return unknownLaunch(delivery.StagingUnknown, seen.Reason)
 	}

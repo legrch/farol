@@ -3652,7 +3652,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             }),
           );
           if (!launched.ok) throw new Error(launched.code);
-          const { outcome, code } = launched.value;
+          const { outcome, code, reason } = launched.value;
+          if (outcome !== "accepted")
+            process.stderr.write(
+              `farol-update-helper ${JSON.stringify({ operationId, outcome, code, reason })}\n`,
+            );
           if (outcome === "blocked" && launched.value.record && code) {
             readyDigest = launched.value.record;
             retained = {
