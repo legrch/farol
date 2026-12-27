@@ -51,6 +51,7 @@ type world struct {
 	over     uint64
 	answer   peer.RouteAnswer
 	host     client.CodexHost
+	selected codex.Selected
 }
 
 func (w *world) reached(call string) error {
@@ -96,8 +97,9 @@ func (w *world) Shares(_ context.Context, root task.Root) error {
 	}
 	return nil
 }
-func (w *world) Probe(_ context.Context, path string) (codex.Probed, error) {
-	return w.probed, w.reached("probe " + path)
+func (w *world) Probe(_ context.Context, selected codex.Selected) (codex.Probed, error) {
+	w.selected = selected
+	return w.probed, w.reached("probe " + selected.Path)
 }
 func (w *world) Attach(_ context.Context, host client.CodexHost) (client.CodexConnection, error) {
 	w.host = host

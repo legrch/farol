@@ -102,7 +102,7 @@ func (s *Service) prove(ctx context.Context, choice codex.Choice) (*proof, error
 	if !ok {
 		return nil, &codex.Failure{Code: codex.HostRecheck}
 	}
-	probed, err := s.d.Probe.Probe(ctx, selected.Path)
+	probed, err := s.d.Probe.Probe(ctx, selected)
 	if err != nil {
 		return nil, err
 	}

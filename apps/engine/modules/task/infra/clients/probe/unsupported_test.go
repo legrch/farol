@@ -10,7 +10,7 @@ import (
 )
 
 func TestNothingRunsHere(t *testing.T) {
-	if _, err := New("").Probe(context.Background(), "/codex"); code(err) != codex.ProbeFailed {
+	if _, err := New("").Probe(context.Background(), codex.Selected{Path: "/codex"}); code(err) != codex.ProbeFailed {
 		t.Fatal(err)
 	}
 }

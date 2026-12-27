@@ -39,6 +39,13 @@ type pinned struct {
 	stamp        stamp
 }
 
+// stands reports that the canonical name still leads to the file that was read,
+// by its stamp alone.
+func (p pinned) stands() bool {
+	var named unix.Stat_t
+	return unix.Lstat(p.path, &named) == nil && stampOf(named) == p.stamp
+}
+
 // pin reads the executable in full. Another account may write neither the name
 // nor the file it leads to.
 func pin(ctx context.Context, name string) (pinned, error) {

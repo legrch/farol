@@ -105,6 +105,7 @@ func TestApproveRefusals(t *testing.T) {
 		"a proof of another generation": {func(w *world, _ *ApproveCommand) { host(w)["taskSource"].(map[string]any)["hostGeneration"] = 6 }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
 		"no Task source":                {func(w *world, _ *ApproveCommand) { host(w)["taskSource"] = nil }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
 		"a Codex that fails":            {fails("probe /fixture/codex", codex.Incompatible), codex.Failure{Code: "CODEX_HOST_INCOMPATIBLE", Detail: "detail"}, "probe /fixture/codex"},
+		"a replaced Codex":              {fails("probe /fixture/codex", codex.HostRecheck), codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED", Detail: "detail"}, "probe /fixture/codex"},
 		"an updated Codex":              {func(w *world, _ *ApproveCommand) { w.probed.SHA256 = sha("e") }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
 		"a wrong version":               {func(w *world, _ *ApproveCommand) { w.probed.Version = "0.153.5" }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
 		"replaced while it was read":    {func(w *world, _ *ApproveCommand) { w.probed.Handoff = codex.Witness{Code: codex.TaskSourceChanged} }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},

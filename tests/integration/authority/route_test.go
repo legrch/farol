@@ -10,8 +10,10 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -235,7 +237,10 @@ func object(t *testing.T, value any) *document.Object {
 func (a *approving) configure() {
 	a.t.Helper()
 	ctx := context.Background()
-	proved, err := probe.New(filepath.Join(a.root, "scratch")).Probe(ctx, a.executable)
+	raw, err := os.ReadFile(a.executable)
+	must(a.t, err)
+	sum := sha256.Sum256(raw)
+	proved, err := probe.New(filepath.Join(a.root, "scratch")).Probe(ctx, domain.Selected{Path: a.executable, SHA256: hex.EncodeToString(sum[:])})
 	must(a.t, err)
 	of := func(status map[string]any) map[string]any {
 		status["executablePath"], status["executableSha256"], status["baseSchemaSha256"], status["status"] = proved.Path, proved.SHA256, proved.SchemaSHA256, "supported"

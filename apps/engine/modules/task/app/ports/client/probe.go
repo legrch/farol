@@ -7,13 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// CodexProbe runs one chosen Codex executable twice, for its version and for the
-// schema it generates, and reads what that proves. Each run is bounded in time
+// CodexProbe runs the saved Codex executable twice, for its version and for the
+// schema it generates, and reads what that proves. Nothing runs unless the file
+// at the saved path has the saved bytes: another one is HostRecheck. Each run is bounded in time
 // and output and everything it started has ended when Probe returns. It starts
 // no task, opens no connection and reads no profile. Its errors are
 // *codex.Failure.
 type CodexProbe interface {
-	Probe(ctx context.Context, path string) (codex.Probed, error)
+	Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error)
 }
 
 // CodexHost is one running Codex: the executable whose bytes were proven, the

@@ -46,14 +46,17 @@ func New(scratchRoot string) *Client {
 }
 
 // Probe reads the executable in full before and after it ran. What it answers is
-// about those bytes alone.
-func (c *Client) Probe(ctx context.Context, name string) (codex.Probed, error) {
-	before, err := pin(ctx, name)
+// about those bytes alone, and only the saved ones are run.
+func (c *Client) Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error) {
+	before, err := pin(ctx, selected.Path)
 	if ctx.Err() != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
 	}
 	if err != nil {
 		return codex.Probed{}, err
+	}
+	if before.path != selected.Path || before.sha256 != selected.SHA256 {
+		return codex.Probed{}, refuse(codex.HostRecheck)
 	}
 	work, err := c.folder()
 	if err != nil {
@@ -69,6 +72,11 @@ func (c *Client) Probe(ctx context.Context, name string) (codex.Probed, error) {
 	if err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
 	}
+	// A replacement between this look and the start of the process cannot be
+	// excluded on macOS. The measurement afterwards finds it.
+	if !before.stands() {
+		return codex.Probed{}, refuse(codex.HostRecheck)
+	}
 	if _, err := run(ctx, work, environment, c.schema, before.path, "app-server", "generate-json-schema", "--experimental", "--out", schema); err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
 	}
@@ -83,7 +91,7 @@ func (c *Client) Probe(ctx context.Context, name string) (codex.Probed, error) {
 	// One generated schema is read by every proof, and one file ran. Either that
 	// is another now proves nothing.
 	again, err := read.inspect(schema, output)
-	after, unpinned := pin(ctx, name)
+	after, unpinned := pin(ctx, selected.Path)
 	if err != nil || unpinned != nil || again != base || after != before ||
 		found.Handoff.Supported() && (found.Handoff.BaseSchemaSHA256 != base || witness(read.handoff(output)) != found.Handoff) {
 		found.Handoff = codex.Witness{Code: codex.TaskSourceChanged}
