@@ -4,9 +4,13 @@ package preservation
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // Fixed from Node 24 JSON.stringify and crypto over the same four entries.
@@ -60,7 +64,7 @@ type outputFunc func([]byte) (int, error)
 func (fn outputFunc) Write(b []byte) (int, error) { return fn(b) }
 
 func TestReadFileStopsOnChangedInput(t *testing.T) {
-	for _, change := range []string{"cancel", "replace", "short write", "none"} {
+	for _, change := range []string{"cancel", "replace", "short write", "output error", "none"} {
 		t.Run(change, func(t *testing.T) {
 			root, f := inventoryFixture(t)
 			path := filepath.Join(root, "data")
@@ -86,6 +90,8 @@ func TestReadFileStopsOnChangedInput(t *testing.T) {
 						if err := os.WriteFile(path, []byte("abcdef"), 0600); err != nil {
 							t.Fatal(err)
 						}
+					case "output error":
+						return 0, io.ErrClosedPipe
 					case "short write":
 						return len(b) - 1, nil
 					}
@@ -93,6 +99,10 @@ func TestReadFileStopsOnChangedInput(t *testing.T) {
 				}))
 				return err
 			})
+			cause := map[string]error{"short write": io.ErrShortWrite, "output error": io.ErrClosedPipe, "cancel": context.Canceled}
+			if want := cause[change]; want != nil && !errors.Is(err, want) {
+				t.Fatalf("want %v, got %v", want, err)
+			}
 			if change == "none" {
 				if err != nil || writes != 2 {
 					t.Fatal(writes, err)
@@ -101,5 +111,31 @@ func TestReadFileStopsOnChangedInput(t *testing.T) {
 				t.Fatal(writes, err)
 			}
 		})
+	}
+}
+
+func TestCurrentFileRejectsNewMetadataOnTheSameInode(t *testing.T) {
+	root, f := inventoryFixture(t)
+	file, err := os.OpenFile(filepath.Join(root, "data"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	dir := int(f.Fd())
+	var original, held unix.Stat_t
+	if err := unix.Fstatat(dir, "data", &original, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Fstat(int(file.Fd()), &held); err != nil {
+		t.Fatal(err)
+	}
+	if !currentFile(dir, "data", held, original) {
+		t.Fatal("unchanged file refused")
+	}
+	if err := file.Truncate(1); err != nil {
+		t.Fatal(err)
+	}
+	if currentFile(dir, "data", held, original) {
+		t.Fatal("accepted changed metadata between observations")
 	}
 }

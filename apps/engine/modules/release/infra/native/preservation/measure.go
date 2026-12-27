@@ -70,8 +70,8 @@ func readFile(ctx context.Context, chain []inventoryFrame, item entry, buf []byt
 	f := os.NewFile(uintptr(fd), "preserved file")
 	defer func() { err = errors.Join(err, f.Close()) }()
 	current := func() bool {
-		st, ok := descriptor.Named(dir, name, fd)
-		return ok && stableInventory(item.stat, st)
+		held, err := descriptor.Stat(fd)
+		return err == nil && currentFile(dir, name, held, item.stat)
 	}
 	if !current() {
 		return sum, errInventory
@@ -87,11 +87,18 @@ func readFile(ctx context.Context, chain []inventoryFrame, item entry, buf []byt
 		}
 		_, _ = h.Write(chunk)
 		if output != nil {
-			if checkInventoryFrames(ctx, chain) != nil || !current() {
+			if err := checkInventoryFrames(ctx, chain); err != nil {
+				return sum, err
+			}
+			if !current() {
 				return sum, errInventory
 			}
-			if n, err := output.Write(chunk); err != nil || n != len(chunk) {
-				return sum, errInventory
+			n, err := output.Write(chunk)
+			if err != nil {
+				return sum, errors.Join(errInventory, err)
+			}
+			if n != len(chunk) {
+				return sum, errors.Join(errInventory, io.ErrShortWrite)
 			}
 		}
 		left -= int64(len(chunk))
@@ -104,4 +111,12 @@ func readFile(ctx context.Context, chain []inventoryFrame, item entry, buf []byt
 	}
 	copy(sum[:], h.Sum(nil))
 	return sum, nil
+}
+
+// The second observation can see new metadata even on the same inode.
+func currentFile(dir int, name string, held, expected unix.Stat_t) bool {
+	var named unix.Stat_t
+	return stableInventory(held, expected) &&
+		unix.Fstatat(dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+		stableInventory(named, expected)
 }
