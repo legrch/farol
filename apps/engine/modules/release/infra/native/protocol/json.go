@@ -48,7 +48,7 @@ func (JSONCodec) HandoffError(input []byte) (string, error) {
 	if len(input) < 1 || len(input) > maxFrame || !utf8.Valid(input) || !safeEscapes(input) {
 		return "", client.ErrHelperInput
 	}
-	m, ok := object(input, []string{"schema", "phase", "operationId", "action", "source", "target", "pid", "processStart", "error"}, []string{"relaunchPresentation"})
+	m, ok := object(input, []string{"schema", "phase", "operationId", "action", "source", "target", "pid", "processStart", "error"}, []string{"relaunchPresentation", "predecessor", "leaseIdentity"})
 	if !ok || !text(m["error"], &code) {
 		return "", client.ErrHelperInput
 	}

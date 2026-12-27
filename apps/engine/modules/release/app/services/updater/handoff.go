@@ -41,6 +41,29 @@ type transfer struct {
 	record   string
 }
 
+// refusedTransfer is a handoff that the helper answered with a refusal. Its own
+// exit still has to prove that it changed nothing.
+type refusedTransfer struct {
+	transfer
+	code string
+}
+
+func (r *refusedTransfer) proven(ctx context.Context, process client.ClosedProcess) bool {
+	exit, err := process.WaitClosed(ctx, r.helper)
+	if err != nil || exit.Helper != r.helper || exit.Signal != "" || len(exit.Output) > 4096 {
+		return false
+	}
+	terminal, err := r.protocol.Refusal(ctx, r.code, append([]byte(nil), exit.Output...))
+	if err != nil {
+		return false
+	}
+	pid := int(r.helper.PID)
+	return r.session.HelperRefused(updaterdomain.Launch{
+		OperationID: r.op.ID, Status: "refused", Reason: r.code, PID: &pid, Closed: true, Correlated: true, Phase: updaterdomain.RefusedPhase,
+		Exit: &updaterdomain.LaunchExit{Code: exit.Code, Terminal: &terminal},
+	})
+}
+
 func recordDigest(d string) bool {
 	if len(d) != 64 {
 		return false
@@ -55,11 +78,16 @@ func recordDigest(d string) bool {
 
 // Send consumes the original closure before the first call out. The only two
 // writes before request exposure form a digest chain starting at dispatch.
-func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, err error) {
+func (s Sender) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
+	result, _, err := s.send(ctx, cmd)
+	return result, err
+}
+
+func (s Sender) send(ctx context.Context, cmd SendCommand) (result *SendResult, refused *refusedTransfer, err error) {
 	session := cmd.Session
 	closure, ok := session.BeginHandoff()
 	if !ok {
-		return nil, fail(false)
+		return nil, nil, fail(false)
 	}
 	defer func() {
 		if p := recover(); p != nil {
@@ -70,18 +98,18 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		}
 	}()
 	if ctx == nil || ctx.Err() != nil || s.Protocols == nil || s.Checks == nil || s.Exchange == nil || !recordDigest(cmd.Record) || len(cmd.Input) == 0 || len(cmd.Input) > 8192 {
-		return nil, fail(false)
+		return nil, nil, fail(false)
 	}
 	input := append([]byte(nil), cmd.Input...)
 	protocol, err := s.Protocols.BindClosed(ctx, append([]byte(nil), input...))
 	if err != nil || protocol == nil {
-		return nil, fail(false, err)
+		return nil, nil, fail(false, err)
 	}
 	r, err := protocol.Request(ctx)
 	if err != nil || !closedValid(r) || r.RelaunchPresentation != nil || *r.Predecessor != closure.Receipt ||
 		r.PID != closure.Desktop.PID || r.ProcessStart != closure.Desktop.ProcessStart || r.PID <= 1 || r.ProcessStart == "" ||
 		r.StagedIdentity.Device == "" || r.StagedIdentity.Inode == "" || r.StagedBirth == "" {
-		return nil, fail(false, err)
+		return nil, nil, fail(false, err)
 	}
 	op := release.Operation{ID: r.OperationID, Source: release.Build(r.Source), Target: release.Build(r.Target)}
 	lease := *r.LeaseIdentity
@@ -148,6 +176,9 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		admitted = false
 		frame, e := protocol.ConfirmClosed(active, ack)
 		if e != nil || len(frame) == 0 || len(frame) > 4096 {
+			if code, answered := protocol.Refused(active, ack); answered == nil {
+				refused = &refusedTransfer{transfer: transfer{session: session, protocol: protocol, op: op, closure: closure, helper: helper, record: record}, code: code}
+			}
 			return nil, fail(true, e)
 		}
 		if e = inspect(active, true); e != nil {
@@ -157,11 +188,11 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 		return frame, nil
 	}
 	if err = s.Exchange.Exchange(ctx, input, lease, op.Target, preflight, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
-		return nil, fail(ready || attempted, err, ctx.Err())
+		return nil, refused, fail(ready || attempted, err, ctx.Err())
 	}
 	return &SendResult{Helper: helper, Record: record, pending: &transfer{
 		session: session, protocol: protocol, op: op, closure: closure, helper: helper, record: record,
-	}}, nil
+	}}, nil, nil
 }
 
 // Finish consumes the only outstanding observation before calling the waiter.
@@ -230,8 +261,12 @@ func (t Transfer) Complete(ctx context.Context, session *updaterdomain.ClosedCom
 		}
 		return release.HelperSelfIdentity{}, fail(false)
 	}
-	result, err := (Sender{Protocols: t.Protocols, Checks: observer, Exchange: t.Exchange}).Send(ctx, SendCommand{Session: session, Input: input, Record: record})
+	result, refused, err := (Sender{Protocols: t.Protocols, Checks: observer, Exchange: t.Exchange}).send(ctx, SendCommand{Session: session, Input: input, Record: record})
 	if err != nil {
+		if refused != nil {
+			// The session keeps the proof for the caller, who has only this error.
+			refused.proven(ctx, t.Process)
+		}
 		return release.HelperSelfIdentity{}, err
 	}
 	if err := result.Finish(ctx, t.Process, observer); err != nil {

@@ -18,6 +18,15 @@ import "time"
 // lease) and relaunch.
 const EntryBudget = 600 * time.Second
 
+// A closed update from outside the application checks and copies its package for
+// at most PreflightBudget before it asks for the Quit, and waits at most QuitWait
+// for the desktop to end and its engine to give the profile up. After the
+// preflight there is still a whole EntryBudget for it and for its helper.
+const (
+	PreflightBudget = 300 * time.Second
+	QuitWait        = 120 * time.Second
+)
+
 // PromotionWaitSeconds is how long the live updater keeps asking for a held
 // promotion lease after the predecessor exited. A launch in that window holds
 // the lease while it hashes the app and then refuses itself. WaitUntil applies it,
