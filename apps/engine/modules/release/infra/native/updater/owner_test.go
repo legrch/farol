@@ -193,7 +193,7 @@ func TestOwnedSender(t *testing.T) {
 				os.Exit(85)
 			}
 			continuation, err := channels.AwaitContinue(ctx, time.Now().Add(8*time.Second))
-			if mode == "bad" {
+			if mode == "bad" || mode == "lost" {
 				if err == nil || len(continuation) != 0 {
 					os.Exit(86)
 				}
@@ -367,6 +367,141 @@ func TestOwnedSender(t *testing.T) {
 				access.excluded(t, false)
 				members.excluded(t, false)
 			}
+		})
+	}
+}
+
+// TestOwnedSenderSurvivesInitiatorExit uses two disposable test processes. The
+// child stands in for a helper; no installed application or update is used.
+func TestOwnedSenderSurvivesInitiatorExit(t *testing.T) {
+	const flag = "FAROL_TEST_OWNER_EXIT"
+	if mode := os.Getenv(flag); mode != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		until := time.Now().Add(time.Minute)
+		profilePath, slotPath := os.Getenv("FAROL_TEST_PROFILE"), os.Getenv("FAROL_TEST_SLOT")
+		profile, pi := borrowedState(t, profilePath)
+		slotDir, si := borrowedState(t, slotPath)
+		promotion, err := lock.AcquirePromotion(ctx, lock.Directory{File: profile, Identity: lock.Identity(pi)}, until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slot, err := lock.AcquireSlot(ctx, lock.Directory{File: slotDir, Identity: lock.Identity(si)}, until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var expected release.HelperIdentity
+		if err = promotion.WithFile(ctx, func(_ *os.File, id lock.Identity) error {
+			expected = release.HelperIdentity(id)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		access := fixtureClaim(t, profilePath, "access")
+		members := fixtureClaim(t, profilePath, "members")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestOwnedSender$")
+		cmd.Env = append(os.Environ(), "FAROL_TEST_OWNED_SENDER_CHILD="+mode)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+			return startWithProfile(active, access, members, files, func(inherited []*os.File) (release.HelperSelfIdentity, error) {
+				cmd.ExtraFiles = inherited
+				if err := cmd.Start(); err != nil {
+					return release.HelperSelfIdentity{}, err
+				}
+				return release.HelperSelfIdentity{PID: int64(cmd.Process.Pid), ProcessStart: "fixture"}, nil
+			})
+		}}
+		err = sender.Exchange(ctx, []byte("request"), expected, release.Build{}, func(context.Context) error { return nil },
+			func(context.Context, release.HelperSelfIdentity) error { return nil },
+			func(_ context.Context, _ release.HelperSelfIdentity, ack []byte) ([]byte, error) {
+				if string(ack) != "ack" {
+					return nil, errors.New("bad acknowledgement")
+				}
+				if mode == "lost" {
+					// Drop all initiator descriptors after ACK, before continue.
+					os.Exit(0)
+				}
+				return []byte("continue"), nil
+			})
+		if mode != "ok" || err != nil {
+			t.Fatalf("exchange: %v", err)
+		}
+		// Simulate the initiator disappearing without closing or unlocking owners.
+		os.Exit(0)
+	}
+	for _, mode := range []string{"ok", "lost"} {
+		t.Run(mode, func(t *testing.T) {
+			profile, slot := t.TempDir(), t.TempDir()
+			if err := errors.Join(os.Chmod(profile, 0700), os.Chmod(slot, 0700)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(profile, "promotion.lease"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			childInput, gate, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer childInput.Close()
+			defer gate.Close()
+			output, childOutput, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			defer childOutput.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestOwnedSenderSurvivesInitiatorExit$")
+			cmd.Env = append(os.Environ(), flag+"="+mode, "FAROL_TEST_PROFILE="+profile, "FAROL_TEST_SLOT="+slot)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = childInput, childOutput, os.Stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			childInput.Close()
+			childOutput.Close()
+			if err := cmd.Wait(); err != nil {
+				t.Fatal(err)
+			}
+			if err := output.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var observed [1]byte
+			if _, err := io.ReadFull(output, observed[:]); err != nil || observed[0] != 1 {
+				t.Fatalf("helper did not reach gate: %v", err)
+			}
+			paths := []string{filepath.Join(profile, "promotion.lease"), slot, filepath.Join(profile, "access"), filepath.Join(profile, "members")}
+			check := func(blocked bool) {
+				t.Helper()
+				for _, path := range paths {
+					f, err := os.Open(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					// Exit can close stdout before the inherited locks.
+					until := time.Now().Add(time.Second)
+					for {
+						err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+						if blocked || !errors.Is(err, unix.EWOULDBLOCK) || !time.Now().Before(until) {
+							break
+						}
+						time.Sleep(5 * time.Millisecond)
+					}
+					_ = f.Close()
+					if blocked && !errors.Is(err, unix.EWOULDBLOCK) || !blocked && err != nil {
+						t.Fatalf("lock %s blocked=%t: %v", path, blocked, err)
+					}
+				}
+			}
+			check(true)
+			if _, err := gate.Write([]byte{1}); err != nil {
+				t.Fatal(err)
+			}
+			gate.Close()
+			if _, err := output.Read(observed[:]); !errors.Is(err, io.EOF) {
+				t.Fatalf("helper did not exit: %v", err)
+			}
+			check(false)
 		})
 	}
 }
