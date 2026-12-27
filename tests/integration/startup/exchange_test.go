@@ -5,6 +5,7 @@ package startup_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -78,12 +79,19 @@ func TestReleaseExchange(t *testing.T) {
 		}) != nil {
 			os.Exit(32)
 		}
-		if publishDrainFile(os.Getenv("FAROL_EXCHANGE_EXIT"), "released") != nil {
+		// Finishing the callback does not close the process-owned leases.
+		// Leave the test-only writer open until the kernel closes it on exit.
+		if n, err := unix.Write(10, []byte("X")); err != nil || n != 1 {
 			os.Exit(39)
 		}
 		os.Exit(0)
 	}
 	if mode == "initiator" {
+		lifetime := os.NewFile(3, "exchange-helper-lifetime")
+		if lifetime == nil {
+			t.Fatal("missing lifetime pipe")
+		}
+		defer lifetime.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		state, profile, slotPath := os.Getenv("FAROL_EXCHANGE_STATE"), os.Getenv("FAROL_EXCHANGE_PROFILE"), os.Getenv("FAROL_EXCHANGE_SLOT")
@@ -137,7 +145,11 @@ func TestReleaseExchange(t *testing.T) {
 			files[4], files[5] = access, dup
 			cmd := exec.Command(os.Args[0], "-test.run=^TestReleaseExchange$")
 			cmd.Env = append(os.Environ(), "FAROL_EXCHANGE_MODE=helper")
-			cmd.ExtraFiles = files
+			// The updater owns 3-9. Only this fixture inherits fd10.
+			if len(files) != 7 {
+				t.Fatal("unexpected updater descriptors")
+			}
+			cmd.ExtraFiles = append(files[:len(files):len(files)], lifetime)
 			cmd.Stderr = nil
 			if err = cmd.Start(); err != nil {
 				return release.HelperSelfIdentity{}, err
@@ -171,13 +183,44 @@ func TestReleaseExchange(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(profile, "promotion.lease"), nil, 0600); err != nil {
 				t.Fatal(err)
 			}
-			result, gate, exited := filepath.Join(state, "result"), filepath.Join(state, "gate"), filepath.Join(state, "exited")
-			t.Cleanup(func() { _ = os.WriteFile(gate, []byte("release"), 0600); _ = waitDrainFile(exited) })
+			result, gate := filepath.Join(state, "result"), filepath.Join(state, "gate")
+			exitRead, exitWrite, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The initiator is killed and cannot Wait for its child. A status
+			// byte followed by EOF distinguishes completion from actual exit,
+			// including under -race where os.Exit may spend time in teardown.
+			waitExit := func() error {
+				if err := exitRead.SetReadDeadline(time.Now().Add(8 * time.Second)); err != nil {
+					return err
+				}
+				data, err := io.ReadAll(io.LimitReader(exitRead, 2))
+				if err != nil {
+					return err
+				}
+				if string(data) != "X" {
+					return errors.New("missing or duplicate helper completion")
+				}
+				return nil
+			}
+			waited := false
+			t.Cleanup(func() {
+				if !waited {
+					_ = os.WriteFile(gate, []byte("release"), 0600)
+					_ = waitExit()
+				}
+				_ = exitRead.Close()
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReleaseExchange$")
-			cmd.Env = append(os.Environ(), "FAROL_EXCHANGE_MODE=initiator", "FAROL_EXCHANGE_CASE="+scenario, "FAROL_EXCHANGE_STATE="+state, "FAROL_EXCHANGE_PROFILE="+profile, "FAROL_EXCHANGE_SLOT="+slot, "FAROL_EXCHANGE_RESULT="+result, "FAROL_EXCHANGE_RELEASE="+gate, "FAROL_EXCHANGE_EXIT="+exited, "FAROL_EXCHANGE_START="+filepath.Join(state, "starts"))
+			cmd.Env = append(os.Environ(), "FAROL_EXCHANGE_MODE=initiator", "FAROL_EXCHANGE_CASE="+scenario, "FAROL_EXCHANGE_STATE="+state, "FAROL_EXCHANGE_PROFILE="+profile, "FAROL_EXCHANGE_SLOT="+slot, "FAROL_EXCHANGE_RESULT="+result, "FAROL_EXCHANGE_RELEASE="+gate, "FAROL_EXCHANGE_START="+filepath.Join(state, "starts"))
+			cmd.ExtraFiles = []*os.File{exitWrite}
 			out, err := cmd.CombinedOutput()
+			if closeErr := exitWrite.Close(); closeErr != nil {
+				t.Fatal(closeErr)
+			}
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || ctx.Err() != nil {
 				t.Fatalf("initiator: %v %s", err, out)
@@ -222,7 +265,10 @@ func TestReleaseExchange(t *testing.T) {
 			if err = publishDrainFile(gate, "release"); err != nil {
 				t.Fatal(err)
 			}
-			expectDrainReceipt(t, exited, "released")
+			waited = true
+			if err := waitExit(); err != nil {
+				t.Fatalf("helper exit: %v", err)
+			}
 			check(false)
 			if d, e := container.ReleaseDrain(context.Background(), state, func() error { return nil }); e == nil {
 				_ = d.Close()
