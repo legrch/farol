@@ -670,3 +670,31 @@ func TestMetadataOnlyChangesDuringContentVerificationAreAccepted(t *testing.T) {
 	_, err := v.Verify(context.Background())
 	must(t, err)
 }
+
+// Both walks may agree even when a document's intervening read did not.
+// Keep its inode, length and permissions constant throughout.
+func TestIdentityReadsMatchInventoryBytes(t *testing.T) {
+	for _, name := range []string{"Contents/Info.plist", "Contents/Resources/app/build-identity.json"} {
+		t.Run(name, func(t *testing.T) {
+			app, parent, root := fixture(t)
+			inv, err := scan(t, app)
+			must(t, err)
+			file := filepath.Join(app, name)
+			original, err := os.ReadFile(file)
+			must(t, err)
+			changed := bytes.Clone(original)
+			changed[0] ^= 1
+			calls := 0
+			v := verifier(t, parent, root, hex.EncodeToString(inv.digest.Sum(nil)), func(context.Context, []byte, []byte, string, string) error { calls++; return nil })
+			write(t, file, changed, 0644)
+			raw(t, root, func(fd int) { err = v.identify(t.Context(), inv, fd) })
+			write(t, file, original, 0644)
+			inv.count, inv.bytes = 0, 0
+			raw(t, root, func(fd int) { must(t, inv.walk(t.Context(), fd, "", 0, true)) })
+			code(t, err, CodeChanged)
+			if calls != 0 {
+				t.Fatal("unmeasured bytes reached identity verifier")
+			}
+		})
+	}
+}
