@@ -39,6 +39,11 @@ const (
 	PackageInvalid      delivery.Code = "UPDATE_RETAINED_PACKAGE_INVALID"
 	// HelperNotStarted holds a ready update whose restart did not begin.
 	HelperNotStarted delivery.Code = "UPDATE_HELPER_NOT_STARTED"
+	// HelperRefused says that the helper left before it changed anything.
+	HelperRefused delivery.Code = "UPDATE_HELPER_REFUSED"
+	// HandoffUnknown and QuitUnknown keep the operation: a helper may be at work.
+	HandoffUnknown delivery.Code = "UPDATE_HANDOFF_UNKNOWN"
+	QuitUnknown    delivery.Code = "UPDATE_QUIT_OUTCOME_UNKNOWN"
 )
 
 // NotStarted is what the refusal of a helper that never began says.
@@ -104,6 +109,8 @@ type Receipt struct {
 // Restore is the record of a way back to an earlier version, which Farol up to
 // 0.5.34 could begin. Helper is nil when no process was named.
 type Restore struct {
+	// Digest names the exact persisted bytes, including older encodings.
+	Digest                        string
 	Action                        string
 	Operation                     release.Operation
 	Prior                         string

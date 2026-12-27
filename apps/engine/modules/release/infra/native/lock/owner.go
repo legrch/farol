@@ -19,11 +19,16 @@ import (
 // post-callback verification and the parent has closed them. Failure never
 // grants another start. The caller must defer Close on both original owners
 // and close the continuation pipe without writing on every refusal.
-func StartOwned(ctx context.Context, promotion *Lease, slot *Slot,
+func StartOwned(ctx context.Context, promotion *Lease, slot *Slot, expected Identity,
 	start func(context.Context, *os.File, *os.File) ([]byte, error),
 	confirm func(context.Context, []byte) ([]byte, error),
 	send func(context.Context, []byte) error) error {
 	if ctx == nil || promotion == nil || promotion.owner == nil || slot == nil || slot.lease.owner == nil || start == nil || confirm == nil || send == nil {
+		return refusal("lock_input")
+	}
+	// The acquisition pin is immutable. The normal gated transfer below
+	// revalidates the file and its name under the shared absolute bound.
+	if expected != promotion.owner.filePin.identity() {
 		return refusal("lock_input")
 	}
 	until := bound(ctx, promotion.owner.until)

@@ -193,10 +193,14 @@ func (e *Extractions) begin(ctx context.Context, parent *folder, handle string, 
 	if err != nil || !present {
 		return nil, errors.Join(errStart, err)
 	}
-	held, err := e.archives.Open(parent.path, handle, archive)
+	held, err := e.archives.OpenContext(ctx, parent.path, handle, archive)
 	if err != nil {
 		// Nothing was made, so nothing is unknown: the archive is not usable.
 		return nil, download.Refuse(selection.PackageMismatch, download.ReasonHandle)
+	}
+	if err := ctx.Err(); err != nil {
+		held.Close()
+		return nil, err
 	}
 	x := &extraction{Extractions: e, parent: parent, held: held, tools: tools}
 	if err := x.make(owner, extractor); err != nil {

@@ -1,0 +1,1123 @@
+[
+  {
+    "name": "handshake and list",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version 2025-06-18",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version 2025-03-26",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version 2024-11-05",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version 2024-10-07",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2024-10-07\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version never known",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "version of the other era by initialize",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "two handshakes",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "no handshake",
+    "stdout": [
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"a\"}}},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with everything",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake without params",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with empty params",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"protocolVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with wrong types",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"protocolVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received string\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with wrong client",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"title\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"icons\\\",\\n      0,\\n      \\\"src\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"array\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"icons\\\",\\n      0,\\n      \\\"sizes\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected array, received string\\\"\\n  },\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"light\\\",\\n      \\\"dark\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"icons\\\",\\n      0,\\n      \\\"theme\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"light\\\\\\\"|\\\\\\\"dark\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"icons\\\",\\n      1\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"version\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received boolean\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"websiteUrl\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received object\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\",\\n      \\\"description\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with wrong capabilities",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"experimental\\\",\\n      \\\"a\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"experimental\\\",\\n      \\\"b\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received string\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"sampling\\\",\\n      \\\"context\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"sampling\\\",\\n      \\\"tools\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\",\\n      \\\"form\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\",\\n      \\\"form\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\",\\n      \\\"url\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"boolean\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"roots\\\",\\n      \\\"listChanged\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected boolean, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"list\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"cancel\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"requests\\\",\\n      \\\"sampling\\\",\\n      \\\"createMessage\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"requests\\\",\\n      \\\"elicitation\\\",\\n      \\\"create\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received string\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"extensions\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with wrong capability kinds",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"experimental\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"sampling\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"roots\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"extensions\\\",\\n      \\\"a\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "handshake with a wrong form",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"boolean\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\",\\n      \\\"form\\\",\\n      \\\"applyDefaults\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected boolean, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"elicitation\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"requests\\\",\\n      \\\"sampling\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\",\\n      \\\"tasks\\\",\\n      \\\"requests\\\",\\n      \\\"elicitation\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "methods that are not served",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "other messages",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a response before anything else",
+    "stdout": [
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "no JSON",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "lines with a carriage return",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a batch",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "JSON that is no message",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "bytes that are not UTF-8",
+    "stdout": [
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"� � ��� � ��\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "ids",
+    "stdout": [
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"a\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":1000}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":-5}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":9007199254740991}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"<\u2028\\u0001\\b\\f\\n\\r\\t\\\"\\\\/é😀\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"\\ud800x\\udc00\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"<&>\u2028\"}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "ids that are none",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFarol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "answers",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"a <b> & \u2028 é\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"a <b> & \u2028 é\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"a\"}}},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_REFUSED\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_REFUSED\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":3}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"unknown\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_LOST\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"unknown\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_LOST\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":4}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"unavailable\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_AWAY\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"unavailable\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_AWAY\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":5}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"refused\\\",\\\"code\\\":\\\"connector_protocol_refused\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"connector_protocol_refused\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":6}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_MCP_STOPPING\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":7}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"two\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"two\"}}},\"jsonrpc\":\"2.0\",\"id\":8}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "a <b> & \u2028 é",
+      "a",
+      "refused",
+      "unknown",
+      "unavailable",
+      "fault",
+      "stopping",
+      "two"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "calls without a tool",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Tool nothing not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Tool <é>\u2028 not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Tool  not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid or expired requestState\",\"data\":{\"reason\":\"invalid_request_state\"}}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "calls with wrong arguments",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_read: text: Invalid input: expected string, received undefined\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_read: text: Invalid input: expected string, received undefined\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_read: text: Invalid input: expected string, received number\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_read: Unrecognized key: \\\"more\\\"\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_effect: operationId: Invalid input: expected string, received undefined\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "calls with wrong params",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"arguments\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"arguments\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received null\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"arguments\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received string\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"task\\\",\\n      \\\"ttl\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received string\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"arguments\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"task\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"cursor\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"cursor\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "calls with what else a request may carry",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "calls that are wrong twice",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid or expired requestState\",\"data\":{\"reason\":\"invalid_request_state\"}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid or expired requestState\",\"data\":{\"reason\":\"invalid_request_state\"}}}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "discover and call",
+    "stdout": [
+      "{\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":\"d\"}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}],\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"a\"}},\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_REFUSED\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_REFUSED\",\"resent\":false},\"isError\":true,\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":3}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"end\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "a",
+      "refused"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "discover twice, then the older era",
+    "stdout": [
+      "{\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":\"d\"}\n",
+      "{\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":\"d\"}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"d\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "the newer era without discover",
+    "stdout": [
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}],\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":\"d\"}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version: 2025-11-25\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2025-11-25\"}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"end\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "the newer era and its envelope",
+    "stdout": [
+      "{\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":\"d\"}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}],\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Request is missing the required _meta envelope for protocol revision 2026-07-28 (io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities)\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Request is missing the required _meta envelope for protocol revision 2026-07-28 (io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities)\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope for protocol revision 2026-07-28: Invalid input: expected object, received undefined\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope for protocol revision 2026-07-28: Invalid input: expected string, received number\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope for protocol revision 2026-07-28: Invalid input: expected string, received number; Invalid input: expected string, received undefined; Invalid input: expected object, received number; Invalid option: expected one of \\\"debug\\\"|\\\"info\\\"|\\\"notice\\\"|\\\"warning\\\"|\\\"error\\\"|\\\"critical\\\"|\\\"alert\\\"|\\\"emergency\\\"\"}}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}],\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":\"private\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":6}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"end\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "an envelope that is wrong at first",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/clientCapabilities: missing\",\"data\":{\"envelope\":{\"key\":\"io.modelcontextprotocol/clientCapabilities\",\"problem\":\"missing\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/clientCapabilities: missing\",\"data\":{\"envelope\":{\"key\":\"io.modelcontextprotocol/clientCapabilities\",\"problem\":\"missing\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version: 2030-01-01\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2030-01-01\"}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"protocolVersion\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"capabilities\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"clientInfo\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":5}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":6}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "the newer era and wrong calls",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"Tool nothing not found\"}}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Input validation error: Invalid arguments for tool fixture_read: text: Invalid input: expected string, received undefined\"}],\"isError\":true,\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}},\"jsonrpc\":\"2.0\",\"id\":3}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"Invalid tools/call request: [\\n  {\\n    \\\"expected\\\": \\\"record\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"arguments\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected record, received array\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32602,\"message\":\"Invalid or expired requestState\",\"data\":{\"reason\":\"invalid_request_state\"}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\",\\n      \\\"cursor\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received number\\\"\\n  }\\n]\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version: the request did not name a protocol version\",\"data\":{\"supported\":[\"2026-07-28\"]}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"end\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "subscriptions",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{\"toolsListChanged\":true},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":1}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"s\"}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Invalid params: 'notifications' is required and must be a valid SubscriptionFilter\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"Invalid params: 'notifications' is required and must be a valid SubscriptionFilter\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32602,\"message\":\"Invalid _meta envelope: _meta: the per-request envelope is required on protocol revision 2026-07-28\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":6}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{\"toolsListChanged\":true},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":7}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"end\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"s\",\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"s\",\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":6,\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":7,\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}}}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a line too long",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32600,\"message\":\"The request is larger than 10 MiB.\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"<3>\",\"error\":{\"code\":-32600,\"message\":\"The request is larger than 10 MiB.\"}}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":4}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"end\"}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a line too long without an id",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a line too long that is broken",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "cancel before dispatch",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "cancel after dispatch",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o2\\\",\\\"data\\\":{\\\"echo\\\":\\\"hold b\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o2\",\"data\":{\"echo\":\"hold b\"}}},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "hold a",
+      "hold b"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "cancel a read after dispatch",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "cancel an id that cannot be cancelled",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"hold b\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"hold b\"}}},\"jsonrpc\":\"2.0\",\"id\":\"\"}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a",
+      "hold b"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "an id used twice",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "hold a",
+      "hold b"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "an operation sent twice",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"refused\\\",\\\"code\\\":\\\"duplicate_operation_id\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":true}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"refused\",\"code\":\"duplicate_operation_id\",\"retry\":\"never\",\"resent\":true},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"code\\\":\\\"COMPUTER_REFUSED\\\",\\\"resent\\\":true}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"code\":\"COMPUTER_REFUSED\",\"resent\":true},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":3}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o9\\\",\\\"code\\\":\\\"COMPUTER_REFUSED\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o9\",\"code\":\"COMPUTER_REFUSED\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":4}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o9\\\",\\\"code\\\":\\\"COMPUTER_REFUSED\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o9\",\"code\":\"COMPUTER_REFUSED\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":5}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a",
+      "refused",
+      "refused",
+      "refused"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "end before anything",
+    "stdout": [],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a partial line at the end",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "everything at once",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"b\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"b\"}}},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{\"tools\":[{\"name\":\"fixture_read\",\"title\":\"Read a fixture\",\"description\":\"Reads <one> & changes nothing.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}},{\"name\":\"fixture_effect\",\"title\":\"Have an effect\",\"description\":\"Has one effect.\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"operationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":120},\"text\":{\"type\":\"string\"}},\"required\":[\"operationId\",\"text\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]},\"jsonrpc\":\"2.0\",\"id\":3}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "a",
+      "b"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "end with a call that ends in time",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "end with a call that does not",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"unavailable\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "end with an effect that does not",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"unknown\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"unknown\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "end with a call that never ends",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"unavailable\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "Farol Go Computer MCP shutdown unverified.\n",
+    "exit": "exit status 1",
+    "asked": [
+      "hold a"
+    ],
+    "left": []
+  },
+  {
+    "name": "end after an effect of unknown outcome",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"unknown\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"code\\\":\\\"COMPUTER_LOST\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"unknown\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"code\":\"COMPUTER_LOST\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "unknown"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "end after an effect that is not settled",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"phase\\\":\\\"outcome_unknown\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"phase\":\"outcome_unknown\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "phase"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "end after a read of unknown outcome",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"unknown\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"code\\\":\\\"COMPUTER_LOST\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"unknown\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_LOST\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "unknown"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a signal with nothing under way",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a signal with an effect under way",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"unknown\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"unknown\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "a signal before the join",
+    "stdout": [],
+    "stderr": "",
+    "exit": "signal: terminated",
+    "asked": [],
+    "left": []
+  },
+  {
+    "name": "a signal after the end",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a second signal",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "",
+    "exit": "signal: terminated",
+    "asked": [
+      "hold a"
+    ],
+    "left": []
+  },
+  {
+    "name": "a call after a signal",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"refused\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"refused\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":3}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"refused\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"refused\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"ok\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"data\\\":{\\\"echo\\\":\\\"hold a\\\"}}\"}],\"structuredContent\":{\"status\":\"ok\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"echo\":\"hold a\"}}},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n",
+      "{\"result\":{},\"jsonrpc\":\"2.0\",\"id\":4}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold a"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a Stop with nothing under way",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a Stop with calls under way",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"unknown\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"unknown\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"unavailable\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_MCP_STOPPING\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":true}\n",
+    "exit": "0",
+    "asked": [
+      "hold a",
+      "hold b"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":true}"
+    ]
+  },
+  {
+    "name": "a Stop that the engine names",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":\\\"refused\\\",\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"code\\\":\\\"COMPUTER_MCP_STOPPING\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"status\":\"refused\",\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"code\":\"COMPUTER_MCP_STOPPING\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [
+      "hold stopping"
+    ],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a client that takes no answers",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a leave refused as busy twice",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}",
+      "{\"effectsUnresolved\":false}",
+      "{\"effectsUnresolved\":false}"
+    ]
+  },
+  {
+    "name": "a frame of the engine that is too large",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"unavailable\\\",\\\"code\\\":\\\"connector_protocol_violation\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"connector_protocol_violation\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "",
+    "exit": "exit status 1",
+    "asked": [
+      "oversized"
+    ],
+    "left": []
+  },
+  {
+    "name": "the engine leaves with nothing under way",
+    "stdout": [
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "",
+    "exit": "exit status 1",
+    "asked": [],
+    "left": []
+  },
+  {
+    "name": "the engine leaves with calls under way",
+    "stdout": [
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"operationId\\\":\\\"o1\\\",\\\"status\\\":\\\"unknown\\\",\\\"code\\\":\\\"connector_transport_ended\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"o1\",\"status\":\"unknown\",\"code\":\"connector_transport_ended\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":1}\n",
+      "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"requestId\\\":\\\"<id>\\\",\\\"context\\\":{\\\"profileId\\\":\\\"profile\\\",\\\"backendGeneration\\\":\\\"backend\\\"},\\\"status\\\":\\\"unavailable\\\",\\\"code\\\":\\\"connector_transport_ended\\\",\\\"retry\\\":\\\"never\\\",\\\"resent\\\":false}\"}],\"structuredContent\":{\"requestId\":\"<id>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"connector_transport_ended\",\"retry\":\"never\",\"resent\":false},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":2}\n",
+      "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}},\"jsonrpc\":\"2.0\",\"id\":0}\n"
+    ],
+    "stderr": "",
+    "exit": "exit status 1",
+    "asked": [
+      "hold a",
+      "hold b"
+    ],
+    "left": []
+  },
+  {
+    "name": "the end with subscriptions",
+    "stdout": [
+      "{\"jsonrpc\":\"2.0\",\"id\":\"s\",\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"s\",\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":1,\"io.modelcontextprotocol/serverInfo\":{\"name\":\"farol-computer\",\"version\":\"0.1.0-preview.0\"}}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{\"toolsListChanged\":true},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":1}}}\n",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":{\"notifications\":{},\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"s\"}}}\n"
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": "0",
+    "asked": [],
+    "left": [
+      "{\"effectsUnresolved\":false}"
+    ]
+  }
+]

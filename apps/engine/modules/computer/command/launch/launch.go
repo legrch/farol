@@ -36,6 +36,9 @@ type Launch[R Read, S any] struct {
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.
 	Shell S `json:"-"`
+	// DesktopLifetime are the inherited descriptors of the desktop launcher's two
+	// lifetime pipes, the one to write first. Zero when the desktop passed none.
+	DesktopLifetime [2]int `json:"-"`
 }
 
 // Check refuses, before anything is opened, a launch no native runtime of

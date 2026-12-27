@@ -62,6 +62,7 @@ describe("semantic runtime launch ratchet", () => {
     for (const [id, symbol] of [
       ["release.update-go", "startInstalledUpdateHelper"],
       ["release.slot-binding", "runSlotCommand"],
+      ["release.owned-helper", "helperCommand"],
     ])
       expect(
         RUNTIME_LAUNCH_MANIFEST.launches.find((row) => row.id === id),
@@ -76,6 +77,38 @@ describe("semantic runtime launch ratchet", () => {
     expect(
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("build-test-maintenance-only");
+  });
+  it("checks the external closed supervisor separately from application launches", async () => {
+    const name = "tooling/supervised-update-launch.mjs";
+    const source = await fs.readFile(name, "utf8");
+    const launch = route({
+      id: "supervisor.closed",
+      file: name,
+      symbol: "exchange",
+      executable: "executable",
+      classification: "app-owned-go-executable",
+      resources: ["farol-backend"],
+    });
+    const result = inspect(source, manifest({ launches: [launch] }), name);
+    expect(result.issues).toEqual([]);
+    expect(result.launches).toHaveLength(1);
+  });
+  it("pins the closed update child to one native command", () => {
+    expect(
+      RUNTIME_LAUNCH_MANIFEST.launches.filter(
+        (row) => row.id === "release.owned-helper",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        file: "apps/engine/modules/release/infra/native/updater/owner.go",
+        symbol: "helperCommand",
+        api: "go.Command",
+        executable: "executable",
+        classification: "app-owned-go-executable",
+        resources: ["farol-backend"],
+        count: 1,
+      }),
+    ]);
   });
   it("declares the bounded macOS volume identity observer", () => {
     expect(

@@ -7,3 +7,10 @@ import "context"
 type ShellHistory interface {
 	Preserve(context.Context) (bool, error)
 }
+
+// ExecutionDrain is the original execution fence and retired work check
+// borrowed for an update while every MCP member stays excluded.
+type ExecutionDrain interface {
+	Check(context.Context) error
+	Close() error
+}

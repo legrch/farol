@@ -30,6 +30,7 @@ var (
 	errBindingNoncanonical    = errors.New("desktop_launcher_binding_noncanonical")
 	errBindingRepeated        = errors.New("desktop_launcher_binding_repeated")
 	errPredecessorChanged     = errors.New("desktop_launcher_predecessor_changed")
+	errEngineChanged          = errors.New("desktop_launcher_engine_changed")
 	errHelperChanged          = errors.New("desktop_launcher_helper_changed")
 )
 
@@ -76,6 +77,9 @@ func arm(queue, pid int) error {
 		Fflags: unix.NOTE_EXIT | unix.NOTE_EXITSTATUS | unix.NOTE_EXIT_DETAIL}
 	var receipt [1]unix.Kevent_t
 	n, err := unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
+	for errors.Is(err, syscall.EINTR) { // a signal took the receipt; adding it again changes nothing
+		n, err = unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
+	}
 	if err != nil || n != 1 || receipt[0].Ident != uint64(pid) || receipt[0].Filter != unix.EVFILT_PROC || receipt[0].Flags&unix.EV_ERROR == 0 || receipt[0].Data != 0 {
 		return errObservationUnavailable
 	}
@@ -128,22 +132,44 @@ func parse(line []byte, desktop int, now int64, validate func(client.DesktopLife
 	return f.binding(), nil
 }
 
-func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error {
+// lineage is one look at the three processes of a launch: the retained desktop,
+// the engine that the desktop started and the helper that the engine started.
+type lineage struct{ desktop, engine, helper identity }
+
+func observe(desktop identity, b client.DesktopLifetimeBinding) (lineage, error) {
 	current, err := snapshot(desktop.pid)
 	if err != nil || current != desktop || !desktop.started(b.Predecessor.Start) {
-		return errPredecessorChanged
+		return lineage{}, errPredecessorChanged
 	}
 	helper, err := snapshot(b.Helper.PID)
-	if err != nil || helper.parent != desktop.pid || !helper.started(b.Helper.Start) {
-		return errHelperChanged
+	if err != nil || !helper.started(b.Helper.Start) {
+		return lineage{}, errHelperChanged
 	}
-	if err := arm(queue, helper.pid); err != nil {
+	// A helper whose engine ended belongs to launchd, which no desktop started.
+	engine, err := snapshot(helper.parent)
+	if err != nil || engine.pid == desktop.pid || engine.pid == os.Getpid() || engine.parent != desktop.pid {
+		return lineage{}, errEngineChanged
+	}
+	return lineage{desktop: current, engine: engine, helper: helper}, nil
+}
+
+// enroll takes custody of the helper alone. The engine only proves whose helper
+// it is: once enrolled, neither its end nor its successor changes anything.
+func enroll(desktop identity, b client.DesktopLifetimeBinding, register func(pid int) error) error {
+	before, err := observe(desktop, b)
+	if err != nil {
 		return err
 	}
-	// Check the kernel microsecond start as well as the legacy lstart token.
+	if err := register(before.helper.pid); err != nil {
+		return err
+	}
+	// Check the kernel microsecond starts as well as the legacy lstart tokens.
 	// An exit/reuse during registration cannot acquire observation custody.
-	current, err = snapshot(helper.pid)
-	if err != nil || current != helper || time.Now().UnixMilli() >= b.Deadline {
+	after, err := observe(desktop, b)
+	if err != nil {
+		return err
+	}
+	if after != before || time.Now().UnixMilli() >= b.Deadline {
 		return errHelperChanged
 	}
 	return nil
@@ -305,7 +331,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 				err = errBindingRepeated
 			}
 			if err == nil {
-				err = enroll(queue, desktop, b)
+				err = enroll(desktop, b, func(pid int) error { return arm(queue, pid) })
 			}
 			if err != nil {
 				_, _ = io.WriteString(diagnostics, "desktop_launcher_binding_refused\n")

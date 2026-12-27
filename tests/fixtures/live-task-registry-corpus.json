@@ -1,5 +1,35 @@
 {
   "comment": "live-tasks.json as its readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (modules/task/infra/repos/registry): `canonical` is the exact file the registry writes back with the same revision, tasks and updatedAt, or `refused` with its error. `obligations` (apps/desktop/update/obligations.ts, activationObligations): `owes` or `refused` with the reason. `restore: refused` marks a record both read but the running app cannot restore.",
+  "offline": [
+    {
+      "name": "offline file URL with port",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"file://host:123/path\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "offline invalid international host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://xn--iñvalid.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "offline web URL",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/12345678\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
+      "name": "offline local file URL",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"file:///somewhere\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "obligations": {
+        "owes": []
+      }
+    }
+  ],
   "cases": [
     {
       "name": "golden-empty",

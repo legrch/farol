@@ -6,7 +6,8 @@ import { ProductSettingsStore } from "../configuration/product";
 import {
   currentBootTimeMs,
   readProcessStart,
-  writeRunMarker,
+  type RunWitness,
+  writeOwnedRunMarker,
 } from "../../../src/apps/desktop/run-marker";
 import type { StartupStage } from "./single";
 import { preserveFreshStartHistory } from "../recovery/admission";
@@ -56,6 +57,7 @@ export function createStartup(ports: StartupPorts) {
     startupStage,
   } = ports;
   let fresh = false;
+  let original: RunWitness | undefined;
 
   /** Runs inside `withInstalledStartupFence`; resolves whether the previous host stopped cleanly. */
   async function admit(
@@ -104,12 +106,13 @@ export function createStartup(ports: StartupPorts) {
     if (!(await verify())) {
       throw new Error("STARTUP_PROMOTION_LEASE_LOST");
     }
-    await writeRunMarker(stateRoot, {
+    const { witness } = await writeOwnedRunMarker(stateRoot, {
       pid: process.pid,
       now: Date.now(),
       bootTime: currentBootTimeMs(),
       processStart: readProcessStart(process.pid),
     });
+    original = witness;
     startupStage("run-marker");
     return clean;
   }
@@ -118,5 +121,9 @@ export function createStartup(ports: StartupPorts) {
     admit,
     /** True once admission selected an ordinary fresh Go start. */
     freshStartup: () => fresh,
+    runWitness: (): RunWitness => {
+      if (!original) throw new Error("STARTUP_RUN_MARKER_UNCONFIRMED");
+      return original;
+    },
   };
 }

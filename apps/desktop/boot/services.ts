@@ -112,7 +112,6 @@ export function composeServices(
     physicalFiles: rawFs,
     createRuntime: createInstalledUpdateRuntime,
     idleCheckMs: parts.updateIdleCheckMs,
-    createHelperLifetime: parts.createDesktopHelperLifetime,
     operations: done.operationsStore,
     userData: () => app.getPath("userData"),
     codexConfig: () =>

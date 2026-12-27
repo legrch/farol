@@ -50,6 +50,9 @@ func ownerText(raw json.RawMessage, limit int, relative bool) string {
 	return clean(value, limit, relative)
 }
 
+// Path is a relative path as the log may hold it.
+func Path(value string) string { return clean(value, pathLimit, true) }
+
 func clean(value string, limit int, relative bool) string {
 	// A settings document holds an unpaired UTF-16 half as bytes that are not
 	// UTF-8.

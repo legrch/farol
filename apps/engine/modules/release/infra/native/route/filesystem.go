@@ -59,6 +59,14 @@ func (p fingerprint) permitted(r role) error {
 	return nil
 }
 
+// SameSharedApplications applies the route's shared installation policy
+// to the original descriptor and a fresh observation of /Applications.
+// It is not a general exception for group-writable ancestors.
+func SameSharedApplications(held, named unix.Stat_t) bool {
+	before := metadata(held)
+	return before == metadata(named) && before.permitted(sharedApplications) == nil
+}
+
 // All injection is private to package tests. The production constructor fixes
 // the physical root to /; there is no runtime alternate root or policy flag.
 type filesystem struct {
@@ -170,7 +178,7 @@ func (o *owner) add(ctx context.Context, parent int, name string, r role) (int, 
 	return index, nil
 }
 
-func (o *owner) open(ctx context.Context, homePath, op string) error {
+func (o *owner) open(ctx context.Context, homePath string, op *string) error {
 	current, err := o.add(ctx, -1, "/", ancestor)
 	if err != nil {
 		return err
@@ -214,7 +222,10 @@ func (o *owner) open(ctx context.Context, homePath, op string) error {
 	if err != nil {
 		return err
 	}
-	o.operation, err = o.add(ctx, o.update, op, owned)
+	o.operation = -1
+	if op != nil {
+		o.operation, err = o.add(ctx, o.update, *op, owned)
+	}
 	return err
 }
 

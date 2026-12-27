@@ -103,8 +103,8 @@ type owners struct {
 	checks                   *check.Service
 	reads                    *chatread.Service
 	contexts                 *contextdesktop.Adapter
-	updates                  *installedUpdates
-	launch                   launchOwners
+	updateOwners
+	launch launchOwners
 	connectionOwners
 }
 
@@ -122,7 +122,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 	if err != nil {
 		return nil, err
 	}
-	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(ctx)}
+	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified, updateOwners: inheritedOwners(launch.DesktopLifetime)}, lifetime: desktoplifetime.NewLifetime(ctx)}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -257,7 +257,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: the installed updater. Nothing runs until the host opens it.
-		r.updates = new(releaseArea).installed()
+		r.updates = (&releaseArea{helpers: r.helpers}).installed()
 		// verify: a fresh session still holds its claim.
 		return r.fresh.Reverify()
 	})

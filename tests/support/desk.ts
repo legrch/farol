@@ -236,7 +236,7 @@ export async function launch(mac: Machine) {
     parts: {
       announceDrainedQuit: no,
       updateIdleCheckMs: 3_600_000,
-      createDesktopHelperLifetime: () => ({}),
+      desktopLifetimePipes: () => undefined,
     },
     configurationFailure: failure,
     embeddedBrowserEnabled: () => started,

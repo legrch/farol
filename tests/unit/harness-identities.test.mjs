@@ -7,9 +7,40 @@ import { desktopIdentity } from "../../tooling/harness-identity.ts";
 
 const helper = "tooling/harness-identity.ts";
 const scopes = ["tests/e2e", "tests/fixtures", "tooling"];
+// What the shipped Computer MCP server said, word for word.
+const recordedSessions = [
+  "failure-words.json",
+  "sessions/engine-refusal.json",
+  "sessions/engine-unavailable.json",
+  "sessions/launch-refused.json",
+  "sessions/lost-reply.json",
+  "sessions/member.json",
+  "sessions/oversized.json",
+  "sessions/protocol.json",
+  "sessions/shutdown.json",
+  "sessions/startup-refused.json",
+  "tools-list/all.json",
+  "tools-list/codex-read.json",
+  "tools-list/connection-status.json",
+  "tools-list/diagnostic-lookup.json",
+  "tools-list/mutations-removal.json",
+  "tools-list/mutations.json",
+  "tools-list/none.json",
+  "tools-list/processes.json",
+  "tools-list/removal-without-mutations.json",
+  "tools-list/tasks-catalogue.json",
+  "tools-list/tasks-create-stop.json",
+  "tools-list/tasks-reads-without-result.json",
+  "tools-list/tasks-reads.json",
+  "tools-list/tasks.json",
+];
 // Exact files only, never directory/pattern exceptions. Each exception owns a
 // fixed product contract, historical reader, rejection case or displayed copy.
 const allowlist = new Map([
+  ...recordedSessions.map((name) => [
+    `tests/fixtures/mcp-golden/${name}`,
+    "Records the displayed app name in the MCP server's answers.",
+  ]),
   ["tooling/build.mjs", "Writes the fixed product build identity."],
   [
     "tooling/build-identity-contract.mjs",

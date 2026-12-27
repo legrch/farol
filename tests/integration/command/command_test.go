@@ -21,6 +21,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -72,6 +73,7 @@ var applicationCommands = []string{
 	"record-native-terminal",
 	"run-install-release-swap",
 	"export-support",
+	"computer-mcp",
 }
 
 // applicationUntouched fails the test run if a stream is used at all.
@@ -251,6 +253,7 @@ const applicationServeFlags = "-child-launch string\n    \texact child launch id
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
 	"  -computer string\n    \ttrusted current Computer identity\n" +
+	"  -desktop-lifetime-fds string\n    \toptional inherited lifetime pipes of the desktop launcher; only 4,5 is supported\n" +
 	"  -home string\n    \texplicit independent selected HOME\n" +
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +
 	"  -owner string\n    \ttrusted current owner identity\n" +
@@ -353,8 +356,29 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 23 {
-		t.Errorf("commands = %d, want 23", len(applicationCommands))
+	if len(applicationCommands) != 24 {
+		t.Errorf("commands = %d, want 24", len(applicationCommands))
+	}
+}
+
+// The helper alone cannot qualify a target for closed updates. Source dispatch
+// detects registration only and never proves protocol compatibility or authorization.
+func TestClosedUpdateRegistrationBoundary(t *testing.T) {
+	for _, row := range []struct {
+		name, wantName, diagnostics string
+	}{
+		{updatercommand.OwnedName, ownedReleaseHelperCommand, "usage: farol run-owned-release-helper\n"},
+		{updatercommand.InstallationName, "apply-closed-release", applicationUsage},
+	} {
+		if row.name != row.wantName {
+			t.Fatalf("command name = %q, want %q", row.name, row.wantName)
+		}
+		var diagnostics bytes.Buffer
+		args := []string{row.name, "unexpected"}
+		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		if code != 2 || diagnostics.String() != row.diagnostics {
+			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), row.diagnostics)
+		}
 	}
 }
 
@@ -635,7 +659,7 @@ func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
 
 // updaterHelperDescriptors counts the inherited descriptors of each updater
 // helper, from 3 up: request, acknowledgement and, for the closed one, the
-// lease and the continuation. Only the owned entry adds fd9 separately.
+// lease and the continuation. Only the owned entry adds fd7–9 separately.
 var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, ownedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
 
 func TestUpdaterHelperChildProcess(t *testing.T) {
@@ -651,6 +675,26 @@ func TestUpdaterHelperChildProcess(t *testing.T) {
 		}
 		os.Exit(code)
 	}
+}
+
+// The owned helper also retains the two lifetime locks until it exits.
+// These disposable files model inherited claims, not an installed profile.
+func ownedLifetimes(t *testing.T) []*os.File {
+	t.Helper()
+	var held []*os.File
+	dir := t.TempDir()
+	for _, name := range []string{"access", "members"} {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = f.Close() })
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, f)
+	}
+	return held
 }
 
 // Each updater helper takes the request it was handed: a request that is no
@@ -695,7 +739,8 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer slot.Close()
-				files = append(files, nil, nil, slot)
+				files = append(files, ownedLifetimes(t)...)
+				files = append(files, slot)
 			}
 			child.ExtraFiles = files
 			child.WaitDelay = time.Second
@@ -776,6 +821,8 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 
 		silent("startup-empty", bare("--startup-mode=")),
 		silent("startup-other", serveNative(nil, "--startup-mode=Normal")),
+		silent("lifetime-fds-other", serveNative(nil, "--desktop-lifetime-fds=5,4")),
+		silent("lifetime-fds-rootless", bare("--desktop-lifetime-fds=4,5")),
 		silent("shell-fd-1", serveNative(nil, "--shell-support-fd=1")),
 		silent("shell-fd-4", serveNative(nil, "--shell-support-fd=4")),
 		silent("shell-fd-negative", serveNative(nil, "--shell-support-fd=-1")),
@@ -1464,8 +1511,15 @@ func TestPublishLocalRecordInheritedProtocol(t *testing.T) {
 	}
 }
 
-// The owned helper must fail before reading or acknowledging a request when fd9 is absent.
+// An incomplete transfer must fail before reading or acknowledging the request.
 func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
+	for _, missing := range []string{"slot", "profile", "members", "aliased"} {
+		t.Run(missing, func(t *testing.T) { refuseOwnedTransfer(t, missing) })
+	}
+}
+
+func refuseOwnedTransfer(t *testing.T, missing string) {
+	t.Helper()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -1493,7 +1547,23 @@ func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
 	defer cancel()
 	child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
 	child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + ownedReleaseHelperCommand, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
-	// Only fd3 through fd6 are passed. In particular there is no fd9.
+	files = append(files, ownedLifetimes(t)...)
+	if missing != "slot" {
+		slot, err := os.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer slot.Close()
+		files = append(files, slot)
+		switch missing {
+		case "profile":
+			files[4] = nil
+		case "members":
+			files[5] = nil
+		case "aliased":
+			files[5] = files[4]
+		}
+	}
 	child.ExtraFiles = files
 	child.WaitDelay = time.Second
 	var out, diagnostics bytes.Buffer

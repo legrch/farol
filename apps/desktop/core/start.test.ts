@@ -358,6 +358,23 @@ describe("observers", () => {
   });
 });
 
+describe("the launcher's pipes", () => {
+  it("hands them to every start, and none where there are none", async () => {
+    const { ports, selections } = build();
+    const pipes = [7, 8] as const;
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [] };
+    await startGoCore({ ...ports, desktopLifetime: () => pipes });
+    // A replaced engine launches the helper as the first one would have.
+    await startGoCore({ ...ports, desktopLifetime: () => pipes, watch });
+    await startGoCore({ ...ports, desktopLifetime: () => undefined });
+    await startGoCore(ports);
+    expect(selections[0]!.desktopLifetime).toBe(pipes);
+    expect(selections[1]!.desktopLifetime).toBe(pipes);
+    expect("desktopLifetime" in selections[2]!).toBe(false);
+    expect("desktopLifetime" in selections[3]!).toBe(false);
+  });
+});
+
 describe("a start that still reads", () => {
   it("hands the launch what says so, and none where nothing does", async () => {
     const { ports, selections } = build();

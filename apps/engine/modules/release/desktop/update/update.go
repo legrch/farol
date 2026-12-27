@@ -22,6 +22,8 @@ type Dependencies struct {
 	Clock  client.UpdateClock
 	Timers client.UpdateTimers
 	Gate   release.StateGate
+	// Keeper is asked right before an installation goes to the desktop.
+	Keeper client.HelperKeeper
 }
 
 // Adapter holds the one updater service of a core lifetime.

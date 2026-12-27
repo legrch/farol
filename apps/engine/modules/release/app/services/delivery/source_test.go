@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -63,6 +64,7 @@ func (h localImportHost) BringLocal(_ context.Context, folder, path string, arch
 	return at + "/handle", h.step("local")
 }
 
+func (h localImportHost) ForOwner(repo.DeliveryOwner) repo.FreshOffers { return h }
 func (h localImportHost) ReserveNew(root string, next delivery.Intent) error {
 	f := *next.Folder
 	if f.Identity == nil {
@@ -83,12 +85,19 @@ func (h localImportHost) ReserveNew(root string, next delivery.Intent) error {
 	}
 	return h.Begin(root, next)
 }
-func (h localImportHost) OwnsNew(_ string, expected delivery.Intent) bool {
-	return reflect.DeepEqual(h.pending, &expected) && h.ready == nil
+func (h localImportHost) OwnedDigest(_ string, expected delivery.Intent) string {
+	if reflect.DeepEqual(h.pending, &expected) && h.ready == nil {
+		return expected.BuildID
+	}
+	return ""
 }
 
 func (h localImportHost) OfferNew(root string, value delivery.Ready, expected delivery.Intent) (string, error) {
-	if h.ready != nil || !reflect.DeepEqual(h.pending, &expected) {
+	if h.ready != nil {
+		_ = h.step("offer")
+		return "", errDisk
+	}
+	if !reflect.DeepEqual(h.pending, &expected) {
 		return "", errDisk
 	}
 	return h.Offer(root, value)
@@ -114,12 +123,73 @@ func TestImportDoesNotConsumeAnotherIntent(t *testing.T) {
 	}
 }
 
+type localImage struct {
+	*machine
+	expected selection.Manifest
+}
+
+func (h *localImage) Approves(ctx context.Context, image delivery.Image, m selection.Manifest) bool {
+	return ctx.Err() == nil && image == (delivery.Image{Slot: userSlot}) && m == h.expected
+}
+
+func (h *localImage) Retains(context.Context) bool {
+	for _, step := range []string{"offer", "remove package", "settle"} {
+		if h.fails["lost after "+step] != nil && slices.Contains(h.steps, step) {
+			return false
+		}
+	}
+	return true
+}
+func TestImportLosesTargetDuringPublication(t *testing.T) {
+	for _, step := range []string{"offer", "remove package", "settle"} {
+		t.Run(step, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			m.fails["lost after "+step] = errDisk
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			want := delivery.StagingUnknown
+			if step == "offer" {
+				want = delivery.ReadyUnknown
+			}
+			var failure *delivery.Failure
+			if got != nil || !errors.As(err, &failure) || !failure.Unknown || failure.Code != want ||
+				m.ready == nil || (m.pending == nil) != (step == "settle") || !slices.Contains(m.steps, step) {
+				t.Fatal(got, err, m.steps, m.ready, m.pending)
+			}
+		})
+	}
+}
+
+func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
+	for _, change := range []string{"desktop", "archive", "image", "during"} {
+		t.Run(change, func(t *testing.T) {
+			m, s, start := localImportMachine()
+			target := s.Image.(*localImage)
+			switch change {
+			case "desktop":
+				s.Image = m
+			case "archive":
+				target.expected.ArchiveSha256 = strings.Repeat("b", 64)
+			case "image":
+				start.Source.Image.Node = "/other"
+			case "during":
+				m.during = func() { target.expected.ArchiveSize++ }
+			}
+			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+			if got != nil || err == nil || m.ready != nil || (m.pending != nil) != (change == "during") || (change != "during" && len(m.steps) != 0) {
+				t.Fatal(got, err, m.pending, m.ready, m.steps)
+			}
+		})
+	}
+}
+
 func localImportMachine() (*machine, *Service, SettleCommand) {
 	m := newMachine()
 	m.update.slot = before
 	s := m.service()
 	h := localImportHost{m}
 	s.Local, s.Fresh = h, h
+	manifest, _ := selection.ReadPublished([]byte(readyManifest), s.Pin)
+	s.Image = &localImage{m, manifest}
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 
@@ -142,6 +212,53 @@ func TestLocalImportStagesAndOffers(t *testing.T) {
 	m.took(t, "begin downloading", "make", "begin downloading made", "local", "begin verifying made", "select", "open /download-"+name, "pin archive", "archive unchanged", "offer", "archive unchanged", "remove package", "archive unchanged", "settle", "archive unchanged", "close archive")
 	if m.ready == nil || m.ready.Handle != at+"/handle" || m.pending != nil {
 		t.Fatalf("ready %+v pending %+v", m.ready, m.pending)
+	}
+}
+
+type observingPackages struct {
+	*machine
+	folder, handle string
+	manifest       selection.Manifest
+}
+
+func (p *observingPackages) Open(ctx context.Context, folder, handle string, manifest selection.Manifest) (string, client.PackageExtraction, error) {
+	p.folder, p.handle, p.manifest = folder, handle, manifest
+	return p.machine.Open(ctx, folder, handle, manifest)
+}
+
+func TestImportResultMatchesPublishedOffer(t *testing.T) {
+	m, s, start := localImportMachine()
+	manifest := []byte(readyManifest)
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: manifest})
+	if err != nil || got == nil || m.ready == nil {
+		t.Fatalf("result %+v, error %v, ready %+v", got, err, m.ready)
+	}
+	if got.Record != "the offer" || got.ID != m.ready.ID || got.Handle != m.ready.Handle || got.Manifest != m.ready.Manifest {
+		t.Fatalf("result %+v does not match ready %+v", got, m.ready)
+	}
+	want := got.Manifest
+	clear(manifest)
+	m.ready.Manifest.Version = "changed"
+	if got.Manifest != want {
+		t.Fatal("result manifest changed with input or ready")
+	}
+	packages := &observingPackages{machine: m}
+	s.Packages = packages
+	verified, err := s.Verify(t.Context(), VerifyCommand{Root: start.Root, ID: got.ID, Handle: got.Handle, Manifest: got.Manifest, Image: start.Source.Image})
+	if err != nil || verified == nil {
+		t.Fatalf("verify result %+v, error %v", verified, err)
+	}
+	if packages.folder != folder(start.Root, got.ID) || packages.handle != got.Handle || packages.manifest != got.Manifest {
+		t.Fatalf("verify opened folder %q handle %q manifest %+v", packages.folder, packages.handle, packages.manifest)
+	}
+}
+
+func TestImportResultAbsentOnFailedSettlement(t *testing.T) {
+	m, s, start := localImportMachine()
+	m.fails["settle"] = errDisk
+	got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
+	if got != nil || err == nil || m.ready == nil {
+		t.Fatalf("result %+v, error %v, ready %+v", got, err, m.ready)
 	}
 }
 

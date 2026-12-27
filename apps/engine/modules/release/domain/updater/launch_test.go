@@ -94,3 +94,25 @@ func TestApplyLaunchEvidence(t *testing.T) {
 		check(Launch{OperationID: id, Status: "not_started", Reason: reason, Exit: &LaunchExit{ProtocolError: reason}}, LaunchUnknown)
 	}
 }
+
+func TestNotStartedDecidesOnlyForItsOwnReasons(t *testing.T) {
+	id, errno, exited := strings.Repeat("a", 32), -2, 1
+	for _, tc := range []struct {
+		not  NotStarted
+		want LaunchDecision
+	}{
+		{NotStarted{Reason: "helper_spawn_failed", Code: &errno}, NeverStarted},
+		{NotStarted{Reason: "helper_preflight_failed"}, NeverStarted},
+		{NotStarted{Reason: "quit_deadline_expired"}, NeverStarted},
+		{NotStarted{Reason: "quit_effect_not_allowed"}, NeverStarted},
+		{NotStarted{Reason: "helper_spawn_failed"}, LaunchUnknown},
+		{NotStarted{Reason: "helper_spawn_failed", Code: &exited}, LaunchUnknown},
+		{NotStarted{Reason: "helper_preflight_failed", Code: &errno}, LaunchUnknown},
+		{NotStarted{Reason: "helper_spawn_unknown"}, LaunchUnknown},
+		{NotStarted{}, LaunchUnknown},
+	} {
+		if got := tc.not.Launch(id).Decide(); got != tc.want || tc.not.Error() != tc.not.Reason {
+			t.Errorf("%+v: got %d want %d", tc.not, got, tc.want)
+		}
+	}
+}

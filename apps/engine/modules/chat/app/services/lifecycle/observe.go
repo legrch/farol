@@ -44,6 +44,10 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
 	reply, err := s.deps.Browser.Observe(request)
+	// No browser was asked, so nothing was read.
+	if errors.Is(err, client.ErrNotHandedOut) {
+		return Unavailable
+	}
 	// A read that the end of the pipe cut leaves what is known as it is, and
 	// does not stand in the way of a Send that still has to be written.
 	if errors.Is(err, client.ErrPageGone) {

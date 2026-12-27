@@ -33,6 +33,20 @@ type Launch struct {
 	Exit                        *LaunchExit
 }
 
+// NotStarted is the proof that no helper process ever ran. Code is the negative
+// error number of a refused spawn, and nil when the launch ended before it.
+type NotStarted struct {
+	Reason string
+	Code   *int
+}
+
+func (n *NotStarted) Error() string { return n.Reason }
+
+// Launch is the observation of this attempt for Decide.
+func (n *NotStarted) Launch(operationID string) Launch {
+	return Launch{OperationID: operationID, Status: "not_started", Reason: n.Reason, Exit: &LaunchExit{Code: n.Code, ProtocolError: n.Reason}}
+}
+
 // NoProcessReason recognizes only the persisted apply refusals that identify
 // an attempt which never started. It never grants permission to retry.
 func NoProcessReason(reason string) bool {

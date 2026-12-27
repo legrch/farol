@@ -1,7 +1,10 @@
 import type { Session } from "electron";
 import { createQuitDrain } from "../quit/drain";
 import { writeQuitReceipt } from "../quit/store";
-import { removeRunMarker } from "../../../src/apps/desktop/run-marker";
+import {
+  removeRunMarker,
+  type RunWitness,
+} from "../../../src/apps/desktop/run-marker";
 import { createBeforeQuit } from "../quit/before";
 import { createQuitExit, type QuitExitPorts } from "../quit/exit";
 import { createStorageFlush } from "../quit/flush";
@@ -90,6 +93,7 @@ export type QuitPorts = Readonly<
       disposeMenuBar: () => void;
       /** The startup steps Quit may arrive in; see Sequence. */
       startup: Pick<Sequence, "running" | "settled" | "confirmed">;
+      runWitness: RunWitness;
       /** What admission found: the previous run ended with a confirmed Quit. */
       previousHostAdmissionReady: boolean;
       /** Null only in a build that carries no Go core. */
@@ -128,6 +132,7 @@ export function assembleQuit(ports: QuitPorts): void {
       statePaths().state,
       receipt,
       new Date().toISOString(),
+      ports.runWitness,
     );
   };
 
@@ -179,7 +184,9 @@ export function assembleQuit(ports: QuitPorts): void {
     terminal: quitTerminal,
   });
   const quitProgress = createQuitProgressWindow({
-    onForce: forceQuit,
+    onForce: () => {
+      if (quitRecordGate.claimForce()) forceQuit();
+    },
     visible: () => windowMode !== "hidden",
     ...(windowMode === "secondary-visible"
       ? {
@@ -232,7 +239,19 @@ export function assembleQuit(ports: QuitPorts): void {
       forced: () => quitTerminal.started(),
       setQuitDrained: drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
-      removeMarker: () => removeRunMarker(statePaths().state, process.pid),
+      removeMarker: () =>
+        removeRunMarker(
+          statePaths().state,
+          process.pid,
+          ports.runWitness,
+          () => {
+            // No asynchronous gap between this claim and submitting unlink.
+            if (quitTerminal.started() || !quitRecordGate.claimRemoval())
+              return false;
+            quitProgress.dispose();
+            return true;
+          },
+        ),
       quitTrace: trace,
     }),
     // QuitDrain has already waited for owned children and recorded the result.
@@ -241,7 +260,7 @@ export function assembleQuit(ports: QuitPorts): void {
     quit: () => {
       try {
         // app.exit skips will-quit; release the owned tray explicitly. The
-        // progress window is destroyed by the terminal exit itself.
+        // terminal exit also destroys any remaining progress window.
         ports.disposeMenuBar();
       } finally {
         quitExiting = true;

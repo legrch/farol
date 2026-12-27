@@ -204,21 +204,42 @@ async function image(
   fs.chmodSync(binary, 0o755);
   const bytes = fs.readFileSync(binary);
   write(path.join(resources, "build-identity.json"), JSON.stringify(identity));
+  const core = {
+    schema: "farol-core-artifact/1",
+    build: {
+      buildId: identity.buildId,
+      sourceSHA: identity.sourceCommit,
+      sourceTreeDigest: identity.sourceTreeDigest,
+      platform: { goos: "linux", goarch },
+    },
+    binary: {
+      path: "farol-backend",
+      size: bytes.length,
+      sha256: sha256(bytes),
+    },
+  };
+  write(path.join(resources, "core-artifact.json"), JSON.stringify(core));
+  // What the engine reads before it starts its own image as the helper.
   write(
-    path.join(resources, "core-artifact.json"),
+    path.join(resources, "build-manifest.json"),
     JSON.stringify({
-      schema: "farol-core-artifact/1",
-      build: {
-        buildId: identity.buildId,
-        sourceSHA: identity.sourceCommit,
-        sourceTreeDigest: identity.sourceTreeDigest,
-        platform: { goos: "linux", goarch },
+      schema: 4,
+      sourceMode: "head-exact",
+      inputExact: true,
+      dirty: false,
+      inputLedgerSha256: sha256(identity.buildId),
+      product: "Farol",
+      bundleId: "io.github.legrch.farol",
+      version,
+      buildId: identity.buildId,
+      sourceCommit: identity.sourceCommit,
+      sourceTreeDigest: identity.sourceTreeDigest,
+      entries: ["core-artifact.json", "farol-backend"],
+      entrySha256: {
+        "core-artifact.json": sha256(JSON.stringify(core)),
+        "farol-backend": sha256(bytes),
       },
-      binary: {
-        path: "farol-backend",
-        size: bytes.length,
-        sha256: sha256(bytes),
-      },
+      core,
     }),
   );
   fs.cpSync(shared, resources, { recursive: true });

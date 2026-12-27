@@ -68,6 +68,8 @@ type JournalReceipt struct {
 // successor constructor may replace known retirement with an EMPTY new scope.
 // It must not load a cache as fresh admission authority.
 // Commit is one atomic compare-and-swap append, with exact previous/next revision.
+// One write takes the place of another: the cancel of a turn whose pending
+// prepare intent no browser was given has that intent's own revisions.
 // Success means durable known publication of exactly Write; error/nil/mismatched
 // receipt means uncertainty. The owner never retries, loads or compensates it.
 // IO is bounded by ctx and always occurs outside Gate. A durable implementation

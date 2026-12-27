@@ -70,9 +70,14 @@ type fixture struct {
 	offer    string
 }
 
+// present is a launcher that can keep a helper.
+type present struct{}
+
+func (present) Available() bool { return true }
+
 func setup(t *testing.T) *fixture {
 	clock, timers := &testClock{now: 1_000}, &testTimers{}
-	adapter := New(Dependencies{Clock: clock, Timers: timers, Gate: &sync.Mutex{}})
+	adapter := New(Dependencies{Clock: clock, Timers: timers, Gate: &sync.Mutex{}, Keeper: present{}})
 	pipe, hangUp := context.WithCancel(context.Background())
 	t.Cleanup(hangUp)
 	return &fixture{t: t, adapter: adapter, methods: adapter.Methods(), clock: clock, timers: timers, pipe: pipe, hangUp: hangUp}

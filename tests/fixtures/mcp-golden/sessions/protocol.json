@@ -1,0 +1,800 @@
+{
+  "out of order and unknown": {
+    "input": [
+      {
+        "line": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "tools/call",
+          "params": { "name": "computer_workspace_catalogue", "arguments": {} }
+        }
+      },
+      {
+        "line": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "golden", "version": "1" }
+          }
+        }
+      },
+      { "line": { "jsonrpc": "2.0", "method": "notifications/initialized" } },
+      { "line": { "jsonrpc": "2.0", "id": 3, "method": "resources/list" } },
+      { "line": { "jsonrpc": "2.0", "id": 4, "method": "golden/unknown" } },
+      {
+        "line": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "method": "tools/call",
+          "params": { "name": "golden_unknown" }
+        }
+      },
+      { "text": "this is not JSON" },
+      { "line": { "jsonrpc": "2.0" } },
+      { "line": { "jsonrpc": "2.0", "id": 6, "method": "ping" } },
+      { "do": "end stdin" }
+    ],
+    "socket": [
+      {
+        "from": "server",
+        "frame": {
+          "binding": {
+            "buildId": "build",
+            "profileId": "profile",
+            "backendGeneration": "backend",
+            "runtimeId": "runtime",
+            "connectorGeneration": "1"
+          },
+          "token": "<TOKEN>"
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "buildId": "build",
+          "profileId": "profile",
+          "backendGeneration": "backend",
+          "runtimeId": "runtime",
+          "connectorGeneration": "1"
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_1>",
+          "method": "core.handshake",
+          "params": {
+            "body": {
+              "protocolMajor": 2,
+              "protocolMinor": 0,
+              "buildId": "build",
+              "profileId": "profile"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_1>",
+          "result": {
+            "requestId": "<WIRE_1>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "protocolMajor": 2,
+              "protocolMinor": 0,
+              "maxFrameBytes": 1048576,
+              "buildId": "build",
+              "profileId": "profile",
+              "backendGeneration": "backend",
+              "capabilities": [
+                "operation.log.append",
+                "operation.log.labels",
+                "operation.log.flush"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_2>",
+          "method": "computer.member.join",
+          "params": {
+            "body": { "digest": "<LAUNCH_SHA256>" },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_2>",
+          "result": {
+            "requestId": "<WIRE_2>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {}
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_3>",
+          "method": "operation.log.labels",
+          "params": {
+            "body": {},
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_3>",
+          "result": {
+            "requestId": "<WIRE_3>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": { "workspaces": [], "saved": true }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_4>",
+          "method": "computer.member.observe",
+          "params": {
+            "body": {},
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_5>",
+          "method": "computer.workspace.catalogue",
+          "params": {
+            "body": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1",
+              "callId": "<UUID_1>"
+            },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_5>",
+          "result": {
+            "requestId": "<WIRE_5>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1",
+              "callId": "<UUID_1>",
+              "workspaces": [
+                {
+                  "workspaceId": "workspace",
+                  "root": "/work/project",
+                  "approvedRoot": {
+                    "path": "/work/project",
+                    "device": "1",
+                    "inode": "2"
+                  }
+                }
+              ],
+              "consistency": "per_workspace",
+              "next": "computer_workspace_bootstrap"
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_6>",
+          "method": "operation.log.flush",
+          "params": {
+            "body": { "writer": "<TIME>-<UUID_2>", "closing": true },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_6>",
+          "result": {
+            "requestId": "<WIRE_6>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": { "saved": true, "drained": true }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_7>",
+          "method": "computer.member.leave",
+          "params": {
+            "body": { "effectsUnresolved": false },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_7>",
+          "result": {
+            "requestId": "<WIRE_7>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {}
+          }
+        }
+      }
+    ],
+    "log": [
+      {
+        "event": {
+          "source": "ChatGPT",
+          "kind": "computer_workspace_catalogue",
+          "target": {},
+          "at": "<TIME>",
+          "durationMs": "<DURATION>",
+          "stated": { "outcome": "pending", "code": null },
+          "lifecycle": { "id": "<UUID_3>", "phase": "started" }
+        }
+      },
+      {
+        "event": {
+          "source": "ChatGPT",
+          "kind": "computer_workspace_catalogue",
+          "target": {},
+          "at": "<TIME>",
+          "durationMs": "<DURATION>",
+          "answered": { "value": { "data": {}, "status": "ok" } },
+          "lifecycle": { "id": "<UUID_3>", "phase": "observed" }
+        }
+      }
+    ],
+    "output": [
+      {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"workspaces\":[{\"workspaceId\":\"workspace\",\"root\":\"/work/project\",\"approvedRoot\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\"}}],\"consistency\":\"per_workspace\",\"next\":\"computer_workspace_bootstrap\"}}"
+            }
+          ],
+          "structuredContent": {
+            "requestId": "<UUID_1>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "workspaces": [
+                {
+                  "workspaceId": "workspace",
+                  "root": "/work/project",
+                  "approvedRoot": {
+                    "path": "/work/project",
+                    "device": "1",
+                    "inode": "2"
+                  }
+                }
+              ],
+              "consistency": "per_workspace",
+              "next": "computer_workspace_bootstrap"
+            }
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      },
+      {
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": { "tools": { "listChanged": true } },
+          "serverInfo": {
+            "name": "farol-computer",
+            "version": "0.1.0-preview.0"
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 2
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "error": { "code": -32601, "message": "Method not found" }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "error": { "code": -32601, "message": "Method not found" }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "error": { "code": -32602, "message": "Tool golden_unknown not found" }
+      },
+      { "result": {}, "jsonrpc": "2.0", "id": 6 }
+    ],
+    "stderr": "Farol Go Computer MCP transport failed.\nFAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": { "code": 0, "signal": null }
+  },
+  "the 2026-07-28 form": {
+    "input": [
+      {
+        "line": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "server/discover",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "golden",
+                "version": "1"
+              },
+              "io.modelcontextprotocol/clientCapabilities": {}
+            }
+          }
+        }
+      },
+      {
+        "line": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/call",
+          "params": {
+            "name": "computer_workspace_catalogue",
+            "arguments": {},
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "golden",
+                "version": "1"
+              },
+              "io.modelcontextprotocol/clientCapabilities": {}
+            }
+          }
+        }
+      },
+      { "do": "end stdin" }
+    ],
+    "socket": [
+      {
+        "from": "server",
+        "frame": {
+          "binding": {
+            "buildId": "build",
+            "profileId": "profile",
+            "backendGeneration": "backend",
+            "runtimeId": "runtime",
+            "connectorGeneration": "1"
+          },
+          "token": "<TOKEN>"
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "buildId": "build",
+          "profileId": "profile",
+          "backendGeneration": "backend",
+          "runtimeId": "runtime",
+          "connectorGeneration": "1"
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_1>",
+          "method": "core.handshake",
+          "params": {
+            "body": {
+              "protocolMajor": 2,
+              "protocolMinor": 0,
+              "buildId": "build",
+              "profileId": "profile"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_1>",
+          "result": {
+            "requestId": "<WIRE_1>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "protocolMajor": 2,
+              "protocolMinor": 0,
+              "maxFrameBytes": 1048576,
+              "buildId": "build",
+              "profileId": "profile",
+              "backendGeneration": "backend",
+              "capabilities": [
+                "operation.log.append",
+                "operation.log.labels",
+                "operation.log.flush"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_2>",
+          "method": "computer.member.join",
+          "params": {
+            "body": { "digest": "<LAUNCH_SHA256>" },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_2>",
+          "result": {
+            "requestId": "<WIRE_2>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {}
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_3>",
+          "method": "operation.log.labels",
+          "params": {
+            "body": {},
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_3>",
+          "result": {
+            "requestId": "<WIRE_3>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": { "workspaces": [], "saved": true }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_4>",
+          "method": "computer.member.observe",
+          "params": {
+            "body": {},
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_5>",
+          "method": "computer.workspace.catalogue",
+          "params": {
+            "body": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1",
+              "callId": "<UUID_1>"
+            },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_5>",
+          "result": {
+            "requestId": "<WIRE_5>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1",
+              "callId": "<UUID_1>",
+              "workspaces": [
+                {
+                  "workspaceId": "workspace",
+                  "root": "/work/project",
+                  "approvedRoot": {
+                    "path": "/work/project",
+                    "device": "1",
+                    "inode": "2"
+                  }
+                }
+              ],
+              "consistency": "per_workspace",
+              "next": "computer_workspace_bootstrap"
+            }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_6>",
+          "method": "operation.log.flush",
+          "params": {
+            "body": { "writer": "<TIME>-<UUID_2>", "closing": true },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_6>",
+          "result": {
+            "requestId": "<WIRE_6>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": { "saved": true, "drained": true }
+          }
+        }
+      },
+      {
+        "from": "server",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_7>",
+          "method": "computer.member.leave",
+          "params": {
+            "body": { "effectsUnresolved": false },
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            }
+          }
+        }
+      },
+      {
+        "from": "engine",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "<WIRE_7>",
+          "result": {
+            "requestId": "<WIRE_7>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {}
+          }
+        }
+      }
+    ],
+    "log": [
+      {
+        "event": {
+          "source": "ChatGPT",
+          "kind": "computer_workspace_catalogue",
+          "target": {},
+          "at": "<TIME>",
+          "durationMs": "<DURATION>",
+          "stated": { "outcome": "pending", "code": null },
+          "lifecycle": { "id": "<UUID_3>", "phase": "started" }
+        }
+      },
+      {
+        "event": {
+          "source": "ChatGPT",
+          "kind": "computer_workspace_catalogue",
+          "target": {},
+          "at": "<TIME>",
+          "durationMs": "<DURATION>",
+          "answered": { "value": { "data": {}, "status": "ok" } },
+          "lifecycle": { "id": "<UUID_3>", "phase": "observed" }
+        }
+      }
+    ],
+    "output": [
+      {
+        "result": {
+          "supportedVersions": ["2026-07-28"],
+          "capabilities": { "tools": { "listChanged": true } },
+          "resultType": "complete",
+          "ttlMs": 0,
+          "cacheScope": "private",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "farol-computer",
+              "version": "0.1.0-preview.0"
+            }
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 1
+      },
+      {
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"workspaces\":[{\"workspaceId\":\"workspace\",\"root\":\"/work/project\",\"approvedRoot\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\"}}],\"consistency\":\"per_workspace\",\"next\":\"computer_workspace_bootstrap\"}}"
+            }
+          ],
+          "structuredContent": {
+            "requestId": "<UUID_1>",
+            "context": {
+              "profileId": "profile",
+              "backendGeneration": "backend"
+            },
+            "status": "ok",
+            "data": {
+              "workspaces": [
+                {
+                  "workspaceId": "workspace",
+                  "root": "/work/project",
+                  "approvedRoot": {
+                    "path": "/work/project",
+                    "device": "1",
+                    "inode": "2"
+                  }
+                }
+              ],
+              "consistency": "per_workspace",
+              "next": "computer_workspace_bootstrap"
+            }
+          },
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "farol-computer",
+              "version": "0.1.0-preview.0"
+            }
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": 2
+      }
+    ],
+    "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+    "exit": { "code": 0, "signal": null }
+  }
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	"os"
 	"reflect"
@@ -318,6 +319,94 @@ func TestCodecFailureTextsAreUnchanged(t *testing.T) {
 	for want, err := range map[string]error{"helper_protocol_size": client.ErrHelperSize, "helper_protocol_input": client.ErrHelperInput, "helper_protocol_encoding": client.ErrHelperEncoding} {
 		if err.Error() != want {
 			t.Fatalf("%v, want %s", err, want)
+		}
+	}
+}
+
+func TestClosedTerminal(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	const line = `{"phase": "verified", "operationId": "` + id + `"}` + "\n"
+	codec := protocol.JSONCodec{}
+	got, err := codec.ClosedTerminal(id, []byte(line))
+	if err != nil || got != updater.Executed(id, "verified", "") {
+		t.Fatalf("verified terminal = %#v, %v", got, err)
+	}
+	cases := map[string]string{
+		"empty": "", "missing-newline": strings.TrimSuffix(line, "\n"),
+		"extra-newline": line + "\n", "trailing-data": line + "{}",
+		"prefix": "x" + line, "crlf": strings.TrimSuffix(line, "\n") + "\r\n",
+		"duplicate-key":     `{"phase": "verified", "phase": "verified", "operationId": "` + id + `"}` + "\n",
+		"escaped-key":       strings.Replace(line, `"phase"`, `"\u0070hase"`, 1),
+		"numeric":           strings.Replace(line, `"verified"`, `1`, 1),
+		"coercion":          strings.Replace(line, `"`+id+`"`, `123`, 1),
+		"other-phase":       strings.Replace(line, "verified", "waiting_for_exit", 1),
+		"signal":            `{"phase": "unknown", "error": "signal", "operationId": "` + id + `"}` + "\n",
+		"other-id":          strings.Replace(line, id, "1123456789abcdef0123456789abcdef", 1),
+		"extra-field":       strings.Replace(line, `}`, `, "error": "internal"}`, 1),
+		"different-spacing": strings.Replace(line, `: `, `:`, 1),
+		"reordered":         `{"operationId": "` + id + `", "phase": "verified"}` + "\n",
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := codec.ClosedTerminal(id, []byte(data))
+			if err == nil || got != updater.Lost(id) {
+				t.Fatalf("malformed terminal = %#v, %v", got, err)
+			}
+		})
+	}
+	for _, invalid := range []string{"", "0123456789abcdef0123456789abcdeF", strings.Repeat("a", 31)} {
+		got, err := codec.ClosedTerminal(invalid, []byte(`{"phase": "verified", "operationId": "`+invalid+`"}`+"\n"))
+		if err == nil || got != updater.Lost(invalid) {
+			t.Fatalf("invalid operation = %#v, %v", got, err)
+		}
+	}
+}
+
+func TestRefusedTerminal(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	const line = `{"phase": "refused", "error": "process_identity", "operationId": "` + id + `"}` + "\n"
+	codec := protocol.JSONCodec{}
+	got, err := codec.RefusedTerminal(id, "process_identity", []byte(line))
+	if err != nil || got != (updater.Outcome{Kind: updater.Refused, Phase: updater.RefusedPhase, Code: "process_identity", OperationID: id}) {
+		t.Fatalf("%#v, %v", got, err)
+	}
+	for name, data := range map[string]string{
+		"empty": "", "cut": strings.TrimSuffix(line, "\n"), "twice": line + line, "prefix": "x" + line,
+		"other phase": strings.Replace(line, "refused", "unknown", 1), "other id": strings.Replace(line, id, "1"+id[1:], 1),
+		"other code": strings.Replace(line, "process_identity", "target_tree", 1), "spacing": strings.Replace(line, ": ", ":", 1),
+	} {
+		if got, err := codec.RefusedTerminal(id, "process_identity", []byte(data)); err == nil || got.Kind != updater.Unknown {
+			t.Errorf("%s: %#v, %v", name, got, err)
+		}
+	}
+	if _, err := codec.RefusedTerminal(id, `a"b`, []byte(strings.Replace(line, "process_identity", `a"b`, 1))); err == nil {
+		t.Error("accepted a malformed code")
+	}
+}
+
+func TestHandoffErrorReadsOneRefusal(t *testing.T) {
+	codec, code := protocol.JSONCodec{}, "process_identity"
+	frame := func(phase string, code *string) []byte {
+		t.Helper()
+		b, err := codec.Handoff(client.HelperHandoffFrame{Schema: "fixture", Phase: phase, Correlation: client.HelperCorrelation{OperationID: "fixture"}, Error: code})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	refused := frame("refused", &code)
+	if got, err := codec.HandoffError(refused); err != nil || got != code {
+		t.Fatal(got, err)
+	}
+	for name, data := range map[string][]byte{
+		"empty": nil, "waiting": frame("waiting_for_exit", nil), "cut": refused[:len(refused)/2], "twice": append(bytes.Clone(refused), refused...),
+		"number":        bytes.Replace(refused, []byte(`"process_identity"`), []byte("7"), 1),
+		"other member":  bytes.Replace(refused, []byte(`"error"`), []byte(`"fault"`), 1),
+		"not UTF-8":     bytes.Replace(refused, []byte("process_identity"), []byte{0xff}, 1),
+		"beyond bounds": bytes.Repeat([]byte(" "), 1<<20),
+	} {
+		if got, err := codec.HandoffError(data); err == nil {
+			t.Errorf("%s: %q", name, got)
 		}
 	}
 }

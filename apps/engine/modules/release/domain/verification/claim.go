@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"regexp"
 
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
@@ -93,9 +94,49 @@ func entryDigest(manifest []byte, entry string) (string, bool) {
 	return digest(hashes[entry])
 }
 
+// ToolDigests requires both scripts to be present once in the same entry
+// list as the engine. Their digests still have to match the measured files.
+func ToolDigests(manifest []byte) (string, string, bool) {
+	const verifier = "update-package.mjs"
+	entries := read(manifest)["entries"]
+	extractor, first := ExtractorDigest(manifest)
+	script, second := entryDigest(manifest, verifier)
+	if !first || !second || !once(entries, extractorEntry) || !once(entries, verifier) {
+		return "", "", false
+	}
+	return extractor, script, true
+}
+
+// Describes is what the build manifest inside an application says of it, if that
+// is the running build. It is only as good as the measurement of the application.
+func Describes(manifest []byte, running release.Build, goos, goarch string) (selection.Manifest, bool) {
+	e := read(manifest)
+	member := func(name string) string { text, _ := e[name].(string); return text }
+	m := selection.Manifest{
+		Product: member("product"), BundleID: member("bundleId"), Version: member("version"), BuildID: member("buildId"),
+		SourceCommit: member("sourceCommit"), SourceTreeDigest: member("sourceTreeDigest"),
+		ArtifactSha256: running.Digest, Platform: goos, Arch: goarch,
+	}
+	return m, running.Digest != "" && running.Version != "" && running.BuildID != "" && m.Version == running.Version && m.BuildID == running.BuildID &&
+		m.Product != "" && m.BundleID != "" && m.SourceCommit != "" && m.SourceTreeDigest != ""
+}
+
+// Binary describes the admitted engine executable.
+type Binary struct {
+	Digest string
+	Size   int64
+}
+
 // CoreClaims binds the engine in the package to the release: the build manifest
 // and the engine's own declaration name the same build, and the same bytes.
 func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
+	_, ok := CoreExecutable(manifest, core, m)
+	return ok
+}
+
+// CoreExecutable returns the executable described by a valid core declaration.
+// The caller must separately verify CoreDigest against the core document bytes.
+func CoreExecutable(manifest, core []byte, m selection.Manifest) (Binary, bool) {
 	e, c := read(manifest), read(core)
 	build, _ := c["build"].(map[string]any)
 	platform, _ := build["platform"].(map[string]any)
@@ -106,7 +147,7 @@ func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
 	binaryDigest, digested := digest(binary["sha256"])
 	_, ledger := digest(e["inputLedgerSha256"])
 	_, listed := digest(hashes[coreEntry])
-	return whole && generation == 4 && e["sourceMode"] == "head-exact" && e["inputExact"] == true && e["dirty"] == false && ledger &&
+	ok := whole && generation == 4 && e["sourceMode"] == "head-exact" && e["inputExact"] == true && e["dirty"] == false && ledger &&
 		e["product"] == m.Product && e["bundleId"] == m.BundleID && e["version"] == m.Version && e["buildId"] == m.BuildID &&
 		e["sourceCommit"] == m.SourceCommit && e["sourceTreeDigest"] == m.SourceTreeDigest &&
 		once(e["entries"], coreEntry) && once(e["entries"], binaryEntry) && embeds(manifest, core) &&
@@ -116,6 +157,10 @@ func CoreClaims(manifest, core []byte, m selection.Manifest) bool {
 		document.Exactly(platform, []string{"goos", "goarch"}) && platform["goos"] == m.Platform && platform["goarch"] == m.Arch &&
 		document.Exactly(binary, []string{"path", "size", "sha256"}) && binary["path"] == binaryEntry &&
 		sized && size >= minBinary && size <= maxBinary && digested && hashes[binaryEntry] == binaryDigest && listed
+	if !ok {
+		return Binary{}, false
+	}
+	return Binary{Digest: binaryDigest, Size: int64(size)}, true
 }
 
 // Measured is whether what was measured in the unpacked bundle is the release. Of

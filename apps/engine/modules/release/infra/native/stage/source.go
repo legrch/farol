@@ -4,6 +4,7 @@ package stage
 
 import (
 	"context"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 
@@ -33,7 +34,7 @@ func (l *local) named() bool {
 
 func (l *local) same(st unix.Stat_t) bool {
 	old := l.original
-	return st.Mode == old.Mode && st.Nlink == 1 && st.Uid == old.Uid && st.Dev == old.Dev && st.Ino == old.Ino &&
+	return st.Mode == old.Mode && st.Nlink == 1 && st.Uid == old.Uid && st.Gid == old.Gid && st.Dev == old.Dev && st.Ino == old.Ino &&
 		st.Size == old.Size && st.Mtim == old.Mtim && st.Ctim == old.Ctim
 }
 
@@ -53,7 +54,7 @@ func (s *Stage) OpenLocal(ctx context.Context, path string, size int64) (client.
 	}
 	real, err := filepath.EvalSymlinks(path)
 	var st unix.Stat_t
-	if err != nil || real != path || unix.Lstat(path, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || int(st.Uid) != os.Getuid() {
+	if err != nil || real != path || unix.Lstat(path, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || int(st.Uid) != os.Geteuid() || st.Mode&0022 != 0 {
 		return nil, invalid
 	}
 	if st.Size != size {
@@ -105,6 +106,45 @@ func (l *local) Close() error {
 	current := l.current()
 	if l.system.close(l.file) != nil || !current || !l.named() {
 		return download.Uncertain(download.ReasonCleanup)
+	}
+	return nil
+}
+
+// CheckLocal verifies a selected archive without creating or changing files.
+func (s *Stage) CheckLocal(ctx context.Context, path string, want download.Archive) error {
+	if s == nil || ctx == nil || !want.Valid() {
+		return download.Refuse(selection.PackageMismatch, download.ReasonVerify)
+	}
+	body, err := s.OpenLocal(ctx, path, want.Size)
+	if err != nil {
+		return err
+	}
+	digest := newDigest()
+	buffer := make([]byte, 64*1024)
+	var size int64
+	for {
+		n, whole, readErr := body.Read(buffer)
+		if readErr != nil {
+			err = readErr
+			break
+		}
+		_, _ = digest.Write(buffer[:n])
+		size += int64(n)
+		if whole {
+			break
+		}
+	}
+	if closeErr := body.Close(); closeErr != nil {
+		return closeErr
+	}
+	if ctx.Err() != nil && err == nil {
+		err = download.Refuse(selection.Interrupted, download.ReasonCancelled)
+	}
+	if err != nil {
+		return err
+	}
+	if mismatch := want.Mismatch(download.Archive{Size: size, SHA256: hex.EncodeToString(digest.Sum(nil))}); mismatch != nil {
+		return mismatch
 	}
 	return nil
 }

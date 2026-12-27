@@ -16,6 +16,7 @@ type Service struct {
 	clock  client.UpdateClock
 	timers client.UpdateTimers
 	gate   release.StateGate
+	keeper client.HelperKeeper
 
 	state rules.State
 	calls uint64
@@ -50,24 +51,24 @@ type issued struct {
 }
 
 // New returns a lifetime that is not initialized. The gate belongs to this
-// service alone.
-func New(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate) *Service {
-	return fromState(rules.New(ports), clock, timers, gate)
+// service alone. Without a keeper no installation reaches the desktop.
+func New(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate, keeper client.HelperKeeper) *Service {
+	return fromState(rules.New(ports), clock, timers, gate, keeper)
 }
 
 // NewOwner creates an updater for the host's fresh generation. Failure to
 // obtain that identity must not grant an unbound command path.
-func NewOwner(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate, generation string) (*Service, error) {
+func NewOwner(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate, keeper client.HelperKeeper, generation string) (*Service, error) {
 	state, ok := rules.NewOwner(ports, generation)
 	if !ok {
 		return nil, ErrUnavailable
 	}
-	return fromState(state, clock, timers, gate), nil
+	return fromState(state, clock, timers, gate, keeper), nil
 }
 
-func fromState(state rules.State, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate) *Service {
+func fromState(state rules.State, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate, keeper client.HelperKeeper) *Service {
 	return &Service{
-		clock: clock, timers: timers, gate: gate,
+		clock: clock, timers: timers, gate: gate, keeper: keeper,
 		state:   state,
 		waiters: map[uint64]map[chan rules.Completion]struct{}{},
 		running: map[rules.CommandKind]uint64{},

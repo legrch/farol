@@ -7256,9 +7256,7 @@
             "reclaim",
             "settle",
             "prepare",
-            "dispatchIntent",
-            "recordSpawn",
-            "withdrawRefusal",
+            "launch",
             "unprepare",
             "sweep"
           ]
@@ -7402,46 +7400,60 @@
         "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }
     },
-    "ReleaseDeliveryDispatchIntent": {
+    "ReleaseDeliveryLaunch": {
       "type": "object",
-      "description": "The exact preparation the desktop admitted for dispatch after its final checks.",
-      "fields": {
-        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
-        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
-        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
-        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ReleaseDeliveryRecordSpawn": {
-      "type": "object",
-      "description": "The exact dispatch and helper process to record.",
+      "description": "The exact preparation to hand to the installer helper, once, after the desktop's final checks.",
       "fields": {
         "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
         "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
         "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
         "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "pid": { "type": "string", "pattern": "^[0-9]+$" },
-        "processStart": {
+        "app": {
           "type": "string",
           "minBytes": 1,
-          "maxBytes": 512,
+          "maxBytes": 16384,
+          "description": "The private image that was captured of the running application."
+        },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "pid": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "The desktop, for whose end the helper waits."
+        },
+        "processStart": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "quit": {
+          "type": "boolean",
+          "description": "Farol stays closed after the installation."
+        },
+        "presentation": {
+          "type": "string",
+          "values": ["sidecar-only"],
           "optional": true
+        },
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "The end of every step, on the clock of this Mac."
         }
       }
     },
-    "ReleaseDeliveryWithdrawRefusal": {
+    "ReleaseDeliveryLaunched": {
       "type": "object",
-      "description": "The exact dispatch refusal to withdraw.",
+      "description": "Only the outcome says whether the desktop may quit or release its admission.",
       "fields": {
-        "slot": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
-        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
-        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "operationId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
-        "record": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "reason": { "type": "string", "minBytes": 1, "maxBytes": 128 },
-        "status": { "type": "text", "values": ["not_started", "refused"] }
+        "outcome": {
+          "type": "string",
+          "values": ["accepted", "blocked", "unknown"],
+          "description": "The helper waits for the desktop to quit; nothing was changed and the update is offered again; neither is established."
+        },
+        "code": { "type": "string", "maxBytes": 128, "optional": true },
+        "reason": { "type": "string", "maxBytes": 128, "optional": true },
+        "record": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true,
+          "description": "The record that offers the update again, for blocked only."
+        }
       }
     },
     "ReleaseDeliveryUnprepare": {

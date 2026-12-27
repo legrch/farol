@@ -17,9 +17,8 @@ import {
   type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
-  type ReleaseDeliveryDispatchIntent,
-  type ReleaseDeliveryRecordSpawn,
-  type ReleaseDeliveryWithdrawRefusal,
+  type ReleaseDeliveryLaunch,
+  type ReleaseDeliveryLaunched,
   type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
   type ReleaseDeliverySwept,
@@ -156,22 +155,12 @@ export class UpdateDelivery {
     return this.run("prepare", { ...asked });
   }
 
-  dispatchIntent(
-    asked: ReleaseDeliveryDispatchIntent,
-  ): Promise<Delivered<ReleaseDeliveryRetained>> {
-    return this.run("dispatchIntent", { ...asked });
-  }
-
-  recordSpawn(
-    asked: ReleaseDeliveryRecordSpawn,
-  ): Promise<Delivered<ReleaseDeliveryRetained>> {
-    return this.run("recordSpawn", { ...asked });
-  }
-
-  withdrawRefusal(
-    asked: ReleaseDeliveryWithdrawRefusal,
-  ): Promise<Delivered<ReleaseDeliveryRetained>> {
-    return this.run("withdrawRefusal", { ...asked });
+  /** Hands the exact preparation to the installer helper, once. Only the outcome
+   * says whether this process may quit or release its admission. */
+  launch(
+    asked: ReleaseDeliveryLaunch,
+  ): Promise<Delivered<ReleaseDeliveryLaunched>> {
+    return this.run("launch", { ...asked } as unknown as Json);
   }
 
   /** Withdraws an exact preparation before launch. */
@@ -313,9 +302,7 @@ const results = {
   discard: "Empty",
   reclaim: "Empty",
   prepare: "ReleaseDeliveryRetained",
-  dispatchIntent: "ReleaseDeliveryRetained",
-  recordSpawn: "ReleaseDeliveryRetained",
-  withdrawRefusal: "ReleaseDeliveryRetained",
+  launch: "ReleaseDeliveryLaunched",
   unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",

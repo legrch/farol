@@ -134,12 +134,18 @@ type fixture struct {
 	gate    *lock
 	clock   *clock
 	timers  *timers
+	keeper  *keeper
 	handed  map[uint64]bool
 }
 
+// keeper is the launcher: gone once it cannot keep a helper.
+type keeper struct{ gone bool }
+
+func (k *keeper) Available() bool { return !k.gone }
+
 func setup(t *testing.T, ports rules.Ports) *fixture {
-	f := &fixture{t: t, gate: &lock{}, clock: &clock{now: 1_000}, timers: &timers{}, handed: map[uint64]bool{}}
-	f.service = New(ports, f.clock, f.timers, f.gate)
+	f := &fixture{t: t, gate: &lock{}, clock: &clock{now: 1_000}, timers: &timers{}, keeper: &keeper{}, handed: map[uint64]bool{}}
+	f.service = New(ports, f.clock, f.timers, f.gate, f.keeper)
 	return f
 }
 

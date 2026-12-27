@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -103,5 +104,81 @@ func TestWhatASignedPackageClaims(t *testing.T) {
 	}
 	if !measured(`,"teamId":"TESTTEAM00"`) || measured("") || measured(`,"teamId":"OTHERTEAM0"`) {
 		t.Error("the measured team is not the one of the release")
+	}
+}
+
+func TestCoreExecutable(t *testing.T) {
+	m := selection.Manifest{Product: "Farol", BundleID: "bundle", Version: "1", BuildID: "build", SourceCommit: "commit", SourceTreeDigest: "tree", Platform: "darwin", Arch: "arm64"}
+	binaryHash := strings.Repeat("a", 64)
+	core := map[string]any{
+		"schema": "farol-core-artifact/1",
+		"build":  map[string]any{"buildId": m.BuildID, "sourceSHA": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "platform": map[string]any{"goos": m.Platform, "goarch": m.Arch}},
+		"binary": map[string]any{"path": "farol-backend", "size": 1234, "sha256": binaryHash},
+	}
+	manifest := map[string]any{
+		"schema": 4, "sourceMode": "head-exact", "inputExact": true, "dirty": false, "inputLedgerSha256": strings.Repeat("b", 64),
+		"product": m.Product, "bundleId": m.BundleID, "version": m.Version, "buildId": m.BuildID, "sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest,
+		"entries": []string{"core-artifact.json", "farol-backend"}, "entrySha256": map[string]any{"core-artifact.json": strings.Repeat("c", 64), "farol-backend": binaryHash}, "core": core,
+	}
+	encode := func(value any) []byte {
+		t.Helper()
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	check := func(t *testing.T, want bool) {
+		t.Helper()
+		manifestBytes, coreBytes := encode(manifest), encode(core)
+		got, ok := CoreExecutable(manifestBytes, coreBytes, m)
+		if ok != want || CoreClaims(manifestBytes, coreBytes, m) != want || (want && got != (Binary{Digest: binaryHash, Size: 1234})) || (!want && got != (Binary{})) {
+			t.Fatalf("CoreExecutable = %+v, %t; want admitted %t", got, ok, want)
+		}
+	}
+	check(t, true)
+	binary := core["binary"].(map[string]any)
+	build := core["build"].(map[string]any)
+	platform := build["platform"].(map[string]any)
+	for _, tc := range []struct {
+		name   string
+		target map[string]any
+		key    string
+		value  any
+	}{
+		{"size", binary, "size", 63}, {"digest", binary, "sha256", strings.Repeat("d", 64)},
+		{"buildId", build, "buildId", "different"}, {"arch", platform, "goarch", "amd64"}, {"dirty", manifest, "dirty", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := tc.target[tc.key]
+			tc.target[tc.key] = tc.value
+			defer func() { tc.target[tc.key] = old }()
+			check(t, false)
+		})
+	}
+}
+
+func TestDescribesOnlyTheRunningBuild(t *testing.T) {
+	running := release.Build{Version: "0.5.35", BuildID: strings.Repeat("a", 64), Digest: strings.Repeat("d", 64)}
+	whole := map[string]any{"product": "Farol", "bundleId": "io.github.legrch.farol", "version": running.Version, "buildId": running.BuildID,
+		"sourceCommit": strings.Repeat("c", 40), "sourceTreeDigest": strings.Repeat("e", 64)}
+	bytesOf := func(m map[string]any) []byte { data, _ := json.Marshal(m); return data }
+	if m, ok := Describes(bytesOf(whole), running, "darwin", "arm64"); !ok || m.ArtifactSha256 != running.Digest || m.BuildID != running.BuildID || m.Version != running.Version || m.Platform != "darwin" || m.Arch != "arm64" {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	for name := range whole {
+		for _, value := range []any{nil, 7, "", "other"} {
+			changed := maps.Clone(whole)
+			changed[name] = value
+			identity := name == "version" || name == "buildId"
+			if _, ok := Describes(bytesOf(changed), running, "darwin", "arm64"); ok && (value != "other" || identity) {
+				t.Errorf("%s = %v describes the build", name, value)
+			}
+		}
+	}
+	for _, other := range []release.Build{{}, {Version: running.Version, BuildID: running.BuildID}, {Version: "0.5.36", BuildID: running.BuildID, Digest: running.Digest}} {
+		if _, ok := Describes(bytesOf(whole), other, "darwin", "arm64"); ok {
+			t.Errorf("describes %+v", other)
+		}
 	}
 }

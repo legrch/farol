@@ -384,3 +384,118 @@ func (s *Service) ConfirmClosed(ctx context.Context, query ConfirmClosedQuery) (
 	}
 	return &ConfirmClosedResult{Continuation: append([]byte(nil), data...)}, nil
 }
+
+type closedCodec interface {
+	ContinueEncoder
+	ClosedTerminal(string, []byte) (updaterdomain.Outcome, error)
+}
+
+// BindClosed requires both continuation and terminal framing before launch.
+func (b Binder) BindClosed(ctx context.Context, input []byte) (capability.ClosedProtocol, error) {
+	if _, ok := b.Codec.(closedCodec); !ok {
+		return nil, internal()
+	}
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec})
+	if err != nil || s == nil {
+		return nil, err
+	}
+	return bound{service: s}, nil
+}
+
+func (b bound) ConfirmClosed(ctx context.Context, ack []byte) ([]byte, error) {
+	result, err := b.service.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: ack})
+	if err != nil {
+		return nil, err
+	}
+	return result.Continuation, nil
+}
+
+func (b bound) Terminal(ctx context.Context, data []byte) (updaterdomain.Outcome, error) {
+	if err := b.service.ready(ctx); err != nil {
+		return updaterdomain.Outcome{}, err
+	}
+	codec, ok := b.service.codec.(closedCodec)
+	if !ok || len(data) == 0 || len(data) > 4096 {
+		return updaterdomain.Outcome{}, internal()
+	}
+	return codec.ClosedTerminal(b.service.request.OperationID, append([]byte(nil), data...))
+}
+
+type liveCodec interface {
+	HandoffError([]byte) (string, error)
+	RefusedTerminal(operationID, code string, data []byte) (updaterdomain.Outcome, error)
+}
+
+// BindLive requires a request of a running desktop and the frames of a refusal.
+func (b Binder) BindLive(ctx context.Context, input []byte) (capability.LiveProtocol, error) {
+	if _, ok := b.Codec.(liveCodec); !ok {
+		return nil, internal()
+	}
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec})
+	if err != nil || s == nil {
+		return nil, err
+	}
+	if s.request.Action != "apply" || s.request.Predecessor != nil || s.request.LeaseIdentity != nil {
+		return nil, failure("input")
+	}
+	return bound{service: s}, nil
+}
+
+type ConfirmLiveQuery struct{ Frame []byte }
+
+// ConfirmLiveResult carries the code of a refusal; without one the helper waits.
+type ConfirmLiveResult struct{ Code string }
+
+// ConfirmLive compares the complete EOF-sealed ACK with the frames that the
+// helper builds for this request. The code of a refusal is taken from the ACK,
+// and the whole frame with that code still has to be the same.
+func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*ConfirmLiveResult, error) {
+	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	codec, ok := s.codec.(liveCodec)
+	if !ok {
+		return nil, internal()
+	}
+	if len(query.Frame) == 0 || len(query.Frame) > 4096 {
+		return nil, failure("handoff_size")
+	}
+	waiting, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: WaitingForExit})
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(waiting.Frame, query.Frame) {
+		return &ConfirmLiveResult{}, nil
+	}
+	code, err := codec.HandoffError(append([]byte(nil), query.Frame...))
+	if err != nil || !validCode(code) {
+		return nil, failure("handoff_identity")
+	}
+	refused, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: Refused, Code: &code})
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(refused.Frame, query.Frame) {
+		return nil, failure("handoff_identity")
+	}
+	return &ConfirmLiveResult{Code: code}, nil
+}
+
+func (b bound) ConfirmLive(ctx context.Context, ack []byte) (string, error) {
+	result, err := b.service.ConfirmLive(ctx, ConfirmLiveQuery{Frame: ack})
+	if err != nil {
+		return "", err
+	}
+	return result.Code, nil
+}
+
+func (b bound) Refusal(ctx context.Context, code string, data []byte) (updaterdomain.Outcome, error) {
+	if err := b.service.ready(ctx); err != nil {
+		return updaterdomain.Outcome{}, err
+	}
+	codec, ok := b.service.codec.(liveCodec)
+	if !ok || !validCode(code) || len(data) == 0 || len(data) > 4096 {
+		return updaterdomain.Outcome{}, internal()
+	}
+	return codec.RefusedTerminal(b.service.request.OperationID, code, append([]byte(nil), data...))
+}

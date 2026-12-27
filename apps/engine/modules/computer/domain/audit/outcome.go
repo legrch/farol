@@ -37,6 +37,9 @@ var outcomes = func() map[string]string {
 	return all
 }()
 
+// Known says that a word is one of the closed vocabulary.
+func Known(word string) bool { return outcomes[word] != "" }
+
 // verdict is how one operation ended and the code that says so, "" for none.
 type verdict struct{ outcome, code string }
 

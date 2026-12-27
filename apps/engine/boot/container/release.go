@@ -6,11 +6,22 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
 	"time"
 
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	computercap "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
@@ -32,9 +43,12 @@ import (
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
+	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
+	handoffnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
@@ -45,8 +59,10 @@ import (
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // releaseArea is what Release's commands and serve's update methods are built
@@ -55,6 +71,21 @@ type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
 	updateAdapter  assembly.Once[*updatedesktop.Adapter]
 	bringing       assembly.Once[*deliverydesktop.Adapter]
+	// helpers is the launcher's side of a helper's life; only serve has one.
+	helpers *desktoplauncher.Channel
+}
+
+// updateOwners is what serve keeps of updates from its first step on. helpers is
+// how the desktop launcher keeps an installer helper alive.
+type updateOwners struct {
+	updates *installedUpdates
+	helpers *desktoplauncher.Channel
+}
+
+// inheritedOwners takes the launcher's pipes over before serve starts any child:
+// one that inherited them would keep them open.
+func inheritedOwners(lifetime [2]int) updateOwners {
+	return updateOwners{helpers: desktoplauncher.Inherited(lifetime)}
 }
 
 // ReleaseLauncher is the role of the desktop launcher command.
@@ -62,6 +93,74 @@ func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher(
 
 // ReleaseClosedHelper is the role of the closed updater helper.
 func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
+
+// ReleaseInitiator wires the explicit local entry without opening serve,
+// creating a store or taking a lock at composition time.
+func ReleaseInitiator(markerSHA256 string) *updaternative.Initiator {
+	return updaternative.NewInitiator(markerSHA256, func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
+		return accessrepo.ClaimExisting(ctx, computer)
+	}, recoverynative.RefusePending, ReleaseWorkReadersFor, ReleaseDrain)
+}
+
+// ReleaseDrain excludes MCP sessions and Computer mutations under the
+// caller's existing profile claim. It never starts a replacement session.
+func ReleaseDrain(ctx context.Context, state string, current func() error) (updaternative.ComputerDrain, error) {
+	root := computerAuthority(state)
+	members, err := lifecyclerepo.New(root)
+	if err != nil {
+		return nil, err
+	}
+	claim, err := members.ClaimClosed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var fence *fencerepo.Drain
+	held, err := lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
+		files, err := fencerepo.ForClosedDrain(root, current, check)
+		if err != nil {
+			return nil, err
+		}
+		fence = files
+		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &releaseExclusion{Closed: held, lifetime: claim, fence: fence}, nil
+}
+
+// Closed owns the claim and releases it after the execution drain. Boot
+// lends the same lock to the one child without passing a file into app.
+type releaseExclusion struct {
+	*lifecyclesvc.Closed
+	lifetime *lifecyclerepo.Claim
+	fence    *fencerepo.Drain
+}
+
+func (h *releaseExclusion) MutationDirectory(ctx context.Context) (*os.File, error) {
+	return h.fence.MutationDirectory(ctx, h.Check)
+}
+
+func (h *releaseExclusion) Duplicate() (*os.File, error) { return h.lifetime.Duplicate() }
+
+// ReleaseWorkReaders composes only the pure decoders of the saved records.
+func ReleaseWorkReaders() handoffnative.WorkReaders {
+	return handoffnative.WorkReaders{
+		Settings: settingssvc.InspectOffline,
+		Tasks:    registryrepo.InspectOffline,
+		Journal:  operationrepo.InspectOffline,
+	}
+}
+
+// ReleaseWorkReadersFor binds every present settings observation to the
+// Computer named by the retained desktop marker, both before and after drain.
+func ReleaseWorkReadersFor(computerID string) handoffnative.WorkReaders {
+	readers := ReleaseWorkReaders()
+	readers.Settings = func(raw []byte) (*int64, error) {
+		return settingssvc.InspectOfflineFor(raw, computerID)
+	}
+	return readers
+}
 
 // ReleaseOwnedHelper accepts only a transferred installation slot.
 func ReleaseOwnedHelper() updatercommand.OwnedDependencies {
@@ -135,7 +234,7 @@ func (a *releaseArea) images() *imagect.Contract {
 // the desktop opens it, so this opens and starts nothing.
 func (a *releaseArea) updates() *updatedesktop.Adapter {
 	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
-		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
+		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers})
 	})
 }
 
@@ -145,16 +244,87 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 // holds the claim of the profile.
 func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 	return a.bringing.Get(func() *deliverydesktop.Adapter {
-		archives, image := stagenative.New(), verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
-		packages := verificationnative.New(archives, image.Tools)
-		github, disk := hostclient.New(), deliveryrepo.New()
-		return deliverydesktop.New(deliverysvc.New(deliverysvc.Dependencies{
-			Search:   search.Searches{Service: search.New(github, signature.Pinned())},
-			Archives: download.Archives{Service: download.New(github, archives)},
-			Local:    download.NewLocal(archives), Fresh: disk,
-			Packages: verify.Packages{Service: verify.New(packages)},
-			Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
-		}), sweepsvc.New(sweepnative.New()))
+		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
+		service := composeDelivery(image, hostclient.New())
+		service.Live = deliverysvc.Live{
+			Process:   func() client.LiveProcess { return updaternative.NewLiveProcess(image) },
+			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
+			Encode:    inputnative.EncodeLive, Account: updaternative.Account{}, Lifetime: a.helpers, Clock: updaternative.Clock{},
+		}
+		return deliverydesktop.New(service, sweepsvc.New(sweepnative.New()))
+	})
+}
+
+// ReleaseOffline wires only the borrowed owners and the independently
+// selected private tools. There is no browser, network client or sweep.
+func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.Offline {
+	owners := backup.Owners()
+	return deliverysvc.Offline{
+		Service: composeDelivery(target, hostclient.Offline{}),
+		Owner:   owners, Work: owners.SavedWork, Backup: backup,
+	}
+}
+
+// ReleaseClosedInstallation wires an already selected legacy installation.
+// Account lookup, package borrowing and the original profile claim remain
+// deferred until this explicit command receives all five descriptors.
+func ReleaseClosedInstallation(buildID string) updatercommand.InstallationDependencies {
+	return updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(ctx context.Context, binding profile.Binding, request updaterdomain.Installation, files updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
+		loan, err := updaternative.LegacyPackageLoan(ctx, updaternative.PackageFiles{
+			Binding: binding, Selection: request.Selection, RecoveryID: request.RecoveryID,
+			Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery,
+		})
+		if err != nil {
+			return deliverysvc.Installation{}, err
+		}
+		return ReleaseInstallation(buildID, request, loan), nil
+	})
+}
+
+// ReleaseInstallation borrows the same trusted selection for one command.
+// All claims and I/O are deferred until the local route has been consumed.
+func ReleaseInstallation(buildID string, request updaterdomain.Installation, loan updaternative.PackageLoan) deliverysvc.Installation {
+	borrow := loan.Bind(buildID)
+	initiator := ReleaseInitiator(request.ProfileMarkerSHA256)
+	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
+		return borrow(ctx, manifest, func(pkg updaternative.LocalPackage) error {
+			return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
+				return run(active, ReleaseLocalUpdate(target, backup))
+			})
+		})
+	}}
+}
+
+// ReleaseLocalUpdate composes the offline local owner and its owned handoff.
+func ReleaseLocalUpdate(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.LocalUpdate {
+	process := updaternative.NewOwnedProcess(target)
+	parser := input.NewRequests(inputnative.JSONDecoder{})
+	return deliverysvc.LocalUpdate{
+		Offline: ReleaseOffline(target, backup),
+		Encode:  inputnative.EncodeClosed,
+		Parser:  parser,
+		Transfer: updaterapp.Transfer{
+			Protocols: protocol.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}},
+			Exchange:  backup.Owners().Sender(process), Process: process,
+		},
+	}
+}
+
+func composeDelivery(image interface {
+	client.DeliveryImage
+	Tools(context.Context) (verificationnative.Tools, error)
+}, source interface {
+	client.ReleaseReader
+	client.ArchiveSource
+}) *deliverysvc.Service {
+	archives, disk := stagenative.New(), deliveryrepo.New()
+	packages := verificationnative.New(archives, image.Tools)
+	return deliverysvc.New(deliverysvc.Dependencies{
+		Search:   search.Searches{Service: search.New(source, signature.Pinned())},
+		Archives: download.Archives{Service: download.New(source, archives)},
+		Local:    download.NewLocal(archives), Fresh: disk,
+		Packages: verify.Packages{Service: verify.New(packages)},
+		Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
 	})
 }
 
@@ -176,7 +346,8 @@ func (u *installedUpdates) methods() map[string]envelope.Method {
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then
-// stops what was being brought in: no child of it outlives the core.
+// stops what was being brought in: no child of it outlives the core but an
+// installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
 	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
 }

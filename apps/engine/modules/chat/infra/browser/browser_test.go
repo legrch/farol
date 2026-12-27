@@ -46,6 +46,10 @@ func (e *exchangeFixture) Exchange(ctx context.Context, c bridge.Command) (bridg
 	if e.hook != nil {
 		return e.hook(ctx, c)
 	}
+	return e.answer(c)
+}
+
+func (e *exchangeFixture) answer(c bridge.Command) (bridge.Reply, error) {
 	switch r := c.(type) {
 	case bridge.PrepareCommand:
 		cid := "conversation"
@@ -418,16 +422,20 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 	}
 }
 
-type journalFixture struct{ revision uint64 }
+type journalFixture struct {
+	revision uint64
+	last     repo.JournalEntry
+}
 
 func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
 	return &repo.JournalHead{Scope: s}, nil
 }
 func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
-	if w.PreviousRevision != j.revision {
+	// A cancel may take the place of the pending entry written last.
+	if replaces := w.Entry.Kind == "cancel" && w.Revision == j.revision; w.PreviousRevision != j.revision && !replaces {
 		return nil, errors.New("fixture revision")
 	}
-	j.revision = w.Revision
+	j.revision, j.last = w.Revision, w.Entry
 	return &repo.JournalReceipt{Write: w}, nil
 }
 
@@ -446,12 +454,18 @@ func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *result
 	t.Helper()
 	a, e, _ := adapterFixture(t)
 	retained := &resultFixture{}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &journalFixture{}, Browser: a, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, i := ownerOver(t, a, &journalFixture{}, retained)
+	return s, e, retained, i
+}
+
+func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Service, capability.ConversationInput) {
+	t.Helper()
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: written, Browser: b, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := capability.ConversationInput{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
-	return s, e, retained, i
+	return s, i
 }
 func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *testing.T) {
 	for _, lost := range []bool{false, true} {
@@ -529,6 +543,99 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 			}
 			if sends != 2 || r.calls != 2 {
 				t.Fatal("actual owner journey not exercised")
+			}
+		})
+	}
+}
+
+// lateBrowser is the actual adapter with a clock that passes the deadline once a
+// verification was accepted.
+type lateBrowser struct {
+	*Adapter
+	verified func()
+}
+
+func (b lateBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+	proof, err := b.Adapter.VerifySend(r)
+	b.verified()
+	return proof, err
+}
+
+// A command whose time was over before its Exchange was given to nobody: its turn
+// ends as not sent and leaves no fence. Time that is over after the Exchange was
+// invoked proves nothing.
+func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
+	for _, moment := range []string{"prepare", "verify", "send", "after-send"} {
+		t.Run(moment, func(t *testing.T) {
+			ctx := context.Background()
+			a, e, clock := adapterFixture(t)
+			expire := func() { clock.now = deadline }
+			late := lateBrowser{a, func() {
+				if moment == "send" {
+					expire()
+				}
+			}}
+			written := &journalFixture{}
+			s, i := ownerOver(t, late, written, &resultFixture{})
+			c, err := createOn(s, ctx, i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if moment == "prepare" {
+				expire()
+				out, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+				if err != lifecycle.Unavailable || out == nil || out.Withdrawn != i.Binding || len(e.calls) != 0 {
+					t.Fatal(out, err, len(e.calls))
+				}
+				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
+					t.Fatal(result, err)
+				}
+				// Its page is free for the next turn.
+				clock.now = 10
+				i.Binding.TaskID, i.Binding.TurnID, i.Binding.OperationID = "task-2", "turn-2", "operation-2"
+				if _, err := createOn(s, ctx, i); err != nil {
+					t.Fatal(err)
+				}
+				if next, err := prepareOn(s, ctx, deadline); err != nil || next.Lease.SlotOrdinal != 1 || next.Lease.Identity.TaskID != "task-2" {
+					t.Fatal(next, err)
+				}
+				return
+			}
+			if _, err := prepareOn(s, ctx, deadline); err != nil {
+				t.Fatal(err)
+			}
+			wantErr, wantCode, wantCalls, wantSends := error(lifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
+			switch moment {
+			case "verify":
+				expire()
+				wantCalls = 1
+			case "after-send":
+				wantErr, wantCode, wantCalls, wantSends = nil, "SEND_OUTCOME_UNKNOWN", 3, 1
+				answer := e.answer
+				e.hook = func(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
+					if _, ok := command.(bridge.SendCommand); ok {
+						expire()
+					}
+					return answer(command)
+				}
+			}
+			for n := 0; n < 2; n++ {
+				if err := c.Send(ctx, deadline); n == 0 && err != wantErr || n == 1 && err == nil {
+					t.Fatal(n, err)
+				}
+				sends := 0
+				for _, command := range e.calls {
+					if _, ok := command.(bridge.SendCommand); ok {
+						sends++
+					}
+				}
+				if len(e.calls) != wantCalls || sends != wantSends {
+					t.Fatal("exchanges", len(e.calls), sends)
+				}
+			}
+			result, err := c.Result(ctx)
+			if err != nil || result.Code != wantCode || written.last.Kind != "send-settled" || written.last.After.Result.Code != wantCode {
+				t.Fatal(result, err, written.last)
 			}
 		})
 	}

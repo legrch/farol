@@ -74,6 +74,20 @@ func verifySlot(r *runner) error {
 	})
 }
 
+// Retain holds the same open description through the initiator's final checks.
+// The retained owner cannot be lent or retained again, and never extends the
+// original deadline. Close releases only its own duplicate.
+func (s *Slot) Retain(ctx context.Context) (*Slot, error) {
+	if s == nil {
+		return nil, refusal("lock_input")
+	}
+	held, err := s.lease.retain(ctx, verifySlot)
+	if err != nil {
+		return nil, err
+	}
+	return &Slot{lease: *held}, nil
+}
+
 func (s *Slot) Verify(ctx context.Context) error {
 	if s == nil {
 		return refusal("lock_input")

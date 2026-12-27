@@ -1,0 +1,510 @@
+{
+  "input": [
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "clientInfo": { "name": "golden", "version": "1" }
+        }
+      }
+    },
+    { "line": { "jsonrpc": "2.0", "method": "notifications/initialized" } },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_write",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "write-1",
+            "content": "x",
+            "expectedSha256": null
+          }
+        }
+      }
+    },
+    {
+      "line": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "computer_workspace_remove",
+          "arguments": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "operationId": "remove-1",
+            "expectedSha256": "<RUN:a:64>"
+          }
+        }
+      }
+    },
+    { "do": "end stdin" }
+  ],
+  "socket": [
+    {
+      "from": "server",
+      "frame": {
+        "binding": {
+          "buildId": "build",
+          "profileId": "profile",
+          "backendGeneration": "backend",
+          "runtimeId": "runtime",
+          "connectorGeneration": "1"
+        },
+        "token": "<TOKEN>"
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "buildId": "build",
+        "profileId": "profile",
+        "backendGeneration": "backend",
+        "runtimeId": "runtime",
+        "connectorGeneration": "1"
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_1>",
+        "method": "core.handshake",
+        "params": {
+          "body": {
+            "protocolMajor": 2,
+            "protocolMinor": 0,
+            "buildId": "build",
+            "profileId": "profile"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_1>",
+        "result": {
+          "requestId": "<WIRE_1>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {
+            "protocolMajor": 2,
+            "protocolMinor": 0,
+            "maxFrameBytes": 1048576,
+            "buildId": "build",
+            "profileId": "profile",
+            "backendGeneration": "backend",
+            "capabilities": [
+              "operation.log.append",
+              "operation.log.labels",
+              "operation.log.flush",
+              "computer.workspace.write",
+              "computer.workspace.edit",
+              "computer.workspace.mutation.read",
+              "computer.workspace.remove",
+              "computer.process.start",
+              "computer.process.read",
+              "computer.process.cancel",
+              "computer.connector.verification",
+              "operation.log.lookup",
+              "task.codex.selected.read",
+              "task.handoff.catalogue",
+              "task.handoff.list",
+              "task.handoff.status",
+              "task.handoff.result",
+              "task.handoff.operation",
+              "task.handoff.create",
+              "task.handoff.message",
+              "task.handoff.continue",
+              "task.handoff.stop"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_2>",
+        "method": "computer.member.join",
+        "params": {
+          "body": { "digest": "<LAUNCH_SHA256>" },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_2>",
+        "result": {
+          "requestId": "<WIRE_2>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {}
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_3>",
+        "method": "operation.log.labels",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_3>",
+        "result": {
+          "requestId": "<WIRE_3>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {
+            "workspaces": [{ "id": "workspace", "label": "Synthetic project" }],
+            "saved": true
+          }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_4>",
+        "method": "computer.member.observe",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_5>",
+        "method": "computer.workspace.write",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "content": "x",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_1>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_5>",
+        "result": {
+          "requestId": "<WIRE_5>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1",
+          "status": "refused",
+          "code": "AUTHORITY_CAPABILITY_DENIED",
+          "refusalReason": "workspace_read_only"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_6>",
+        "method": "operation.log.labels",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_6>",
+        "result": {
+          "requestId": "<WIRE_6>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {
+            "workspaces": [{ "id": "workspace", "label": "Synthetic project" }],
+            "saved": true
+          }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_7>",
+        "method": "computer.workspace.remove",
+        "params": {
+          "body": {
+            "workspaceId": "workspace",
+            "relativePath": "a.ts",
+            "expectedSHA256": "<RUN:a:64>",
+            "execution": {
+              "ownerId": "owner",
+              "sessionId": "session",
+              "taskId": "task",
+              "taskEpoch": "1",
+              "participantId": "participant",
+              "turnId": "turn",
+              "generation": "1"
+            },
+            "callId": "<UUID_2>"
+          },
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_7>",
+        "result": {
+          "requestId": "<WIRE_7>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1",
+          "status": "refused",
+          "code": "AUTHORITY_CAPABILITY_DENIED",
+          "refusalReason": "workspace_read_only"
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_8>",
+        "method": "operation.log.labels",
+        "params": {
+          "body": {},
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_8>",
+        "result": {
+          "requestId": "<WIRE_8>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {
+            "workspaces": [{ "id": "workspace", "label": "Synthetic project" }],
+            "saved": true
+          }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_9>",
+        "method": "operation.log.flush",
+        "params": {
+          "body": { "writer": "<TIME>-<UUID_3>", "closing": true },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_9>",
+        "result": {
+          "requestId": "<WIRE_9>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": { "saved": true, "drained": true }
+        }
+      }
+    },
+    {
+      "from": "server",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_10>",
+        "method": "computer.member.leave",
+        "params": {
+          "body": { "effectsUnresolved": false },
+          "context": { "profileId": "profile", "backendGeneration": "backend" }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": "<WIRE_10>",
+        "result": {
+          "requestId": "<WIRE_10>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "status": "ok",
+          "data": {}
+        }
+      }
+    }
+  ],
+  "log": [
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_write",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_4>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_write",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": {
+            "code": "AUTHORITY_CAPABILITY_DENIED",
+            "status": "refused"
+          }
+        },
+        "lifecycle": { "id": "<UUID_4>", "phase": "observed" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_remove",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "stated": { "outcome": "pending", "code": null },
+        "lifecycle": { "id": "<UUID_5>", "phase": "started" }
+      }
+    },
+    {
+      "workspaceId": "workspace",
+      "event": {
+        "source": "ChatGPT",
+        "kind": "computer_workspace_remove",
+        "target": { "relativePath": "a.ts" },
+        "at": "<TIME>",
+        "durationMs": "<DURATION>",
+        "answered": {
+          "value": {
+            "code": "AUTHORITY_CAPABILITY_DENIED",
+            "status": "refused"
+          }
+        },
+        "lifecycle": { "id": "<UUID_5>", "phase": "observed" }
+      }
+    }
+  ],
+  "output": [
+    {
+      "result": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": { "tools": { "listChanged": true } },
+        "serverInfo": { "name": "farol-computer", "version": "0.1.0-preview.0" }
+      },
+      "jsonrpc": "2.0",
+      "id": 1
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_1>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"write-1\",\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"retry\":\"never\",\"refusalReason\":\"workspace_read_only\",\"message\":\"This call wrote nothing. Workspace Synthetic project is Read only. If writing is needed, the owner can enable Setup → Workspaces → Synthetic project → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_1>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "write-1",
+          "code": "AUTHORITY_CAPABILITY_DENIED",
+          "retry": "never",
+          "refusalReason": "workspace_read_only",
+          "message": "This call wrote nothing. Workspace Synthetic project is Read only. If writing is needed, the owner can enable Setup → Workspaces → Synthetic project → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 2
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"refused\",\"requestId\":\"<UUID_2>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"remove-1\",\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"retry\":\"never\",\"refusalReason\":\"workspace_read_only\",\"message\":\"This call removed nothing. Workspace Synthetic project is Read only. If writing is needed, the owner can enable Setup → Workspaces → Synthetic project → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "refused",
+          "requestId": "<UUID_2>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "remove-1",
+          "code": "AUTHORITY_CAPABILITY_DENIED",
+          "retry": "never",
+          "refusalReason": "workspace_read_only",
+          "message": "This call removed nothing. Workspace Synthetic project is Read only. If writing is needed, the owner can enable Setup → Workspaces → Synthetic project → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 3
+    }
+  ],
+  "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",
+  "exit": { "code": 0, "signal": null }
+}

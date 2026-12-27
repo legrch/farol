@@ -98,3 +98,64 @@ type UpdaterCustody interface {
 	// Self is this process and a probe bound to it.
 	Self() (int, UpdaterProbe, error)
 }
+
+// OwnedExchange lends the promotion and installation locks to one measured
+// child. Inspect runs under both original deadlines before any launch.
+// Before runs after the start but before the first request byte.
+// Confirm receives the same child and its EOF-sealed ACK. Success proves
+// continuation was written and closed, never that the helper exited.
+type OwnedExchange interface {
+	Exchange(ctx context.Context, request []byte, lease release.HelperIdentity, target release.Build,
+		inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
+		confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error
+}
+
+// ClosedProcess reports only the original child, after both exit and stdout
+// EOF. A deadline must not trigger termination, a second wait or another start.
+type ClosedProcess interface {
+	WaitClosed(context.Context, release.HelperSelfIdentity) (ClosedExit, error)
+}
+
+type ClosedExit struct {
+	Helper release.HelperSelfIdentity
+	Code   *int
+	Signal string
+	Output []byte
+}
+
+// LiveProcess is one attempt to hand a request to the live helper of the build
+// that runs now. An updater.NotStarted error proves that no process ever ran;
+// after any other failure the outcome is unknown.
+type LiveProcess interface {
+	// Exchange starts at most one helper, sends it the request and returns the
+	// acknowledgement, which is complete up to the end of its channel. Inspect runs
+	// once the image was measured, right before the start. Named runs at once after
+	// the start with the process ID, also when the context has just ended. Before
+	// runs once the process start was measured. No byte of the request is sent
+	// unless all of them succeed. No failure and no cancelled context ends the
+	// helper.
+	Exchange(ctx context.Context, request []byte, running release.Build, inspect func(context.Context) error, named func(pid int64) error,
+		before func(context.Context, release.HelperSelfIdentity) error) ([]byte, error)
+	// WaitClosed reports the exit of that helper, after its executable was
+	// measured again.
+	ClosedProcess
+	// Close releases the image of the helper. The helper itself goes on.
+	Close() error
+}
+
+// HelperKeeper says whether the launcher could keep a helper now.
+type HelperKeeper interface{ Available() bool }
+
+// HelperLifetime keeps what outlives the desktop, its launcher, for the helper:
+// macOS may otherwise end the helper together with the application that quits.
+type HelperLifetime interface {
+	HelperKeeper
+	// Retain returns once the launcher confirmed this very helper.
+	Retain(context.Context, release.HelperRequest, release.HelperSelfIdentity) error
+}
+
+// HelperAccount is the home directory of the account that runs this process,
+// from the account database and never from the environment.
+type HelperAccount interface {
+	Home(context.Context) (string, error)
+}

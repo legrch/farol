@@ -100,8 +100,6 @@ function fixture(
       captured = options;
       return updater as unknown as InstalledUpdateOwner;
     }),
-    createHelperLifetime: () =>
-      ({}) as ReturnType<InstalledUpdateHostPorts["createHelperLifetime"]>,
     operations: () => ({ record: vi.fn() }),
     userData: () => "/scripted/state",
     codexConfig: () => "/scripted/home/.codex/config.toml",

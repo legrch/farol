@@ -26,7 +26,7 @@ const corpus = JSON.parse(
     new URL("../fixtures/live-task-registry-corpus.json", import.meta.url),
     "utf8",
   ),
-) as { cases: Case[] };
+) as { cases: Case[]; offline: Case[] };
 
 const roots: string[] = [];
 
@@ -77,10 +77,11 @@ describe("live-tasks.json corpus", () => {
     );
   });
 
-  it.each(corpus.cases.map((value) => [value.name, value] as const))(
-    "%s",
-    async (_name, value) => {
-      expect(await read(value)).toEqual(value.obligations);
-    },
-  );
+  it.each(
+    [...corpus.cases, ...corpus.offline].map(
+      (value) => [value.name, value] as const,
+    ),
+  )("%s", async (_name, value) => {
+    expect(await read(value)).toEqual(value.obligations);
+  });
 });

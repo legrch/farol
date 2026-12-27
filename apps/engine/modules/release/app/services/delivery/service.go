@@ -41,6 +41,8 @@ type Dependencies struct {
 	ID        func() string
 	// Pin is the publisher of this build.
 	Pin signature.Pin
+	// Live is what Launch needs beside that. Without it nothing is launched.
+	Live Live
 }
 
 // Service brings updates in.
@@ -55,6 +57,9 @@ type Service struct {
 	// owner is held by the serialized filesystem command, even when its
 	// caller has stopped waiting for an answer.
 	owner repo.DeliveryOwner
+	// spanned is the root that one command holds over all of its steps, empty
+	// where every step claims it for itself.
+	spanned string
 }
 
 type opened struct {

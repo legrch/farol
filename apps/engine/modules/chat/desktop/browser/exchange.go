@@ -6,6 +6,8 @@ package browser
 import (
 	"context"
 	"errors"
+	"sync"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -28,6 +30,19 @@ var (
 // liveCalls bounds the reciprocal calls one exchange retains.
 const liveCalls = 8
 
+// attachWindow is how long a command waits for the first poll of this lifetime.
+// The desktop writes its first poll to the pipe ahead of its first chat command,
+// so only the order in which the engine takes up the two can differ. The
+// command's own deadline bounds the wait as well.
+const attachWindow = 2 * time.Second
+
+// unsent is the reason a command was never handed out, which proves that it had
+// no effect.
+type unsent struct{ error }
+
+func (e unsent) Unwrap() error      { return e.error }
+func (unsent) Is(target error) bool { return target == client.ErrNotHandedOut }
+
 // Exchange is transport correlation for one inherited host pipe, not a
 // scheduler or turn owner. It retains at most eight one-shot reciprocal calls.
 // Memory is bounded by those live calls only: a settled call leaves the queue
@@ -42,6 +57,9 @@ type Exchange struct {
 	// the desktop.
 	pipe context.Context
 	end  context.CancelFunc
+	// attached is closed by the first poll: until then no desktop drives a page.
+	attached chan struct{}
+	attach   sync.Once
 }
 
 var _ client.Exchange = (*Exchange)(nil)
@@ -56,7 +74,7 @@ func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 		end()
 		return nil, errExchangeInvalid
 	}
-	return &Exchange{ctx: ctx, peer: peer, queue: queue, pipe: pipe, end: end}, nil
+	return &Exchange{ctx: ctx, peer: peer, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
 }
 
 // Disconnect is the end of the pipe to the desktop. Every wait for the page ends
@@ -82,7 +100,49 @@ func (b *Exchange) QuiescePolling() error {
 // State observes the underlying queue. It grants no custody of any call.
 func (b *Exchange) State() exchange.State { return b.queue.State() }
 
+// Exchange hands command out at most once and waits for its answer. An error that
+// is client.ErrNotHandedOut proves that no poll was given the command; after any
+// other error it may have run.
 func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
+	call, err := b.submit(ctx, command)
+	if err != nil {
+		return nil, unsent{err}
+	}
+	defer call.Release()
+	if !b.awaitPeer(call) && call.Withdraw() {
+		return nil, unsent{errExchangeUnavailable}
+	}
+	reply, err := call.Wait()
+	if err == nil {
+		return reply, nil
+	}
+	// A deadline, or an answer that was read and refused, keeps its own error.
+	if errors.Is(err, context.Canceled) && b.gone() {
+		err = client.ErrPageGone
+	}
+	if call.Withdraw() {
+		return nil, unsent{err}
+	}
+	return nil, err
+}
+
+// awaitPeer reports whether the call is to be waited for: a desktop has polled,
+// or the call ended first. It is false once the window passed without a poll.
+func (b *Exchange) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
+	window := time.NewTimer(attachWindow)
+	defer window.Stop()
+	select {
+	case <-b.attached:
+	case <-call.Done():
+	case <-b.pipe.Done():
+	case <-window.C:
+		return false
+	}
+	return true
+}
+
+// submit queues command. Its every error precedes the queue.
+func (b *Exchange) submit(ctx context.Context, command bridge.Command) (*exchange.Call[bridge.Reply], error) {
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
 		return nil, errExchangeUnavailable
 	}
@@ -109,13 +169,7 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 	if err != nil {
 		return nil, submitError(err)
 	}
-	defer call.Release()
-	reply, err := call.Wait()
-	// A deadline, or an answer that was read and refused, keeps its own error.
-	if errors.Is(err, context.Canceled) && b.gone() {
-		return nil, client.ErrPageGone
-	}
-	return reply, err
+	return call, nil
 }
 
 func submitError(err error) error {
@@ -133,6 +187,7 @@ func (b *Exchange) next(ctx context.Context, deadline uint64) (*wire.BrowserComm
 	if err != nil {
 		return nil, err
 	}
+	b.attach.Do(func() { close(b.attached) })
 	command, err := b.queue.Next(ctx, until)
 	if err != nil || command == nil {
 		return nil, err

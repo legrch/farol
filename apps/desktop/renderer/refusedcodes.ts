@@ -1276,6 +1276,7 @@ export const refusedCodes = [
   "closed_quit_changed",
   "closed_quit_digest",
   "closed_state_changed",
+  "closed_work_pending",
   "compatible",
   "computer_mcp_aborted_before_dispatch",
   "computer_publication_consumed",

@@ -184,10 +184,10 @@ func (v *Verifier) run(ctx context.Context, fn func(int, int, int) error) error 
 	if v == nil {
 		return ErrDependency
 	}
-	return v.withFiles(ctx, []*os.File{v.home, v.state, v.lease}, func(fds []int) error { return fn(fds[0], fds[1], fds[2]) })
+	return v.withFiles(ctx, []*os.File{v.home, v.state, v.lease}, func(fds []int) error { return fn(fds[0], fds[1], fds[2]) }, nil)
 }
 
-func (v *Verifier) withFiles(ctx context.Context, files []*os.File, fn func([]int) error) error {
+func (v *Verifier) withFiles(ctx context.Context, files []*os.File, fn func([]int) error, complete func()) error {
 	if err := canceled(ctx); err != nil {
 		return err
 	}
@@ -231,7 +231,15 @@ func (v *Verifier) withFiles(ctx context.Context, files []*os.File, fn func([]in
 		}
 		return finish(ctx, result)
 	}
-	return hold(0)
+	if err := hold(0); err != nil {
+		return err
+	}
+	// Publish a successful observation only after the final route and borrowed
+	// descriptor checks, while still serializing all copies of this verifier.
+	if complete != nil {
+		complete()
+	}
+	return nil
 }
 
 // VerifyInherited checks canonical route, bound inode custody, and the already

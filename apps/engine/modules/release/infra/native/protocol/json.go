@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"io"
 	"strconv"
 	"unicode/utf8"
@@ -21,6 +22,38 @@ type JSONCodec struct{}
 var _ client.HelperProtocolCodec = JSONCodec{}
 
 const maxFrame = 4096
+
+// ClosedTerminal accepts only the command's exact verified success line. Any
+// other observation leaves the effect unknown and grants no retry authority.
+func (JSONCodec) ClosedTerminal(operationID string, data []byte) (updater.Outcome, error) {
+	if !updater.ID(operationID) || !bytes.Equal(data, []byte(`{"phase": "verified", "operationId": "`+operationID+`"}`+"\n")) {
+		return updater.Lost(operationID), client.ErrHelperInput
+	}
+	return updater.Executed(operationID, "verified", ""), nil
+}
+
+// RefusedTerminal accepts only the command's exact line of this one refusal.
+func (JSONCodec) RefusedTerminal(operationID, code string, data []byte) (updater.Outcome, error) {
+	if !updater.ID(operationID) || !updater.Code(code) ||
+		!bytes.Equal(data, []byte(`{"phase": "refused", "error": "`+code+`", "operationId": "`+operationID+`"}`+"\n")) {
+		return updater.Lost(operationID), client.ErrHelperInput
+	}
+	return updater.Outcome{Kind: updater.Refused, Phase: updater.RefusedPhase, Code: code, OperationID: operationID}, nil
+}
+
+// HandoffError reads only the error member of a handoff frame. The consumer
+// still compares the whole frame before the code means anything.
+func (JSONCodec) HandoffError(input []byte) (string, error) {
+	var code string
+	if len(input) < 1 || len(input) > maxFrame || !utf8.Valid(input) || !safeEscapes(input) {
+		return "", client.ErrHelperInput
+	}
+	m, ok := object(input, []string{"schema", "phase", "operationId", "action", "source", "target", "pid", "processStart", "error"}, []string{"relaunchPresentation"})
+	if !ok || !text(m["error"], &code) {
+		return "", client.ErrHelperInput
+	}
+	return code, nil
+}
 
 // These independent wire records fix producer order: schema, phase, correlation
 // (operationId through leaseIdentity), error; Build digest/version/buildId;

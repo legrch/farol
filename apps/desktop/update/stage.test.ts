@@ -13,7 +13,6 @@ import {
   downloadStageIdentityChanged,
   emptyRecoveryOutcome,
   handoffAdmitted,
-  helperNoEffectCode,
   increasingRelease,
   prepareFailureHandoff,
   preparationUnreconciled,
@@ -605,18 +604,9 @@ describe("apply entry", () => {
     retainedPreparation: false,
     packageReady: true,
     goCoreRequired: false,
-    supervised: false,
-    lifetimeAvailable: () => true,
   };
   it("proceeds when nothing refuses", () => {
     expect(applyEntryRefusal(ready)).toBeNull();
-    expect(
-      applyEntryRefusal({
-        ...ready,
-        supervised: true,
-        lifetimeAvailable: () => false,
-      }),
-    ).toBeNull();
   });
   it.each([
     [
@@ -654,11 +644,6 @@ describe("apply entry", () => {
       { goCoreRequired: true },
       { status: "blocked", code: "UPDATE_HELPER_GO_CORE_REQUIRED" },
     ],
-    [
-      "no helper lifetime",
-      { lifetimeAvailable: () => false },
-      { status: "blocked", code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE" },
-    ],
   ])("refuses with %s", (_name, change, expected) => {
     expect(applyEntryRefusal({ ...ready, ...change })).toEqual(expected);
   });
@@ -672,8 +657,6 @@ describe("apply entry", () => {
       retainedPreparation: true,
       packageReady: false,
       goCoreRequired: true,
-      supervised: false,
-      lifetimeAvailable: () => false,
     };
     expect(applyEntryRefusal(all)?.code).toBe(
       "UPDATE_BROWSER_RELEASE_UNCONFIRMED",
@@ -702,19 +685,6 @@ describe("apply entry", () => {
         packageReady: true,
       })?.code,
     ).toBe("UPDATE_HELPER_GO_CORE_REQUIRED");
-  });
-
-  it("reads the helper lifetime only when nothing earlier refused", () => {
-    let reads = 0;
-    const lifetimeAvailable = () => {
-      reads += 1;
-      return true;
-    };
-    applyEntryRefusal({ ...ready, goCoreRequired: true, lifetimeAvailable });
-    applyEntryRefusal({ ...ready, supervised: true, lifetimeAvailable });
-    expect(reads).toBe(0);
-    applyEntryRefusal({ ...ready, lifetimeAvailable });
-    expect(reads).toBe(1);
   });
 });
 
@@ -776,11 +746,6 @@ describe("quit deadline arithmetic", () => {
 });
 
 describe("helper launch outcomes", () => {
-  it("names a confirmed no-effect launch by its own status", () => {
-    expect(helperNoEffectCode("refused")).toBe("UPDATE_HELPER_REFUSED");
-    expect(helperNoEffectCode("not_started")).toBe("UPDATE_HELPER_NOT_STARTED");
-  });
-
   const clean = {
     status: "terminal",
     result: {

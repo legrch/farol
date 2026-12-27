@@ -91,7 +91,9 @@ type Handle struct {
 	retained                                       *store.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
 	// Why an admitted conversation turn is not queued: Busy while its creator is
-	// still queueing it, then that creator's error. Protected by owner's gate.
+	// still queueing it, then that creator's error. Unavailable again for a turn
+	// that left the queue because no browser was given its preparation. Protected
+	// by owner's gate.
 	unqueued error
 	// A later Follow took this never queued turn's place, so it may not be
 	// queued any more. Protected by owner's gate.
@@ -427,6 +429,10 @@ type mutation struct {
 	handle         *Handle
 	fence          uint64
 	entry          repo.JournalEntry
+	// undoes: the entry takes the place of this mutation's own pending intent.
+	undoes bool
+	// frames is the turn's buffer with its terminal frame, published by a cancel.
+	frames *stream.Buffer
 }
 
 // stage derives a private candidate under Gate and withdraws ALL positive views
@@ -545,7 +551,11 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		}
 		m.entry.ResultPublication = m.retained.Publication
 	}
-	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: s.revision, Revision: s.revision + 1, Entry: m.entry}
+	at := s.revision
+	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: at, Revision: at + 1, Entry: m.entry}
+	if m.undoes {
+		write.PreviousRevision, write.Revision = at-1, at
+	}
 	s.deps.Gate.Unlock()
 	receipt, err := s.deps.Journal.Commit(ctx, write)
 	s.deps.Gate.Lock()
@@ -553,7 +563,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	if currentErr := s.current(ctx, m); currentErr != nil {
 		return currentErr
 	}
-	if err != nil || receipt == nil || receipt.Write != write || s.revision != write.PreviousRevision {
+	if err != nil || receipt == nil || receipt.Write != write || s.revision != at {
 		s.unknown = true
 		return Unsettled
 	}
@@ -574,6 +584,13 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "cancel":
 			if m.readWithdrawal {
 				return s.stageReadWithdrawalACK(m)
+			}
+			if m.undoes {
+				// Nothing will start it, as if its queueing had been refused.
+				m.handle.unqueued, m.handle.prompt = Unavailable, ""
+			}
+			if m.frames != nil {
+				m.handle.prompt, m.handle.frames = "", m.frames
 			}
 			// A withdrawn promotion publishes its handle as the cancelled turn it is.
 			if m.promotion != nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"golang.org/x/sys/unix"
 )
 
@@ -437,5 +438,80 @@ func TestLiveRecordKnowsItsWriterAfterAZoneChange(t *testing.T) {
 	}
 	if _, err := liveMarker(wire, 42, started.Add(time.Second).In(time.Local).Format(layout)); err != errRunMarkerMismatch {
 		t.Fatal("another process was accepted", err)
+	}
+}
+
+// Disposable profile records and a symbolic process observer; this does not
+// exercise a real desktop, process lifetime, or production profile.
+func TestLiveClosure(t *testing.T) {
+	for _, scenario := range []string{"stable", "no-capture", "no-confirm", "await-only", "unknown-wait-then-await", "invalid-quit", "present", "unknown", "observer-error", "changed-quit", "marker-reappears"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newFixture(t)
+			running := filepath.Join(f.statePath, "running.json")
+			marker := `{"schema":1,"pid":42,"startedAt":"2026-10-15T12:00:00.000Z","bootTime":null,"processStart":"Thu Oct 15 12:00:00 2026"}`
+			must(t, os.WriteFile(running, []byte(marker), 0600))
+			waiter := &liveBoundWaiter{}
+			if scenario == "unknown-wait-then-await" {
+				waiter.waitErr = ErrProcessUnknown
+			}
+			l, err := NewLive(f.homePath, f.home, f.state, f.v.expected.StateIdentity, 42, f.v.expected.ProcessStart, waiter, time.Now().Add(time.Minute))
+			must(t, err)
+			l.route.reopen, l.route.now = fixtureRoute, f.v.now
+			if scenario != "no-capture" {
+				must(t, l.CaptureMarker(context.Background()))
+				if scenario != "no-confirm" && scenario != "await-only" {
+					must(t, l.ConfirmIdentity(context.Background()))
+				}
+				must(t, os.Remove(running))
+				if scenario == "await-only" || scenario == "unknown-wait-then-await" {
+					if scenario == "unknown-wait-then-await" {
+						wantCode(t, l.WaitExit(context.Background(), time.Now().Add(time.Second)), ErrProcessUnknown)
+					}
+					must(t, l.AwaitAbsent(context.Background(), time.Now().Add(time.Second)))
+				} else {
+					must(t, l.WaitExit(context.Background(), time.Now().Add(time.Second)))
+				}
+			} else {
+				must(t, os.Remove(running))
+			}
+			if scenario == "invalid-quit" {
+				f.writeQuit(`{"schema":1,"at":"2026-10-15T12:00:01Z","drained":false,"unconfirmed":[]}`)
+			}
+			calls := 0
+			observer := observerFunc(func(_ context.Context, pid int, start string) (ProcessState, error) {
+				calls++
+				if pid != 42 || start != f.v.expected.ProcessStart {
+					t.Errorf("observed wrong original process: %d %q", pid, start)
+				}
+				switch scenario {
+				case "present":
+					return ProcessPresent, nil
+				case "unknown":
+					return ProcessUnknown, nil
+				case "observer-error":
+					return ProcessAbsent, errors.New("observation failed")
+				case "changed-quit":
+					f.writeQuit(goodQuit + "\n")
+				case "marker-reappears":
+					must(t, os.WriteFile(running, []byte(marker), 0600))
+				}
+				return ProcessAbsent, nil
+			})
+			proof, err := l.Closure(context.Background(), observer)
+			if scenario != "stable" {
+				if err == nil || proof != (updater.Closure{}) {
+					t.Fatalf("%s: returned evidence after refusal: %#v, %v", scenario, proof, err)
+				}
+			} else {
+				if err != nil || proof.Desktop.PID != 42 || proof.Desktop.ProcessStart != f.v.expected.ProcessStart || !proof.MarkerAbsent || !proof.Drained || !proof.ProcessGone || proof.Receipt.Kind != "confirmed_closed" || proof.Receipt.LastQuitSHA256 != digest(goodQuit) || proof.Receipt.StartedAt != "2026-10-15T12:00:00.000Z" || proof.Receipt.StateIdentity.Device != f.v.expected.StateIdentity.Device || proof.Receipt.StateIdentity.Inode != f.v.expected.StateIdentity.Inode {
+					t.Fatalf("wrong closure: %#v, %v", proof, err)
+				}
+				again, err := l.Closure(context.Background(), observer)
+				if err != nil || again != proof || calls != 2 {
+					t.Fatalf("recheck did not independently preserve evidence: %#v, %v, calls=%d", again, err, calls)
+				}
+			}
+			f.assertCustody()
+		})
 	}
 }

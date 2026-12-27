@@ -7,6 +7,9 @@ import type { QuitStage } from "./drain";
 
 export type RecordGate = Readonly<{
   observe(stage: QuitStage): void;
+  /** Only one side can cross the final marker-removal boundary. */
+  claimRemoval(): boolean;
+  claimForce(): boolean;
   /** Called by the record step after the marker removal succeeded. */
   markerRemoved(removed: boolean): void;
   complete(): boolean;
@@ -15,7 +18,18 @@ export type RecordGate = Readonly<{
 export function createRecordGate(): RecordGate {
   let result: string | null = null;
   let marker = false;
+  let claimed = false;
   return {
+    claimRemoval() {
+      if (claimed || result !== null) return false;
+      claimed = true;
+      return true;
+    },
+    claimForce() {
+      if (claimed) return false;
+      claimed = true;
+      return true;
+    },
     observe(stage) {
       if (stage.stage === "record-end") result = stage.result;
     },

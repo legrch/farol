@@ -1,0 +1,1880 @@
+[
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_MCP_STOPPING" },
+    "status": "refused",
+    "code": "COMPUTER_MCP_STOPPING",
+    "message": "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_MCP_STOPPING" },
+    "status": "refused",
+    "code": "COMPUTER_MCP_STOPPING",
+    "message": "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac. This call changed nothing."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "computer_mcp_aborted_before_dispatch" },
+    "status": "refused",
+    "code": "computer_mcp_aborted_before_dispatch",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "computer_mcp_aborted_before_dispatch" },
+    "status": "refused",
+    "code": "computer_mcp_aborted_before_dispatch",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "computer_mcp_aborted_after_dispatch" },
+    "status": "refused",
+    "code": "computer_mcp_aborted_after_dispatch",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "computer_mcp_aborted_after_dispatch" },
+    "status": "refused",
+    "code": "computer_mcp_aborted_after_dispatch",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_REQUEST_CANCELLED" },
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_REQUEST_CANCELLED" },
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_MUTATION_CANCELLED" },
+    "status": "refused",
+    "code": "WORKSPACE_MUTATION_CANCELLED",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_MUTATION_CANCELLED" },
+    "status": "refused",
+    "code": "WORKSPACE_MUTATION_CANCELLED",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_REQUEST_CANCELLED" },
+    "status": "refused",
+    "code": "TASK_REQUEST_CANCELLED",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_REQUEST_CANCELLED" },
+    "status": "refused",
+    "code": "TASK_REQUEST_CANCELLED",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_CANCELLED" },
+    "status": "refused",
+    "code": "PROCESS_CANCELLED",
+    "message": "The call was cancelled before it finished."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_CANCELLED" },
+    "status": "refused",
+    "code": "PROCESS_CANCELLED",
+    "message": "This call changed nothing. The call was cancelled before it finished. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "computer_mcp_handler_failed" },
+    "status": "refused",
+    "code": "computer_mcp_handler_failed",
+    "message": "Farol failed while handling this call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "computer_mcp_handler_failed" },
+    "status": "refused",
+    "code": "computer_mcp_handler_failed",
+    "message": "This call changed nothing. Farol failed while handling this call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "owner_outcome_unknown" },
+    "status": "refused",
+    "code": "owner_outcome_unknown",
+    "message": "Farol failed while handling this call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "owner_outcome_unknown" },
+    "status": "refused",
+    "code": "owner_outcome_unknown",
+    "message": "This call changed nothing. Farol failed while handling this call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "backpressure" },
+    "status": "refused",
+    "code": "backpressure",
+    "message": "Farol is busy: wait a few seconds before the next call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "backpressure" },
+    "status": "refused",
+    "code": "backpressure",
+    "message": "This call changed nothing. Farol is busy: wait a few seconds before the next call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "handler_backpressure" },
+    "status": "refused",
+    "code": "handler_backpressure",
+    "message": "Farol is busy: wait a few seconds before the next call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "handler_backpressure" },
+    "status": "refused",
+    "code": "handler_backpressure",
+    "message": "This call changed nothing. Farol is busy: wait a few seconds before the next call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "request_deadline_expired" },
+    "status": "refused",
+    "code": "request_deadline_expired",
+    "message": "Farol is busy: wait a few seconds before the next call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "request_deadline_expired" },
+    "status": "refused",
+    "code": "request_deadline_expired",
+    "message": "This call changed nothing. Farol is busy: wait a few seconds before the next call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "invalid_computer_result" },
+    "status": "refused",
+    "code": "invalid_computer_result",
+    "message": "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "invalid_computer_result" },
+    "status": "refused",
+    "code": "invalid_computer_result",
+    "message": "This call changed nothing. Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "crossed_computer_response" },
+    "status": "refused",
+    "code": "crossed_computer_response",
+    "message": "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "crossed_computer_response" },
+    "status": "refused",
+    "code": "crossed_computer_response",
+    "message": "This call changed nothing. Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "owner_output_bound" },
+    "status": "refused",
+    "code": "owner_output_bound",
+    "message": "The answer is too large to send: ask for a smaller part."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "owner_output_bound" },
+    "status": "refused",
+    "code": "owner_output_bound",
+    "message": "This call changed nothing. The answer is too large to send: ask for a smaller part. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "capability_unavailable" },
+    "status": "refused",
+    "code": "capability_unavailable",
+    "message": "This connection does not offer this: tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "capability_unavailable" },
+    "status": "refused",
+    "code": "capability_unavailable",
+    "message": "This call changed nothing. This connection does not offer this: tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "connector_method_unsupported" },
+    "status": "refused",
+    "code": "connector_method_unsupported",
+    "message": "This connection does not offer this: tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "connector_method_unsupported" },
+    "status": "refused",
+    "code": "connector_method_unsupported",
+    "message": "This call changed nothing. This connection does not offer this: tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "invalid_computer_request" },
+    "status": "refused",
+    "code": "invalid_computer_request",
+    "message": "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "invalid_computer_request" },
+    "status": "refused",
+    "code": "invalid_computer_request",
+    "message": "This call changed nothing. Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_INVALID_REQUEST" },
+    "status": "refused",
+    "code": "WORKSPACE_INVALID_REQUEST",
+    "message": "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_INVALID_REQUEST" },
+    "status": "refused",
+    "code": "WORKSPACE_INVALID_REQUEST",
+    "message": "This call changed nothing. Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_INPUT_INVALID" },
+    "status": "refused",
+    "code": "PROCESS_INPUT_INVALID",
+    "message": "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_INPUT_INVALID" },
+    "status": "refused",
+    "code": "PROCESS_INPUT_INVALID",
+    "message": "This call changed nothing. Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_INPUT_INVALID" },
+    "status": "refused",
+    "code": "TASK_INPUT_INVALID",
+    "message": "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_INPUT_INVALID" },
+    "status": "refused",
+    "code": "TASK_INPUT_INVALID",
+    "message": "This call changed nothing. Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_EXPIRED" },
+    "status": "refused",
+    "code": "AUTHORITY_EXPIRED",
+    "message": "This call ran out of time, or the access this connection was given has expired. If the next call fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_EXPIRED" },
+    "status": "refused",
+    "code": "AUTHORITY_EXPIRED",
+    "message": "This call changed nothing. This call ran out of time, or the access this connection was given has expired. If the next call fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_OWNER_MISMATCH" },
+    "status": "refused",
+    "code": "AUTHORITY_OWNER_MISMATCH",
+    "message": "Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_OWNER_MISMATCH" },
+    "status": "refused",
+    "code": "AUTHORITY_OWNER_MISMATCH",
+    "message": "This call changed nothing. Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_APPROVAL_NOT_FOUND" },
+    "status": "refused",
+    "code": "COMPUTER_APPROVAL_NOT_FOUND",
+    "message": "Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_APPROVAL_NOT_FOUND" },
+    "status": "refused",
+    "code": "COMPUTER_APPROVAL_NOT_FOUND",
+    "message": "This call changed nothing. Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_CAPABILITY_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_CAPABILITY_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "message": "This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_COMMAND_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_COMMAND_DENIED",
+    "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_COMMAND_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_COMMAND_DENIED",
+    "message": "This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_MUTATION_OWNERSHIP_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+    "message": "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_MUTATION_OWNERSHIP_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+    "message": "This call changed nothing. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_CHANGE_IN_PROGRESS" },
+    "status": "refused",
+    "code": "AUTHORITY_CHANGE_IN_PROGRESS",
+    "message": "The owner is changing access: wait a moment before the next call. The connection may drop meanwhile and come back by itself: if calls keep failing, ask the owner to connect this Mac in Setup → Connect this Mac."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_CHANGE_IN_PROGRESS" },
+    "status": "refused",
+    "code": "AUTHORITY_CHANGE_IN_PROGRESS",
+    "message": "This call changed nothing. The owner is changing access: wait a moment before the next call. The connection may drop meanwhile and come back by itself: if calls keep failing, ask the owner to connect this Mac in Setup → Connect this Mac. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "AUTHORITY_STOP_UNFINISHED" },
+    "status": "refused",
+    "code": "AUTHORITY_STOP_UNFINISHED",
+    "message": "An earlier change of access did not finish: ask the owner to quit Farol and open it again."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_STOP_UNFINISHED" },
+    "status": "refused",
+    "code": "AUTHORITY_STOP_UNFINISHED",
+    "message": "This call changed nothing. An earlier change of access did not finish: ask the owner to quit Farol and open it again. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_MUTATION_STORE_UNAVAILABLE" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_STORE_UNAVAILABLE",
+    "message": "Farol could not read its own records. If it happens again, ask the owner to restart Farol."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_MUTATION_STORE_UNAVAILABLE" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_STORE_UNAVAILABLE",
+    "message": "This call changed nothing. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_UPDATE_DRAIN_ACTIVE" },
+    "status": "refused",
+    "code": "COMPUTER_UPDATE_DRAIN_ACTIVE",
+    "message": "Farol is installing an update: wait until the owner says it is done."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_UPDATE_DRAIN_ACTIVE" },
+    "status": "refused",
+    "code": "COMPUTER_UPDATE_DRAIN_ACTIVE",
+    "message": "This call changed nothing. Farol is installing an update: wait until the owner says it is done. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    "status": "refused",
+    "code": "COMPUTER_SUMMARY_PHASE_ACTIVE",
+    "message": "Farol takes no such call while it makes a summary: wait until that ends."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    "status": "refused",
+    "code": "COMPUTER_SUMMARY_PHASE_ACTIVE",
+    "message": "This call changed nothing. Farol takes no such call while it makes a summary: wait until that ends. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_FENCE_UNHELD" },
+    "status": "refused",
+    "code": "COMPUTER_FENCE_UNHELD",
+    "message": "Farol cannot confirm that it may run now: ask the owner to restart Farol."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_FENCE_UNHELD" },
+    "status": "refused",
+    "code": "COMPUTER_FENCE_UNHELD",
+    "message": "This call changed nothing. Farol cannot confirm that it may run now: ask the owner to restart Farol. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_EDIT_NO_MATCH" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_NO_MATCH",
+    "message": "An oldText is not in the file as written. Read it again and copy the text."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_EDIT_NO_MATCH" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_NO_MATCH",
+    "message": "This call changed nothing. An oldText is not in the file as written. Read it again and copy the text. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_EDIT_NOT_UNIQUE" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_NOT_UNIQUE",
+    "message": "An oldText occurs more than once. Include surrounding lines until it occurs once."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_EDIT_NOT_UNIQUE" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_NOT_UNIQUE",
+    "message": "This call changed nothing. An oldText occurs more than once. Include surrounding lines until it occurs once. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_EDIT_OVERLAP" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_OVERLAP",
+    "message": "Two edits cover the same text. Merge them."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_EDIT_OVERLAP" },
+    "status": "refused",
+    "code": "WORKSPACE_EDIT_OVERLAP",
+    "message": "This call changed nothing. Two edits cover the same text. Merge them. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_MUTATION_CONFLICT" },
+    "status": "refused",
+    "code": "WORKSPACE_MUTATION_CONFLICT",
+    "message": "The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_MUTATION_CONFLICT" },
+    "status": "refused",
+    "code": "WORKSPACE_MUTATION_CONFLICT",
+    "message": "This call changed nothing. The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_METADATA_NOT_KEPT" },
+    "status": "refused",
+    "code": "WORKSPACE_METADATA_NOT_KEPT",
+    "message": "The file has permissions, flags or attributes that a replacement cannot keep, so it is left as it was: do not try again, tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_METADATA_NOT_KEPT" },
+    "status": "refused",
+    "code": "WORKSPACE_METADATA_NOT_KEPT",
+    "message": "This call changed nothing. The file has permissions, flags or attributes that a replacement cannot keep, so it is left as it was: do not try again, tell the owner."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_NOT_TEXT" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_TEXT",
+    "message": "Not a UTF-8 text file: this tool cannot use it."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_NOT_TEXT" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_TEXT",
+    "message": "This call changed nothing. Not a UTF-8 text file: this tool cannot use it. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_NOT_FOUND" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_FOUND",
+    "message": "Nothing at this path. List the folder for the exact name. If the workspace's own \".\" is not found, its folder was moved or removed: ask the owner to check it in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_NOT_FOUND" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_FOUND",
+    "message": "This call changed nothing. Nothing at this path. List the folder for the exact name. If the workspace's own \".\" is not found, its folder was moved or removed: ask the owner to check it in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_NOT_A_FILE" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_A_FILE",
+    "message": "This path is not an ordinary file. List its folder for what is there."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_NOT_A_FILE" },
+    "status": "refused",
+    "code": "WORKSPACE_NOT_A_FILE",
+    "message": "This call changed nothing. This path is not an ordinary file. List its folder for what is there. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_FILE_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_FILE_TOO_LARGE",
+    "message": "The file is larger than this tool takes: tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_FILE_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_FILE_TOO_LARGE",
+    "message": "This call changed nothing. The file is larger than this tool takes: tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_PATH_REFUSED" },
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "message": "Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_PATH_REFUSED" },
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "message": "This call changed nothing. Farol does not open this path: it is excluded, is a link or has more than one, or macOS does not allow it. Use another path, or ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_ROOT_CHANGED" },
+    "status": "refused",
+    "code": "WORKSPACE_ROOT_CHANGED",
+    "message": "The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_ROOT_CHANGED" },
+    "status": "refused",
+    "code": "WORKSPACE_ROOT_CHANGED",
+    "message": "This call changed nothing. The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_RACE_DETECTED" },
+    "status": "refused",
+    "code": "WORKSPACE_RACE_DETECTED",
+    "message": "A file changed while Farol read it: call again."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_RACE_DETECTED" },
+    "status": "refused",
+    "code": "WORKSPACE_RACE_DETECTED",
+    "message": "This call changed nothing. A file changed while Farol read it: call again. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_SEARCH_TIMEOUT" },
+    "status": "refused",
+    "code": "WORKSPACE_SEARCH_TIMEOUT",
+    "message": "The search ran out of time and returned nothing. Search a smaller folder."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_SEARCH_TIMEOUT" },
+    "status": "refused",
+    "code": "WORKSPACE_SEARCH_TIMEOUT",
+    "message": "This call changed nothing. The search ran out of time and returned nothing. Search a smaller folder. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_POLICY_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_POLICY_TOO_LARGE",
+    "message": "The workspace's ignore or exclusion rules are too large for Farol: ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_POLICY_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_POLICY_TOO_LARGE",
+    "message": "This call changed nothing. The workspace's ignore or exclusion rules are too large for Farol: ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "WORKSPACE_HELPER_FAILED" },
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "message": "Farol's file helper did not work on this Mac: tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "WORKSPACE_HELPER_FAILED" },
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "message": "This call changed nothing. Farol's file helper did not work on this Mac: tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_INSTRUCTION_BYTE_LIMIT" },
+    "status": "refused",
+    "code": "COMPUTER_INSTRUCTION_BYTE_LIMIT",
+    "message": "The instructions are too much to load at once: read the AGENTS.md files with computer_workspace_read."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_INSTRUCTION_BYTE_LIMIT" },
+    "status": "refused",
+    "code": "COMPUTER_INSTRUCTION_BYTE_LIMIT",
+    "message": "This call changed nothing. The instructions are too much to load at once: read the AGENTS.md files with computer_workspace_read. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_WORKSPACE_CATALOGUE_INVALID" },
+    "status": "refused",
+    "code": "COMPUTER_WORKSPACE_CATALOGUE_INVALID",
+    "message": "Farol's list of workspaces is not valid: tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_WORKSPACE_CATALOGUE_INVALID" },
+    "status": "refused",
+    "code": "COMPUTER_WORKSPACE_CATALOGUE_INVALID",
+    "message": "This call changed nothing. Farol's list of workspaces is not valid: tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_MUTATION_IN_PROGRESS" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_IN_PROGRESS",
+    "message": "Farol is busy with a change: wait a moment before the next call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_MUTATION_IN_PROGRESS" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_IN_PROGRESS",
+    "message": "This call changed nothing. Farol is busy with a change: wait a moment before the next call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_MUTATION_OPERATION_CONFLICT" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_OPERATION_CONFLICT",
+    "message": "This operationId was used before. Read what that did with computer_mutation_read before you change anything."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_MUTATION_OPERATION_CONFLICT" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_OPERATION_CONFLICT",
+    "message": "This operationId was used before. Read what that did with computer_mutation_read before you change anything."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_MUTATION_OPERATION_NOT_FOUND" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_OPERATION_NOT_FOUND",
+    "message": "Farol has no record of this operationId here. A change still on its way is not recorded yet: read the file before you send it again."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_MUTATION_OPERATION_NOT_FOUND" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_OPERATION_NOT_FOUND",
+    "message": "This call changed nothing. Farol has no record of this operationId here. A change still on its way is not recorded yet: read the file before you send it again. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_NATIVE_REFUSED" },
+    "status": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "message": "macOS did not let the command run (see nativeRefusalReason): tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_NATIVE_REFUSED" },
+    "status": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "message": "This call changed nothing. macOS did not let the command run (see nativeRefusalReason): tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_PREPARATION_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_UNAVAILABLE",
+    "message": "Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_PREPARATION_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_UNAVAILABLE",
+    "message": "This call changed nothing. Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_UNAVAILABLE",
+    "message": "Farol cannot do this with a command now. If it happens again, ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_UNAVAILABLE",
+    "message": "This call changed nothing. Farol cannot do this with a command now. If it happens again, ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_PREPARATION_POLICY_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_POLICY_MISMATCH",
+    "message": "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_PREPARATION_POLICY_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_POLICY_MISMATCH",
+    "message": "This call changed nothing. The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_PREPARATION_WORKSPACE_STALE" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_WORKSPACE_STALE",
+    "message": "A command needs a passed check of every folder of this connection, not only the one it runs in. Ask the owner to open Setup → Workspaces and press Check access on each folder that has not passed, or to select Commands there if it is not selected."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_PREPARATION_WORKSPACE_STALE" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_WORKSPACE_STALE",
+    "message": "This call changed nothing. A command needs a passed check of every folder of this connection, not only the one it runs in. Ask the owner to open Setup → Workspaces and press Check access on each folder that has not passed, or to select Commands there if it is not selected. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_PREPARATION_SCOPE_REFUSED" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_SCOPE_REFUSED",
+    "message": "Commands may not run here: the folder may no longer be approved (computer_workspace_catalogue lists those that are), or a command may not start in this relativeCwd. Otherwise ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_PREPARATION_SCOPE_REFUSED" },
+    "status": "refused",
+    "code": "PROCESS_PREPARATION_SCOPE_REFUSED",
+    "message": "This call changed nothing. Commands may not run here: the folder may no longer be approved (computer_workspace_catalogue lists those that are), or a command may not start in this relativeCwd. Otherwise ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_FILESYSTEM_UNSUPPORTED" },
+    "status": "refused",
+    "code": "PROCESS_FILESYSTEM_UNSUPPORTED",
+    "message": "Farol cannot run commands on the disk this workspace is on: do not try again, tell the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_FILESYSTEM_UNSUPPORTED" },
+    "status": "refused",
+    "code": "PROCESS_FILESYSTEM_UNSUPPORTED",
+    "message": "This call changed nothing. Farol cannot run commands on the disk this workspace is on: do not try again, tell the owner."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
+    "status": "refused",
+    "code": "PROCESS_INVOCATION_CONFLICT",
+    "message": "This operationId belongs to another command: read that one before you start anything."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
+    "status": "refused",
+    "code": "PROCESS_INVOCATION_CONFLICT",
+    "message": "This call changed nothing. This operationId belongs to another command: read that one before you start anything. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_HANDLE_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_HANDLE_MISMATCH",
+    "message": "This handle does not belong to this operationId: use the pair computer_shell_start returned."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_HANDLE_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_HANDLE_MISMATCH",
+    "message": "This call changed nothing. This handle does not belong to this operationId: use the pair computer_shell_start returned. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_CONTROL_LIFETIME_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_CONTROL_LIFETIME_MISMATCH",
+    "message": "An earlier connection started this command: it can be read, not cancelled, and stops after 10 minutes at most."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_CONTROL_LIFETIME_MISMATCH" },
+    "status": "refused",
+    "code": "PROCESS_CONTROL_LIFETIME_MISMATCH",
+    "message": "This call changed nothing. An earlier connection started this command: it can be read, not cancelled, and stops after 10 minutes at most. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_ALREADY_EXITED" },
+    "status": "refused",
+    "code": "PROCESS_ALREADY_EXITED",
+    "message": "The command had already ended."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_ALREADY_EXITED" },
+    "status": "refused",
+    "code": "PROCESS_ALREADY_EXITED",
+    "message": "This call changed nothing. The command had already ended. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "PROCESS_RESULT_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_RESULT_UNAVAILABLE",
+    "message": "Farol holds no result for this command. That does not show it never ran: do not start it again to find out."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "PROCESS_RESULT_UNAVAILABLE" },
+    "status": "refused",
+    "code": "PROCESS_RESULT_UNAVAILABLE",
+    "message": "This call changed nothing. Farol holds no result for this command. That does not show it never ran: do not start it again to find out. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_NOT_FOUND" },
+    "status": "refused",
+    "code": "TASK_NOT_FOUND",
+    "message": "This connection is shown no such task: call coding_task_list."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_NOT_FOUND" },
+    "status": "refused",
+    "code": "TASK_NOT_FOUND",
+    "message": "This call changed nothing. This connection is shown no such task: call coding_task_list. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_OPERATION_CONFLICT" },
+    "status": "refused",
+    "code": "TASK_OPERATION_CONFLICT",
+    "message": "This operationId was used for another request: read that one with coding_task_operation_read."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_OPERATION_CONFLICT" },
+    "status": "refused",
+    "code": "TASK_OPERATION_CONFLICT",
+    "message": "This call changed nothing. This operationId was used for another request: read that one with coding_task_operation_read. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_OPERATION_IN_PROGRESS" },
+    "status": "refused",
+    "code": "TASK_OPERATION_IN_PROGRESS",
+    "message": "Farol is still at this operationId: do not send it again; read it with coding_task_operation_read in a moment."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_OPERATION_IN_PROGRESS" },
+    "status": "refused",
+    "code": "TASK_OPERATION_IN_PROGRESS",
+    "message": "Farol is still at this operationId: do not send it again; read it with coding_task_operation_read in a moment."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_PROJECT_BUSY" },
+    "status": "refused",
+    "code": "TASK_PROJECT_BUSY",
+    "message": "A task already works in this folder, or in one inside or around it: see it with coding_task_list."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_PROJECT_BUSY" },
+    "status": "refused",
+    "code": "TASK_PROJECT_BUSY",
+    "message": "This call changed nothing. A task already works in this folder, or in one inside or around it: see it with coding_task_list. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_REVISION_CHANGED" },
+    "status": "refused",
+    "code": "TASK_REVISION_CHANGED",
+    "message": "The folder is at another revision now: call coding_project_list and use its revision."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_REVISION_CHANGED" },
+    "status": "refused",
+    "code": "TASK_REVISION_CHANGED",
+    "message": "This call changed nothing. The folder is at another revision now: call coding_project_list and use its revision. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_STATE_REFUSED" },
+    "status": "refused",
+    "code": "TASK_STATE_REFUSED",
+    "message": "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_STATE_REFUSED" },
+    "status": "refused",
+    "code": "TASK_STATE_REFUSED",
+    "message": "This call changed nothing. The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_CAPABILITY_UNAVAILABLE" },
+    "status": "refused",
+    "code": "TASK_CAPABILITY_UNAVAILABLE",
+    "message": "This action is not offered now: do only what capabilities names in coding_project_list or coding_task_status."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_CAPABILITY_UNAVAILABLE" },
+    "status": "refused",
+    "code": "TASK_CAPABILITY_UNAVAILABLE",
+    "message": "This call changed nothing. This action is not offered now: do only what capabilities names in coding_project_list or coding_task_status. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "TASK_UNAVAILABLE" },
+    "status": "refused",
+    "code": "TASK_UNAVAILABLE",
+    "message": "Coding tasks are not available now. If it stays so, ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "TASK_UNAVAILABLE" },
+    "status": "refused",
+    "code": "TASK_UNAVAILABLE",
+    "message": "This call changed nothing. Coding tasks are not available now. If it stays so, ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "selected_codex_read_unavailable" },
+    "status": "refused",
+    "code": "selected_codex_read_unavailable",
+    "message": "The selected Codex turn cannot be read now: ask the owner."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "selected_codex_read_unavailable" },
+    "status": "refused",
+    "code": "selected_codex_read_unavailable",
+    "message": "This call changed nothing. The selected Codex turn cannot be read now: ask the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_CONNECTION_CHECK_BUSY" },
+    "status": "refused",
+    "code": "COMPUTER_CONNECTION_CHECK_BUSY",
+    "message": "Farol is starting or changing the connection: wait a moment before the next call."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_CONNECTION_CHECK_BUSY" },
+    "status": "refused",
+    "code": "COMPUTER_CONNECTION_CHECK_BUSY",
+    "message": "This call changed nothing. Farol is starting or changing the connection: wait a moment before the next call. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "COMPUTER_CONNECTION_CHECK_REFUSED" },
+    "status": "refused",
+    "code": "COMPUTER_CONNECTION_CHECK_REFUSED",
+    "message": "Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "COMPUTER_CONNECTION_CHECK_REFUSED" },
+    "status": "refused",
+    "code": "COMPUTER_CONNECTION_CHECK_REFUSED",
+    "message": "This call changed nothing. Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH" },
+    "status": "refused",
+    "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
+    "message": "That is not the current challenge: only the one in the owner's current request counts."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH" },
+    "status": "refused",
+    "code": "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
+    "message": "This call changed nothing. That is not the current challenge: only the one in the owner's current request counts. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call changed nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "response_timeout" },
+    "status": "refused",
+    "code": "response_timeout",
+    "message": "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "response_timeout" },
+    "status": "refused",
+    "code": "response_timeout",
+    "message": "This call changed nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call changed nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "No result came back. This read changes nothing: calling it again is safe."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "No result came back. This read changes nothing: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Nothing was read or changed: calling it again is safe."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "Nothing was read or changed: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Nothing was read: do not repeat it."
+  },
+  {
+    "tool": "computer_workspace_list",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "Nothing was read: do not repeat it. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call changed nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call changed nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The change may have been made: do not send it again. Read it with computer_mutation_read first."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The change may have been made: do not send it again. Read it with computer_mutation_read first. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call changed nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call changed nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call changed nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call changed nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about whether that change was made. Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This says nothing about whether that change was made. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about whether that change was made. No result came back. This read changes nothing: calling it again is safe. Do not send that change again: read the file and compare."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "This says nothing about whether that change was made. No result came back. This read changes nothing: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. Do not send that change again: read the file and compare."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about whether that change was made. Nothing was read or changed: calling it again is safe."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This says nothing about whether that change was made. Nothing was read or changed: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about whether that change was made. Nothing was read: do not repeat it."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This says nothing about whether that change was made. Nothing was read: do not repeat it. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call started nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call started nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call started nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call started nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call started nothing. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call started nothing. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what the command did. Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what the command did. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what the command did. No result came back. This read changes nothing: calling it again is safe. Do not start that command again, with this operationId or a new one."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what the command did. No result came back. This read changes nothing: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. Do not start that command again, with this operationId or a new one."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what the command did. Nothing was read or changed: calling it again is safe."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what the command did. Nothing was read or changed: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what the command did. Nothing was read: do not repeat it."
+  },
+  {
+    "tool": "computer_shell_read",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what the command did. Nothing was read: do not repeat it. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands."
+  },
+  {
+    "tool": "computer_shell_cancel",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call cancelled nothing. Read the command with computer_shell_read for how it stands. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what became of that request. Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what became of that request. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what became of that request. No result came back. This read changes nothing: calling it again is safe. Do not send that request again under a new operationId."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what became of that request. No result came back. This read changes nothing: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. Do not send that request again under a new operationId."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what became of that request. Nothing was read or changed: calling it again is safe."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what became of that request. Nothing was read or changed: calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This says nothing about what became of that request. Nothing was read: do not repeat it."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This says nothing about what became of that request. Nothing was read: do not repeat it. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not do what was asked. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call did not do what was asked. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not do what was asked. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call did not do what was asked. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not do what was asked. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call did not do what was asked. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. A new request needs a new operationId."
+  },
+  {
+    "tool": "coding_task_stop",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call did not stop the turn. Read coding_task_status before any other request. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect. A new request needs a new operationId."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The check may have been recorded: do not send it again. Call computer_connection_status to see what stands."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "The check may have been recorded: do not send it again. Call computer_connection_status to see what stands. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT."
+  },
+  {
+    "tool": "farol_connector_verify_catalogue",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "refused", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "refused",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Farol refused this read: do not repeat it as it is, tell the owner the code."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "refused", "code": "connector_unavailable" },
+    "status": "refused",
+    "code": "connector_unavailable",
+    "message": "Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "No result came back. The owner's connection check may have been counted; calling it again is safe."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unknown", "code": "connector_unavailable" },
+    "status": "unknown",
+    "code": "connector_unavailable",
+    "message": "No result came back. The owner's connection check may have been counted; calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unavailable", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unavailable",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "No result came back. The owner's connection check may have been counted; calling it again is safe."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unavailable", "code": "connector_unavailable" },
+    "status": "unavailable",
+    "code": "connector_unavailable",
+    "message": "No result came back. The owner's connection check may have been counted; calling it again is safe. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unsupported", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unsupported",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "Nothing was read: do not repeat it."
+  },
+  {
+    "tool": "computer_connection_status",
+    "engine": { "status": "unsupported", "code": "connector_unavailable" },
+    "status": "unsupported",
+    "code": "connector_unavailable",
+    "message": "Nothing was read: do not repeat it. Farol did not answer over this connection. If calls keep failing, ask the owner to reconnect: Setup → Connect this Mac, Disconnect, then Connect."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "code": "COMPUTER_MUTATION_IN_PROGRESS" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_IN_PROGRESS",
+    "message": "This says nothing about whether that change was made. That change is still running: do not send it again; read it with computer_mutation_read in a moment."
+  },
+  {
+    "tool": "computer_mutation_read",
+    "engine": { "code": "COMPUTER_MUTATION_OPERATION_CONFLICT" },
+    "status": "refused",
+    "code": "COMPUTER_MUTATION_OPERATION_CONFLICT",
+    "message": "This says nothing about whether that change was made. This operationId belongs to another change: use the workspaceId and relativePath it was sent with."
+  },
+  {
+    "tool": "computer_workspace_read",
+    "engine": { "code": "WORKSPACE_FILE_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_FILE_TOO_LARGE",
+    "message": "Too large to read whole: pass offset and length to read it in pieces."
+  },
+  {
+    "tool": "computer_workspace_search",
+    "engine": { "code": "WORKSPACE_FILE_TOO_LARGE" },
+    "status": "refused",
+    "code": "WORKSPACE_FILE_TOO_LARGE",
+    "message": "Too large to search: read it in pieces with computer_workspace_read."
+  },
+  {
+    "tool": "computer_workspace_search",
+    "engine": { "code": "WORKSPACE_INVALID_REQUEST" },
+    "status": "refused",
+    "code": "WORKSPACE_INVALID_REQUEST",
+    "message": "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another."
+  },
+  {
+    "tool": "coding_task_operation_read",
+    "engine": { "code": "TASK_NOT_FOUND" },
+    "status": "refused",
+    "code": "TASK_NOT_FOUND",
+    "message": "This says nothing about what became of that request. This connection is shown no such request, which does not prove that nothing ran: do not send it again; look at coding_task_list."
+  },
+  {
+    "tool": "codex_selected_thread_read",
+    "engine": { "code": "TASK_UNAVAILABLE" },
+    "status": "refused",
+    "code": "TASK_UNAVAILABLE",
+    "message": "The selected Codex turn cannot be read now: ask the owner."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "This call started nothing. Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": {
+      "code": "PROCESS_NATIVE_REFUSED",
+      "nativeRefusalReason": "cwd_fence"
+    },
+    "status": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "message": "This call started nothing. A command cannot start in this relativeCwd: see with computer_workspace_list that the folder is there, or use another. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": {
+      "code": "PROCESS_NATIVE_REFUSED",
+      "nativeRefusalReason": "workspace_root_identity"
+    },
+    "status": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "message": "This call started nothing. The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": {
+      "code": "PROCESS_NATIVE_REFUSED",
+      "nativeRefusalReason": "unclassified"
+    },
+    "status": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "message": "This call started nothing. macOS did not let the command run (see nativeRefusalReason): tell the owner. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The change may have been made: do not send it again. Read it with computer_mutation_read first."
+  },
+  {
+    "tool": "computer_workspace_write",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "This call changed nothing. An earlier call with this operationId may have made the change: read it with computer_mutation_read. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner."
+  },
+  {
+    "tool": "computer_shell_start",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "This call started nothing. An earlier call with this operationId may have run the command: read it with computer_shell_read by its handle. Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces. A new attempt needs a new operationId."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "status": "unknown", "code": "GOLDEN_UNKNOWN_CODE" },
+    "status": "unknown",
+    "code": "GOLDEN_UNKNOWN_CODE",
+    "message": "The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one."
+  },
+  {
+    "tool": "coding_task_message",
+    "engine": { "code": "AUTHORITY_PATH_DENIED" },
+    "status": "refused",
+    "code": "AUTHORITY_PATH_DENIED",
+    "message": "This call did not do what was asked. An earlier call with this operationId may have been carried out: read it with coding_task_operation_read. The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces. After they change it, use a new operationId."
+  }
+]
