@@ -345,6 +345,66 @@ func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
 	installationAtClaim(t, false)
 }
 
+// A shared sticky ancestor fails the physical profile walk. On such hosts
+// the transport case also tries the same private checkout area as launchFixture.
+func installationHome(t *testing.T, transport bool) string {
+	t.Helper()
+	parents := []string{os.TempDir()}
+	if transport {
+		parents = append(parents, filepath.Join("..", "..", "..", "_output", "tmp"))
+	}
+	for i, parent := range parents {
+		home, err := tryInstallationHome(t, parent, i != 0)
+		if err == nil {
+			return home
+		}
+		if !errors.Is(err, os.ErrPermission) && !errors.Is(err, unix.EROFS) {
+			t.Fatal(err)
+		}
+		t.Logf("cannot use installation fixture under %s: %v", parent, err)
+	}
+	t.Skip("no writable temporary directory permits the physical profile walk")
+	return ""
+}
+
+func tryInstallationHome(t *testing.T, parent string, create bool) (string, error) {
+	t.Helper()
+	if create {
+		if err := os.MkdirAll(parent, 0700); err != nil {
+			return "", err
+		}
+	}
+	tmp, err := os.MkdirTemp(parent, "startup-installation-")
+	if err != nil {
+		return "", err
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(tmp); err != nil {
+			t.Error(err)
+		}
+	})
+	path, err := filepath.Abs(tmp)
+	if err != nil {
+		return "", err
+	}
+	home, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	for dir := home; ; dir = filepath.Dir(dir) {
+		var st unix.Stat_t
+		if err := unix.Lstat(dir, &st); err != nil {
+			return "", err
+		}
+		if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
+			return "", &os.PathError{Op: "profile ancestry", Path: dir, Err: os.ErrPermission}
+		}
+		if dir == "/" {
+			return home, nil
+		}
+	}
+}
+
 func installationAtClaim(t *testing.T, transport bool) {
 	t.Helper()
 	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
@@ -356,30 +416,7 @@ func installationAtClaim(t *testing.T, transport bool) {
 			t.Fatal(err)
 		}
 	}
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	must(err)
-	// Sticky shared temporary ancestors cannot pass the production walk.
-	// Use a disposable directory under the checkout on such hosts.
-	for dir := home; ; dir = filepath.Dir(dir) {
-		var st unix.Stat_t
-		must(unix.Lstat(dir, &st))
-		if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
-			if !transport {
-				t.Skip("host temporary directory ancestry does not permit the physical profile walk")
-			}
-			tmp, err := os.MkdirTemp(".", ".installation-")
-			must(err)
-			t.Cleanup(func() { _ = os.RemoveAll(tmp) })
-			path, err := filepath.Abs(tmp)
-			must(err)
-			home, err = filepath.EvalSymlinks(path)
-			must(err)
-			break
-		}
-		if dir == "/" {
-			break
-		}
-	}
+	home := installationHome(t, transport)
 	state := filepath.Join(home, "Library/Application Support/io.github.legrch.farol/farol-state")
 	root := filepath.Join(state, "go-core")
 	for _, name := range []string{
