@@ -63,6 +63,14 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 		if !current() {
 			return updater.Closure{}, unknown
 		}
+		if ok, err := s.Slot.Holds(ctx, cmd.Slot, build); err != nil || !ok {
+			return updater.Closure{}, delivery.Uncertain(settled.SourceUnconfirmed)
+		}
+		// Slot measurement can be slow. Read pending work afterwards so it
+		// cannot start during the final measurement and go unnoticed.
+		if !current() {
+			return updater.Closure{}, unknown
+		}
 		expiry, err := o.Work(ctx, cmd.Root)
 		if err != nil {
 			return updater.Closure{}, err
@@ -85,9 +93,6 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 			if err != nil || !grant.Clear(count, newest) || !current() {
 				return updater.Closure{}, unknown
 			}
-		}
-		if ok, err := s.Slot.Holds(ctx, cmd.Slot, build); err != nil || !ok {
-			return updater.Closure{}, delivery.Uncertain(settled.SourceUnconfirmed)
 		}
 		return o.Owner.ObserveOffline(ctx, release.HelperSelfIdentity{})
 	}

@@ -240,3 +240,39 @@ func TestOfflineRefusesEarlierProcessBeforeCleanup(t *testing.T) {
 		})
 	}
 }
+
+type offlineClock int64
+
+func (c offlineClock) Milliseconds() (int64, bool) { return int64(c), true }
+
+func TestOfflineTaskChecksAtRecoveryBoundary(t *testing.T) {
+	const lifetime = 12 * 60 * 60 * 1000
+	for _, tc := range []struct {
+		name   string
+		expire int64
+		want   bool
+	}{
+		{"expired route skips unreadable journal", 1000, true},
+		{"recent route cannot ignore unreadable journal", 1001, false},
+		{"pending during final measurement", 1000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, h, cmd, c := offlineFixture(t)
+			o.Service.Clock = offlineClock(lifetime + 1000)
+			h.bad = "unreadable"
+			h.update.measured = func(n int) {
+				if tc.name == "pending during final measurement" && n == 2 {
+					h.bad = "pending"
+				}
+			}
+			o.Work = func(ctx context.Context, r string) (*int64, error) {
+				_, err := h.idle(ctx, r)
+				return &tc.expire, err
+			}
+			got, err := o.Settle(t.Context(), cmd, c)
+			if tc.want != (err == nil) || tc.want != (got != nil) || tc.want != (h.cleaned == 1) {
+				t.Fatal(got, err, h.cleaned)
+			}
+		})
+	}
+}
