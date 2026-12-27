@@ -5,6 +5,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 var ctx = context.Background()
@@ -171,4 +173,25 @@ func (w *watched) Send(ctx context.Context, handle string, deadline uint64) erro
 	err := w.page.Send(ctx, handle, deadline)
 	w.ended = ctx.Err()
 	return err
+}
+
+// The refusal is the ended turn's own, whichever was asked for.
+func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
+	turns := &page{next: "older", nextErr: client.ErrNotHandedOut}
+	service := sender(t, turns)
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal("another turn's refusal ended the wanted one", out, err)
+	}
+	turns.next, turns.nextErr = "turn", nil
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
+		t.Fatal(out, err)
+	}
+	for range 2 {
+		if out, err := service.Send(ctx, SendCommand{Handle: "older"}); out != nil || !errors.Is(err, client.ErrNotHandedOut) {
+			t.Fatal(out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn"}) {
+		t.Fatal(turns.said)
+	}
 }

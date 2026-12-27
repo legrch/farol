@@ -96,6 +96,9 @@ sent once, and a repeat is answered with what came of the first.
 | store the intent of the Send, then ask the page for it  | Go `dispatch` | the intent of the Send, sent or not: unknown |
 | with five pages in use: leave the turn queued           | Go `dispatch` | a queued turn, not sent                      |
 
+A step that no page was given is refused with `CHAT_LIFECYCLE_UNAVAILABLE`, and its
+turn has ended without a Send.
+
 The lane and the entry are held until the start or the follow-up is answered, so a
 drain that begins meanwhile finds the task. While Go holds tasks off neither
 reaches the page, and the prompt stays with the owner. A follow-up observes no

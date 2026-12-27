@@ -419,6 +419,26 @@ correlated evidence API after Desktop/Core agreement.
 Only an independently designed reconciliation path could settle them; ordinary
 late callbacks cannot rewrite them.
 
+A command may have reached a browser from the moment a `chat.browser.next` poll
+is given it, and is unknown without an answer from then on. A command that no
+poll was given had no effect: it is taken back under the lock that delivers, its
+turn ends durably (`NOT_DISPATCHED`, or `SEND_NOT_SENT` once its page was prepared)
+and its dispatch is refused with `CHAT_LIFECYCLE_UNAVAILABLE`. In the journal the
+turn's `cancel` takes the place of the pending `reserve`, so an earlier release
+reads a turn that was cancelled in the queue. An observation that no poll was given
+read nothing: it answers like one that found no news, and the turn goes on. Until
+the first poll of an engine's lifetime a command waits at most two seconds for one;
+after it, until its own deadline. Retirement also ends the turns that are still queued without a page.
+
+One limit remains. A turn whose page was prepared and then vanished ends as
+`SEND_NOT_SENT`, but it keeps its reservation: only the page can confirm that it
+let go of the prepared view, and nobody asks it about a turn that was not sent.
+Such a turn holds one of the five pages, and a retirement of the engine that has
+one stays unconfirmed. An exit that ends with the pipe is not held up. The queue's
+proof must not replace that confirmation, because the desktop may still hold the
+view. A disposal that the engine asks for has to come first, before an engine
+without a desktop is offered.
+
 `FreezeAdmissions` also applies at final Send authorization after browser
 verification and after the consumer guard returns. A freeze observed there
 retains `SEND_NOT_SENT` through the original result/settlement path, without a

@@ -5,8 +5,11 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -17,7 +20,8 @@ type Owner interface {
 }
 
 // Methods exposes the owner. The method leaves the pipe reader: the page's own
-// answers arrive on it. Every failure is unknown.
+// answers arrive on it. A turn whose command no browser was given is refused; every
+// other failure is unknown.
 func Methods(owner Owner) map[string]envelope.Method {
 	return map[string]envelope.Method{"chat.conversation.dispatch": {Concurrent: true, Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ChatDispatch
@@ -25,6 +29,9 @@ func Methods(owner Owner) map[string]envelope.Method {
 			return envelope.InvalidRequest()
 		}
 		out, err := owner.Send(ctx, service.SendCommand{Handle: body.HandleId})
+		if errors.Is(err, client.ErrNotHandedOut) {
+			return &envelope.Outcome{Status: "refused", Code: conversation.UnavailableCode}, nil
+		}
 		if err != nil {
 			return nil, err
 		}

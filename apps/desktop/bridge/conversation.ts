@@ -34,13 +34,15 @@ type ChatPort = Pick<
   Partial<Pick<ChatBridge, "start">>;
 type TransportTurn = {
   handle: ChatHandle;
-  sent: boolean;
+  // unsent: Go ended the turn without its message, so nothing is left to ask for.
+  delivery: "queued" | "sent" | "unsent";
   offered: bigint;
   acknowledged: bigint;
   offeredResultId?: string;
   acknowledgement?: { resultId: string; promise: Promise<void> };
   follow?: { prompt: string; promise: Promise<ReadConversationProjection> };
 };
+const unsentCodes: readonly string[] = ["NOT_DISPATCHED", "SEND_NOT_SENT"];
 function fail(code: string, state: "refused" | "unknown" = "refused"): never {
   throw new BridgeError(state, code);
 }
@@ -134,7 +136,12 @@ export class ReadConversationClient {
   private adopt(answer: ChatStarted, sent: boolean): TransportTurn {
     const { handle, selection, resolution, required } = structuredClone(answer);
     this.selected = { selection, resolution, required };
-    this.current = { handle, sent, offered: 0n, acknowledged: 0n };
+    this.current = {
+      handle,
+      delivery: sent ? "sent" : "queued",
+      offered: 0n,
+      acknowledged: 0n,
+    };
     return this.current;
   }
   // Ordinary owner-authorized admission uses Go's captured selection and handle.
@@ -188,9 +195,28 @@ export class ReadConversationClient {
     if (this.current !== t) fail("read_chat_turn_superseded");
   }
   // Go sends the turn once, however often it is asked. A turn that found no free
-  // page stays queued, and a later deliberate progress request asks again.
+  // page stays queued, and a later deliberate progress request asks again. One
+  // that ended unsent is not asked for.
   private async advance(t: TransportTurn): Promise<void> {
-    if (!t.sent) t.sent = await this.chat.dispatch(t.handle.handleId);
+    if (t.delivery !== "queued") return;
+    try {
+      if (await this.chat.dispatch(t.handle.handleId)) t.delivery = "sent";
+    } catch (error) {
+      // The refusal can be the end of the turn itself. Its owner then has to
+      // see and acknowledge the result, which no later request would give.
+      if (!(await this.endedUnsent(t))) throw error;
+      t.delivery = "unsent";
+    }
+  }
+  private async endedUnsent(t: TransportTurn): Promise<boolean> {
+    try {
+      const state = await this.read(() => this.chat.state(t.handle));
+      if (!state.hasResult) return false;
+      const result = await this.read(() => this.chat.result(t.handle.handleId));
+      return unsentCodes.includes(result.code);
+    } catch {
+      return false;
+    }
   }
   private cursor(t: TransportTurn, after: string): bigint {
     if (!/^(0|[1-9][0-9]{0,19})$/u.test(after))
@@ -223,7 +249,7 @@ export class ReadConversationClient {
       await this.advance(t);
       const state = await this.read(() => this.chat.state(t.handle));
       sameHandle(state.handle, t.handle);
-      if (t.sent && !state.released && state.phase !== "unknown")
+      if (t.delivery === "sent" && !state.released && state.phase !== "unknown")
         await this.chat.observe(t.handle.handleId, this.deadline());
       return this.project(t, after);
     });
@@ -254,7 +280,10 @@ export class ReadConversationClient {
         fail("read_chat_result_crossed", "unknown");
     }
     t.offered = cursor > t.offered ? cursor : t.offered;
-    if (result) t.offeredResultId = result.resultId;
+    if (result) {
+      t.offeredResultId = result.resultId;
+      if (unsentCodes.includes(result.code)) t.delivery = "unsent";
+    }
     return structuredClone({
       handle: t.handle,
       state,
@@ -347,7 +376,7 @@ export class ReadConversationClient {
           fail("read_chat_follow_turn_crossed", "unknown");
         const next: TransportTurn = {
           handle: structuredClone(handle),
-          sent: false,
+          delivery: "queued",
           offered: 0n,
           acknowledged: 0n,
         };
