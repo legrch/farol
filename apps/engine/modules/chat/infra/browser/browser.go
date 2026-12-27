@@ -27,6 +27,11 @@ const (
 	Expired   Code = "CHAT_BROWSER_BRIDGE_EXPIRED"
 	Unsettled Code = "CHAT_BROWSER_BRIDGE_UNKNOWN"
 )
+
+// Is makes Expired also client.ErrNotHandedOut: call gives it only while no
+// Exchange was invoked. What follows an Exchange is Unsettled.
+func (c Code) Is(target error) bool { return c == Expired && target == client.ErrNotHandedOut }
+
 const MaxPromptBytes = 8192
 
 type Clock interface{ NowMillis() uint64 }
