@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
@@ -41,6 +42,19 @@ func (f *senderFixture) ConfirmClosed(_ context.Context, b []byte) ([]byte, erro
 		return nil, senderLost
 	}
 	return []byte("continue"), nil
+}
+func (f *senderFixture) Terminal(_ context.Context, b []byte) (updaterdomain.Outcome, error) {
+	f.events = append(f.events, "terminal")
+	switch string(b) {
+	case "verified":
+		return updaterdomain.Executed(f.request.OperationID, "verified", ""), nil
+	case "other":
+		return updaterdomain.Executed(strings.Repeat("2", 32), "verified", ""), nil
+	case "panic":
+		panic("terminal failed")
+	default:
+		return updaterdomain.Lost(f.request.OperationID), senderLost
+	}
 }
 func (f *senderFixture) Inspect(_ context.Context, req release.HelperRequest, record string, child release.HelperSelfIdentity, ack bool) (updaterdomain.Closure, error) {
 	f.inspect++
@@ -181,6 +195,108 @@ func TestSenderRejectsChangedProofAndNeverReplays(t *testing.T) {
 			command.Session = &copyCommand
 			if _, err := s.Send(context.Background(), command); err == nil || f.exchangeCount != count {
 				t.Fatalf("replayed: error=%v launches=%d before=%d", err, f.exchangeCount, count)
+			}
+		})
+	}
+}
+
+// finishProcess and finishTarget are deterministic boundary doubles; they do not
+// claim evidence about native process exit or installed filesystem state.
+type finishProcess struct {
+	exit      client.ClosedExit
+	err       error
+	panicCall bool
+	calls     int
+	wanted    release.HelperSelfIdentity
+}
+
+func (p *finishProcess) WaitClosed(_ context.Context, helper release.HelperSelfIdentity) (client.ClosedExit, error) {
+	p.calls++
+	p.wanted = helper
+	if p.panicCall {
+		panic("wait failed")
+	}
+	return p.exit, p.err
+}
+
+type finishTarget struct {
+	closure   updaterdomain.Closure
+	err       error
+	panicCall bool
+	calls     int
+	op        release.Operation
+	record    string
+	helper    release.HelperSelfIdentity
+}
+
+func (t *finishTarget) Installed(_ context.Context, op release.Operation, record string, helper release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+	t.calls++
+	t.op, t.record, t.helper = op, record, helper
+	if t.panicCall {
+		panic("measurement failed")
+	}
+	return t.closure, t.err
+}
+
+func TestSenderFinishOnceAndVerifyAllEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		alter                         func(*senderFixture, *finishProcess, *finishTarget)
+		cancel, success, targetCalled bool
+	}{
+		{name: "verified", success: true, targetCalled: true},
+		{name: "lost exit", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.err = senderLost }},
+		{name: "wait panic", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.panicCall = true }},
+		{name: "cancelled", cancel: true},
+		{name: "different pid", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Helper.PID++ }},
+		{name: "different process start", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Helper.ProcessStart = "other" }},
+		{name: "signal", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Signal = "killed" }},
+		{name: "nonzero exit", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { code := 1; p.exit.Code = &code }},
+		{name: "missing exit code", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Code = nil }},
+		{name: "lost terminal", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Output = []byte("lost") }},
+		{name: "terminal panic", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Output = []byte("panic") }},
+		{name: "different terminal operation", alter: func(_ *senderFixture, p *finishProcess, _ *finishTarget) { p.exit.Output = []byte("other") }},
+		{name: "target error", targetCalled: true, alter: func(_ *senderFixture, _ *finishProcess, target *finishTarget) { target.err = senderLost }},
+		{name: "target panic", targetCalled: true, alter: func(_ *senderFixture, _ *finishProcess, target *finishTarget) { target.panicCall = true }},
+		{name: "changed closure", targetCalled: true, alter: func(_ *senderFixture, _ *finishProcess, target *finishTarget) {
+			target.closure.Receipt.LastQuitSHA256 = "other"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := senderSetup(t)
+			result, err := (Sender{Protocols: f, Checks: f, Exchange: f}).Send(context.Background(), SendCommand{Session: c, Input: []byte("request"), Record: strings.Repeat("a", 64)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			zero := 0
+			p := &finishProcess{exit: client.ClosedExit{Helper: result.Helper, Code: &zero, Output: []byte("verified")}}
+			target := &finishTarget{closure: f.closure}
+			if tc.alter != nil {
+				tc.alter(f, p, target)
+			}
+			copyResult := *result
+			ctx := context.Background()
+			if tc.cancel {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
+			}
+			err = result.Finish(ctx, p, target)
+			if (err == nil) != tc.success {
+				t.Fatalf("Finish error = %v, success = %v", err, tc.success)
+			}
+			if (target.calls != 0) != tc.targetCalled {
+				t.Fatalf("target calls = %d", target.calls)
+			}
+			if tc.success {
+				want := release.Operation{ID: f.request.OperationID, Source: release.Build(f.request.Source), Target: release.Build(f.request.Target)}
+				if p.wanted != result.Helper || target.op != want || target.record != strings.Repeat("c", 64) || target.helper != result.Helper {
+					t.Fatalf("wrong inputs: process=%+v target=%+v", p, target)
+				}
+			}
+			waits, measurements := p.calls, target.calls
+			if err := copyResult.Finish(context.Background(), p, target); err == nil || p.calls != waits || target.calls != measurements {
+				t.Fatalf("replayed Finish: err=%v waits=%d target=%d", err, p.calls, target.calls)
 			}
 		})
 	}

@@ -118,3 +118,50 @@ func (h *Handoff) Inspect(ctx context.Context, input release.HelperRequest, reco
 	}
 	return closure, nil
 }
+
+// Installed corroborates a completed closed handoff against the durable dispatch,
+// journal and installed slot. It does not settle or modify the operation.
+func (h *Handoff) Installed(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if h == nil || h.Service == nil || h.Observe == nil || child.PID <= 1 || child.ProcessStart == "" {
+		return updaterdomain.Closure{}, unknown
+	}
+	s := h.Service
+	leave, err := s.enter(ctx, h.Root)
+	if err != nil {
+		return updaterdomain.Closure{}, err
+	}
+	defer leave()
+	check := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) {
+			return false
+		}
+		at, err := s.dispatched(h.command(op, record))
+		if err != nil || *at.kept.Operation != op || !at.kept.Named || at.kept.Helper == nil || at.kept.Helper.PID != child.PID || at.kept.Helper.ProcessStart != child.ProcessStart {
+			return false
+		}
+		pending, err := s.Updates.Restore(h.Root)
+		if err != nil || pending != nil {
+			return false
+		}
+		intent, _, err := s.Records.PendingRecord(h.Root)
+		if err != nil || intent != nil {
+			return false
+		}
+		journal, err := s.Updates.Journal(h.Root, op)
+		return err == nil && journal != nil && journal.Operation == op && journal.Phase == "verified" &&
+			s.Processes.Gone(ctx, child.PID) && ctx.Err() == nil && s.owner.Current(s.priorRoot())
+	}
+	installed := func() bool {
+		ok, err := s.Slot.Holds(ctx, h.Slot, op.Target)
+		return err == nil && ok
+	}
+	if !check() || !installed() || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	closure, err := h.Observe(ctx, child)
+	if err != nil || !check() || !installed() || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	return closure, nil
+}

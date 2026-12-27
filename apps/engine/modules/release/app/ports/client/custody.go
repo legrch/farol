@@ -109,3 +109,16 @@ type OwnedExchange interface {
 		inspect func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error,
 		confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error
 }
+
+// ClosedProcess reports only the original child, after both exit and stdout
+// EOF. A deadline must not trigger termination, a second wait or another start.
+type ClosedProcess interface {
+	WaitClosed(context.Context, release.HelperSelfIdentity) (ClosedExit, error)
+}
+
+type ClosedExit struct {
+	Helper release.HelperSelfIdentity
+	Code   *int
+	Signal string
+	Output []byte
+}

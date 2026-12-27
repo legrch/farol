@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"io"
 	"strconv"
 	"unicode/utf8"
@@ -21,6 +22,15 @@ type JSONCodec struct{}
 var _ client.HelperProtocolCodec = JSONCodec{}
 
 const maxFrame = 4096
+
+// ClosedTerminal accepts only the command's exact verified success line. Any
+// other observation leaves the effect unknown and grants no retry authority.
+func (JSONCodec) ClosedTerminal(operationID string, data []byte) (updater.Outcome, error) {
+	if !updater.ID(operationID) || !bytes.Equal(data, []byte(`{"phase": "verified", "operationId": "`+operationID+`"}`+"\n")) {
+		return updater.Lost(operationID), client.ErrHelperInput
+	}
+	return updater.Executed(operationID, "verified", ""), nil
+}
 
 // These independent wire records fix producer order: schema, phase, correlation
 // (operationId through leaseIdentity), error; Build digest/version/buildId;

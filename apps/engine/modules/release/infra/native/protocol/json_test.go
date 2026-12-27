@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	"os"
 	"reflect"
@@ -318,6 +319,45 @@ func TestCodecFailureTextsAreUnchanged(t *testing.T) {
 	for want, err := range map[string]error{"helper_protocol_size": client.ErrHelperSize, "helper_protocol_input": client.ErrHelperInput, "helper_protocol_encoding": client.ErrHelperEncoding} {
 		if err.Error() != want {
 			t.Fatalf("%v, want %s", err, want)
+		}
+	}
+}
+
+func TestClosedTerminal(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	const line = `{"phase": "verified", "operationId": "` + id + `"}` + "\n"
+	codec := protocol.JSONCodec{}
+	got, err := codec.ClosedTerminal(id, []byte(line))
+	if err != nil || got != updater.Executed(id, "verified", "") {
+		t.Fatalf("verified terminal = %#v, %v", got, err)
+	}
+	cases := map[string]string{
+		"empty": "", "missing-newline": strings.TrimSuffix(line, "\n"),
+		"extra-newline": line + "\n", "trailing-data": line + "{}",
+		"prefix": "x" + line, "crlf": strings.TrimSuffix(line, "\n") + "\r\n",
+		"duplicate-key":     `{"phase": "verified", "phase": "verified", "operationId": "` + id + `"}` + "\n",
+		"escaped-key":       strings.Replace(line, `"phase"`, `"\u0070hase"`, 1),
+		"numeric":           strings.Replace(line, `"verified"`, `1`, 1),
+		"coercion":          strings.Replace(line, `"`+id+`"`, `123`, 1),
+		"other-phase":       strings.Replace(line, "verified", "waiting_for_exit", 1),
+		"signal":            `{"phase": "unknown", "error": "signal", "operationId": "` + id + `"}` + "\n",
+		"other-id":          strings.Replace(line, id, "1123456789abcdef0123456789abcdef", 1),
+		"extra-field":       strings.Replace(line, `}`, `, "error": "internal"}`, 1),
+		"different-spacing": strings.Replace(line, `: `, `:`, 1),
+		"reordered":         `{"operationId": "` + id + `", "phase": "verified"}` + "\n",
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := codec.ClosedTerminal(id, []byte(data))
+			if err == nil || got != updater.Lost(id) {
+				t.Fatalf("malformed terminal = %#v, %v", got, err)
+			}
+		})
+	}
+	for _, invalid := range []string{"", "0123456789abcdef0123456789abcdeF", strings.Repeat("a", 31)} {
+		got, err := codec.ClosedTerminal(invalid, []byte(`{"phase": "verified", "operationId": "`+invalid+`"}`+"\n"))
+		if err == nil || got != updater.Lost(invalid) {
+			t.Fatalf("invalid operation = %#v, %v", got, err)
 		}
 	}
 }

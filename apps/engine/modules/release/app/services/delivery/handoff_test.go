@@ -12,9 +12,12 @@ import (
 
 type handoffRecords struct {
 	*settling
-	valid bool
-	last  settled.Removal
+	valid   bool
+	last    settled.Removal
+	restore *settled.Restore
 }
+
+func (r *handoffRecords) Restore(string) (*settled.Restore, error) { return r.restore, nil }
 
 func (r *handoffRecords) Staged(_ string, _ release.Operation, _ bool, _ delivery.Identity, how settled.Removal) bool {
 	r.last = how
@@ -25,7 +28,7 @@ type handoffSlot struct{ source, target bool }
 
 func (s *handoffSlot) Holds(_ context.Context, path string, b release.Build) (bool, error) {
 	if path == userSlot {
-		return s.source && b == before, nil
+		return (s.source && b == before) || (s.target && b == after), nil
 	}
 	return s.target && b == after, nil
 }
@@ -137,5 +140,77 @@ func TestHandoffRecordRejectsNewPendingBeforeEachWrite(t *testing.T) {
 		if _, err := h.Record(t.Context(), restart, record, child); err == nil || m.update.record.Digest != record || m.update.ready.Named != afterPID || (afterPID && m.update.ready.Helper.ProcessStart != "") || m.pending == nil || m.pending.BuildID != "new" {
 			t.Fatalf("changed another pending operation or advanced spawn afterPID=%v", afterPID)
 		}
+	}
+}
+
+func TestHandoffInstalled(t *testing.T) {
+	child := release.HelperSelfIdentity{PID: 42, ProcessStart: "start"}
+	for _, tc := range []struct {
+		name   string
+		change func(*machine, *handoffRecords, *handoffSlot, *replacedProfile)
+	}{
+		{"success", nil},
+		{"record", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			m.update.record.Digest = "replacement"
+		}},
+		{"owner", func(_ *machine, _ *handoffRecords, _ *handoffSlot, p *replacedProfile) { p.replaced = true }},
+		{"pending", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			m.pending = &delivery.Intent{BuildID: "other"}
+		}},
+		{"recovery", func(_ *machine, r *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			r.restore = &settled.Restore{}
+		}},
+		{"journal", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			m.update.journal = &release.Journal{Operation: restart, Phase: "new_installed"}
+		}},
+		{"journal operation", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			m.update.journal = &release.Journal{Phase: "verified"}
+		}},
+		{"slot", func(_ *machine, _ *handoffRecords, s *handoffSlot, _ *replacedProfile) { s.target = false }},
+		{"child start", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) {
+			m.update.ready.Helper.ProcessStart = "other"
+		}},
+		{"child alive", func(m *machine, _ *handoffRecords, _ *handoffSlot, _ *replacedProfile) { m.alive = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, m, r, slot, _ := handoffFixture()
+			m.update.ready.Named = true
+			m.update.ready.Helper = &release.Helper{PID: child.PID, ProcessStart: child.ProcessStart}
+			m.update.journal = &release.Journal{Operation: restart, Phase: "verified"}
+			profile := &replacedProfile{machine: m}
+			h.Service.Folders = profile
+			h.Observe = func(context.Context, release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+				if tc.change != nil {
+					tc.change(m, r, slot, profile)
+				}
+				return updaterdomain.Closure{MarkerAbsent: true}, nil
+			}
+			got, err := h.Installed(t.Context(), restart, "restart", child)
+			if tc.change == nil {
+				if err != nil || !got.MarkerAbsent {
+					t.Fatalf("got %+v, %v", got, err)
+				}
+			} else if err == nil || got != (updaterdomain.Closure{}) {
+				t.Fatalf("accepted changed evidence: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestHandoffInstalledRejectsStaleChildAndCancellation(t *testing.T) {
+	h, m, _, _, _ := handoffFixture()
+	m.update.ready.Named = true
+	m.update.ready.Helper = &release.Helper{PID: 42, ProcessStart: "start"}
+	m.update.journal = &release.Journal{Operation: restart, Phase: "verified"}
+	if got, err := h.Installed(t.Context(), restart, "restart", release.HelperSelfIdentity{PID: 42, ProcessStart: "stale"}); err == nil || got != (updaterdomain.Closure{}) {
+		t.Fatal("accepted stale identity")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	h.Observe = func(context.Context, release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+		cancel()
+		return updaterdomain.Closure{MarkerAbsent: true}, nil
+	}
+	if got, err := h.Installed(ctx, restart, "restart", release.HelperSelfIdentity{PID: 42, ProcessStart: "start"}); err == nil || got != (updaterdomain.Closure{}) {
+		t.Fatal("accepted cancelled observation")
 	}
 }

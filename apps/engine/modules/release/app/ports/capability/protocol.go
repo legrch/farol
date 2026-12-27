@@ -37,4 +37,11 @@ type ClosedProtocols interface {
 type ClosedProtocol interface {
 	Request(context.Context) (release.HelperRequest, error)
 	ConfirmClosed(context.Context, []byte) ([]byte, error)
+	Terminal(context.Context, []byte) (updaterdomain.Outcome, error)
+}
+
+// ClosedTarget proves that the original dispatch installed the expected
+// target and independently observes the closed profile after child exit.
+type ClosedTarget interface {
+	Installed(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updaterdomain.Closure, error)
 }

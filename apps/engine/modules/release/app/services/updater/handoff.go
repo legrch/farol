@@ -25,8 +25,20 @@ type SendCommand struct {
 }
 
 type SendResult struct {
-	Record string
-	Helper release.HelperSelfIdentity
+	Record  string
+	Helper  release.HelperSelfIdentity
+	pending *transfer
+}
+
+// The public result fields are observations, never input to a second attempt.
+// Copies share the same completion, serialized by the command owner.
+type transfer struct {
+	session  *updaterdomain.ClosedCommand
+	protocol capability.ClosedProtocol
+	op       release.Operation
+	closure  updaterdomain.Closure
+	helper   release.HelperSelfIdentity
+	record   string
 }
 
 func recordDigest(d string) bool {
@@ -147,5 +159,57 @@ func (s Sender) Send(ctx context.Context, cmd SendCommand) (result *SendResult, 
 	if err = s.Exchange.Exchange(ctx, input, lease, preflight, before, confirm); err != nil || !confirmed || ctx.Err() != nil {
 		return nil, fail(ready || attempted, err, ctx.Err())
 	}
-	return &SendResult{Helper: helper, Record: record}, nil
+	return &SendResult{Helper: helper, Record: record, pending: &transfer{
+		session: session, protocol: protocol, op: op, closure: closure, helper: helper, record: record,
+	}}, nil
+}
+
+// Finish consumes the only outstanding observation before calling the waiter.
+// A successful continuation is already a possible effect, so all failures,
+// including loss of the terminal response, remain unknown.
+func (r *SendResult) Finish(ctx context.Context, process client.ClosedProcess, target capability.ClosedTarget) (err error) {
+	if r == nil || r.pending == nil || r.pending.session == nil {
+		return fail(true)
+	}
+	p := r.pending
+	session := p.session
+	p.session = nil
+	var proof updaterdomain.ClosedResult
+	defer func() {
+		if v := recover(); v != nil {
+			err = fail(true, panicOf(v))
+		}
+		if err != nil {
+			proof = updaterdomain.ClosedResult{}
+		}
+		if !session.Verified(proof) && err == nil {
+			err = fail(true)
+		}
+	}()
+	if ctx == nil || ctx.Err() != nil || process == nil || target == nil || r.Helper != p.helper || r.Record != p.record {
+		return fail(true)
+	}
+	exit, err := process.WaitClosed(ctx, p.helper)
+	if err != nil || ctx.Err() != nil || exit.Helper != p.helper || exit.Code == nil || *exit.Code != 0 || exit.Signal != "" || len(exit.Output) == 0 || len(exit.Output) > 4096 {
+		return fail(true, err, ctx.Err())
+	}
+	code := *exit.Code
+	terminal, err := p.protocol.Terminal(ctx, append([]byte(nil), exit.Output...))
+	if err != nil || ctx.Err() != nil {
+		return fail(true, err, ctx.Err())
+	}
+	pid := int(p.helper.PID)
+	launch := updaterdomain.Launch{
+		OperationID: p.op.ID, Status: "terminal", PID: &pid, Closed: true, Correlated: true, Phase: updaterdomain.ClosedPredecessorReady, Released: true, Continued: true,
+		Exit: &updaterdomain.LaunchExit{Code: &code, Terminal: &terminal},
+	}
+	if launch.Decide() != updaterdomain.Applied {
+		return fail(true)
+	}
+	after, err := target.Installed(ctx, p.op, p.record, p.helper)
+	if err != nil || ctx.Err() != nil {
+		return fail(true, err, ctx.Err())
+	}
+	proof = updaterdomain.ClosedResult{Operation: p.op, Original: p.helper, Exited: exit.Helper, Launch: launch, Installed: p.op.Target, Before: p.closure, After: after}
+	return nil
 }
