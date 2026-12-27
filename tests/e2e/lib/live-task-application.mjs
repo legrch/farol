@@ -236,8 +236,28 @@ async function openProfile(buildRoot, temporary, disposable) {
       windows,
       task: (command) =>
         window.evaluate((value) => window.farol.task(value), command),
-      tasks: async () =>
-        (await window.evaluate(() => window.farol.bootstrap())).tasks,
+      tasks: async (observe) => {
+        if (!observe)
+          return (await window.evaluate(() => window.farol.bootstrap())).tasks;
+        const result = await window.evaluate(async () => {
+          const { tasks, configuration } = await window.farol.bootstrap();
+          if (configuration.status !== "ready")
+            return { tasks, admission: { ready: false } };
+          const setup = configuration.settings.setup.chatgpt;
+          return {
+            tasks,
+            admission: {
+              ready: true,
+              reachable: setup.reachable === "reachable",
+              configured: setup.configured === true,
+              uncertain: setup.outcomeUnknown === true,
+              verified: setup.verified !== null,
+            },
+          };
+        });
+        observe?.(result.admission);
+        return result.tasks;
+      },
       // The page's own control signs in; what admits a task is the
       // application's own observation of the page after it.
       async signIn() {
@@ -258,6 +278,7 @@ async function openProfile(buildRoot, temporary, disposable) {
         );
         assert.equal(checked.ok, true, JSON.stringify(checked));
         assert.equal(checked.evidence?.state, "authenticated");
+        return { ok: checked.ok === true, authenticated: true };
       },
     });
   }
