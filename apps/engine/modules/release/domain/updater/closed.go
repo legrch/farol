@@ -149,6 +149,15 @@ func (c *ClosedCommand) AdmitClosure(desktop release.HelperSelfIdentity, first, 
 	return true
 }
 
+// Admission lends a value for building the request. It cannot consume,
+// renew or replace the accepted predecessor.
+func (c *ClosedCommand) Admission() (Closure, bool) {
+	if c == nil || c.closedState == nil || c.step != closedAdmitted {
+		return Closure{}, false
+	}
+	return c.admitted, true
+}
+
 // BeginHandoff consumes admission before touching a launcher. A failed
 // start cannot spend it again, including through another copy of the command.
 func (c *ClosedCommand) BeginHandoff() (Closure, bool) {

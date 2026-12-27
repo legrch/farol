@@ -45,3 +45,14 @@ type ClosedProtocol interface {
 type ClosedTarget interface {
 	Installed(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updaterdomain.Closure, error)
 }
+
+// ClosedObserver supplies all observations for one closed transfer.
+type ClosedObserver interface {
+	ClosedChecks
+	ClosedTarget
+}
+
+// ClosedTransfer completes a single admitted transfer and verifies its outcome.
+type ClosedTransfer interface {
+	Complete(ctx context.Context, session *updaterdomain.ClosedCommand, input []byte, record string, observer ClosedObserver) (release.HelperSelfIdentity, error)
+}

@@ -190,3 +190,26 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmissionReturnsOnlyTheOriginalClosureBeforeHandoff(t *testing.T) {
+	proof := Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "at", LastQuitSHA256: "digest", StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "previous"}, MarkerAbsent: true, Drained: true, ProcessGone: true}
+	c := RequestClosedUpdate()
+	if _, ok := c.Admission(); ok || c.Route(EngineAbsent) != ClaimProfile || !c.BeginInspection() || !c.MaySettleLocally(ClosedOwnership{true, true, true, EngineAbsent, true, true}) {
+		t.Fatal("route")
+	}
+	if _, ok := c.Admission(); ok || !c.AdmitClosure(release.HelperSelfIdentity{}, proof, proof) {
+		t.Fatal("admission")
+	}
+	alias := *c
+	got, ok := alias.Admission()
+	if !ok || got != proof {
+		t.Fatal(got)
+	}
+	got.Receipt.LastQuitSHA256 = "other"
+	if actual, ok := c.BeginHandoff(); !ok || actual != proof {
+		t.Fatal(actual)
+	}
+	if _, ok := alias.Admission(); ok {
+		t.Fatal("exposed after launch")
+	}
+}

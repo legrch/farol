@@ -213,3 +213,31 @@ func (r *SendResult) Finish(ctx context.Context, process client.ClosedProcess, t
 	proof = updaterdomain.ClosedResult{Operation: p.op, Original: p.helper, Exited: exit.Helper, Launch: launch, Installed: p.op.Target, Before: p.closure, After: after}
 	return nil
 }
+
+// Transfer owns a complete closed update exchange and its verification.
+type Transfer struct {
+	Protocols capability.ClosedProtocols
+	Exchange  client.OwnedExchange
+	Process   client.ClosedProcess
+}
+
+// Complete consumes the admission even when a required dependency is absent.
+// A helper identity is returned only after its exit and installation are verified.
+func (t Transfer) Complete(ctx context.Context, session *updaterdomain.ClosedCommand, input []byte, record string, observer capability.ClosedObserver) (release.HelperSelfIdentity, error) {
+	if t.Process == nil {
+		if _, ok := session.BeginHandoff(); ok {
+			session.EndHandoff(false)
+		}
+		return release.HelperSelfIdentity{}, fail(false)
+	}
+	result, err := (Sender{Protocols: t.Protocols, Checks: observer, Exchange: t.Exchange}).Send(ctx, SendCommand{Session: session, Input: input, Record: record})
+	if err != nil {
+		return release.HelperSelfIdentity{}, err
+	}
+	if err := result.Finish(ctx, t.Process, observer); err != nil {
+		return release.HelperSelfIdentity{}, err
+	}
+	return result.Helper, nil
+}
+
+var _ capability.ClosedTransfer = Transfer{}

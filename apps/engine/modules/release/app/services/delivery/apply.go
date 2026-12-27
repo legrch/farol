@@ -1,0 +1,234 @@
+package delivery
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+)
+
+// LocalUpdate runs inside one borrowed, already closed profile. It neither
+// chooses a route nor acquires a second lifetime or installation lease.
+type LocalUpdate struct {
+	Offline  Offline
+	Encode   func(release.HelperRequest) ([]byte, error)
+	Transfer capability.ClosedTransfer
+}
+
+type ApplyCommand struct {
+	Session  *updater.ClosedCommand
+	Source   release.Build
+	Path     string
+	Manifest []byte
+}
+
+type ApplyResult struct {
+	Operation release.Operation
+	Helper    release.HelperSelfIdentity
+}
+
+// Apply accepts only a new local offer. A non-idle recovery, a lost write or
+// an interrupted handoff never turns into a second launch or a replacement.
+func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
+	session := cmd.Session
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if !session.BeginInspection() {
+		return nil, unknown
+	}
+	defer session.AbandonLocal()
+	o := u.Offline
+	s := o.Service
+	owner, ok := o.Owner.(client.LocalUpdateOwner)
+	backup, held := o.Backup.(client.LocalBackup)
+	if !ok || !held || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
+		return nil, delivery.Refuse(delivery.PackageRefused)
+	}
+	target, ok := s.Image.(client.LocalImage)
+	manifest, valid := selection.ReadPublished(cmd.Manifest, s.Pin)
+	if !ok || !valid {
+		return nil, delivery.Refuse(delivery.PackageRefused)
+	}
+	raw := append([]byte(nil), cmd.Manifest...)
+	image := target.Image()
+	if !target.Approves(ctx, image, manifest) {
+		return nil, delivery.Refuse(delivery.PackageRefused)
+	}
+	home, root, slot, running, err := owner.LocalSource(ctx, cmd.Source)
+	if err != nil || home == "" || root == "" || slot != image.Slot || running.Version != cmd.Source.Version || running.BuildID != cmd.Source.BuildID ||
+		running.Artifact != "" && running.Artifact != cmd.Source.Digest || running.Channel != manifest.Channel || !running.Installed.Precedes(manifest) {
+		return nil, errors.Join(delivery.Uncertain(settled.SourceUnconfirmed), err)
+	}
+	location := "shared"
+	if slot != sharedSlot {
+		if slot != home+"/Applications/Farol.app" {
+			return nil, unknown
+		}
+		location = "legacy"
+	}
+	start := SettleCommand{Root: root, Slot: slot, Running: running, Source: &Source{Digest: cmd.Source.Digest, Image: image}}
+	state, err := o.settleInspected(ctx, start, session)
+	if err != nil {
+		return nil, err
+	}
+	proof, ok := session.Admission()
+	if !ok || state == nil || state.Outcome != Idle || state.BlockedBy != "" {
+		return nil, unknown
+	}
+	current := func() bool {
+		now, err := backup.Observe(ctx, release.HelperSelfIdentity{})
+		return err == nil && now.Confirms(proof) && target.Retains(ctx) && ctx.Err() == nil
+	}
+	if !current() {
+		return nil, unknown
+	}
+	offer, err := s.Import(ctx, ImportCommand{Start: start, Path: cmd.Path, Manifest: raw})
+	if err != nil {
+		return nil, err
+	}
+	if offer == nil || offer.Manifest != manifest || !current() {
+		return nil, unknown
+	}
+	id := s.ID()
+	if !updater.ID(id) {
+		return nil, unknown
+	}
+	if err := s.verifyImported(ctx, start, *offer); err != nil {
+		return nil, err
+	}
+	if !current() {
+		return nil, unknown
+	}
+	prepared, err := s.Prepare(ctx, PrepareCommand{Root: root, Slot: slot, Version: running.Version, BuildVersion: running.BuildVersion, BuildID: running.BuildID, Digest: cmd.Source.Digest, OperationID: id, Record: offer.Record})
+	if err != nil || prepared == nil || prepared.Record == "" {
+		return nil, errors.Join(unknown, err)
+	}
+	lease, err := owner.LeaseIdentity(ctx)
+	if err != nil || lease.Device == "" || lease.Inode == "" {
+		return nil, errors.Join(unknown, err)
+	}
+	if err := backup.Verify(ctx); err != nil || !current() {
+		return nil, errors.Join(unknown, err)
+	}
+	intent, err := s.DispatchIntent(ctx, DispatchIntentCommand{Root: root, Slot: slot, Version: running.Version, BuildID: running.BuildID, OperationID: id, Record: prepared.Record})
+	if err != nil || intent == nil || intent.Record == "" || intent.Record == prepared.Record {
+		return nil, errors.Join(unknown, err)
+	}
+	op := release.Operation{ID: id, Source: cmd.Source, Target: release.Build{Version: manifest.Version, BuildID: manifest.BuildID, Digest: manifest.ArtifactSha256}}
+	staged := intent.staged
+	if intent.operation != op || staged.Device == "" || staged.Inode == "" || staged.Birth == "" || !current() {
+		return nil, unknown
+	}
+	request := release.HelperRequest{
+		Schema: "farol.installed-update/1", Action: "apply", Home: home, InstallLocation: &location,
+		OperationID: op.ID, Source: release.HelperBuild(op.Source), Target: release.HelperBuild(op.Target),
+		Drain: release.HelperDrain{Status: "reconciled", AcceptedSource: op.Source.BuildID, AcceptedTarget: op.Target.BuildID},
+		PID:   proof.Desktop.PID, ProcessStart: proof.Desktop.ProcessStart, WaitSeconds: 120,
+		Predecessor: &proof.Receipt, LeaseIdentity: &lease,
+		StagedIdentity: release.HelperIdentity{Device: staged.Device, Inode: staged.Inode}, StagedBirth: staged.Birth,
+	}
+	input, err := u.Encode(request)
+	if err != nil || len(input) == 0 || len(input) > 8192 || !current() {
+		return nil, errors.Join(unknown, err)
+	}
+	observer := &localObserver{
+		Handoff: &Handoff{Service: s, Root: root, Slot: slot, Home: home, Observe: backup.Observe},
+		backup:  backup, target: target, operation: op, proof: proof, intent: intent.Record,
+	}
+	helper, err := u.Transfer.Complete(ctx, session, input, intent.Record, observer)
+	if err != nil || helper.PID <= 1 || helper.ProcessStart == "" || helper != observer.verified || ctx.Err() != nil {
+		return nil, errors.Join(unknown, err)
+	}
+	return &ApplyResult{Operation: op, Helper: helper}, nil
+}
+
+// Import discards its temporary extraction. Reopen only the exact published
+// archive under a new delivery claim, without running recovery a second time.
+func (s *Service) verifyImported(ctx context.Context, initial SettleCommand, offer ImportResult) error {
+	leave, err := s.enter(ctx, initial.Root)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	unknown := delivery.Uncertain(delivery.ReadyUnknown)
+	same := func() bool {
+		kept, record, err := s.Updates.Ready(initial.Root)
+		if err != nil || kept == nil || offer.Record == "" || record.Digest != offer.Record || kept.ID != offer.ID ||
+			kept.Handle != offer.Handle || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || kept.ArchiveGone() {
+			return false
+		}
+		at := &start{SettleCommand: initial, kept: *kept, record: record, ready: true}
+		if s.admit(at) != nil || at.manifest != offer.Manifest {
+			return false
+		}
+		if pending, _, err := s.Records.PendingRecord(initial.Root); err != nil || pending != nil {
+			return false
+		}
+		return s.owner.Current(s.priorRoot()) && ctx.Err() == nil
+	}
+	if !same() {
+		return unknown
+	}
+	verified, err := s.Verify(ctx, VerifyCommand{Root: initial.Root, ID: offer.ID, Handle: offer.Handle, Manifest: offer.Manifest, Image: initial.Source.Image})
+	if err != nil {
+		return err
+	}
+	if verified == nil || verified.App == "" || !same() {
+		return unknown
+	}
+	return nil
+}
+
+// The ACK is the last point before the child can exchange the slot.
+// The original leases are already held by the sender here.
+type localObserver struct {
+	*Handoff
+	backup    client.LocalBackup
+	target    client.LocalImage
+	operation release.Operation
+	proof     updater.Closure
+	intent    string
+	checked   bool
+	verified  release.HelperSelfIdentity
+}
+
+// Finish calls Installed after waiting for the original helper. Validate the
+// saved source first: the final slot, journal, ready and closure observations
+// must follow that potentially long read, while the parent still holds the slot.
+func (o *localObserver) Installed(ctx context.Context, op release.Operation, record string, child release.HelperSelfIdentity) (updater.Closure, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if o.checked || op != o.operation || record == "" || record == o.intent || child.PID <= 1 || child.ProcessStart == "" {
+		return updater.Closure{}, unknown
+	}
+	o.checked = true
+	if err := o.backup.VerifySaved(ctx); err != nil {
+		return updater.Closure{}, errors.Join(unknown, err)
+	}
+	proof, err := o.Handoff.Installed(ctx, op, record, child)
+	if err != nil || !proof.Confirms(o.proof) || !o.target.Retains(ctx) || ctx.Err() != nil {
+		return updater.Closure{}, errors.Join(unknown, err)
+	}
+	o.verified = child
+	return proof, nil
+}
+
+func (o *localObserver) Inspect(ctx context.Context, r release.HelperRequest, record string, child release.HelperSelfIdentity, ack bool) (updater.Closure, error) {
+	if ack {
+		if err := o.backup.Verify(ctx); err != nil {
+			return updater.Closure{}, err
+		}
+	}
+	if !o.target.Retains(ctx) {
+		return updater.Closure{}, delivery.Uncertain(settled.PreparationUnknown)
+	}
+	proof, err := o.Handoff.Inspect(ctx, r, record, child, ack)
+	if err != nil || !o.target.Retains(ctx) {
+		return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
+	}
+	return proof, nil
+}

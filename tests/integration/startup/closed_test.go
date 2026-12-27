@@ -36,3 +36,28 @@ func TestReleaseOfflineUsesOnlyLocalInputs(t *testing.T) {
 		t.Fatal("admitted handoff after refusal")
 	}
 }
+
+func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
+	local := container.ReleaseLocalUpdate(nil, nil)
+	if local.Offline.Service == nil || local.Encode == nil || local.Transfer == nil {
+		t.Fatal("local update composition is incomplete")
+	}
+	unclaimed := updater.RequestClosedUpdate()
+	if got, err := local.Apply(t.Context(), service.ApplyCommand{Session: unclaimed}); got != nil || err == nil {
+		t.Fatal("admitted unclaimed route", got, err)
+	}
+	session := updater.RequestClosedUpdate()
+	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
+		t.Fatal("missing local route")
+	}
+	command := service.ApplyCommand{Session: session}
+	if got, err := local.Apply(t.Context(), command); got != nil || err == nil {
+		t.Fatal("admitted missing owners", got, err)
+	}
+	if got, err := local.Apply(t.Context(), command); got != nil || err == nil {
+		t.Fatal("replayed spent route", got, err)
+	}
+	if session.Route(updater.EngineAbsent) != updater.NoRoute {
+		t.Fatal("reopened spent route")
+	}
+}

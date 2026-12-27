@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -477,5 +478,67 @@ func TestFreshSettleAdmitsOnlyTheOriginalLegacyPair(t *testing.T) {
 		} else if err != nil || got == nil || got.Outcome != Offered || m.pending != nil {
 			t.Fatal("legacy recovery", got, err, m.steps)
 		}
+	}
+}
+
+// dispatchRecords observes the expected durable record and staged witness.
+type dispatchRecords struct {
+	*handoffRecords
+	expected    string
+	stagedCalls int
+}
+
+func (r *dispatchRecords) Keep(root string, kept settled.Kept, expected string) (string, error) {
+	r.expected = expected
+	return r.handoffRecords.Keep(root, kept, expected)
+}
+
+func (r *dispatchRecords) Staged(root string, op farol.Operation, shared bool, id delivery.Identity, how settled.Removal) bool {
+	r.stagedCalls++
+	return id == *r.ready.Staged && r.handoffRecords.Staged(root, op, shared, id, how)
+}
+
+func TestDispatchIntentReturnsDetachedDurableWitness(t *testing.T) {
+	h, m, records, _, _ := handoffFixture()
+	m.update.ready.Preparation, m.update.ready.Operation = m.update.ready.Operation, nil
+	witness := *m.update.ready.Staged
+	r := &dispatchRecords{handoffRecords: records}
+	h.Service.Updates = r
+	cmd := DispatchIntentCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"}
+	got, err := h.Service.DispatchIntent(t.Context(), cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Record != "ready operation" || got.operation != restart || got.staged != witness || r.expected != "restart" || r.stagedCalls < 2 {
+		t.Fatalf("result %+v, expected record %q, staged checks %d", got, r.expected, r.stagedCalls)
+	}
+	*m.update.ready.Operation = farol.Operation{}
+	*m.update.ready.Staged = delivery.Identity{}
+	if got.operation != restart || got.staged != witness {
+		t.Fatal("result aliases durable witness")
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil || string(encoded) != `{"Record":"ready operation"}` {
+		t.Fatalf("wire representation: %s, %v", encoded, err)
+	}
+}
+
+func TestDispatchIntentRejectsStaleDigestAndStaged(t *testing.T) {
+	for _, stale := range []string{"record", "staged"} {
+		t.Run(stale, func(t *testing.T) {
+			h, m, records, _, _ := handoffFixture()
+			m.update.ready.Preparation, m.update.ready.Operation = m.update.ready.Operation, nil
+			r := &dispatchRecords{handoffRecords: records}
+			h.Service.Updates = r
+			cmd := DispatchIntentCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"}
+			if stale == "record" {
+				cmd.Record = "stale"
+			} else {
+				r.valid = false
+			}
+			if got, err := h.Service.DispatchIntent(t.Context(), cmd); err == nil || got != nil || r.expected != "" || m.update.ready.Operation != nil {
+				t.Fatalf("accepted stale %s: %+v, %v", stale, got, err)
+			}
+		})
 	}
 }

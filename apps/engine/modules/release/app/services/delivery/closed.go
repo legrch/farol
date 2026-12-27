@@ -30,6 +30,13 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if !session.BeginInspection() {
 		return nil, unknown
 	}
+	return o.settleInspected(ctx, cmd, session)
+}
+
+// settleInspected is shared with the one-shot owner that spent its route
+// before it made the first physical observation of the installed source.
+func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session *updater.ClosedCommand) (*SettleResult, error) {
+	unknown := delivery.Uncertain(settled.Unavailable)
 	admitted := false
 	defer func() {
 		if !admitted {

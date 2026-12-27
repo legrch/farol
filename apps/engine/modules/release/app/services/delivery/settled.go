@@ -580,7 +580,11 @@ func (s *Service) preparation(command UnprepareCommand) (*start, error) {
 type DispatchIntentCommand UnprepareCommand
 
 // DispatchIntentResult identifies the durable intent before any process is launched.
-type DispatchIntentResult struct{ Record string }
+type DispatchIntentResult struct {
+	Record    string
+	operation release.Operation
+	staged    delivery.Identity
+}
 
 // DispatchIntent consumes the preparation once. A lost result leaves settlement
 // to the next owner, never permission to start a helper or to try again.
@@ -621,7 +625,7 @@ func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand)
 	if s.keep(at) != nil || ctx.Err() != nil || !same() {
 		return nil, unknown
 	}
-	return &DispatchIntentResult{Record: at.record.Digest}, nil
+	return &DispatchIntentResult{Record: at.record.Digest, operation: *at.kept.Operation, staged: *at.kept.Staged}, nil
 }
 
 // dispatched reads the last acknowledged launch record under the caller's claim.

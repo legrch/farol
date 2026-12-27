@@ -348,3 +348,57 @@ func TestSenderFinishOnceAndVerifyAllEvidence(t *testing.T) {
 		})
 	}
 }
+
+// transferObserver combines the same deterministic observations for both phases.
+type transferObserver struct {
+	*senderFixture
+	*finishTarget
+}
+
+func TestTransferCompletesOnceOrConsumesRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name, failure string
+		success       bool
+	}{
+		{name: "verified", success: true},
+		{name: "missing process", failure: "process"},
+		{name: "lost handoff", failure: "continue"},
+		{name: "lost terminal", failure: "terminal"},
+		{name: "lost installation", failure: "installed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, session := senderSetup(t)
+			observer := &transferObserver{senderFixture: f, finishTarget: &finishTarget{closure: f.closure}}
+			zero := 0
+			process := &finishProcess{exit: client.ClosedExit{Helper: release.HelperSelfIdentity{PID: 42, ProcessStart: "helper-start"}, Code: &zero, Output: []byte("verified")}}
+			transfer := Transfer{Protocols: f, Exchange: f, Process: process}
+			switch tc.failure {
+			case "process":
+				transfer.Process = nil
+			case "continue":
+				f.fail = "continue"
+			case "terminal":
+				process.exit.Output = []byte("lost")
+			case "installed":
+				observer.err = senderLost
+			}
+			identity, err := transfer.Complete(context.Background(), session, []byte("request"), strings.Repeat("a", 64), observer)
+			if (err == nil) != tc.success {
+				t.Fatalf("Complete: identity=%+v err=%v", identity, err)
+			}
+			if tc.success && (identity != process.exit.Helper || observer.calls != 1 || process.calls != 1) {
+				t.Fatalf("unverified result: identity=%+v waits=%d observations=%d", identity, process.calls, observer.calls)
+			}
+			if !tc.success && identity != (release.HelperSelfIdentity{}) {
+				t.Fatalf("identity returned on refusal: %+v", identity)
+			}
+			if tc.failure == "process" && f.exchangeCount != 0 {
+				t.Fatal("launched without a process waiter")
+			}
+			launches, waits := f.exchangeCount, process.calls
+			if _, err := transfer.Complete(context.Background(), session, []byte("request"), strings.Repeat("a", 64), observer); err == nil || f.exchangeCount != launches || process.calls != waits {
+				t.Fatalf("replayed: err=%v launches=%d waits=%d", err, f.exchangeCount, process.calls)
+			}
+		})
+	}
+}
