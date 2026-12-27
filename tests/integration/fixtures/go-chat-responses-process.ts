@@ -76,7 +76,37 @@ function waitForControlledPeerReady(
   });
 }
 
+// Only the controlled test peer is compiled. This is not an application build
+// or package gate. A cold cache on a shared machine takes far longer than one
+// test may, so a suite builds it once, before its tests.
+export function buildGoChatResponsesPeer(directory: string): string {
+  const cwd = fileURLToPath(new URL("../../../", import.meta.url));
+  const go = process.env.FAROL_TEST_GO ?? "go";
+  const env = {
+    ...process.env,
+    GOTOOLCHAIN: "local",
+    GOPROXY: "off",
+    GOSUMDB: "off",
+  };
+  const version = execFileSync(go, ["version"], {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  if (!version.startsWith("go version go1.27.3 "))
+    throw new Error("fixture_go_toolchain_mismatch");
+  const executable = path.join(directory, "chat-responses");
+  execFileSync(
+    go,
+    ["build", "-o", executable, "./tests/fixtures/chat-responses"],
+    { cwd, env, stdio: "pipe" },
+  );
+  return executable;
+}
+
 export async function startGoChatResponsesFixture(
+  executable: string,
   scenario: GoChatResponsesScenario,
 ): Promise<{
   client: Client;
@@ -88,33 +118,10 @@ export async function startGoChatResponsesFixture(
 }> {
   if (!scenarios.includes(scenario))
     throw new Error("fixture_scenario_invalid");
-  const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const go = process.env.FAROL_TEST_GO ?? "go";
-  const env = {
-    ...process.env,
-    GOTOOLCHAIN: "local",
-    GOPROXY: "off",
-    GOSUMDB: "off",
-  };
-  const version = execFileSync(go, ["version"], {
-    cwd: root,
-    env,
-    encoding: "utf8",
-    timeout: 5000,
-  });
-  if (!version.startsWith("go version go1.27.3 "))
-    throw new Error("fixture_go_toolchain_mismatch");
   const directory = await mkdtemp(
     path.join(tmpdir(), "farol-go-responses-cpu-"),
   );
-  const executable = path.join(directory, "chat-responses");
-  // Only the controlled test peer is compiled. This is not an application build
-  // or package gate; no native profile/authority launch arguments are supplied.
-  execFileSync(
-    go,
-    ["build", "-o", executable, "./tests/fixtures/chat-responses"],
-    { cwd: root, env, timeout: 30000, stdio: "pipe" },
-  );
+  // No native profile/authority launch arguments are supplied.
   const child = spawn(executable, [scenario], {
     cwd: directory,
     env: { PATH: process.env.PATH ?? "" },
