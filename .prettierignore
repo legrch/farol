@@ -42,3 +42,5 @@ apps/engine/modules/computer/domain/evidence/testdata/
 tests/fixtures/release-vocabulary/release.json
 # The installer record as TypeScript writes it, byte for byte; Go reads it.
 apps/engine/modules/release/infra/native/install/testdata/installer-custody-record.json
+# Recorded from the JavaScript Computer MCP server, byte for byte; Go replays it.
+tests/integration/computer/testdata/mcp/sessions.json

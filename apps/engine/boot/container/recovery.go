@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
@@ -16,11 +17,15 @@ import (
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/inspection"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	computerinspection "github.com/legrch/farol/apps/engine/modules/computer/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/registry"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
 	inspectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/inspection"
 	evidencedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/evidence"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -95,6 +100,15 @@ func SupportReport() evidencecommand.Dependencies {
 	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
 		Files: evidencerepo.File{}, Timers: systemclock.System{}})
 	return evidencecommand.Dependencies{Read: evidencedesktop.Read, Publish: publisher.Publish}
+}
+
+// ComputerServer is the role of the command that serves the Computer tools to a
+// client of the Model Context Protocol.
+func ComputerServer() *dispatch.Service {
+	clock, ids := systemclock.System{}, connectorinfra.IDs{}
+	journals := journal.NewEntry(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
+	tools := registry.NewEntry(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
+	return dispatch.New(dispatch.Dependencies{Entry: connectorinfra.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
 }
 
 // supportOver is the support report over the connector's log and the settings

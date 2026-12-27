@@ -1,0 +1,194 @@
+{
+  "no arguments": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "no file named": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "another flag": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "one argument too many": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a relative path": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "missing file": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "file readable by others": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "file read only": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "folder readable by others": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "another file name": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a symbolic link": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a second hard link": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "empty": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "over 16 KiB": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "not JSON": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "not an object": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a key twice": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "one key more": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "another schema": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a bad challenge digest": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a relative lifecycle root": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a socket elsewhere": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "another socket name": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  },
+  "a bad token": {
+    "input": [],
+    "socket": [],
+    "log": [],
+    "output": [],
+    "stderr": "Farol Computer MCP failed to start.\n",
+    "exit": { "code": 1, "signal": null }
+  }
+}

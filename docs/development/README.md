@@ -10,6 +10,7 @@ This is the engineering entrypoint. Ordinary users should start with [installati
 - [Guest VM smoke](vm-smoke.md) — exact packaged builds, hidden/visible runs and private evidence.
 - [VM testing](vm-testing.md) — the `task test` aggregate, qa:* separation, lease and reconcile contracts, rename runbook.
 - [Testing policy](../testing.md) — source scopes, native evidence and packaged checks.
+- [Computer MCP golden transcripts](mcp-golden.md) — the recorded behaviour of the MCP server and how to hold another server to it.
 - [Runtime dependency verification](runtime-dependencies.md) — selected Go owners, remaining interpreter paths and regression checks.
 - [Package publication preparation](../release-publication.md) — accepted bytes and offline release assets.
 - [Documentation layout](documentation.md) and [checks](../tools/README.md) — canonical homes, placement exceptions, links, commands and formatting.

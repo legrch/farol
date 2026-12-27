@@ -1,10 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
 import type {
   ChatGptPhysicalApi,
   PhysicalBinding,
 } from "../../apps/desktop/physical/api.ts";
-import { startGoChatResponsesFixture } from "./fixtures/go-chat-responses-process.ts";
+import {
+  buildGoChatResponsesPeer,
+  startGoChatResponsesFixture,
+} from "./fixtures/go-chat-responses-process.ts";
 import {
   validate,
   type BrowserCommand,
@@ -17,8 +23,15 @@ import {
 // Actual common framing and production Chat services. The physical browser and
 // journal are controlled doubles; this does not qualify Electron or a provider.
 describe("controlled real-Go Chat peer", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "farol-go-responses-"));
+  let executable = "";
+  beforeAll(() => {
+    executable = buildGoChatResponsesPeer(directory);
+  }, 300_000);
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
   it("delivers the first reciprocal Prepare through the strict TypeScript client", async () => {
-    const peer = await startGoChatResponsesFixture("reciprocal");
+    const peer = await startGoChatResponsesFixture(executable, "reciprocal");
     let dispatching: Promise<unknown> | undefined;
     try {
       const handle = await peer.chat.create({
@@ -154,7 +167,7 @@ describe("controlled real-Go Chat peer", () => {
   });
   for (const scenario of ["text", "lost-send-reply"] as const) {
     it(`${scenario}: preserves Send meaning across the real typed bridge`, async () => {
-      const peer = await startGoChatResponsesFixture(scenario);
+      const peer = await startGoChatResponsesFixture(executable, scenario);
       try {
         const handle = await peer.chat.create({
           sessionId: "controlled-http-session",

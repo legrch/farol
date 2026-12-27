@@ -1,0 +1,77 @@
+package catalogue
+
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+)
+
+// What an engine that offers an unusable set of methods is refused with. None
+// of its tools is served then: a part of a set would leave an effect that
+// cannot be looked back at.
+var (
+	ErrMutations = failure.New(failure.Refused, "connector_mutation_capabilities_invalid")
+	ErrProcesses = failure.New(failure.Refused, "connector_process_capabilities_invalid")
+	ErrCodex     = failure.New(failure.Refused, "selected_codex_read_selection_invalid")
+	ErrTasks     = failure.New(failure.Refused, "TASK_CAPABILITY_UNAVAILABLE")
+	// ErrGeneration refuses a launch without a connector generation for an
+	// engine that offers changes or commands.
+	ErrGeneration = failure.New(failure.Refused, "invalid_connector_generation")
+)
+
+const selectedRead = "task.codex.selected.read"
+
+var (
+	mutations  = []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.mutation.read"}
+	processes  = []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	taskReads  = []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+	taskEffect = []string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}
+)
+
+// Offer is what of the tools one connection can serve.
+type Offer struct{ served map[string]bool }
+
+// Judge reads what the engine says it serves on this connection. codex says
+// that the connection was opened with a selected Codex turn.
+func Judge(capabilities []string, codex bool) (Offer, error) {
+	times := map[string]int{}
+	for _, name := range capabilities {
+		times[name]++
+	}
+	among := func(set []string) (count int) {
+		for _, name := range set {
+			if times[name] > 0 {
+				count++
+			}
+		}
+		return count
+	}
+	if codex != (times[selectedRead] > 0) || times[selectedRead] > 1 {
+		return Offer{}, ErrCodex
+	}
+	effects := among(taskEffect)
+	if slices.ContainsFunc(slices.Concat(taskReads, taskEffect), func(name string) bool { return times[name] > 1 }) ||
+		effects > 0 && among(taskReads) != len(taskReads) {
+		return Offer{}, ErrTasks
+	}
+	if count := among(mutations); count != 0 && count != len(mutations) {
+		return Offer{}, ErrMutations
+	}
+	if count := among(processes); count != 0 && count != len(processes) {
+		return Offer{}, ErrProcesses
+	}
+	offer := Offer{served: map[string]bool{}}
+	for name := range times {
+		offer.served[name] = true
+	}
+	return offer, nil
+}
+
+// Serves says whether the engine offers one method.
+func (o Offer) Serves(method string) bool { return o.served[method] }
+
+func (o Offer) mutates() bool { return o.Serves(mutations[0]) }
+func (o Offer) runs() bool    { return o.Serves(processes[0]) }
+func (o Offer) tasks() bool {
+	return slices.ContainsFunc(taskReads, o.Serves)
+}
