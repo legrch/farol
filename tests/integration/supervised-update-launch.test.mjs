@@ -65,7 +65,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function fixture(refusal) {
+async function fixture(refusal, noPipes = false) {
   const close = vi.fn(() => ({ state: "closed" }));
   const releaseDirectories = vi.fn();
   const releaseResources = vi.fn();
@@ -122,8 +122,19 @@ async function fixture(refusal) {
     stdio: [null, stdout, null, input, null, null, null, null],
     kill: vi.fn(() => true),
   });
+  const started = Promise.withResolvers();
   mocks.spawn.mockImplementation(() => {
-    queueMicrotask(() => child.emit("spawn"));
+    if (noPipes) {
+      delete child.stdout;
+      delete child.stdio;
+      queueMicrotask(() => {
+        child.emit(
+          "error",
+          Object.assign(new Error("spawn failed"), { code: "EMFILE" }),
+        );
+        started.resolve();
+      });
+    } else queueMicrotask(() => child.emit("spawn"));
     return child;
   });
   const selection = { appPath, artifactFile, expected };
@@ -155,23 +166,21 @@ async function fixture(refusal) {
       });
     if (refusal === "profile")
       beforeSpawn.mockReturnValue({ state: "refused" });
-    await expect(run(request, remember)).rejects.toThrow(
+    await expect(run(request, remember).result).rejects.toThrow(
       refusal.endsWith(" unknown")
         ? unknown
         : /^UPDATE_CLOSED_LAUNCH_REFUSED$/u,
     );
-    await expect(run(request, remember)).rejects.toThrow(
-      "UPDATE_CLOSED_LAUNCH_SPENT",
-    );
+    expect(() => run(request, remember)).toThrow("UPDATE_CLOSED_LAUNCH_SPENT");
     expect(close).toHaveBeenCalledTimes(refusal === "profile unknown" ? 0 : 1);
     expect(releaseDirectories).toHaveBeenCalledOnce();
     expect(releaseResources).toHaveBeenCalledOnce();
     expect(mocks.spawn).not.toHaveBeenCalled();
     return;
   }
-  const pending = run(request, remember);
+  const { result: pending, settled } = run(request, remember);
   await Promise.race([
-    finished,
+    noPipes ? started.promise : finished,
     pending.then(() => {
       throw new Error("Result arrived before the request was sent");
     }),
@@ -194,6 +203,7 @@ async function fixture(refusal) {
   return {
     run,
     pending,
+    settled,
     remember,
     verify,
     beforeSpawn,
@@ -244,7 +254,7 @@ it("lends only the selected inputs and accepts a bound result after close", asyn
   expect(f.close).toHaveBeenCalledOnce();
   expect(f.releaseDirectories).toHaveBeenCalledOnce();
   expect(f.releaseResources).toHaveBeenCalledOnce();
-  await expect(f.run(request, f.remember)).rejects.toThrow(
+  expect(() => f.run(request, f.remember)).toThrow(
     "UPDATE_CLOSED_LAUNCH_SPENT",
   );
   expect(mocks.spawn).toHaveBeenCalledOnce();
@@ -270,11 +280,12 @@ it.each(["loss", "overflow", "child error", "timeout", "target changed"])(
     }
     await vi.advanceTimersByTimeAsync(0);
     f.held();
-    await expect(f.run(request, f.remember)).rejects.toThrow(
+    expect(() => f.run(request, f.remember)).toThrow(
       "UPDATE_CLOSED_LAUNCH_SPENT",
     );
     await f.finish(failure === "loss" ? "" : reply);
     await rejected;
+    await f.settled;
     expect(f.close).toHaveBeenCalledOnce();
     expect(f.releaseDirectories).toHaveBeenCalledOnce();
     expect(f.releaseResources).toHaveBeenCalledOnce();
@@ -300,5 +311,61 @@ it.each(["profile unknown", "beforeSpawn unknown", "close unknown"])(
   "does not downgrade %s to a clean refusal",
   async (reason) => {
     await fixture(reason);
+  },
+);
+
+it("keeps the original loan through asynchronous spawn failure without stdio", async () => {
+  const f = await fixture(undefined, true);
+  const rejected = expect(f.pending).rejects.toThrow(unknown);
+  f.held();
+  expect(f.chunks).toHaveLength(0);
+  f.child.emit("close", -1, null);
+  await rejected;
+  await f.settled;
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(f.releaseDirectories).toHaveBeenCalledOnce();
+  expect(f.releaseResources).toHaveBeenCalledOnce();
+  expect(() => f.run(request, f.remember)).toThrow(
+    "UPDATE_CLOSED_LAUNCH_SPENT",
+  );
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+});
+
+it.each(["failed signal", "exit without close"])(
+  "reports UNKNOWN at the deadline and retains custody after %s",
+  async (scenario) => {
+    const f = await fixture();
+    const reported = vi.fn();
+    const unwound = vi.fn();
+    const notice = f.pending.catch(reported);
+    f.settled.then(unwound);
+    if (scenario === "failed signal") f.child.kill.mockReturnValue(false);
+    else f.child.emit("exit", 0, null);
+    await vi.advanceTimersByTimeAsync(605000);
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: unknown }),
+    );
+    await notice;
+    expect(f.child.kill).toHaveBeenCalledTimes(
+      scenario === "failed signal" ? 1 : 0,
+    );
+    expect(unwound).not.toHaveBeenCalled();
+    f.held();
+    expect(() => f.run(request, f.remember)).toThrow(
+      "UPDATE_CLOSED_LAUNCH_SPENT",
+    );
+    if (scenario === "failed signal") f.child.emit("exit", 0, null);
+    const eof = once(f.child.stdout, "end");
+    f.child.stdout.end(reply);
+    await eof;
+    f.held();
+    f.child.emit("close", 0, null);
+    await f.settled;
+    expect(unwound).toHaveBeenCalledOnce();
+    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.releaseDirectories).toHaveBeenCalledOnce();
+    expect(f.releaseResources).toHaveBeenCalledOnce();
+    await expect(f.pending).rejects.toThrow(unknown);
+    expect(mocks.spawn).toHaveBeenCalledOnce();
   },
 );

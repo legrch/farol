@@ -320,9 +320,10 @@ async function runLauncher() {
     locator = directory;
     return true;
   };
+  const attempt = run(request, remember);
   if (lost) {
     await assert.rejects(
-      run(request, remember),
+      attempt.result,
       /^Error: UPDATE_CLOSED_RESULT_UNKNOWN$/u,
     );
     assert.equal(
@@ -332,7 +333,7 @@ async function runLauncher() {
       source.digest,
     );
   } else {
-    assert.deepEqual(await run(request, remember), {
+    assert.deepEqual(await attempt.result, {
       schema: "farol.closed-update-result/1",
       status: "verified_closed",
       operationId: "3".repeat(32),
@@ -343,6 +344,7 @@ async function runLauncher() {
     assert.equal(observations, 4);
   }
   assert.ok(profileReleased);
-  await assert.rejects(run(request, remember), /LAUNCH_SPENT/u);
+  await attempt.settled;
+  assert.throws(() => run(request, remember), /LAUNCH_SPENT/u);
   assert.equal(launches, 1);
 }

@@ -18,7 +18,14 @@ const verification = createCoreArtifactVerifier({
 
 // Keep all borrowed inputs through the original close, even on a broken
 // request pipe, excess output or deadline. No output reopens this attempt.
-async function exchange(executable, binding, loan, directories, expected) {
+async function exchange(
+  executable,
+  binding,
+  loan,
+  directories,
+  expected,
+  expire,
+) {
   const end = performance.now() + budget;
   const child = spawn(
     executable,
@@ -50,19 +57,21 @@ async function exchange(executable, binding, loan, directories, expected) {
       ],
     },
   );
-  const closed = new Promise((resolve) => {
-    child.once("close", (code, signal) => resolve({ code, signal }));
-  });
-  const reply = Buffer.alloc(512);
-  const request = child.stdio[3];
-  let length = 0;
-  let sent = false;
-  let exited = false;
+  // Descriptor exhaustion may leave a ChildProcess without stdio. Its
+  // asynchronous error and close still belong to this exact attempt.
   let failed = false;
   const fail = () => {
     failed = true;
   };
   child.on("error", fail);
+  const closed = new Promise((resolve) => {
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  const reply = Buffer.alloc(512);
+  const request = child.stdio?.[3];
+  let length = 0;
+  let sent = false;
+  let exited = false;
   child.once("exit", (code, signal) => {
     exited = true;
     if (code !== 0 || signal !== null) fail();
@@ -92,6 +101,7 @@ async function exchange(executable, binding, loan, directories, expected) {
   const deadline = setTimeout(
     () => {
       fail();
+      expire();
       if (!exited) {
         try {
           child.kill("SIGTERM");
@@ -127,9 +137,20 @@ export async function prepareClosedUpdate(selection) {
     throw new Error(refused);
   }
   let spent = false;
-  return async function run(request, remember) {
+  return function run(request, remember) {
     if (spent) throw new Error("UPDATE_CLOSED_LAUNCH_SPENT");
     spent = true;
+    // The deadline resolves only the public outcome. The caller must retain
+    // external custody until settled, even if the original process outlives
+    // that outcome. Settled is not success or a second result channel.
+    const report = Promise.withResolvers();
+    const settled = own(request, remember, () =>
+      report.reject(new Error(unknown)),
+    ).then(report.resolve, report.reject);
+    return Object.freeze({ result: report.promise, settled });
+  };
+
+  async function own(request, remember, expire) {
     let borrowed = false;
     let result;
     try {
@@ -187,6 +208,7 @@ export async function prepareClosedUpdate(selection) {
                 loan,
                 directories,
                 expected,
+                expire,
               );
               if (measure() !== executable) throw new Error(unknown);
               return result;
@@ -207,5 +229,5 @@ export async function prepareClosedUpdate(selection) {
     }
     if (result === null) throw new Error(refused);
     return result;
-  };
+  }
 }
