@@ -35,17 +35,19 @@ func (c *contexts) Delete(_ context.Context, task string) error {
 	return c.err
 }
 
-// keeping is an opened service over contexts, with tasks admitted.
+// keeping is an opened service over contexts, whose file held the tasks that an
+// earlier run admitted.
 func keeping(t *testing.T, tasks int) (*world, *contexts) {
 	t.Helper()
-	w, kept := fresh(t), &contexts{}
+	w, kept := opened(t), &contexts{}
+	for range tasks {
+		w.admit()
+	}
+	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
 	parts := w.parts()
 	parts.Contexts = kept
 	w.s = New(parts)
 	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
-	for range tasks {
-		w.admit()
-	}
 	return w, kept
 }
 
@@ -122,8 +124,15 @@ func TestAContextThatIsNotSavedDoesNotFailTheRest(t *testing.T) {
 
 func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 	w, kept := keeping(t, 0)
-	// Opened, and never given anything: it may stand for a lost file.
+	// Opened, and never given anything: it may stand for a lost file, also once
+	// this run has added a task.
 	w.recovered()
+	added := w.admit()
+	w.recovered()
+	if !slices.Equal(kept.loaded, []bool{false, false}) || !slices.Equal(kept.asked[1], []string{added}) {
+		t.Fatal(kept.asked, kept.loaded)
+	}
+	kept.loaded = kept.loaded[:1]
 	unopened := fresh(t)
 	parts := unopened.parts()
 	other := &contexts{}
@@ -136,6 +145,55 @@ func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 			t.Fatal(asked.asked, asked.loaded)
 		}
 	}
+}
+
+// What the file holds after a save of unknown outcome is not known, so the
+// recovery does not end as one that was done, and nothing more is written.
+func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
+	w, kept := keeping(t, 2)
+	tasks := w.read().Tasks
+	kept.found = client.ContextRecovery{Restored: true,
+		Shown: map[string]registry.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
+	saves := w.disk.saves
+	w.disk.unsynced = true
+	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnconfirmed) || w.disk.saves != saves+1 {
+		t.Fatal(err, w.disk.saves-saves)
+	}
+}
+
+// A recovery that waits for another change of the registry when the seal comes
+// begins no write after it.
+func TestARecoverySealedAtTheGateWritesNothing(t *testing.T) {
+	w, kept := keeping(t, 1)
+	kept.found = client.ContextRecovery{Restored: true, Shown: map[string]registry.ContextSummary{w.read().Tasks[0].ID: reported}}
+	held, sealed := w.s.parts.Gate, make(chan error, 1)
+	kept.during = func(ctx context.Context) {
+		w.s.parts.Gate = passing{held, func() {
+			go func() {
+				_, err := w.s.SealContexts(background, SealContextsCommand{})
+				sealed <- err
+			}()
+			<-ctx.Done()
+		}}
+	}
+	saves := w.disk.saves
+	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
+		t.Fatal(err, w.disk.saves-saves)
+	}
+	if err := <-sealed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// passing is a gate at which something happens before it is taken.
+type passing struct {
+	Gate
+	before func()
+}
+
+func (g passing) Lock() {
+	g.before()
+	g.Gate.Lock()
 }
 
 // The file may hold a task that the state does not name.

@@ -43,6 +43,10 @@ type Service struct {
 	// stored is what the file holds, nil while there is none.
 	stored                           *registry.Stored
 	opened, fenced, draining, closed bool
+	// whole says that the file held the tasks when it was opened. One that was
+	// never written may stand for a lost one, and what this run adds to it does
+	// not make it name the tasks of earlier ones.
+	whole bool
 	// tickets has the latest Cancel of each task. They are never stored.
 	tickets map[string]issued
 	// contexts is the recoveries and removals of contexts under way.

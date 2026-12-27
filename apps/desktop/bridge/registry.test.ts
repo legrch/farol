@@ -6,7 +6,12 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { orderRows, orderTable } from "../../../tests/support/order";
 import { orderSteps } from "../../../tests/support/tasks";
-import { BridgeError, Client, RequestNotSentError } from "./client.ts";
+import {
+  BridgeError,
+  Client,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
 import { TaskModelPolicyBridge } from "./policy.ts";
 import {
@@ -28,7 +33,7 @@ import type {
 
 const context = { profileId: "profile", backendGeneration: "1" };
 
-type Reply = Partial<Outcome> | Error;
+type Reply = Partial<Outcome> | Error | Promise<Partial<Outcome>>;
 type Call = Readonly<{
   method: string;
   body: Json;
@@ -40,6 +45,7 @@ function core() {
   const calls: Call[] = [];
   const queued = new Map<string, Reply[]>();
   let lost: BridgeError | undefined;
+  const late: ((reply: Partial<Outcome>) => void)[] = [];
   const client: Pick<Client, "request" | "verifiedContext"> = {
     get verifiedContext() {
       if (lost) throw lost;
@@ -54,21 +60,26 @@ function core() {
       });
       const reply = queued.get(method)?.shift();
       if (reply === undefined) throw new Error(`unscripted ${method}`);
-      if (reply instanceof Error) throw reply;
-      return {
+      const whole = (answer: Partial<Outcome>): Outcome => ({
         status: "ok",
         requestId: options.id!,
         context,
         ...(options.operationId === undefined
           ? {}
           : { operationId: options.operationId }),
-        ...reply,
-      };
+        ...answer,
+      });
+      if (reply instanceof ReadExpiredError)
+        late.push((answer) => options.late!(whole(answer)));
+      if (reply instanceof Error) throw reply;
+      if (reply instanceof Promise) return whole(await reply);
+      return whole(reply);
     },
   };
   return {
     calls,
     client,
+    late,
     methods: () => calls.map((call) => call.method.slice(14)),
     lose(error: BridgeError) {
       lost = error;
@@ -1244,6 +1255,65 @@ describe("the context of an earlier version", () => {
       await expect(bridge.read()).resolves.toMatchObject({ status: "done" });
     },
   );
+
+  it.each([
+    ["done", state(11, wire("a"), wire("b"))],
+    ["refused", { status: "refused", code: "TASK_STATE_UNAVAILABLE" }],
+    ["unknown", { status: "unknown", code: "TASK_STATE_UNCONFIRMED" }],
+  ] as const)(
+    "is unknown past its time, and says later that it ended %s",
+    async (status, reply) => {
+      const { fake, bridge } = await opened();
+      const unmoved = state(10, wire("a"), wire("b"));
+      fake.on("task.context.recover", new ReadExpiredError());
+      fake.on("read", unmoved, unmoved);
+      const answer = await bridge.recover();
+      if (answer.status !== "unknown") throw new Error(answer.status);
+      expect(answer.seen).toMatchObject({ revision: 10 });
+      let ended: string | undefined;
+      void answer.later!.then((value) => (ended = value));
+      await bridge.read();
+      expect(ended).toBeUndefined();
+      fake.late[0]!(reply as Partial<Outcome>);
+      await expect(answer.later).resolves.toBe(status);
+      // It is asked once, whatever came of it.
+      expect(fake.calls.map((call) => call.method)).toEqual([
+        "task.context.recover",
+        "task.registry.read",
+        "task.registry.read",
+      ]);
+    },
+  );
+
+  it("does not take back an address that was answered while it ran", async () => {
+    const { fake, bridge, a } = await opened();
+    const [old, moved] = ["old", "new"].map(
+      (id) => `https://chatgpt.com/c/${id}`,
+    ) as [string, string];
+    let answers!: (reply: Partial<Outcome>) => void;
+    fake.on(
+      "task.context.recover",
+      new Promise((resolve) => (answers = resolve)),
+    );
+    const recovering = bridge.recover();
+    // An address moves no revision.
+    fake.on("observe", change(10, wire("a", { conversationUrl: moved })));
+    await bridge.observe(a, { conversation: moved });
+    fake.on(
+      "read",
+      state(10, wire("a", { conversationUrl: moved }), wire("b")),
+    );
+    answers(
+      state(
+        10,
+        wire("a", { conversationUrl: old }),
+        wire("b"),
+      ) as Partial<Outcome>,
+    );
+    await expect(recovering).resolves.toMatchObject({ status: "done" });
+    expect(bridge.conversationUrl("a")).toBe(moved);
+    expect(fake.calls.at(-1)!.method).toBe("task.registry.read");
+  });
 
   it.each([
     ["deleted", { data: { status: "deleted" } }, "deleted"],

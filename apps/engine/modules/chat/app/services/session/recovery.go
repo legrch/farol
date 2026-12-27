@@ -31,10 +31,40 @@ type Contexts interface {
 	Delete(context.Context, DeleteCommand) (*DeleteResult, error)
 }
 
+// HeldFences are the fences of one launch, none of which comes down by itself
+// before the recovery concluded. A fence record is also what makes the next
+// launch look into the store: with the last one lowered before every missing one
+// was raised, a start that ends in between would leave a summary that may still
+// run without its fence for good. The reconciliation raises first and then takes
+// down whatever is over, so nothing is lost by the wait.
+type HeldFences struct {
+	client.ContextFences
+	// follow says that they come down again. The recovery's turn guards it, which
+	// everything that lowers one holds.
+	follow bool
+}
+
+// HoldFences holds the fences until a Recovery over them has concluded.
+func HoldFences(fences client.ContextFences) *HeldFences { return &HeldFences{ContextFences: fences} }
+
+func (f *HeldFences) Lower(ctx context.Context, operationID string) error {
+	if !f.follow {
+		return nil
+	}
+	return f.ContextFences.Lower(ctx, operationID)
+}
+
+func (f *HeldFences) Release(ctx context.Context, taskID string) error {
+	if !f.follow {
+		return nil
+	}
+	return f.ContextFences.Release(ctx, taskID)
+}
+
 // Recovery is the recovery of one launch. A nil one is of a launch that has no
 // store: it recovers nothing and concludes nothing.
 type Recovery struct {
-	fences   client.ContextFences
+	fences   *HeldFences
 	contexts Contexts
 
 	// turn is held over the one recovery and over each removal: a recovery that
@@ -47,8 +77,9 @@ type Recovery struct {
 	concluded chan struct{}
 }
 
-// NewRecovery recovers contexts where the records of fences ask for it.
-func NewRecovery(fences client.ContextFences, contexts Contexts) *Recovery {
+// NewRecovery recovers contexts where the records of fences ask for it. The
+// contexts lower and release through the same fences.
+func NewRecovery(fences *HeldFences, contexts Contexts) *Recovery {
 	return &Recovery{fences: fences, contexts: contexts, turn: make(chan struct{}, 1), concluded: make(chan struct{})}
 }
 
@@ -107,6 +138,9 @@ func (r *Recovery) Run(ctx context.Context, cmd RunCommand) (*RunResult, error) 
 
 func (r *Recovery) conclude(fence RecoverResult) {
 	r.attempted, r.fence = true, fence
+	// Where not even the sentinel could be raised, the records that stand are all
+	// that sends the next launch into the store.
+	r.fences.follow = fence.Code != fenceUnreconciled || fence.Held
 	close(r.concluded)
 }
 
@@ -117,7 +151,7 @@ type ForgetCommand struct{ TaskID string }
 type ForgetResult struct{}
 
 // Forget removes the context of a task that is gone, whether or not the recovery
-// read the store.
+// read the store. Before the recovery concluded, its fences wait for that.
 func (r *Recovery) Forget(ctx context.Context, cmd ForgetCommand) (*ForgetResult, error) {
 	if r == nil {
 		return nil, errNoStore

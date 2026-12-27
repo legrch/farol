@@ -110,7 +110,7 @@ session record and no summary request is no unreadable store: its first
 compaction ended before the session was stored. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
 and only once every task, attempt and session was read. After the fence follows
-the store, the start writes what it concluded to `summary-fence-recovery.json`
+the store, the start, unless the close cut it off, writes what it concluded to `summary-fence-recovery.json`
 in the state directory, for diagnostics only; a write that fails decides
 nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
@@ -126,6 +126,14 @@ whether the registry was read, so only a summary that may have left stays fenced
 
 The owner, profile and model that the stored contexts are keyed by are constants
 of that package: a changed value loses them.
+
+A fence record is also what makes the next launch look into the store, so none
+comes down before the recovery concluded: neither what is found over, nor the
+sweep, nor a deletion lowers one before that. The reconciliation first raises
+every missing record and then takes down those that are over. After a start that
+could not read everything all records stay, and only a deletion of their task
+takes them down. Where not even the sentinel could be raised, or the recovery
+failed, a deletion does not either: the next launch reconciles.
 
 The engine keeps the conclusion, which the connector's start gate and the
 connection check read through `contracts/continuity`. A recovery that failed or

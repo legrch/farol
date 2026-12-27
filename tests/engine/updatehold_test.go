@@ -22,6 +22,7 @@ const inProgress = "refused AUTHORITY_CHANGE_IN_PROGRESS"
 // updates says whether an update has closed the desktop's admission.
 func (e *engine) updates(client tunnel, closed bool) {
 	e.t.Helper()
+	e.recovers()
 	e.pushes++
 	count := strconv.Itoa(e.pushes)
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: count, Update: closed, Fresh: e.fresh,

@@ -12,11 +12,16 @@ import {
 import { conversationAddressSchema } from "../task/record.ts";
 import { behindSaveMillis, type Client } from "./client.ts";
 import { fenceAnswerMillis } from "./lane.ts";
-import { BridgeError, RequestNotSentError } from "./errors.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "./errors.ts";
 import {
   validate,
   validUnicode,
   type Json,
+  type Outcome,
   type TaskContextDeletion,
   type TaskRegistryChange,
   type TaskRegistryCommand,
@@ -30,7 +35,9 @@ import {
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.
  * `unknown` may have: nothing here repeats it or calls it refused, and `seen`
- * is what one later read answered, which proves nothing durable.
+ * is what one later read answered, which proves nothing durable. `later` is
+ * there where only the wait for the answer ended: how the call ended, once Go
+ * says so. It never settles where the engine is gone first.
  */
 export type RegistryAnswer<T> =
   | Readonly<{ status: "done"; value: T }>
@@ -40,6 +47,7 @@ export type RegistryAnswer<T> =
       status: "unknown";
       code: string;
       seen: ProductTasksState | null;
+      later?: Promise<"done" | "refused" | "unavailable" | "unknown">;
     }>;
 
 /** The task a command is about and the admission that made it. */
@@ -129,6 +137,8 @@ export class TaskRegistryBridge {
   private givenUp = false;
   // The held state may lack a change: the next answer is not applied onto it.
   private behind = false;
+  // How often an answer replaced the held state.
+  private changes = 0;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
@@ -413,7 +423,12 @@ export class TaskRegistryBridge {
         if (repinned) tasks.sort((a, b) => Number(b.pinned) - Number(a.pinned));
       }
     }
-    this.held = { state: { revision, tasks }, urls };
+    this.hold({ state: { revision, tasks }, urls });
+  }
+
+  private hold(held: Held): void {
+    this.held = held;
+    this.changes += 1;
   }
 
   // An answer that changes nothing still shows how far the state has moved.
@@ -428,6 +443,7 @@ export class TaskRegistryBridge {
       "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
   ): Promise<RegistryAnswer<ProductTasksState>> {
+    const before = this.changes;
     const answer = await this.send(
       method,
       "Empty",
@@ -442,8 +458,16 @@ export class TaskRegistryBridge {
     );
     if (answer.status !== "done") return answer;
     const { state, urls } = answer.value;
+    // Go answers a recovery beside other requests, so it may show a task as it
+    // was before an answer that came first. An address changes no revision that
+    // would tell. A read is answered in order.
+    if (method === "task.context.recover" && this.changes !== before) {
+      this.behind = true;
+      await this.read();
+      return { status: "done", value: this.state! };
+    }
     if (this.held === null || state.revision >= this.held.state.revision) {
-      this.held = { state, urls };
+      this.hold({ state, urls });
       this.behind = false;
     }
     return { status: "done", value: this.state! };
@@ -512,6 +536,31 @@ export class TaskRegistryBridge {
         code: error instanceof BridgeError ? error.code : "backend_unavailable",
       };
     }
+    const judged = (out: Outcome): RegistryAnswer<T> => {
+      if (
+        !validate("Outcome", out) ||
+        out.requestId !== id ||
+        out.operationId !== operationId ||
+        out.context.profileId !== context.profileId ||
+        out.context.backendGeneration !== context.backendGeneration
+      )
+        return unknown("task_registry_answer_crossed");
+      if (out.status !== "ok") {
+        const code = out.code ?? "task_registry_failed";
+        if (out.status === "unknown") return unknown(code);
+        return out.status === "refused"
+          ? { status: "refused", code }
+          : { status: "unavailable", code };
+      }
+      if (out.code !== undefined || !validate(answerShape, out.data))
+        return unknown(unreadable);
+      const value = parse(out.data);
+      return value === null ? unknown(unreadable) : { status: "done", value };
+    };
+    let answered: (status: RegistryAnswer<T>["status"]) => void;
+    const later = new Promise<RegistryAnswer<T>["status"]>(
+      (resolve) => (answered = resolve),
+    );
     let out;
     try {
       out = await this.written(method, body, {
@@ -527,8 +576,9 @@ export class TaskRegistryBridge {
             : behindSaveMillis,
         ...(waits
           ? {
-              late: () => {
+              late: (outcome: Outcome) => {
                 this.behind = true;
+                answered(judged(outcome).status);
               },
             }
           : {}),
@@ -536,6 +586,9 @@ export class TaskRegistryBridge {
     } catch (error) {
       if (!(error instanceof BridgeError))
         return unknown("task_registry_request_failed");
+      // Only the wait ended: Go may still be at it.
+      if (error instanceof ReadExpiredError)
+        return { ...unknown("task_registry_answer_late"), later };
       const { state, code } = error;
       if (error instanceof RequestNotSentError || neverSent.has(code))
         return { status: "unavailable", code };
@@ -545,25 +598,7 @@ export class TaskRegistryBridge {
         ? { status: "refused", code }
         : { status: "unavailable", code };
     }
-    if (
-      !validate("Outcome", out) ||
-      out.requestId !== id ||
-      out.operationId !== operationId ||
-      out.context.profileId !== context.profileId ||
-      out.context.backendGeneration !== context.backendGeneration
-    )
-      return unknown("task_registry_answer_crossed");
-    if (out.status !== "ok") {
-      const code = out.code ?? "task_registry_failed";
-      if (out.status === "unknown") return unknown(code);
-      return out.status === "refused"
-        ? { status: "refused", code }
-        : { status: "unavailable", code };
-    }
-    if (out.code !== undefined || !validate(answerShape, out.data))
-      return unknown(unreadable);
-    const value = parse(out.data);
-    return value === null ? unknown(unreadable) : { status: "done", value };
+    return judged(out);
   }
 }
 

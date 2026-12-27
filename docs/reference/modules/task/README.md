@@ -233,10 +233,15 @@ leave in the order of their revisions.
 
 `task.context.recover` and `task.context.delete` are the two that are concurrent:
 both may wait 30 seconds for the execution fence, so the desktop gives them 45
-and loses one that is late alone. `recover` asks Chat through `infra/peer` for
+and loses one that is late alone. A late recovery is unknown until its answer
+comes: the desktop then reads the tasks again, and until then counts them as
+unsaved, so that no update begins. `recover` asks Chat through `infra/peer` for
 what an earlier version kept of the tasks' conversations
 ([Chat](../chat/README.md)), writes each task's context that changed and answers
-the state; a context that cannot be read is shown blocked. `delete` removes that
+the state; a context that cannot be read is shown blocked. A save of unknown
+outcome ends it as unknown. The contexts of closed tasks are swept only where
+the file held tasks when it was opened: what this run added to a file that was
+never written does not make it name the tasks of earlier runs. `delete` removes that
 of one task, and only of one that is no longer in the registry. The registry's
 seal lets neither start, cancels and joins one under way, and nothing is written
 after it.

@@ -40,7 +40,7 @@ func fenceOf(r *Recovery) *RecoverResult { return r.Concluded(ConcludedQuery{}).
 
 func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 	store, records := &restorer{}, &fences{}
-	r := NewRecovery(records, store)
+	r := NewRecovery(HoldFences(records), store)
 	if fenceOf(r) != nil {
 		t.Fatal("concluded before it ran")
 	}
@@ -60,7 +60,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 	for name, records := range map[string]*fences{"standing": {standing: true}, "unlisted": {unlisted: failed}} {
 		store := &restorer{answer: RestoreResult{Views: []TaskView{{TaskID: "task"}},
 			Fence: RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}}}
-		r := NewRecovery(records, store)
+		r := NewRecovery(HoldFences(records), store)
 		first, err := r.Run(context.Background(), RunCommand{Tasks: []string{"task"}, Loaded: true})
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Views, store.answer.Views) {
 			t.Fatal(name, first, err)
@@ -79,7 +79,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 
 func TestAFailedRecoveryConcludesNothingAndIsNotRunAgain(t *testing.T) {
 	store := &restorer{err: errors.New("disk")}
-	r := NewRecovery(&fences{standing: true}, store)
+	r := NewRecovery(HoldFences(&fences{standing: true}), store)
 	got, err := r.Run(context.Background(), RunCommand{})
 	if err != nil || got.Restored || got.Code != "CONTEXT_STATE_UNREADABLE" || fenceOf(r) != nil {
 		t.Fatal(got, err, fenceOf(r))
@@ -92,7 +92,7 @@ func TestAFailedRecoveryConcludesNothingAndIsNotRunAgain(t *testing.T) {
 func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	store := &restorer{during: cut, answer: RestoreResult{Fence: RecoverResult{Status: FenceReconciled}}}
-	r := NewRecovery(&fences{standing: true}, store)
+	r := NewRecovery(HoldFences(&fences{standing: true}), store)
 	for range 2 {
 		if got, err := r.Run(ctx, RunCommand{}); got != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(got, err)
@@ -103,9 +103,55 @@ func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 	}
 }
 
+// The last record is what sends the next launch into the store, so none comes
+// down before the missing ones were raised, or something else stands.
+func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
+	for name, c := range map[string]struct {
+		run    bool
+		none   bool
+		err    error
+		fence  RecoverResult
+		follow bool
+	}{
+		"not run":                     {},
+		"nothing stood":               {run: true, none: true, follow: true},
+		"reconciled":                  {run: true, fence: RecoverResult{Status: FenceReconciled}, follow: true},
+		"the store was not read":      {run: true, fence: RecoverResult{Status: FenceKept, Code: storeUnreadable}, follow: true},
+		"held by the sentinel":        {run: true, fence: RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}, follow: true},
+		"not even the sentinel holds": {run: true, fence: RecoverResult{Status: FenceKept, Code: fenceUnreconciled}},
+		"failed":                      {run: true, err: failed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			records := &fences{standing: !c.none}
+			held, during := HoldFences(records), 0
+			down := func() {
+				if held.Lower(context.Background(), "operation") != nil || held.Release(context.Background(), "task") != nil {
+					t.Fatal("refused")
+				}
+			}
+			store := &restorer{err: c.err, answer: RestoreResult{Fence: c.fence}}
+			store.during = func() { down(); during = len(records.lowered) + len(records.released) }
+			r := NewRecovery(held, store)
+			down()
+			if len(records.lowered)+len(records.released) != 0 {
+				t.Fatal("before it ran")
+			}
+			if c.run {
+				if _, err := r.Run(context.Background(), RunCommand{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			down()
+			if during != 0 || (len(records.lowered) == 1) != c.follow || (len(records.released) == 1) != c.follow {
+				t.Fatal(during, records.lowered, records.released)
+			}
+		})
+	}
+}
+
 func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 	store := &restorer{}
-	r := NewRecovery(&fences{}, store)
+	r := NewRecovery(HoldFences(&fences{}), store)
 	if _, err := r.Forget(context.Background(), ForgetCommand{TaskID: "task"}); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +170,7 @@ func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 func TestARemovalWaitsForTheRecoveryUnderWay(t *testing.T) {
 	reading, finish := make(chan struct{}), make(chan struct{})
 	store := &restorer{during: func() { close(reading); <-finish }}
-	r := NewRecovery(&fences{standing: true}, store)
+	r := NewRecovery(HoldFences(&fences{standing: true}), store)
 	ran := make(chan error, 1)
 	go func() {
 		_, err := r.Run(context.Background(), RunCommand{})

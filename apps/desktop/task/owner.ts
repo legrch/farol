@@ -15,7 +15,9 @@ import type { TaskRegistryCommand } from "../bridge/wire";
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.
  * `unknown` may have: nothing repeats it or calls it refused, and `seen` is what
- * one later read answered, which proves nothing durable.
+ * one later read answered, which proves nothing durable. `later` is there where
+ * only the wait for the answer ended: how the call ended, once Go says so. It
+ * never settles where the engine is gone first.
  */
 export type RegistryAnswer<T> =
   | Readonly<{ status: "done"; value: T }>
@@ -25,6 +27,7 @@ export type RegistryAnswer<T> =
       status: "unknown";
       code: string;
       seen: ProductTasksState | null;
+      later?: Promise<"done" | "refused" | "unavailable" | "unknown">;
     }>;
 
 /** The task a command is about and the admission that made it. */

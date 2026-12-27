@@ -1345,6 +1345,57 @@ describe("the context of an earlier version", () => {
     await queued;
   });
 
+  const unknown = {
+    status: "unknown",
+    code: "TASK_STATE_UNCONFIRMED",
+    seen: null,
+  } as const;
+
+  // Go may have stored what it could not confirm.
+  it("leaves the tasks unsaved where Go could not confirm it", async () => {
+    const h = await build();
+    vi.spyOn(h.go, "recover").mockResolvedValue(unknown);
+    await expect(h.owner.recover()).resolves.toMatchObject({
+      status: "unknown",
+    });
+    await expect(h.owner.saved()).resolves.toBe(false);
+    await expect(h.owner.seal(Date.now() + 1_000)).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
+  });
+
+  it.each([
+    ["done", true],
+    ["refused", true],
+    ["unknown", false],
+  ] as const)(
+    "leaves the tasks unsaved until a late recovery ended %s",
+    async (status, saved) => {
+      const h = await build();
+      let ends!: (value: typeof status) => void;
+      const later = new Promise<typeof status>((resolve) => (ends = resolve));
+      vi.spyOn(h.go, "recover").mockResolvedValue({ ...unknown, later });
+      await h.owner.recover();
+      await expect(h.owner.saved()).resolves.toBe(false);
+      h.go.sent.length = 0;
+      ends(status);
+      await flush();
+      // What it stored is read, and shown.
+      expect(h.go.sent).toEqual(["read"]);
+      await expect(h.owner.saved()).resolves.toBe(saved);
+    },
+  );
+
+  it("quits over a recovery under way, which the engine's close ends", async () => {
+    const h = await build();
+    vi.spyOn(h.go, "recover").mockResolvedValue({
+      ...unknown,
+      later: new Promise(() => undefined),
+    });
+    await h.owner.recover();
+    await expect(h.owner.seal(Date.now() + 1_000)).resolves.toBeUndefined();
+  });
+
   it("answers for a request that could not be asked", async () => {
     const h = await build();
     vi.spyOn(h.go, "recover").mockRejectedValue(new Error("LOST"));

@@ -110,6 +110,14 @@ func (l launched) admit(t *testing.T, tasks int) {
 	}
 }
 
+// ran is a launch before the one of the case, which left the tasks in the file.
+func ran(t *testing.T, root string, tasks int) {
+	t.Helper()
+	l := boot(t, root, container.ContextFences)
+	l.admit(t, tasks)
+	l.end(t)
+}
+
 func (l launched) recover(t *testing.T) app.State {
 	t.Helper()
 	got, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{})
@@ -408,18 +416,67 @@ func TestAnUnreadableRegistrySweepsNothing(t *testing.T) {
 }
 
 func TestWhatAClosedTaskLeftIsSweptOnlyByARegistryThatWasRead(t *testing.T) {
-	// A registry never written may stand for a lost one.
-	for tasks, left := range map[int]int{0: 2, 1: 1} {
+	// A registry never written may stand for a lost one, also once this launch
+	// has added a task to it.
+	for name, c := range map[string]struct{ before, added, left int }{
+		"never written": {0, 0, 2}, "written by this launch": {0, 1, 2}, "read": {1, 0, 1},
+	} {
 		root := state(t)
 		settled(t, root, openTask)
 		settled(t, root, closedTask)
 		raise(t, root, "operation", openTask)
-		l := boot(t, root, container.ContextFences)
-		l.admit(t, tasks)
-		l.recover(t)
-		if got := sessions(t, root); len(got) != left {
-			t.Fatal(tasks, got)
+		if c.before > 0 {
+			ran(t, root, c.before)
 		}
+		l := boot(t, root, container.ContextFences)
+		l.admit(t, c.added)
+		l.recover(t)
+		if got := sessions(t, root); len(got) != c.left {
+			t.Fatal(name, got)
+		}
+	}
+}
+
+// The one record that stands is of a task that is gone, and the summary that may
+// still run has none. Wherever the first launch ends, the second must still find
+// a record, or it would leave the store unread and that summary without a fence.
+func TestTheLastRecordOutlivesALaunchThatRaisedNothing(t *testing.T) {
+	for name, first := range map[string]func(*testing.T, string){
+		"its context was swept": func(t *testing.T, root string) {
+			l := boot(t, root, unreconcilable(true))
+			l.admit(t, 0)
+			l.recover(t)
+			l.concluded(t, connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}, false)
+			l.end(t)
+		},
+		"its context was removed": func(t *testing.T, root string) {
+			l := boot(t, root, container.ContextFences)
+			l.admit(t, 0)
+			if gone, err := l.delete(t, closedTask); err != nil || !gone {
+				t.Fatal(gone, err)
+			}
+			l.end(t)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := state(t)
+			sent(t, root, openTask, false)
+			settled(t, root, closedTask)
+			raise(t, root, "operation", closedTask)
+			ran(t, root, 1)
+			before := records(t, root)
+			first(t, root)
+			if after := records(t, root); len(before) != 1 || !slices.Equal(before, after) || len(sessions(t, root)) != 1 {
+				t.Fatal("the first launch left", after, sessions(t, root))
+			}
+			l := boot(t, root, container.ContextFences)
+			l.admit(t, 0)
+			l.recover(t)
+			l.concluded(t, follows, true)
+			if after := records(t, root); len(after) != 1 || slices.Equal(before, after) {
+				t.Fatal("the summary has no fence", after)
+			}
+		})
 	}
 }
 
@@ -438,6 +495,17 @@ func TestASecondRecoveryRunsNothing(t *testing.T) {
 	}
 }
 
+// entered says when a recovery reaches the fence of the launch root.
+type entered struct {
+	turnport.ContextFences
+	reconciling chan struct{}
+}
+
+func (f entered) Reconcile(ctx context.Context, open []turnport.FencedSummary) error {
+	close(f.reconciling)
+	return f.ContextFences.Reconcile(ctx, open)
+}
+
 // A close ends a recovery that waits for the fence's mutation directory, which a
 // raiser that died left: nothing is concluded and nothing more is written.
 func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
@@ -449,9 +517,13 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	if err := os.MkdirAll(held, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	l := boot(t, root, container.ContextFences)
+	reconciling := make(chan struct{})
+	l := boot(t, root, func(root string) (turnport.ContextFences, error) {
+		fences, err := container.ContextFences(root)
+		return entered{fences, reconciling}, err
+	})
 	l.admit(t, 1)
-	before := records(t, root)
+	before, kept := records(t, root), tree(t, root)
 	file := filepath.Join(root, "live-tasks", "live-tasks.json")
 	written, err := os.ReadFile(file)
 	if err != nil {
@@ -462,8 +534,7 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 		_, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{})
 		answered <- err
 	}()
-	// The recovery is waiting for the right to raise by now.
-	time.Sleep(200 * time.Millisecond)
+	<-reconciling
 	closing, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if _, err := l.tasks.SealContexts(closing, app.SealContextsCommand{}); err != nil {
@@ -474,8 +545,11 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 		if err != app.ErrUnavailable {
 			t.Fatal(err)
 		}
-	default:
-		t.Fatal("the close did not join the recovery")
+	case <-closing.Done():
+		t.Fatal("the recovery did not end")
+	}
+	if _, err := os.Stat(filepath.Join(root, "summary-fence-recovery.json")); !os.IsNotExist(err) || !maps.Equal(kept, tree(t, root)) {
+		t.Fatal("the store or the record changed", err)
 	}
 	if after, err := os.ReadFile(file); err != nil || string(after) != string(written) || !slices.Equal(records(t, root), before) {
 		t.Fatal("written after the seal", err, records(t, root))

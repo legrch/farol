@@ -271,10 +271,11 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		fenced, err := fences(directory)
+		root, err := fences(directory)
 		if err != nil {
 			return err
 		}
+		fenced := chatsession.HoldFences(root)
 		turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{Traces: store, Fence: fenced})
 		contexts, err := chatsession.NewContinuity(chatsession.ContinuityDependencies{
 			Owner: chatsession.StoredOwner, Profile: chatsession.StoredProfile,

@@ -107,11 +107,13 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 		return nil, ErrUnavailable
 	}
 	for _, id := range tasks {
-		// No write follows the seal.
+		// What the file now holds is unknown, and no later change is taken.
+		if err := s.show(ctx, id, found); errors.Is(err, ErrUnconfirmed) {
+			return nil, err
+		}
 		if ctx.Err() != nil {
 			return nil, ErrUnavailable
 		}
-		s.show(ctx, id, found)
 	}
 	read, err := s.Read(ctx, ReadQuery{})
 	if err != nil {
@@ -120,10 +122,9 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 	return &RecoverContextsResult{read.State}, nil
 }
 
-// inventory names the tasks, and says whether they are all of them: the registry
-// is open and holds something it was given. One that was never written may stand
-// for a lost one, and one whose last save is in doubt may hold a task that it
-// does not name: nothing is swept by either.
+// inventory names the tasks, and says whether they are all of them: the file
+// held them when it was opened, and holds what this run made of them. One whose
+// last save is in doubt may hold a task that it does not name.
 func (s *Service) inventory() ([]string, bool) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -134,13 +135,17 @@ func (s *Service) inventory() ([]string, bool) {
 	for _, task := range s.state.Stored().Tasks {
 		ids = append(ids, task.ID)
 	}
-	return ids, !s.fenced && (s.state.Revision() > 0 || len(ids) > 0)
+	return ids, s.whole && !s.fenced
 }
 
 // show writes what one task now shows of its context. A write that fails is not
-// repeated, and a task removed meanwhile is left alone.
-func (s *Service) show(ctx context.Context, id string, found client.ContextRecovery) {
-	_, _ = s.apply(context.WithoutCancel(ctx), change{drained: true, transition: func(r registry.Registry) (registry.Registry, error) {
+// repeated, and a task removed meanwhile is left alone. A write once begun is
+// finished, and none begins after the seal, which joins it.
+func (s *Service) show(ctx context.Context, id string, found client.ContextRecovery) error {
+	_, err := s.apply(context.WithoutCancel(ctx), change{drained: true, transition: func(r registry.Registry) (registry.Registry, error) {
+		if ctx.Err() != nil {
+			return r, ErrUnavailable
+		}
 		task, held := r.Task(id)
 		next := registry.ContextSummary{Presence: registry.Cleared}
 		switch {
@@ -158,6 +163,7 @@ func (s *Service) show(ctx context.Context, id string, found client.ContextRecov
 		}
 		return r.SetContext(id, next)
 	}})
+	return err
 }
 
 type DeleteContextCommand struct{ ID string }

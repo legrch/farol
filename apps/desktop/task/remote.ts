@@ -137,6 +137,8 @@ export function createRemoteTaskOwner(
   let gaveUp = false;
   // An answer was unknown: what the file holds is not known to this run.
   let unconfirmed = false;
+  // The client whose recovery has not ended: it may still store.
+  let recovering: TaskRegistryClient | null = null;
   // The reports each task owes, and the tasks of which one was answered
   // unknown: that is never sent again.
   const owed = new Map<string, readonly Owed[]>();
@@ -479,6 +481,18 @@ export function createRemoteTaskOwner(
     }
   }
 
+  // How a recovery ended. What a later core's open has read is not in doubt.
+  function recovered(
+    go: TaskRegistryClient,
+    status: RegistryAnswer<unknown>["status"],
+  ): void {
+    if (recovering !== go || ports.registry() !== go) return;
+    recovering = null;
+    if (status !== "unknown") return;
+    unconfirmed = true;
+    doubtedBy = go;
+  }
+
   // For display: it does not wait for the commands.
   const read = (): Promise<RegistryAnswer<ProductTasksState>> => {
     openAgain();
@@ -576,7 +590,19 @@ export function createRemoteTaskOwner(
     recover: () =>
       published(async () => {
         const go = ports.registry();
-        return !go || sealed ? UNAVAILABLE : ask(() => go.recover());
+        if (!go || sealed) return UNAVAILABLE;
+        recovering = go;
+        const answer = await ask(() => go.recover());
+        if (answer.status !== "unknown" || !answer.later) {
+          recovered(go, answer.status);
+          return answer;
+        }
+        const { later } = answer;
+        void published(async () => {
+          recovered(go, await later);
+          if (!sealed) await ask(() => go.read());
+        });
+        return answer;
       }),
     deleteContext: async (taskId) => {
       const go = ports.registry();
@@ -602,7 +628,8 @@ export function createRemoteTaskOwner(
       return (
         (await command((go) => go.read())).status === "done" &&
         owed.size + lost.size === 0 &&
-        !unconfirmed
+        !unconfirmed &&
+        (recovering === null || recovering !== ports.registry())
       );
     },
     seal: async (deadlineAt) => {
@@ -635,6 +662,8 @@ export function createRemoteTaskOwner(
         gaveUp = true;
         ports.registry()?.giveUp();
       }
+      // A recovery still under way is ended and joined by the engine's close,
+      // which answers for what it stored.
       if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
       if ([...owed.values()].flat().some((item) => !item.late)) {
         throw new Error("LIVE_TASK_SAVE_FAILED");
