@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -43,12 +44,14 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/progress"
 )
 
@@ -349,6 +352,20 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 		return err
 	})
 	return owned, err
+}
+
+// typed are the methods of the typed contracts, as far as this launch has their
+// services.
+func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
+	claim := func(id string) error { return r.document.Claim(id) }
+	return invocation.Open(
+		bind.Chat(bind.ChatServices{
+			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
+			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
+		}),
+		bind.Route(r.codexRoute, claim),
+		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
+	)
 }
 
 // oneShots are the methods of the read-only ChatGPT task, as far as this launch

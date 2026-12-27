@@ -25,7 +25,6 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
-	retirementdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -105,10 +104,6 @@ func (a *chatArea) retirement() *chathandoff.Retirement {
 	return a.retirements.Get(func() *chathandoff.Retirement {
 		return chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
-}
-
-func (r *nativeRuntime) retirementMethods() map[string]envelope.Method {
-	return retirementdesktop.Methods(r.retirement)
 }
 
 func (r *nativeRuntime) freshSessionMethods() map[string]envelope.Method {

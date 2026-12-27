@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The clean retirement of one backend. The desktop app asks for it before it
+// ends the backend for good.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+service RetirementService {
+  // Drains the owners of this backend and publishes the receipt of it. It may
+  // wait for replies from the desktop app.
+  rpc Prepare(RetirementPrepare) returns (RetirementPrepared) {
+    option (farol.method.v1.outer_name) = "core.retirement.prepare";
+  }
+  // Acknowledges the published receipt.
+  rpc Acknowledge(RetirementAcknowledge) returns (RetirementAcknowledged) {
+    option (farol.method.v1.outer_name) = "core.retirement.ack";
+  }
+}
+
+message RetirementPrepare {
+  string handoff_id = 1;
+}
+
+message RetirementPrepared {
+  string handoff_id = 1;
+  string receipt_digest = 2;
+}
+
+message RetirementAcknowledge {
+  string handoff_id = 1;
+  string receipt_digest = 2;
+}
+
+message RetirementAcknowledged {
+  string handoff_id = 1;
+  string receipt_digest = 2;
+  string ack_digest = 3;
+}

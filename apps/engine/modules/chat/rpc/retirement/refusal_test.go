@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 func sameObject(t *testing.T, got []byte, want string) bool {
@@ -30,7 +30,7 @@ func (c storeCode) Error() string { return string(c) }
 // Only the handoff owner's own UNKNOWN and every unclassified failure stay
 // unknown; its other codes are refusals. A success that fails its own wire
 // shape is no success.
-func TestOutcomeClassification(t *testing.T) {
+func TestRefusalClassification(t *testing.T) {
 	for name, c := range map[string]struct {
 		err          error
 		status, code string
@@ -45,18 +45,21 @@ func TestOutcomeClassification(t *testing.T) {
 		"foreign-code": {storeCode("CHAT_HANDOFF_STORE_REFUSED"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"unclassified": {errors.New("lost"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"cancel":       {context.Canceled, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
+		"answer":       {invocation.ErrAnswer, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 	} {
-		out, err := outcome("CoreRetirementPrepared", nil, c.err)
+		out, err := refusal(c.err)
 		if err != nil || out == nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
 			t.Errorf("%s: %+v %v", name, out, err)
 		}
 	}
-	digest := strings.Repeat("a", 64)
-	out, err := outcome("CoreRetirementPrepared", wire.CoreRetirementPrepared{HandoffId: "handoff-1", ReceiptDigest: digest}, nil)
-	if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+digest+`"}` {
-		t.Fatal("exact success", out, err)
+	o := &owner{}
+	out := call(t, o, "core.retirement.prepare", envelope.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)})
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` {
+		t.Fatal("exact success", out)
 	}
-	if out, err = outcome("CoreRetirementPrepared", wire.CoreRetirementPrepared{HandoffId: "handoff-1"}, nil); out != nil || !errors.Is(err, app.Unknown) {
-		t.Fatal("malformed success was answered", out, err)
+	o.published = "other handoff"
+	out = call(t, o, "core.retirement.prepare", envelope.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)})
+	if out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" || out.Data != nil {
+		t.Fatal("malformed success was answered", out)
 	}
 }

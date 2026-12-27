@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The support report of this computer. The desktop app gives the file the owner
+// chose and what only it knows; the log and the settings are read by the core.
+// The answer names the file, its size and its digest, and no part of the report
+// or of a path.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, save the request and the answer of the call, and
+// the same JSON fields.
+service EvidenceService {
+  // Writes one report. It may wait for the folder of the chosen file.
+  rpc Export(SupportExport) returns (SupportExported) {
+    option (farol.method.v1.outer_name) = "computer.support.export";
+  }
+}
+
+message SupportBuild {
+  uint32 schema = 1;
+  string product = 2;
+  string version = 3;
+  string bundle_id = 4;
+  string update_channel = 5;
+  optional string build_version = 6;
+  string built_at = 7;
+  string source_commit = 8;
+  string source_tree_digest = 9;
+  bool source_dirty = 10;
+  string build_id = 11;
+}
+
+message SupportIssue {
+  string path = 1;
+  string code = 2;
+}
+
+message SupportRejection {
+  string kind = 1;
+  // At most 4.
+  repeated SupportIssue issues = 2;
+}
+
+message SupportLifecycle {
+  string id = 1;
+}
+
+message SupportUpdate {
+  string phase = 1;
+  optional string code = 2;
+  optional string blocked_by = 3;
+  optional string version = 4;
+}
+
+message SupportTunnel {
+  bool current = 1;
+  optional bool running = 2;
+  optional bool was_running = 3;
+  bool unresolved = 4;
+  optional bool exited = 5;
+  optional int32 exit_code = 6;
+  optional string signal = 7;
+}
+
+message SupportEnd {
+  string at = 1;
+  string source = 2;
+  string phase = 3;
+  string event = 4;
+  string code = 5;
+  string state = 6;
+  optional int32 exit_code = 7;
+  optional string signal = 8;
+  bool forced = 9;
+}
+
+message SupportExport {
+  string target = 1;
+  string generated_at = 2;
+  SupportBuild build = 3;
+  string runtime_state = 4;
+  optional string runtime_identity = 5;
+  bool native_filesystem = 6;
+  bool native_agent = 7;
+  bool live_provider = 8;
+  string node = 9;
+  optional string electron = 10;
+  optional string chrome = 11;
+  uint32 tasks_total = 12;
+  uint32 tasks_running = 13;
+  uint32 tasks_waiting = 14;
+  uint32 tasks_failed = 15;
+  // The name the desktop app records under in the operations log.
+  string writer = 16;
+  uint32 unmapped_codes = 17;
+  uint32 write_failures = 18;
+  uint32 dropped_entries = 19;
+  uint32 unrecorded_uncertain_entries = 20;
+  uint32 rejected_metadata = 21;
+  // At most 5.
+  repeated SupportRejection recent_rejections = 22;
+  // At most 4096.
+  repeated SupportLifecycle active_lifecycles = 23;
+  optional string os_version = 24;
+  optional string engine_sha256 = 25;
+  SupportUpdate update = 26;
+  SupportTunnel tunnel = 27;
+  // At most 16.
+  repeated SupportEnd ends = 28;
+}
+
+message SupportExported {
+  string file_name = 1;
+  uint32 bytes = 2;
+  string sha256 = 3;
+}

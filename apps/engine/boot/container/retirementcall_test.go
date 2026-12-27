@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // NativeLaunch is the trusted launch these fixtures hand to composition.
@@ -22,7 +24,11 @@ func retirementCall(t *testing.T, runtime *nativeRuntime, name string, body any)
 	if err != nil {
 		t.Fatal(err)
 	}
-	method := runtime.retirementMethods()[name]
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Retirement: runtime.retirement}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := methods[name]
 	result, err := method.Handle(context.Background(), envelope.Request{OperationID: "effect-" + name, Body: raw})
 	if err != nil || result == nil {
 		t.Fatal(result, err)
