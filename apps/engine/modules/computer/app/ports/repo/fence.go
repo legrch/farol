@@ -45,3 +45,10 @@ type Fence interface {
 	Rename(from, to string) error
 	Sync() error
 }
+
+// CheckedFence is a drain whose held descriptions still have their original
+// names. Checking must never acquire a replacement lock.
+type CheckedFence interface {
+	Fence
+	Check() error
+}
