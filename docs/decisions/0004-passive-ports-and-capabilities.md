@@ -97,9 +97,9 @@ when the consumers need different rights or methods.
 
 ### 2. Capabilities
 
-- `capability.go` holds the public `Capability` and `New`; each method has its own
-  file, as an application service does (`GO_ROLE_FILE`, owner request of
-  2026-12-27).
+- `capability.go` holds the public `Capability` and `New`; each public method has
+  its own file, as an operation of an application service does (`GO_ROLE_FILE`,
+  owner request of 2026-12-27).
 - `app/capabilities/<name>` holds behavior that at least two scenarios share. A
   scenario is an application service or an inbound adapter of the same module.
   Behavior with one user belongs to that user.

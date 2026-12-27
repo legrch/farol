@@ -1,25 +1,22 @@
 package binding
 
 import (
-	"context"
+	"errors"
+	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type pinnedAuthority struct {
-	binding  task.Binding
-	err      error
-	rechecks int
-	parent   task.Parent
-}
-
-func (a *pinnedAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
-	return a.binding, a.err
-}
-
-func (a *pinnedAuthority) Recheck(context.Context, task.Binding) error { a.rechecks++; return a.err }
-
-func (a *pinnedAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	a.parent = p
-	return a.err
+func TestRecheckAdmitsOnlyTheSelectedBinding(t *testing.T) {
+	ctx, delegate, c := pinned()
+	if err := c.Recheck(ctx, other); !errors.Is(err, task.ErrIdentity) || delegate.rechecks != 0 {
+		t.Fatal("foreign binding reached the delegate", err)
+	}
+	if err := c.Recheck(ctx, selected); err != nil || delegate.rechecks != 1 {
+		t.Fatal(err)
+	}
+	delegate.err = task.ErrUnknown
+	if err := c.Recheck(ctx, selected); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
 }

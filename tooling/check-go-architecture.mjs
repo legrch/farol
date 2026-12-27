@@ -1992,7 +1992,8 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
 
 // ADR-0004: a capability and a typed server are found by one path. The package
 // app/capabilities/<name> declares Capability and New in capability.go, the
-// package rpc/<service> declares Server and New in server.go.
+// package rpc/<service> declares Server, New and Server.Register in server.go.
+// Every other public method of the type has a file of its own beside it.
 function roleReports(sources, report) {
   const packages = new Map();
   for (const source of sources) {
@@ -2000,32 +2001,55 @@ function roleReports(sources, report) {
     const [, , layer, first, ...rest] = inEngine(directory).split("/");
     let role;
     if (layer === "app" && first === "capabilities" && rest.length === 1)
-      role = { stem: "capability", type: "Capability" };
+      role = { file: "capability.go", type: "Capability", own: [] };
     else if (layer === "rpc" && first && !rest.length)
-      role = { stem: "server", type: "Server" };
+      role = { file: "server.go", type: "Server", own: ["Register"] };
     else continue;
-    if (!packages.has(directory)) packages.set(directory, { role, file: null });
-    if (path.posix.basename(source.name) === `${role.stem}.go`)
-      packages.get(directory).file = source;
+    if (!packages.has(directory)) packages.set(directory, { role, files: [] });
+    packages.get(directory).files.push(source);
   }
-  for (const [directory, { role, file }] of packages) {
-    if (!file) {
-      report("GO_ROLE_FILE", directory, `Missing ${role.stem}.go`);
-      continue;
-    }
-    const { name, tokens } = file;
-    if (!typeSpecs(tokens).some((spec) => spec.name === role.type))
-      report(
-        "GO_ROLE_FILE",
-        name,
-        `${role.stem}.go declares no type ${role.type}`,
+  for (const [directory, { role, files }] of packages) {
+    const refuse = (file, detail) => report("GO_ROLE_FILE", file, detail);
+    let found = false;
+    for (const { name, tokens } of files) {
+      const { functions } = declarations(tokens);
+      const methods = functions
+        .filter(
+          (fn) =>
+            fn.receiver &&
+            /^\p{Lu}/u.test(fn.name) &&
+            receiverType(tokens, fn.receiver) === role.type,
+        )
+        .map((fn) => fn.name);
+      if (path.posix.basename(name) !== role.file) {
+        if (methods.length > 1)
+          refuse(name, `One file for each method: ${methods.join(", ")}`);
+        continue;
+      }
+      found = true;
+      if (!typeSpecs(tokens).some((spec) => spec.name === role.type))
+        refuse(name, `${role.file} declares no type ${role.type}`);
+      const constructs = functions.some(
+        (fn) =>
+          !fn.receiver &&
+          fn.name === "New" &&
+          tokens
+            .slice(...fn.results)
+            .some(
+              ({ value }, at, results) =>
+                value === "*" && results[at + 1]?.value === role.type,
+            ),
       );
-    if (
-      !declarations(tokens).functions.some(
-        (fn) => !fn.receiver && fn.name === "New",
-      )
-    )
-      report("GO_ROLE_FILE", name, `${role.stem}.go declares no func New`);
+      if (!constructs)
+        refuse(name, `${role.file} declares no New that returns *${role.type}`);
+      for (const own of role.own)
+        if (!methods.includes(own))
+          refuse(name, `${role.file} declares no ${role.type}.${own}`);
+      const others = methods.filter((method) => !role.own.includes(method));
+      if (others.length)
+        refuse(name, `Belongs in its own file: ${others.join(", ")}`);
+    }
+    if (!found) refuse(directory, `Missing ${role.file}`);
   }
 }
 

@@ -3051,45 +3051,99 @@ func (m *taskModule) open(ok bool) error {
   });
 
   const roles = [
-    ["app/capabilities/guard", "guard", "capability", "Capability"],
-    ["rpc/turn", "turn", "server", "Server"],
+    ["app/capabilities/guard", "guard", "capability", "Capability", ""],
+    [
+      "rpc/turn",
+      "turn",
+      "server",
+      "Server",
+      "func (s *Server) Register(mux *Mux) {}\n",
+    ],
   ];
-  const role = (name: string, type: string) =>
-    `package ${name}\ntype ${type} struct{}\nfunc New() *${type} { return &${type}{} }\n`;
 
   it.each(roles)(
     "GO_ROLE_FILE admits and requires the role file of %s",
-    (at, name, stem, type) => {
+    (at, name, stem, type, own) => {
       const directory = `apps/engine/modules/chat/${at}`;
       const file = `${directory}/${stem}.go`;
+      const read = `${directory}/read.go`;
+      const open = `package ${name}\ntype ${type} struct{}\n`;
+      const make = `func New() (*${type}, error) { return &${type}{}, nil }\n`;
+      const role = open + make + own;
       const found = (files: Record<string, string>) =>
-        reportsOf(files, "GO_ROLE_FILE");
-      const finding = (where: string, detail: string) => ({
-        code: "GO_ROLE_FILE",
-        file: where,
-        detail,
-      });
+        reportsOf(files, "GO_ROLE_FILE").map(({ file, detail }) => [
+          file,
+          detail,
+        ]);
+      const methods = (...names: string[]) =>
+        names.map((method) => `func (r *${type}) ${method}() {}\n`).join("");
+      // Private helpers and the methods of other types stand where they serve.
       expect(
         found({
-          [file]: role(name, type),
-          [`${directory}/read.go`]: `package ${name}\n`,
+          [file]: role + methods("close"),
+          [read]: `package ${name}\ntype Page struct{}\nfunc (Page) Size() {}\nfunc (Page) Next() {}\n${methods("Read", "decode")}`,
+          [`${directory}/list.go`]: `package ${name}\n${methods("List")}`,
         }),
       ).toEqual([]);
-      expect(found({ [`${directory}/read.go`]: role(name, type) })).toEqual([
-        finding(directory, `Missing ${stem}.go`),
+      expect(found({ [read]: role })).toEqual([
+        [directory, `Missing ${stem}.go`],
       ]);
-      expect(found({ [file]: `package ${name}\nfunc New() {}\n` })).toEqual([
-        finding(file, `${stem}.go declares no type ${type}`),
+      expect(found({ [file]: `package ${name}\n${make}${own}` })).toEqual([
+        [file, `${stem}.go declares no type ${type}`],
       ]);
-      // A method named New and a constructor in another file do not count.
+      // Neither a method named New, nor a constructor in another file, nor one
+      // of something else is the constructor of the role.
+      for (const other of [
+        `func (*${type}) New() *${type} { return nil }\n`,
+        "func New() *Other { return nil }\n",
+        "",
+      ])
+        expect(
+          found({
+            [file]: open + other + own,
+            [read]: `package ${name}\n${make}`,
+          }),
+        ).toContainEqual([
+          file,
+          `${stem}.go declares no New that returns *${type}`,
+        ]);
       expect(
         found({
-          [file]: `package ${name}\ntype ${type} struct{}\nfunc (*${type}) New() {}\n`,
-          [`${directory}/read.go`]: `package ${name}\nfunc New() {}\n`,
+          [file]: role + methods("Read"),
+          [read]: `package ${name}\n${methods("List", "Search")}`,
         }),
-      ).toEqual([finding(file, `${stem}.go declares no func New`)]);
+      ).toEqual(
+        [
+          [file, "Belongs in its own file: Read"],
+          [read, "One file for each method: List, Search"],
+        ].sort(),
+      );
     },
   );
+
+  it("GO_ROLE_FILE asks a server for Register in server.go", () => {
+    const directory = "apps/engine/modules/chat/rpc/turn";
+    const role =
+      "package turn\ntype Server struct{}\nfunc New() *Server { return &Server{} }\n";
+    const register = "func (s *Server) Register(mux *Mux) {}\n";
+    for (const files of [
+      { [`${directory}/server.go`]: role },
+      {
+        [`${directory}/server.go`]: role,
+        [`${directory}/mapping.go`]: `package turn\n${register}`,
+      },
+      {
+        [`${directory}/server.go`]: `${role}func Register(mux *Mux) {}\n`,
+      },
+    ])
+      expect(reportsOf(files, "GO_ROLE_FILE")).toEqual([
+        {
+          code: "GO_ROLE_FILE",
+          file: `${directory}/server.go`,
+          detail: "server.go declares no Server.Register",
+        },
+      ]);
+  });
 
   it("GO_ROLE_FILE blocks in a migrated module and asks no other package", () => {
     const missing = "apps/engine/modules/computer/rpc/turn";
