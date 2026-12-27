@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
   capture: vi.fn(),
+  compatibility: vi.fn(),
   qualify: vi.fn(),
   directories: vi.fn(),
   verifyExecutable: vi.fn(),
@@ -13,6 +14,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn }));
 vi.mock("../../tooling/supervised-update-resources.mjs", () => ({
   captureClosedUpdateResources: mocks.capture,
+}));
+vi.mock("../../tooling/supervised-update-compatibility.mjs", () => ({
+  requireClosedUpdateCompatibility: mocks.compatibility,
 }));
 vi.mock("../../tooling/supervised-update-profile.mjs", () => ({
   qualifyClosedProfile: mocks.qualify,
@@ -34,6 +38,7 @@ const expected = {
   buildId: "a".repeat(64),
   artifactSha256: "b".repeat(64),
 };
+const approved = Object.freeze({ ...expected, binarySha256: "c".repeat(64) });
 const record = {
   artifactSha256: expected.artifactSha256,
   buildId: expected.buildId,
@@ -74,6 +79,14 @@ const binding = {
 };
 const unknown = "UPDATE_CLOSED_RESULT_UNKNOWN";
 
+function loanFrame(refusal) {
+  const loan = JSON.parse(frame);
+  if (refusal === "marker") loan.profileMarkerSha256 = "1".repeat(64);
+  if (refusal === "loan artifact")
+    loan.selection.expected.artifactSha256 = "f".repeat(64);
+  return JSON.stringify(loan);
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -95,7 +108,7 @@ async function fixture(refusal, noPipes = false) {
     close,
     markerSha256: profileMarkerSha256,
   });
-  mocks.capture.mockResolvedValue({
+  const resources = {
     app: appPath,
     verify,
     async withClosedUpdate(input, marker, use) {
@@ -103,10 +116,7 @@ async function fixture(refusal, noPipes = false) {
       expect(marker).toBe(profileMarkerSha256);
       try {
         return await use({
-          frame:
-            refusal === "marker"
-              ? frame.replace(profileMarkerSha256, "1".repeat(64))
-              : frame,
+          frame: loanFrame(refusal),
           applicationFD: 41,
           metadataFD: 42,
           recoveryRoot:
@@ -114,14 +124,22 @@ async function fixture(refusal, noPipes = false) {
           goCoreBuild: { buildId: expected.buildId },
           goCoreArtifact: {
             build: { buildId: expected.buildId },
-            binary: { path: "farol-backend" },
+            binary: {
+              path: "farol-backend",
+              sha256:
+                refusal === "loan binary"
+                  ? "e".repeat(64)
+                  : approved.binarySha256,
+            },
           },
         });
       } finally {
         releaseResources();
       }
     },
-  });
+  };
+  mocks.capture.mockResolvedValue(resources);
+  mocks.compatibility.mockReturnValue(approved);
   mocks.directories.mockImplementation(async (directory, recovery, use) => {
     expect([directory, recovery]).toEqual([
       request.privateDirectory,
@@ -164,8 +182,25 @@ async function fixture(refusal, noPipes = false) {
     return child;
   });
   const selection = { appPath, artifactFile, expected };
+  if (refusal === "compatibility") {
+    mocks.compatibility.mockImplementationOnce(() => {
+      throw new Error(artifactFile);
+    });
+    await expect(prepareClosedUpdate(selection)).rejects.toThrow(
+      /^UPDATE_CLOSED_LAUNCH_REFUSED$/u,
+    );
+    expect(mocks.compatibility).toHaveBeenCalledExactlyOnceWith(resources);
+    expect(mocks.compatibility.mock.calls[0][0]).toBe(resources);
+    expect(mocks.qualify).not.toHaveBeenCalled();
+    expect(mocks.directories).not.toHaveBeenCalled();
+    expect(remember).not.toHaveBeenCalled();
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    return;
+  }
   const run = await prepareClosedUpdate(selection);
   expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(selection);
+  expect(mocks.compatibility).toHaveBeenCalledExactlyOnceWith(resources);
+  expect(mocks.compatibility.mock.calls[0][0]).toBe(resources);
   const finished = once(input, "finish");
   if (refusal) {
     if (refusal === "profile unknown")
@@ -202,7 +237,9 @@ async function fixture(refusal, noPipes = false) {
     const loans = refusal === "profile unknown" ? 0 : 1;
     expect(releaseDirectories).toHaveBeenCalledTimes(loans);
     expect(releaseResources).toHaveBeenCalledTimes(loans);
-    if (refusal === "marker" || refusal === "other root")
+    if (
+      ["marker", "other root", "loan binary", "loan artifact"].includes(refusal)
+    )
       expect(remember).not.toHaveBeenCalled();
     expect(mocks.spawn).not.toHaveBeenCalled();
     return;
@@ -254,6 +291,8 @@ async function fixture(refusal, noPipes = false) {
 
 it("lends only the selected inputs and accepts a bound result after close", async () => {
   const f = await fixture();
+  expect(mocks.compatibility).toHaveBeenCalledBefore(mocks.qualify);
+  expect(mocks.compatibility).toHaveBeenCalledOnce();
   expect(f.remember).toHaveBeenCalledExactlyOnceWith(recoveryRoot);
   expect(f.remember).toHaveBeenCalledBefore(mocks.spawn);
   expect(f.beforeSpawn).toHaveBeenCalledBefore(mocks.spawn);
@@ -349,7 +388,13 @@ it.each([
   expect(mocks.spawn).toHaveBeenCalledOnce();
 });
 
+it("refuses an incompatible target before accessing the profile", async () => {
+  await fixture("compatibility");
+});
+
 it.each([
+  "loan binary",
+  "loan artifact",
   "locator",
   "other root",
   "marker",

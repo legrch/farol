@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { createCoreArtifactVerifier } from "../src/pkg/kernel/infra/artifact.ts";
+import { requireClosedUpdateCompatibility } from "./supervised-update-compatibility.mjs";
+import { closedUpdateContract as contract } from "./supervised-update-contract.mjs";
 import { withClosedDirectories } from "./supervised-update-directories.mjs";
 import { readClosedUpdateResult } from "./supervised-update-go-core.mjs";
 import { qualifyClosedProfile } from "./supervised-update-profile.mjs";
@@ -31,7 +33,7 @@ async function exchange(
   const child = spawn(
     executable,
     [
-      "apply-closed-release",
+      contract.command,
       "--profile",
       binding.profileId,
       "--profile-root",
@@ -68,7 +70,7 @@ async function exchange(
   const closed = new Promise((resolve) => {
     child.once("close", (code, signal) => resolve({ code, signal }));
   });
-  const reply = Buffer.alloc(512);
+  const reply = Buffer.alloc(contract.resultLimit);
   const request = child.stdio?.[3];
   let length = 0;
   let sent = false;
@@ -132,9 +134,12 @@ async function exchange(
 // The caller privately retains this attempt's backup locator before launch.
 // It is not proof of capture, permission to restore or a public result field.
 export async function prepareClosedUpdate(selection) {
-  let resources;
+  let resources, approved;
   try {
     resources = await captureClosedUpdateResources(selection);
+    // This precedes any profile access or future request to quit. Never probe
+    // a candidate by executing it to discover its supported commands.
+    approved = requireClosedUpdateCompatibility(resources);
   } catch {
     throw new Error(refused);
   }
@@ -243,6 +248,9 @@ export async function prepareClosedUpdate(selection) {
               try {
                 if (
                   profile.markerSha256 !== profileMarkerSha256 ||
+                  expected.buildId !== approved.buildId ||
+                  expected.artifactSha256 !== approved.artifactSha256 ||
+                  artifact.binary.sha256 !== approved.binarySha256 ||
                   loan.goCoreBuild.buildId !== expected.buildId ||
                   artifact.build.buildId !== expected.buildId ||
                   artifact.binary.path !== "farol-backend" ||

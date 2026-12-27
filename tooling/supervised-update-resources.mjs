@@ -5,6 +5,7 @@ import path from "node:path";
 import { TextDecoder, types } from "node:util";
 import { treeDigest } from "./artifact-digest.mjs";
 import { GO_PACKAGE_SCHEMA, PRODUCT_APP_NAME } from "./package-layout.mjs";
+import { closedUpdateContract as contract } from "./supervised-update-contract.mjs";
 import { selectSupervisedGoCore } from "./supervised-update-go-core.mjs";
 import { verifyPackageContent } from "./verify-package-content.mjs";
 
@@ -114,7 +115,7 @@ function closedUpdateTransport(selection, request, profileMarkerSha256) {
   );
   const recoveryId = randomBytes(16).toString("hex");
   const frame = JSON.stringify({
-    schema: "farol.closed-update/1",
+    schema: contract.request,
     profileMarkerSha256,
     selection,
     expectedSource: source,
@@ -124,7 +125,10 @@ function closedUpdateTransport(selection, request, profileMarkerSha256) {
     recoveryParent: canonicalPath(recoveryParent),
     recoveryId,
   });
-  requireValue(Buffer.byteLength(frame) <= 65536, "REQUEST_SIZE");
+  requireValue(
+    Buffer.byteLength(frame) <= contract.requestLimit,
+    "REQUEST_SIZE",
+  );
   // The launcher can retain this locator before dispatch even if the reply is lost.
   return {
     frame,
@@ -447,7 +451,7 @@ export async function captureSupervisedUpdateResources({
       inode: String(ino),
     });
     const selected = {
-      schema: "farol.closed-package/1",
+      schema: contract.selection,
       appPath: app,
       appIdentity: describe(retained.root),
       artifactFile: file,

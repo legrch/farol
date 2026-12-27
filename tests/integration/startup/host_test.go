@@ -84,7 +84,7 @@ func TestClosedHostTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial", "launch-after-app"} {
+	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial", "launch-after-app", "launch-wrong-contract"} {
 		t.Run(scenario, func(t *testing.T) { runClosedHost(t, binary, scenario) })
 	}
 }

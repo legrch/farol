@@ -1,4 +1,5 @@
 import { assertBuildIdentity } from "./build-identity-contract.mjs";
+import { closedUpdateContract as contract } from "./supervised-update-contract.mjs";
 import { assertGoCoreDeclaration } from "./go-core-artifact.mjs";
 
 const SHARED_CLAIMS = Object.freeze(["version", "buildVersion", "buildId"]);
@@ -56,7 +57,7 @@ export function readClosedUpdateResult(
     stdout?.readableEnded !== true ||
     stdout.errored !== null ||
     !Buffer.isBuffer(bytes) ||
-    bytes.length > 512
+    bytes.length > contract.resultLimit
   ) {
     throw unknown;
   }
@@ -91,8 +92,8 @@ export function readClosedUpdateResult(
     operationId: result.operationId,
     profileDigest: result.profileDigest,
     recoveryId: result.recoveryId,
-    schema: "farol.closed-update-result/1",
-    status: "verified_closed",
+    schema: contract.result,
+    status: contract.success,
   };
   if (!bytes.equals(Buffer.from(JSON.stringify(record) + "\n"))) throw unknown;
   return Object.freeze(record);

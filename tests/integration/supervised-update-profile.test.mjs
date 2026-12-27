@@ -16,6 +16,7 @@ vi.mock("../../apps/desktop/bridge/profile.ts", () => ({
 
 const launch = vi.hoisted(() => ({
   capture: vi.fn(),
+  compatibility: vi.fn(),
   directories: vi.fn(),
   verifyExecutable: vi.fn(),
   spawn: vi.fn(),
@@ -23,6 +24,9 @@ const launch = vi.hoisted(() => ({
 vi.mock("node:child_process", () => ({ spawn: launch.spawn }));
 vi.mock("../../tooling/supervised-update-resources.mjs", () => ({
   captureClosedUpdateResources: launch.capture,
+}));
+vi.mock("../../tooling/supervised-update-compatibility.mjs", () => ({
+  requireClosedUpdateCompatibility: launch.compatibility,
 }));
 vi.mock("../../tooling/supervised-update-directories.mjs", () => ({
   withClosedDirectories: launch.directories,
@@ -349,6 +353,9 @@ function expectReleasedOnce(release, fd) {
 
 it("refuses a marker swapped during remember before the supervisor can spawn", async () => {
   const build = { buildId: "a".repeat(64) };
+  const expected = { ...build, artifactSha256: "b".repeat(64) };
+  const approved = Object.freeze({ ...expected, binarySha256: "c".repeat(64) });
+  launch.compatibility.mockReturnValueOnce(approved);
   const request = {
     privateDirectory: "/fixture/private",
     recoveryParent: "/fixture/recovery",
@@ -361,13 +368,16 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
       return use({
         frame: JSON.stringify({
           ...input,
-          selection: { expected: build },
+          selection: { expected },
           recoveryId: "7".repeat(32),
           profileMarkerSha256,
         }),
         recoveryRoot: "/fixture/recovery/farol-closed-pair-" + "7".repeat(32),
         goCoreBuild: build,
-        goCoreArtifact: { build, binary: { path: "farol-backend" } },
+        goCoreArtifact: {
+          build,
+          binary: { path: "farol-backend", sha256: approved.binarySha256 },
+        },
       });
     },
   });
@@ -375,7 +385,7 @@ it("refuses a marker swapped during remember before the supervisor can spawn", a
     use({ check }),
   );
   launch.verifyExecutable.mockReturnValueOnce("/fixture/farol-backend");
-  const run = await prepareClosedUpdate({ expected: build });
+  const run = await prepareClosedUpdate({ expected });
   const { dev, ino } = fs.lstatSync(marker, { bigint: true });
   const opened = vi.spyOn(fs, "openSync");
   const release = vi.spyOn(fs, "closeSync");

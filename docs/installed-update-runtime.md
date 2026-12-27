@@ -764,6 +764,15 @@ marker before acquiring the profile lifetime lock and rechecks the pinned
 file under ownership. Replacing the file with identical bytes or changing
 the Computer in place invalidates admission.
 
+Before accessing the profile or requesting Quit, the external supervisor
+requires an independent qualification record for the exact target build,
+package digest, executable digest and private protocol digest. The protocol
+covers both commands, request and result fields, and descriptor roles. The
+supervisor never executes a candidate to discover support. A helper alone
+cannot qualify a target. The strict `farol-core-artifact/1` declaration is
+unchanged. No target is qualified yet. The registration test exercises the
+actual command table and the transport tests use synthetic approvals only.
+
 The adapter requires the caller to record the exact private recovery location
 before spawning the child. A deadline can make the result unknown while that
 child is still running. The caller retains the target resources until

@@ -21,6 +21,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -355,6 +356,27 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 	}
 	if len(applicationCommands) != 23 {
 		t.Errorf("commands = %d, want 23", len(applicationCommands))
+	}
+}
+
+// The helper alone cannot qualify a target for closed updates. Source dispatch
+// detects registration only and never proves protocol compatibility or authorization.
+func TestClosedUpdateRegistrationBoundary(t *testing.T) {
+	for _, row := range []struct {
+		name, wantName, diagnostics string
+	}{
+		{updatercommand.OwnedName, ownedReleaseHelperCommand, "usage: farol run-owned-release-helper\n"},
+		{updatercommand.InstallationName, "apply-closed-release", applicationUsage},
+	} {
+		if row.name != row.wantName {
+			t.Fatalf("command name = %q, want %q", row.name, row.wantName)
+		}
+		var diagnostics bytes.Buffer
+		args := []string{row.name, "unexpected"}
+		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+		if code != 2 || diagnostics.String() != row.diagnostics {
+			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), row.diagnostics)
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { treeDigest } from "../../../../tooling/artifact-digest.mjs";
+import { closedUpdateContract } from "../../../../tooling/supervised-update-contract.mjs";
 import { readClosedUpdateResult } from "../../../../tooling/supervised-update-go-core.mjs";
 import { createBuildIdentity } from "../../../../tooling/build-identity-contract.mjs";
 
@@ -162,7 +163,9 @@ async function runBorrowed() {
         recoveryRoot,
       }) => {
         calls++;
-        const { recoveryId } = JSON.parse(frame);
+        const sent = JSON.parse(frame);
+        assert.deepEqual(Object.keys(sent), closedUpdateContract.requestFields);
+        const { recoveryId } = sent;
         assert.match(recoveryId, /^[0-9a-f]{32}$/u);
         assert.equal(
           recoveryRoot,
@@ -192,6 +195,11 @@ async function runBorrowed() {
         assert.equal(code, lost ? 79 : 0);
         const line = Buffer.concat(chunks);
         if (lost) assert.equal(line.length, 0);
+        else
+          assert.deepEqual(
+            Object.keys(JSON.parse(line.toString("utf8"))),
+            closedUpdateContract.resultFields,
+          );
         const result = readClosedUpdateResult(
           child.stdout,
           line,
@@ -279,8 +287,8 @@ async function runBorrowed() {
 }
 
 // Exercise the real supervisor's one-shot frame, child lifetime and result
-// handling. Substitute only attestation, profile selection and the Go test
-// binary prefix. No file from the synthetic target is executed.
+// handling. The real compatibility check receives synthetic approvals in
+// this scenario's Node process only. No file from the target is executed.
 async function runLauncher() {
   const previous = "farol-closed-pair-" + "0".repeat(32);
   const earlier = path.join(recoveryParent, previous, "preservation.json");
@@ -308,26 +316,25 @@ async function runLauncher() {
       }),
     },
   });
-  mock.module("../../../../tooling/supervised-update-profile.mjs", {
-    exports: {
-      qualifyClosedProfile: () => ({
-        markerSha256,
-        beforeSpawn: () => ({
-          state: "qualified",
-          binding: {
-            profileId: "fixture",
-            root,
-            device: String(profile.dev),
-            inode: String(profile.ino),
-          },
-        }),
-        close: () => {
-          assert.ok(closed);
-          profileReleased = true;
-          return { state: "closed" };
-        },
-      }),
+  const qualifyClosedProfile = mock.fn(() => ({
+    markerSha256,
+    beforeSpawn: () => ({
+      state: "qualified",
+      binding: {
+        profileId: "fixture",
+        root,
+        device: String(profile.dev),
+        inode: String(profile.ino),
+      },
+    }),
+    close: () => {
+      assert.ok(closed);
+      profileReleased = true;
+      return { state: "closed" };
     },
+  }));
+  mock.module("../../../../tooling/supervised-update-profile.mjs", {
+    exports: { qualifyClosedProfile },
   });
   mock.module("node:child_process", {
     exports: {
@@ -336,6 +343,10 @@ async function runLauncher() {
         assert.ok(locator);
         assert.equal(file, executable);
         assert.deepEqual(argv, ["apply-closed-release", ...args.slice(3)]);
+        assert.deepEqual(
+          argv.filter((_, index) => index % 2 === 1),
+          closedUpdateContract.flags,
+        );
         assert.equal(measured, 1);
         assert.equal(options.stdio.length, 8);
         const child = spawn(binary, [...args.slice(0, 3), ...argv.slice(1)], {
@@ -361,17 +372,44 @@ async function runLauncher() {
       },
     },
   });
+  const wrongContract = scenario === "launch-wrong-contract";
+  const approval = Object.freeze({
+    schema: "farol.closed-update-approval/1",
+    buildId: expected.buildId,
+    artifactSha256: expected.artifactSha256,
+    binarySha256: core.binary.sha256,
+    contractSha256: wrongContract
+      ? "0".repeat(64)
+      : "249422759b3b10d233acf18de8beba96c72c701c72c74be22209c8cf9ebfc81b",
+  });
+  mock.module("../../../../tooling/supervised-update-approvals.mjs", {
+    exports: { closedUpdateApprovals: Object.freeze([approval]) },
+  });
   const { prepareClosedUpdate } =
     await import("../../../../tooling/supervised-update-launch.mjs");
-  const run = await prepareClosedUpdate(selection);
-  const remember = (directory) => {
+  const remember = mock.fn((directory) => {
     assert.equal(launches, 0);
     assert.equal(locator, undefined);
     assert.equal(path.dirname(directory), recoveryParent);
     assert.match(path.basename(directory), /^farol-closed-pair-[0-9a-f]{32}$/u);
     locator = directory;
     return true;
-  };
+  });
+  if (wrongContract) {
+    await assert.rejects(
+      prepareClosedUpdate(selection),
+      /^Error: UPDATE_CLOSED_LAUNCH_REFUSED$/u,
+    );
+    assert.ok(observations > 0);
+    assert.equal(qualifyClosedProfile.mock.callCount(), 0);
+    assert.equal(measured, 0);
+    assert.equal(launches, 0);
+    assert.equal(remember.mock.callCount(), 0);
+    assert.deepEqual(await fs.readdir(recoveryParent), [previous]);
+    assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
+    return;
+  }
+  const run = await prepareClosedUpdate(selection);
   const attempt = run(request, remember);
   if (lost || partial) {
     await assert.rejects(
