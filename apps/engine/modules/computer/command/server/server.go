@@ -144,9 +144,7 @@ func (s *server) close(in io.Closer) int {
 
 // read takes lines until the input ends or cannot be told apart any more.
 func (s *server) read(lines *reader, drained chan<- struct{}) {
-	var end sync.Once
-	finish := func() { end.Do(func() { close(drained) }) }
-	defer finish()
+	defer close(drained)
 	for {
 		line, long, err := lines.next()
 		if err != nil {
@@ -158,9 +156,10 @@ func (s *server) read(lines *reader, drained chan<- struct{}) {
 		} else if id, ok := long.id(); ok {
 			s.queue.put([]byte(failed(id, invalidRequest, "The request is larger than 10 MiB.", "")))
 		} else {
-			// Its client waits for an answer that nobody can address.
+			// Its client waits for an answer that nobody can address. Nothing
+			// after it is taken, not even what came in the same read.
 			s.start()
-			finish()
+			return
 		}
 		// A call starts when what came with it was read: a cancellation there
 		// still comes before it.

@@ -191,3 +191,27 @@ func TestWhatTheToolsSayBecomesAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A too long line that nobody can answer ends the input: what was read with it
+// is not taken.
+func TestNothingIsTakenAfterALineThatCannotBeAnswered(t *testing.T) {
+	long := strings.Repeat("x", 200)
+	call := said("1", "tools/call", `"name":"a"`)
+	for name, c := range map[string]struct {
+		first string
+		calls int
+	}{
+		"without an ID": {`{"x":"` + long + `"}`, 0},
+		"with one":      {`{"id":7,"x":"` + long + `"}`, 1},
+	} {
+		calls := 0
+		s := &server{queue: newQueue(io.Discard, func() {})}
+		s.protocol = &protocol{schemas: newSchemas(), send: func(string) {}, trouble: func() {},
+			call: func(string, string, []byte, bool) { calls++ }, cancel: func(string) {}}
+		s.read(newReader(strings.NewReader(c.first+"\n"+call+"\n"), 180), make(chan struct{}))
+		s.queue.flush(time.Minute)
+		if calls != c.calls {
+			t.Error(name, calls)
+		}
+	}
+}
