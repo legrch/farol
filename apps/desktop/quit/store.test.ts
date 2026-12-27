@@ -456,6 +456,30 @@ describe("offline quit evidence", () => {
       "last-quit.json",
     ]);
   });
+  it("keeps v1 readable and leaves stale closure evidence separate on rollback", async () => {
+    const root = await stateRoot();
+    const { witness } = await writeOwnedRunMarker(root, started);
+    await writeQuitReceipt(root, RECEIPT, AT, witness);
+    expect((await removeRunMarker(root, 42, witness)).removed).toBe(true);
+    const previous = await fs.readFile(
+      path.join(root, "last-closed.json"),
+      "utf8",
+    );
+    // A v1-only writer knows nothing about the companion. Even identical
+    // serialized bytes now belong to a different file.
+    await writeQuitReceipt(root, RECEIPT, AT);
+    const target = path.join(root, QUIT_RECEIPT_FILE_NAME);
+    expect(parseQuitReceipt(await fs.readFile(target, "utf8"))).toEqual({
+      ok: true,
+      receipt: { schema: 1, at: AT, ...RECEIPT },
+    });
+    expect(await fs.readFile(path.join(root, "last-closed.json"), "utf8")).toBe(
+      previous,
+    );
+    expect(String((await fs.stat(target, { bigint: true })).ino)).not.toBe(
+      JSON.parse(previous).quitInode,
+    );
+  });
   it.each(["inode", "content", "successor"])(
     "keeps a substituted %s before recording and before removal",
     async (change) => {

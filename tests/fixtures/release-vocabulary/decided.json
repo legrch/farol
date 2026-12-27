@@ -1634,6 +1634,30 @@
   ],
   "quit-receipt": [
     {
+      "why": "The release reads last-quit.json by name. That strict v1 record is unchanged. Only the separate last-closed.json file relates the previous run marker to the original quit receipt and profile. A v1 writer replacing that receipt invalidates the pairing for the newer reader.",
+      "added": [
+        "last-closed.json",
+        "lastQuitSha256",
+        "marker",
+        "quitDevice",
+        "quitInode",
+        "stateDevice",
+        "stateInode"
+      ]
+    },
+    {
+      "why": "These are internal argument names, digest options and an error raised during the write. None is added to the v1 quit receipt.",
+      "added": [
+        "QUIT_RECEIPT_CHANGED",
+        "expected",
+        "hex",
+        "name",
+        "run",
+        "serialized",
+        "sha256"
+      ]
+    },
+    {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
       "added": ["ENOENT", "QUIT_RECEIPT_STATE_UNSAFE", "directory"]
     }
@@ -1658,6 +1682,10 @@
     }
   ],
   "file-names": [
+    {
+      "why": "The release reads running.json and last-quit.json directly. It ignores this private sibling. After rollback, a new v1 receipt cannot authorize offline updating through a stale sibling because the Go reader compares identity and exact receipt bytes.",
+      "added": ["last-closed.json"]
+    },
     {
       "why": "Sidecar files of the operations log, which the release wrote under the same suffixes.",
       "added": [".diagnostics.json", ".index.json"]
