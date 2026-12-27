@@ -770,6 +770,20 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
+  it("closes the spawned client when the host cannot be built over it", async () => {
+    const f = transport();
+    Object.defineProperty(f.client, "verifiedProfileMutations", {
+      get: () => {
+        throw new Error("context_unverified");
+      },
+    });
+    start.mockResolvedValue(f.client);
+    await expect(startDesktopGoCore(shellSelection())).rejects.toThrow(
+      "context_unverified",
+    );
+    expect(f.close).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the readable packaged route for a version-1 profile without a Shell", async () => {
     const input = shellSelection();
     const f = transport();
