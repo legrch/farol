@@ -97,8 +97,6 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
-	// mode, where set, is the store mode the desktop asks for.
-	mode string
 	// client is the stand-in, once it was placed.
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
@@ -152,6 +150,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	fx.profile, fx.home, fx.state, fx.workspace = filepath.Join(root, core), filepath.Join(root, "home"), filepath.Join(root, "state"), filepath.Join(root, "workspace")
 	fx.device, fx.inode = identity(t, fx.profile)
+	// The profile was named before, so that the cases know its ID.
+	fx.write(t, core+"/profile.json", `{"schema":"farol-native-profile/2","profileId":"`+profileID+`","computerId":"`+computerID+`"}`+"\n")
 	return fx
 }
 
@@ -333,28 +333,21 @@ type engine struct {
 	recovery *wire.ComputerCustodyRecovery
 }
 
-// serve is the command of a desktop that qualified this profile for mutation
-// storage. The first run creates the profile's stores; after a retired engine
-// the desktop confirms its drain, and after any other end it can only ask for a
+// serve is the command of a desktop over this state directory. The first run
+// creates the profile's stores; after a retired engine the desktop confirms its
+// drain, and after any other end it can only ask for a
 // fresh session. Nothing of the test's environment reaches the engine.
 func (fx *fixture) serve(lifetime string) *exec.Cmd {
-	mode, flags := "open", []string{}
+	flags := []string{}
 	switch fx.before {
-	case never:
-		mode = "create"
 	case retired:
 		flags = []string{"--previous-host-drain-confirmed"}
 	case dirty:
 		flags = []string{"--startup-mode", "fresh"}
 	}
-	if fx.mode != "" {
-		mode = fx.mode
-	}
-	arguments := []string{"serve", "--profile", profileID,
-		"--profile-root", fx.profile, "--profile-device", strconv.FormatUint(fx.device, 10), "--profile-inode", strconv.FormatUint(fx.inode, 10),
-		"--owner", ownerID, "--computer", computerID, "--home", fx.home, "--store-mode", mode,
-		"--host-lifetime", lifetime, "--child-launch", lifetime + "-1", "--settings-mutations",
-		"--state-directory", fx.state}
+	arguments := []string{"serve", "--state-directory", fx.state,
+		"--owner", ownerID, "--computer", computerID, "--home", fx.home,
+		"--host-lifetime", lifetime, "--child-launch", lifetime + "-1"}
 	command := exec.Command(binary, append(arguments, flags...)...)
 	command.Env = append([]string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}, engineEnvironment...)
 	command.Dir = fx.home

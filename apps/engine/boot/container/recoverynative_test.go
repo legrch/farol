@@ -20,7 +20,7 @@ import (
 // selection or permission to replay any old operation.
 func recoveryNativeFixture(t *testing.T) (NativeLaunch, string, mutation.Binding) {
 	t.Helper()
-	launch, old := retirementStorageFixture(t, true)
+	launch, old := retirementStorageFixtureAs(t, true, true, "owner", false, func(*NativeLaunch) {})
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		t.Fatal(err)

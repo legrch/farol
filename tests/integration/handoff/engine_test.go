@@ -377,6 +377,9 @@ func newMachine(t *testing.T, rights string) *machine {
 		"project/.git/objects", "project/.git/refs/heads"} {
 		must(t, os.MkdirAll(m.at(name), 0700))
 	}
+	// The profile was named before, so that the cases know its ID.
+	must(t, os.WriteFile(m.at("state/go-core/profile.json"),
+		[]byte(`{"schema":"farol-native-profile/2","profileId":"`+profileID+`","computerId":"`+computerID+`"}`+"\n"), 0600))
 	must(t, os.WriteFile(m.at("project/.git/HEAD"), []byte("ref: refs/heads/main\n"), 0600))
 	must(t, os.WriteFile(m.at("project/.git/refs/heads/main"), []byte(revision+"\n"), 0600))
 	m.settings()
@@ -439,33 +442,38 @@ type engine struct {
 	fresh    bool
 }
 
+// launch is one farol command with the machine's own environment.
 func (m *machine) launch(name string, flags ...string) *exec.Cmd {
+	m.t.Helper()
+	command := exec.Command(m.binary, append([]string{name}, flags...)...)
+	command.Env = []string{"HOME=" + m.at("home"), "PATH=/usr/bin:/bin", rightsName + "=" + m.rights}
+	command.Dir = m.at("home")
+	return command
+}
+
+// binding are the flags of a one-shot command over this profile.
+func (m *machine) binding() []string {
 	m.t.Helper()
 	info, err := os.Lstat(m.at("state/go-core"))
 	must(m.t, err)
 	stat := info.Sys().(*syscall.Stat_t)
-	command := exec.Command(m.binary, append([]string{name, "--profile", profileID, "--profile-root", m.at("state/go-core"),
-		"--profile-device", strconv.FormatUint(uint64(stat.Dev), 10), "--profile-inode", strconv.FormatUint(stat.Ino, 10)}, flags...)...)
-	command.Env = []string{"HOME=" + m.at("home"), "PATH=/usr/bin:/bin", rightsName + "=" + m.rights}
-	command.Dir = m.at("home")
-	return command
+	return []string{"--profile", profileID, "--profile-root", m.at("state/go-core"),
+		"--profile-device", strconv.FormatUint(uint64(stat.Dev), 10), "--profile-inode", strconv.FormatUint(stat.Ino, 10)}
 }
 
 // start runs the next engine over this profile and makes the handshake.
 func (m *machine) start() {
 	m.t.Helper()
 	e := &engine{m: m, exited: make(chan struct{}), lifetime: "host-" + strconv.FormatInt(time.Now().UnixNano(), 36), fresh: m.before == "killed"}
-	mode, how := "open", []string{}
+	how := []string{}
 	switch m.before {
-	case "":
-		mode = "create"
 	case "retired":
 		how = []string{"--previous-host-drain-confirmed"}
 	case "killed":
 		how = []string{"--startup-mode", "fresh"}
 	}
-	e.command = m.launch("serve", append([]string{"--owner", "owner-desktop", "--computer", computerID, "--home", m.at("home"), "--store-mode", mode,
-		"--host-lifetime", e.lifetime, "--child-launch", e.lifetime + "-1", "--settings-mutations", "--state-directory", m.at("state"),
+	e.command = m.launch("serve", append([]string{"--owner", "owner-desktop", "--computer", computerID, "--home", m.at("home"),
+		"--host-lifetime", e.lifetime, "--child-launch", e.lifetime + "-1", "--state-directory", m.at("state"),
 		"--codex-read-host", "codex", "--codex-read-temp", m.at("codex")}, how...)...)
 	e.command.Stderr = &e.said
 	input, err := e.command.StdinPipe()
@@ -528,7 +536,7 @@ func (e *engine) retire() {
 	receive, confirm, err := os.Pipe()
 	must(t, err)
 	defer confirm.Close()
-	command := e.m.launch("record-native-terminal", "--receipt-fd=3")
+	command := e.m.launch("record-native-terminal", append(e.m.binding(), "--receipt-fd=3")...)
 	command.Stdin, command.ExtraFiles = bytes.NewReader(observation), []*os.File{receive}
 	reply, err := command.StdoutPipe()
 	must(t, err)

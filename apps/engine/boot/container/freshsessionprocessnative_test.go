@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -35,6 +36,11 @@ func TestFreshSessionCLIChild(t *testing.T) {
 // Electron, provider, Send, Shell, installed profile or previous recovery runs.
 func TestFreshSessionCLIReopenWithCurrentDrainAndNormalTerminal(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
+	// The profile's marker, which serve reads in its state directory.
+	marker := fmt.Sprintf(`{"schema":"farol-native-profile/2","profileId":%q,"computerId":%q}`+"\n", launch.Profile.ProfileID, launch.ComputerID)
+	if err := os.WriteFile(filepath.Join(launch.Profile.Root, "profile.json"), []byte(marker), 0600); err != nil {
+		t.Fatal(err)
+	}
 	before := recoverySnapshot(t, launch.Profile.Root)
 	var previousGeneration string
 	for n := 0; n < 2; n++ {
@@ -62,12 +68,9 @@ func freshProcessJourney(t *testing.T, launch NativeLaunch, n int) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, executable,
 		"-test.run=^TestFreshSessionCLIChild$", "--", "serve",
-		"--profile", launch.Profile.ProfileID,
-		"--profile-root", launch.Profile.Root,
-		"--profile-device", fmt.Sprint(launch.Profile.Device),
-		"--profile-inode", fmt.Sprint(launch.Profile.Inode),
+		"--state-directory", filepath.Dir(launch.Profile.Root),
 		"--owner", launch.OwnerID, "--computer", launch.ComputerID,
-		"--home", launch.Home, "--store-mode", "open", "--startup-mode", "fresh",
+		"--home", launch.Home, "--startup-mode", "fresh",
 		"--host-lifetime", fmt.Sprintf("fresh-process-host-%d", n),
 		"--child-launch", fmt.Sprintf("fresh-process-child-%d", n))
 	// No inherited account, provider or runtime environment is needed.
