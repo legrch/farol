@@ -22,7 +22,7 @@ func Read(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.Rea
 }
 
 // Read reads one file under the lease of this operation.
-func (service) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
+func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
 	// The use case gets a request of its own: what the factory changes does not
 	// reach it.
 	contract, call, err := lease(ctx, readRequest(in))

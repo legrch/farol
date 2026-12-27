@@ -285,6 +285,8 @@ const migrationCodes = [
   "GO_CONTRACT_SERVICE",
   // ADR-0002: no folder of transports.
   "GO_TRANSPORT_ROOT",
+  // ADR-0004: one role file with the public type and New per package.
+  "GO_ROLE_FILE",
 ];
 const scopes = [
   "boot",
@@ -1988,6 +1990,45 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
     report("GO_BOOT_TEST", directory, "Boot has no test data");
 }
 
+// ADR-0004: a capability and a typed server are found by one path. The package
+// app/capabilities/<name> declares Capability and New in capability.go, the
+// package rpc/<service> declares Server and New in server.go.
+function roleReports(sources, report) {
+  const packages = new Map();
+  for (const source of sources) {
+    const directory = path.posix.dirname(source.name);
+    const [, , layer, first, ...rest] = inEngine(directory).split("/");
+    let role;
+    if (layer === "app" && first === "capabilities" && rest.length === 1)
+      role = { stem: "capability", type: "Capability" };
+    else if (layer === "rpc" && first && !rest.length)
+      role = { stem: "server", type: "Server" };
+    else continue;
+    if (!packages.has(directory)) packages.set(directory, { role, file: null });
+    if (path.posix.basename(source.name) === `${role.stem}.go`)
+      packages.get(directory).file = source;
+  }
+  for (const [directory, { role, file }] of packages) {
+    if (!file) {
+      report("GO_ROLE_FILE", directory, `Missing ${role.stem}.go`);
+      continue;
+    }
+    const { name, tokens } = file;
+    if (!typeSpecs(tokens).some((spec) => spec.name === role.type))
+      report(
+        "GO_ROLE_FILE",
+        name,
+        `${role.stem}.go declares no type ${role.type}`,
+      );
+    if (
+      !declarations(tokens).functions.some(
+        (fn) => !fn.receiver && fn.name === "New",
+      )
+    )
+      report("GO_ROLE_FILE", name, `${role.stem}.go declares no func New`);
+  }
+}
+
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
@@ -2401,6 +2442,7 @@ export function checkGoArchitecture(root, options = {}) {
   for (const node of graph.keys()) visit(node);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
+  roleReports(sources, report);
   const result = enforce(root, reports, add, options.write ?? null);
   return {
     module: modulePath,

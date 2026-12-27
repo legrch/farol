@@ -81,7 +81,7 @@ func observed() store.PreservedRecoveryInput {
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Policy: archive.Policy{}, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Policy: archive.New(), Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
 }
 
 func bounded(t *testing.T) context.Context {

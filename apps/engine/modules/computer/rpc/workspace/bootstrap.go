@@ -26,7 +26,7 @@ func Bootstrap(opened map[string]rpc.Method) func(workspacect.Factory[workspacec
 
 // Bootstrap reads the instructions of one folder, all under the lease of this
 // operation. Their text selects no contract and grants nothing.
-func (service) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (*computerv1.BootstrapResponse, error) {
+func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (*computerv1.BootstrapResponse, error) {
 	request := bootstrapRequest(in)
 	contract, call, err := lease(ctx, request)
 	if err != nil {

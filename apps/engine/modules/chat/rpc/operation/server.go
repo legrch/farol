@@ -19,12 +19,16 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-type service struct{ ledger *ledger.Service }
+// Server holds the one owner of the ledger.
+type Server struct{ ledger *ledger.Service }
+
+// New returns the server over owner.
+func New(owner *ledger.Service) *Server { return &Server{owner} }
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
-func Register(server *connect.Server, owner *ledger.Service) {
-	chatv1connect.RegisterOperationServiceHandler(server, service{owner})
+func (s *Server) Register(server *connect.Server) {
+	chatv1connect.RegisterOperationServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones.

@@ -37,7 +37,7 @@ func fixture() (store.PreservedRecoverySelection, store.PreservedRecoveryObserva
 
 func requirePlan(t *testing.T, s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) *store.PreservedRecoveryPlan {
 	t.Helper()
-	p, err := (archive.Policy{}).Select(s, o)
+	p, err := archive.New().Select(s, o)
 	want := store.PreservedRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID, RetainsUnresolvedResults: o.ResultsUnresolved}
 	if err != nil || p == nil {
 		t.Fatalf("selection refused: plan=%+v error=%v", p, err)
@@ -50,7 +50,7 @@ func requirePlan(t *testing.T, s store.PreservedRecoverySelection, o store.Prese
 
 func requireRefusal(t *testing.T, s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) {
 	t.Helper()
-	p, err := (archive.Policy{}).Select(s, o)
+	p, err := archive.New().Select(s, o)
 	if p != nil || err != recovery.Refused {
 		t.Fatalf("unsafe metadata selected: plan=%+v error=%v", p, err)
 	}

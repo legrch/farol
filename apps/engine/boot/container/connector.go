@@ -71,7 +71,7 @@ import (
 // server runs once around each call.
 func TypedCalls() (connectordesktop.Typed, error) {
 	server := connect.NewServer()
-	workspacerpc.Register(server)
+	workspacerpc.New().Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
 		computerv1connect.WorkspaceServiceReadProcedure,
 		computerv1connect.WorkspaceServiceListProcedure,

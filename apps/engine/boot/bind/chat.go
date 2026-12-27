@@ -18,8 +18,8 @@ import (
 func Chat(archive *archiveapp.Service, operations *operationapp.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) {
-			archiverpc.Register(server, archive)
-			operationrpc.Register(server, operations)
+			archiverpc.New(archive).Register(server)
+			operationrpc.New(operations).Register(server)
 		},
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,

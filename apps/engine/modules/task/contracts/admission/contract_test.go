@@ -188,7 +188,7 @@ func TestBrokenOwnerAndCancelledCallerFailClosed(t *testing.T) {
 }
 
 func TestTypedNilOwnerIsRefusedLikeAMissingOne(t *testing.T) {
-	var missing *admissioncap.Controller
+	var missing *admissioncap.Capability
 	failure(t, New(missing).WithCurrent(context.Background(), func(*Binding) error { t.Fatal("missing owner inspected"); return nil }), "TASK_UNAVAILABLE")
 }
 

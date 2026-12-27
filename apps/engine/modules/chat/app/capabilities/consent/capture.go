@@ -52,7 +52,8 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *Model) Approval() client.AccountApproval         { return m.approval }
+func (m *Model) Approval() client.AccountApproval { return m.approval }
+
 func (m *Model) Observation() approval.AccountObservation { return m.observation }
 
 // Original is the mapping captured at admission.

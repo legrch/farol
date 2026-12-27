@@ -11,13 +11,16 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// service holds nothing: what a call may use comes with that call.
-type service struct{}
+// Server holds nothing: what a call may use comes with that call.
+type Server struct{}
+
+// New returns the server.
+func New() *Server { return &Server{} }
 
 // Register puts the service on server. That publishes no method: boot lists the
 // procedures it opens.
-func Register(server *connect.Server) {
-	computerv1connect.RegisterWorkspaceServiceHandler(server, service{})
+func (s *Server) Register(server *connect.Server) {
+	computerv1connect.RegisterWorkspaceServiceHandler(server, s)
 }
 
 // OuterName is the name the contract gives method for the desktop, or "" when

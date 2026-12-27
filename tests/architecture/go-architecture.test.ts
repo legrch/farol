@@ -1689,12 +1689,25 @@ const migrationCodes = [
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
   "GO_TRANSPORT_ROOT",
+  "GO_ROLE_FILE",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
   GO_TRANSPORT_ROOT: ["transport"],
+  GO_ROLE_FILE: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "transport",
+  ],
   // Every rule blocks in every scope that has no recorded finding for it.
   GO_PACKAGE_NAME: [
     "boot",
@@ -3035,6 +3048,63 @@ func (m *taskModule) open(ok bool) error {
         ({ detail, amount }) => `${detail}: ${amount}`,
       ),
     ).toEqual(["conditions other than err != nil: 8"]);
+  });
+
+  const roles = [
+    ["app/capabilities/guard", "guard", "capability", "Capability"],
+    ["rpc/turn", "turn", "server", "Server"],
+  ];
+  const role = (name: string, type: string) =>
+    `package ${name}\ntype ${type} struct{}\nfunc New() *${type} { return &${type}{} }\n`;
+
+  it.each(roles)(
+    "GO_ROLE_FILE admits and requires the role file of %s",
+    (at, name, stem, type) => {
+      const directory = `apps/engine/modules/chat/${at}`;
+      const file = `${directory}/${stem}.go`;
+      const found = (files: Record<string, string>) =>
+        reportsOf(files, "GO_ROLE_FILE");
+      const finding = (where: string, detail: string) => ({
+        code: "GO_ROLE_FILE",
+        file: where,
+        detail,
+      });
+      expect(
+        found({
+          [file]: role(name, type),
+          [`${directory}/read.go`]: `package ${name}\n`,
+        }),
+      ).toEqual([]);
+      expect(found({ [`${directory}/read.go`]: role(name, type) })).toEqual([
+        finding(directory, `Missing ${stem}.go`),
+      ]);
+      expect(found({ [file]: `package ${name}\nfunc New() {}\n` })).toEqual([
+        finding(file, `${stem}.go declares no type ${type}`),
+      ]);
+      // A method named New and a constructor in another file do not count.
+      expect(
+        found({
+          [file]: `package ${name}\ntype ${type} struct{}\nfunc (*${type}) New() {}\n`,
+          [`${directory}/read.go`]: `package ${name}\nfunc New() {}\n`,
+        }),
+      ).toEqual([finding(file, `${stem}.go declares no func New`)]);
+    },
+  );
+
+  it("GO_ROLE_FILE blocks in a migrated module and asks no other package", () => {
+    const missing = "apps/engine/modules/computer/rpc/turn";
+    const result = check({
+      [`${missing}/read.go`]: "package turn\n",
+      "apps/engine/modules/chat/app/services/turn/create.go": "package turn\n",
+      "apps/engine/modules/chat/domain/turn/policy.go": "package turn\n",
+      [enforcementFile]: enforcement({
+        migrated: migrate("GO_ROLE_FILE", "computer"),
+      }),
+    });
+    denied(result, "GO_ROLE_FILE", missing);
+    expect(
+      result.report.violations.filter(({ code }) => code === "GO_ROLE_FILE"),
+    ).toHaveLength(1);
   });
 
   it("GO_OPERATION_SHAPE: Command or Query in, Result out", () => {

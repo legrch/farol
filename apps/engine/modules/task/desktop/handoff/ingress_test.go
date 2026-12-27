@@ -25,7 +25,7 @@ import (
 
 const head = "0123456789012345678901234567890123456789"
 
-func deadlines() *budget.Budget { return budget.New(time.Now, context.WithDeadline) }
+func deadlines() *budget.Capability { return budget.New(time.Now, context.WithDeadline) }
 
 func call(t *testing.T, methods map[string]envelope.Method, name, operation string, body, into any) *envelope.Outcome {
 	t.Helper()

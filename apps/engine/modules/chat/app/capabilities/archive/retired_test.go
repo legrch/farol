@@ -47,7 +47,7 @@ func retiredFixture() retiredInput {
 }
 
 func (in retiredInput) run() (*store.PreservedRecoveryPlan, error) {
-	return (archive.Policy{}).SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
+	return archive.New().SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
 }
 
 func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {

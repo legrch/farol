@@ -29,7 +29,7 @@ type Contract struct{ controller gate }
 
 func New(controller gate) *Contract {
 	// A nil owner must stay absent so that WithCurrent refuses it.
-	if controller == (*admissioncap.Controller)(nil) {
+	if controller == (*admissioncap.Capability)(nil) {
 		return &Contract{}
 	}
 	return &Contract{controller}
