@@ -1,0 +1,181 @@
+//go:build darwin || linux
+
+package updater
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
+)
+
+const bindingV1 = `{"schema":"farol-native-profile/1","profileId":"test","computerId":"computer"}`
+const bindingV2 = `{"schema":"farol-native-profile/2","profileId":"test","computerId":"computer"}`
+
+func bindingFixture(t *testing.T, data string) (profile.Binding, string) {
+	t.Helper()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "go-core")
+	requireBindingSetup(t, os.Mkdir(root, 0700))
+	marker := filepath.Join(root, "profile.json")
+	requireBindingSetup(t, os.WriteFile(marker, []byte(data), 0600))
+	var stat unix.Stat_t
+	requireBindingSetup(t, unix.Stat(root, &stat))
+	return profile.Binding{ProfileID: "test", Root: root, Device: uint64(stat.Dev), Inode: stat.Ino}, marker
+}
+
+func requireBindingSetup(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPinProfileBinding(t *testing.T) {
+	for name, data := range map[string]string{
+		"v1":    bindingV1,
+		"v2":    bindingV2,
+		"limit": bindingV2 + strings.Repeat(" ", 4096-len(bindingV2)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := bindingFixture(t, data)
+			w, err := pinProfileBinding(t.Context(), b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := w.Check(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Check(t.Context()); err == nil {
+				t.Fatal("closed witness remained valid")
+			}
+		})
+	}
+}
+
+func TestPinProfileBindingRejectsInvalidMarker(t *testing.T) {
+	for name, data := range map[string]string{
+		"unknown schema":  strings.Replace(bindingV1, "/1", "/3", 1),
+		"other profile":   strings.Replace(bindingV1, "test", "other", 1),
+		"empty computer":  strings.Replace(bindingV1, `"computer"`, `""`, 1),
+		"extra field":     `{"extra":true,` + bindingV1[1:],
+		"duplicate field": `{"profileId":"test",` + bindingV1[1:],
+		"oversize":        bindingV2 + strings.Repeat(" ", 4097-len(bindingV2)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := bindingFixture(t, data)
+			rejectProfilePin(t, t.Context(), b)
+		})
+	}
+}
+
+func rejectProfilePin(t *testing.T, ctx context.Context, b profile.Binding) {
+	t.Helper()
+	w, err := pinProfileBinding(ctx, b)
+	if w != nil {
+		_ = w.Close()
+		t.Fatal("unexpected witness")
+	}
+	if err == nil {
+		t.Fatal("invalid binding accepted")
+	}
+}
+
+func TestPinProfileBindingRejectsWrongRootOrIdentity(t *testing.T) {
+	b, _ := bindingFixture(t, bindingV2)
+	wrong := b
+	wrong.Device++
+	rejectProfilePin(t, t.Context(), wrong)
+	wrong = b
+	wrong.Inode++
+	rejectProfilePin(t, t.Context(), wrong)
+	wrong = b
+	wrong.ProfileID = "another"
+	rejectProfilePin(t, t.Context(), wrong)
+	wrong = b
+	wrong.Root = filepath.Join(filepath.Dir(b.Root), "other")
+	requireBindingSetup(t, os.Rename(b.Root, wrong.Root))
+	rejectProfilePin(t, t.Context(), wrong)
+	requireBindingSetup(t, os.Symlink(wrong.Root, b.Root))
+	rejectProfilePin(t, t.Context(), b)
+}
+
+func TestPinProfileBindingRejectsMutation(t *testing.T) {
+	for _, fault := range []string{"same bytes", "changed computer", "marker renamed", "root renamed", "root mode", "marker mode", "symlink", "hard link"} {
+		t.Run(fault, func(t *testing.T) {
+			b, marker := bindingFixture(t, bindingV2)
+			w, err := pinProfileBinding(t.Context(), b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			other := marker + ".other"
+			switch fault {
+			case "same bytes":
+				requireBindingSetup(t, os.WriteFile(other, []byte(bindingV2), 0600))
+				requireBindingSetup(t, os.Rename(other, marker))
+			case "changed computer":
+				data := strings.Replace(bindingV2, `"computer"`, `"another1"`, 1)
+				requireBindingSetup(t, os.WriteFile(marker, []byte(data), 0600))
+			case "marker renamed":
+				requireBindingSetup(t, os.Rename(marker, other))
+			case "root renamed":
+				requireBindingSetup(t, os.Rename(b.Root, b.Root+".other"))
+			case "root mode":
+				requireBindingSetup(t, os.Chmod(b.Root, 0750))
+			case "marker mode":
+				requireBindingSetup(t, os.Chmod(marker, 0640))
+			case "symlink":
+				requireBindingSetup(t, os.Rename(marker, other))
+				requireBindingSetup(t, os.Symlink(other, marker))
+			case "hard link":
+				requireBindingSetup(t, os.Link(marker, other))
+			}
+			if err := w.Check(t.Context()); err == nil {
+				t.Fatal("witness survived changed binding")
+			}
+			switch fault {
+			case "same bytes", "changed computer":
+				// A fresh pin may accept a valid new marker. The old witness may not.
+			case "marker mode":
+				rejectProfilePin(t, t.Context(), b)
+				requireBindingSetup(t, os.Chmod(marker, 0600))
+				if err := w.Check(t.Context()); err == nil {
+					t.Fatal("restoring permissions revived a failed witness")
+				}
+			default:
+				rejectProfilePin(t, t.Context(), b)
+			}
+		})
+	}
+}
+
+func TestPinProfileBindingCancellation(t *testing.T) {
+	b, _ := bindingFixture(t, bindingV1)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rejectProfilePin(t, ctx, b)
+	w, err := pinProfileBinding(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := w.Check(ctx); err == nil {
+		t.Fatal("canceled check succeeded")
+	}
+	if err := w.Check(t.Context()); err == nil {
+		t.Fatal("failed witness became valid again")
+	}
+}

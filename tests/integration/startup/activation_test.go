@@ -111,3 +111,34 @@ func TestReleaseSavedWorkComparesBytesAcrossValidProjections(t *testing.T) {
 		})
 	}
 }
+
+// A valid backup digest alone does not bind settings to this profile.
+func TestReleaseBoundSavedWork(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	state, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	reader := container.ReleaseWorkReadersFor(savedWorkID)
+	for _, id := range []string{savedWorkID, "00000000-0000-4000-8000-000000000001"} {
+		doc, err := document.Default(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := document.File(doc)
+		if err = os.WriteFile(filepath.Join(root, "config.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		digest := fmt.Sprintf("%x", sha256.Sum256(raw))
+		_, outer := reader.Inspect(t.Context(), state)
+		_, inner := reader.InspectAfterDrain(t.Context(), state, digest)
+		matches := id == savedWorkID
+		if (outer == nil) != matches || (inner == nil) != matches {
+			t.Fatal("profile mismatch", outer, inner)
+		}
+	}
+}

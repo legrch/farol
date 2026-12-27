@@ -34,14 +34,14 @@ type ComputerDrain interface {
 type Initiator struct{ state *initiatorState }
 
 type initiatorState struct {
-	readers       handoff.WorkReaders
+	readers       func(string) handoff.WorkReaders
 	drain         func(context.Context, string, func() error) (ComputerDrain, error)
 	claim         func(context.Context, string) (ProfileClaim, error)
 	refusePending func(profile.Binding) error
 	spent         atomic.Bool
 }
 
-func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers handoff.WorkReaders,
+func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
 	drain func(context.Context, string, func() error) (ComputerDrain, error)) *Initiator {
 	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers, drain: drain}}
 }
@@ -58,7 +58,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 }
 
 func (s *initiatorState) local(ctx context.Context, home, location string, binding profile.Binding, run func(context.Context, *LocalOwners) error) error {
-	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || run == nil || !profile.ValidBinding(binding) ||
+	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || s.readers == nil || run == nil || !profile.ValidBinding(binding) ||
 		binding.Root != home+"/Library/Application Support/io.github.legrch.farol/farol-state/go-core" {
 		return fail(false)
 	}
@@ -77,6 +77,13 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 		if err != nil {
 			return err
 		}
+		// Pin the marker alongside Qualify's directory graph across the
+		// lifetime claim. A matching root alone does not bind the Computer.
+		witness, err := pinProfileBinding(active, binding)
+		if err != nil {
+			return err
+		}
+		defer func() { result = join(entered, result, witness.Close()) }()
 		check := func(ctx context.Context) error {
 			if err := parents.Reverify(ctx); err != nil {
 				return err
@@ -85,10 +92,16 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 			if err != nil || current != computer {
 				return fail(false, err)
 			}
+			if err := witness.Check(ctx); err != nil {
+				return err
+			}
 			if err := s.refusePending(binding); err != nil {
 				return err
 			}
-			return parents.Reverify(ctx)
+			if err := parents.Reverify(ctx); err != nil {
+				return err
+			}
+			return witness.Check(ctx)
 		}
 		return s.hold(active, parents, computer.Path, check, func(active context.Context, o *LocalOwners) error {
 			offline, err := handoff.NewOffline(home, parents.Home, parents.State, handoff.Identity(parents.StateIdentity), until)
@@ -102,7 +115,7 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 				o.local.slotPath = "/Applications/Farol.app"
 			}
 			o.local.state = parents.State
-			o.local.readers = s.readers
+			o.local.readers = s.readers(witness.computerID)
 			o.local.observation = newObservation(offline, until)
 			if err := s.exclude(active, o, home+"/Library/Application Support/io.github.legrch.farol/farol-state"); err != nil {
 				return err

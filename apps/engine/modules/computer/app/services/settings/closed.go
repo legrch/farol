@@ -12,12 +12,24 @@ var errPendingEdit = errors.New("offline settings have a pending edit")
 // InspectOffline projects the Task route expiry from a trusted settings file.
 // A nil expiry means a valid document has no Task route.
 func InspectOffline(raw []byte) (*int64, error) {
+	return inspectOffline(raw, nil)
+}
+
+// InspectOfflineFor requires the settings to belong to the specified computer.
+func InspectOfflineFor(raw []byte, computerID string) (*int64, error) {
+	return inspectOffline(raw, &computerID)
+}
+
+func inspectOffline(raw []byte, computerID *string) (*int64, error) {
 	if len(raw) == 0 || len(raw) > 256*1024 || !utf8.Valid(raw) {
 		return nil, document.ErrShape
 	}
 	settings, err := document.Read(raw)
 	if err != nil {
 		return nil, err
+	}
+	if computerID != nil && (*computerID == "" || settings.Text("computer.computerId") != *computerID) {
+		return nil, document.ErrShape
 	}
 	if settings.Get("computer.pendingEdit") != nil {
 		return nil, errPendingEdit

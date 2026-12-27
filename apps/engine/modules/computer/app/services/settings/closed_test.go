@@ -34,11 +34,14 @@ func TestInspectOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := doc.With("computer.pendingEdit", pendingValue)
+	pending := routed.With("computer.pendingEdit", pendingValue)
 	if _, err := document.Read(document.File(pending)); err != nil {
 		t.Fatalf("pending fixture: %v", err)
 	}
 	tests = append(tests, example{name: "pending edit", raw: document.File(pending), bad: true})
+	if got, err := InspectOfflineFor(document.File(pending), folderID); err != errPendingEdit || got != nil {
+		t.Fatalf("bound pending edit: expiry = %v, error = %v", got, err)
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := InspectOffline(tt.raw)
@@ -50,6 +53,37 @@ func TestInspectOffline(t *testing.T) {
 			}
 			if got != nil && *got != tt.want {
 				t.Fatalf("expiry = %d, want %d", *got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInspectOfflineFor(t *testing.T) {
+	doc, err := document.Default(computerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := InspectOfflineFor(document.File(doc), computerID); err != nil || got != nil {
+		t.Fatalf("without route: expiry = %v, error = %v", got, err)
+	}
+	routed := doc.With("nativeHosts.taskRoute", route(t, "1"))
+	raw := document.File(routed)
+	if got, err := InspectOfflineFor(raw, computerID); err != nil || got == nil || *got != 1791104400000 {
+		t.Fatalf("with route: expiry = %v, error = %v", got, err)
+	}
+	for _, tt := range []struct {
+		name string
+		raw  []byte
+		id   string
+	}{
+		{"wrong computer", raw, folderID},
+		{"empty identity", raw, ""},
+		{"padded identity", raw, computerID + " "},
+		{"missing document identity", document.File(routed.Without("computer.computerId")), computerID},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, err := InspectOfflineFor(tt.raw, tt.id); err == nil || got != nil {
+				t.Fatalf("expiry = %v, error = %v", got, err)
 			}
 		})
 	}

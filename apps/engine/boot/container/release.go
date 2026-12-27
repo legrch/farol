@@ -82,7 +82,7 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 func ReleaseInitiator() *updaternative.Initiator {
 	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
-	}, recoverynative.RefusePending, ReleaseWorkReaders(), ReleaseDrain)
+	}, recoverynative.RefusePending, ReleaseWorkReadersFor, ReleaseDrain)
 }
 
 // ReleaseDrain excludes MCP sessions and Computer mutations under the
@@ -133,6 +133,16 @@ func ReleaseWorkReaders() handoffnative.WorkReaders {
 		Tasks:    registryrepo.InspectOffline,
 		Journal:  operationrepo.InspectOffline,
 	}
+}
+
+// ReleaseWorkReadersFor binds every present settings observation to the
+// Computer named by the retained desktop marker, both before and after drain.
+func ReleaseWorkReadersFor(computerID string) handoffnative.WorkReaders {
+	readers := ReleaseWorkReaders()
+	readers.Settings = func(raw []byte) (*int64, error) {
+		return settingssvc.InspectOfflineFor(raw, computerID)
+	}
+	return readers
 }
 
 // ReleaseOwnedHelper accepts only a transferred installation slot.
