@@ -29,11 +29,17 @@ given.
 
 Without `--connect` it only keeps the engine's lifecycle. With it, the host also
 starts the connector that the profile has saved, so the tools serve with no
-desktop. As the desktop's launch does, it opens the task registry, asks for the
-recovery of the tasks' contexts, has the saved settings served, gives the engine
-the facts of its host and asks for one start. The folders, the tunnel and its key
-are those the owner saved earlier: there is no control channel yet, so nothing can
-be approved or changed here.
+desktop. It asks for what the desktop's launch asks for, once and in its order:
+
+1. the task registry, the recovery of the tasks' contexts, the saved settings and
+   [whether a key is saved](connector.md);
+2. the facts of its host, which open the engine's admission;
+3. the withdrawal of the check of each approved folder that
+   [is gone](folder.md): where that is not settled, nothing is started;
+4. one start.
+
+The folders, the tunnel and its key are those the owner saved earlier: there is no
+control channel yet, so nothing can be approved or changed here.
 
 - `--tunnel-client` names the tunnel client by an absolute path, for a machine
   without the saved one. The host gives the engine the file behind the path and

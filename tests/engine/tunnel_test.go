@@ -107,11 +107,6 @@ func tunnelClient() int {
 	if len(os.Args) == 2 && os.Args[1] == childCommand {
 		return clientChild()
 	}
-	// What a client is asked before it is saved, with no HOME to note it in.
-	if os.Getenv("HOME") == "" {
-		fmt.Println(map[bool]string{true: "tunnel-client version 1.0.0", false: strings.Join(clientFlags, " ")}[os.Args[1] == "--version"])
-		return 0
-	}
 	var names []string
 	for _, pair := range os.Environ() {
 		name, _, _ := strings.Cut(pair, "=")
@@ -128,6 +123,12 @@ func tunnelClient() int {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	// What a client is asked before it is saved, in its own directory and with no
+	// HOME.
+	if os.Getenv("HOME") == "" {
+		fmt.Println(map[bool]string{true: "tunnel-client version 1.0.0", false: strings.Join(clientFlags, " ")}[os.Args[1] == "--version"])
+		return 0
 	}
 	// A test makes one of the client's commands end by naming it in the first of
 	// these files, and its check by making the second.

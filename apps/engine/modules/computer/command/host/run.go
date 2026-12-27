@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -122,15 +123,15 @@ func word(err error) string {
 // --tunnel-client. Each is given at most once.
 func arguments(args []string) (run.StartCommand, bool) {
 	var state, home, tunnel given
-	var connect bool
+	var connect asked
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
 	// The flag package's messages repeat what was given.
 	flags.SetOutput(io.Discard)
 	flags.Var(&state, "state-directory", "private state directory, which exists")
 	flags.Var(&home, "home", "HOME of the engine; the user's own where not given")
-	flags.BoolVar(&connect, "connect", false, "start the connector the profile has saved")
+	flags.Var(&connect, "connect", "start the connector the profile has saved")
 	flags.Var(&tunnel, "tunnel-client", "tunnel client to run, saved in place of the profile's own")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 || tunnel.count > 1 {
+	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 || connect.count > 1 || tunnel.count > 1 {
 		return run.StartCommand{}, false
 	}
 	if home.count == 0 {
@@ -141,10 +142,10 @@ func arguments(args []string) (run.StartCommand, bool) {
 		home.value = directory
 	}
 	if !profile.ValidPath(state.value) || !profile.ValidPath(home.value) ||
-		tunnel.count == 1 && (!connect || !profile.ValidPath(tunnel.value)) {
+		tunnel.count == 1 && (!connect.value || !profile.ValidPath(tunnel.value)) {
 		return run.StartCommand{}, false
 	}
-	return run.StartCommand{StateDirectory: state.value, Home: home.value, Connect: connect, Tunnel: tunnel.value}, true
+	return run.StartCommand{StateDirectory: state.value, Home: home.value, Connect: connect.value, Tunnel: tunnel.value}, true
 }
 
 // given is a flag that knows how often it was given.
@@ -159,6 +160,22 @@ func (o *given) Set(value string) error {
 	o.value, o.count = value, o.count+1
 	return nil
 }
+
+// asked is a flag without a value that knows how often it was given.
+type asked struct {
+	value bool
+	count int
+}
+
+func (o *asked) String() string { return strconv.FormatBool(o.value) }
+
+func (o *asked) Set(value string) (err error) {
+	o.count++
+	o.value, err = strconv.ParseBool(value)
+	return err
+}
+
+func (*asked) IsBoolFlag() bool { return true }
 
 // once passes one signal on and then restores what the signal did before.
 func once(wanted os.Signal, ask func()) (stop func()) {

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -71,6 +72,12 @@ func play(part string) int {
 			outcome.Data = json.RawMessage(`{"drained":` + map[bool]string{true: "false", false: "true"}[part == "held"] + `}`)
 		case "computer.desktop.facts":
 			outcome.Data = json.RawMessage(`{"applied":` + map[bool]string{true: "false", false: "true"}[part == "stale"] + `}`)
+		case "computer.folder.withdraw":
+			answer := map[string]any{"status": "done", "state": json.RawMessage(document), "settled": true, "drifts": []string{}, "vanished": 0, "withdrawn": true, "unmeasured": []string{}}
+			if part == "unsettled" {
+				answer["status"], answer["code"], answer["settled"] = "refused", "SOME_CODE", false
+			}
+			outcome.Data, _ = json.Marshal(answer)
 		case "computer.connector.start", "computer.connector.stop":
 			answer := map[string]any{"status": "done", "state": json.RawMessage(document)}
 			if status, code, given := strings.Cut(part, " with "); given {
@@ -92,6 +99,9 @@ func play(part string) int {
 			case "generation":
 				outcome.Context.BackendGeneration = other
 			}
+		}
+		if part == "deafened" && request.Method != "core.handshake" {
+			time.Sleep(time.Minute)
 		}
 		if part == "refusing" {
 			response.Error = &wire.Fault{Code: -32001, Message: "PROFILE_BINDING_INVALID"}
@@ -267,7 +277,9 @@ func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
 		{"task.registry.open", `{}`},
 		{"task.context.recover", `{}`},
 		{"computer.settings.document.publish", `{}`},
+		{"computer.custody.settle", `{}`},
 		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + client + `}`},
+		{"computer.folder.withdraw", `{}`},
 		{"computer.connector.start", `{"kind":"start"}`},
 		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + `}}`},
 		{"computer.connector.stop", `{"kind":"quit","deadlineMillis":"1700000000123"}`},
@@ -292,6 +304,60 @@ func sameJSON(t *testing.T, one, other string) bool {
 		}
 	}
 	return reflect.DeepEqual(values[0], values[1])
+}
+
+// A folder that is gone and keeps its check holds the start back, as at the
+// desktop's launch.
+func TestNothingStartsOverAFolderThatKeepsItsCheck(t *testing.T) {
+	engine, said := connected(t, "unsettled", client.HostFacts{Home: "/home"})
+	var refusal *failure.Error
+	if err := engine.Connect(within(t)); !errors.As(err, &refusal) || refusal.Code() != "SOME_CODE" {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	exit(t, engine)
+	if strings.Contains(said.String(), "computer.connector.start") {
+		t.Fatal(said)
+	}
+}
+
+// A signal between two steps is not followed by the next one.
+func TestNothingIsAskedAfterTheEndOfItsTime(t *testing.T) {
+	engine, said := connected(t, "serving", client.HostFacts{Home: "/home"})
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := engine.Connect(over); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	exit(t, engine)
+	if strings.Contains(said.String(), "computer.folder.withdraw") {
+		t.Fatal(said)
+	}
+}
+
+// An engine that reads nothing holds back neither the request nor the next one.
+func TestAnEngineThatDoesNotReadIsGivenUpInTime(t *testing.T) {
+	engine, _ := start(t, "deafened")
+	if _, err := engine.Greet(within(t)); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []func(context.Context) error{engine.Flush, func(ctx context.Context) error {
+		// More than the pipe holds.
+		return engine.Tell(ctx, client.HostFacts{Home: "/" + strings.Repeat("h", ipc.MaxFrameBytes/2)})
+	}} {
+		limit, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		if err := request(limit); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		cancel()
+	}
+	if err := engine.Disconnect(within(t), time.Now()); !errors.Is(err, client.ErrEngineSilent) {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	engine.Kill()
+	exit(t, engine)
 }
 
 // Facts that the engine passed over leave its admission as it was.

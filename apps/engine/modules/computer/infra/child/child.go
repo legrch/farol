@@ -43,8 +43,6 @@ const codeAnswer = "RUN_ANSWER_INVALID"
 // program it started and that still holds them.
 const leftover = 500 * time.Millisecond
 
-var errEnded = errors.New("the engine's answers ended")
-
 // Entry starts engines of one build. Executable is the engine's binary, this
 // process's own where it is empty.
 type Entry struct {
@@ -117,7 +115,9 @@ type engine struct {
 	temp string
 	// sent counts the requests, told the facts.
 	sent, told int
-	context    *wire.Context
+	// cut says that a frame was not written whole: none after it can be read.
+	cut     bool
+	context *wire.Context
 	// frames are the engine's answers until closed, after which none is kept.
 	frames chan []byte
 	closed chan struct{}
@@ -195,10 +195,12 @@ func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
 	return client.EngineIdentity{ProfileID: identity.ProfileId, BuildID: identity.BuildId}, nil
 }
 
-// Prepare opens the task registry, asks for the one recovery of the tasks'
-// contexts and has the saved settings served, as the desktop's launch does. An
-// engine that could not do one of them says so itself: it then refuses the
-// start under its own code. Only a request without an answer fails here.
+// Prepare makes, once each, the requests that the desktop's launch makes before
+// a start: the task registry, the one recovery of the tasks' contexts, the saved
+// settings and, over them, whether a key is saved. What came of each is not
+// judged here. Whether the connector may start is the engine's to say when it is
+// asked: a registry that is not open, for one, holds no start back. Only a
+// request without an answer fails.
 func (e *engine) Prepare(ctx context.Context) error {
 	for _, step := range []struct {
 		method string
@@ -207,6 +209,7 @@ func (e *engine) Prepare(ctx context.Context) error {
 		{"task.registry.open", wire.Empty{}},
 		{"task.context.recover", wire.Empty{}},
 		{"computer.settings.document.publish", wire.SettingsDocumentPublish{}},
+		{"computer.custody.settle", wire.Empty{}},
 	} {
 		if _, err := e.call(ctx, step.method, profile.NewID(), step.body); err != nil {
 			return err
@@ -235,8 +238,20 @@ func (e *engine) Tell(ctx context.Context, facts client.HostFacts) error {
 	return nil
 }
 
-// Connect makes one start of the owner's.
+// Connect makes one start of the owner's, after the withdrawal of the folders
+// that are gone, as at the desktop's launch. Where that is not settled, a check
+// may stand for a folder nobody checked, and nothing is started.
 func (e *engine) Connect(ctx context.Context) error {
+	var folders wire.FolderWithdrawAnswer
+	if err := e.ask(ctx, "computer.folder.withdraw", wire.Empty{}, "FolderWithdrawAnswer", &folders); err != nil {
+		return err
+	}
+	if err := ended(folders.Status, folders.Code); err != nil {
+		return err
+	}
+	if !folders.Settled {
+		return failure.New(failure.Unknown, codeAnswer)
+	}
 	var answer wire.ComputerConnectorStarted
 	if err := e.ask(ctx, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "ComputerConnectorStarted", &answer); err != nil {
 		return err
@@ -315,9 +330,16 @@ func (e *engine) done(ctx context.Context, method, operation string, body any) (
 	return response.Result.Data, nil
 }
 
-// call sends one request and waits for the answer that carries its ID.
+// call sends one request and waits for the answer that carries its ID. A ctx
+// that ended sends nothing.
 func (e *engine) call(ctx context.Context, method, operation string, body any) (wire.Response, error) {
 	var none wire.Response
+	if err := ctx.Err(); err != nil {
+		return none, err
+	}
+	if e.cut {
+		return none, client.ErrEngineSilent
+	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return none, err
@@ -333,12 +355,12 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 		return none, err
 	}
 	// An engine that already refused and left still has its answer to be read.
-	written := ipc.WriteFrame(e.input, data)
+	written := e.write(ctx, data)
 	for {
 		select {
 		case frame, open := <-e.frames:
 			if !open {
-				return none, errors.Join(errEnded, written)
+				return none, errors.Join(client.ErrEngineSilent, written)
 			}
 			var response wire.Response
 			if ipc.ValidateJSON(frame) != nil || wire.Validate("Response", frame) != nil || json.Unmarshal(frame, &response) != nil {
@@ -355,6 +377,24 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 			return none, ctx.Err()
 		}
 	}
+}
+
+// write sends one frame. An engine that does not read its input holds the write
+// no longer than ctx.
+func (e *engine) write(ctx context.Context, frame []byte) error {
+	expired := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(expired)
+		_ = e.input.SetWriteDeadline(time.Unix(1, 0))
+	})
+	err := ipc.WriteFrame(e.input, frame)
+	if !stop() {
+		// The limit was this frame's alone.
+		<-expired
+		_ = e.input.SetWriteDeadline(time.Time{})
+	}
+	e.cut = err != nil
+	return err
 }
 
 // answers reports whether an outcome is that of this request to this backend, as

@@ -236,7 +236,6 @@ func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
 // An engine that serves without the connector it was started for is ended in
 // order, and the code is that of the start.
 func TestAStartWithoutItsConnectorFails(t *testing.T) {
-	lost := errors.New("the answers ended")
 	for name, c := range map[string]struct {
 		edit  func(*scripted)
 		steps []string
@@ -248,8 +247,9 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 		"the facts are not taken": {func(s *scripted) {
 			s.tell = func(context.Context) error { return failure.New(failure.Unknown, "RUN_ANSWER_INVALID") }
 		}, slices.Concat([]string{"greet", "prepare", "tell"}, quit), "RUN_ANSWER_INVALID"},
-		"nothing was asked for yet": {func(s *scripted) { s.prepare = func(context.Context) error { return lost } },
-			[]string{"greet", "prepare", "flush", "drain", "close"}, CodeEnded},
+		"nothing was asked for yet": {func(s *scripted) {
+			s.prepare = func(context.Context) error { return failure.New(failure.Unknown, "RUN_ANSWER_INVALID") }
+		}, []string{"greet", "prepare", "flush", "drain", "close"}, "RUN_ANSWER_INVALID"},
 		"its stop is not confirmed": {func(s *scripted) {
 			s.connect = func(context.Context) error { return failure.New(failure.Unknown, "CONNECTOR_START_FAILED") }
 			s.disconnect = func(context.Context) error { return failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED") }
@@ -269,6 +269,49 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 	service, _ := connecting(engine)
 	if _, err := service.Start(context.Background(), StartCommand{Connect: true, Tunnel: "/unsafe"}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
 		t.Fatal(err, engine.said())
+	}
+}
+
+// An engine that dies while its connector is started is asked nothing more: it
+// is reported as one that left by itself, with the code it left behind.
+func TestAnEngineThatDiesDuringTheConnectorsStart(t *testing.T) {
+	silent := func(context.Context) error { return client.ErrEngineSilent }
+	for step, edit := range map[string]func(*scripted){
+		"prepare": func(s *scripted) { s.prepare = silent },
+		"tell":    func(s *scripted) { s.tell = silent },
+		"connect": func(s *scripted) { s.connect = silent },
+	} {
+		for want, exit := range map[string]client.EngineExit{
+			CodeEnded: {Code: 2}, "STORE_LOST": {Code: 1, Refusal: "STORE_LOST"}, CodeUnconfirmed: {},
+		} {
+			engine := newScripted()
+			edit(engine)
+			engine.exit = exit
+			service, timers := connecting(engine)
+			steps := append(slices.Clone(connected[:slices.Index(connected, step)+1]), "close")
+			// One that holds on to its life is killed.
+			if want == CodeUnconfirmed {
+				engine.leaves, steps = false, append(steps, "kill")
+				fire(t, timers, 0)
+			}
+			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			if started != nil || code(err) != want || !slices.Equal(engine.said(), steps) {
+				t.Error(step, want, started, err, engine.said())
+			}
+		}
+	}
+}
+
+// A signal that comes while an engine is ended does not undo why it is ended.
+func TestASignalAfterARefusedStartKeepsItsCode(t *testing.T) {
+	engine := newScripted()
+	ctx, ask := context.WithCancel(context.Background())
+	engine.connect = func(context.Context) error { return failure.New(failure.Refused, "CONNECTOR_START_FAILED") }
+	engine.disconnect = func(context.Context) error { ask(); return nil }
+	service, _ := connecting(engine)
+	started, err := service.Start(ctx, StartCommand{Connect: true})
+	if started != nil || code(err) != "CONNECTOR_START_FAILED" || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
+		t.Fatal(started, err, engine.said())
 	}
 }
 

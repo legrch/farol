@@ -2,8 +2,13 @@ package client
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrEngineSilent is the failure of a request to an engine that answers nothing
+// more: its answers ended, or its input cannot be written.
+var ErrEngineSilent = errors.New("the engine answers nothing more")
 
 // EngineLaunch is what the host of an engine says about the start it asks for.
 // Diagnostics takes what the engine writes on its standard error.
@@ -55,13 +60,15 @@ type Engine interface {
 	// Greet makes the handshake. A refused one fails with the engine's code.
 	Greet(context.Context) (EngineIdentity, error)
 	// Prepare asks for what a connector start needs of a new session: the tasks
-	// read, their contexts recovered and the saved settings served.
+	// read, their contexts recovered, the saved settings served and what they say
+	// of the key compared with its file.
 	Prepare(context.Context) error
 	// Tell gives the engine the facts of its host, which open its admission, or
 	// close it for good where the host is quitting.
 	Tell(context.Context, HostFacts) error
-	// Connect starts the connector as its owner's button does. One that does not
-	// run fails with the engine's code.
+	// Connect withdraws the check of each approved folder that is gone and then
+	// starts the connector as its owner's button does. One that does not run fails
+	// with the engine's code.
 	Connect(context.Context) error
 	// Disconnect stops the connector as a Quit does and fails unless it is
 	// confirmed. The engine waits for that no longer than until.

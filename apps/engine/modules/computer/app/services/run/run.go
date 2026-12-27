@@ -90,28 +90,46 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	}
 	session := &Session{engine: engine, timers: s.deps.Timers, now: s.deps.Now}
 	identity, err := engine.Greet(ctx)
-	if err == nil {
-		if command.Connect {
-			if err := session.connect(ctx, facts); err != nil {
-				_, unended := session.End(context.WithoutCancel(ctx), EndCommand{})
-				if unended != nil || ctx.Err() != nil {
-					return nil, unended
-				}
-				return nil, failure.Wrap(failure.Of(err), refusal(err, engine), err)
-			}
-		}
-		return &StartResult{Session: session, ProfileID: identity.ProfileID, BuildID: identity.BuildID}, nil
+	if err != nil {
+		return nil, session.unserved(ctx, failure.Refused, err)
 	}
-	left := session.leave()
+	if command.Connect {
+		if err := session.connect(ctx, facts); err != nil {
+			return nil, session.unconnected(ctx, err)
+		}
+	}
+	return &StartResult{Session: session, ProfileID: identity.ProfileID, BuildID: identity.BuildID}, nil
+}
+
+// unconnected ends an engine that serves without its connector and answers why
+// it did not start, nothing where ctx gave the start up and the end is orderly.
+func (s *Session) unconnected(ctx context.Context, cause error) error {
+	// Read before the end, which takes its time: a signal that comes during it
+	// does not undo a start that had failed.
+	gaveUp := ctx.Err() != nil && errors.Is(cause, ctx.Err())
+	if errors.Is(cause, client.ErrEngineSilent) {
+		return s.unserved(ctx, failure.Unknown, cause)
+	}
+	if _, err := s.End(context.WithoutCancel(ctx), EndCommand{}); err != nil || gaveUp {
+		return err
+	}
+	return failure.Wrap(failure.Of(cause), refusal(cause, s.engine), cause)
+}
+
+// unserved ends the input of an engine that does not serve, or no longer does,
+// and answers why, nothing where ctx gave the start up and the engine left
+// cleanly.
+func (s *Session) unserved(ctx context.Context, kind failure.Kind, cause error) error {
+	left := s.leave()
 	switch {
 	// An engine that had to be killed may have held the profile: why it did not
 	// serve says less than that.
 	case left == forced, ctx.Err() != nil && left != clean:
-		return nil, failure.New(failure.Unknown, CodeUnconfirmed)
+		return failure.New(failure.Unknown, CodeUnconfirmed)
 	case ctx.Err() != nil:
-		return nil, nil
+		return nil
 	}
-	return nil, failure.Wrap(failure.Refused, refusal(err, engine), err)
+	return failure.Wrap(kind, refusal(cause, s.engine), cause)
 }
 
 // codeForm is the form of a code an engine gives. Anything else could hold a path.

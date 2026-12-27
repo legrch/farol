@@ -409,8 +409,8 @@ func TestHostSignalledBeforeItServesLeavesNothing(t *testing.T) {
 	next.stop(t)
 }
 
-// connectable is a profile whose owner approved a folder, saved a connector in
-// the desktop and quit, leaving it stopped.
+// connectable is a profile whose owner approved and checked a folder, saved a
+// connector in the desktop and quit, leaving it stopped.
 func connectable(t *testing.T) (*fixture, tunnel) {
 	t.Helper()
 	fx := newFixture(t)
@@ -419,6 +419,8 @@ func connectable(t *testing.T) (*fixture, tunnel) {
 	fx.before = dirty // a fresh session, as the desktop starts one
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
+	e.authority("check", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
@@ -491,6 +493,45 @@ func TestHostSignalledWhileItsConnectorStartsLeavesNothing(t *testing.T) {
 	until(t, "the client under way", func() bool { return len(fx.runs(t)) == 2 })
 	h.stop(t)
 	gone(t, fx.runs(t)[1])
+}
+
+// A key file that was not there at one start is found again at the next one, and
+// a folder that is gone loses its check: both as at a launch of the desktop.
+func TestHostSettlesWhatChangedWhileNothingRan(t *testing.T) {
+	fx, _ := connectable(t)
+	file := filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key")
+	must(t, os.Rename(file, file+".away"))
+	without := fx.host(t, fx.state, "--connect")
+	without.left(t, 1, "CONNECTOR_CREDENTIAL_REQUIRED")
+	vacated(t, fx.state)
+	must(t, os.Rename(file+".away", file))
+
+	checked := func() bool {
+		raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+		must(t, err)
+		var held struct {
+			Computer struct {
+				Workspaces []struct {
+					AccessCheck *struct{} `json:"accessCheck"`
+				} `json:"workspaces"`
+			} `json:"computer"`
+		}
+		must(t, json.Unmarshal(raw, &held))
+		if len(held.Computer.Workspaces) != 1 {
+			t.Fatalf("the approved folders: %s", raw)
+		}
+		return held.Computer.Workspaces[0].AccessCheck != nil
+	}
+	if !checked() {
+		t.Fatal("the approved folder was never checked")
+	}
+	must(t, os.Rename(fx.workspace, fx.workspace+"-moved"))
+	h := fx.host(t, fx.state, "--connect")
+	h.serving(t)
+	h.stop(t)
+	if checked() {
+		t.Fatal("a folder that is gone kept its check")
+	}
 }
 
 // Nobody waits beside a host for a connector that will not come.
