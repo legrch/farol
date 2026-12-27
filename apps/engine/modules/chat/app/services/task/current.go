@@ -49,11 +49,15 @@ func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResu
 }
 
 // standing is the held task that a new preview may not take the place of: one
-// within its time that the desktop still shows or whose Send was granted. The
-// gate is held.
+// that the desktop still shows within its time, or one whose Send was granted.
+// The time is that of a preview: a page may run longer, and how it ended is kept
+// only while its task is held. The gate is held.
 func (s *Service) standing(shown string) *task.Task {
 	held := s.held
-	if held == nil || held.Expired(s.parts.Clock.Now()) || !held.Sent && held.ID != shown {
+	if held == nil || held.Sent {
+		return held
+	}
+	if held.ID != shown || held.Expired(s.parts.Clock.Now()) {
 		return nil
 	}
 	return held

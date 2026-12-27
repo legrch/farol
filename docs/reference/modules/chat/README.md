@@ -399,7 +399,8 @@ serve it, and nothing in the desktop calls them: the app asks only `recover` and
 - `finish` ends a permitted Send, once: it removes the copies, keeps the
   conversation and then the result, which counts the files Go staged. One of the
   three that fails does not stop the next, and each has its own answer. Without a
-  page the saved conversation is left as it is;
+  page the saved conversation is left as it is. The ten minutes are those of the
+  preview: a page that runs longer keeps its task until `finish` or `cancel`;
 - `cancel` removes the copies and discards a record that was never sent, or
   leaves the record to the next start (`keepRecord`). It answers whether the
   copies are gone and, beside that, a discard that was refused or unproven. No

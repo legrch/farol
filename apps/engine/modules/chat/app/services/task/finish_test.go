@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 func granted(t *testing.T) (*Service, *effects) {
@@ -82,4 +83,22 @@ func TestOnlyAPermittedTaskIsFinished(t *testing.T) {
 	if got, err := submit(s); err != nil || !got.Granted {
 		t.Fatal(got, err)
 	}
+}
+
+// A page may run longer than a preview may be sent. No preparation takes the
+// place of its task, and how it ended is kept.
+func TestAPageThatOutlivesThePreviewIsFinished(t *testing.T) {
+	s, e := granted(t)
+	e.now, e.done = e.now.Add(task.Lifetime), nil
+	if _, err := s.Prepare(ctx, attach(other)); err != task.ErrAttachmentPending {
+		t.Fatal(err)
+	}
+	if _, err := s.Prepare(ctx, readonly(other)); err != task.ErrReadPending {
+		t.Fatal(err)
+	}
+	did(t, e)
+	if out, err := s.Finish(ctx, ended()); err != nil || !out.Removed || out.RecordErr != nil {
+		t.Fatal(out, err)
+	}
+	prepared(t, s, attach(other))
 }
