@@ -231,6 +231,15 @@ func localArchive(ready []byte, pending *codec.DownloadIntent, directory string)
 		downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}, true
 }
 
+// replaceable is the download of a ready record that a new offer may replace.
+func replaceable(ready []byte, root string) (string, bool) {
+	kept, err := codec.DecodeRetained(ready)
+	if err != nil || !keptOf(*kept).Plain(root) {
+		return "", false
+	}
+	return kept.DownloadID, true
+}
+
 const exchangeFile = ".ready-exchange"
 
 var localTemporary = regexp.MustCompile(`^(ready|download-pending)\.json\.[a-f0-9]{24}$`)
@@ -350,7 +359,7 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		err = r.system.exclusive(at, temporary, target)
 	} else {
 		before, _, readErr := Read(at, readyFile)
-		if readErr != nil || before == nil || digestOf(before) != previous || !current() {
+		if _, plain := replaceable(before, root); readErr != nil || !plain || digestOf(before) != previous || !current() {
 			return errChanged
 		}
 		name, prior, ok := replacementSource(before, raw)

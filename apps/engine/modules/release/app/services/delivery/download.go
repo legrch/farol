@@ -96,7 +96,7 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 		if initialDigest == "" || !s.owner.Current(s.priorRoot()) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
-		if identity, err = s.Folders.GuardFolders(s.owner, initialDigest).Make(root, made.Name()); err == nil {
+		if identity, err = s.Folders.GuardFolders(s.owner, initialDigest, "").Make(root, made.Name()); err == nil {
 			made.Identity = &identity
 			err = begin(root, intent)
 		}
@@ -124,7 +124,7 @@ func (s *Service) allocate(root string, intent delivery.Intent, local bool) erro
 		if digest == "" || (fresh.OwnedDigest(root, initial) != digest && fresh.OwnedDigest(root, intent) != digest) {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
-		if made.Identity != nil && s.Folders.GuardFolders(s.owner, digest).Drop(root, made.Name()) != nil {
+		if made.Identity != nil && s.Folders.GuardFolders(s.owner, digest, "").Drop(root, made.Name()) != nil {
 			return delivery.Uncertain(delivery.StagingUnknown)
 		}
 		if s.Records.SettlePair(root, digest, "", s.owner) != nil {
@@ -193,7 +193,7 @@ func (s *Service) release(command DownloadCommand, intent delivery.Intent, why e
 	if digest == "" || !s.owner.Current(s.priorRoot()) {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
-	if s.Folders.GuardFolders(s.owner, digest).Retire(root, made.Name(), *made.Identity) != nil || s.Fresh.SettleNew(root, intent, "", s.owner) != nil {
+	if s.Folders.GuardFolders(s.owner, digest, "").Retire(root, made.Name(), *made.Identity) != nil || s.Fresh.SettleNew(root, intent, "", s.owner) != nil {
 		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return failure

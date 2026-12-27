@@ -512,10 +512,10 @@ The desktop receives no extraction path. It reads the exact preparation by diges
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
 
-Live cancellation requires the saved identity. Only startup recovery can
-reclaim a legacy preparation without it. In that case the first observation
-pins the directory for removal but cannot prove its earlier identity. Go
-clears children through the open bundle and checks the binding and remaining
+Live cancellation requires the whole saved identity. Startup accepts another
+device number when the inode and birth time agree, because macOS may number the
+same disk anew at a boot. A preparation without a saved identity can only be
+closed when its copy is absent; a present copy stays. Go clears children through the open bundle and checks the binding and remaining
 entries again after syncing the parent. A mismatch preserves the ready record
 for reconciliation. The final empty-directory removal relies on exclusive
 profile ownership because the name check and removal are separate calls.
@@ -551,6 +551,8 @@ moves only the bundle between held directories without replacing a target.
 It checks the contents again after the move. A conflict or missing reply
 blocks dispatch and preserves evidence. Recovery can clear an absent copy,
 but an existing copy requires the original durable identity even at startup.
+A helper that provably never started leaves a preparation, not a dispatch, so
+the next start can end it without waiting for a reboot.
 
 A ready update keeps only its archive during Later. Successful verification
 extractions are released after retention, cold verification and staging in the
@@ -1141,9 +1143,9 @@ the generic recovery-unavailable or staging code.
 
 **Interrupted download.** A download intent records a producer (pid and process
 start) and a phase, `downloading` and then `verifying` once the native verifier
-may run. At startup, with no ready record, an intent whose producer has
-provably ended has its stage directory removed, identity-bound, in either
-phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
+may run. At startup, with no ready record or beside the plain offer of another
+download (see below), an intent whose producer has provably ended has its stage
+directory removed, identity-bound, in either phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
 first and its report is bound to the directory that is then removed. The
 report lists every staging parent it scanned with the identity it captured,
 besides those it kept or skipped. The stage is removed only if the root was
@@ -1183,6 +1185,56 @@ with its intent for the next ordinary start. The one window left is between the 
 removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.
+
+**A retirement or an exchange that was cut off.** A record is retired by moving it to
+a private name, checking it there and only then removing it. The private name says
+which record it was: `.retiring-record-download-pending-<id>`,
+`.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
+where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
+`.retiring-interrupted` for the intent of an interrupted download, and
+`.ready-exchange` while one offer replaces another. Every command refuses with
+`UPDATE_RECOVERY_UNAVAILABLE` while any of these names is there. The claim of the
+profile is an exclusive lock, so a name found under a new claim was left by a process
+that ended. Only the startup settlement of the engine then recovers it, before its
+fence check. It never assumes that the step completed. It restores the state before
+the step, and the ordinary settlement decides again:
+
+| What is there                                         | What the start does first                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| a private name                                        | moves the record back to the name it came from              |
+| `.retiring-interrupted` with a download intent        | moves it back to `download-pending.json`                    |
+| `.ready-exchange` new, `ready.json` the earlier offer | retires the exchange file; the earlier offer stays as it is |
+| `.ready-exchange` earlier, `ready.json` the new offer | retires the exchange file; the new offer stays as it is     |
+
+The two states of an exchange are told apart by the download ID of the pending
+`verifying` intent and by both offers. A move never replaces a file, and the folder is
+synced after it. If the recovery is cut off as well, the next start continues it.
+
+Everything else stays fenced and untouched: more than one of these names, a name
+without a known origin (older builds wrote `.retiring-record-<id>`), an occupied
+origin, a file that is not a private regular file of this user with one link, and an
+exchange in any other state. The route without an engine and the supervised
+controller recover none of these names.
+
+**An offer beside an unfinished replacement.** Only the supervised controller
+downloads while an offer is there: the updater of the window refuses a download
+as long as it has an offer or an unresolved recovery. If the controller ends before
+it publishes the new offer, the earlier `ready.json` is left beside the intent of
+another download. The startup settlement of the engine ends that download by the
+proofs above, in every phase, records it in `last-interrupted-download.json`, and
+offers the earlier update again. It does so only if:
+
+- the earlier record is a plain offer: no operation, preparation or helper, an
+  archive that was not given up, and a handle in the folder of the download it names;
+- the intent names a folder, with another download ID than the offer; and
+- there is no `restore-pending.json`.
+
+The intent is retired only while `ready.json` still has the content that was
+admitted. The folder and the record of the earlier offer are not changed, and no
+download is repeated. Otherwise both records stay and the start reports
+`UPDATE_STAGING_OUTCOME_UNKNOWN`, or the reason the stage was kept. The live
+`Reconcile` command still refuses beside any offer, and so does the route without
+an engine.
 
 **Installs that are already fenced.** The fix runs inside the new build, so an
 install that is already fenced by an older build cannot receive it through the

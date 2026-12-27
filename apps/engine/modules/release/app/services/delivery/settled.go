@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -85,6 +86,11 @@ func (at *start) target() release.Build {
 // acquiring the claim also catches a worker scheduled only after that transfer.
 func (s *Service) enter(ctx context.Context, root string) (func(), error) {
 	owner, err := s.Folders.Claim(root)
+	return s.own(ctx, owner, err)
+}
+
+// own keeps a claim for the command that made it.
+func (s *Service) own(ctx context.Context, owner repo.DeliveryOwner, err error) (func(), error) {
 	if err != nil {
 		return nil, delivery.Uncertain(settled.Unavailable)
 	}
@@ -111,7 +117,9 @@ func (s *Service) priorRoot() *lease.Place {
 // last one the record that a restart began with stays, and the next start decides
 // the same again. What cannot be proven stays as it is, and nothing is tried anew.
 func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleResult, error) {
-	leave, err := s.enter(ctx, command.Root)
+	// Only a start puts back what an ended process was retiring.
+	owner, err := s.Folders.Recover(ctx, command.Root, s.priorRoot())
+	leave, err := s.own(ctx, owner, err)
 	if err != nil {
 		return nil, err
 	}
@@ -228,6 +236,14 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
+	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
+		if at.pending != nil || !settled.Replaces(*at.intent, at.kept, at.Root) {
+			return nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if err := s.interrupted(ctx, at); err != nil {
+			return nil, err
+		}
+	}
 	if at.pending != nil && at.pending.NotStartedAt != nil {
 		if err := s.unbegun(ctx, at); err != nil {
 			return nil, err
@@ -290,18 +306,10 @@ func (s *Service) read(ctx context.Context, at *start, prior *previous) (interru
 		if at.pending != nil {
 			return false, delivery.Uncertain(settled.RestoreUnknown)
 		}
-		if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest); err != nil {
-			// These three say why the folder was kept.
-			var failure *delivery.Failure
-			if errors.As(err, &failure) {
-				switch failure.Code {
-				case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
-					return false, failure
-				}
-			}
-			return false, delivery.Uncertain(delivery.StagingUnknown)
+		if err := s.interrupted(ctx, at); err != nil {
+			return false, err
 		}
-		at.intent, interrupted = nil, true
+		interrupted = true
 		if prior != nil {
 			prior.pending, prior.written = "", 0
 		}
@@ -315,6 +323,24 @@ func (s *Service) read(ctx context.Context, at *start, prior *previous) (interru
 		at.kept = at.receipt.Kept
 	}
 	return interrupted, nil
+}
+
+// interrupted ends the download that an ended process left, and keeps the offer
+// beside it, if there is one, as it is.
+func (s *Service) interrupted(ctx context.Context, at *start) error {
+	if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest, at.record.Digest); err != nil {
+		// These three say why the folder was kept.
+		var failure *delivery.Failure
+		if errors.As(err, &failure) {
+			switch failure.Code {
+			case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
+				return failure
+			}
+		}
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	at.intent = nil
+	return nil
 }
 
 // admit checks what the records name against each other, before any of it counts.
@@ -347,9 +373,6 @@ func (s *Service) admit(at *start) error {
 	at.manifest = read.Manifest
 	if first != nil && (first.Target != at.target() || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
 		return delivery.Uncertain(settled.IdentityMismatch)
-	}
-	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
-		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return nil
 }

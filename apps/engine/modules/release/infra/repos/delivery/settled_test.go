@@ -264,6 +264,8 @@ type settleMachine struct {
 	row     settleRow
 	folder  settleFolder
 	runs    string
+	// producer is one more process that ended.
+	producer int64
 	client.PackageExtraction
 }
 
@@ -347,7 +349,7 @@ func (m *settleMachine) Self(context.Context) (delivery.Producer, error) {
 }
 
 func (m *settleMachine) Ended(_ context.Context, pid, _ int64) bool {
-	return pid == producerPID && m.row.Producer == ""
+	return (pid == producerPID || m.producer != 0 && pid == m.producer) && m.row.Producer == ""
 }
 
 func (m *settleMachine) Gone(_ context.Context, pid int64) bool {
@@ -511,8 +513,9 @@ func TestAStartOfTheTable(t *testing.T) {
 
 // killed is a disk that takes so many changes and then no more, as if the process
 // had ended there. The error of the last one says nothing about it.
-func killed(changes int, taken *int) *Repo {
-	r := New()
+func killed(changes int, taken *int) *Repo { return killing(New(), changes, taken) }
+
+func killing(r *Repo, changes int, taken *int) *Repo {
 	whole := r.system
 	allowed := func() bool { *taken++; return *taken <= changes }
 	r.system.create = func(at int, name string) (*os.File, error) {
@@ -526,6 +529,18 @@ func killed(changes int, taken *int) *Repo {
 			return unix.EIO
 		}
 		return whole.rename(from, name, to, other)
+	}
+	r.system.exclusive = func(at int, name, other string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.exclusive(at, name, other)
+	}
+	r.system.exchange = func(at int, name, other string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.exchange(at, name, other)
 	}
 	r.system.sync = func(file *os.File) error {
 		if !allowed() {
@@ -1184,6 +1199,11 @@ func (d delayedClaim) Claim(root string) (repo.DeliveryOwner, error) {
 	return d.DeliveryFolders.Claim(root)
 }
 
+func (d delayedClaim) Recover(ctx context.Context, root string, started *lease.Place) (repo.DeliveryOwner, error) {
+	d.before()
+	return d.DeliveryFolders.Recover(ctx, root, started)
+}
+
 func TestAStoppedWorkerCannotCatchUpAfterRecovery(t *testing.T) {
 	m, disk, cmd := witnessedCopy(t)
 	old := m.service(disk)
@@ -1311,9 +1331,26 @@ func TestOnlyThePreparedBundleCanBeRemoved(t *testing.T) {
 
 // Simulate a launch lost before the PID was saved, or after a helper refused
 // but before its operation became a preparation again. Boot time is a fixture.
+// A command of a running app has its witness from this very boot.
+func TestALiveRemovalWantsTheWholeWitness(t *testing.T) {
+	_, disk, cmd := witnessedCopy(t)
+	kept, _, err := disk.Ready(cmd.Root)
+	if err != nil || kept == nil || kept.Staged == nil || kept.Preparation == nil {
+		t.Fatalf("preparation: %+v %v", kept, err)
+	}
+	other := *kept.Staged
+	other.Device += "1"
+	if err := disk.DropCopy(cmd.Root, *kept.Preparation, false, settled.BeforeDispatch, &other); err == nil {
+		t.Fatal("removed a copy on another device")
+	}
+	if _, err := os.Lstat(filepath.Join(cmd.Root, cmd.OperationID, settled.Copy)); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+}
+
 func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 	for _, when := range []string{"before pid", "after refusal"} {
-		for _, what := range []string{"owned", "foreign", "stripped"} {
+		for _, what := range []string{"owned", "renumbered", "foreign", "stripped"} {
 			t.Run(when+"/"+what, func(t *testing.T) {
 				m, disk, cmd := liveCopy(t)
 				parent := filepath.Join(cmd.Root, cmd.OperationID)
@@ -1327,6 +1364,12 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 					t.Fatal(err)
 				}
 				kept.Staged = &found.Identity
+				if what == "renumbered" {
+					// macOS numbered the disk anew when the Mac started.
+					before := found.Identity
+					before.Device += "1"
+					kept.Staged = &before
+				}
 				kept.Operation, kept.Preparation = kept.Preparation, nil
 				if when == "before pid" {
 					m.row.Written = "before the boot"
@@ -1350,7 +1393,7 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if what != "owned" {
+				if what == "foreign" || what == "stripped" {
 					if err := os.Rename(path, filepath.Join(filepath.Dir(cmd.Root), "original.app")); err != nil {
 						t.Fatal(err)
 					}
@@ -1362,9 +1405,9 @@ func TestDispatchRecoveryKeepsTheBundleWitness(t *testing.T) {
 					}
 				}
 				outcome, _ := m.start(t, New())
-				if what == "owned" {
+				if what == "owned" || what == "renumbered" {
 					if outcome != "ready" {
-						t.Fatalf("owned: %s", outcome)
+						t.Fatalf("%s: %s", what, outcome)
 					}
 					if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 						t.Fatalf("bundle remains: %v", err)

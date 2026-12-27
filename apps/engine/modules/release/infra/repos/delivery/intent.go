@@ -117,7 +117,7 @@ func (r *Repo) Begin(root string, value delivery.Intent) error {
 // Settle removes that record.
 func (r *Repo) Settle(root string) error { return r.remove(root, intentFile) }
 
-func (r *Repo) guarded(owner repo.DeliveryOwner, pending string) *Repo {
+func (r *Repo) guarded(owner repo.DeliveryOwner, pending, ready string) *Repo {
 	copy := *r
 	copy.guard = func(dir *os.File) bool {
 		if owner == nil || pending == "" {
@@ -125,17 +125,17 @@ func (r *Repo) guarded(owner repo.DeliveryOwner, pending string) *Repo {
 		}
 		at := int(dir.Fd())
 		raw, _, err := Read(at, intentFile)
-		return err == nil && raw != nil && digestOf(raw) == pending && r.readyMatches(at, "") && claimed(dir, owner)
+		return err == nil && raw != nil && digestOf(raw) == pending && r.readyMatches(at, ready) && claimed(dir, owner)
 	}
 	return &copy
 }
 
-func (r *Repo) GuardFolders(owner repo.DeliveryOwner, pending string) repo.PendingFolders {
-	return r.guarded(owner, pending)
+func (r *Repo) GuardFolders(owner repo.DeliveryOwner, pending, ready string) repo.PendingFolders {
+	return r.guarded(owner, pending, ready)
 }
 
-func (r *Repo) InterruptPending(root string, value delivery.Intent, at int64, owner repo.DeliveryOwner, pending string) error {
-	return r.guarded(owner, pending).Interrupt(root, value, at)
+func (r *Repo) InterruptPending(root string, value delivery.Intent, at int64, owner repo.DeliveryOwner, pending, ready string) error {
+	return r.guarded(owner, pending, ready).Interrupt(root, value, at)
 }
 
 // Interrupt keeps the last record whose folder was removed.

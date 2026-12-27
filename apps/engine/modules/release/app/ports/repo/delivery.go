@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -16,7 +18,7 @@ type DeliveryRecords interface {
 	PendingRecord(root string) (*delivery.Intent, string, error)
 	SettlePair(root, pending, ready string, owner DeliveryOwner) error
 	// InterruptPending keeps the record of a download whose folder was removed.
-	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending string) error
+	InterruptPending(root string, intent delivery.Intent, at int64, owner DeliveryOwner, pending, ready string) error
 	// Offered is false only when there is no record of a ready update.
 	Offered(root string) bool
 	// FenceOwned records that an unpacked package could not be removed. A fence that
@@ -55,13 +57,19 @@ type DeliveryOwner interface {
 // DeliveryFolders keeps the folders of downloads in the update root.
 type DeliveryFolders interface {
 	// Claim excludes startup recovery and preparation without waiting.
+	// It refuses while a record may be half retired or half exchanged.
 	Claim(root string) (DeliveryOwner, error)
+	// Recover is the claim of a start. It first puts back a record whose
+	// retirement an ended process did not finish. Nothing changes once ctx has
+	// ended or if root is not the folder where the caller started; nil is any.
+	Recover(ctx context.Context, root string, started *lease.Place) (DeliveryOwner, error)
 	// Look is nil without an error only when nothing has the name.
 	Look(root, name string) (*DeliveryFound, error)
-	GuardFolders(owner DeliveryOwner, pending string) PendingFolders
+	GuardFolders(owner DeliveryOwner, pending, ready string) PendingFolders
 }
 
-// PendingFolders permits changes only while the original intent is current.
+// PendingFolders permits changes only while the original intent is current and the
+// offer beside it is still the one of the digest ready, empty for none.
 type PendingFolders interface {
 	// Make makes the folder and says which one it is.
 	Make(root, name string) (delivery.Identity, error)

@@ -185,9 +185,9 @@ content verifier and Electron in the captured image of the running application, 
 Go measures that image again before it starts them. A work whose answer was lost is
 never begun again: the engine of the next start judges what it left.
 
-At Restart the desktop publishes the slot binding. Go checks the running build, the verified extraction, its manifest, the binding and the exact offered record before it writes `preparation` in `ready.json`. A successful answer identifies those bytes for cancellation. A lost answer keeps admission held and leaves the extraction for recovery.
+At Restart Go publishes the slot binding and moves the verified bundle beside it. Before that it checks the running build, the verified extraction, its manifest and the exact offered record, and writes `preparation` in `ready.json`. A successful answer identifies those bytes for cancellation. A lost answer keeps admission held and leaves the extraction for recovery.
 
-The Go worker holds an exclusive claim on the profile directory during `prepare`, `unprepare` and `settle`, including startup cleanup. A successor refuses a busy profile even after desktop shutdown has stopped waiting. The desktop still owns the copy beside the slot, the final browser check, dispatch intent, helper and Quit. Its admission covers the lifetime of that copy.
+The Go worker holds an exclusive claim on the profile directory during `prepare`, `unprepare` and `settle`, including startup cleanup. A successor refuses a busy profile even after desktop shutdown has stopped waiting. Go also records the dispatch intent and the helper process. The desktop owns the final browser check, the helper launch and Quit. Its admission covers the lifetime of the prepared copy.
 
 ## Updater state machine
 

@@ -48,7 +48,7 @@ func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainRes
 	if unread != nil || pending == nil || pending.Folder == nil || !current() || digest == "" || s.Fresh.OwnedDigest(held.root, held.intent) != digest || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
 		return nil, unknown
 	}
-	if !current() || digest == "" || s.Fresh.OwnedDigest(held.root, held.intent) != digest || s.Folders.GuardFolders(s.owner, digest).Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Fresh.SettleNew(held.root, held.intent, "", s.owner) != nil || !current() {
+	if !current() || digest == "" || s.Fresh.OwnedDigest(held.root, held.intent) != digest || s.Folders.GuardFolders(s.owner, digest, "").Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Fresh.SettleNew(held.root, held.intent, "", s.owner) != nil || !current() {
 		return nil, unknown
 	}
 	if s.Records.NoRoom(err) {

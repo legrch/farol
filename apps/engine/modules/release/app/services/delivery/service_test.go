@@ -170,7 +170,7 @@ func (m *machine) Settle(string) error {
 	return nil
 }
 
-func (m *machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string) error {
+func (m *machine) InterruptPending(string, delivery.Intent, int64, repo.DeliveryOwner, string, string) error {
 	return m.step("interrupted")
 }
 
@@ -196,8 +196,11 @@ func (m *machine) FenceOwned(string, string, repo.DeliveryOwner) error { return 
 func (m *machine) NoRoom(err error) bool { return errors.Is(err, errFull) }
 
 func (m *machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
-func (*machine) Current(*lease.Place) bool                  { return true }
-func (*machine) Release()                                   {}
+func (m *machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOwner, error) {
+	return m, nil
+}
+func (*machine) Current(*lease.Place) bool { return true }
+func (*machine) Release()                  {}
 
 func (m *machine) Make(_, folder string) (delivery.Identity, error) {
 	if err := m.step("make"); err != nil {
@@ -410,4 +413,4 @@ func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwn
 	return m.Settle(root)
 }
 
-func (m *machine) GuardFolders(repo.DeliveryOwner, string) repo.PendingFolders { return m }
+func (m *machine) GuardFolders(repo.DeliveryOwner, string, string) repo.PendingFolders { return m }

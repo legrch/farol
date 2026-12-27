@@ -598,18 +598,32 @@ func TestPublishLocalRecords(t *testing.T) {
 					t.Fatal("unfenced fresh owner")
 				}
 				fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
-				if got, _ := fresh.start(t, New()); got != "UPDATE_RECOVERY_UNAVAILABLE" || digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+				// The start ends the exchange. The new offer then settles its download;
+				// before the exchange the producer of it, this process, is still at work.
+				answer, settledDownload := "UPDATE_RECOVERY_UNAVAILABLE", false
+				switch scenario {
+				case "interrupted before exchange", "prior archive swapped after first sync":
+					answer = "UPDATE_STAGING_OUTCOME_UNKNOWN"
+				case "interrupted after exchange", "prior archive swapped after exchange":
+					answer, settledDownload = "ready", true
+				}
+				if got, _ := fresh.start(t, New()); got != answer || r.absent(root, intentFile) != settledDownload ||
+					!settledDownload && digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
 					t.Fatalf("fresh recovery crossed exchange fence: %s", got)
 				}
-				visible, displaced := record, previous
-				if scenario == "swap prior" {
-					displaced = digestOf([]byte("foreign"))
-				}
+				visible := record
 				if scenario == "interrupted before exchange" || swapAt == 1 {
-					visible, displaced = previous, record
+					visible = previous
 				}
-				if digestOf([]byte(content(t, root, readyFile))) != visible || digestOf([]byte(content(t, root, exchangeFile))) != displaced {
+				if digestOf([]byte(content(t, root, readyFile))) != visible {
 					t.Fatal("lost offer")
+				}
+				if scenario != "swap prior" {
+					if !r.absent(root, exchangeFile) {
+						t.Fatal("the exchange was not ended")
+					}
+				} else if content(t, root, exchangeFile) != "foreign" {
+					t.Fatal("lost foreign evidence")
 				}
 			case "foreign ready":
 				if err == nil || content(t, root, readyFile) != "foreign" {

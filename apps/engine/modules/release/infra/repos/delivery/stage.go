@@ -25,6 +25,19 @@ type ownership struct{ profile, updates *os.File }
 // Claim takes no queue position: a successor that finds a live writer must
 // report an uncertain outcome, even if the old desktop has already gone.
 func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
+	held, err := lock(root)
+	if err != nil {
+		return nil, err
+	}
+	// Do not run ordinary work against one half of an interrupted step.
+	if !held.Current(nil) || r.fenced(held.updates) {
+		held.Release()
+		return nil, errChanged
+	}
+	return held, nil
+}
+
+func lock(root string) (*ownership, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return nil, err
@@ -38,12 +51,6 @@ func (r *Repo) Claim(root string) (repo.DeliveryOwner, error) {
 	if err := unix.Flock(int(profile.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		held.Release()
 		return nil, err
-	}
-	// Do not run ordinary cleanup against one half of an interrupted exchange.
-	at := int(directory.Fd())
-	if !held.Current(nil) || !r.absentIn(at, exchangeFile) || !r.absentIn(at, retiringInterrupted) || !noRetirement(directory) {
-		held.Release()
-		return nil, errChanged
 	}
 	return held, nil
 }

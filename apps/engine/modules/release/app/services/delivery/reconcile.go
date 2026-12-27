@@ -43,21 +43,23 @@ func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*Rec
 	if err != nil || intent == nil || s.Records.Offered(command.Root) {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
-	return s.reconcile(ctx, command, intent, digest)
+	return s.reconcile(ctx, command, intent, digest, "")
 }
 
-func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, intent *delivery.Intent, digest string) (*ReconcileResult, error) {
+// reconcile ends it. ready is the digest of the offer beside it, empty for none:
+// the record of the download goes only while that is still so.
+func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, intent *delivery.Intent, digest, ready string) (*ReconcileResult, error) {
 	if intent == nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	if !intent.Folder.Claimable() || !s.Processes.Ended(ctx, intent.Folder.Producer.PID, intent.Written) {
 		return nil, delivery.Uncertain(delivery.ProducerUnconfirmed)
 	}
-	if err := s.remove(ctx, command.Root, *intent.Folder, digest); err != nil {
+	if err := s.remove(ctx, command.Root, *intent.Folder, digest, ready); err != nil {
 		return nil, err
 	}
 	now, _ := s.Clock.Milliseconds()
-	if s.Records.InterruptPending(command.Root, *intent, now, s.owner, digest) != nil || s.Records.SettlePair(command.Root, digest, "", s.owner) != nil {
+	if s.Records.InterruptPending(command.Root, *intent, now, s.owner, digest, ready) != nil || s.Records.SettlePair(command.Root, digest, ready, s.owner) != nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return &ReconcileResult{}, nil
@@ -67,8 +69,8 @@ func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, inten
 // the name it has while it is removed. Either goes only if the cleanups read
 // everything, kept nothing in it, and saw the very folder the record names. A
 // second cleanup cannot see that the first one did not finish, so both must have.
-func (s *Service) remove(ctx context.Context, root string, made delivery.Folder, digest string) error {
-	folders := s.Folders.GuardFolders(s.owner, digest)
+func (s *Service) remove(ctx context.Context, root string, made delivery.Folder, digest, ready string) error {
+	folders := s.Folders.GuardFolders(s.owner, digest, ready)
 	unconfirmed := delivery.Uncertain(delivery.ExtractionUnconfirmed)
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
 	if s.cleanup == nil || s.cleanup.Incomplete() {
@@ -78,7 +80,7 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder,
 	if report.Incomplete() || report.Root == nil {
 		return unconfirmed
 	}
-	if ctx.Err() != nil || !s.owner.Current(report.Root) || s.Records.Offered(root) {
+	if ctx.Err() != nil || !s.owner.Current(report.Root) || s.Records.Offered(root) != (ready != "") {
 		return unknown
 	}
 	// The record says which folder it was. From here on the identity that was

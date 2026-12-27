@@ -185,7 +185,7 @@ func TestGuardedRetireKeepsArchiveWhenRecordsChange(t *testing.T) {
 					return err
 				}
 			}
-			if err := r.GuardFolders(owner, pendingDigest).Retire(root, folder, is); err == nil {
+			if err := r.GuardFolders(owner, pendingDigest, "").Retire(root, folder, is); err == nil {
 				t.Fatal("retired a folder after a record changed")
 			}
 			if scenario == "ready after rename" && !renamed {
@@ -238,7 +238,7 @@ func TestInterruptPendingDoesNotWriteIntoReplacementRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, interruptedFile), []byte(sentinel), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.InterruptPending(root, *intent, 1_796_000_000_123, owner, pendingDigest); err == nil {
+	if err := r.InterruptPending(root, *intent, 1_796_000_000_123, owner, pendingDigest, ""); err == nil {
 		t.Fatal("interrupted a replaced root")
 	}
 	if got := content(t, root, interruptedFile); got != sentinel {
