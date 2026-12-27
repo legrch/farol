@@ -137,7 +137,7 @@ func newSenderFixture() *senderFixture {
 func claimedSession(t *testing.T) *updaterdomain.ClosedCommand {
 	t.Helper()
 	c := updaterdomain.RequestClosedUpdate()
-	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.BeginInspection() || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
 		t.Fatal("could not claim profile")
 	}
 	return c

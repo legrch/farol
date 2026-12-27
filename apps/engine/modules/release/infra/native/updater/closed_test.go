@@ -303,3 +303,40 @@ func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalOfflineObservationsUseHeldScope(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p, _ := localFixture(t)
+	f := &lifetimeFixture{}
+	i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
+	err := i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+		// The production parent walk selects these two names. Real locks are
+		// on private fixture folders, and the task journal is absent.
+		o.local.root, o.local.slotPath, o.local.state = "profile/installed-updates", "Applications/Farol.app", p.State
+		if _, err := o.OfflineOwnership(ctx, "other", o.local.slotPath); err == nil {
+			t.Fatal("other profile")
+		}
+		if _, err := o.OfflineOwnership(ctx, o.local.root, "other"); err == nil {
+			t.Fatal("other slot")
+		}
+		held, err := o.OfflineOwnership(ctx, o.local.root, o.local.slotPath)
+		if err != nil || !held.ProfileHeld || !held.PromotionHeld || !held.SlotHeld || held.Engine != updater.EngineAbsent || held.PreviousWriterGone || held.PreviousHelperGone {
+			t.Fatal("ownership", held, err)
+		}
+		if n, ts, err := o.LegacyTasks(ctx); err != nil || n != 0 || ts != 0 {
+			t.Fatal(n, ts, err)
+		}
+		f.changed = true
+		if _, err := o.OfflineOwnership(ctx, o.local.root, o.local.slotPath); err == nil {
+			t.Fatal("changed profile")
+		}
+		if _, _, err := o.LegacyTasks(ctx); err == nil {
+			t.Fatal("read after losing ownership")
+		}
+		return nil
+	})
+	if err == nil || f.closed != 1 || !f.changed {
+		t.Fatal(err, f)
+	}
+}

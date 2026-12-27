@@ -16,7 +16,7 @@ func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
 	}
 	for engine, want := range map[EnginePresence]ClosedRoute{EngineUnknown: NoRoute, EngineRunning: SendToEngine, EngineAbsent: ClaimProfile} {
 		c := RequestClosedUpdate()
-		if c.Route(engine) != want || c.Route(EngineAbsent) != NoRoute || c.MaySettleLocally(held) != (want == ClaimProfile) || c.MaySettleLocally(held) {
+		if c.Route(engine) != want || c.Route(EngineAbsent) != NoRoute || c.BeginInspection() != (want == ClaimProfile) || c.BeginInspection() || c.MaySettleLocally(held) != (want == ClaimProfile) || c.MaySettleLocally(held) {
 			t.Fatal(engine)
 		}
 	}
@@ -32,16 +32,51 @@ func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
 		c := RequestClosedUpdate()
 		o := held
 		change(&o)
-		if c.Route(EngineAbsent) != ClaimProfile || c.MaySettleLocally(o) || c.MaySettleLocally(held) || c.RequestQuit(release.HelperSelfIdentity{PID: 45, ProcessStart: "start"}, "") {
+		if c.Route(EngineAbsent) != ClaimProfile || !c.BeginInspection() || c.MaySettleLocally(o) || c.MaySettleLocally(held) || c.RequestQuit(release.HelperSelfIdentity{PID: 45, ProcessStart: "start"}, "") {
 			t.Fatal(name)
 		}
+	}
+}
+
+func TestLocalInspectionCannotBeReused(t *testing.T) {
+	held := ClosedOwnership{true, true, true, EngineAbsent, true, true}
+	for _, stage := range []string{"before inspect", "inspecting", "observing", "admitted"} {
+		t.Run(stage, func(t *testing.T) {
+			c := RequestClosedUpdate()
+			if c.Route(EngineAbsent) != ClaimProfile {
+				t.Fatal("route")
+			}
+			if stage == "before inspect" {
+				if c.MaySettleLocally(held) {
+					t.Fatal("skipped inspection")
+				}
+				return
+			}
+			if !c.BeginInspection() {
+				t.Fatal("inspection")
+			}
+			copy := *c
+			if stage != "inspecting" && !c.MaySettleLocally(held) {
+				t.Fatal("ownership")
+			}
+			if stage == "admitted" {
+				proof := Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "at", LastQuitSHA256: "digest", StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "original"}, MarkerAbsent: true, Drained: true, ProcessGone: true}
+				if !c.AdmitClosure(release.HelperSelfIdentity{}, proof, proof) {
+					t.Fatal("closure")
+				}
+			}
+			c.AbandonLocal()
+			if _, ok := copy.BeginHandoff(); ok || copy.BeginInspection() || copy.MaySettleLocally(held) || copy.Route(EngineAbsent) != NoRoute {
+				t.Fatal("reused failed local inspection")
+			}
+		})
 	}
 }
 
 func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 	command := func() *ClosedCommand {
 		c := RequestClosedUpdate()
-		if c.Route(EngineAbsent) != ClaimProfile || !c.MaySettleLocally(ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+		if c.Route(EngineAbsent) != ClaimProfile || !c.BeginInspection() || !c.MaySettleLocally(ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
 			t.Fatal("claim failed")
 		}
 		return c

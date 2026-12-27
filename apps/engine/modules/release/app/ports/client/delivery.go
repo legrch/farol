@@ -5,6 +5,7 @@ import (
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
 // DeliveryProcesses reads the process table.
@@ -29,3 +30,11 @@ type DeliverySlot interface {
 
 // DeliveryImage holds the image whose tools judge the next package.
 type DeliveryImage interface{ Select(delivery.Image) }
+
+// OfflineOwner borrows a single existing profile, its promotion lease and
+// the application slot. Matching paths alone are not evidence of ownership.
+type OfflineOwner interface {
+	OfflineOwnership(ctx context.Context, root, slot string) (updater.ClosedOwnership, error)
+	LegacyTasks(context.Context) (count int, newestNanos int64, err error)
+	ObserveOffline(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
+}

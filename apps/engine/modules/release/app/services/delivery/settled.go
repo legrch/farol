@@ -116,6 +116,12 @@ func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleRes
 		return nil, err
 	}
 	defer leave()
+	return s.settleOwned(ctx, command)
+}
+
+// Both startup and an explicit offline command enter once, retaining the
+// same delivery claim from their first observation through recovery.
+func (s *Service) settleOwned(ctx context.Context, command SettleCommand) (*SettleResult, error) {
 	marker, damaged := s.Updates.Marker(command.Root)
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {

@@ -11,6 +11,36 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 )
 
+var _ client.OfflineOwner = (*LocalOwners)(nil)
+
+// OfflineOwnership is available only in the lifetime-claim callback and
+// before transferring either lease. The caller separately owns delivery.
+func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (updater.ClosedOwnership, error) {
+	if o == nil || o.local == nil || root == "" || slot == "" || o.local.root != root || o.local.slotPath != slot {
+		return updater.ClosedOwnership{}, fail(false)
+	}
+	if err := o.Check(ctx); err != nil {
+		return updater.ClosedOwnership{}, err
+	}
+	return updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}, nil
+}
+
+// LegacyTasks never opens a profile chosen by the caller. The route and
+// both leases must still match after the original journal has been read.
+func (o *LocalOwners) LegacyTasks(ctx context.Context) (int, int64, error) {
+	if err := o.Check(ctx); err != nil {
+		return 0, 0, err
+	}
+	count, newest, err := handoff.LegacyTasks(ctx, o.local.state)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := o.Check(ctx); err != nil {
+		return 0, 0, err
+	}
+	return count, newest, nil
+}
+
 // A single serialized callback owns these observations. Copies of LocalOwners
 // cannot select a different receipt, resume after a failed observation or
 // substitute a child after the original launch.

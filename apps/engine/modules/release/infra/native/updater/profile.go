@@ -79,6 +79,12 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 			if err != nil {
 				return err
 			}
+			o.local.root = home + "/Library/Application Support/io.github.legrch.farol/installed-updates"
+			o.local.slotPath = home + "/Applications/Farol.app"
+			if parents.SharedParent {
+				o.local.slotPath = "/Applications/Farol.app"
+			}
+			o.local.state = parents.State
 			o.local.observation = newObservation(offline, until)
 			entered = true
 			return run(active, o)
@@ -93,6 +99,8 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
+	state                          *os.File
+	root, slotPath                 string
 	origin                         context.Context
 	spent, exchanging, transferred bool
 	observation                    *observation

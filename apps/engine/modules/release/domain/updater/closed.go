@@ -41,6 +41,7 @@ const (
 	stopped closedStep = iota
 	requested
 	claiming
+	inspecting
 	observing
 	waitingForQuit
 	closedAdmitted
@@ -67,6 +68,26 @@ func (c *ClosedCommand) Route(engine EnginePresence) ClosedRoute {
 	}
 }
 
+// BeginInspection spends the local route before calling any physical reader.
+func (c *ClosedCommand) BeginInspection() bool {
+	if c == nil || c.closedState == nil || c.step != claiming {
+		return false
+	}
+	c.step = inspecting
+	return true
+}
+
+// AbandonLocal invalidates a local admission when a later recovery or
+// observation fails. A copy cannot then start a helper or obtain a new route.
+func (c *ClosedCommand) AbandonLocal() {
+	if c != nil && c.closedState != nil {
+		switch c.step {
+		case inspecting, observing, waitingForQuit, closedAdmitted:
+			c.step = stopped
+		}
+	}
+}
+
 // ClosedOwnership records observations made under the profile lifetime lock,
 // then the profile promotion lease and independent installation slot claim. Neither replaces the delivery claim
 // taken inside Settle. A previous helper may outlive its engine.
@@ -77,7 +98,7 @@ type ClosedOwnership struct {
 }
 
 func (c *ClosedCommand) MaySettleLocally(o ClosedOwnership) bool {
-	if c == nil || c.closedState == nil || c.step != claiming {
+	if c == nil || c.closedState == nil || c.step != inspecting {
 		return false
 	}
 	c.step = stopped
@@ -176,6 +197,9 @@ type Closure struct {
 	Desktop                            release.HelperSelfIdentity
 	MarkerAbsent, Drained, ProcessGone bool
 }
+
+// Confirms requires the complete proof of the same offline desktop lifetime.
+func (c Closure) Confirms(first Closure) bool { return c == first && c.confirmed() }
 
 func (c Closure) confirmed() bool {
 	r := c.Receipt
