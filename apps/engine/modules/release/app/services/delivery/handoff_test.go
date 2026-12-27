@@ -24,10 +24,16 @@ func (r *handoffRecords) Staged(_ string, _ release.Operation, _ bool, _ deliver
 	return r.valid && how.Allows(r.entries)
 }
 
-type handoffSlot struct{ source, target bool }
+type handoffSlot struct {
+	source, target bool
+	onInstalled    func()
+}
 
 func (s *handoffSlot) Holds(_ context.Context, path string, b release.Build) (bool, error) {
 	if path == userSlot {
+		if s.onInstalled != nil {
+			s.onInstalled()
+		}
 		return (s.source && b == before) || (s.target && b == after), nil
 	}
 	return s.target && b == after, nil
@@ -212,5 +218,54 @@ func TestHandoffInstalledRejectsStaleChildAndCancellation(t *testing.T) {
 	}
 	if got, err := h.Installed(ctx, restart, "restart", release.HelperSelfIdentity{PID: 42, ProcessStart: "start"}); err == nil || got != (updaterdomain.Closure{}) {
 		t.Fatal("accepted cancelled observation")
+	}
+}
+
+func TestHandoffReobservesClosureAfterLastMeasurement(t *testing.T) {
+	for _, at := range []string{"before start", "before continue", "after exit"} {
+		for _, change := range []string{"marker", "receipt", "ready on last observation"} {
+			t.Run(at+"/"+change, func(t *testing.T) {
+				h, m, _, slot, input := handoffFixture()
+				var child release.HelperSelfIdentity
+				if at != "before start" {
+					child = release.HelperSelfIdentity{PID: 42, ProcessStart: "start"}
+					m.update.ready.Named = true
+					m.update.ready.Helper = &release.Helper{PID: 42, ProcessStart: "start"}
+				}
+				if at == "after exit" {
+					m.update.journal = &release.Journal{Operation: restart, Phase: "verified"}
+				}
+				measurements, observations := 0, 0
+				closure := updaterdomain.Closure{MarkerAbsent: true, Receipt: release.HelperPredecessor{LastQuitSHA256: "admitted"}}
+				slot.onInstalled = func() {
+					measurements++
+					if measurements == 2 {
+						switch change {
+						case "marker":
+							closure.MarkerAbsent = false
+						case "receipt":
+							closure.Receipt.LastQuitSHA256 = "another"
+						}
+					}
+				}
+				h.Observe = func(context.Context, release.HelperSelfIdentity) (updaterdomain.Closure, error) {
+					observations++
+					if change == "ready on last observation" && observations == 2 {
+						m.update.record.Digest = "replacement"
+					}
+					return closure, nil
+				}
+				var got updaterdomain.Closure
+				var err error
+				if at == "after exit" {
+					got, err = h.Installed(t.Context(), restart, "restart", child)
+				} else {
+					got, err = h.Inspect(t.Context(), input, "restart", child, at == "before continue")
+				}
+				if err == nil || got != (updaterdomain.Closure{}) || measurements != 2 || observations != 2 {
+					t.Fatalf("got %+v, %v; measurements %d, observations %d", got, err, measurements, observations)
+				}
+			})
+		}
 	}
 }

@@ -93,30 +93,15 @@ func (h *Handoff) Inspect(ctx context.Context, input release.HelperRequest, reco
 		}
 		return ctx.Err() == nil && s.owner.Current(s.priorRoot())
 	}
-	if !check() {
-		return updaterdomain.Closure{}, unknown
+	measure := func() bool {
+		ok, err := s.Slot.Holds(ctx, h.Root+"/"+op.ID+"/"+settled.Copy, op.Target)
+		if err != nil || !ok {
+			return false
+		}
+		ok, err = s.Slot.Holds(ctx, h.Slot, op.Source)
+		return err == nil && ok
 	}
-	ok, err := s.Slot.Holds(ctx, h.Root+"/"+op.ID+"/"+settled.Copy, op.Target)
-	if err != nil || !ok {
-		return updaterdomain.Closure{}, unknown
-	}
-	ok, err = s.Slot.Holds(ctx, h.Slot, op.Source)
-	if err != nil || !ok || !check() {
-		return updaterdomain.Closure{}, unknown
-	}
-	closure, err := h.Observe(ctx, child)
-	if err != nil || !check() {
-		return updaterdomain.Closure{}, unknown
-	}
-	ok, err = s.Slot.Holds(ctx, h.Root+"/"+op.ID+"/"+settled.Copy, op.Target)
-	if err != nil || !ok {
-		return updaterdomain.Closure{}, unknown
-	}
-	ok, err = s.Slot.Holds(ctx, h.Slot, op.Source)
-	if err != nil || !ok || !check() {
-		return updaterdomain.Closure{}, unknown
-	}
-	return closure, nil
+	return h.observeAround(ctx, child, check, measure)
 }
 
 // Installed corroborates a completed closed handoff against the durable dispatch,
@@ -156,12 +141,24 @@ func (h *Handoff) Installed(ctx context.Context, op release.Operation, record st
 		ok, err := s.Slot.Holds(ctx, h.Slot, op.Target)
 		return err == nil && ok
 	}
-	if !check() || !installed() || !check() {
+	return h.observeAround(ctx, child, check, installed)
+}
+
+// A tree measurement can outlive the closed desktop generation. Corroborate
+// the same closure on both sides of the final measurement, then recheck the
+// record and owner under the original delivery claim.
+func (h *Handoff) observeAround(ctx context.Context, child release.HelperSelfIdentity, check, measure func() bool) (updaterdomain.Closure, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if !check() || !measure() || !check() {
 		return updaterdomain.Closure{}, unknown
 	}
-	closure, err := h.Observe(ctx, child)
-	if err != nil || !check() || !installed() || !check() {
+	first, err := h.Observe(ctx, child)
+	if err != nil || !check() || !measure() || !check() {
 		return updaterdomain.Closure{}, unknown
 	}
-	return closure, nil
+	last, err := h.Observe(ctx, child)
+	if err != nil || first != last || !check() {
+		return updaterdomain.Closure{}, unknown
+	}
+	return last, nil
 }
