@@ -3,11 +3,14 @@
 package delivery
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -205,4 +208,72 @@ func TestInterruptedWitnessMoveFencesFreshStart(t *testing.T) {
 	if got, _ := fresh.start(t, r); got != "UPDATE_RECOVERY_UNAVAILABLE" || content(t, root, name) != "evidence" {
 		t.Fatal(got)
 	}
+}
+
+// Only the witness retirement runs in the child. The surrounding records are
+// synthetic bytes: startup must stop at the claim before interpreting them.
+func TestProcessExitBeforeWitnessUnlinkFencesRecovery(t *testing.T) {
+	const child = "FAROL_TEST_EXIT_BEFORE_WITNESS_UNLINK"
+	const interrupted = 73
+	const prior = "displaced offer"
+	if os.Getenv(child) == "1" {
+		parent, err := os.Open(".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer parent.Close()
+		r := New()
+		r.system.unlink = func(fd int, name string, flags int) error {
+			if fd != int(parent.Fd()) || !strings.HasPrefix(name, retirementPrefix) || flags != 0 {
+				t.Fatalf("unexpected unlink of %q", name)
+			}
+			os.Exit(interrupted)
+			return nil
+		}
+		err = r.retireWitness(parent, exchangeFile, digestOf([]byte(prior)), func() bool { return true })
+		t.Fatalf("retirement returned before interruption: %v", err)
+	}
+
+	root := updateRoot(t)
+	const ready, pending = "approved offer", "pending import"
+	for name, data := range map[string]string{exchangeFile: prior, readyFile: ready, intentFile: pending} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+t.Name()+"$")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), child+"=1")
+	output, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != interrupted {
+		t.Fatalf("child did not reach private unlink: %v, %s", err, output)
+	}
+
+	witness, _, _ := strings.Cut(names(t, root), " ")
+	if !strings.HasPrefix(witness, retirementPrefix) {
+		t.Fatalf("missing displaced record: %s", names(t, root))
+	}
+	check := func() {
+		t.Helper()
+		if got := names(t, root); got != witness+" "+intentFile+" "+readyFile {
+			t.Fatalf("unexpected records after interrupted retirement: %s", got)
+		}
+		if content(t, root, witness) != prior || content(t, root, readyFile) != ready || content(t, root, intentFile) != pending {
+			t.Fatal("interrupted exchange bytes changed")
+		}
+	}
+	check()
+	if owner, err := New().Claim(root); err == nil {
+		owner.Release()
+		t.Fatal("fresh owner crossed interrupted retirement")
+	}
+	check()
+	fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
+	if got, _ := fresh.start(t, New()); got != "UPDATE_RECOVERY_UNAVAILABLE" {
+		t.Fatalf("fresh recovery returned %s", got)
+	}
+	check()
 }
