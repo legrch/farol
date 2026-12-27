@@ -1,0 +1,304 @@
+// Host transport only. No real process, descriptors, bundle or profile are opened.
+import { EventEmitter, once } from "node:events";
+import { PassThrough, Writable } from "node:stream";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  spawn: vi.fn(),
+  capture: vi.fn(),
+  qualify: vi.fn(),
+  directories: vi.fn(),
+  verifyExecutable: vi.fn(),
+}));
+vi.mock("node:child_process", () => ({ spawn: mocks.spawn }));
+vi.mock("../../tooling/supervised-update-resources.mjs", () => ({
+  captureClosedUpdateResources: mocks.capture,
+}));
+vi.mock("../../tooling/supervised-update-profile.mjs", () => ({
+  qualifyClosedProfile: mocks.qualify,
+}));
+vi.mock("../../tooling/supervised-update-directories.mjs", () => ({
+  withClosedDirectories: mocks.directories,
+}));
+vi.mock("../../src/pkg/kernel/infra/artifact.ts", () => ({
+  createCoreArtifactVerifier: () => ({
+    verifyCoreExecutable: mocks.verifyExecutable,
+  }),
+}));
+import { prepareClosedUpdate } from "../../tooling/supervised-update-launch.mjs";
+
+const appPath = "/fixture/target/Farol.app";
+const artifactFile = "/fixture/target/artifact.json";
+const executable = appPath + "/Contents/Resources/app/farol-backend";
+const expected = {
+  buildId: "a".repeat(64),
+  artifactSha256: "b".repeat(64),
+};
+const record = {
+  artifactSha256: expected.artifactSha256,
+  buildId: expected.buildId,
+  operationId: "3".repeat(32),
+  schema: "farol.closed-update-result/1",
+  status: "verified_closed",
+};
+const reply = JSON.stringify(record) + "\n";
+const request = {
+  privateDirectory: "/fixture/private",
+  recoveryParent: "/fixture/recovery",
+};
+const recoveryRoot =
+  request.recoveryParent + "/farol-closed-pair-" + "7".repeat(32);
+const frame = JSON.stringify({ selection: { expected }, ...request });
+const binding = {
+  profileId: "fixture",
+  root: "/fixture/profile",
+  device: "17",
+  inode: "9007199254740993",
+};
+const unknown = "UPDATE_CLOSED_RESULT_UNKNOWN";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function fixture(refusal) {
+  const close = vi.fn(() => ({ state: "closed" }));
+  const releaseDirectories = vi.fn();
+  const releaseResources = vi.fn();
+  const verify = vi.fn(async () => true);
+  const remember = vi.fn(() => true);
+  const beforeSpawn = vi.fn(() => ({ state: "qualified", binding }));
+  const check = vi.fn();
+  mocks.qualify.mockReturnValue({ beforeSpawn, close });
+  mocks.capture.mockResolvedValue({
+    app: appPath,
+    verify,
+    async withClosedUpdate(input, use) {
+      expect(input).toStrictEqual(request);
+      try {
+        return await use({
+          frame,
+          applicationFD: 41,
+          metadataFD: 42,
+          recoveryRoot,
+          goCoreBuild: { buildId: expected.buildId },
+          goCoreArtifact: {
+            build: { buildId: expected.buildId },
+            binary: { path: "farol-backend" },
+          },
+        });
+      } finally {
+        releaseResources();
+      }
+    },
+  });
+  mocks.directories.mockImplementation(async (directory, recovery, use) => {
+    expect([directory, recovery]).toEqual([
+      request.privateDirectory,
+      request.recoveryParent,
+    ]);
+    try {
+      return await use({ privateFD: 43, recoveryFD: 44, check });
+    } finally {
+      releaseDirectories();
+    }
+  });
+  mocks.verifyExecutable.mockReturnValue(executable);
+
+  const chunks = [];
+  const input = new Writable({
+    write(chunk, _encoding, done) {
+      chunks.push(Buffer.from(chunk));
+      done();
+    },
+  });
+  const stdout = new PassThrough();
+  const child = Object.assign(new EventEmitter(), {
+    stdout,
+    stdio: [null, stdout, null, input, null, null, null, null],
+    kill: vi.fn(() => true),
+  });
+  mocks.spawn.mockImplementation(() => {
+    queueMicrotask(() => child.emit("spawn"));
+    return child;
+  });
+  const selection = { appPath, artifactFile, expected };
+  const run = await prepareClosedUpdate(selection);
+  expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(selection);
+  const finished = once(input, "finish");
+  if (refusal) {
+    if (refusal === "profile unknown")
+      mocks.qualify.mockImplementationOnce(() => {
+        throw new Error("UPDATE_CLOSED_PROFILE_UNKNOWN");
+      });
+    if (refusal === "beforeSpawn unknown")
+      beforeSpawn.mockReturnValueOnce({ state: "unknown" });
+    if (refusal === "close unknown") {
+      beforeSpawn.mockReturnValueOnce({ state: "refused" });
+      close.mockReturnValueOnce({ state: "unknown" });
+    }
+    if (refusal === "locator") remember.mockResolvedValue(false);
+    if (refusal === "exception")
+      remember.mockRejectedValue(new Error(recoveryRoot));
+    if (refusal === "resources") verify.mockResolvedValue(false);
+    if (refusal === "binary")
+      mocks.verifyExecutable.mockImplementation(() => {
+        throw new Error(executable);
+      });
+    if (refusal === "directory")
+      check.mockImplementation(() => {
+        throw new Error(recoveryRoot);
+      });
+    if (refusal === "profile")
+      beforeSpawn.mockReturnValue({ state: "refused" });
+    await expect(run(request, remember)).rejects.toThrow(
+      refusal.endsWith(" unknown")
+        ? unknown
+        : /^UPDATE_CLOSED_LAUNCH_REFUSED$/u,
+    );
+    await expect(run(request, remember)).rejects.toThrow(
+      "UPDATE_CLOSED_LAUNCH_SPENT",
+    );
+    expect(close).toHaveBeenCalledTimes(refusal === "profile unknown" ? 0 : 1);
+    expect(releaseDirectories).toHaveBeenCalledOnce();
+    expect(releaseResources).toHaveBeenCalledOnce();
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    return;
+  }
+  const pending = run(request, remember);
+  await Promise.race([
+    finished,
+    pending.then(() => {
+      throw new Error("Result arrived before the request was sent");
+    }),
+  ]);
+
+  function held() {
+    expect(mocks.verifyExecutable).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(releaseDirectories).not.toHaveBeenCalled();
+    expect(releaseResources).not.toHaveBeenCalled();
+  }
+  async function finish(text) {
+    child.emit("exit", 0, null);
+    const eof = once(stdout, "end");
+    stdout.end(text);
+    await eof;
+    held();
+    child.emit("close", 0, null);
+  }
+  return {
+    run,
+    pending,
+    remember,
+    verify,
+    beforeSpawn,
+    close,
+    releaseDirectories,
+    releaseResources,
+    child,
+    chunks,
+    held,
+    finish,
+  };
+}
+
+it("lends only the selected inputs and accepts a bound result after close", async () => {
+  const f = await fixture();
+  expect(f.remember).toHaveBeenCalledExactlyOnceWith(recoveryRoot);
+  expect(f.remember).toHaveBeenCalledBefore(mocks.spawn);
+  expect(f.beforeSpawn).toHaveBeenCalledBefore(mocks.spawn);
+  expect(mocks.verifyExecutable).toHaveBeenCalledBefore(mocks.spawn);
+  expect(f.verify).toHaveBeenCalledBefore(mocks.spawn);
+  expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(
+    executable,
+    [
+      "apply-closed-release",
+      "--profile",
+      binding.profileId,
+      "--profile-root",
+      binding.root,
+      "--profile-device",
+      binding.device,
+      "--profile-inode",
+      binding.inode,
+      "--expected-build",
+      expected.buildId,
+    ],
+    {
+      cwd: "/",
+      env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
+      stdio: ["ignore", "pipe", "ignore", "pipe", 41, 42, 43, 44],
+    },
+  );
+  expect(Buffer.concat(f.chunks)).toEqual(Buffer.from(frame));
+  await f.finish(reply);
+  const result = await f.pending;
+  expect(result).toStrictEqual(record);
+  expect(Object.isFrozen(result)).toBe(true);
+  expect(mocks.verifyExecutable).toHaveBeenCalledTimes(2);
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(f.releaseDirectories).toHaveBeenCalledOnce();
+  expect(f.releaseResources).toHaveBeenCalledOnce();
+  await expect(f.run(request, f.remember)).rejects.toThrow(
+    "UPDATE_CLOSED_LAUNCH_SPENT",
+  );
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+});
+
+it.each(["loss", "overflow", "child error", "timeout", "target changed"])(
+  "retains custody through close on %s and never retries",
+  async (failure) => {
+    const f = await fixture();
+    const rejected = expect(f.pending).rejects.toThrow(unknown);
+    if (failure === "target changed")
+      mocks.verifyExecutable.mockReturnValueOnce(
+        "/fixture/replaced/farol-backend",
+      );
+    if (failure === "child error")
+      f.child.emit("error", new Error("transport lost"));
+    if (failure === "overflow") f.child.stdout.write(Buffer.alloc(513, 32));
+    if (failure === "timeout") {
+      await vi.advanceTimersByTimeAsync(604999);
+      expect(f.child.kill).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    f.held();
+    await expect(f.run(request, f.remember)).rejects.toThrow(
+      "UPDATE_CLOSED_LAUNCH_SPENT",
+    );
+    await f.finish(failure === "loss" ? "" : reply);
+    await rejected;
+    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.releaseDirectories).toHaveBeenCalledOnce();
+    expect(f.releaseResources).toHaveBeenCalledOnce();
+    expect(mocks.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  "locator",
+  "exception",
+  "resources",
+  "binary",
+  "directory",
+  "profile",
+])(
+  "spends the attempt before spawn on failed %s confirmation",
+  async (reason) => {
+    await fixture(reason);
+  },
+);
+
+it.each(["profile unknown", "beforeSpawn unknown", "close unknown"])(
+  "does not downgrade %s to a clean refusal",
+  async (reason) => {
+    await fixture(reason);
+  },
+);

@@ -10,7 +10,10 @@ import {
   TREE_DIGEST_VERSION,
 } from "../../tooling/artifact-digest.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
-import { captureSupervisedUpdateResources } from "../../tooling/supervised-update-resources.mjs";
+import {
+  captureSupervisedUpdateResources,
+  captureClosedUpdateResources,
+} from "../../tooling/supervised-update-resources.mjs";
 
 // Only the full package verifier is mocked. These are disposable native-FS
 // identity/adapter tests, not real package, executable, or installed evidence.
@@ -822,4 +825,29 @@ describe("one closed package loan (mocked verifier, no process launch)", () => {
       expect(use).not.toHaveBeenCalled();
     },
   );
+});
+
+it("does not discard replacement intent or evaluate accessors at closed selection", async () => {
+  const { appPath, artifactFile, expected } = await fixture();
+  const selected = { appPath, artifactFile, expected };
+  const getter = vi.fn(() => appPath);
+  for (const input of [
+    { ...selected, replaceReady: { buildId: expected.buildId } },
+    { ...selected, executable: "/ignored" },
+    Object.defineProperty({ ...selected }, "appPath", { get: getter }),
+    {
+      ...selected,
+      expected: Object.defineProperty({ ...expected }, "version", {
+        get: getter,
+      }),
+    },
+  ]) {
+    await expect(captureClosedUpdateResources(input)).rejects.toThrow(
+      "REQUEST_INVALID",
+    );
+  }
+  expect(getter).not.toHaveBeenCalled();
+  expect(verifyPackageContent).not.toHaveBeenCalled();
+  const captured = await captureClosedUpdateResources(selected);
+  expect(captured.app).toBe(appPath);
 });

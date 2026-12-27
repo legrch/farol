@@ -12,7 +12,8 @@ import { readClosedUpdateResult } from "../../../../tooling/supervised-update-go
 import { createBuildIdentity } from "../../../../tooling/build-identity-contract.mjs";
 
 const [binary, root] = process.argv.slice(2);
-const lost = process.env.FIXTURE_REPLY === "lost";
+const scenario = process.env.FIXTURE_REPLY;
+const lost = scenario === "lost" || scenario === "launch-lost";
 const build = createBuildIdentity({
   version: "0.1.1-owner.beta.1",
   buildVersion: "2",
@@ -66,11 +67,7 @@ await fs.writeFile(
   JSON.stringify({ ...build, ...expected, schema: 7 }, null, 2) + "\n",
   { mode: 0o600 },
 );
-const resources = await captureSupervisedUpdateResources({
-  artifactFile,
-  appPath: application,
-  expected,
-});
+const selection = { artifactFile, appPath: application, expected };
 const source = {
   version: "0.1.0-owner.beta.1",
   buildId: "1".repeat(64),
@@ -117,114 +114,235 @@ const args = [
   "--expected-build",
   build.buildId,
 ];
-const scratch = await fs.open(privateDirectory, "r");
-try {
-  const recovery = await fs.open(recoveryParent, "r");
+if (scenario === "launch" || scenario === "launch-lost") {
+  await runLauncher();
+} else {
+  await runBorrowed();
+}
+
+async function runBorrowed() {
+  const resources = await captureSupervisedUpdateResources(selection);
+  const scratch = await fs.open(privateDirectory, "r");
   try {
-    let calls = 0;
-    let attempt;
-    const launch = async ({
-      frame,
-      applicationFD,
-      metadataFD,
-      recoveryRoot,
-    }) => {
-      calls++;
-      const { recoveryId } = JSON.parse(frame);
-      assert.match(recoveryId, /^[0-9a-f]{32}$/u);
-      assert.equal(
+    const recovery = await fs.open(recoveryParent, "r");
+    try {
+      let calls = 0;
+      let attempt;
+      const launch = async ({
+        frame,
+        applicationFD,
+        metadataFD,
         recoveryRoot,
-        path.join(recoveryParent, "farol-closed-pair-" + recoveryId),
-      );
-      attempt = recoveryRoot;
-      const child = spawn(binary, args, {
-        cwd: root,
-        stdio: [
-          "ignore",
-          "pipe",
-          "inherit",
-          "pipe",
-          applicationFD,
-          metadataFD,
-          scratch.fd,
-          recovery.fd,
-        ],
-        timeout: 10000,
-      });
-      const closed = once(child, "close");
-      const chunks = [];
-      child.stdout.on("data", (chunk) => chunks.push(chunk));
-      child.stdio[3].end(frame);
-      const [code, signal] = await closed;
-      assert.equal(signal, null);
-      assert.equal(code, lost ? 79 : 0);
-      const line = Buffer.concat(chunks);
-      if (lost) assert.equal(line.length, 0);
-      const result = readClosedUpdateResult(
-        child.stdout,
-        line,
-        code,
-        signal,
-        expected,
-      );
-      assert.equal(Object.isFrozen(result), true);
-      assert.deepEqual(result, {
-        schema: "farol.closed-update-result/1",
-        status: "verified_closed",
-        operationId: "3".repeat(32),
-        buildId: expected.buildId,
-        artifactSha256: expected.artifactSha256,
-      });
-      // A complete reply alone is insufficient if its process exit is lost.
-      assert.throws(
-        () => readClosedUpdateResult(child.stdout, line, null, null, expected),
-        /UPDATE_CLOSED_RESULT_UNKNOWN/u,
-      );
-    };
-    if (lost) {
-      const previous = "farol-closed-pair-" + "0".repeat(32);
-      const earlier = path.join(recoveryParent, previous, "preservation.json");
-      await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
-      await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
+      }) => {
+        calls++;
+        const { recoveryId } = JSON.parse(frame);
+        assert.match(recoveryId, /^[0-9a-f]{32}$/u);
+        assert.equal(
+          recoveryRoot,
+          path.join(recoveryParent, "farol-closed-pair-" + recoveryId),
+        );
+        attempt = recoveryRoot;
+        const child = spawn(binary, args, {
+          cwd: root,
+          stdio: [
+            "ignore",
+            "pipe",
+            "inherit",
+            "pipe",
+            applicationFD,
+            metadataFD,
+            scratch.fd,
+            recovery.fd,
+          ],
+          timeout: 10000,
+        });
+        const closed = once(child, "close");
+        const chunks = [];
+        child.stdout.on("data", (chunk) => chunks.push(chunk));
+        child.stdio[3].end(frame);
+        const [code, signal] = await closed;
+        assert.equal(signal, null);
+        assert.equal(code, lost ? 79 : 0);
+        const line = Buffer.concat(chunks);
+        if (lost) assert.equal(line.length, 0);
+        const result = readClosedUpdateResult(
+          child.stdout,
+          line,
+          code,
+          signal,
+          expected,
+        );
+        assert.equal(Object.isFrozen(result), true);
+        assert.deepEqual(result, {
+          schema: "farol.closed-update-result/1",
+          status: "verified_closed",
+          operationId: "3".repeat(32),
+          buildId: expected.buildId,
+          artifactSha256: expected.artifactSha256,
+        });
+        // A complete reply alone is insufficient if its process exit is lost.
+        assert.throws(
+          () =>
+            readClosedUpdateResult(child.stdout, line, null, null, expected),
+          /UPDATE_CLOSED_RESULT_UNKNOWN/u,
+        );
+      };
+      if (lost) {
+        const previous = "farol-closed-pair-" + "0".repeat(32);
+        const earlier = path.join(
+          recoveryParent,
+          previous,
+          "preservation.json",
+        );
+        await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
+        await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
+        await assert.rejects(
+          resources.withClosedUpdate(request, launch),
+          (error) =>
+            error.message === "SUPERVISED_RESOURCES_SELECTION_UNKNOWN" &&
+            error.cause?.message === "UPDATE_CLOSED_RESULT_UNKNOWN",
+        );
+        // Only the locator retained before spawn identifies this attempt.
+        // A receipt cannot turn the unanswered update into a success.
+        assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
+        assert.deepEqual((await fs.readdir(recoveryParent)).sort(), [
+          previous,
+          path.basename(attempt),
+        ]);
+        const read = (file) => fs.readFile(path.join(attempt, file), "utf8");
+        const receipt = JSON.parse(await read("preservation.json"));
+        assert.equal(
+          receipt.schema,
+          "farol.closed-installed-pair-preservation/1",
+        );
+        assert.deepEqual(receipt.source, source);
+        assert.equal(await read("Farol.app/Contents/run"), "run");
+        assert.equal(
+          await read("profile/farol-state/config.json"),
+          '{"enabled":true}',
+        );
+      } else {
+        await resources.withClosedUpdate(request, launch);
+      }
       await assert.rejects(
         resources.withClosedUpdate(request, launch),
-        (error) =>
-          error.message === "SUPERVISED_RESOURCES_SELECTION_UNKNOWN" &&
-          error.cause?.message === "UPDATE_CLOSED_RESULT_UNKNOWN",
+        /SELECTION_SPENT/u,
       );
-      // Only the locator retained before spawn identifies this attempt.
-      // A receipt cannot turn the unanswered update into a success.
-      assert.equal(await fs.readFile(earlier, "utf8"), "earlier attempt");
-      assert.deepEqual((await fs.readdir(recoveryParent)).sort(), [
-        previous,
-        path.basename(attempt),
-      ]);
-      const read = (file) => fs.readFile(path.join(attempt, file), "utf8");
-      const receipt = JSON.parse(await read("preservation.json"));
-      assert.equal(
-        receipt.schema,
-        "farol.closed-installed-pair-preservation/1",
-      );
-      assert.deepEqual(receipt.source, source);
-      assert.equal(await read("Farol.app/Contents/run"), "run");
-      assert.equal(
-        await read("profile/farol-state/config.json"),
-        '{"enabled":true}',
-      );
-    } else {
-      await resources.withClosedUpdate(request, launch);
+      assert.equal(calls, 1);
+      assert.equal(observations, lost ? 2 : 3);
+      assert.ok((await scratch.stat()).isDirectory());
+      assert.ok((await recovery.stat()).isDirectory());
+    } finally {
+      await recovery.close();
     }
-    await assert.rejects(
-      resources.withClosedUpdate(request, launch),
-      /SELECTION_SPENT/u,
-    );
-    assert.equal(calls, 1);
-    assert.equal(observations, lost ? 2 : 3);
-    assert.ok((await scratch.stat()).isDirectory());
-    assert.ok((await recovery.stat()).isDirectory());
   } finally {
-    await recovery.close();
+    await scratch.close();
   }
-} finally {
-  await scratch.close();
+}
+
+// Exercise the real supervisor's one-shot frame, child lifetime and result
+// handling. Substitute only attestation, profile selection and the Go test
+// binary prefix. No file from the synthetic target is executed.
+async function runLauncher() {
+  let locator;
+  let launches = 0;
+  let closed = false;
+  let profileReleased = false;
+  let measured = 0;
+  const executable = path.join(
+    application,
+    "Contents/Resources/app/farol-backend",
+  );
+  mock.module("../../../../src/pkg/kernel/infra/artifact.ts", {
+    exports: {
+      createCoreArtifactVerifier: () => ({
+        verifyCoreExecutable: (artifact, input) => {
+          assert.deepEqual(artifact, core);
+          assert.equal(input.artifactRoot, path.dirname(executable));
+          assert.equal(closed, measured !== 0);
+          measured++;
+          return executable;
+        },
+      }),
+    },
+  });
+  mock.module("../../../../tooling/supervised-update-profile.mjs", {
+    exports: {
+      qualifyClosedProfile: () => ({
+        beforeSpawn: () => ({
+          state: "qualified",
+          binding: {
+            profileId: "fixture",
+            root,
+            device: String(profile.dev),
+            inode: String(profile.ino),
+          },
+        }),
+        close: () => {
+          assert.ok(closed);
+          profileReleased = true;
+          return { state: "closed" };
+        },
+      }),
+    },
+  });
+  mock.module("node:child_process", {
+    exports: {
+      spawn: (file, argv, options) => {
+        launches++;
+        assert.ok(locator);
+        assert.equal(file, executable);
+        assert.deepEqual(argv, ["apply-closed-release", ...args.slice(3)]);
+        assert.equal(measured, 1);
+        assert.equal(options.stdio.length, 8);
+        const child = spawn(binary, [...args.slice(0, 3), ...argv.slice(1)], {
+          ...options,
+          env: { ...options.env, FIXTURE_REPLY: lost ? "lost" : "success" },
+        });
+        child.once("close", (code, signal) => {
+          assert.equal(signal, null);
+          assert.equal(code, lost ? 79 : 0);
+          assert.equal(profileReleased, false);
+          closed = true;
+        });
+        return child;
+      },
+    },
+  });
+  const { prepareClosedUpdate } =
+    await import("../../../../tooling/supervised-update-launch.mjs");
+  const run = await prepareClosedUpdate(selection);
+  const remember = (directory) => {
+    assert.equal(launches, 0);
+    assert.equal(locator, undefined);
+    assert.equal(path.dirname(directory), recoveryParent);
+    assert.match(path.basename(directory), /^farol-closed-pair-[0-9a-f]{32}$/u);
+    locator = directory;
+    return true;
+  };
+  if (lost) {
+    await assert.rejects(
+      run(request, remember),
+      /^Error: UPDATE_CLOSED_RESULT_UNKNOWN$/u,
+    );
+    assert.equal(
+      JSON.parse(
+        await fs.readFile(path.join(locator, "preservation.json"), "utf8"),
+      ).source.digest,
+      source.digest,
+    );
+  } else {
+    assert.deepEqual(await run(request, remember), {
+      schema: "farol.closed-update-result/1",
+      status: "verified_closed",
+      operationId: "3".repeat(32),
+      buildId: expected.buildId,
+      artifactSha256: expected.artifactSha256,
+    });
+    assert.equal(measured, 2);
+    assert.equal(observations, 4);
+  }
+  assert.ok(profileReleased);
+  await assert.rejects(run(request, remember), /LAUNCH_SPENT/u);
+  assert.equal(launches, 1);
 }

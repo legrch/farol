@@ -78,6 +78,21 @@ describe("semantic runtime launch ratchet", () => {
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("build-test-maintenance-only");
   });
+  it("checks the external closed supervisor separately from application launches", async () => {
+    const name = "tooling/supervised-update-launch.mjs";
+    const source = await fs.readFile(name, "utf8");
+    const launch = route({
+      id: "supervisor.closed",
+      file: name,
+      symbol: "exchange",
+      executable: "executable",
+      classification: "app-owned-go-executable",
+      resources: ["farol-backend"],
+    });
+    const result = inspect(source, manifest({ launches: [launch] }), name);
+    expect(result.issues).toEqual([]);
+    expect(result.launches).toHaveLength(1);
+  });
   it("pins the closed update child to one native command", () => {
     expect(
       RUNTIME_LAUNCH_MANIFEST.launches.filter(

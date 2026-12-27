@@ -1,0 +1,211 @@
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { createCoreArtifactVerifier } from "../src/pkg/kernel/infra/artifact.ts";
+import { withClosedDirectories } from "./supervised-update-directories.mjs";
+import { readClosedUpdateResult } from "./supervised-update-go-core.mjs";
+import { qualifyClosedProfile } from "./supervised-update-profile.mjs";
+import { captureClosedUpdateResources } from "./supervised-update-resources.mjs";
+
+const refused = "UPDATE_CLOSED_LAUNCH_REFUSED";
+const unknown = "UPDATE_CLOSED_RESULT_UNKNOWN";
+const budget = 605_000; // Go's original 600 s entry budget plus process teardown.
+const verification = createCoreArtifactVerifier({
+  refuse() {
+    throw new Error(refused);
+  },
+  isRefusal: (error) => error?.message === refused,
+});
+
+// Keep all borrowed inputs through the original close, even on a broken
+// request pipe, excess output or deadline. No output reopens this attempt.
+async function exchange(executable, binding, loan, directories, expected) {
+  const end = performance.now() + budget;
+  const child = spawn(
+    executable,
+    [
+      "apply-closed-release",
+      "--profile",
+      binding.profileId,
+      "--profile-root",
+      binding.root,
+      "--profile-device",
+      binding.device,
+      "--profile-inode",
+      binding.inode,
+      "--expected-build",
+      expected.buildId,
+    ],
+    {
+      cwd: "/",
+      env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
+      stdio: [
+        "ignore",
+        "pipe",
+        "ignore",
+        "pipe",
+        loan.applicationFD,
+        loan.metadataFD,
+        directories.privateFD,
+        directories.recoveryFD,
+      ],
+    },
+  );
+  const closed = new Promise((resolve) => {
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  const reply = Buffer.alloc(512);
+  const request = child.stdio[3];
+  let length = 0;
+  let sent = false;
+  let exited = false;
+  let failed = false;
+  const fail = () => {
+    failed = true;
+  };
+  child.on("error", fail);
+  child.once("exit", (code, signal) => {
+    exited = true;
+    if (code !== 0 || signal !== null) fail();
+  });
+  child.stdout?.on("error", fail);
+  child.stdout?.on("data", (chunk) => {
+    if (!Buffer.isBuffer(chunk) || length + chunk.length > reply.length) {
+      fail();
+    } else if (!failed) {
+      length += chunk.copy(reply, length);
+    }
+  });
+  request?.on("error", fail);
+  child.once("spawn", () => {
+    try {
+      if (failed || !child.stdout || !request || performance.now() >= end)
+        throw new Error(unknown);
+      request.end(loan.frame, (error) => {
+        if (error) fail();
+        else sent = true;
+      });
+    } catch {
+      fail();
+      request?.destroy();
+    }
+  });
+  const deadline = setTimeout(
+    () => {
+      fail();
+      if (!exited) {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          // Only close, never a signal request, releases the borrowed handles.
+        }
+      }
+    },
+    Math.max(0, end - performance.now()),
+  );
+  const { code, signal } = await closed;
+  clearTimeout(deadline);
+  if (failed || !exited || !sent || performance.now() >= end)
+    throw new Error(unknown);
+  return readClosedUpdateResult(
+    child.stdout,
+    reply.subarray(0, length),
+    code,
+    signal,
+    expected,
+  );
+}
+
+// Internal to the trusted, bundled supervisor. The input selects an already
+// approved TARGET package. Never take a command, binary or profile from it.
+// The caller privately retains this attempt's backup locator before launch.
+// It is not proof of capture, permission to restore or a public result field.
+export async function prepareClosedUpdate(selection) {
+  let resources;
+  try {
+    resources = await captureClosedUpdateResources(selection);
+  } catch {
+    throw new Error(refused);
+  }
+  let spent = false;
+  return async function run(request, remember) {
+    if (spent) throw new Error("UPDATE_CLOSED_LAUNCH_SPENT");
+    spent = true;
+    let borrowed = false;
+    let result;
+    try {
+      result = await resources.withClosedUpdate(request, async (loan) => {
+        borrowed = true;
+        // Consume only the frozen serializer output, never the caller's
+        // mutable paths, expected identity or manifest after an await.
+        const {
+          selection: selected,
+          privateDirectory,
+          recoveryParent,
+        } = JSON.parse(loan.frame);
+        const { expected } = selected;
+        const artifact = loan.goCoreArtifact;
+        const measure = () =>
+          verification.verifyCoreExecutable(artifact, {
+            artifactRoot: path.join(resources.app, "Contents/Resources/app"),
+            build: artifact.build,
+            binary: artifact.binary,
+          });
+        return withClosedDirectories(
+          privateDirectory,
+          recoveryParent,
+          async (directories) => {
+            let profile;
+            try {
+              profile = qualifyClosedProfile();
+            } catch (error) {
+              if (error?.message === "UPDATE_CLOSED_PROFILE_REFUSED")
+                return null;
+              throw error;
+            }
+            try {
+              let executable;
+              try {
+                if (
+                  loan.goCoreBuild.buildId !== expected.buildId ||
+                  artifact.build.buildId !== expected.buildId ||
+                  artifact.binary.path !== "farol-backend" ||
+                  (await remember(loan.recoveryRoot)) !== true ||
+                  (await resources.verify()) !== true
+                )
+                  return null;
+                executable = measure();
+                directories.check();
+              } catch {
+                return null;
+              }
+              const current = profile.beforeSpawn();
+              if (current.state === "unknown") throw new Error(unknown);
+              if (current.state !== "qualified") return null;
+              const result = await exchange(
+                executable,
+                current.binding,
+                loan,
+                directories,
+                expected,
+              );
+              if (measure() !== executable) throw new Error(unknown);
+              return result;
+            } finally {
+              if (profile.close().state !== "closed") throw new Error(unknown);
+            }
+          },
+        ).catch((error) => {
+          if (error?.message === "UPDATE_CLOSED_DIRECTORIES_INVALID")
+            return null;
+          throw error;
+        });
+      });
+    } catch {
+      // After borrowing begins, only a fully unwound, known refusal (null)
+      // can report that no launch took place. Never downgrade loss of custody.
+      throw new Error(borrowed ? unknown : refused);
+    }
+    if (result === null) throw new Error(refused);
+    return result;
+  };
+}

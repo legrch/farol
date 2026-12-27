@@ -127,6 +127,18 @@ function closedUpdateTransport(selection, request) {
   };
 }
 
+// This narrower entry has no replacement or launch options. Never silently
+// drop an instruction intended for the existing supervised controller.
+export async function captureClosedUpdateResources(selection) {
+  const { expected } = plainRecord(selection, [
+    "appPath",
+    "artifactFile",
+    "expected",
+  ]);
+  plainRecord(expected, CLAIMS);
+  return captureSupervisedUpdateResources(selection);
+}
+
 function expectedClaims(value) {
   requireValue(
     value !== null &&
