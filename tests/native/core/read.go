@@ -106,7 +106,7 @@ func run() error {
 	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), access: access, revoke: *revoke, race: *race}
 	contract := workspacect.New(workspacesvc.New(access, native, clock{at: now}))
 	registry := connect.NewServer()
-	workspacerpc.Register(registry)
+	workspacerpc.New().Register(registry)
 	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
 	if err != nil {
 		return err

@@ -27,7 +27,7 @@ type Profile[T any] interface {
 // NativeRuntime registration still requires actual trusted selection producers.
 type Surface[T any] struct {
 	profile Profile[T]
-	budget  *budget.Budget
+	budget  *budget.Capability
 	mu      sync.Mutex
 	handles map[string]*Ingress
 }

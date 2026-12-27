@@ -1,17 +1,31 @@
 package workspace
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/netgex/rpc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -20,7 +34,7 @@ import (
 func opened(t *testing.T, interceptors ...connect.ServerInterceptor) map[string]rpc.Method {
 	t.Helper()
 	server := connect.NewServer(interceptors...)
-	Register(server)
+	New().Register(server)
 	var procedures []string
 	for spec := range server.Specs() {
 		procedures = append(procedures, spec.Procedure)
@@ -46,7 +60,7 @@ func typed(opened map[string]rpc.Method) connector.Typed {
 // tool of the MCP process stands on such a capability.
 func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 	server := connect.NewServer()
-	Register(server)
+	New().Register(server)
 	if registered := len(slices.Collect(server.Specs())); registered != workspaceMethods().Len() {
 		t.Fatalf("%d methods registered", registered)
 	}
@@ -84,7 +98,7 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 func TestTheListRefusesOneNameForTwoMethodsAndAnAbsentMethod(t *testing.T) {
 	const twin = "/farol.computer.v1.WorkspaceService/Twin"
 	server := connect.NewServer()
-	Register(server)
+	New().Register(server)
 	server.Register(connect.Method{Spec: connect.Spec{Procedure: twin, StreamType: connect.StreamTypeUnary, Schema: workspaceMethods().ByName("Read")}})
 	if opened, err := rpc.Bind(server, OuterName, computerv1connect.WorkspaceServiceReadProcedure, twin); opened != nil || err == nil || !strings.Contains(err.Error(), "computer.workspace.read") {
 		t.Error("one name for two methods", opened, err)
@@ -177,4 +191,85 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The read over the module's own service, with a workspace and an authority
+// that are doubles.
+type readWorkspace struct {
+	result  store.ReadResponse
+	err     error
+	calls   int
+	request store.ReadRequest
+}
+
+func (w *readWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+	w.calls++
+	w.request = r
+	if w.err != nil {
+		return nil, w.err
+	}
+	return &w.result, nil
+}
+
+func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error { return nil }
+
+func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+	raw, err := json.Marshal(value)
+	return fmt.Sprintf("%x", sha256.Sum256(raw)), err
+}
+
+// The service finds the policy at run time; a fixture that stops implementing it
+// must stop compiling.
+var _ store.ReadDiagnosticPolicy = (*readWorkspace)(nil)
+
+func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+	panic("not used")
+}
+
+func readContractFixture(t *testing.T) (*workspacect.Contract, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+	t.Helper()
+	now := time.Date(2026, 10, 2, 20, 0, 0, 0, time.UTC)
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
+	grant, err := authority.Derive(approval, authority.Admission{AuthorityID: "authority", Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ComputerID: "computer", ComputerGeneration: 17, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "workspace", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	if err != nil {
+		t.Fatal(err)
+	}
+	access := accessrepo.New()
+	access.PutApproval(approval)
+	access.PutParticipant(*participant)
+	native := &readWorkspace{result: store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
+	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
+	body := wire.ComputerReadRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "note.md"}
+	return contract, native, access, body
+}
+
+func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+type readWriter struct{ io.Writer }
+
+func (readWriter) Close() error { return nil }
+
+// only is the factory of a caller that has one contract.
+func only(contract *workspacect.Contract) workspacect.Factory[workspacect.ReadRequest] {
+	return func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
+}
+
+// seq names the n-th ordinary request on a test connection.
+func seq(n uint64) string {
+	return "desktop-call:00000000-0000-4000-8000-000000000001:" + strconv.FormatUint(n, 10)
 }

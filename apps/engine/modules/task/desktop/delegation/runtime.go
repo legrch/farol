@@ -266,7 +266,7 @@ func Compose(in Composition) (*Runtime, error) {
 		delivery = nil
 	}
 	providers := map[task.Provider]client.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(in.Provider)}
-	service, err := tasksvc.NewOwned(in.Route, binding.Pin(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
+	service, err := tasksvc.NewOwned(in.Route, binding.New(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
 	if err != nil {
 		return nil, RuntimeFailure(err)
 	}

@@ -25,7 +25,7 @@ func Catalogue(opened map[string]rpc.Method) func(workspacect.Factory[workspacec
 }
 
 // Catalogue names the workspaces under the lease of this operation.
-func (service) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (*computerv1.CatalogueResponse, error) {
+func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (*computerv1.CatalogueResponse, error) {
 	request := catalogueRequest(in)
 	contract, call, err := lease(ctx, request)
 	if err != nil {

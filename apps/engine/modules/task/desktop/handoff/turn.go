@@ -27,7 +27,7 @@ type Turns struct {
 	Fingerprint clientport.Fingerprint
 	Progress    clientport.ProgressFactory
 	// Budget keeps the provider inside the deadline its caller fixed.
-	Budget *budget.Budget
+	Budget *budget.Capability
 }
 
 var _ capability.HandoffBuild = Turns{}.Build
@@ -56,7 +56,7 @@ func (t Turns) Build(route repo.SelectedJournal, over clientport.ProfileClient, 
 type turn struct {
 	service *tasksvc.Service
 	client  Client
-	budget  *budget.Budget
+	budget  *budget.Capability
 }
 
 // Apply runs a change on the turn the caller named, or answers a stored one with
@@ -121,7 +121,7 @@ func (t turn) Steered(ctx context.Context, binding task.Binding, at task.Referen
 // inside may wait for Codex and hear of no Stop of this caller's connector.
 type patient struct {
 	capability.HandoffLifetime
-	budget *budget.Budget
+	budget *budget.Capability
 }
 
 func (p patient) Hold(ctx context.Context) (func(), error) {

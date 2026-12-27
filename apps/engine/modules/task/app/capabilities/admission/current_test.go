@@ -8,42 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type owner struct {
-	current *task.CurrentBinding
-	err     error
-	calls   int // callback invocations
-	repeat  bool
-}
-
-func (o *owner) WithCurrent(_ context.Context, f func(*task.CurrentBinding) error) error {
-	err := f(o.current)
-	if o.repeat {
-		_ = f(o.current)
-	}
-	if o.err != nil {
-		return o.err
-	}
-	return err
-}
-
-func selected() task.CurrentBinding {
-	return task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
-}
-
-func TestNewRefusesMissingOwnerAndInvalidSelection(t *testing.T) {
-	if _, err := New(nil, selected()); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal(err)
-	}
-	bad := selected()
-	bad.TaskEpoch = 0
-	if _, err := New(&owner{}, bad); !errors.Is(err, task.ErrInvalid) {
-		t.Fatal(err)
-	}
-	if c, err := New(&owner{}, selected()); err != nil || c == nil {
-		t.Fatal(c, err)
-	}
-}
-
 func TestWithCurrentDeliversACopyOfTheExactSelection(t *testing.T) {
 	cur := selected()
 	c, _ := New(&owner{current: &cur}, selected())
@@ -89,7 +53,7 @@ func TestWithCurrentRefusesNilInspectCancelledAndRepeatedCallback(t *testing.T) 
 	if err := c.WithCurrent(context.Background(), nil); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	var nilController *Controller
+	var nilController *Capability
 	if err := nilController.WithCurrent(context.Background(), func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}

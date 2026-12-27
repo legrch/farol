@@ -285,6 +285,8 @@ const migrationCodes = [
   "GO_CONTRACT_SERVICE",
   // ADR-0002: no folder of transports.
   "GO_TRANSPORT_ROOT",
+  // ADR-0004: one role file with the public type and New per package.
+  "GO_ROLE_FILE",
 ];
 const scopes = [
   "boot",
@@ -1988,6 +1990,69 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
     report("GO_BOOT_TEST", directory, "Boot has no test data");
 }
 
+// ADR-0004: a capability and a typed server are found by one path. The package
+// app/capabilities/<name> declares Capability and New in capability.go, the
+// package rpc/<service> declares Server, New and Server.Register in server.go.
+// Every other public method of the type has a file of its own beside it.
+function roleReports(sources, report) {
+  const packages = new Map();
+  for (const source of sources) {
+    const directory = path.posix.dirname(source.name);
+    const [, , layer, first, ...rest] = inEngine(directory).split("/");
+    let role;
+    if (layer === "app" && first === "capabilities" && rest.length === 1)
+      role = { file: "capability.go", type: "Capability", own: [] };
+    else if (layer === "rpc" && first && !rest.length)
+      role = { file: "server.go", type: "Server", own: ["Register"] };
+    else continue;
+    if (!packages.has(directory)) packages.set(directory, { role, files: [] });
+    packages.get(directory).files.push(source);
+  }
+  for (const [directory, { role, files }] of packages) {
+    const refuse = (file, detail) => report("GO_ROLE_FILE", file, detail);
+    let found = false;
+    for (const { name, tokens } of files) {
+      const { functions } = declarations(tokens);
+      const methods = functions
+        .filter(
+          (fn) =>
+            fn.receiver &&
+            /^\p{Lu}/u.test(fn.name) &&
+            receiverType(tokens, fn.receiver) === role.type,
+        )
+        .map((fn) => fn.name);
+      if (path.posix.basename(name) !== role.file) {
+        if (methods.length > 1)
+          refuse(name, `One file for each method: ${methods.join(", ")}`);
+        continue;
+      }
+      found = true;
+      if (!typeSpecs(tokens).some((spec) => spec.name === role.type))
+        refuse(name, `${role.file} declares no type ${role.type}`);
+      const constructs = functions.some(
+        (fn) =>
+          !fn.receiver &&
+          fn.name === "New" &&
+          tokens
+            .slice(...fn.results)
+            .some(
+              ({ value }, at, results) =>
+                value === "*" && results[at + 1]?.value === role.type,
+            ),
+      );
+      if (!constructs)
+        refuse(name, `${role.file} declares no New that returns *${role.type}`);
+      for (const own of role.own)
+        if (!methods.includes(own))
+          refuse(name, `${role.file} declares no ${role.type}.${own}`);
+      const others = methods.filter((method) => !role.own.includes(method));
+      if (others.length)
+        refuse(name, `Belongs in its own file: ${others.join(", ")}`);
+    }
+    if (!found) refuse(directory, `Missing ${role.file}`);
+  }
+}
+
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
@@ -2401,6 +2466,7 @@ export function checkGoArchitecture(root, options = {}) {
   for (const node of graph.keys()) visit(node);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
+  roleReports(sources, report);
   const result = enforce(root, reports, add, options.write ?? null);
   return {
     module: modulePath,

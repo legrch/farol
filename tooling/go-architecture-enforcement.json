@@ -235,7 +235,19 @@
       "task",
       "transport"
     ],
-    "GO_TRANSPORT_ROOT": ["transport"]
+    "GO_TRANSPORT_ROOT": ["transport"],
+    "GO_ROLE_FILE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ]
   },
   "exceptions": [],
   "baseline": [

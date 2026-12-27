@@ -53,7 +53,7 @@ type host struct {
 func served(t *testing.T, service *ledger.Service, chain ...connect.ServerInterceptor) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer(chain...)
-	Register(server, service)
+	New(service).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.OperationServiceReadProcedure,
 		chatv1connect.OperationServiceAcknowledgeProcedure, chatv1connect.OperationServiceRecoverProcedure)
 	if err != nil {

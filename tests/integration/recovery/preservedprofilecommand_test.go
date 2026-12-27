@@ -110,7 +110,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 // preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.New(), Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
 }
 
 func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
@@ -144,7 +144,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 }
 
 func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *chatcapability.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
-	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{}, archive.Policy{})
+	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{}, archive.New())
 }
 
 type preservedCommandInput struct {

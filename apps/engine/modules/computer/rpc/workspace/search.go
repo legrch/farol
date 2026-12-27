@@ -26,7 +26,7 @@ func Search(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.S
 }
 
 // Search searches one folder under the lease of this operation.
-func (service) Search(ctx context.Context, in *computerv1.SearchRequest) (*computerv1.SearchResponse, error) {
+func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*computerv1.SearchResponse, error) {
 	request := searchRequest(in)
 	contract, call, err := lease(ctx, request)
 	if err != nil {

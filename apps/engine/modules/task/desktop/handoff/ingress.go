@@ -62,7 +62,7 @@ type Config struct {
 	Tasks func() (Tasks, error)
 	// Owner opens the same lifetime for the owner's own methods, nil without them.
 	Owner  func() (Owned, error)
-	Budget *budget.Budget
+	Budget *budget.Capability
 	// Retire ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
 	Retire func(ctx context.Context, join func(context.Context) bool) error
@@ -75,7 +75,7 @@ type Ingress struct {
 	grants capability.HandoffGrants
 	tasks  func() (Tasks, error)
 	owned  func() (Owned, error)
-	budget *budget.Budget
+	budget *budget.Capability
 	retire func(context.Context, func(context.Context) bool) error
 
 	total, patience time.Duration

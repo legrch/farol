@@ -1,5 +1,3 @@
-// Package consent holds the account consent of a conversation: the explicit
-// approval and the model captured under it guard every Send's final disclosure.
 package consent
 
 import (
@@ -18,14 +16,6 @@ var (
 	errSelectionCrossed     = errors.New("chat_account_selection_crossed")
 	errConversationCrossed  = errors.New("chat_account_conversation_crossed")
 )
-
-// Capability is the consent mechanism of Chat. It holds only the account-scoped
-// model policy: no conversation, grant or capture, so any number of
-// conversations share one.
-type Capability struct{ models client.BrowserModels }
-
-// New serves captures from the given account-scoped model policy.
-func New(models client.BrowserModels) *Capability { return &Capability{models: models} }
 
 // Conversation uses the existing private explicit approval and Chat Send
 // capability. It grants no Computer access and constructs no read intent. The

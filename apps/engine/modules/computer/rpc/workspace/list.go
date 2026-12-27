@@ -25,7 +25,7 @@ func List(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.Lis
 }
 
 // List lists one folder under the lease of this operation.
-func (service) List(ctx context.Context, in *computerv1.ListRequest) (*computerv1.ListResponse, error) {
+func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv1.ListResponse, error) {
 	request := listRequest(in)
 	contract, call, err := lease(ctx, request)
 	if err != nil {

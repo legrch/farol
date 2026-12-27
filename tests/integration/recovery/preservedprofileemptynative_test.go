@@ -95,7 +95,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != handoff.Terminated {
 			t.Fatal("daily fixture lost original retired history")
 		}
-		if plan, err := (archivepolicy.Policy{}).Select(v.Plan.Selection, base); plan != nil || err == nil {
+		if plan, err := archivepolicy.New().Select(v.Plan.Selection, base); plan != nil || err == nil {
 			t.Fatal("ordinary nonempty policy started accepting empty observations")
 		}
 		for _, fault := range []string{"missing-head", "not-empty-chain", "missing-ack", "missing-terminal", "bad-exit", "ack-digest", "head-digest", "missing-retirement", "retirement-revision", "retirement-turns", "retirement-absent", "root", "results-root", "lifecycle-digest", "scope", "reuse-generation", "reuse-host", "reuse-child", "writes", "unknown"} {
@@ -149,7 +149,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 				case "unknown":
 					o.ResultsUnresolved = true
 				}
-				if p, err := (archivepolicy.Policy{}).SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{}); p != nil || err == nil {
+				if p, err := archivepolicy.New().SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{}); p != nil || err == nil {
 					t.Fatal("invalid retired selection admitted", fault, err)
 				}
 			})

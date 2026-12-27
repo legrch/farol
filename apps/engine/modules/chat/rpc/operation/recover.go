@@ -22,7 +22,7 @@ var recovering = invocation.Call[wire.ChatOperationRecover, *chatv1.OperationRec
 
 // Recover is asked once for the shared journal and once for the deep tests at
 // the start of the app. It answers what waits for delivery and sends nothing.
-func (s service) Recover(ctx context.Context, in *chatv1.OperationRecover) (*chatv1.OperationRecovered, error) {
+func (s *Server) Recover(ctx context.Context, in *chatv1.OperationRecover) (*chatv1.OperationRecovered, error) {
 	out := &chatv1.OperationRecovered{}
 	if in.GetDeep() {
 		answer, err := s.ledger.RecoverDeep(ctx, ledger.RecoverDeepCommand{})
