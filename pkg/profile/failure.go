@@ -13,6 +13,15 @@ const (
 	Unavailable    Code = "PROFILE_ROOT_UNAVAILABLE"
 	Unsupported    Code = "PROFILE_NATIVE_UNSUPPORTED"
 	CleanupUnknown Code = "PROFILE_CLEANUP_UNKNOWN"
+
+	// What opening a state directory's profile refuses. The desktop shows each
+	// by its code.
+	Storage      Code = "native_profile_storage_invalid"
+	Newer        Code = "FAROL_PROFILE_NEWER_THAN_BUILD"
+	PathRefused  Code = "PROFILE_PATH_REFUSED"
+	DiskFull     Code = "ENOSPC"
+	DiskQuota    Code = "EDQUOT"
+	DiskReadOnly Code = "EROFS"
 )
 
 // Failure contains no path or raw OS diagnostic. CleanupUnknown concerns
@@ -34,7 +43,7 @@ func classify(err error) error {
 	var failure *Failure
 	if errors.As(err, &failure) && failure != nil {
 		switch failure.Code {
-		case Invalid, Refused, Unavailable, Unsupported, CleanupUnknown:
+		case Invalid, Refused, Unavailable, Unsupported, CleanupUnknown, Storage, Newer, PathRefused, DiskFull, DiskQuota, DiskReadOnly:
 			return Fail(failure.Code)
 		}
 	}

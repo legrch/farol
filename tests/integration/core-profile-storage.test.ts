@@ -7,7 +7,9 @@ import {
   openNativeProfileStorage,
   openExistingNativeProfileStorage,
   refuseProfileNewerThanBuild,
+  recordedComputerId,
 } from "../../apps/desktop/bridge/storage.ts";
+import scenarios from "../../pkg/profile/testdata/scenarios.json";
 
 // Real disposable private filesystem only. These tests launch no Go backend,
 // browser or provider and do not establish journal retirement/reopen permission.
@@ -328,5 +330,88 @@ describe("early newer-profile probe on a real filesystem", () => {
     fs.mkdirSync(goCore, { mode: 0o700 });
     fs.symlinkSync(target, path.join(goCore, "profile.json"));
     expect(() => refuseProfileNewerThanBuild(root)).not.toThrow();
+  });
+});
+
+// The same table pkg/profile answers (open_test.go).
+type Step = {
+  op: string;
+  path?: string;
+  mode?: string;
+  content?: string;
+  from?: string;
+};
+function arrange(steps: readonly Step[]): { state: string; opened: string } {
+  let state = fixture();
+  let opened = "";
+  for (const step of steps) {
+    const target = path.join(state, step.path ?? "");
+    const mode = parseInt(step.mode ?? "700", 8);
+    if (step.op === "open")
+      opened = openNativeProfileStorage(state, "computer").profileId;
+    else if (step.op === "dir") fs.mkdirSync(target, { mode });
+    else if (step.op === "file") {
+      fs.writeFileSync(target, step.content ?? "", { mode });
+      fs.chmodSync(target, mode);
+    } else if (step.op === "chmod") fs.chmodSync(target, mode);
+    else if (step.op === "remove")
+      fs.rmSync(target, { recursive: true, force: true });
+    else if (step.op === "hardlink")
+      fs.linkSync(path.join(state, step.from!), target);
+    else if (step.op === "link") {
+      let outside = fixture();
+      if (/\.(json|lock)$/u.test(target)) {
+        outside = path.join(outside, "target");
+        fs.writeFileSync(outside, '{"computerId":"computer"}', { mode: 0o600 });
+      }
+      fs.symlinkSync(outside, target);
+    } else if (step.op === "linked-state") {
+      const link = path.join(fixture(), "state");
+      fs.symlinkSync(state, link);
+      state = link;
+    } else throw new Error(step.op);
+  }
+  return { state, opened };
+}
+function tree(root: string): unknown {
+  return ["", ...(fs.readdirSync(root, { recursive: true }) as string[])]
+    .sort()
+    .map((name) => {
+      const entry = path.join(root, name);
+      const stat = fs.lstatSync(entry);
+      return [name, stat.mode, stat.isFile() ? fs.readFileSync(entry) : null];
+    });
+}
+describe("shared profile scenarios", () => {
+  it.each(scenarios as unknown as Record<string, any>[])("$name", (s) => {
+    const { state, opened } = arrange(s.setup);
+    const real = fs.realpathSync(state);
+    const before = tree(real);
+    if (s.call === "recorded") {
+      expect(recordedComputerId(state) ?? "").toBe(s.recorded);
+    } else {
+      const open =
+        s.call === "existing"
+          ? openExistingNativeProfileStorage
+          : openNativeProfileStorage;
+      if (s.refusal) {
+        // A missing entry is a plain file system error here.
+        expect(() => open(state, s.computer)).toThrow(
+          s.refusal === "native_profile_storage_invalid"
+            ? /native_profile_storage_invalid|ENOENT|ENOTDIR|ELOOP|JSON/u
+            : s.refusal,
+        );
+        expect(tree(real)).toEqual(before);
+        return;
+      }
+      const got = open(state, s.computer);
+      expect(got.storeMode).toBe(s.create ? "create" : "open");
+      expect(got.settingsMutations).toBe(s.mutations ?? false);
+      if (s.profile !== "new")
+        expect(got.profileId).toBe(s.profile === "same" ? opened : s.profile);
+    }
+    if (s.untouched) expect(tree(real)).toEqual(before);
+    for (const gone of s.gone ?? [])
+      expect(fs.existsSync(path.join(state, gone))).toBe(false);
   });
 });
