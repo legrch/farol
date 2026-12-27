@@ -55,7 +55,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	build := release.Build{Version: cmd.Running.Version, BuildID: cmd.Running.BuildID, Digest: source.Digest}
 	owners := func() (updater.ClosedOwnership, bool) {
 		held, err := o.Owner.OfflineOwnership(ctx, cmd.Root, cmd.Slot)
-		return held, err == nil && ctx.Err() == nil && held.Engine == updater.EngineAbsent && held.ProfileHeld && held.PromotionHeld && held.SlotHeld
+		return held, err == nil && ctx.Err() == nil && held.ProfileHeld && held.PromotionHeld && held.SlotHeld
 	}
 	if _, ok := owners(); !ok {
 		return nil, unknown
@@ -105,7 +105,10 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 		}
 		return o.Owner.ObserveOffline(ctx, release.HelperSelfIdentity{})
 	}
-	if vacant != nil && (!vacant() || !current()) {
+	if vacant != nil && !vacant() {
+		return nil, delivery.Refuse(delivery.OperationPending)
+	}
+	if !current() {
 		return nil, unknown
 	}
 	first, err := observe()
@@ -136,7 +139,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	if vacant != nil && (prior.pending != "" || prior.ready.Digest != "" || prior.back != "" || !vacant() || !current()) {
 		return nil, unknown
 	}
-	if !session.MaySettleLocally(held) || !last.Confirms(first) {
+	if !last.Confirms(first) || !session.MaySettleLocally(held, last) {
 		return nil, unknown
 	}
 	// The package archive and the profile can both be changed by startup
@@ -176,7 +179,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	if _, ok := owners(); !ok || !current() {
 		return nil, unknown
 	}
-	if !session.AdmitClosure(release.HelperSelfIdentity{}, first, after) {
+	if !session.AdmitClosure(after) {
 		return nil, unknown
 	}
 	admitted = true

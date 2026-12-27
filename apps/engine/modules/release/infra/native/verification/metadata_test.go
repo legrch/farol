@@ -36,7 +36,7 @@ func TestHeldArtifact(t *testing.T) {
 	}
 	t.Run("valid and closed", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m, sum(raw))
+		h, err := holdArtifact(t.Context(), p, m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestHeldArtifact(t *testing.T) {
 		"oversize":            []byte(strings.Repeat("x", 65537)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if h, err := holdArtifact(t.Context(), fixture(t, data), m, sum(data)); err == nil {
+			if h, err := holdArtifact(t.Context(), fixture(t, data), m); err == nil {
 				h.close()
 				t.Fatal("accepted invalid metadata")
 			}
@@ -67,7 +67,7 @@ func TestHeldArtifact(t *testing.T) {
 	}
 	t.Run("replacement and sticky failure", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m, sum(raw))
+		h, err := holdArtifact(t.Context(), p, m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestHeldArtifact(t *testing.T) {
 	})
 	t.Run("changed contents", func(t *testing.T) {
 		p := fixture(t, raw)
-		h, err := holdArtifact(t.Context(), p, m, sum(raw))
+		h, err := holdArtifact(t.Context(), p, m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,13 +107,13 @@ func TestHeldArtifact(t *testing.T) {
 		if err := os.Chmod(p, 0666); err != nil {
 			t.Fatal(err)
 		}
-		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m); err == nil {
 			h.close()
 			t.Fatal("accepted writable file")
 		}
 		os.Chmod(p, 0600)
 		os.Chmod(filepath.Dir(p), 0777)
-		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m); err == nil {
 			h.close()
 			t.Fatal("accepted writable parent")
 		}
@@ -127,7 +127,7 @@ func TestHeldArtifact(t *testing.T) {
 		if err := os.Symlink(original, p); err != nil {
 			t.Fatal(err)
 		}
-		if h, err := holdArtifact(t.Context(), p, m, sum(raw)); err == nil {
+		if h, err := holdArtifact(t.Context(), p, m); err == nil {
 			h.close()
 			t.Fatal("accepted symlink")
 		}

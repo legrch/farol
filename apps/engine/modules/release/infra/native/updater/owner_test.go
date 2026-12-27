@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -404,8 +405,12 @@ func TestOwnedSenderSurvivesInitiatorExit(t *testing.T) {
 		}
 		access := fixtureClaim(t, profilePath, "access")
 		members := fixtureClaim(t, profilePath, "members")
+		helper := mode
+		if mode == "killed" {
+			helper = "ok"
+		}
 		cmd := exec.Command(os.Args[0], "-test.run=^TestOwnedSender$")
-		cmd.Env = append(os.Environ(), "FAROL_TEST_OWNED_SENDER_CHILD="+mode)
+		cmd.Env = append(os.Environ(), "FAROL_TEST_OWNED_SENDER_CHILD="+helper)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		sender := OwnedSender{Promotion: promotion, Slot: slot, Start: func(active context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
 			return startWithProfile(active, access, members, files, func(inherited []*os.File) (release.HelperSelfIdentity, error) {
@@ -428,13 +433,17 @@ func TestOwnedSenderSurvivesInitiatorExit(t *testing.T) {
 				}
 				return []byte("continue"), nil
 			})
-		if mode != "ok" || err != nil {
+		if helper != "ok" || err != nil {
 			t.Fatalf("exchange: %v", err)
+		}
+		if mode == "killed" {
+			_ = unix.Kill(os.Getpid(), unix.SIGKILL)
+			select {}
 		}
 		// Simulate the initiator disappearing without closing or unlocking owners.
 		os.Exit(0)
 	}
-	for _, mode := range []string{"ok", "lost"} {
+	for _, mode := range []string{"ok", "lost", "killed"} {
 		t.Run(mode, func(t *testing.T) {
 			profile, slot := t.TempDir(), t.TempDir()
 			if err := errors.Join(os.Chmod(profile, 0700), os.Chmod(slot, 0700)); err != nil {
@@ -465,7 +474,8 @@ func TestOwnedSenderSurvivesInitiatorExit(t *testing.T) {
 			}
 			childInput.Close()
 			childOutput.Close()
-			if err := cmd.Wait(); err != nil {
+			err = cmd.Wait()
+			if state := cmd.ProcessState.Sys().(syscall.WaitStatus); mode == "killed" && state.Signal() != unix.SIGKILL || mode != "killed" && err != nil {
 				t.Fatal(err)
 			}
 			if err := output.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -911,7 +921,7 @@ func TestIdentificationFailureKeepsTheOriginalWaiter(t *testing.T) {
 		original.exit.state = &childExitState{done: exit}
 		finished := make(chan error, 1)
 		go func() {
-			finished <- i.hold(ctx, parents, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+			finished <- i.hold(ctx, parents, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 				o.local.drain = drain
 				id, err := o.LeaseIdentity(ctx)
 				if err != nil {

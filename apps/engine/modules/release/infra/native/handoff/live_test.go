@@ -30,13 +30,13 @@ func TestLiveRecordDeterministicStrictFields(t *testing.T) {
 func TestLiveRecordDeterministicOriginalMarker(t *testing.T) {
 	for _, boot := range []string{"null", "0", "1792000000000"} {
 		wire := fmt.Sprintf(`{"schema":1,"pid":42,"startedAt":"2026-10-18T00:00:00.000Z","bootTime":%s,"processStart":"birth"}`, boot)
-		if at, err := liveMarker([]byte(wire), 42, "birth"); err != nil || at != "2026-10-18T00:00:00.000Z" {
+		if at, _, err := liveMarker([]byte(wire), 42, "birth"); err != nil || at != "2026-10-18T00:00:00.000Z" {
 			t.Fatal("original producer refused", wire, err)
 		}
-		if _, err := liveMarker([]byte(wire), 43, "birth"); err != errRunMarkerMismatch {
+		if _, _, err := liveMarker([]byte(wire), 43, "birth"); err != errRunMarkerMismatch {
 			t.Fatal("crossed process refusal changed", err)
 		}
-		if _, err := liveMarker([]byte(wire), 42, "other"); err != errRunMarkerMismatch {
+		if _, _, err := liveMarker([]byte(wire), 42, "other"); err != errRunMarkerMismatch {
 			t.Fatal("crossed birth refusal changed", err)
 		}
 	}
@@ -49,17 +49,17 @@ func TestLiveRecordDeterministicProducerSchema(t *testing.T) {
 		return []byte(fmt.Sprintf(`{"schema":1,"pid":42,"startedAt":%q,"bootTime":%s,"processStart":"birth"}`, at, boot))
 	}
 	for _, boot := range []string{`{}`, `[]`, `true`, `"0"`, `-1`, `0.25`, `9007199254740992`, `1e20`} {
-		if _, err := liveMarker(wire("2026-10-18T00:00:00.000Z", boot), 42, "birth"); err != errRunMarkerMismatch {
+		if _, _, err := liveMarker(wire("2026-10-18T00:00:00.000Z", boot), 42, "birth"); err != errRunMarkerMismatch {
 			t.Error("malformed producer boot time accepted", boot, err)
 		}
 	}
 	for _, at := range []string{"2026-10-18T00:00:00Z", "2026-10-18T00:00:00.00Z", "2026-10-18T00:00:00.0000Z", "2026-10-18T00:00:00.000+00:00", "2026-02-30T00:00:00.000Z"} {
-		if _, err := liveMarker(wire(at, "null"), 42, "birth"); err != errRunMarkerMismatch {
+		if _, _, err := liveMarker(wire(at, "null"), 42, "birth"); err != errRunMarkerMismatch {
 			t.Error("noncanonical producer timestamp accepted", at, err)
 		}
 	}
 	for _, boot := range []string{"null", "0", "-0", "0.0", "1e3", "1792000000000", "9007199254740991"} {
-		if at, err := liveMarker(wire("2026-10-18T00:00:00.000Z", boot), 42, "birth"); err != nil || at != "2026-10-18T00:00:00.000Z" {
+		if at, _, err := liveMarker(wire("2026-10-18T00:00:00.000Z", boot), 42, "birth"); err != nil || at != "2026-10-18T00:00:00.000Z" {
 			t.Error("valid producer values refused", boot, err)
 		}
 	}
@@ -433,10 +433,10 @@ func TestLiveRecordKnowsItsWriterAfterAZoneChange(t *testing.T) {
 	}
 	recorded := started.In(time.FixedZone("", written)).Format(layout)
 	wire := []byte(fmt.Sprintf(`{"schema":1,"pid":42,"startedAt":"2026-12-20T11:42:07.512Z","bootTime":null,"processStart":%q}`, recorded))
-	if _, err := liveMarker(wire, 42, started.In(time.Local).Format(layout)); err != nil {
+	if _, _, err := liveMarker(wire, 42, started.In(time.Local).Format(layout)); err != nil {
 		t.Fatal("the writer was refused", err)
 	}
-	if _, err := liveMarker(wire, 42, started.Add(time.Second).In(time.Local).Format(layout)); err != errRunMarkerMismatch {
+	if _, _, err := liveMarker(wire, 42, started.Add(time.Second).In(time.Local).Format(layout)); err != errRunMarkerMismatch {
 		t.Fatal("another process was accepted", err)
 	}
 }
@@ -513,5 +513,51 @@ func TestLiveClosure(t *testing.T) {
 			}
 			f.assertCustody()
 		})
+	}
+}
+
+// Running only reads: whom the marker names and which receipt was there before.
+func TestRunningNamesTheMarkedDesktop(t *testing.T) {
+	marker := `{"schema":1,"pid":42,"startedAt":"2026-10-18T00:00:00.000Z","bootTime":null,"processStart":"birth"}`
+	for _, tc := range []struct {
+		name, marker string
+		quit         bool
+		mode         os.FileMode
+		pid          int
+		receipt      string
+		refused      bool
+	}{
+		{name: "closed", quit: true, mode: 0600},
+		{name: "running", marker: marker, quit: true, mode: 0600, pid: 42, receipt: digest(goodQuit)},
+		{name: "first run", marker: marker, mode: 0600, pid: 42},
+		{name: "no process", marker: `{"schema":1,"pid":1}`, mode: 0600, refused: true},
+		{name: "no JSON", marker: `running`, mode: 0600, refused: true},
+		{name: "open to others", marker: marker, mode: 0644, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			if !tc.quit {
+				if err := os.Remove(filepath.Join(f.statePath, "last-quit.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.marker != "" {
+				if err := os.WriteFile(filepath.Join(f.statePath, "running.json"), []byte(tc.marker), tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pid, receipt, err := Running(t.Context(), f.state)
+			if pid != tc.pid || receipt != tc.receipt || (err != nil) != tc.refused {
+				t.Fatal(pid, receipt, err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if _, _, err := Running(ctx, f.state); err == nil {
+				t.Fatal("cancelled read accepted")
+			}
+		})
+	}
+	if _, _, err := Running(t.Context(), nil); err == nil {
+		t.Fatal("read without a profile")
 	}
 }

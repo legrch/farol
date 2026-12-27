@@ -2,8 +2,10 @@ package updater
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
@@ -21,6 +23,11 @@ func fail(uncertain bool, causes ...error) error {
 // join is nil without a non-nil cause, otherwise fail.
 func join(uncertain bool, causes ...error) error {
 	return updaterdomain.Join(interrupted, uncertain, causes...)
+}
+
+// coded puts the word that the caller hears before the updater's own failure.
+func coded(code delivery.Code, causes ...error) error {
+	return errors.Join(delivery.Refuse(code), fail(false, causes...))
 }
 
 // bound enforces the fixed absolute bound even when a context's timer or Err

@@ -1,45 +1,67 @@
 package input
 
 import (
+	"encoding/json"
+	"maps"
+	"path/filepath"
+	"slices"
 	"unicode/utf8"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// DecodeClosedUpdate admits the launcher's one bounded frame. Preserve the
-// actual embedded records, including whitespace. The received descriptors,
-// source installation and site must still be checked by the owner.
-func DecodeClosedUpdate(raw []byte, buildID string) (updater.Installation, error) {
-	var zero updater.Installation
+// DecodeInstallation admits the request file of a closed update, which this very
+// build has to be the target of. A failure is a *delivery.Failure whose code says
+// nothing of the content. No lock, process, profile or permission can be named
+// here: an unknown or repeated member refuses the whole request.
+func DecodeInstallation(raw []byte, buildID string) (updater.Installation, error) {
+	var zero, i updater.Installation
+	invalid := delivery.Refuse(delivery.ArgumentsInvalid)
 	if len(raw) == 0 || len(raw) > updater.InstallationLimit || !utf8.Valid(raw) || !safeEscapes(raw) {
-		return zero, errInput
+		return zero, invalid
 	}
-	root, ok := object(raw, []string{"schema", "selection", "expectedSource", "archivePath", "manifest", "privateDirectory", "recoveryParent", "recoveryId", "profileMarkerSha256"}, nil)
-	var schema string
+	root, ok := object(raw, []string{"artifactFile", "appPath", "expected", "expectedSource", "archivePath", "manifest", "recoveryParent"}, []string{"replaceReady"})
+	if !ok {
+		return zero, invalid
+	}
+	if _, named := root["replaceReady"]; named {
+		return zero, delivery.Refuse(delivery.ReplaceReadyUnsupported)
+	}
 	var source release.HelperBuild
-	var i updater.Installation
-	if !ok || !texts(root, map[string]*string{
-		"profileMarkerSha256": &i.ProfileMarkerSHA256,
-		"schema":              &schema, "recoveryId": &i.RecoveryID, "archivePath": &i.ArchivePath, "privateDirectory": &i.PrivateDirectory, "recoveryParent": &i.RecoveryParent,
-	}) || schema != "farol.closed-update/1" || !updater.ID(i.RecoveryID) || !build(root["expectedSource"], &source) {
-		return zero, errInput
+	expected, ok := object(root["expected"], []string{"version", "buildVersion", "buildId", "sourceCommit", "sourceTreeDigest", "artifactSha256"}, nil)
+	a := &i.Approved
+	a.Channel = selection.OwnerBeta
+	if !ok || !build(root["expectedSource"], &source) ||
+		!texts(root, map[string]*string{"artifactFile": &i.ArtifactFile, "appPath": &i.AppPath, "archivePath": &i.ArchivePath, "recoveryParent": &i.RecoveryParent}) ||
+		!texts(expected, map[string]*string{"version": &a.Version, "buildVersion": &a.BuildVersion, "buildId": &a.BuildID, "sourceCommit": &a.SourceCommit, "sourceTreeDigest": &a.SourceTreeDigest, "artifactSha256": &a.Artifact}) ||
+		!profile.ValidPath(i.AppPath) || filepath.Base(i.AppPath) != verification.App || !profile.ValidPath(i.ArtifactFile) || filepath.Base(i.ArtifactFile) != verification.Artifact ||
+		!profile.ValidPath(i.ArchivePath) || !profile.ValidPath(i.RecoveryParent) {
+		return zero, invalid
 	}
-	if !profile.ValidPath(i.ArchivePath) || !profile.ValidPath(i.PrivateDirectory) || !profile.ValidPath(i.RecoveryParent) ||
-		i.PrivateDirectory == i.RecoveryParent || i.ArchivePath == i.PrivateDirectory || i.ArchivePath == i.RecoveryParent {
-		return zero, errInput
-	}
-	p, err := DecodePackageSelection(root["selection"], root["manifest"], buildID)
-	if err != nil {
-		return zero, errInput
-	}
-	i.Source = release.Build{Version: source.Version, BuildID: source.BuildID, Digest: source.Digest}
-	i.Target = release.Build{Version: p.Approved.Version, BuildID: p.Approved.BuildID, Digest: p.Approved.Artifact}
-	if !i.Advances(buildID) {
-		return zero, errInput
-	}
-	i.Selection = string(root["selection"])
 	i.Manifest = root["manifest"]
+	m, ok := selection.ReadPublished(i.Manifest, signature.Pinned())
+	if !ok || m.TeamID != "" {
+		return zero, delivery.Refuse(delivery.ManifestInvalid)
+	}
+	// The admitted manifest is flat. Its already validated field set rejects
+	// repeated names, including escaped spellings.
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(i.Manifest, &keys) != nil {
+		return zero, delivery.Refuse(delivery.ManifestInvalid)
+	}
+	if _, ok := object(i.Manifest, slices.Collect(maps.Keys(keys)), nil); !ok {
+		return zero, delivery.Refuse(delivery.ManifestInvalid)
+	}
+	i.Source = release.Build(source)
+	i.Target = release.Build{Version: a.Version, BuildID: a.BuildID, Digest: a.Artifact}
+	if _, ok := selection.ReadSupervised(i.Manifest, i.Approved, signature.Pinned()); !ok || !i.Advances(buildID) {
+		return zero, delivery.Refuse(delivery.IdentitiesInvalid)
+	}
 	return i, nil
 }

@@ -588,4 +588,8 @@ export const unknownCodes = [
   "EXECUTION_FENCE_UNCONFIRMED",
   "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED",
   "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
+  // An update from outside the application: the desktop or the helper may still
+  // be at work.
+  "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
+  "UPDATE_PREDECESSOR_EXIT_UNCONFIRMED",
 ] as const;

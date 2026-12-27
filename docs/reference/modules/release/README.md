@@ -11,6 +11,12 @@ Native capabilities of this module are selected by Go-aware desktop builds:
   and holds the original helper's lifetime after Electron Quit. It has no
   update, journal or promotion-lease authority. Electron remains the
   predecessor; private metadata/ACK fd7/8 do not replace helper fd3/4/5/6.
+- the replacement from outside the app (`apply-closed-release`). A maintainer runs
+  it from the package that is to be installed, with Farol open or closed. The order
+  of its steps is `domain/updater/closed.go`; what it does and answers is in
+  [Prepared external transition](../../../installed-update-runtime.md#prepared-external-transition).
+  The JavaScript entry `tooling/supervised-update.mjs` (the supervised route below)
+  is still present and leaves after a first real replacement on a Mac.
 
 In the installed app the Go
 [state machine](#updater-state-machine) in `domain/update` and its owner,

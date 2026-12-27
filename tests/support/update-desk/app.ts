@@ -191,7 +191,7 @@ async function run() {
   await startDesktop(
     base,
     done,
-    { ready: none, dispose: none } as never,
+    { hold: none, ready: none, dispose: none },
     () => true,
   );
   await done.installedUpdates.initialize();

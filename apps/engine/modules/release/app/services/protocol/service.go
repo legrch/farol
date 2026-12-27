@@ -410,6 +410,17 @@ func (b bound) ConfirmClosed(ctx context.Context, ack []byte) ([]byte, error) {
 	return result.Continuation, nil
 }
 
+func (b bound) Refused(ctx context.Context, ack []byte) (string, error) {
+	if err := b.service.ready(ctx); err != nil {
+		return "", err
+	}
+	codec, ok := b.service.codec.(liveCodec)
+	if !ok || len(ack) == 0 || len(ack) > 4096 {
+		return "", internal()
+	}
+	return b.service.refusal(ctx, codec, ack)
+}
+
 func (b bound) Terminal(ctx context.Context, data []byte) (updaterdomain.Outcome, error) {
 	if err := b.service.ready(ctx); err != nil {
 		return updaterdomain.Outcome{}, err
@@ -467,18 +478,27 @@ func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*Con
 	if bytes.Equal(waiting.Frame, query.Frame) {
 		return &ConfirmLiveResult{}, nil
 	}
-	code, err := codec.HandoffError(append([]byte(nil), query.Frame...))
-	if err != nil || !validCode(code) {
-		return nil, failure("handoff_identity")
-	}
-	refused, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: Refused, Code: &code})
+	code, err := s.refusal(ctx, codec, query.Frame)
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(refused.Frame, query.Frame) {
-		return nil, failure("handoff_identity")
-	}
 	return &ConfirmLiveResult{Code: code}, nil
+}
+
+// refusal is the code of a frame that refuses exactly this request.
+func (s *Service) refusal(ctx context.Context, codec liveCodec, frame []byte) (string, error) {
+	code, err := codec.HandoffError(append([]byte(nil), frame...))
+	if err != nil || !validCode(code) {
+		return "", failure("handoff_identity")
+	}
+	refused, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: Refused, Code: &code})
+	if err != nil {
+		return "", err
+	}
+	if !bytes.Equal(refused.Frame, frame) {
+		return "", failure("handoff_identity")
+	}
+	return code, nil
 }
 
 func (b bound) ConfirmLive(ctx context.Context, ack []byte) (string, error) {

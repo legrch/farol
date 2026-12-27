@@ -398,6 +398,12 @@ func TestHandoffErrorReadsOneRefusal(t *testing.T) {
 	if got, err := codec.HandoffError(refused); err != nil || got != code {
 		t.Fatal(got, err)
 	}
+	closed, err := codec.Handoff(client.HelperHandoffFrame{Schema: "fixture", Phase: "refused", Error: &code, Correlation: client.HelperCorrelation{
+		OperationID: "fixture", Predecessor: &release.HelperPredecessor{Kind: "confirmed_closed"}, LeaseIdentity: &release.HelperIdentity{Device: "1", Inode: "2"},
+	}})
+	if got, e := codec.HandoffError(closed); err != nil || e != nil || got != code {
+		t.Fatal("refusal of a closed request", got, err, e)
+	}
 	for name, data := range map[string][]byte{
 		"empty": nil, "waiting": frame("waiting_for_exit", nil), "cut": refused[:len(refused)/2], "twice": append(bytes.Clone(refused), refused...),
 		"number":        bytes.Replace(refused, []byte(`"process_identity"`), []byte("7"), 1),

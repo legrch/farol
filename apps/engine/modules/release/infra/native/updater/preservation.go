@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
@@ -153,7 +154,7 @@ func (b *Backup) Preserve(ctx context.Context, root, slot string, source release
 		Applications: l.applications, Application: s.app, Profile: s.profile, Parent: s.parent, Mutation: s.mutation, Source: source, Proof: proof, Observe: confirm,
 	}, s.recoveryID)
 	if err != nil || s.pair == nil {
-		return errors.Join(fail(true), err)
+		return unsaved(err)
 	}
 	last, err := o.Source(active, source)
 	if err != nil || last != first || active.Err() != nil {
@@ -190,16 +191,8 @@ func (b *Backup) Observe(ctx context.Context, child release.HelperSelfIdentity) 
 	if err != nil {
 		return zero, fail(true, err)
 	}
-	now, ok := (Clock{}).Milliseconds()
-	if !ok {
-		return zero, fail(true)
-	}
-	grant := updater.TaskGrant{NowMS: now, ExpiresMS: expiry}
-	if !grant.Expired() {
-		count, newest, err := handoff.LegacyTasks(active, l.state)
-		if err != nil || !grant.Clear(count, newest) {
-			return zero, fail(true, err)
-		}
+	if err := grantEnded(active, l.state, expiry); err != nil {
+		return zero, fail(true, err)
 	}
 	proof, err := s.owner.ObserveOffline(active, child)
 	if err != nil {
@@ -287,7 +280,7 @@ func (b *Backup) RecoveryID() string {
 	}
 	s := b.state
 	if s.closed || s.failed || !updater.ID(s.recoveryID) ||
-		!s.pair.HoldsRoot(s.parent, "farol-closed-pair-"+s.recoveryID) {
+		!s.pair.HoldsRoot(s.parent, updater.PairPrefix+s.recoveryID) {
 		return ""
 	}
 	return s.recoveryID
@@ -311,4 +304,12 @@ func (b *Backup) ProfileDigest() string {
 		return ""
 	}
 	return b.state.pair.ProfileDigest()
+}
+
+// unsaved is a capture that failed. It stays uncertain, and a full disk is named.
+func unsaved(err error) error {
+	if full(err) {
+		return errors.Join(delivery.Refuse(delivery.NoRoom), fail(true), err)
+	}
+	return errors.Join(fail(true), err)
 }

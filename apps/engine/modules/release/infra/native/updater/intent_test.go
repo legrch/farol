@@ -10,7 +10,7 @@ import (
 )
 
 // Both descriptors refer to disposable directories. No installed slot or profile is opened.
-func vacantDirectories(t *testing.T) (*os.File, *os.File) {
+func vacantDirectories(t *testing.T) (state, update, applications *os.File) {
 	t.Helper()
 	open := func() *os.File {
 		dir := t.TempDir()
@@ -24,37 +24,34 @@ func vacantDirectories(t *testing.T) (*os.File, *os.File) {
 		t.Cleanup(func() { _ = f.Close() })
 		return f
 	}
-	return open(), open()
+	return open(), open(), open()
 }
 
 func TestCheckVacantPreservesExistingIntent(t *testing.T) {
 	for _, entry := range []struct {
-		name string
-		slot bool
+		name, place string
 	}{
-		{"ready.json", false},
-		{"restore-pending.json", false},
-		{"download-pending.json", false},
-		{"package-cleanup-pending.json", false},
-		{".ready-exchange", false},
-		{".retiring-interrupted", false},
-		{".retiring-record-", false},
-		{".retiring-record-unrecognized", false},
-		{"Farol.app.repair.json", true},
-		{".farol-closed-repair.json", true},
+		{"ready.json", "update"},
+		{"restore-pending.json", "update"},
+		{"download-pending.json", "update"},
+		{"package-cleanup-pending.json", "update"},
+		{".ready-exchange", "update"},
+		{".retiring-interrupted", "update"},
+		{".retiring-record-", "update"},
+		{".retiring-record-unrecognized", "update"},
+		{"Farol.app.repair.json", "applications"},
+		{".farol-closed-repair.json", "applications"},
+		{"installed-replacement.pending", "state"},
 	} {
 		for _, kind := range []string{"file", "directory", "dangling"} {
 			t.Run(entry.name+"/"+kind, func(t *testing.T) {
-				update, applications := vacantDirectories(t)
+				state, update, applications := vacantDirectories(t)
 				ctx := context.Background()
-				if err := checkVacant(ctx, update, applications); err != nil {
+				if err := checkVacant(ctx, state, update, applications); err != nil {
 					t.Fatal(err)
 				}
 				// Reuse the same descriptors after a successful scan, including at EOF.
-				parent := update
-				if entry.slot {
-					parent = applications
-				}
+				parent := map[string]*os.File{"state": state, "update": update, "applications": applications}[entry.place]
 				path := filepath.Join(parent.Name(), entry.name)
 				var err error
 				switch kind {
@@ -72,7 +69,7 @@ func TestCheckVacantPreservesExistingIntent(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := checkVacant(ctx, update, applications); err == nil {
+				if err := checkVacant(ctx, state, update, applications); err == nil {
 					t.Fatal("late intent accepted")
 				}
 				after, err := os.Lstat(path)
@@ -99,25 +96,25 @@ func TestCheckVacantPreservesExistingIntent(t *testing.T) {
 }
 
 func TestCheckVacantRequiresPrivateUpdateAndActiveContext(t *testing.T) {
-	update, applications := vacantDirectories(t)
+	state, update, applications := vacantDirectories(t)
 	receipt := filepath.Join(update.Name(), "last-update.json")
 	if err := os.WriteFile(receipt, []byte("settled"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := checkVacant(ctx, update, applications); err != nil {
+	if err := checkVacant(ctx, state, update, applications); err != nil {
 		t.Fatal(err)
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := checkVacant(canceled, update, applications); err == nil {
+	if err := checkVacant(canceled, state, update, applications); err == nil {
 		t.Fatal("canceled inspection accepted")
 	}
 	for _, mode := range []os.FileMode{0750, 0701} {
 		if err := os.Chmod(update.Name(), mode); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkVacant(ctx, update, applications); err == nil {
+		if err := checkVacant(ctx, state, update, applications); err == nil {
 			t.Fatalf("update directory with mode %o accepted", mode)
 		}
 	}

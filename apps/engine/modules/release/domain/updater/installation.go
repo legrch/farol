@@ -7,18 +7,35 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
-// Installation describes one explicitly selected update. No input carries
-// an admission, an Engine observation or the right to choose a profile.
+// Installation is one explicitly selected update. It names files and builds only:
+// the home, the profile, the slot and the state of any lock are measured.
 type Installation struct {
-	Source, Target                                release.Build
-	ArchivePath, PrivateDirectory, RecoveryParent string
-	Selection, RecoveryID                         string
-	// ProfileMarkerSHA256 records the launcher's observation for the owner to verify.
-	ProfileMarkerSHA256 string
-	Manifest            []byte
+	Source, Target              release.Build
+	AppPath, ArtifactFile       string
+	ArchivePath, RecoveryParent string
+	Approved                    selection.Running
+	Manifest                    []byte
 }
 
-const InstallationLimit = 65536
+const (
+	// InstallationLimit bounds the request file.
+	InstallationLimit = 32768
+	// PairPrefix and the recovery ID name the saved pair in the recovery parent.
+	PairPrefix = "farol-closed-pair-"
+)
+
+// Stage is how far a closed update came, for whoever watches it. No stage is a
+// result, and nothing waits for its reader.
+type Stage string
+
+const (
+	// Prepared: all was checked and nothing asked to quit or written yet.
+	Prepared Stage = "prepared"
+	// Quitting: the desktop is about to get its only Quit.
+	Quitting Stage = "quitting"
+	// Installing: the profile is closed and claimed.
+	Installing Stage = "installing"
+)
 
 var installationDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 
@@ -30,7 +47,7 @@ func (i Installation) Advances(buildID string) bool {
 	if !selection.OwnerBeta.Holds(s.Version) || !selection.OwnerBeta.Holds(t.Version) || t.BuildID != buildID || t.BuildID == s.BuildID || t.Digest == s.Digest {
 		return false
 	}
-	for _, value := range []string{s.Digest, s.BuildID, t.Digest, t.BuildID, i.ProfileMarkerSHA256} {
+	for _, value := range []string{s.Digest, s.BuildID, t.Digest, t.BuildID} {
 		if !installationDigest.MatchString(value) {
 			return false
 		}

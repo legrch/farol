@@ -16,23 +16,22 @@ func TestDecodeProfileBinding(t *testing.T) {
 		old: ":A.z_0/-", current: "host", full: "host",
 		strings.Replace(current, "host", longest, 1): longest,
 	} {
-		if got, err := input.DecodeProfileBinding([]byte(raw), "profile"); err != nil || got != want {
-			t.Fatalf("got %q, %v, want %q", got, err, want)
+		if id, got, err := input.DecodeProfileBinding([]byte(raw)); err != nil || id != "profile" || got != want {
+			t.Fatalf("got %q of %q, %v, want %q", got, id, err, want)
 		}
 	}
 
-	reject := func(raw, id string) {
+	reject := func(raw string) {
 		t.Helper()
-		if got, err := input.DecodeProfileBinding([]byte(raw), id); err == nil || got != "" {
-			t.Fatalf("expected rejection without a computer ID, got %q, %v", got, err)
+		if id, got, err := input.DecodeProfileBinding([]byte(raw)); err == nil || id+got != "" {
+			t.Fatalf("expected rejection without an ID, got %q and %q, %v", id, got, err)
 		}
 	}
-	reject(current, "Profile")
 	for _, id := range []string{"", ".profile", "a b", longest + "x"} {
-		reject(strings.Replace(current, "profile\"", id+"\"", 1), id)
+		reject(strings.Replace(current, "profile\"", id+"\"", 1))
 	}
 	for _, id := range []string{"", "a b", "a\\b", "é", longest + "x", "\xff", `\ud800`, `a\n`} {
-		reject(strings.Replace(current, "host", id, 1), "profile")
+		reject(strings.Replace(current, "host", id, 1))
 	}
 	for _, raw := range []string{
 		"", full + " ", "null", "[" + current + "]", current + "{}", current[:len(current)-1],
@@ -44,6 +43,6 @@ func TestDecodeProfileBinding(t *testing.T) {
 		strings.Replace(current, "{", `{"schema":"farol-native-profile/1",`, 1),
 		strings.Replace(current, "{", `{"computer\u0049d":"other",`, 1),
 	} {
-		reject(raw, "profile")
+		reject(raw)
 	}
 }

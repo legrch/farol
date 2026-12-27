@@ -686,3 +686,38 @@ func TestConfirmLiveRequiresTheWholeFrame(t *testing.T) {
 		t.Error("bound without the frames of a refusal")
 	}
 }
+
+type closedRefusal struct{ refusingCodec }
+
+func (closedRefusal) EncodeContinue(client.HelperContinueFrame) ([]byte, error) {
+	return nil, errors.New("unused")
+}
+func (closedRefusal) ClosedTerminal(string, []byte) (updaterdomain.Outcome, error) {
+	return updaterdomain.Outcome{}, errors.New("unused")
+}
+
+// A closed request takes a refusal by the same whole frame, never its own
+// acknowledgement and never another operation's.
+func TestClosedRefusalRequiresTheWholeFrame(t *testing.T) {
+	r := requestFixture()
+	r.Relaunch = false
+	codec := closedRefusal{refusingCodec{&binderCodec{codecFixture: codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
+		if f.Correlation.Predecessor == nil || f.Correlation.LeaseIdentity == nil || f.Error == nil {
+			t.Fatal("the refusal lost its closed correlation")
+		}
+		return []byte(f.Phase + ":" + f.Correlation.OperationID + ":" + *f.Error + "\n"), nil
+	}}}, "process_identity"}}
+	s, err := Binder{Parser: parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codec: codec}.BindClosed(t.Context(), []byte("input"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := Refused + ":" + r.OperationID + ":process_identity\n"
+	if code, err := s.Refused(t.Context(), []byte(frame)); err != nil || code != "process_identity" {
+		t.Fatal(code, err)
+	}
+	for _, other := range []string{"", frame + frame, strings.Replace(frame, r.OperationID, strings.Repeat("9", 32), 1), strings.Replace(frame, Refused, ClosedPredecessorReady, 1), strings.Repeat("x", 4097)} {
+		if code, err := s.Refused(t.Context(), []byte(other)); err == nil || code != "" {
+			t.Errorf("accepted %.40q", other)
+		}
+	}
+}

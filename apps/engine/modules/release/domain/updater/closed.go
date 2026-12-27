@@ -1,38 +1,27 @@
 package updater
 
-import release "github.com/legrch/farol/apps/engine/modules/release/domain"
+import (
+	"slices"
 
-// EnginePresence is an observation of the profile owner. An unavailable
-// socket or a timeout leaves it unknown.
-type EnginePresence uint8
-
-const (
-	EngineUnknown EnginePresence = iota
-	EngineRunning
-	EngineAbsent
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
-type ClosedRoute uint8
-
-const (
-	NoRoute ClosedRoute = iota
-	SendToEngine
-	ClaimProfile
-)
-
-// ClosedCommand belongs to one explicit request, serialized by its caller.
-// Choosing a route spends the request before any transport or lock call.
-// An unanswered send cannot turn into a second attempt by a local updater.
+// ClosedCommand belongs to one explicit request, serialized by its caller. Its
+// steps go one way: preflight, at most one Quit, one claim of the profile, one
+// helper. A step that failed is spent, and so is every later one.
 type ClosedCommand struct{ *closedState }
 
 // A copied command must not reopen an already spent launch.
 type closedState struct {
 	step      closedStep
-	desktop   release.HelperSelfIdentity
-	prior     string
-	admitted  Closure
-	operation release.Operation
-	helper    release.HelperSelfIdentity
+	unsettled bool
+	// unaccounted stays: no later step proves what became of an exclusion.
+	unaccounted bool
+	quit        QuitRequest
+	closed      Closure
+	admitted    Closure
+	operation   release.Operation
+	helper      release.HelperSelfIdentity
 }
 
 type closedStep uint8
@@ -40,122 +29,125 @@ type closedStep uint8
 const (
 	stopped closedStep = iota
 	requested
+	preflight
+	waitingForQuit
+	quitConfirmed
 	claiming
 	inspecting
 	observing
-	waitingForQuit
 	closedAdmitted
 	launching
 	transferring
 	awaitingExit
+	awaitingRefusal
 )
 
 func RequestClosedUpdate() *ClosedCommand { return &ClosedCommand{&closedState{step: requested}} }
 
-func (c *ClosedCommand) Route(engine EnginePresence) ClosedRoute {
-	if c == nil || c.closedState == nil || c.step != requested {
-		return NoRoute
+// take moves from one of the given steps to the next one. From any other step it
+// changes nothing.
+func (c *ClosedCommand) take(next closedStep, from ...closedStep) bool {
+	if c == nil || c.closedState == nil || !slices.Contains(from, c.step) {
+		return false
 	}
-	if engine == EngineAbsent {
-		return c.ClaimIfVacant()
-	}
-	c.step = stopped
-	if engine == EngineRunning {
-		return SendToEngine
-	}
-	return NoRoute
+	c.step = next
+	return true
 }
 
-// ClaimIfVacant selects a single nonblocking local claim as the initial
-// observation of the profile owner. It asserts no absence. Only the owner
-// holding that claim may supply the evidence required by MaySettleLocally.
-// A prior probe (including an unknown result) or send consumes this choice.
-func (c *ClosedCommand) ClaimIfVacant() ClosedRoute {
-	if c == nil || c.closedState == nil || c.step != requested {
-		return NoRoute
+// BeginPreflight spends the request before anything is opened.
+func (c *ClosedCommand) BeginPreflight() bool { return c.take(preflight, requested) }
+
+// QuitRequest is what was measured before the only Quit: the promotion lease and
+// a complete preflight, the desktop with the start in its marker, and the digest
+// of the quit receipt that was there, empty for none.
+type QuitRequest struct {
+	PromotionHeld, Checked     bool
+	Desktop                    release.HelperSelfIdentity
+	StartedAt, PreviousReceipt string
+}
+
+// RequestQuit spends the only Quit of the command. From here until the closure of
+// that desktop is confirmed nobody can tell what became of the request.
+func (c *ClosedCommand) RequestQuit(r QuitRequest) bool {
+	if !c.take(stopped, preflight) || !r.PromotionHeld || !r.Checked || r.Desktop.PID <= 1 || r.Desktop.ProcessStart == "" || r.StartedAt == "" {
+		return false
 	}
-	c.step = claiming
-	return ClaimProfile
+	c.step, c.unsettled, c.quit = waitingForQuit, true, r
+	return true
+}
+
+// ConfirmQuit takes the closure of the desktop that was asked, and of the same
+// lifetime, with a receipt that was not there before.
+func (c *ClosedCommand) ConfirmQuit(closure Closure) bool {
+	if !c.take(stopped, waitingForQuit) || !closure.confirmed() || closure.Desktop != c.quit.Desktop ||
+		closure.Receipt.StartedAt != c.quit.StartedAt || closure.Receipt.LastQuitSHA256 == c.quit.PreviousReceipt {
+		return false
+	}
+	c.step, c.unsettled, c.closed = quitConfirmed, false, closure
+	return true
+}
+
+// ClaimIfVacant allows the claim of the profile, after the Quit or without one.
+// It asserts no absence: only the owner of that claim supplies the evidence that
+// MaySettleLocally requires.
+func (c *ClosedCommand) ClaimIfVacant() bool { return c.take(claiming, preflight, quitConfirmed) }
+
+// Unsettled is whether the command may have changed something that it cannot
+// account for. A failure is a refusal only while this is false.
+func (c *ClosedCommand) Unsettled() bool {
+	return c != nil && c.closedState != nil && (c.unsettled || c.unaccounted)
+}
+
+// Unaccount records that an exclusion may have been left behind, or was not
+// certainly taken away. The command is unknown from here on, whatever follows.
+func (c *ClosedCommand) Unaccount() {
+	if c != nil && c.closedState != nil {
+		c.unaccounted = true
+	}
 }
 
 // BeginInspection spends the local route before calling any physical reader.
 func (c *ClosedCommand) BeginInspection() bool {
-	if c == nil || c.closedState == nil || c.step != claiming {
-		return false
-	}
-	c.step = inspecting
-	return true
+	return c.take(inspecting, claiming)
 }
 
 // AbandonLocal invalidates a local admission when a later recovery or
 // observation fails. A copy cannot then start a helper or obtain a new route.
 func (c *ClosedCommand) AbandonLocal() {
-	if c != nil && c.closedState != nil {
-		switch c.step {
-		case inspecting, observing, waitingForQuit, closedAdmitted:
-			c.step = stopped
-		}
-	}
+	c.take(stopped, preflight, waitingForQuit, quitConfirmed, claiming, inspecting, observing, closedAdmitted)
 }
 
-// ClosedOwnership records observations made under the profile lifetime lock,
-// then the profile promotion lease and independent installation slot claim. Neither replaces the delivery claim
-// taken inside Settle. A previous helper may outlive its engine.
+// ClosedOwnership records observations made under the profile promotion lease,
+// then the profile lifetime lock and the independent installation slot claim. The
+// lifetime lock excludes a running engine. None replaces the delivery claim taken
+// inside Settle. A previous helper may outlive its engine.
 type ClosedOwnership struct {
 	ProfileHeld, PromotionHeld, SlotHeld   bool
-	Engine                                 EnginePresence
 	PreviousWriterGone, PreviousHelperGone bool
 }
 
-func (c *ClosedCommand) MaySettleLocally(o ClosedOwnership) bool {
-	if c == nil || c.closedState == nil || c.step != inspecting {
+// MaySettleLocally is the last admission before the first write. The profile is
+// closed, and where a desktop was asked to quit it is that desktop which closed it.
+func (c *ClosedCommand) MaySettleLocally(o ClosedOwnership, current Closure) bool {
+	if !c.take(stopped, inspecting) || !o.ProfileHeld || !o.PromotionHeld || !o.SlotHeld || !o.PreviousWriterGone || !o.PreviousHelperGone || !current.confirmed() {
 		return false
 	}
-	c.step = stopped
-	if !o.ProfileHeld || !o.PromotionHeld || !o.SlotHeld || o.Engine != EngineAbsent || !o.PreviousWriterGone || !o.PreviousHelperGone {
+	// The process start is a text in the zone of its reading: the marker may have
+	// another one than this command measured. The receipt names the lifetime.
+	if c.closed != (Closure{}) && (current.Desktop.PID != c.closed.Desktop.PID || current.Receipt != c.closed.Receipt) {
 		return false
 	}
-	c.step = observing
+	c.step, c.unsettled, c.closed = observing, true, current
 	return true
 }
 
-// RequestQuit spends the sole Quit of this explicit operation on the
-// measured desktop. The already-closed route never asks for one.
-func (c *ClosedCommand) RequestQuit(desktop release.HelperSelfIdentity, previousReceipt string) bool {
-	if c == nil || c.closedState == nil || c.step != observing {
+// AdmitClosure requires that the profile is still closed as it was before the
+// first write.
+func (c *ClosedCommand) AdmitClosure(last Closure) bool {
+	if !c.take(stopped, observing) || !last.Confirms(c.closed) {
 		return false
 	}
-	c.step = waitingForQuit
-	c.desktop, c.prior = desktop, previousReceipt
-	return desktop.PID > 1 && desktop.ProcessStart != ""
-}
-
-// AdmitClosure requires either fresh evidence from the original desktop,
-// or two matching observations of a cleanly closed profile. An empty
-// Quit recipient never excuses a missing predecessor identity.
-func (c *ClosedCommand) AdmitClosure(desktop release.HelperSelfIdentity, first, last Closure) bool {
-	if c == nil || c.closedState == nil {
-		return false
-	}
-	step := c.step
-	c.step = stopped
-	if !last.confirmed() {
-		return false
-	}
-	switch step {
-	case waitingForQuit:
-		if c.desktop.PID <= 1 || c.desktop.ProcessStart == "" || desktop != c.desktop || last.Desktop != c.desktop || last.Receipt.LastQuitSHA256 == c.prior {
-			return false
-		}
-	case observing:
-		if desktop != (release.HelperSelfIdentity{}) || first != last {
-			return false
-		}
-	default:
-		return false
-	}
-	c.admitted = last
-	c.step = closedAdmitted
+	c.step, c.admitted = closedAdmitted, last
 	return true
 }
 
@@ -171,20 +163,18 @@ func (c *ClosedCommand) Admission() (Closure, bool) {
 // BeginHandoff consumes admission before touching a launcher. A failed
 // start cannot spend it again, including through another copy of the command.
 func (c *ClosedCommand) BeginHandoff() (Closure, bool) {
-	if c == nil || c.closedState == nil || c.step != closedAdmitted {
+	if !c.take(launching, closedAdmitted) {
 		return Closure{}, false
 	}
-	c.step = launching
 	return c.admitted, true
 }
 
 // AllowSend checks the fresh observation against the original admission
 // before the first byte goes to the measured helper. No second send follows.
 func (c *ClosedCommand) AllowSend(op release.Operation, helper release.HelperSelfIdentity, current Closure) bool {
-	if c == nil || c.closedState == nil || c.step != launching {
+	if !c.take(stopped, launching) {
 		return false
 	}
-	c.step = stopped
 	if current != c.admitted || helper.PID <= 1 || helper.ProcessStart == "" || !ID(op.ID) ||
 		op.Source.Version == "" || op.Source.BuildID == "" || op.Source.Digest == "" ||
 		op.Target.Version == "" || op.Target.BuildID == "" || op.Target.Digest == "" || op.Source == op.Target {
@@ -198,15 +188,23 @@ func (c *ClosedCommand) AllowSend(op release.Operation, helper release.HelperSel
 // EndHandoff runs even after a lost response. Only a confirmed transfer
 // permits a subsequent observation to establish success.
 func (c *ClosedCommand) EndHandoff(continued bool) bool {
-	if c == nil || c.closedState == nil || (c.step != launching && c.step != transferring) {
+	if continued && c.take(awaitingExit, transferring) {
+		return true
+	}
+	if !c.take(awaitingRefusal, transferring) {
+		c.take(stopped, launching)
+	}
+	return false
+}
+
+// HelperRefused accepts the original helper's own proof that it refused before
+// any effect. It is the only end of a failed handoff that is not unknown.
+func (c *ClosedCommand) HelperRefused(l Launch) bool {
+	if !c.take(stopped, awaitingRefusal) || l.Decide() != RefusedBeforeMutation || l.OperationID != c.operation.ID || int64(*l.PID) != c.helper.PID {
 		return false
 	}
-	ok := continued && c.step == transferring
-	c.step = stopped
-	if ok {
-		c.step = awaitingExit
-	}
-	return ok
+	c.unsettled = false
+	return true
 }
 
 // Closure describes the same profile before and after the exchange. Receipt
@@ -240,10 +238,9 @@ type ClosedResult struct {
 // Verified consumes the result once. False after a possible effect means
 // unknown, including when both observations refer to another closed lifetime.
 func (c *ClosedCommand) Verified(r ClosedResult) bool {
-	if c == nil || c.closedState == nil || c.step != awaitingExit {
+	if !c.take(stopped, awaitingExit) {
 		return false
 	}
-	c.step = stopped
 	l := r.Launch
 	return r.Operation == c.operation && r.Before == c.admitted && r.After == c.admitted &&
 		r.Original == c.helper && r.Exited == c.helper && l.PID != nil && int64(*l.PID) == c.helper.PID &&

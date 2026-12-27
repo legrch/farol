@@ -1,18 +1,20 @@
 package input_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 )
 
 // These are wire observations only. Decoding cannot establish physical ownership.
-func closedUpdateFrame(t *testing.T) (string, updater.Installation) {
+func installationRequest(t *testing.T) (string, updater.Installation) {
 	t.Helper()
 	m := selection.Manifest{
 		Schema: "farol.github-release/1", Repository: "legrch/farol", Channel: selection.OwnerBeta,
@@ -22,112 +24,89 @@ func closedUpdateFrame(t *testing.T) (string, updater.Installation) {
 		ArchiveName: "Farol-0.2.0-owner.beta.1-darwin-arm64.zip", ArchiveSize: 123,
 		Platform: "darwin", Arch: "arm64", Signing: "unsigned",
 	}
-	record := marshal(t, map[string]any{
-		"schema": "farol.closed-package/1", "appPath": "/selection/Farol.app", "artifactFile": "/selection/artifact.json",
-		"appIdentity": map[string]string{"device": "1", "inode": "22"}, "artifactIdentity": map[string]string{"device": "1", "inode": "33"},
-		"metadataSha256": strings.Repeat("a", 64),
-		"expected": map[string]string{
-			"version": m.Version, "buildVersion": m.BuildVersion, "buildId": m.BuildID,
-			"sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "artifactSha256": m.ArtifactSha256,
-		},
-	})
+	approved := selection.Running{Artifact: m.ArtifactSha256, SourceCommit: m.SourceCommit, SourceTreeDigest: m.SourceTreeDigest}
+	approved.Version, approved.BuildVersion, approved.BuildID, approved.Channel = m.Version, m.BuildVersion, m.BuildID, selection.OwnerBeta
 	want := updater.Installation{
-		ProfileMarkerSHA256: strings.Repeat("7", 64),
-		Source:              release.Build{Version: "0.1.0-owner.beta.9", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)},
-		Target:              release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256},
-		ArchivePath:         "/archive/" + m.ArchiveName, PrivateDirectory: "/scratch", RecoveryParent: "/recovery", RecoveryID: strings.Repeat("3", 32),
-		Selection: strings.Replace(string(record), "{", "{\n  ", 1),
-		Manifest:  []byte(strings.Replace(string(marshal(t, m)), "{", "{\n\t", 1)),
+		Source:  release.Build{Version: "0.1.0-owner.beta.9", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)},
+		Target:  release.Build{Version: m.Version, BuildID: m.BuildID, Digest: m.ArtifactSha256},
+		AppPath: "/selection/Farol.app", ArtifactFile: "/selection/artifact.json", ArchivePath: "/archive/" + m.ArchiveName, RecoveryParent: "/recovery",
+		Approved: approved, Manifest: []byte(strings.Replace(string(marshal(t, m)), "{", "{\n\t", 1)),
 	}
 	source := marshal(t, map[string]string{"version": want.Source.Version, "buildId": want.Source.BuildID, "digest": want.Source.Digest})
-	frame := `{"schema":"farol.closed-update/1","selection":` + want.Selection +
-		`,"expectedSource":` + string(source) + `,"archivePath":"` + want.ArchivePath +
-		`","manifest":` + string(want.Manifest) + `,"privateDirectory":"/scratch","recoveryParent":"/recovery","recoveryId":"` + want.RecoveryID +
-		`","profileMarkerSha256":"` + want.ProfileMarkerSHA256 + `"}`
-	return frame, want
+	expected := marshal(t, map[string]string{
+		"version": m.Version, "buildVersion": m.BuildVersion, "buildId": m.BuildID,
+		"sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "artifactSha256": m.ArtifactSha256,
+	})
+	return `{"artifactFile":"/selection/artifact.json","appPath":"/selection/Farol.app","expected":` + string(expected) +
+		`,"expectedSource":` + string(source) + `,"archivePath":"` + want.ArchivePath + `","manifest":` + string(want.Manifest) + `,"recoveryParent":"/recovery"}`, want
 }
 
-func TestDecodeClosedUpdate(t *testing.T) {
-	frame, want := closedUpdateFrame(t)
-	raw := []byte(frame + strings.Repeat(" ", 65536-len(frame)))
-	got, err := native.DecodeClosedUpdate(raw, want.Target.BuildID)
-	clear(raw)
+func TestDecodeInstallation(t *testing.T) {
+	request, want := installationRequest(t)
+	raw := []byte(request + strings.Repeat(" ", updater.InstallationLimit-len(request)))
+	got, err := native.DecodeInstallation(raw, want.Target.BuildID)
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("unexpected installation or changed embedded bytes: %+v / %v", got, err)
+		t.Fatalf("unexpected installation: %+v / %v", got, err)
 	}
 }
 
-func TestDecodeClosedUpdateRefusesPartialResults(t *testing.T) {
-	frame, want := closedUpdateFrame(t)
-	refuse := func(t *testing.T, raw, buildID string) {
+func TestDecodeInstallationRefusesWithItsCode(t *testing.T) {
+	request, want := installationRequest(t)
+	refuse := func(t *testing.T, raw, buildID string, code delivery.Code) {
 		t.Helper()
-		if got, err := native.DecodeClosedUpdate([]byte(raw), buildID); err == nil || !reflect.DeepEqual(got, updater.Installation{}) {
-			t.Fatalf("expected refusal with zero installation, got %+v / %v", got, err)
+		got, err := native.DecodeInstallation([]byte(raw), buildID)
+		var failure *delivery.Failure
+		if !errors.As(err, &failure) || failure.Code != code || failure.Unknown || !reflect.DeepEqual(got, updater.Installation{}) {
+			t.Fatalf("got %+v / %v, want %s", got, err, code)
 		}
 	}
-	refuse(t, frame, want.Source.BuildID)
-	refuse(t, frame+strings.Repeat(" ", 65537-len(frame)), want.Target.BuildID)
-	refuse(t, frame+" {}", want.Target.BuildID)
-	refuse(t, "", want.Target.BuildID)
-	marker := `"profileMarkerSha256":"` + want.ProfileMarkerSHA256 + `"`
-	for name, change := range map[string][2]string{
-		"schema":                 {"farol.closed-update/1", "farol.closed-update/2"},
-		"missing marker":         {"," + marker, ""},
-		"marker case alias":      {"profileMarkerSha256", "profileMarkerSHA256"},
-		"duplicate marker":       {marker, marker + "," + marker},
-		"marker number":          {marker, `"profileMarkerSha256":123`},
-		"marker null":            {marker, `"profileMarkerSha256":null`},
-		"marker length":          {want.ProfileMarkerSHA256, strings.Repeat("7", 63)},
-		"marker case":            {want.ProfileMarkerSHA256, strings.Repeat("A", 64)},
-		"marker alphabet":        {want.ProfileMarkerSHA256, strings.Repeat("g", 64)},
-		"missing recovery ID":    {"recoveryId", "otherId"},
-		"invalid recovery ID":    {want.RecoveryID, strings.Repeat("F", 32)},
-		"recovery as path":       {want.RecoveryID, "../saved"},
-		"duplicate root":         {`{"schema":`, `{"sch\u0065ma":null,"schema":`},
-		"duplicate source":       {`"expectedSource":{`, `"expectedSource":{"build\u0049d":null,`},
-		"duplicate selection":    {`"expected":{`, `"expected":{"vers\u0069on":null,`},
-		"duplicate manifest":     {`"manifest":{`, `"manifest":{"build\u0049d":null,`},
-		"source permission":      {`"expectedSource":{`, `"expectedSource":{"permission":true,`},
-		"selection lease":        {`"appIdentity":{`, `"appIdentity":{"lease":{},`},
-		"manifest profile":       {`"manifest":{`, `"manifest":{"profile":"/other",`},
-		"missing source":         {`"expectedSource":`, `"oldSource":`},
-		"null selection":         {want.Selection, "null"},
-		"encoded manifest":       {string(want.Manifest), string(marshal(t, string(want.Manifest)))},
-		"source stable":          {want.Source.Version, "0.1.0"},
-		"source invalid":         {want.Source.Version, "0.1.0-owner.beta.01"},
-		"source equal":           {want.Source.Version, want.Target.Version},
-		"source newer":           {want.Source.Version, "0.2.0-owner.beta.10"},
-		"source build case":      {want.Source.BuildID, strings.Repeat("A", 64)},
-		"source digest length":   {want.Source.Digest, strings.Repeat("a", 63)},
-		"source digest alphabet": {want.Source.Digest, strings.Repeat("g", 64)},
-		"same build":             {want.Source.BuildID, want.Target.BuildID},
-		"same digest":            {want.Source.Digest, want.Target.Digest},
-		"selection build":        {want.Target.BuildID, strings.Repeat("4", 64)},
-		"selection digest":       {want.Target.Digest, strings.Repeat("5", 64)},
-		"manifest mismatch":      {want.Target.Digest + `","archiveSha256"`, strings.Repeat("6", 64) + `","archiveSha256"`},
-		"unpublished":            {"legrch/farol", "legrch/farol-releases"},
-		"identical directories":  {want.RecoveryParent, want.PrivateDirectory},
-		"invalid UTF-8":          {"/scratch", "/scratch\xff"},
-		"unpaired surrogate":     {"/scratch", `/scratch\ud800`},
+	refuse(t, request, want.Source.BuildID, delivery.IdentitiesInvalid)
+	refuse(t, request+strings.Repeat(" ", updater.InstallationLimit+1-len(request)), want.Target.BuildID, delivery.ArgumentsInvalid)
+	refuse(t, request+" {}", want.Target.BuildID, delivery.ArgumentsInvalid)
+	refuse(t, "", want.Target.BuildID, delivery.ArgumentsInvalid)
+	for name, change := range map[string]struct {
+		from, to string
+		code     delivery.Code
+	}{
+		"replacement of an offer":  {`{"artifactFile"`, `{"replaceReady":{"id":"x"},"artifactFile"`, delivery.ReplaceReadyUnsupported},
+		"no replacement":           {`{"artifactFile"`, `{"replaceReady":null,"artifactFile"`, delivery.ReplaceReadyUnsupported},
+		"unknown member":           {`{"artifactFile"`, `{"home":"/other","artifactFile"`, delivery.ArgumentsInvalid},
+		"named lock":               {`{"artifactFile"`, `{"lease":{},"artifactFile"`, delivery.ArgumentsInvalid},
+		"member of another case":   {`"recoveryParent"`, `"recoveryparent"`, delivery.ArgumentsInvalid},
+		"duplicate root":           {`{"artifactFile":`, `{"artifact\u0046ile":null,"artifactFile":`, delivery.ArgumentsInvalid},
+		"duplicate source":         {`"expectedSource":{`, `"expectedSource":{"build\u0049d":null,`, delivery.ArgumentsInvalid},
+		"duplicate expected":       {`"expected":{`, `"expected":{"vers\u0069on":null,`, delivery.ArgumentsInvalid},
+		"source permission":        {`"expectedSource":{`, `"expectedSource":{"permission":true,`, delivery.ArgumentsInvalid},
+		"missing source":           {`"expectedSource":`, `"oldSource":`, delivery.ArgumentsInvalid},
+		"another application name": {"/selection/Farol.app", "/selection/Other.app", delivery.ArgumentsInvalid},
+		"another artifact name":    {"/selection/artifact.json", "/selection/other.json", delivery.ArgumentsInvalid},
+		"invalid UTF-8":            {"/recovery", "/recovery\xff", delivery.ArgumentsInvalid},
+		"unpaired surrogate":       {"/recovery", `/recovery\ud800`, delivery.ArgumentsInvalid},
+		"duplicate manifest":       {`"manifest":{`, `"manifest":{"build\u0049d":null,`, delivery.ManifestInvalid},
+		"manifest profile":         {`"manifest":{`, `"manifest":{"profile":"/other",`, delivery.ManifestInvalid},
+		"encoded manifest":         {string(want.Manifest), string(marshal(t, string(want.Manifest))), delivery.ManifestInvalid},
+		"unpublished":              {"legrch/farol", "legrch/farol-releases", delivery.ManifestInvalid},
+		"source stable":            {want.Source.Version, "0.1.0", delivery.IdentitiesInvalid},
+		"source equal":             {want.Source.Version, want.Target.Version, delivery.IdentitiesInvalid},
+		"source newer":             {want.Source.Version, "0.2.0-owner.beta.10", delivery.IdentitiesInvalid},
+		"source build case":        {want.Source.BuildID, strings.Repeat("A", 64), delivery.IdentitiesInvalid},
+		"source digest length":     {want.Source.Digest, strings.Repeat("a", 63), delivery.IdentitiesInvalid},
+		"same build":               {want.Source.BuildID, want.Target.BuildID, delivery.IdentitiesInvalid},
+		"same digest":              {want.Source.Digest, want.Target.Digest, delivery.IdentitiesInvalid},
+		"selection build":          {want.Target.BuildID, strings.Repeat("4", 64), delivery.IdentitiesInvalid},
+		"manifest mismatch":        {want.Target.Digest + `","archiveSha256"`, strings.Repeat("6", 64) + `","archiveSha256"`, delivery.IdentitiesInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
-			changed := strings.Replace(frame, change[0], change[1], 1)
-			if changed == frame {
+			changed := strings.Replace(request, change.from, change.to, 1)
+			if changed == request {
 				t.Fatal("missing mutation")
 			}
-			refuse(t, changed, want.Target.BuildID)
+			refuse(t, changed, want.Target.BuildID, change.code)
 		})
 	}
-	for _, field := range []string{"replaceReady", "lease", "permission", "profile"} {
-		t.Run(field, func(t *testing.T) {
-			refuse(t, `{"`+field+`":{},`+frame[1:], want.Target.BuildID)
-		})
-	}
-	for _, path := range []string{want.ArchivePath, want.PrivateDirectory, want.RecoveryParent} {
-		t.Run(path, func(t *testing.T) {
-			for _, bad := range []string{"", "/", "relative", "/a/../b", "/a//b", "/a/", `/a\u0000b`} {
-				refuse(t, strings.Replace(frame, path, bad, 1), want.Target.BuildID)
-			}
-		})
+	for _, path := range []string{want.AppPath, want.ArtifactFile, want.ArchivePath, want.RecoveryParent} {
+		for _, bad := range []string{"", "/", "relative", "/a/../b", "/a//b", "/a/", `/a\u0000b`} {
+			refuse(t, strings.Replace(request, `"`+path+`"`, `"`+bad+`"`, 1), want.Target.BuildID, delivery.ArgumentsInvalid)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
@@ -392,7 +393,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				case "missing observation", "lost response":
 					checks = 0
 				}
-				if got != nil || !errors.As(err, &failure) || !failure.Unknown || transfer.calls != calls || savedChecks != checks {
+				// An intent that was there before the first write is a refusal.
+				if got != nil || !errors.As(err, &failure) || failure.Unknown == (fault == "prior intent") || transfer.calls != calls || savedChecks != checks {
 					t.Fatalf("got %+v, err %v, calls %d, saved checks %d", got, err, transfer.calls, savedChecks)
 				}
 			} else {
@@ -578,6 +580,11 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 		ack = []byte("wrong")
 	case "missing ack":
 		ack = nil
+	case "refused":
+		code := "process_identity"
+		if ack, err = p.BuildHandoff(ctx, protocolapp.Refused, &code); err != nil {
+			return err
+		}
 	case "stale pair":
 		x.host.recoveryID = strings.Repeat("7", 32)
 	case "stale ready":
@@ -674,16 +681,16 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			binder := protocolapp.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}}
 			exchange := &bridgeExchange{host: host, binder: binder, records: records, slot: slot, fault: fault}
 			flow := LocalUpdate{Offline: o, Encode: inputnative.EncodeClosed, Parser: parser, Transfer: updaterapp.Transfer{Protocols: binder, Exchange: exchange, Process: exchange}}
+			session = updater.RequestClosedUpdate()
 			copy := *session
 			cmd := ApplyCommand{RecoveryID: savedRecoveryID, Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
 			opens := 0
-			installation := Installation{WithOwner: func(active context.Context, actual release.Build, path string, raw []byte, run func(context.Context, LocalUpdate) error) error {
+			installation := Installation{Now: time.Now, WithOwner: func(active context.Context, _ *updater.ClosedCommand, prepare func(context.Context, client.ClosedSite) (time.Time, error), run func(context.Context, LocalUpdate) error) error {
 				opens++
 				defer h.end()
-				if actual != source || path != cmd.Path || string(raw) != readyManifest {
-					t.Fatal("wrong selection")
+				if _, err := prepare(active, &siteFake{}); err != nil {
+					return err
 				}
-				raw[0] = 0
 				if err := run(active, flow); err != nil {
 					return err
 				}

@@ -54,6 +54,7 @@ var applicationCommands = []string{
 	closedReleaseHelperCommand,
 	ownedReleaseHelperCommand,
 	liveReleaseHelperCommand,
+	updatercommand.InstallationName,
 	"discover-preserved-profile",
 	"observe-preserved-profile",
 	"prepare-preserved-recovery",
@@ -356,29 +357,48 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 24 {
-		t.Errorf("commands = %d, want 24", len(applicationCommands))
+	if len(applicationCommands) != 25 {
+		t.Errorf("commands = %d, want 25", len(applicationCommands))
 	}
 }
 
-// The helper alone cannot qualify a target for closed updates. Source dispatch
-// detects registration only and never proves protocol compatibility or authorization.
+// The closed update is a command of the engine, and without a valid request it
+// changes nothing. No request here is valid: it would act for this account.
 func TestClosedUpdateRegistrationBoundary(t *testing.T) {
-	for _, row := range []struct {
-		name, wantName, diagnostics string
-	}{
-		{updatercommand.OwnedName, ownedReleaseHelperCommand, "usage: farol run-owned-release-helper\n"},
-		{updatercommand.InstallationName, "apply-closed-release", applicationUsage},
+	if updatercommand.OwnedName != ownedReleaseHelperCommand || updatercommand.InstallationName != "apply-closed-release" {
+		t.Fatal("command names", updatercommand.OwnedName, updatercommand.InstallationName)
+	}
+	const usage = "usage: farol-backend apply-closed-release --input <absolute JSON file> --sha256 <its digest>\n"
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	digest := strings.Repeat("0", 64)
+	for name, args := range map[string][]string{
+		"none":           nil,
+		"another":        {"unexpected"},
+		"no digest":      {"--input", home + "/request.json"},
+		"invalid digest": {"--input", home + "/request.json", "--sha256", "0"},
+		"help and more":  {"--help", "--input"},
 	} {
-		if row.name != row.wantName {
-			t.Fatalf("command name = %q, want %q", row.name, row.wantName)
-		}
 		var diagnostics bytes.Buffer
-		args := []string{row.name, "unexpected"}
-		code := boot.Run(args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
-		if code != 2 || diagnostics.String() != row.diagnostics {
-			t.Errorf("boot.Run(%q) = %d, %q; want 2, %q", args, code, diagnostics.String(), row.diagnostics)
+		if code := boot.Run(append([]string{updatercommand.InstallationName}, args...), applicationUntouched{}, applicationUntouched{}, &diagnostics); code != 2 || !strings.HasPrefix(diagnostics.String(), usage) {
+			t.Errorf("%s: %d, %q", name, code, diagnostics.String())
 		}
+	}
+	for path, refusal := range map[string]string{home + "/request.json": "INPUT_UNSAFE", "request.json": "ARGUMENTS_INVALID"} {
+		var out applicationOutput
+		var diagnostics bytes.Buffer
+		code := boot.Run([]string{updatercommand.InstallationName, "--input", path, "--sha256", digest}, applicationUntouched{}, &out, &diagnostics)
+		want := `{"schema":"farol.closed-update-result/2","status":"refused","code":"UPDATE_SUPERVISOR_` + refusal + `"}` + "\n"
+		if code != 2 || out.String() != want || diagnostics.Len() != 0 {
+			t.Errorf("%s: %d, %q, %q", path, code, out.String(), diagnostics.String())
+		}
+	}
+	var out applicationOutput
+	if code := boot.Run([]string{updatercommand.InstallationName, "--help"}, applicationUntouched{}, &out, io.Discard); code != 0 || !strings.HasPrefix(out.String(), usage) {
+		t.Errorf("help: %d, %q", code, out.String())
+	}
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+		t.Fatal("changed the home", entries, err)
 	}
 }
 

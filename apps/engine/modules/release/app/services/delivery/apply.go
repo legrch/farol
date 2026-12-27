@@ -29,6 +29,8 @@ type ApplyCommand struct {
 	Source     release.Build
 	Path       string
 	Manifest   []byte
+	// Report, when set, hears how far the update came. It cannot stop it.
+	Report func(updater.Stage)
 }
 
 type ApplyResult struct {
@@ -185,6 +187,10 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 		backup:  backup, samePair: samePair, target: target, operation: op, proof: proof, intent: intent.Record,
 	}
 	helper, err := u.Transfer.Complete(ctx, session, input, intent.Record, observer)
+	if err != nil && !session.Unsettled() {
+		return nil, errors.Join(delivery.Refuse(settled.HelperRefused), err)
+	}
+	unknown = delivery.Uncertain(delivery.CompletionUnconfirmed)
 	if err != nil || helper.PID <= 1 || helper.ProcessStart == "" || helper != observer.verified || !samePair() || ctx.Err() != nil {
 		return nil, errors.Join(unknown, err)
 	}

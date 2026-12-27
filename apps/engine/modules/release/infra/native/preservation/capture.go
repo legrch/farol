@@ -71,6 +71,42 @@ func (p roots) application(r Request) bool {
 	return ok && sameDirectory(st, p[r.Application.Name()])
 }
 
+// CheckParent is what a capture asks of the folder that gets the saved pair, and
+// of every folder above it. It only reads, so it can be asked before anything else.
+func CheckParent(parent *os.File) error {
+	if parent == nil {
+		return errInventory
+	}
+	return make(roots).pin(parent, false, unix.Stat_t{})
+}
+
+// pin remembers the folder f and all above it. Only the application has the
+// shared parent apps, and only it need not be private.
+func (p roots) pin(f *os.File, application bool, apps unix.Stat_t) error {
+	path := f.Name()
+	if !filepath.IsAbs(path) || path == "/" || filepath.Clean(path) != path || len(path) > inventoryPathBytes {
+		return errInventory
+	}
+	for dir := path; ; dir = filepath.Dir(dir) {
+		var st unix.Stat_t
+		if unix.Lstat(dir, &st) != nil || !permittedParent(path, dir, application, apps, st) {
+			return errInventory
+		}
+		if previous, ok := p[dir]; ok && !sameDirectory(st, previous) {
+			return errInventory
+		}
+		p[dir] = st
+		if dir == "/" {
+			break
+		}
+	}
+	held, err := descriptor.Stat(int(f.Fd()))
+	if err != nil || !sameDirectory(held, p[path]) || !application && held.Mode&07777 != 0700 {
+		return errInventory
+	}
+	return nil
+}
+
 // Remember path identities, not timestamps of shared ancestors. A sticky
 // temporary ancestor is allowed above a private directory only.
 func pinRoots(r Request) (roots, error) {
@@ -84,26 +120,8 @@ func pinRoots(r Request) (roots, error) {
 		return nil, errInventory
 	}
 	for _, f := range []*os.File{r.Application, r.Profile, r.Parent} {
-		path := f.Name()
-		if !filepath.IsAbs(path) || path == "/" || filepath.Clean(path) != path || len(path) > inventoryPathBytes {
-			return nil, errInventory
-		}
-		for dir := path; ; dir = filepath.Dir(dir) {
-			var st unix.Stat_t
-			if unix.Lstat(dir, &st) != nil || !permittedParent(path, dir, f == r.Application, apps, st) {
-				return nil, errInventory
-			}
-			if previous, ok := pins[dir]; ok && !sameDirectory(st, previous) {
-				return nil, errInventory
-			}
-			pins[dir] = st
-			if dir == "/" {
-				break
-			}
-		}
-		held, err := descriptor.Stat(int(f.Fd()))
-		if err != nil || !sameDirectory(held, pins[path]) || f != r.Application && held.Mode&07777 != 0700 {
-			return nil, errInventory
+		if err := pins.pin(f, f == r.Application, apps); err != nil {
+			return nil, err
 		}
 	}
 	if !pins.application(r) {
@@ -249,7 +267,7 @@ func capture(ctx context.Context, r Request, recoveryID string) (pair *Pair, err
 	if err = pins.observe(ctx, r); err != nil {
 		return nil, err
 	}
-	const prefix = "farol-closed-pair-"
+	const prefix = updater.PairPrefix
 	name := prefix + recoveryID
 	if recoveryID == "" {
 		name, err = descriptor.Name(prefix, 16, "")

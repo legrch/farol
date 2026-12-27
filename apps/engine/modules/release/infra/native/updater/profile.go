@@ -2,15 +2,27 @@ package updater
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -31,104 +43,142 @@ type ComputerDrain interface {
 	Close() error
 }
 
+// Initiator owns one replacement from outside the application. Copies share it.
 type Initiator struct{ state *initiatorState }
 
 type initiatorState struct {
-	markerSHA256  string
 	readers       func(string) handoff.WorkReaders
 	drain         func(context.Context, string, func() error) (ComputerDrain, error)
 	claim         func(context.Context, string) (ProfileClaim, error)
 	refusePending func(profile.Binding) error
-	spent         atomic.Bool
+	waits         capability.UpdaterWaits
+	open          func(pid int) (client.UpdaterProbe, error)
+	quit          func(pid int) error
+	// booted and image are the kernel's words for the start of this machine and
+	// for the executable of a process.
+	booted func() (int64, bool)
+	image  func(ctx context.Context, pid int) (string, error)
+	spent  atomic.Bool
 }
 
-func NewInitiator(markerSHA256 string, claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
-	drain func(context.Context, string, func() error) (ComputerDrain, error)) *Initiator {
-	return &Initiator{state: &initiatorState{markerSHA256: markerSHA256, claim: claim, refusePending: refusePending, readers: readers, drain: drain}}
+func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
+	drain func(context.Context, string, func() error) (ComputerDrain, error), waits capability.UpdaterWaits) *Initiator {
+	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers, drain: drain, waits: waits,
+		open:   func(pid int) (client.UpdaterProbe, error) { return probe.New(pid) },
+		quit:   func(pid int) error { return unix.Kill(pid, unix.SIGTERM) },
+		booted: new(verification.Extractions).Booted, image: install.Processes{}.Resolve,
+	}}
 }
 
-// Local is only for the explicit local route after observed engine absence.
-// The trusted binding belongs to the selected installed profile. No launch
-// arguments, paths or asserted lock state come from the update request.
-// Acquiring these locks does not prove a previous helper or writer has exited.
-func (i *Initiator) Local(ctx context.Context, home, location string, binding profile.Binding, run func(context.Context, *LocalOwners) error) error {
-	if i == nil || i.state == nil || !i.state.spent.CompareAndSwap(false, true) {
-		return fail(true)
-	}
-	return i.state.local(ctx, home, location, binding, run)
+// slotted is the one installation of a home, and the build that it must hold.
+type slotted struct {
+	home, location string
+	source         release.Build
+	// admits is what the target asks of the installed build. files looks at the
+	// selected package again.
+	admits func(selection.Running) bool
+	files  func(context.Context) error
+	// alone refuses another installation of this home.
+	alone func() error
+	// session hears of an exclusion that nobody can account for.
+	session *updater.ClosedCommand
 }
 
-func (s *initiatorState) local(ctx context.Context, home, location string, binding profile.Binding, run func(context.Context, *LocalOwners) error) error {
-	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || s.readers == nil || run == nil || !profile.ValidBinding(binding) ||
-		binding.Root != home+"/Library/Application Support/io.github.legrch.farol/farol-state/go-core" {
+// prepare gets the site under the promotion lease and returns until when the
+// claim of the profile may be won. Zero is no such time: one claim, at once.
+type prepare func(context.Context, client.ClosedSite) (time.Time, error)
+
+// local finds the profile of that home by itself. No path, identity or asserted
+// lock state comes from the request. Acquiring the locks does not prove that a
+// previous helper or writer has exited.
+func (s *initiatorState) local(ctx context.Context, at slotted, prepare prepare, run func(context.Context, *LocalOwners) error) error {
+	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || s.readers == nil || prepare == nil || run == nil {
 		return fail(false)
 	}
 	until, ok := ctx.Deadline()
 	if !ok || bound(ctx, until, time.Now) != nil {
 		return fail(false)
 	}
+	support := at.home + "/Library/Application Support/io.github.legrch.farol"
 	entered := false
-	err := route.WithParents(ctx, home, location, until, func(active context.Context, parents route.Parents) (result error) {
-		q, err := profile.Qualify(binding)
+	err := route.WithParents(ctx, at.home, at.location, until, func(active context.Context, parents route.Parents) (result error) {
+		// Pin the marker across the lifetime claim. A matching root alone does not
+		// bind the Computer.
+		witness, err := pinProfileBinding(active, support+"/farol-state/go-core")
 		if err != nil {
-			return err
+			return coded(delivery.ProfileUnsafe, err)
+		}
+		defer func() { result = join(entered, result, witness.Close()) }()
+		q, err := profile.Qualify(witness.binding)
+		if err != nil {
+			return coded(delivery.ProfileUnsafe, err)
 		}
 		defer func() { result = join(entered, result, q.Close()) }()
 		computer, _, err := q.Roots()
 		if err != nil {
-			return err
+			return coded(delivery.ProfileUnsafe, err)
 		}
-		// Pin the marker alongside Qualify's directory graph across the
-		// lifetime claim. A matching root alone does not bind the Computer.
-		witness, err := pinProfileBinding(active, binding)
-		if err != nil {
-			return err
-		}
-		defer func() { result = join(entered, result, witness.Close()) }()
-		if !witness.matchesHost(s.markerSHA256) {
-			return fail(false)
-		}
-		// Check the same pinned bytes before and under the lifetime claim.
-		check := func(ctx context.Context) error {
+		graph := func(ctx context.Context) error {
 			if err := parents.Reverify(ctx); err != nil {
-				return err
+				return coded(delivery.ProfileChanged, err)
 			}
 			current, _, err := q.Roots()
 			if err != nil || current != computer {
-				return fail(false, err)
+				return coded(delivery.ProfileChanged, err)
 			}
 			if err := witness.Check(ctx); err != nil {
-				return err
+				return coded(delivery.ProfileChanged, err)
 			}
-			if err := s.refusePending(binding); err != nil {
-				return err
-			}
-			if err := parents.Reverify(ctx); err != nil {
-				return err
-			}
-			return witness.Check(ctx)
+			return nil
 		}
-		return s.hold(active, parents, computer.Path, check, func(active context.Context, o *LocalOwners) error {
-			offline, err := handoff.NewOffline(home, parents.Home, parents.State, handoff.Identity(parents.StateIdentity), until)
+		// Check the same pinned bytes before and under the lifetime claim.
+		check := func(ctx context.Context) error {
+			if err := graph(ctx); err != nil {
+				return err
+			}
+			if err := s.refusePending(witness.binding); err != nil {
+				return coded(delivery.OperationPending, err)
+			}
+			return graph(ctx)
+		}
+		readers := s.readers(witness.computerID)
+		seen := &site{initiatorState: s, slotted: at, parents: parents, readers: readers, check: check, until: until}
+		if err := seen.installed(active); err != nil {
+			return err
+		}
+		return s.hold(active, parents, computer.Path, check, func(ctx context.Context, promotion *lock.Lease) (last time.Time, err error) {
+			seen.promotion = promotion
+			defer func() { err = join(false, err, seen.finish()) }()
+			return prepare(ctx, seen)
+		}, func(active context.Context, o *LocalOwners) error {
+			offline, err := handoff.NewOffline(at.home, parents.Home, parents.State, handoff.Identity(parents.StateIdentity), until)
 			if err != nil {
 				return err
 			}
-			o.local.home = home
-			o.local.root = home + "/Library/Application Support/io.github.legrch.farol/installed-updates"
-			o.local.slotPath = home + "/Applications/Farol.app"
-			if parents.SharedParent {
-				o.local.slotPath = "/Applications/Farol.app"
-			}
+			o.local.home = at.home
+			o.local.root = support + "/installed-updates"
+			o.local.slotPath = slotOf(at.home, at.location)
 			o.local.state, o.local.update = parents.State, parents.Update
-			o.local.readers = s.readers(witness.computerID)
+			o.local.readers = readers
 			o.local.observation = newObservation(offline, until)
-			if err := s.exclude(active, o, home+"/Library/Application Support/io.github.legrch.farol/farol-state"); err != nil {
-				return err
+			o.local.session, o.local.alone = at.session, at.alone
+			if err := s.exclude(active, o, support+"/farol-state"); err != nil {
+				if failure.Marked(err) {
+					// Not a refusal: the exclusion may stand, and nobody holds it.
+					at.session.Unaccount()
+					entered = true
+					return fail(true, err)
+				}
+				return coded(delivery.WorkPending, err)
 			}
 			entered = true
 			return run(active, o)
 		})
 	})
+	if err != nil && !entered {
+		// Only the route has no word of its own for what it could not open.
+		return errors.Join(err, delivery.Refuse(delivery.ProfileUnsafe))
+	}
 	return join(entered, err)
 }
 
@@ -151,6 +201,8 @@ type localOwnership struct {
 	preservationStarted            bool
 	observation                    *observation
 	enclosed                       func()
+	session                        *updater.ClosedCommand
+	alone                          func() error
 	child                          release.HelperSelfIdentity
 	checkProfile                   func(context.Context) error
 	promotion                      *lock.Lease
@@ -191,6 +243,11 @@ func (o *LocalOwners) Check(ctx context.Context) error {
 	}
 	if err := o.local.slot.Verify(ctx); err != nil {
 		return err
+	}
+	if o.local.alone != nil {
+		if err := o.local.alone(); err != nil {
+			return err
+		}
 	}
 	return o.CheckProfile(ctx)
 }
@@ -247,7 +304,40 @@ func (s *initiatorState) exclude(ctx context.Context, o *LocalOwners, state stri
 	return o.Check(ctx)
 }
 
-func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer string, check func(context.Context) error, run func(context.Context, *LocalOwners) error) (result error) {
+// claimBefore asks for the lifetime lock at once, and again while another holds
+// it: an engine ends just after its desktop. Every other refusal is final. last
+// is the end of the Quit, and a claim that was won after it is given back. A zero
+// last is a desktop that was closed already, whose engine is not waited for.
+func (s *initiatorState) claimBefore(ctx context.Context, computer string, last time.Time) (ProfileClaim, error) {
+	late := func(margin time.Duration) bool { return !last.IsZero() && !time.Now().Add(margin).Before(last) }
+	for {
+		if late(0) {
+			return nil, coded(delivery.ProfileBusy, context.DeadlineExceeded)
+		}
+		claim, err := s.claim(ctx, computer)
+		if err == nil && claim != nil {
+			if late(0) {
+				return nil, coded(delivery.ProfileBusy, context.DeadlineExceeded, claim.Close())
+			}
+			return claim, nil
+		}
+		if !descriptor.Held(err) {
+			return nil, coded(delivery.ProfileUnsafe, err)
+		}
+		if last.IsZero() || late(promotionPause) {
+			return nil, coded(delivery.ProfileBusy, err)
+		}
+		if ended := (Clock{}).Sleep(ctx, promotionPause); ended != nil {
+			return nil, coded(delivery.ProfileBusy, err, ended)
+		}
+	}
+}
+
+// hold takes the promotion lease before the claim of the profile. Every lock is
+// asked for without waiting, so this order cannot block a desktop, which holds
+// its profile already.
+func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer string, check func(context.Context) error,
+	prepare func(context.Context, *lock.Lease) (time.Time, error), run func(context.Context, *LocalOwners) error) (result error) {
 	until, ok := ctx.Deadline()
 	if !ok || bound(ctx, until, time.Now) != nil {
 		return fail(false)
@@ -255,11 +345,23 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	if err := check(ctx); err != nil {
 		return err
 	}
-	claim, err := s.claim(ctx, computer)
-	if err != nil || claim == nil {
-		return fail(false, err)
-	}
 	entered := false
+	promotion, err := lock.AcquirePromotion(ctx, lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}, until)
+	if err != nil {
+		if leaseHeld(err) {
+			return coded(delivery.PromotionBusy, err)
+		}
+		return err
+	}
+	defer func() { result = join(entered, result, promotion.Close()) }()
+	last, err := prepare(ctx, promotion)
+	if err != nil {
+		return err
+	}
+	claim, err := s.claimBefore(ctx, computer, last)
+	if err != nil {
+		return err
+	}
 	defer func() { result = join(entered, result, claim.Close()) }()
 	o := &LocalOwners{local: &localOwnership{origin: ctx, applications: p.Applications, claim: claim, checkProfile: func(active context.Context) error {
 		if err := bound(active, until, time.Now); err != nil {
@@ -279,11 +381,7 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	if err = o.CheckProfile(ctx); err != nil {
 		return err
 	}
-	o.local.promotion, err = lock.AcquirePromotion(ctx, lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}, until)
-	if err != nil {
-		return err
-	}
-	defer func() { result = join(entered, result, o.local.promotion.Close()) }()
+	o.local.promotion = promotion
 	if err = o.local.promotion.WithFile(ctx, func(_ *os.File, id lock.Identity) error {
 		o.local.identity = release.HelperIdentity(id)
 		return o.CheckProfile(ctx)
@@ -292,7 +390,8 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	o.local.slot, err = lock.AcquireSlot(ctx, lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}, until)
 	if err != nil {
-		return err
+		// Another installer is at this place.
+		return coded(delivery.OperationPending, err)
 	}
 	defer func() { result = join(entered, result, o.local.slot.Close()) }()
 	// These are the same locked descriptions, not a second acquisition. Their
@@ -324,7 +423,11 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	defer func() {
 		if o.local.drain != nil {
-			result = join(true, result, o.local.drain.Close())
+			err := o.local.drain.Close()
+			if failure.Marked(err) {
+				o.local.session.Unaccount()
+			}
+			result = join(true, result, err)
 		}
 	}()
 	defer func() {

@@ -17,7 +17,7 @@ import { startOwners } from "./owners";
 import { presentDesktop, warmBrowser } from "./present";
 import { recheckCodex, recoverChat } from "./recover";
 import { composeRestart } from "./restart";
-import { armQuit, armSignals, resumeConnector } from "./quit";
+import { armQuit, armUpdates, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
 // lease, then Quit, settings and the owners over them, recovery and the window.
@@ -25,6 +25,7 @@ import { armQuit, armSignals, resumeConnector } from "./quit";
 async function admitStartup(
   base: DesktopBase,
   done: DesktopSteps,
+  quitSignals: GracefulQuitSignals,
   primaryInstanceLock: () => boolean,
 ): Promise<Admission> {
   const { cells } = base;
@@ -54,7 +55,13 @@ async function admitStartup(
     app.getPath("userData"),
     buildIdentity.buildId,
     observeUpdateRelaunch,
-    startup.admit,
+    async (...lent: Parameters<typeof startup.admit>) => {
+      const clean = await startup.admit(...lent);
+      // Whoever takes the lease next may ask the marked process to quit, so no
+      // signal may end it without a receipt once the lease is released.
+      quitSignals.hold();
+      return clean;
+    },
   );
   return {
     stateRoot,
@@ -113,8 +120,11 @@ export async function startDesktop(
   });
   const admission = await admitBehindSplash({
     platform: process.platform,
-    admit: () => admitStartup(base, done, primaryInstanceLock),
+    admit: () => admitStartup(base, done, quitSignals, primaryInstanceLock),
     closeStartupSplash: done.closeStartupSplash,
+  }).catch((error: unknown) => {
+    quitSignals.ready();
+    throw error;
   });
   done.connectorStops.previousRun(admission.previousHostAdmissionReady);
   // Armed before the first owner opens: from here a Quit drains them instead of
@@ -122,9 +132,12 @@ export async function startDesktop(
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
   armQuit(base, done, startup, admission);
+  quitSignals.ready();
   // A restart of a lost engine runs in the same sequence, once startup ended.
   const engine = composeRestart(base, done, admission, startup);
   await startup.run(async () => {
+    // A signal during admission has begun the Quit already.
+    proceed();
     // N03/D2: the run marker is this generation's first durable runtime obligation and the
     // last thing it removes — only after a quit whose drain was confirmed (see
     // the quit drain's `record` below and `run-marker.ts`). A promotion that
@@ -155,7 +168,7 @@ export async function startDesktop(
     await done.desktopFacts.changed();
     proceed();
     warmBrowser(base);
-    armSignals(base, done, quitSignals);
+    armUpdates(base, done);
     // A reboot can renumber the startup volume; with path-bound approval that
     // no longer refuses calls, so the connector resumes normally. A folder that
     // is gone has its check withdrawn first; if that withdrawal fails, do not

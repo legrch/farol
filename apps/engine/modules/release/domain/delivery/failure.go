@@ -27,6 +27,40 @@ const (
 	PackageRefused        Code = "UPDATE_PACKAGE_MISMATCH"
 )
 
+// The codes of an update from outside the application, in the words that its
+// maintainers know.
+const (
+	ArgumentsInvalid        Code = "UPDATE_SUPERVISOR_ARGUMENTS_INVALID"
+	InputUnsafe             Code = "UPDATE_SUPERVISOR_INPUT_UNSAFE"
+	InputChanged            Code = "UPDATE_SUPERVISOR_INPUT_CHANGED"
+	ReplaceReadyUnsupported Code = "UPDATE_REPLACE_READY_UNSUPPORTED"
+	ManifestInvalid         Code = "UPDATE_MANIFEST_INVALID"
+	IdentitiesInvalid       Code = "UPDATE_SELECTED_IDENTITIES_INVALID"
+	ResourceOverlap         Code = "UPDATE_RESOURCE_OVERLAP"
+	ResourcesInvalid        Code = "UPDATE_RESOURCES_INVALID"
+	ResourcesChanged        Code = "UPDATE_RESOURCES_CHANGED"
+	RecoveryParentUnsafe    Code = "UPDATE_RECOVERY_PARENT_UNSAFE"
+	ArchiveUnsafe           Code = "UPDATE_ARCHIVE_UNSAFE"
+	ArchiveChanged          Code = "UPDATE_ARCHIVE_CHANGED"
+	SourceChanged           Code = "UPDATE_SOURCE_CHANGED"
+	SlotAmbiguous           Code = "UPDATE_INSTALLED_SLOT_AMBIGUOUS"
+	PromotionBusy           Code = "UPDATE_PROMOTION_BUSY"
+	ProfileBusy             Code = "UPDATE_PROFILE_BUSY"
+	ProfileUnsafe           Code = "UPDATE_PREDECESSOR_ROOT_UNSAFE"
+	ProfileChanged          Code = "UPDATE_PREDECESSOR_ROOT_CHANGED"
+	OperationPending        Code = "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW"
+	WorkPending             Code = "PROMOTION_DRAIN_REQUIRED"
+	WorkUnreadable          Code = "PROMOTION_STATE_UNREADABLE"
+	DesktopUnconfirmed      Code = "UPDATE_PREDECESSOR_LIFETIME_UNCONFIRMED"
+	DesktopChanged          Code = "UPDATE_PREDECESSOR_LIFETIME_CHANGED"
+	ExitUnconfirmed         Code = "UPDATE_PREDECESSOR_EXIT_UNCONFIRMED"
+	ClosureUnconfirmed      Code = "UPDATE_PREDECESSOR_CLOSURE_UNCONFIRMED"
+	QuitUnconfirmed         Code = "UPDATE_PREDECESSOR_QUIT_UNCONFIRMED"
+	PreflightExpired        Code = "UPDATE_PREFLIGHT_EXPIRED"
+	CompletionUnconfirmed   Code = "UPDATE_HELPER_COMPLETION_UNCONFIRMED"
+	SupervisorFailed        Code = "UPDATE_SUPERVISOR_FAILED"
+)
+
 // Failure is a step that did not succeed. Reason is the diagnostic word of a
 // request, a download or a package. Unknown says that what is on disk was not
 // established: only a later start may look at it again.

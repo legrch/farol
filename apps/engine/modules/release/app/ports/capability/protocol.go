@@ -37,6 +37,10 @@ type ClosedProtocols interface {
 type ClosedProtocol interface {
 	Request(context.Context) (release.HelperRequest, error)
 	ConfirmClosed(context.Context, []byte) ([]byte, error)
+	// Refused is the code of an acknowledgement that refuses this very request.
+	Refused(ctx context.Context, ack []byte) (code string, err error)
+	// Refusal accepts only the terminal line of that same refusal.
+	Refusal(ctx context.Context, code string, data []byte) (updaterdomain.Outcome, error)
 	Terminal(context.Context, []byte) (updaterdomain.Outcome, error)
 }
 

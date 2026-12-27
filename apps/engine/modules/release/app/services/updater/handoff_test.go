@@ -24,6 +24,7 @@ type senderFixture struct {
 	fail          string
 	changed       int
 	exchangeCount int
+	refuses       bool
 }
 
 func (f *senderFixture) BindClosed(_ context.Context, b []byte) (capability.ClosedProtocol, error) {
@@ -55,6 +56,18 @@ func (f *senderFixture) Terminal(_ context.Context, b []byte) (updaterdomain.Out
 	default:
 		return updaterdomain.Lost(f.request.OperationID), senderLost
 	}
+}
+func (f *senderFixture) Refused(_ context.Context, ack []byte) (string, error) {
+	if string(ack) != "ack" || !f.refuses {
+		return "", senderLost
+	}
+	return "slot", nil
+}
+func (f *senderFixture) Refusal(_ context.Context, code string, b []byte) (updaterdomain.Outcome, error) {
+	if code != "slot" || string(b) != "refused" {
+		return updaterdomain.Lost(f.request.OperationID), senderLost
+	}
+	return updaterdomain.Outcome{Kind: updaterdomain.Refused, Phase: updaterdomain.RefusedPhase, Code: code, OperationID: f.request.OperationID}, nil
 }
 func (f *senderFixture) Inspect(_ context.Context, req release.HelperRequest, record string, child release.HelperSelfIdentity, ack bool) (updaterdomain.Closure, error) {
 	f.inspect++
@@ -134,10 +147,10 @@ func newSenderFixture() *senderFixture {
 	return &senderFixture{request: req, closure: closure}
 }
 
-func claimedSession(t *testing.T) *updaterdomain.ClosedCommand {
+func claimedSession(t *testing.T, closure updaterdomain.Closure) *updaterdomain.ClosedCommand {
 	t.Helper()
 	c := updaterdomain.RequestClosedUpdate()
-	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.BeginInspection() || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+	if !c.BeginPreflight() || !c.ClaimIfVacant() || !c.BeginInspection() || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, PreviousWriterGone: true, PreviousHelperGone: true}, closure) {
 		t.Fatal("could not claim profile")
 	}
 	return c
@@ -145,9 +158,9 @@ func claimedSession(t *testing.T) *updaterdomain.ClosedCommand {
 
 func senderSetup(t *testing.T) (*senderFixture, *updaterdomain.ClosedCommand) {
 	t.Helper()
-	f, c := newSenderFixture(), claimedSession(t)
-	desktop := f.closure.Desktop
-	if !c.RequestQuit(desktop, "old") || !c.AdmitClosure(desktop, updaterdomain.Closure{}, f.closure) {
+	f := newSenderFixture()
+	c := claimedSession(t, f.closure)
+	if !c.AdmitClosure(f.closure) {
 		t.Fatal("could not admit closure")
 	}
 	return f, c
@@ -166,10 +179,7 @@ func TestSenderAlreadyClosedRequiresOriginalDesktopIdentity(t *testing.T) {
 		{name: "missing process start", change: func(f *senderFixture) { f.request.ProcessStart = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, c := newSenderFixture(), claimedSession(t)
-			if !c.AdmitClosure(release.HelperSelfIdentity{}, f.closure, f.closure) {
-				t.Fatal("could not admit already-closed desktop")
-			}
+			f, c := senderSetup(t)
 			if tc.change != nil {
 				tc.change(f)
 			}
@@ -398,6 +408,41 @@ func TestTransferCompletesOnceOrConsumesRefusal(t *testing.T) {
 			launches, waits := f.exchangeCount, process.calls
 			if _, err := transfer.Complete(context.Background(), session, []byte("request"), strings.Repeat("a", 64), observer); err == nil || f.exchangeCount != launches || process.calls != waits {
 				t.Fatalf("replayed: err=%v launches=%d waits=%d", err, f.exchangeCount, process.calls)
+			}
+		})
+	}
+}
+
+// Only the original child's own refusal, before its exchange, ends a failed
+// handoff as something known. Everything else keeps the command unsettled.
+func TestTransferTakesTheHelpersOwnRefusal(t *testing.T) {
+	seventy, zero := 70, 0
+	helper := release.HelperSelfIdentity{PID: 42, ProcessStart: "helper-start"}
+	for name, exit := range map[string]client.ClosedExit{
+		"refused":         {Helper: helper, Code: &seventy, Output: []byte("refused")},
+		"another ack":     {Helper: helper, Code: &seventy, Output: []byte("refused")},
+		"another child":   {Helper: release.HelperSelfIdentity{PID: 43, ProcessStart: "helper-start"}, Code: &seventy, Output: []byte("refused")},
+		"another line":    {Helper: helper, Code: &seventy, Output: []byte("verified")},
+		"successful exit": {Helper: helper, Code: &zero, Output: []byte("refused")},
+		"killed":          {Helper: helper, Code: &seventy, Signal: "killed", Output: []byte("refused")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, session := senderSetup(t)
+			f.fail, f.refuses = "ack", name != "another ack"
+			process := &finishProcess{exit: exit}
+			transfer := Transfer{Protocols: f, Exchange: f, Process: process}
+			observer := &transferObserver{senderFixture: f, finishTarget: &finishTarget{closure: f.closure}}
+			for range 2 {
+				if _, err := transfer.Complete(context.Background(), session, []byte("request"), strings.Repeat("a", 64), observer); err == nil {
+					t.Fatal("a refused handoff completed")
+				}
+			}
+			wantWaits := 1
+			if name == "another ack" {
+				wantWaits = 0
+			}
+			if session.Unsettled() != (name != "refused") || f.exchangeCount != 1 || process.calls != wantWaits || observer.calls != 0 {
+				t.Fatal(session.Unsettled(), f.exchangeCount, process.calls, observer.calls)
 			}
 		})
 	}

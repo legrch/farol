@@ -5,12 +5,9 @@ package updater
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
@@ -32,16 +29,23 @@ type profileWitness struct {
 	failed       bool
 }
 
-func pinProfileBinding(ctx context.Context, b profile.Binding) (*profileWitness, error) {
-	if ctx == nil || ctx.Err() != nil || !profile.ValidBinding(b) || filepath.Base(b.Root) != "go-core" || os.Getuid() != os.Geteuid() {
+// pinProfileBinding measures the binding of the profile that is at root: its
+// identity on the disk and the ID in its marker. Nothing of it is anyone's word.
+func pinProfileBinding(ctx context.Context, root string) (*profileWitness, error) {
+	if ctx == nil || ctx.Err() != nil || !profile.ValidPath(root) || filepath.Base(root) != "go-core" || os.Getuid() != os.Geteuid() {
 		return nil, fail(false)
 	}
-	fd, err := unix.Open(b.Root, profile.OpenFlags, 0)
+	fd, err := unix.Open(root, profile.OpenFlags, 0)
 	if err != nil {
 		return nil, fail(false)
 	}
-	w := &profileWitness{binding: b, root: os.NewFile(uintptr(fd), b.Root)}
+	w := &profileWitness{root: os.NewFile(uintptr(fd), root)}
 	refuse := func() (*profileWitness, error) { return nil, fail(false, w.Close()) }
+	st, err := descriptor.Stat(fd)
+	if err != nil {
+		return refuse()
+	}
+	w.binding = profile.Binding{Root: root, Device: uint64(st.Dev), Inode: uint64(st.Ino)}
 	if !w.sameRoot() {
 		return refuse()
 	}
@@ -58,21 +62,11 @@ func pinProfileBinding(ctx context.Context, b profile.Binding) (*profileWitness,
 	}
 	w.marker = os.NewFile(uintptr(child), name)
 	w.raw = w.read()
-	w.computerID, err = input.DecodeProfileBinding(w.raw, b.ProfileID)
-	if err != nil || w.Check(ctx) != nil {
+	w.binding.ProfileID, w.computerID, err = input.DecodeProfileBinding(w.raw)
+	if err != nil || !profile.ValidBinding(w.binding) || w.Check(ctx) != nil {
 		return refuse()
 	}
 	return w, nil
-}
-
-// The supervisor holds the original marker open through child close. Bind
-// that observation to this pinned file, including its exact v1/v2 bytes.
-// A matching profileId alone cannot detect another Computer in the same root.
-func (w *profileWitness) matchesHost(expected string) bool {
-	h := sha256.New()
-	h.Write([]byte("farol.profile-marker/1\n" + strconv.FormatUint(uint64(w.stat.Dev), 10) + "\n" + strconv.FormatUint(w.stat.Ino, 10) + "\n"))
-	h.Write(w.raw)
-	return hex.EncodeToString(h.Sum(nil)) == expected
 }
 
 func (w *profileWitness) sameRoot() bool {

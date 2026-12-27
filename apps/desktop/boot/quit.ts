@@ -1,5 +1,4 @@
 import { app, session } from "electron";
-import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
 import type { ComputerConnectorRestart } from "../bridge/wire";
 import { startConnectorResume } from "../connector/launch";
@@ -9,10 +8,9 @@ import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
-// Quit is assembled right after admission, before any owner opens. Farol's own
-// signal handling, the update check and the connector's launch resume keep their
-// later moment, the window. Electron's default handler may ask to quit before
-// that, on a signal, and that Quit already starts the drain.
+// Quit is assembled right after admission, before any owner opens, and Farol's
+// own signal handling with it. The update check and the connector's launch resume
+// keep their later moment, the window.
 
 export function armQuit(
   base: DesktopBase,
@@ -82,15 +80,10 @@ export function armQuit(
   });
 }
 
-/** The window exists: Farol's signal handling and the update check begin. */
-export function armSignals(
-  base: DesktopBase,
-  done: DesktopSteps,
-  quitSignals: GracefulQuitSignals,
-): void {
+/** The window exists: the update check begins. */
+export function armUpdates(base: DesktopBase, done: DesktopSteps): void {
   const { cells } = base;
   cells.quit.tracePhase.set("running");
-  quitSignals.ready();
   void done.installedUpdates.initialize();
 }
 

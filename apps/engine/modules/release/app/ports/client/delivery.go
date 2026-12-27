@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"time"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -46,6 +47,24 @@ type OfflineOwner interface {
 	OfflineOwnership(ctx context.Context, root, slot string) (updater.ClosedOwnership, error)
 	LegacyTasks(context.Context) (count int, newestNanos int64, err error)
 	ObserveOffline(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
+}
+
+// ClosedSite is what a closed update sees before it claims the profile: the
+// files it was given, the installed application, the records and the desktop. The
+// promotion lease of that profile is held for as long as the site is lent.
+type ClosedSite interface {
+	// Pending refuses while another operation or saved work waits for its owner.
+	Pending(context.Context) error
+	// Selected refuses files or an installed source that are not what was selected.
+	Selected(context.Context) error
+	// Desktop measures the one that the run marker names. It is nil only without a
+	// marker. Its Checked is left to the caller.
+	Desktop(context.Context) (*updater.QuitRequest, error)
+	// Quit compares that desktop with its marker again, asks once for permission and
+	// then sends its one normal Quit. The closure proves the end of that desktop
+	// before until, which bounds the claim of the profile too. After permission was
+	// given no error says that nothing happened.
+	Quit(ctx context.Context, until time.Time, permit func() bool) (updater.Closure, error)
 }
 
 // OfflinePreservation saves the source and confirmed closed profile once,

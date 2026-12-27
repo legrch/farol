@@ -3,6 +3,7 @@
 package preservation
 
 import (
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -89,5 +90,50 @@ func TestCapacityParent(t *testing.T) {
 	}
 	if preflightSpace(file, st, budget{}) == nil {
 		t.Fatal("accepted regular file")
+	}
+}
+
+func TestRoomAsksForBothFoldersOnly(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"app", "profile"} {
+		if err := errors.Join(os.Mkdir(filepath.Join(root, name), 0700), os.WriteFile(filepath.Join(root, name, "data"), make([]byte, 3<<20), 0600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parent, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	for _, tc := range []struct {
+		name    string
+		profile string
+		blocks  uint64
+		full    bool
+	}{
+		{"both fit", "profile", 2048, false},
+		{"one would fit", "profile", 1280, true},
+		{"an unreadable profile counts for nothing", "absent", 1280, false},
+		{"not even the application fits", "absent", 512, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := room(t.Context(), filepath.Join(root, "app"), filepath.Join(root, tc.profile), parent, func(_ int, st *unix.Statfs_t) error {
+				st.Bsize, st.Bavail = 4096, tc.blocks
+				return nil
+			})
+			if errors.Is(err, unix.ENOSPC) != tc.full || (err != nil) != tc.full {
+				t.Fatal(err)
+			}
+		})
+	}
+	if err := Room(t.Context(), filepath.Join(root, "app"), filepath.Join(root, "profile"), parent); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 2 {
+		t.Fatal("the question wrote something", err)
 	}
 }

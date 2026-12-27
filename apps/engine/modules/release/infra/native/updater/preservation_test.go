@@ -21,6 +21,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// The synthetic installation of these tests.
+const (
+	bundleIdentity = `{"schema":1,"product":"Farol","version":"1.2.3-owner.beta.4","bundleId":"io.github.legrch.farol","updateChannel":"github-owner-beta","buildVersion":"76","builtAt":"2026-12-26T00:00:00.000Z","sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sourceTreeDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sourceDirty":false,"buildId":"7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}`
+	bundlePlist    = `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.legrch.farol</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>76</string></dict></plist>`
+)
+
+var bundleBuild = release.Build{Digest: "bf004085721e5e795ddba9e5599455eff829efd3a1bd66a12e6c624d8986e341", Version: "1.2.3-owner.beta.4", BuildID: "7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}
+
 type preservationDrain struct {
 	path   string
 	closed bool
@@ -40,9 +48,7 @@ func (d *preservationDrain) Close() error { d.closed = true; return nil }
 
 // This uses a synthetic bundle and disposable profile; it does not qualify an installed update.
 func TestLocalPreservation(t *testing.T) {
-	const identity = `{"schema":1,"product":"Farol","version":"1.2.3-owner.beta.4","bundleId":"io.github.legrch.farol","updateChannel":"github-owner-beta","buildVersion":"76","builtAt":"2026-12-26T00:00:00.000Z","sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sourceTreeDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sourceDirty":false,"buildId":"7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}`
-	const plist = `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.legrch.farol</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>76</string></dict></plist>`
-	source := release.Build{Digest: "bf004085721e5e795ddba9e5599455eff829efd3a1bd66a12e6c624d8986e341", Version: "1.2.3-owner.beta.4", BuildID: "7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}
+	source := bundleBuild
 	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved", "wrong id", "wrong parent", "changed parent", "changed wrapper", "late import", "late ack", "late terminal"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
@@ -60,7 +66,7 @@ func TestLocalPreservation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for path, data := range map[string]string{filepath.Join(app, "Contents/Info.plist"): plist, filepath.Join(app, "Contents/Resources/app/build-identity.json"): identity, filepath.Join(state, "config.json"): `{"enabled":true}`, filepath.Join(state, "promotion.lease"): ""} {
+			for path, data := range map[string]string{filepath.Join(app, "Contents/Info.plist"): bundlePlist, filepath.Join(app, "Contents/Resources/app/build-identity.json"): bundleIdentity, filepath.Join(state, "config.json"): `{"enabled":true}`, filepath.Join(state, "promotion.lease"): ""} {
 				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 					t.Fatal(err)
 				}
@@ -83,7 +89,7 @@ func TestLocalPreservation(t *testing.T) {
 			claim := &lifetimeFixture{}
 			s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
 			var escaped *Backup
-			err = s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+			err = s.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 				o.local.state = p.State
 				o.local.root = updates
 				o.local.slotPath = app

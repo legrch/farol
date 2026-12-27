@@ -4,8 +4,6 @@ package updater
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,58 +20,23 @@ import (
 const bindingV1 = `{"schema":"farol-native-profile/1","profileId":"test","computerId":"computer"}`
 const bindingV2 = `{"schema":"farol-native-profile/2","profileId":"test","computerId":"computer"}`
 
-func bindingFixture(t *testing.T, data string) (profile.Binding, string) {
+func bindingFixture(t *testing.T, data string) (root, marker string) {
 	t.Helper()
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(parent, "go-core")
+	root = filepath.Join(parent, "go-core")
 	requireBindingSetup(t, os.Mkdir(root, 0700))
-	marker := filepath.Join(root, "profile.json")
+	marker = filepath.Join(root, "profile.json")
 	requireBindingSetup(t, os.WriteFile(marker, []byte(data), 0600))
-	var stat unix.Stat_t
-	requireBindingSetup(t, unix.Stat(root, &stat))
-	return profile.Binding{ProfileID: "test", Root: root, Device: uint64(stat.Dev), Inode: stat.Ino}, marker
+	return root, marker
 }
 
 func requireBindingSetup(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-func hostMarker(t *testing.T, path string) string {
-	t.Helper()
-	var st unix.Stat_t
-	requireBindingSetup(t, unix.Stat(path, &st))
-	data, err := os.ReadFile(path)
-	requireBindingSetup(t, err)
-	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "farol.profile-marker/1\n%d\n%d\n%s", st.Dev, st.Ino, data)))
-}
-
-func TestProfileMarkerBeforePin(t *testing.T) {
-	for _, change := range []string{"same bytes", "different computer", "whitespace", "unchanged"} {
-		t.Run(change, func(t *testing.T) {
-			b, marker := bindingFixture(t, bindingV1)
-			expected := hostMarker(t, marker)
-			switch change {
-			case "same bytes":
-				requireBindingSetup(t, os.WriteFile(marker+".new", []byte(bindingV1), 0600))
-				requireBindingSetup(t, os.Rename(marker+".new", marker))
-			case "different computer":
-				requireBindingSetup(t, os.WriteFile(marker, []byte(strings.Replace(bindingV1, `"computer"`, `"another1"`, 1)), 0600))
-			case "whitespace":
-				requireBindingSetup(t, os.WriteFile(marker, []byte(bindingV1+" "), 0600))
-			}
-			w, err := pinProfileBinding(t.Context(), b)
-			requireBindingSetup(t, err)
-			defer w.Close()
-			if w.matchesHost("") || w.matchesHost(expected) != (change == "unchanged") {
-				t.Fatal("wrong host marker comparison")
-			}
-		})
 	}
 }
 
@@ -88,6 +51,11 @@ func TestPinProfileBinding(t *testing.T) {
 			w, err := pinProfileBinding(t.Context(), b)
 			if err != nil {
 				t.Fatal(err)
+			}
+			var st unix.Stat_t
+			requireBindingSetup(t, unix.Stat(b, &st))
+			if w.binding != (profile.Binding{ProfileID: "test", Root: b, Device: uint64(st.Dev), Inode: st.Ino}) || w.computerID != "computer" {
+				t.Fatal("measured", w.binding, w.computerID)
 			}
 			for range 2 {
 				if err := w.Check(t.Context()); err != nil {
@@ -107,7 +75,7 @@ func TestPinProfileBinding(t *testing.T) {
 func TestPinProfileBindingRejectsInvalidMarker(t *testing.T) {
 	for name, data := range map[string]string{
 		"unknown schema":  strings.Replace(bindingV1, "/1", "/3", 1),
-		"other profile":   strings.Replace(bindingV1, "test", "other", 1),
+		"empty profile":   strings.Replace(bindingV1, `"test"`, `""`, 1),
 		"empty computer":  strings.Replace(bindingV1, `"computer"`, `""`, 1),
 		"extra field":     `{"extra":true,` + bindingV1[1:],
 		"duplicate field": `{"profileId":"test",` + bindingV1[1:],
@@ -120,7 +88,7 @@ func TestPinProfileBindingRejectsInvalidMarker(t *testing.T) {
 	}
 }
 
-func rejectProfilePin(t *testing.T, ctx context.Context, b profile.Binding) {
+func rejectProfilePin(t *testing.T, ctx context.Context, b string) {
 	t.Helper()
 	w, err := pinProfileBinding(ctx, b)
 	if w != nil {
@@ -132,22 +100,13 @@ func rejectProfilePin(t *testing.T, ctx context.Context, b profile.Binding) {
 	}
 }
 
-func TestPinProfileBindingRejectsWrongRootOrIdentity(t *testing.T) {
+func TestPinProfileBindingRejectsAnotherRoot(t *testing.T) {
 	b, _ := bindingFixture(t, bindingV2)
-	wrong := b
-	wrong.Device++
-	rejectProfilePin(t, t.Context(), wrong)
-	wrong = b
-	wrong.Inode++
-	rejectProfilePin(t, t.Context(), wrong)
-	wrong = b
-	wrong.ProfileID = "another"
-	rejectProfilePin(t, t.Context(), wrong)
-	wrong = b
-	wrong.Root = filepath.Join(filepath.Dir(b.Root), "other")
-	requireBindingSetup(t, os.Rename(b.Root, wrong.Root))
-	rejectProfilePin(t, t.Context(), wrong)
-	requireBindingSetup(t, os.Symlink(wrong.Root, b.Root))
+	other := filepath.Join(filepath.Dir(b), "other")
+	requireBindingSetup(t, os.Rename(b, other))
+	rejectProfilePin(t, t.Context(), b)
+	rejectProfilePin(t, t.Context(), other)
+	requireBindingSetup(t, os.Symlink(other, b))
 	rejectProfilePin(t, t.Context(), b)
 }
 
@@ -171,9 +130,9 @@ func TestPinProfileBindingRejectsMutation(t *testing.T) {
 			case "marker renamed":
 				requireBindingSetup(t, os.Rename(marker, other))
 			case "root renamed":
-				requireBindingSetup(t, os.Rename(b.Root, b.Root+".other"))
+				requireBindingSetup(t, os.Rename(b, b+".other"))
 			case "root mode":
-				requireBindingSetup(t, os.Chmod(b.Root, 0750))
+				requireBindingSetup(t, os.Chmod(b, 0750))
 			case "marker mode":
 				requireBindingSetup(t, os.Chmod(marker, 0640))
 			case "symlink":
@@ -223,37 +182,12 @@ func TestPinProfileBindingCancellation(t *testing.T) {
 // promotion and slot locks, and request/acknowledgement pipes. The lifetime
 // service, Computer drain and helper process are doubles.
 func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
-	// The production profile walk rejects shared writable ancestors such as
-	// /tmp. Prefer the runner's private temporary area when supplied.
-	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
-		t.Setenv("TMPDIR", dir)
-	}
-	for _, stage := range []string{"unchanged", "before pin", "computer before pin", "claim", "ack"} {
+	for _, stage := range []string{"unchanged", "claim", "ack"} {
 		t.Run(stage, func(t *testing.T) {
-			home, err := filepath.EvalSymlinks(t.TempDir())
-			requireBindingSetup(t, err)
-			for parent := home; ; parent = filepath.Dir(parent) {
-				var st unix.Stat_t
-				requireBindingSetup(t, unix.Lstat(parent, &st))
-				if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
-					t.Skip("host temporary directory ancestry does not permit the physical profile walk")
-				}
-				if parent == "/" {
-					break
-				}
-			}
-			user := filepath.Join(home, "Library/Application Support/io.github.legrch.farol")
-			state := filepath.Join(user, "farol-state")
+			f := newHome(t)
+			state := f.state
 			root := filepath.Join(state, "go-core")
-			for _, path := range []string{filepath.Join(home, "Applications"), filepath.Join(user, "installed-updates"), filepath.Join(root, "computer"), filepath.Join(root, "chat"), filepath.Join(root, "task")} {
-				requireBindingSetup(t, os.MkdirAll(path, 0700))
-			}
-			var st unix.Stat_t
-			requireBindingSetup(t, unix.Stat(root, &st))
-			b := profile.Binding{Root: root, ProfileID: "test", Device: uint64(st.Dev), Inode: st.Ino}
 			marker := filepath.Join(root, "profile.json")
-			requireBindingSetup(t, os.WriteFile(marker, []byte(bindingV2), 0600))
-			requireBindingSetup(t, os.WriteFile(filepath.Join(state, "promotion.lease"), nil, 0600))
 			replace := func() {
 				requireBindingSetup(t, os.WriteFile(marker+".new", []byte(bindingV2), 0600))
 				requireBindingSetup(t, os.Rename(marker+".new", marker))
@@ -262,14 +196,7 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 			drain := &drainFixture{}
 			claims, drains, entries, starts, acks := 0, 0, 0, 0, 0
 			computer := ""
-			expected := hostMarker(t, marker)
-			switch stage {
-			case "before pin":
-				replace()
-			case "computer before pin":
-				requireBindingSetup(t, os.WriteFile(marker, []byte(strings.Replace(bindingV2, `"computer"`, `"another1"`, 1)), 0600))
-			}
-			i := NewInitiator(expected, func(_ context.Context, path string) (ProfileClaim, error) {
+			f.s.claim = func(_ context.Context, path string) (ProfileClaim, error) {
 				claims++
 				if path != filepath.Join(root, "computer") {
 					t.Fatal("crossed computer root")
@@ -278,16 +205,19 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 					replace()
 				}
 				return lifetime, nil
-			}, func(profile.Binding) error { return nil }, func(id string) handoff.WorkReaders {
+			}
+			readers := f.s.readers
+			f.s.readers = func(id string) handoff.WorkReaders {
 				computer = id
-				return handoff.WorkReaders{}
-			}, func(_ context.Context, path string, current func() error) (ComputerDrain, error) {
+				return readers(id)
+			}
+			f.s.drain = func(_ context.Context, path string, current func() error) (ComputerDrain, error) {
 				drains++
 				if path != state || current() != nil {
 					t.Fatal("wrong drain")
 				}
 				return drain, nil
-			})
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			var continuation, request *os.File
@@ -298,7 +228,7 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 				t.Cleanup(func() { _ = borrowed.Close() })
 				return borrowed
 			}
-			err = i.Local(ctx, home, "legacy", b, func(active context.Context, o *LocalOwners) error {
+			err := f.local(ctx, quitOnce(0), func(active context.Context, o *LocalOwners) error {
 				entries++
 				if computer != "computer" || lifetime.closed != 0 || drain.closed != 0 {
 					t.Fatal("not held or wrong computer", computer)
@@ -322,17 +252,11 @@ func TestLocalMarkerAcrossClaimAndAcknowledgement(t *testing.T) {
 					return []byte("continue"), nil
 				})
 			})
-			if stage == "before pin" || stage == "computer before pin" {
-				if err == nil || claims+drains+entries+starts+acks != 0 || computer != "" {
-					t.Fatal("marker changed between supervisor and owner")
-				}
-				return
-			}
 			if claims != 1 || lifetime.closed != 1 || (err == nil) != (stage == "unchanged") {
 				t.Fatal(stage, err, claims, lifetime.closed)
 			}
 			if stage == "claim" {
-				if drains+entries+starts+acks != 0 || computer != "" {
+				if drains+entries+starts+acks != 0 {
 					t.Fatal("changed marker reached drain")
 				}
 				return

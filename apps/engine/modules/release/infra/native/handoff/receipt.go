@@ -48,7 +48,7 @@ func parseClosedReceipt(data []byte) (Expected, Identity, error) {
 	if err != nil || when.Format(layout) != start {
 		return invalid()
 	}
-	at, err := liveMarker([]byte(marker), pid, start)
+	at, _, err := liveMarker([]byte(marker), pid, start)
 	if err != nil {
 		return invalid()
 	}
