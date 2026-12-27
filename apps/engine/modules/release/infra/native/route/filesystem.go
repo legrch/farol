@@ -170,7 +170,7 @@ func (o *owner) add(ctx context.Context, parent int, name string, r role) (int, 
 	return index, nil
 }
 
-func (o *owner) open(ctx context.Context, homePath, op string) error {
+func (o *owner) open(ctx context.Context, homePath string, op *string) error {
 	current, err := o.add(ctx, -1, "/", ancestor)
 	if err != nil {
 		return err
@@ -214,7 +214,10 @@ func (o *owner) open(ctx context.Context, homePath, op string) error {
 	if err != nil {
 		return err
 	}
-	o.operation, err = o.add(ctx, o.update, op, owned)
+	o.operation = -1
+	if op != nil {
+		o.operation, err = o.add(ctx, o.update, *op, owned)
+	}
 	return err
 }
 

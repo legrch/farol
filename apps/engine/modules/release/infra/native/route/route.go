@@ -194,10 +194,16 @@ func OpenExisting(ctx context.Context, homePath, operationID, location string, o
 }
 
 func openExisting(ctx context.Context, homePath, operationID, location string, originalUntil time.Time, fs filesystem) (*Routes, error) {
+	return openGraph(ctx, homePath, &operationID, location, originalUntil, fs)
+}
+
+// Only the initiating process can observe the parents before an operation
+// exists. A helper always passes a non-nil, strictly validated operation ID.
+func openGraph(ctx context.Context, homePath string, operationID *string, location string, originalUntil time.Time, fs filesystem) (*Routes, error) {
 	if ctx == nil {
 		return nil, dependencyFailure(ctx)
 	}
-	if !validHome(homePath) || !validOperation(operationID) || location != "legacy" && location != "shared" || originalUntil.IsZero() {
+	if !validHome(homePath) || (operationID != nil && !validOperation(*operationID)) || location != "legacy" && location != "shared" || originalUntil.IsZero() {
 		return nil, combine(failure(CodeInvalid, false, nil), contextFailure(ctx))
 	}
 	ctx, cancel := context.WithDeadline(ctx, originalUntil)
@@ -268,6 +274,17 @@ func (r *Routes) WithFiles(ctx context.Context, fn func(Files) error) error {
 	if fn == nil {
 		return dependencyFailure(ctx)
 	}
+	return r.borrow(ctx, func(_ context.Context, o *owner, scope *borrowScope) error {
+		if o.operation < 0 {
+			return dependencyFailure(ctx)
+		}
+		files := o.files()
+		files.scope = scope
+		return fn(files)
+	})
+}
+
+func (r *Routes) borrow(ctx context.Context, fn func(context.Context, *owner, *borrowScope) error) error {
 	return r.run(ctx, func(ctx context.Context, o *owner) error {
 		if err := o.verify(ctx); err != nil {
 			return err
@@ -277,11 +294,9 @@ func (r *Routes) WithFiles(ctx context.Context, fn func(Files) error) error {
 		}
 		bound, _ := ctx.Deadline()
 		scope := &borrowScope{active: true, owner: o, ctx: ctx, until: bound}
-		files := o.files()
-		files.scope = scope
 		err := func() error {
 			defer scope.end()
-			return fn(files)
+			return fn(ctx, o, scope)
 		}()
 		if err != nil {
 			err = failure(CodeCallback, internal(err), err)
