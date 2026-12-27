@@ -71,6 +71,21 @@ type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
 	updateAdapter  assembly.Once[*updatedesktop.Adapter]
 	bringing       assembly.Once[*deliverydesktop.Adapter]
+	// helpers is the launcher's side of a helper's life; only serve has one.
+	helpers *desktoplauncher.Channel
+}
+
+// updateOwners is what serve keeps of updates from its first step on. helpers is
+// how the desktop launcher keeps an installer helper alive.
+type updateOwners struct {
+	updates *installedUpdates
+	helpers *desktoplauncher.Channel
+}
+
+// inheritedOwners takes the launcher's pipes over before serve starts any child:
+// one that inherited them would keep them open.
+func inheritedOwners(lifetime [2]int) updateOwners {
+	return updateOwners{helpers: desktoplauncher.Inherited(lifetime)}
 }
 
 // ReleaseLauncher is the role of the desktop launcher command.
@@ -219,7 +234,7 @@ func (a *releaseArea) images() *imagect.Contract {
 // the desktop opens it, so this opens and starts nothing.
 func (a *releaseArea) updates() *updatedesktop.Adapter {
 	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
-		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
+		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers})
 	})
 }
 
@@ -230,7 +245,13 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 	return a.bringing.Get(func() *deliverydesktop.Adapter {
 		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
-		return deliverydesktop.New(composeDelivery(image, hostclient.New()), sweepsvc.New(sweepnative.New()))
+		service := composeDelivery(image, hostclient.New())
+		service.Live = deliverysvc.Live{
+			Process:   func() client.LiveProcess { return updaternative.NewLiveProcess(image) },
+			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
+			Encode:    inputnative.EncodeLive, Account: updaternative.Account{}, Lifetime: a.helpers, Clock: updaternative.Clock{},
+		}
+		return deliverydesktop.New(service, sweepsvc.New(sweepnative.New()))
 	})
 }
 
@@ -325,7 +346,8 @@ func (u *installedUpdates) methods() map[string]envelope.Method {
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then
-// stops what was being brought in: no child of it outlives the core.
+// stops what was being brought in: no child of it outlives the core but an
+// installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
 	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
 }

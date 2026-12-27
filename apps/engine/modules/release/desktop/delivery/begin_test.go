@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func TestAnUpdateIsBroughtIn(t *testing.T) {
@@ -168,43 +171,32 @@ func TestUnprepareNeedsTheRecordAndOperationTogether(t *testing.T) {
 	}
 }
 
-func TestDispatchIntentNeedsTheRecordAndOperationTogether(t *testing.T) {
+func TestLaunchHandsOverOnlyAWholeRequest(t *testing.T) {
 	d := newWorld().desktop(t)
-	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32]}
-	// No ready record exists. Even a well-formed request cannot record dispatch.
-	failed(t, d.do("dispatchIntent", body), "UPDATE_PREPARATION_UNRECONCILED", true)
-	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid"} {
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32],
+		"app": "/private/image/Farol.app", "digest": digest, "pid": "123", "processStart": "start", "quit": false, "presentation": "sidecar-only",
+		"deadlineMillis": strconv.FormatInt(time.Now().Add(time.Minute).UnixMilli(), 10)}
+	// Nothing here can launch, and what was not launched is not proven unchanged.
+	state := d.do("launch", body)
+	var launched wire.ReleaseDeliveryLaunched
+	if state.State != "done" || wire.Validate("ReleaseDeliveryLaunched", state.Result) != nil || json.Unmarshal(state.Result, &launched) != nil {
+		t.Fatalf("%+v %s", state, state.Result)
+	}
+	if launched.Outcome != "unknown" || launched.Code == nil || launched.Record != nil {
+		t.Errorf("%+v", launched)
+	}
+	for key, value := range map[string]any{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid", "digest": "", "app": "",
+		"pid": "9223372036854775808", "processStart": "", "presentation": "full", "deadlineMillis": "soon", "quit": "yes"} {
 		bad := maps.Clone(body)
 		bad[key] = value
-		if got := d.call("begin", map[string]any{"kind": "dispatchIntent", "root": root, "body": bad}); got.Status == "ok" {
+		if got := d.call("begin", map[string]any{"kind": "launch", "root": root, "body": bad}); got.Status == "ok" {
 			t.Errorf("accepted %s", key)
 		}
 	}
-}
-
-func TestWithdrawRefusalNeedsTheRecordAndOperationTogether(t *testing.T) {
-	d := newWorld().desktop(t)
-	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32], "reason": "helper_spawn_failed", "status": "not_started"}
-	// No ready record exists. Even a well-formed request cannot record dispatch.
-	failed(t, d.do("withdrawRefusal", body), "UPDATE_PREPARATION_UNRECONCILED", true)
-	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid", "status": "unknown", "reason": ""} {
-		bad := maps.Clone(body)
-		bad[key] = value
-		if got := d.call("begin", map[string]any{"kind": "withdrawRefusal", "root": root, "body": bad}); got.Status == "ok" {
-			t.Errorf("accepted %s", key)
-		}
-	}
-}
-
-func TestRecordSpawnNeedsValidProcessAndRecord(t *testing.T) {
-	d := newWorld().desktop(t)
-	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32], "pid": "123", "processStart": "start"}
-	failed(t, d.do("recordSpawn", body), "UPDATE_PREPARATION_UNRECONCILED", true)
-	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "pid": "9223372036854775808", "processStart": ""} {
-		bad := maps.Clone(body)
-		bad[key] = value
-		if got := d.call("begin", map[string]any{"kind": "recordSpawn", "root": root, "body": bad}); got.Status == "ok" {
-			t.Errorf("accepted %s", key)
+	// The desktop's own steps of a launch are gone.
+	for _, kind := range []string{"dispatchIntent", "recordSpawn", "withdrawRefusal"} {
+		if got := d.call("begin", map[string]any{"kind": kind, "root": root, "body": body}); got.Status == "ok" {
+			t.Errorf("accepted %s", kind)
 		}
 	}
 }

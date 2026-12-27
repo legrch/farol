@@ -59,6 +59,7 @@ export function startEngine(
     stateRoot,
     home: () => app.getPath("home"),
     reading: done.startupReading,
+    desktopLifetime: base.parts.desktopLifetimePipes,
     settings,
     reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
     watch,

@@ -120,6 +120,68 @@ func EncodeClosed(r release.HelperRequest) ([]byte, error) {
 	return raw, nil
 }
 
+type wireBuild struct {
+	Digest  string `json:"digest"`
+	Version string `json:"version"`
+	BuildID string `json:"buildId"`
+}
+
+// liveRequest keeps the member order that the desktop has always written.
+type liveRequest struct {
+	Schema         string `json:"schema"`
+	StagedIdentity struct {
+		Device string `json:"device"`
+		Inode  string `json:"inode"`
+		Birth  string `json:"birthtimeNs"`
+	} `json:"stagedIdentity"`
+	RelaunchPresentation *string   `json:"relaunchPresentation,omitempty"`
+	InstallLocation      string    `json:"installLocation"`
+	OperationID          string    `json:"operationId"`
+	Source               wireBuild `json:"source"`
+	Target               wireBuild `json:"target"`
+	Drain                struct {
+		Status         string `json:"status"`
+		AcceptedSource string `json:"acceptedSource"`
+		AcceptedTarget string `json:"acceptedTarget"`
+	} `json:"drain"`
+	PID          int64  `json:"pid"`
+	ProcessStart string `json:"processStart"`
+	WaitSeconds  int    `json:"waitSeconds"`
+	Relaunch     bool   `json:"relaunch"`
+	Action       string `json:"action"`
+	Home         string `json:"home"`
+}
+
+// EncodeLive emits the existing helper wire shape for an apply that a running
+// desktop asks for, byte for byte as the desktop wrote it. The same
+// decode-and-compare check as in EncodeClosed guards the values.
+func EncodeLive(r release.HelperRequest) ([]byte, error) {
+	if r.Action != "apply" || r.InstallLocation == nil || r.Predecessor != nil || r.LeaseIdentity != nil ||
+		r.RelaunchPresentation != nil && !r.Relaunch ||
+		r.StagedIdentity == (release.HelperIdentity{}) || r.StagedBirth == "" {
+		return nil, errInput
+	}
+	w := liveRequest{
+		Schema: r.Schema, RelaunchPresentation: r.RelaunchPresentation, InstallLocation: *r.InstallLocation, OperationID: r.OperationID,
+		Source: wireBuild(r.Source), Target: wireBuild(r.Target), PID: r.PID, ProcessStart: r.ProcessStart,
+		WaitSeconds: r.WaitSeconds, Relaunch: r.Relaunch, Action: r.Action, Home: r.Home,
+	}
+	w.StagedIdentity.Device, w.StagedIdentity.Inode, w.StagedIdentity.Birth = r.StagedIdentity.Device, r.StagedIdentity.Inode, r.StagedBirth
+	w.Drain.Status, w.Drain.AcceptedSource, w.Drain.AcceptedTarget = r.Drain.Status, r.Drain.AcceptedSource, r.Drain.AcceptedTarget
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if e.Encode(w) != nil {
+		return nil, errInput
+	}
+	raw := bytes.TrimSuffix(out.Bytes(), []byte("\n"))
+	decoded, err := (JSONDecoder{}).Decode(raw)
+	if err != nil || !reflect.DeepEqual(decoded, r) {
+		return nil, errInput
+	}
+	return raw, nil
+}
+
 // Every object has a closed key set. Token keys are decoded before duplicate
 // checks, so a key and its escaped spelling cannot overwrite one another.
 func object(raw []byte, required, optional []string) (map[string]json.RawMessage, bool) {

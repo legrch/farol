@@ -69,7 +69,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     launch(
       "release.owned-helper",
       "apps/engine/modules/release/infra/native/updater/owner.go",
-      "ownedCommand",
+      "helperCommand",
       "go.Command",
       "executable",
       "app-owned-go-executable",

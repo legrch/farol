@@ -66,7 +66,7 @@ func (a *Adapter) start(pipe context.Context, ports rules.Ports) (*owner.Service
 	if _, err := rand.Read(generation); err != nil {
 		return nil, false, owner.ErrUnavailable
 	}
-	service, err := owner.NewOwner(ports, a.dependencies.Clock, a.dependencies.Timers, a.dependencies.Gate, hex.EncodeToString(generation))
+	service, err := owner.NewOwner(ports, a.dependencies.Clock, a.dependencies.Timers, a.dependencies.Gate, a.dependencies.Keeper, hex.EncodeToString(generation))
 	if err != nil {
 		return nil, false, err
 	}

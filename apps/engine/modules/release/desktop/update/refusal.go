@@ -56,8 +56,6 @@ var codes = []string{
 	"UPDATE_HANDOFF_UNRECONCILED",
 	"UPDATE_HELPER_EXIT_UNCONFIRMED",
 	"UPDATE_HELPER_GO_CORE_REQUIRED",
-	"UPDATE_HELPER_LIFETIME_UNAVAILABLE",
-	"UPDATE_HELPER_NOT_STARTED",
 	"UPDATE_HELPER_REFUSED",
 	"UPDATE_INTERRUPTED",
 	"UPDATE_INVALID_INSTALLED_VERSION",
@@ -115,6 +113,10 @@ var codes = []string{
 	"UPDATE_WRONG_PROVENANCE",
 	// What the desktop's driver says for an acknowledgment that does not match.
 	"UPDATE_QUIT_PREFERENCE_ACK_MISMATCH",
+	// What the engine says itself: that nobody would keep the installer helper, and
+	// that the helper did not start. The desktop only passes it on.
+	"UPDATE_HELPER_LIFETIME_UNAVAILABLE",
+	"UPDATE_HELPER_NOT_STARTED",
 	// The rules' own unresolved view codes, which a notice gives back as blocked.
 	"UPDATE_LATER_OUTCOME_UNKNOWN",
 	"UPDATE_LOCAL_IMPORT_UNKNOWN",

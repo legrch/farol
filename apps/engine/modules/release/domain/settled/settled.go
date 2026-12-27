@@ -39,6 +39,11 @@ const (
 	PackageInvalid      delivery.Code = "UPDATE_RETAINED_PACKAGE_INVALID"
 	// HelperNotStarted holds a ready update whose restart did not begin.
 	HelperNotStarted delivery.Code = "UPDATE_HELPER_NOT_STARTED"
+	// HelperRefused says that the helper left before it changed anything.
+	HelperRefused delivery.Code = "UPDATE_HELPER_REFUSED"
+	// HandoffUnknown and QuitUnknown keep the operation: a helper may be at work.
+	HandoffUnknown delivery.Code = "UPDATE_HANDOFF_UNKNOWN"
+	QuitUnknown    delivery.Code = "UPDATE_QUIT_OUTCOME_UNKNOWN"
 )
 
 // NotStarted is what the refusal of a helper that never began says.

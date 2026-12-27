@@ -80,9 +80,6 @@ export type InstalledUpdateHostPorts = Readonly<{
     options: InstalledUpdateRuntimeOptions,
   ): Promise<InstalledUpdateOwner | null>;
   idleCheckMs: number;
-  createHelperLifetime(): NonNullable<
-    InstalledUpdateRuntimeOptions["helperLifetime"]
-  >;
   operations(): OperationsRecorder;
   userData(): string;
   /** The Codex configuration file the running build uses. */
@@ -220,7 +217,6 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
         ...(host.sidecarOnly
           ? { relaunchPresentation: "sidecar-only" as const }
           : {}),
-        helperLifetime: host.createHelperLifetime(),
         operations: host.operations(),
         directory: host.directory,
         userData: host.userData(),

@@ -6,6 +6,7 @@ import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
 import { manifestTarget } from "../../apps/desktop/update/identity";
+import { applyRequest } from "../../apps/desktop/update/request";
 import {
   applyRefusalRecord,
   cleanupMarkerFor,
@@ -18,6 +19,10 @@ import {
   downloadFailureCode,
   downloadIntentConflicts,
 } from "../../apps/desktop/update/stage";
+import {
+  captureInstalledProcessStart,
+  type InstalledUpdateLaunch,
+} from "../../src/modules/release/infra/native/helper";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
 import type {
@@ -82,8 +87,25 @@ export type DeliveryScript = Readonly<{
   sweep?(asked: Fields): Promise<Fields | undefined>;
   /** The code of a download that stays with its record. */
   reconcile?(): Promise<string | undefined>;
+  /** The installer helper that the engine starts: what it did, told through the
+   * launch it was given. A throw is a helper of which nothing more is known. */
+  helper?(
+    request: ScriptedRequest,
+    launch: ScriptedLaunch,
+  ): Promise<InstalledUpdateLaunch>;
   /** What the records say of a restart, once nothing is unpacked any more. */
   recover?: InstalledUpdaterPorts["recover"];
+}>;
+
+export type ScriptedRequest = ReturnType<typeof applyRequest>;
+export type ScriptedLaunch = Readonly<{
+  /** The private image whose engine becomes the helper. */
+  image: Readonly<{ app: string; digest: string }>;
+  /** Writes the spawned child into the record, first without its start. */
+  recordSpawn(child: Readonly<{ pid: number | null }>): Promise<void>;
+  /** Refuses the request once the record is another or the time is over. */
+  beforeRequest(): Promise<void>;
+  deadlineAt: number;
 }>;
 
 class Failed extends Error {
@@ -419,41 +441,7 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       await discard();
       return result;
     },
-    dispatchIntent: (body) => scriptDispatchIntent(file("ready.json"), body),
-    recordSpawn: (body) => scriptRecordSpawn(file("ready.json"), body),
-    withdrawRefusal: async (body) => {
-      const fileName = file("ready.json");
-      const bytes = await fs.readFile(fileName);
-      const ready = JSON.parse(bytes.toString("utf8"));
-      const operation = ready.operation;
-      if (
-        createHash("sha256").update(bytes).digest("hex") !== body.record ||
-        operation?.operationId !== body.operationId ||
-        typeof body.operationId !== "string" ||
-        !/^[a-f0-9]{32}$/u.test(body.operationId) ||
-        !ready.stagedIdentity ||
-        (body.status !== "not_started" && body.status !== "refused") ||
-        typeof body.reason !== "string"
-      )
-        throw uncertain();
-      const staged = path.join(root, String(body.operationId), "staged.app");
-      const actual = stageIdentityOf(await fs.lstat(staged, { bigint: true }));
-      if (JSON.stringify(actual) !== JSON.stringify(ready.stagedIdentity))
-        throw uncertain();
-      await write(
-        file(`${body.operationId}-refusal.json`),
-        applyRefusalRecord(operation, body.reason),
-      );
-      ready.preparation = operation;
-      ready.operation = null;
-      ready.helper = null;
-      await write(fileName, ready);
-      await fs.rm(staged, { recursive: true, force: true });
-      delete ready.preparation;
-      delete ready.stagedIdentity;
-      await write(fileName, ready);
-      return { record: await digestOf(fileName) };
-    },
+    launch: (body) => scriptLaunch(root, body, script.helper),
     unprepare: async (body) => {
       const fileName = file("ready.json");
       const ready = JSON.parse(await fs.readFile(fileName, "utf8"));
@@ -611,7 +599,7 @@ export async function scriptPreparation(
   return { record: createHash("sha256").update(written).digest("hex") };
 }
 
-export async function scriptDispatchIntent(file: string, body: Fields) {
+async function scriptDispatchIntent(file: string, body: Fields) {
   const bytes = await fs.readFile(file);
   const ready = JSON.parse(bytes.toString("utf8"));
   if (
@@ -629,7 +617,7 @@ export async function scriptDispatchIntent(file: string, body: Fields) {
 }
 
 /** Scripted record publication; it is not evidence of Go or native durability. */
-export async function scriptRecordSpawn(file: string, body: Fields) {
+async function scriptRecordSpawn(file: string, body: Fields) {
   const bytes = await fs.readFile(file);
   const ready = JSON.parse(bytes.toString("utf8"));
   const pid =
@@ -660,4 +648,140 @@ export async function scriptRecordSpawn(file: string, body: Fields) {
     throw uncertain();
   await fs.writeFile(file, written);
   return { record: createHash("sha256").update(written).digest("hex") };
+}
+
+/** The records of one launch, as Go writes them, around a scripted helper. Which
+ * end of a helper proves that nothing was done is Go's rule and is tested there. */
+export async function scriptLaunch(
+  root: string,
+  body: Fields,
+  helper: DeliveryScript["helper"],
+) {
+  const file = path.join(root, "ready.json");
+  const operationId = String(body.operationId);
+  const deadlineAt = Number(body.deadlineMillis);
+  const unknown = (code: string, reason?: string) => ({
+    outcome: "unknown",
+    code,
+    ...(reason ? { reason } : {}),
+  });
+  const staged = path.join(root, operationId, "staged.app");
+  const unchanged = async (identity: unknown) =>
+    JSON.stringify(
+      stageIdentityOf(await fs.lstat(staged, { bigint: true })),
+    ) === JSON.stringify(identity);
+  const read = async () => JSON.parse(await fs.readFile(file, "utf8"));
+  const late = () => Date.now() >= deadlineAt;
+  let record: string;
+  try {
+    if (!(await unchanged((await read()).stagedIdentity))) throw uncertain();
+    ({ record } = await scriptDispatchIntent(file, body));
+  } catch {
+    return unknown("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  }
+  const { operation, stagedIdentity } = await read();
+  let handoff: InstalledUpdateLaunch;
+  try {
+    if (!helper) throw new Error("no helper was scripted");
+    if (late()) throw uncertain();
+    handoff = await helper(
+      applyRequest({
+        installLocation:
+          body.slot === "/Applications/Farol.app" ? "shared" : "legacy",
+        operationId,
+        stagedIdentity,
+        source: operation.source,
+        target: operation.target,
+        quitApply: body.quit === true,
+        ownPid: Number(body.pid),
+        processStart: String(body.processStart),
+        ...(body.presentation ? { presentation: "sidecar-only" as const } : {}),
+      }),
+      {
+        image: { app: String(body.app), digest: String(body.digest) },
+        deadlineAt,
+        recordSpawn: async ({ pid }) => {
+          const child = { operationId, pid: String(pid) };
+          ({ record } = await scriptRecordSpawn(file, { ...child, record }));
+          ({ record } = await scriptRecordSpawn(file, {
+            ...child,
+            record,
+            processStart: await captureInstalledProcessStart(pid!),
+          }));
+        },
+        beforeRequest: async () => {
+          const bytes = await fs.readFile(file);
+          if (
+            createHash("sha256").update(bytes).digest("hex") !== record ||
+            late()
+          )
+            throw uncertain();
+        },
+      },
+    );
+  } catch {
+    return unknown(
+      body.quit === true && late()
+        ? "UPDATE_QUIT_OUTCOME_UNKNOWN"
+        : "UPDATE_HANDOFF_UNKNOWN",
+    );
+  }
+  if (handoff.status === "ready") return { outcome: "accepted" };
+  if (handoff.status !== "refused" && handoff.status !== "not_started")
+    return unknown("UPDATE_HANDOFF_UNKNOWN");
+  const refused = handoff.status === "refused";
+  const code = refused ? "UPDATE_HELPER_REFUSED" : "UPDATE_HELPER_NOT_STARTED";
+  const { reason } = handoff;
+  // A refusal whose process does not end in time proves nothing.
+  const end = await Promise.race([
+    handoff.operation.completion,
+    new Promise<null>((resolve) => setTimeout(resolve, 3000, null)),
+  ]);
+  const proven = refused
+    ? end?.code === 70 &&
+      end.signal === null &&
+      end.protocolError === null &&
+      end.terminal?.phase === "refused" &&
+      end.terminal.error === reason
+    : handoff.operation.pid === null &&
+      end !== null &&
+      end.signal === null &&
+      end.terminal === null &&
+      end.protocolError === reason &&
+      (reason === "helper_spawn_failed"
+        ? end.code !== null && end.code < 0
+        : end.code === null);
+  if (!proven)
+    return unknown(
+      refused ? "UPDATE_HELPER_REFUSED" : "UPDATE_HANDOFF_UNKNOWN",
+      reason,
+    );
+  const save = async (ready: Fields) => {
+    const written = JSON.stringify(ready) + "\n";
+    await fs.writeFile(file, written);
+    return createHash("sha256").update(written).digest("hex");
+  };
+  try {
+    const bytes = await fs.readFile(file);
+    if (
+      createHash("sha256").update(bytes).digest("hex") !== record ||
+      !(await unchanged(stagedIdentity))
+    )
+      throw uncertain();
+    await fs.writeFile(
+      path.join(root, `${operationId}-refusal.json`),
+      `${JSON.stringify(applyRefusalRecord(operation, reason))}\n`,
+      { mode: 0o600 },
+    );
+    // A preparation again until its copy is gone, then only an offer.
+    const kept = JSON.parse(bytes.toString("utf8"));
+    const offered = { ...kept, operation: null, helper: null };
+    await save({ ...offered, preparation: operation });
+    await fs.rm(staged, { recursive: true, force: true });
+    delete offered.stagedIdentity;
+    record = await save(offered);
+  } catch {
+    return unknown("UPDATE_STAGING_OUTCOME_UNKNOWN", reason);
+  }
+  return { outcome: "blocked", code, reason, record };
 }

@@ -76,9 +76,7 @@ describe("the update that Go brings in", () => {
       verify: "ReleaseDeliveryPackage",
       reclaim: "ReleaseDeliveryPackage",
       prepare: "ReleaseDeliveryPrepare",
-      dispatchIntent: "ReleaseDeliveryDispatchIntent",
-      recordSpawn: "ReleaseDeliveryRecordSpawn",
-      withdrawRefusal: "ReleaseDeliveryWithdrawRefusal",
+      launch: "ReleaseDeliveryLaunch",
       unprepare: "ReleaseDeliveryUnprepare",
       settle: "ReleaseDeliverySettle",
       sweep: "ReleaseDeliverySweep",
@@ -92,9 +90,7 @@ describe("the update that Go brings in", () => {
       done({}),
       done({}),
       done({ record: digest }),
-      done({ record: digest }),
-      done({ record: digest }),
-      done({ record: digest }),
+      done({ outcome: "blocked", code: "CODE", reason: "why", record: digest }),
       done({ record: digest }),
       done({ more: true, digest: false, kept: ["why"] }),
     ]);
@@ -133,36 +129,29 @@ describe("the update that Go brings in", () => {
       }),
     ).toEqual({ ok: true, value: { record: digest } });
     expect(
-      await delivery.dispatchIntent({
+      await delivery.launch({
         slot: start.slot,
         version: start.version,
         buildId: start.buildId,
         operationId: id,
         record: digest,
-      }),
-    ).toEqual({ ok: true, value: { record: digest } });
-    expect(
-      await delivery.recordSpawn({
-        slot: start.slot,
-        version: start.version,
-        buildId: start.buildId,
-        operationId: id,
-        record: digest,
+        app: "/images/Farol.app",
+        digest,
         pid: "123",
         processStart: "start",
+        quit: false,
+        presentation: "sidecar-only",
+        deadlineMillis: "1800000000000",
       }),
-    ).toEqual({ ok: true, value: { record: digest } });
-    expect(
-      await delivery.withdrawRefusal({
-        slot: start.slot,
-        version: start.version,
-        buildId: start.buildId,
-        operationId: id,
+    ).toEqual({
+      ok: true,
+      value: {
+        outcome: "blocked",
+        code: "CODE",
+        reason: "why",
         record: digest,
-        reason: "helper_spawn_failed",
-        status: "not_started",
-      }),
-    ).toEqual({ ok: true, value: { record: digest } });
+      },
+    });
     expect(
       await delivery.unprepare({
         slot: start.slot,
@@ -189,9 +178,7 @@ describe("the update that Go brings in", () => {
         "discard",
         "reclaim",
         "prepare",
-        "dispatchIntent",
-        "recordSpawn",
-        "withdrawRefusal",
+        "launch",
         "unprepare",
         "sweep",
       ]);

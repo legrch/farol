@@ -56,3 +56,17 @@ type ClosedObserver interface {
 type ClosedTransfer interface {
 	Complete(ctx context.Context, session *updaterdomain.ClosedCommand, input []byte, record string, observer ClosedObserver) (release.HelperSelfIdentity, error)
 }
+
+// LiveProtocols binds one frozen request of a running desktop for its sender.
+type LiveProtocols interface {
+	BindLive(context.Context, []byte) (LiveProtocol, error)
+}
+
+type LiveProtocol interface {
+	Request(context.Context) (release.HelperRequest, error)
+	// ConfirmLive accepts the complete acknowledgement of this request only. The
+	// code is that of a refusal, and empty when the helper waits for the desktop.
+	ConfirmLive(ctx context.Context, ack []byte) (code string, err error)
+	// Refusal accepts only the terminal line of that same refusal.
+	Refusal(ctx context.Context, code string, data []byte) (updaterdomain.Outcome, error)
+}

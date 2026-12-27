@@ -25,11 +25,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// LaunchServices starts the production CGO-free launcher and real Electron;
-// Electron uses the built production lifetime-channel adapter and the real
-// fd3/4 protocol to dispatch the Go live helper. Its explicitly bound home and
-// app trees are disposable; the desktop adapter's OS-home selection is not used.
-// No window, owner state, shared slot or package acceptance.
+// LaunchServices starts the production CGO-free launcher and real Electron.
+// Electron passes the launcher's inherited pipes to an engine of its own, this
+// test binary in that role (engine_test.go), and does nothing with the helper
+// itself: the launcher keeps a helper only from a child of its desktop. The
+// engine starts the Go live helper, has the launcher keep it, dispatches the real
+// fd3/4 protocol and ends before Electron quits, so the helper outlives it. Its
+// explicitly bound home and app trees are disposable; the desktop adapter's
+// OS-home selection is not used. No window, owner state, shared slot or package
+// acceptance.
 func TestDesktopLauncherNativeRelaunchAfterHelper(t *testing.T) {
 	t.Run("the slot holds the new build", func(t *testing.T) { desktopLauncherWitness(t, false) })
 	// The update fails before the exchange: the root that waits for the helper
@@ -43,9 +47,8 @@ func desktopLauncherWitness(t *testing.T, untouched bool) {
 	}
 	liveNativeRequire(t)
 	electron := os.Getenv("FAROL_TEST_HELPER_ELECTRON")
-	adapter := os.Getenv("FAROL_TEST_LIFETIME_MODULE")
-	if !filepath.IsAbs(electron) || !filepath.IsAbs(adapter) {
-		t.Fatal("explicit reviewed runtime and built production adapter required")
+	if !filepath.IsAbs(electron) {
+		t.Fatal("explicit reviewed runtime required")
 	}
 	f := newLiveNativeFixture(t, true)
 	// No t.TempDir cleanup: any unknown process/effect retains this root.
@@ -93,30 +96,42 @@ func desktopLauncherWitness(t *testing.T, untouched bool) {
 		}
 	}
 	const source = `const {app}=require('electron'); const fs=require('node:fs'); const path=require('node:path'); const {execFileSync}=require('node:child_process');
-const root=ROOT; const adapter=ADAPTER; app.setPath('userData',path.join(root,'electron-profile'));
+const root=ROOT; app.setPath('userData',path.join(root,'electron-profile'));
 app.whenReady().then(()=>{app.dock?.hide(); let started=false;
 const watcher=fs.watch(root,()=>{if(started||!fs.existsSync(path.join(root,'plan.json')))return; started=true; watcher.close();
-(async()=>{const plan=JSON.parse(fs.readFileSync(path.join(root,'plan.json'),'utf8')); const api=require(adapter);
-const lifetime=api.createDesktopHelperLifetime(); if(!lifetime.available())throw Error('fixture guardian unavailable');
-const out=fs.openSync(path.join(root,'terminal.json'),'wx',0o600), err=fs.openSync(path.join(root,'helper.stderr'),'wx',0o600);
-const child=require('node:child_process').spawn(plan.binary,['run-live-release-helper'],{cwd:'/',env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},detached:true,stdio:['ignore',out,err,'pipe','pipe']});
-fs.closeSync(out);fs.closeSync(err);child.unref();
-const helper={pid:child.pid,processStart:execFileSync('/bin/ps',['-p',String(child.pid),'-o','lstart='],{encoding:'utf8',env:{PATH:'/usr/bin:/bin',LC_ALL:'C'}}).trim()};
-fs.writeFileSync(path.join(root,'helper.json'),JSON.stringify(helper),{mode:0o600});
-await lifetime.retain(plan.request,helper,Date.now()+15000);
-child.stdio[3].end(JSON.stringify(plan.request)+'\n');
-const frame=await new Promise((resolve,reject)=>{let text='';child.stdio[4].on('data',b=>{text+=b;});child.stdio[4].on('error',reject);child.stdio[4].on('end',()=>resolve(JSON.parse(text)));});
+(async()=>{const plan=JSON.parse(fs.readFileSync(path.join(root,'plan.json'),'utf8'));
+if(process.env.FAROL_DESKTOP_LIFETIME!=='1'||![7,8].every(fd=>fs.fstatSync(fd).isFIFO()))throw Error('fixture guardian unavailable');
+const out=fs.openSync(path.join(root,'engine.stdout'),'wx',0o600), err=fs.openSync(path.join(root,'engine.stderr'),'wx',0o600);
+const engine=require('node:child_process').spawn(plan.engine,[],{cwd:'/',env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',ROLE:root},stdio:['ignore',out,err,'ignore',7,8]});
+fs.closeSync(out);fs.closeSync(err);
+const code=await new Promise((resolve,reject)=>{engine.on('error',reject);engine.on('exit',resolve);});
+fs.writeFileSync(path.join(root,'engine-exit.json'),JSON.stringify({pid:engine.pid,code}),{flag:'wx',mode:0o600});
+if(code!==0)throw Error('fixture engine failed');
+const frame=JSON.parse(fs.readFileSync(path.join(root,'frame.json'),'utf8'));
 fs.writeFileSync(path.join(root,'handoff.tmp'),JSON.stringify(frame),{flag:'wx',mode:0o600});
 fs.renameSync(path.join(root,'handoff.tmp'),path.join(root,'handoff.json'));
 if(frame.phase!=='waiting_for_exit')throw Error('fixture handoff not ready');
 fs.writeFileSync(path.join(plan.state,'last-quit.json'),JSON.stringify({schema:1,at:new Date().toISOString(),drained:true,unconfirmed:[]}),{mode:0o600});
 fs.unlinkSync(path.join(plan.state,'running.json')); app.quit();
-})().catch(e=>{fs.writeFileSync(path.join(root,'fixture-error'),String(e));app.exit(79);});});
+})().catch(e=>{fs.appendFileSync(path.join(root,'fixture-error'),String(e));app.exit(79);});});
 const start=execFileSync('/bin/ps',['-p',String(process.pid),'-o','lstart='],{encoding:'utf8'}).trim();
 fs.writeFileSync(path.join(root,'desktop.tmp'),JSON.stringify({pid:process.pid,start,parent:process.ppid}),{flag:'wx',mode:0o600});
 fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
-	script := strings.ReplaceAll(strings.ReplaceAll(source, "ROOT", string(closedHelperJSON(t, f.dir))), "ADAPTER", string(closedHelperJSON(t, adapter)))
+	script := strings.ReplaceAll(strings.ReplaceAll(source, "ROLE", engineRoleEnv), "ROOT", string(closedHelperJSON(t, f.dir)))
 	if err := os.WriteFile(filepath.Join(resources, "index.cjs"), []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Electron can run only what lies in the fixture folder.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engineBytes, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := filepath.Join(f.dir, "engine")
+	if err := os.WriteFile(engine, engineBytes, 0555); err != nil {
 		t.Fatal(err)
 	}
 	var sourceDigest, targetDigest string
@@ -146,7 +161,7 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 			time.Sleep(10 * time.Millisecond)
 		}
 		var evidence []string
-		for _, filename := range []string{"guardian.log", "successor-guardian.log", "fixture-error", "helper.stderr"} {
+		for _, filename := range []string{"guardian.log", "successor-guardian.log", "fixture-error", "engine.stderr", "helper.stderr"} {
 			data, err := os.ReadFile(filepath.Join(f.dir, filename))
 			if err == nil {
 				if len(data) > 4096 {
@@ -206,7 +221,7 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 		}
 		t.Cleanup(func() { _ = os.Chmod(f.operation, 0700) })
 	}
-	plan := closedHelperJSON(t, map[string]any{"binary": execNativeCompiled(t), "request": request, "state": f.statePath})
+	plan := closedHelperJSON(t, map[string]any{"engine": engine, "binary": execNativeCompiled(t), "request": request, "state": f.statePath})
 	if err := os.WriteFile(filepath.Join(f.dir, "plan.tmp"), plan, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -228,6 +243,15 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	log := execNativeRead(t, filepath.Join(f.dir, "guardian.log"))
 	if !strings.Contains(log, "desktop_launcher_helper_exit") || !strings.Contains(log, "desktop_launcher_desktop_exit") {
 		t.Fatal("original helper terminal missing: ", log)
+	}
+	// Electron recorded the engine's exit before it wrote the handoff and quit,
+	// and the helper goes on only after that Quit.
+	var ended struct{ PID, Code int }
+	if err := json.Unmarshal(waitFile("engine-exit.json"), &ended); err != nil || ended.PID <= 1 || ended.PID == desktop.PID || ended.Code != 0 || unix.Kill(ended.PID, 0) != unix.ESRCH {
+		t.Fatalf("engine did not end cleanly: %+v %v", ended, err)
+	}
+	if strings.Index(log, "desktop_launcher_desktop_exit") > strings.Index(log, "desktop_launcher_helper_exit") {
+		t.Fatal("the helper ended before the desktop, so maybe before the engine: ", log)
 	}
 	if untouched {
 		if _, err := os.Lstat(filepath.Join(f.operation, "journal.json")); !os.IsNotExist(err) {

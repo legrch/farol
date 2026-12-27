@@ -63,10 +63,10 @@ func TestPrepareLocalImportsAndReplacesTheExactBuild(t *testing.T) {
 
 func TestServicePreservesTheDisplayedOfferAcrossAdmission(t *testing.T) {
 	f := setup(t, rules.Ports{})
-	if service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, ""); service != nil || err != ErrUnavailable {
+	if service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, f.keeper, ""); service != nil || err != ErrUnavailable {
 		t.Fatal("missing generation accepted")
 	}
-	service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, "owner")
+	service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, f.keeper, "owner")
 	if err != nil {
 		t.Fatal(err)
 	}

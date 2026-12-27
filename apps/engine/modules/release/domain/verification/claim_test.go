@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -154,5 +155,30 @@ func TestCoreExecutable(t *testing.T) {
 			defer func() { tc.target[tc.key] = old }()
 			check(t, false)
 		})
+	}
+}
+
+func TestDescribesOnlyTheRunningBuild(t *testing.T) {
+	running := release.Build{Version: "0.5.35", BuildID: strings.Repeat("a", 64), Digest: strings.Repeat("d", 64)}
+	whole := map[string]any{"product": "Farol", "bundleId": "io.github.legrch.farol", "version": running.Version, "buildId": running.BuildID,
+		"sourceCommit": strings.Repeat("c", 40), "sourceTreeDigest": strings.Repeat("e", 64)}
+	bytesOf := func(m map[string]any) []byte { data, _ := json.Marshal(m); return data }
+	if m, ok := Describes(bytesOf(whole), running, "darwin", "arm64"); !ok || m.ArtifactSha256 != running.Digest || m.BuildID != running.BuildID || m.Version != running.Version || m.Platform != "darwin" || m.Arch != "arm64" {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	for name := range whole {
+		for _, value := range []any{nil, 7, "", "other"} {
+			changed := maps.Clone(whole)
+			changed[name] = value
+			identity := name == "version" || name == "buildId"
+			if _, ok := Describes(bytesOf(changed), running, "darwin", "arm64"); ok && (value != "other" || identity) {
+				t.Errorf("%s = %v describes the build", name, value)
+			}
+		}
+	}
+	for _, other := range []release.Build{{}, {Version: running.Version, BuildID: running.BuildID}, {Version: "0.5.36", BuildID: running.BuildID, Digest: running.Digest}} {
+		if _, ok := Describes(bytesOf(whole), other, "darwin", "arm64"); ok {
+			t.Errorf("describes %+v", other)
+		}
 	}
 }

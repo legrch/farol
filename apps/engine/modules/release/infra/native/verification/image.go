@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 // Image is the source of the tools: the image that the desktop captured of the
@@ -129,12 +130,42 @@ type helperState struct {
 	closeErr       error
 }
 
+// Helper retains the engine of the image that is selected now, if the image is
+// the private one of the build that runs. An installation without such an image,
+// or an image of any other build, supplies no helper.
+func (i *Image) Helper(ctx context.Context, running release.Build) (*HelperImage, error) {
+	i.mu.Lock()
+	image := i.image
+	i.mu.Unlock()
+	if image.App == "" || image.Digest == "" || image.Digest != running.Digest {
+		return nil, errFile
+	}
+	root, err := os.OpenRoot(filepath.Dir(image.App))
+	if err != nil {
+		return nil, err
+	}
+	data, err := document(root, verification.Manifest, verification.MaxDocumentBytes)
+	if err = errors.Join(err, root.Close()); err != nil {
+		return nil, err
+	}
+	// The digest of the whole image vouches for this manifest once captureHelper
+	// has measured it, and captureHelper reads the same manifest again.
+	goos, goarch := enginePlatform()
+	m, ok := verification.Describes(data, running, goos, goarch)
+	if !ok {
+		return nil, errFile
+	}
+	return captureHelper(ctx, image.App, m, func(ctx context.Context, _ *folder, build release.Build) bool {
+		return build == running && i.trees.Measure(ctx, image.App, build.Digest) == nil
+	})
+}
+
 const helperEntry = verification.Resources + "/farol-backend"
 
 // captureHelper retains the verified engine of a separately admitted image.
 // Each subsequent measurement sees the same held parent.
 func captureHelper(ctx context.Context, app string, m selection.Manifest, observe func(context.Context, *folder, release.Build) bool) (result *HelperImage, err error) {
-	if ctx == nil || ctx.Err() != nil || observe == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
+	if ctx == nil || ctx.Err() != nil || observe == nil || !filepath.IsAbs(app) || filepath.Clean(app) != app || filepath.Base(app) != verification.App || m.SourceDirty || m.Platform != "darwin" && !trace.On || m.BuildID == "" || m.Version == "" || m.ArtifactSha256 == "" {
 		return nil, errFile
 	}
 	dir, err := openFolder(filepath.Dir(app), true)

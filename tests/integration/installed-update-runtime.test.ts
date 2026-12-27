@@ -151,8 +151,9 @@ import { recoverWithoutEngine } from "../support/engineless";
 import {
   scriptedDelivery,
   scriptPreparation,
-  scriptDispatchIntent,
-  scriptRecordSpawn,
+  scriptLaunch,
+  type ScriptedLaunch,
+  type ScriptedRequest,
 } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -162,6 +163,8 @@ import { signedCases } from "../support/signed-cases";
 // scripted. A selected archive is imported by the desktop itself, with no engine:
 // the supervised route. The app asks Go for the rules too:
 // createInstalledUpdateRuntime.
+const helped = (request: ScriptedRequest, launch: ScriptedLaunch) =>
+  mocks.helper("engine", request, launch);
 const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
   composeInstalledUpdates(
     options,
@@ -182,6 +185,7 @@ const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
           sweep: mocks.sweep,
           endSweep: mocks.endSweep,
           loseSweep: mocks.loseSweep,
+          helper: helped,
           recover: recoverWithoutEngine(options),
         }).core,
   );
@@ -287,7 +291,6 @@ function compiledFor(selected: typeof build) {
 }
 function options() {
   return {
-    helperLifetime: { available: () => true, retain: async () => undefined },
     directory: path.join(slot, "Contents/Resources/app"),
     userData,
     build,
@@ -2274,24 +2277,13 @@ describe("installed updater composition (disposable filesystem and mocked native
         works.push(body as (typeof works)[number]);
         return ok({ work: "work" });
       }
-      if (
-        name === "release.delivery.wait" &&
-        works.at(-1)?.kind === "dispatchIntent"
-      ) {
-        const result = await scriptDispatchIntent(
-          ready,
+      if (name === "release.delivery.wait" && works.at(-1)?.kind === "launch") {
+        const result = await scriptLaunch(
+          path.dirname(ready),
           works.at(-1)!.body as Record<string, unknown>,
+          helped,
         );
-        return ok(results.dispatchIntent ?? { state: "done", result });
-      }
-      if (
-        name === "release.delivery.wait" &&
-        works.at(-1)?.kind === "recordSpawn"
-      ) {
-        const body = works.at(-1)!.body as Record<string, unknown>;
-        const result = await scriptRecordSpawn(ready, body);
-        const override = await onWait?.("recordSpawn", body);
-        return ok(override ?? results.recordSpawn ?? { state: "done", result });
+        return ok(results.launch ?? { state: "done", result });
       }
       if (
         name === "release.delivery.wait" &&
@@ -3980,41 +3972,149 @@ describe("installed updater composition (disposable filesystem and mocked native
     await controller.close();
   });
 
-  it("leaves a durable dispatch intent for recovery when its answer is lost", async () => {
-    await (await prepared()).close();
-    const go = scriptedCore({
-      settle: await stillReady(),
-      verify: { state: "done", result: {} },
-      dispatchIntent: {
+  // The engine owns the record, the helper and the proof of its end. Only an
+  // outcome says what may happen here; a code alone never releases anything.
+  it.each([
+    [
+      "lost answer",
+      {
         state: "failed",
         code: "UPDATE_RECOVERY_UNAVAILABLE",
         unknown: true,
       },
+      "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    ],
+    [
+      "refusal known to have failed before its work",
+      { state: "failed", code: "UPDATE_HELPER_REFUSED", unknown: false },
+      "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    ],
+    [
+      "refusal that nobody proved",
+      {
+        state: "done",
+        result: { outcome: "unknown", code: "UPDATE_HELPER_REFUSED" },
+      },
+      "UPDATE_HELPER_REFUSED",
+    ],
+    [
+      "block without its record",
+      {
+        state: "done",
+        result: { outcome: "blocked", code: "UPDATE_HELPER_NOT_STARTED" },
+      },
+      "UPDATE_HELPER_NOT_STARTED",
+    ],
+  ])(
+    "keeps admission and never launches twice after a %s",
+    async (_name, launch, code) => {
+      await (await prepared()).close();
+      const go = scriptedCore({
+        settle: await stillReady(),
+        verify: { state: "done", result: {} },
+        launch,
+      });
+      const giveBack = vi.fn(async () => {});
+      const controller = (await overCore(go.core, {
+        acquireAdmission: async () => ({ ok: true, release: giveBack }),
+      }))!;
+      await controller.initialize();
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        recoveryRequired: true,
+        code,
+      });
+      const bytes = await fs.readFile(ready, "utf8");
+      const { operation } = JSON.parse(bytes);
+      expect(operation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+      const count = go.works.length;
+      await controller.restart();
+      await controller.applyOnNormalQuit({
+        kind: "ordinary-quit",
+        deadlineAt: Date.now() + 10_000,
+      });
+      expect(go.works).toHaveLength(count);
+      expect(go.works.at(-1)!.kind).toBe("launch");
+      expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
+      expect(mocks.helper).toHaveBeenCalledOnce();
+      expect(mocks.copyApp).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      expect(giveBack).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
+  it("says on stderr why the engine did not launch the helper", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: {} },
+      launch: {
+        state: "done",
+        result: {
+          outcome: "unknown",
+          code: "UPDATE_HANDOFF_UNKNOWN",
+          reason: "helper_spawn_failed",
+        },
+      },
     });
-    const giveBack = vi.fn(async () => {});
     const controller = (await overCore(go.core, {
-      acquireAdmission: async () => ({ ok: true, release: giveBack }),
+      acquireAdmission: async () => ({ ok: true, release: async () => {} }),
     }))!;
     await controller.initialize();
-    await controller.restart();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "failed",
-      recoveryRequired: true,
-      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+    const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await controller.restart();
+      expect(said.mock.calls.map(([line]) => String(line))).toEqual([
+        expect.stringMatching(
+          /^farol-update-helper \{"operationId":"[a-f0-9]{32}","outcome":"unknown","code":"UPDATE_HANDOFF_UNKNOWN","reason":"helper_spawn_failed"\}\n$/u,
+        ),
+      ]);
+    } finally {
+      said.mockRestore();
+    }
+    await controller.close();
+  });
+
+  it("launches the exact preparation with the image of the running build", async () => {
+    await (await prepared()).close();
+    const go = scriptedCore({
+      settle: await stillReady(),
+      verify: { state: "done", result: {} },
     });
-    const bytes = await fs.readFile(ready, "utf8");
-    const { operation } = JSON.parse(bytes);
-    expect(operation.operationId).toMatch(/^[a-f0-9]{32}$/u);
+    let preparation = Buffer.alloc(0);
+    // The last look at the browser is the last thing before the launch.
+    const recheck = vi.fn(async () => {
+      preparation = await fs.readFile(ready);
+      return { ok: true as const };
+    });
+    const controller = (await overCore(go.core, {
+      acquireAdmission: async () => ({ ok: true, release, recheck }),
+    }))!;
+    await controller.initialize();
+    const before = Date.now();
     await controller.restart();
-    expect(
-      go.works.filter(({ kind }) => kind === "dispatchIntent"),
-    ).toHaveLength(1);
-    expect(go.works.some(({ kind }) => kind === "unprepare")).toBe(false);
-    expect(await fs.readFile(ready, "utf8")).toEqual(bytes);
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(mocks.copyApp).not.toHaveBeenCalled();
-    expect(go.works.some(({ kind }) => kind === "discard")).toBe(false);
-    expect(giveBack).not.toHaveBeenCalled();
+    const asked = go.works.filter(({ kind }) => kind === "launch");
+    expect(asked).toHaveLength(1);
+    const body = asked[0]!.body as Record<string, string>;
+    expect(body).toStrictEqual({
+      slot,
+      version: source.version,
+      buildId: source.buildId,
+      operationId: JSON.parse(await fs.readFile(ready, "utf8")).operation
+        .operationId,
+      record: createHash("sha256").update(preparation).digest("hex"),
+      app: path.join(userData, "private-execution/Farol.app"),
+      digest: source.digest,
+      pid: String(process.pid),
+      processStart: "fixture-start",
+      quit: false,
+      deadlineMillis: expect.stringMatching(/^[1-9][0-9]*$/u),
+    });
+    expect(Number(body.deadlineMillis)).toBeGreaterThan(before);
+    expect(Number(body.deadlineMillis)).toBeLessThan(before + 300_000);
+    expect(quit).toHaveBeenCalledOnce();
     await controller.close();
   });
 
@@ -4075,186 +4175,6 @@ describe("installed updater composition (disposable filesystem and mocked native
     );
     await controller.close();
   });
-
-  it.each([
-    ["no process", "helper_spawn_failed"],
-    ["exited helper", "process_identity"],
-  ] as const)(
-    "sends the exact confirmed %s refusal to Go and never repeats a lost reply",
-    async (kind, reason) => {
-      await (await prepared()).close();
-      let atWithdrawal: Buffer | undefined;
-      const removeDirectory = vi.fn(
-        async (_directory: string, _force: boolean) => {
-          throw new Error("desktop must not remove a staged copy on refusal");
-        },
-      );
-      const go = scriptedCore(
-        {
-          settle: await stillReady(),
-          verify: { state: "done", result: {} },
-          withdrawRefusal: {
-            state: "failed",
-            code: "UPDATE_RECOVERY_UNAVAILABLE",
-            unknown: true,
-          },
-        },
-        async (work) => {
-          if (work === "withdrawRefusal")
-            atWithdrawal = await fs.readFile(ready);
-        },
-      );
-      mocks.helper.mockImplementationOnce(async (_path, _request, options) => {
-        const handoff =
-          kind === "no process"
-            ? {
-                status: "not_started" as const,
-                reason: "helper_spawn_failed",
-                operation: {
-                  pid: null,
-                  completion: Promise.resolve({
-                    code: -2,
-                    signal: null,
-                    terminal: null,
-                    protocolError: "helper_spawn_failed",
-                  }),
-                },
-              }
-            : {
-                status: "refused" as const,
-                reason: "process_identity",
-                operation: {
-                  pid: 123,
-                  completion: Promise.resolve({
-                    code: 70,
-                    signal: null,
-                    protocolError: null,
-                    terminal: {
-                      phase: "refused" as const,
-                      error: "process_identity",
-                    },
-                  }),
-                },
-              };
-        if (handoff.status === "refused")
-          await options?.recordSpawn?.(handoff.operation);
-        return handoff;
-      });
-      const controller = (await overCore(go.core, { removeDirectory }))!;
-      await controller.initialize();
-      await controller.restart();
-      expect(atWithdrawal).toBeDefined();
-      const bytes = atWithdrawal!;
-      const saved = JSON.parse(bytes.toString("utf8"));
-      expect(saved.operation.operationId).toMatch(/^[a-f0-9]{32}$/u);
-      expect(saved.preparation).toBeUndefined();
-      const calls = go.works.filter(({ kind }) => kind === "withdrawRefusal");
-      expect(calls).toEqual([
-        {
-          kind: "withdrawRefusal",
-          root: path.dirname(ready),
-          body: {
-            slot,
-            version: source.version,
-            buildId: source.buildId,
-            operationId: saved.operation.operationId,
-            record: createHash("sha256").update(bytes).digest("hex"),
-            reason,
-            status: kind === "no process" ? "not_started" : "refused",
-          },
-        },
-      ]);
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: true,
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      });
-      expect(await fs.readFile(ready)).toEqual(bytes);
-      expect(removeDirectory).not.toHaveBeenCalled();
-      await fs.access(
-        path.join(
-          path.dirname(ready),
-          saved.operation.operationId,
-          "staged.app",
-          "verified-payload",
-        ),
-      );
-      const count = go.works.length;
-      await controller.restart();
-      await controller.applyOnNormalQuit({
-        kind: "ordinary-quit",
-        deadlineAt: Date.now() + 10_000,
-      });
-      expect(go.works).toHaveLength(count);
-      expect(mocks.helper).toHaveBeenCalledTimes(1);
-      expect(quit).not.toHaveBeenCalled();
-      expect(removeDirectory).not.toHaveBeenCalled();
-      expect(await fs.readFile(ready)).toEqual(bytes);
-      await controller.close();
-    },
-  );
-
-  it.each(["pid", "start"] as const)(
-    "keeps a durable %s record when its reply is lost without sending or retrying",
-    async (lost) => {
-      await (await prepared()).close();
-      const send = vi.fn();
-      const go = scriptedCore(
-        { settle: await stillReady(), verify: { state: "done", result: {} } },
-        async (kind, body) => {
-          if (kind !== "recordSpawn") return;
-          const start = (body as { processStart?: string }).processStart;
-          if ((lost === "pid") === (start === undefined))
-            return {
-              state: "failed",
-              code: "UPDATE_RECOVERY_UNAVAILABLE",
-              unknown: true,
-            };
-          return undefined;
-        },
-      );
-      mocks.helper.mockImplementationOnce(async (_path, input, launch) => {
-        const operation = {
-          operationId: input.operationId,
-          pid: 123,
-          completion: new Promise(() => undefined),
-          observe: () => ({}),
-        };
-        await launch.recordSpawn(operation);
-        await launch.beforeRequest();
-        send();
-        return { status: "ready", operation };
-      });
-      const controller = (await overCore(go.core))!;
-      await controller.initialize();
-      await controller.restart();
-      const bytes = await fs.readFile(ready);
-      const saved = JSON.parse(bytes.toString("utf8"));
-      expect(saved.helper).toEqual({
-        pid: 123,
-        processStart: lost === "pid" ? null : "fixture-start",
-      });
-      expect(controller.snapshot()).toMatchObject({
-        phase: "failed",
-        recoveryRequired: true,
-      });
-      const calls = go.works.filter(({ kind }) => kind === "recordSpawn");
-      expect(calls).toHaveLength(lost === "pid" ? 1 : 2);
-      await controller.restart();
-      await controller.applyOnNormalQuit({
-        kind: "ordinary-quit",
-        deadlineAt: Date.now() + 10_000,
-      });
-      expect(
-        go.works.filter(({ kind }) => kind === "recordSpawn"),
-      ).toHaveLength(calls.length);
-      expect(await fs.readFile(ready)).toEqual(bytes);
-      expect(send).not.toHaveBeenCalled();
-      expect(mocks.helper).toHaveBeenCalledTimes(1);
-      expect(quit).not.toHaveBeenCalled();
-      await controller.close();
-    },
-  );
 
   it.each(["admitted", "refused"])(
     "keeps a changed preparation after the browser is %s and never dispatches it",
@@ -5216,18 +5136,12 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     },
   );
 
-  it.each(["selection", "spawn", "PID sync", "start time", "last admission"])(
+  it.each(["spawn", "PID sync", "start time", "last admission"])(
     "preserves a replacement ready during helper %s without sending the request",
     async (boundary) => {
       const controller = await prepared();
       const foreign = await fs.readFile(ready);
       const replace = () => writeFileSync(ready, foreign);
-      const qualify = mocks.goAdapter.getMockImplementation()!;
-      if (boundary === "selection")
-        mocks.goAdapter.mockImplementationOnce((...args) => {
-          replace();
-          return qualify(...args);
-        });
       if (boundary === "start time")
         mocks.captureStart.mockImplementation(async (pid) => {
           if (pid === 123) replace();
@@ -5265,9 +5179,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         recoveryRequired: true,
       });
       await controller.restart();
-      expect(mocks.helper).toHaveBeenCalledTimes(
-        boundary === "selection" ? 0 : 1,
-      );
+      expect(mocks.helper).toHaveBeenCalledTimes(1);
       expect(send).not.toHaveBeenCalled();
       expect(await fs.readFile(ready)).toEqual(foreign);
       expect(release).not.toHaveBeenCalled();
@@ -9082,9 +8994,6 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     }));
     const controller = await optedIn({ ...options(), acquireAdmission });
     const original = request();
-    // The runtime computes the readiness budget after this instant, so the
-    // remaining deadline at this instant is an exact upper bound under load.
-    const before = Date.now();
     const first = controller.applyOnNormalQuit(original);
     const second = controller.applyOnNormalQuit(
       request(original.deadlineAt + 100_000),
@@ -9107,11 +9016,6 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     });
     const launch = mocks.helper.mock.calls[0]![2];
     expect(launch.deadlineAt).toBe(original.deadlineAt);
-    expect(launch.canStartEffect()).toBe(true);
-    expect(launch.readinessTimeoutMs).toBeGreaterThan(0);
-    expect(launch.readinessTimeoutMs).toBeLessThanOrEqual(
-      original.deadlineAt - before,
-    );
     const saved = JSON.parse(await fs.readFile(ready, "utf8"));
     expect(saved.operation.operationId).toBe(
       mocks.helper.mock.calls[0]![1].operationId,
@@ -9675,28 +9579,6 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     await fresh.close();
   });
 
-  it("binds the native launch fence to both original expiry and current hook closure", async () => {
-    let allowed = true;
-    const controller = await optedIn({
-      ...options(),
-      canStartNormalQuitEffect: () => allowed,
-    });
-    const original = request();
-    expect(await controller.applyOnNormalQuit(original)).toEqual({
-      status: "accepted",
-      relaunch: false,
-    });
-    const launch = mocks.helper.mock.calls[0]![2];
-    expect(launch.deadlineAt).toBe(original.deadlineAt);
-    expect(launch.canStartEffect()).toBe(true);
-    allowed = false;
-    expect(launch.canStartEffect()).toBe(false);
-    allowed = true;
-    vi.spyOn(Date, "now").mockReturnValue(original.deadlineAt);
-    expect(launch.canStartEffect()).toBe(false);
-    expect(mocks.helper).toHaveBeenCalledOnce();
-    await controller.close();
-  });
   it.each(["before-rename", "after-rename"])(
     "does not dispatch a consent write when its fence ACK is lost %s",
     async (fault) => {
@@ -11120,23 +11002,14 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
     expect(mocks.publishBinding).not.toHaveBeenCalled();
     expect(mocks.copyApp).toHaveBeenCalledOnce();
     expect(mocks.helper).toHaveBeenCalledTimes(1);
-    // The same private execution image supplies the update helper: apply is
-    // dispatched with a Go capability for the running build, never a path.
-    expect(mocks.helper.mock.calls[0]![0]).toMatchObject({
-      kind: "go",
-      helper: { buildId: build.buildId, qualify: expect.any(Function) },
+    // The engine of the same private image becomes the helper, and nothing in
+    // the desktop looks for another one.
+    expect(mocks.helper.mock.calls[0]![2].image).toEqual({
+      app: path.join(userData, "private-execution/Farol.app"),
+      digest: source.digest,
     });
     expect(mocks.captureExecution).toHaveBeenCalledTimes(1);
-    expect(mocks.goAdapter).toHaveBeenCalledTimes(1);
-    expect(mocks.goAdapter).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        build,
-        directory: path.join(
-          userData,
-          "private-execution/Farol.app/Contents/Resources/app",
-        ),
-      }),
-    );
+    expect(mocks.goAdapter).not.toHaveBeenCalled();
     const request = mocks.helper.mock.calls[0]![1];
     expect(
       await fs.readFile(
@@ -11243,24 +11116,6 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
 });
 
 describe("attested Go update helper (no Python alternative; mocked launch seam)", () => {
-  it("keeps a verified download ready when the running seed has no lifetime guardian", async () => {
-    const { helperLifetime: _omitted, ...rest } = options();
-    const controller = await createClassRuntime(rest);
-    await controller!.initialize();
-    await controller!.check();
-    await controller!.download();
-    await controller!.restart();
-    expect(controller!.snapshot()).toMatchObject({
-      phase: "ready",
-      blockedBy: "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
-    });
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(mocks.copyApp).not.toHaveBeenCalled();
-    expect(mocks.publishBinding).not.toHaveBeenCalled();
-    expect(quit).not.toHaveBeenCalled();
-    expect(JSON.parse(await fs.readFile(ready, "utf8")).operation).toBeNull();
-    await controller!.close();
-  });
   async function legacy() {
     const { goCoreArtifact: _omitted, ...rest } = options();
     const controller = await createClassRuntime(rest);
@@ -11338,45 +11193,6 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
     });
     expect(JSON.stringify(mocks.exec.mock.calls)).not.toMatch(/python/u);
     await next!.close();
-  });
-
-  it("refuses with the existing not-started reason, never Python, when the Go capability fails to qualify", async () => {
-    const controller = await prepared();
-    const actual = await vi.importActual<
-      typeof import("../../src/modules/release/infra/native/helper")
-    >("../../src/modules/release/infra/native/helper");
-    // The engine has already bound the slot. Only the helper needs a capability.
-    mocks.goAdapter.mockImplementationOnce(() => {
-      throw new Error("UPDATE_SLOT_BINDING_GO_BUILD_MISMATCH");
-    });
-    const selections: unknown[] = [];
-    mocks.helper.mockImplementationOnce(async (selection, request) => {
-      selections.push(selection);
-      return actual.startInstalledUpdateHelper(selection, request);
-    });
-    await controller.restart();
-    expect(selections).toEqual([
-      { kind: "refused", reason: "helper_preflight_failed" },
-    ]);
-    expect(controller.snapshot()).toMatchObject({
-      phase: "ready",
-      blockedBy: "UPDATE_HELPER_NOT_STARTED",
-    });
-    expect(JSON.stringify(mocks.exec.mock.calls)).not.toMatch(/python/u);
-    expect(JSON.parse(await fs.readFile(ready, "utf8")).operation).toBeNull();
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(quit).not.toHaveBeenCalled();
-    await controller.close();
-  });
-
-  it("dispatches the live helper, with no promotion lease, for an ordinary update", async () => {
-    const controller = await prepared();
-    await controller.restart();
-    const [selection, , launch] = mocks.helper.mock.calls[0]!;
-    expect(selection).toMatchObject({ kind: "go" });
-    // An ordinary installed update has no promotion lease to hand over.
-    expect(launch.promotionLease).toBeUndefined();
-    await controller.close();
   });
 });
 

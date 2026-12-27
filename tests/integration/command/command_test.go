@@ -252,6 +252,7 @@ const applicationServeFlags = "-child-launch string\n    \texact child launch id
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
 	"  -computer string\n    \ttrusted current Computer identity\n" +
+	"  -desktop-lifetime-fds string\n    \toptional inherited lifetime pipes of the desktop launcher; only 4,5 is supported\n" +
 	"  -home string\n    \texplicit independent selected HOME\n" +
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +
 	"  -owner string\n    \ttrusted current owner identity\n" +
@@ -819,6 +820,8 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 
 		silent("startup-empty", bare("--startup-mode=")),
 		silent("startup-other", serveNative(nil, "--startup-mode=Normal")),
+		silent("lifetime-fds-other", serveNative(nil, "--desktop-lifetime-fds=5,4")),
+		silent("lifetime-fds-rootless", bare("--desktop-lifetime-fds=4,5")),
 		silent("shell-fd-1", serveNative(nil, "--shell-support-fd=1")),
 		silent("shell-fd-4", serveNative(nil, "--shell-support-fd=4")),
 		silent("shell-fd-negative", serveNative(nil, "--shell-support-fd=-1")),

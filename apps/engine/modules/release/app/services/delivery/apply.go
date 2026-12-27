@@ -74,12 +74,9 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 		running.Artifact != cmd.Source.Digest || running.Channel != manifest.Channel || !running.Installed.Precedes(manifest) {
 		return nil, errors.Join(delivery.Uncertain(settled.SourceUnconfirmed), err)
 	}
-	location := "shared"
-	if slot != sharedSlot {
-		if slot != home+"/Applications/Farol.app" {
-			return nil, unknown
-		}
-		location = "legacy"
+	location, ok := locationOf(slot, home)
+	if !ok {
+		return nil, unknown
 	}
 	// One claim lasts from the first observation until the original helper has
 	// ended: no other import can enter between two steps or during the exchange.
@@ -192,6 +189,17 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 		return nil, errors.Join(unknown, err)
 	}
 	return &ApplyResult{Operation: op, Helper: helper, RecoveryID: recoveryID, ProfileDigest: profileDigest}, nil
+}
+
+// locationOf is the helper's word for the one of the two places that it knows.
+func locationOf(slot, home string) (string, bool) {
+	switch slot {
+	case sharedSlot:
+		return "shared", true
+	case home + "/Applications/Farol.app":
+		return "legacy", true
+	}
+	return "", false
 }
 
 // Compare pointed-to values independently of allocation by the wire codec.

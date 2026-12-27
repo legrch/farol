@@ -430,9 +430,15 @@ launching user to own the slot.
 
 A durable ready record binds the verified archive to an operation before helper
 dispatch. Only the helper's exact readiness acknowledgment permits normal Quit.
-Unknown acknowledgment or completion never permits another apply. The same child
-handle remains observable while the original app is alive, including after a
-process metadata readback failure. The actual helper PID is persisted on the spawn
+Unknown acknowledgment or completion never permits another apply. The engine
+starts the helper of an ordinary update, in one operation (`delivery.launch`),
+and holds its child handle while the engine lives, including after a process
+metadata readback failure. When the engine ends, the helper goes on: the durable
+record names it, and the launcher keeps its life. The engine asks the launcher
+whether it can keep a helper before it hands an installation to the desktop, and
+again right before the start: a lost launcher is
+`UPDATE_HELPER_LIFETIME_UNAVAILABLE`, with nothing released, staged or written.
+The actual helper PID is persisted on the spawn
 event, before sending the request bytes or waiting for readiness, then
 enriched with its start time.
 Failure or timeout while recording closes only the unsent pipes; it never sends
@@ -453,9 +459,12 @@ The archive helper is an attested, offline-built native executable. Its resource
 filename remains `update-archive.py` for package compatibility; it is executed
 directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
-helper is the attested Go `farol-backend` too: the runtime selects it with
-`selectUpdateHelper` from the verified execution image and spawns `run-closed-release-helper` under a transferred promotion lease
-or `run-live-release-helper` otherwise. A build without the compiled Go core refuses
+helper is the attested Go `farol-backend` too. For an ordinary update the engine
+qualifies its own executable in the execution image and spawns
+`run-live-release-helper`. Only the maintainer's supervised controller still goes
+through the desktop's launcher: `selectUpdateHelper` picks the helper from the
+verified execution image and spawns `run-closed-release-helper` under a
+transferred promotion lease, or `run-live-release-helper` without one. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
 refuses with the existing not-started outcome. Neither ever falls back to Python, and slot-binding publication has no Python path
@@ -520,29 +529,36 @@ entries again after syncing the parent. A mismatch preserves the ready record
 for reconciliation. The final empty-directory removal relies on exclusive
 profile ownership because the name check and removal are separate calls.
 
-After the final browser check, the desktop sends `dispatchIntent` with the
-operation ID and the digest returned by preparation. Under the profile lock
-the engine checks both builds, the binding, the staged directory and the
-absence of a journal or restore. It changes the preparation to an operation
-and returns the digest of that record. This transition starts no process.
+After the final browser check, the desktop sends one `launch` with the operation
+ID, the digest returned by preparation, the private image of the running build,
+its own PID and start, whether Farol stays closed, and an absolute deadline.
+Everything from there to the answer is one engine operation under the update
+lock ([launch.go](../apps/engine/modules/release/app/services/delivery/launch.go)):
 
-Desktop checks that digest after helper selection. On the engine route,
-two recordSpawn calls under the update lock record the original PID and
-then its observed start time. Each requires the previous digest, binding
-and staged directory identity. Desktop checks the last digest again after
-helper retention and lease verification, just before sending any bytes. These checks rely on exclusive profile ownership.
-They cannot make two filesystem calls atomic against a separate writer.
-A failed spawn record prevents the request from being sent. The apply request
-carries the prepared device, inode and birth time. The helper checks the
-directory before its first journal write and again before exchange.
+1. It checks both builds, the binding, the staged directory and the absence of a
+   journal or restore, and changes the preparation to an operation. This starts
+   no process.
+2. It starts the helper and records the original PID and then its observed start
+   time. Each write requires the previous digest, binding and staged directory
+   identity.
+3. It has the desktop launcher keep the helper alive, looks at the record once
+   more and only then sends the request, which carries the prepared device, inode
+   and birth time. The helper checks the directory before its first journal write
+   and again before exchange.
+4. It answers `accepted`, `blocked` or `unknown`.
 
-After a confirmed launch refusal, Desktop sends `withdrawRefusal` with the
-last acknowledged record digest, operation ID, status and reason. The engine
-checks the refusal record, original installation and staged directory under
-the update lock. Only an exited helper with a recorded start time may leave a
-log. A no-process refusal requires an untouched directory. The engine records
-preparation before reclaiming the witnessed copy. Losing the response keeps
-the operation blocked until recovery.
+A failed spawn record prevents the request from being sent. These checks rely on
+exclusive profile ownership; they cannot make two filesystem calls atomic
+against a separate writer.
+
+`accepted` lets the desktop quit. `blocked` carries the digest of the record that
+offers the update again: the helper provably never started, or exited after a
+refusal before any change, and the engine recorded the refusal, made the
+operation a preparation again and reclaimed the witnessed copy. Only that answer
+releases admission. `unknown`, and an answer that never came, keep it; nothing
+is launched a second time, and the next start settles what the records say. The
+code beside an outcome is for the message and decides nothing. The supervised
+importer has no engine and still starts its helper itself.
 
 The supervised importer records the verified bundle identity before calling
 the attested Go command `place-verified-update`. Under the profile claim the

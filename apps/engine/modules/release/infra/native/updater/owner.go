@@ -280,7 +280,7 @@ func (c *ChildExit) WaitClosed(ctx context.Context, helper release.HelperSelfIde
 type OwnedProcess struct{ state *ownedProcessState }
 
 type ownedProcessState struct {
-	image      *verification.Target
+	image      executable
 	exit       *ChildExit
 	attempted  atomic.Bool
 	started    chan struct{}
@@ -289,22 +289,45 @@ type ownedProcessState struct {
 	target     release.Build
 	probeDone  chan struct{}
 	probeErr   error
+	// probe replaces the native measurement in portable tests only.
+	probe func(pid int) (startProbe, error)
+}
+
+// executable brackets one use of a measured engine with fresh measurements.
+type executable interface {
+	WithExecutable(context.Context, release.Build, func(string) error) error
+}
+
+// startProbe measures the start of one process.
+type startProbe interface {
+	Observe(context.Context, time.Time) (client.ProcessObservation, error)
+	Join() error
 }
 
 var _ client.ClosedProcess = (*OwnedProcess)(nil)
 
-func NewOwnedProcess(image *verification.Target) *OwnedProcess {
-	if image != nil {
-		pinned := *image
-		image = &pinned
-	}
-	return &OwnedProcess{state: &ownedProcessState{image: image, exit: NewChildExit(), started: make(chan struct{})}}
+func newOwnedState() *ownedProcessState {
+	return &ownedProcessState{exit: NewChildExit(), started: make(chan struct{}), probe: func(pid int) (startProbe, error) { return probe.New(pid) }}
 }
 
-// Only the dedicated owned command accepts all four locks. Keep the helper
-// detached from the terminal and do not inherit ambient launch configuration.
+func NewOwnedProcess(image *verification.Target) *OwnedProcess {
+	s := newOwnedState()
+	if image != nil {
+		pinned := *image
+		s.image = &pinned
+	}
+	return &OwnedProcess{state: s}
+}
+
+// Only the dedicated owned command accepts all four locks.
 func ownedCommand(executable string, files []*os.File, stdout io.Writer) *exec.Cmd {
-	cmd := exec.Command(executable, "run-owned-release-helper")
+	return helperCommand(executable, "run-owned-release-helper", files, stdout)
+}
+
+// Keep the helper detached from the terminal and from this process, and do not
+// inherit ambient launch configuration. No context may ever end it.
+func helperCommand(executable, mode string, files []*os.File, stdout io.Writer) *exec.Cmd {
+	cmd := exec.Command(executable, mode)
 	cmd.Dir = "/"
 	cmd.Env = []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -357,7 +380,7 @@ func (s *ownedProcessState) identify(ctx context.Context, until time.Time, cmd *
 	s.launched = true
 	defer func() { err = join(true, err, s.exit.Retain(cmd, helper)) }()
 	helper.PID = int64(cmd.Process.Pid)
-	pr, err := probe.New(cmd.Process.Pid)
+	pr, err := s.probe(cmd.Process.Pid)
 	if err != nil {
 		return helper, err
 	}

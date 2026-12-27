@@ -381,7 +381,8 @@ export function retainedReadyReclaimable(
 
 /**
  * The first refusal that applies before an apply takes admission, in the
- * order the checks have always run. `lifetimeAvailable` is read lazily.
+ * order the checks have always run. The engine already knows that the launcher
+ * can keep the helper: it hands out no installation otherwise.
  */
 export function applyEntryRefusal(
   input: Readonly<{
@@ -392,8 +393,6 @@ export function applyEntryRefusal(
     retainedPreparation: boolean;
     packageReady: boolean;
     goCoreRequired: boolean;
-    supervised: boolean;
-    lifetimeAvailable(): boolean;
   }>,
 ): HandoffRefusal | null {
   if (input.releaseUnconfirmed)
@@ -409,8 +408,6 @@ export function applyEntryRefusal(
     return { status: "blocked", code: "UPDATE_PACKAGE_NOT_READY" };
   if (input.goCoreRequired)
     return { status: "blocked", code: "UPDATE_HELPER_GO_CORE_REQUIRED" };
-  if (!input.supervised && !input.lifetimeAvailable())
-    return { status: "blocked", code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE" };
   return null;
 }
 
@@ -449,18 +446,6 @@ export function quitTimerDelayMs(now: number, deadlineAt: number): number {
 /** The native launcher's readiness budget, capped at five minutes. */
 export function readinessTimeoutMs(now: number, deadlineAt: number): number {
   return Math.max(1, Math.min(300_000, deadlineAt - now));
-}
-
-// ---------------------------------------------------------------------------
-// Helper launch outcomes
-
-/** A refused or never-started launch with confirmed no effect has one code. */
-export function helperNoEffectCode(
-  status: "refused" | "not_started",
-): "UPDATE_HELPER_REFUSED" | "UPDATE_HELPER_NOT_STARTED" {
-  return status === "refused"
-    ? "UPDATE_HELPER_REFUSED"
-    : "UPDATE_HELPER_NOT_STARTED";
 }
 
 export type HelperLaunchFacts =

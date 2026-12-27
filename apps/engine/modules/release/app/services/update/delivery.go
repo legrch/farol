@@ -36,6 +36,9 @@ func (s *Service) Next(ctx context.Context, _ NextCommand) (*NextResult, error) 
 			return nil, err
 		}
 		if found {
+			if s.unkept(ctx, effect) {
+				continue
+			}
 			s.arm(effect)
 			return &NextResult{Effect: effect}, nil
 		}
@@ -79,6 +82,18 @@ func (s *Service) take(ctx context.Context) (rules.Effect, bool, error) {
 		return rules.Effect{}, false, ErrClosed
 	}
 	return rules.Effect{}, false, nil
+}
+
+// unkept answers an installation whose helper the launcher could not keep now.
+// The desktop would let its pages and the connector go before it asks for the
+// helper, so the look comes before it hears of the installation at all.
+func (s *Service) unkept(ctx context.Context, effect rules.Effect) bool {
+	if effect.Kind != rules.Apply && effect.Kind != rules.ApplyQuitting || s.keeper != nil && s.keeper.Available() {
+		return false
+	}
+	// Refused only once the channel is lost, which the next look finds.
+	_, _ = s.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: rules.Handoff{Status: rules.Blocked, Code: helperUnkept}})
+	return true
 }
 
 // AnswerCommand answers one effect the consumer took.

@@ -42,6 +42,8 @@ export type GoCoreStartPorts = Readonly<{
   home: () => string;
   /** Says that a launch still reads; see the splash, which no restart has. */
   reading?: () => void;
+  /** The desktop launcher's inherited pipes, if it passed any. */
+  desktopLifetime?(): readonly [number, number] | undefined;
   settings: DesktopCoreSelection["settings"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
@@ -94,6 +96,7 @@ export function startGoCore(
 ): Promise<DesktopGoCore | null> {
   const fresh = ports.freshStartup();
   const { watch, reportOwnedBackendLifecycle } = ports;
+  const desktopLifetime = ports.desktopLifetime?.();
   return startObservedDesktopGoCore(ports, {
     abandon: ports.abandon,
     compiledArtifact: ports.compiledArtifact,
@@ -120,6 +123,7 @@ export function startGoCore(
     stateRoot: ports.stateRoot,
     home: ports.home(),
     ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
+    ...(desktopLifetime ? { desktopLifetime } : {}),
     settings: ports.settings,
     onLifecycleObservation: watch
       ? (observation) => {

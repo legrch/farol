@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/user"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -102,5 +103,22 @@ func TestLegacyPackageLoan(t *testing.T) {
 				t.Fatalf("expected unspent loan for account home: %v", err)
 			}
 		})
+	}
+}
+
+func TestAccountHomeIsNotTheEnvironment(t *testing.T) {
+	t.Setenv("HOME", "/Users/ambient")
+	owner, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil {
+		t.Skip("no account database")
+	}
+	got, err := (Account{}).Home(t.Context())
+	if os.Getuid() > 0 && (err != nil || got != owner.HomeDir) || got == "/Users/ambient" {
+		t.Fatal(got, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got, err := (Account{}).Home(ctx); err == nil || got != "" {
+		t.Fatal(got, err)
 	}
 }

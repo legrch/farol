@@ -1223,9 +1223,18 @@ export async function spawnCore(
     // private startup input only, never part of the ordinary RPC protocol.
     child = spawn(executable, args, {
       env: engineEnvironment(process.env),
-      stdio: shellMetadata
-        ? ["pipe", "pipe", "pipe", "pipe"]
-        : ["pipe", "pipe", "pipe"],
+      stdio: [
+        "pipe",
+        "pipe",
+        "pipe",
+        ...(shellMetadata ? (["pipe"] as const) : []),
+        ...(native?.desktopLifetime
+          ? [
+              ...(shellMetadata ? [] : (["ignore"] as const)),
+              ...native.desktopLifetime,
+            ]
+          : []),
+      ],
     }) as ChildProcessWithoutNullStreams;
   } catch (error) {
     // No child was returned: release only this launch's qualified descriptors.

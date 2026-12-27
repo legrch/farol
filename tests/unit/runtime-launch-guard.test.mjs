@@ -62,7 +62,7 @@ describe("semantic runtime launch ratchet", () => {
     for (const [id, symbol] of [
       ["release.update-go", "startInstalledUpdateHelper"],
       ["release.slot-binding", "runSlotCommand"],
-      ["release.owned-helper", "ownedCommand"],
+      ["release.owned-helper", "helperCommand"],
     ])
       expect(
         RUNTIME_LAUNCH_MANIFEST.launches.find((row) => row.id === id),
@@ -101,7 +101,7 @@ describe("semantic runtime launch ratchet", () => {
     ).toEqual([
       expect.objectContaining({
         file: "apps/engine/modules/release/infra/native/updater/owner.go",
-        symbol: "ownedCommand",
+        symbol: "helperCommand",
         api: "go.Command",
         executable: "executable",
         classification: "app-owned-go-executable",

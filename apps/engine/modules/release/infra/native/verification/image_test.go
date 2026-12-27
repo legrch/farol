@@ -289,3 +289,48 @@ func TestHelperImageCaptureRejectsUnboundBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestHelperNeedsTheImageOfTheRunningBuild(t *testing.T) {
+	for _, scenario := range []string{"valid", "no image", "no digest", "other digest", "other version", "other build", "changed tree"} {
+		t.Run(scenario, func(t *testing.T) {
+			tree, _, binary, _ := helperImageFixture(t)
+			trees := &measured{}
+			image := NewImage(trees, signature.Pin{})
+			captured, running := delivery.Image{App: tree.app, Digest: tree.build.Digest}, tree.build
+			switch scenario {
+			case "no image":
+				captured.App = ""
+			case "no digest":
+				captured.Digest, running.Digest = "", ""
+			case "other digest":
+				running.Digest = strings.Repeat("f", 64)
+			case "other version":
+				running.Version = "99.0.0"
+			case "other build":
+				running.BuildID = strings.Repeat("f", 64)
+			case "changed tree":
+				trees.err = errors.New("changed")
+			}
+			image.Select(captured)
+			helper, err := image.Helper(t.Context(), running)
+			if scenario != "valid" {
+				if err == nil {
+					_ = helper.Close()
+					t.Fatal("supplied a helper")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer helper.Close()
+			// A later selection does not replace the captured helper.
+			image.Select(delivery.Image{App: "/other", Digest: "other"})
+			var path string
+			use := func(got string) error { path = got; return nil }
+			if err := helper.WithExecutable(t.Context(), running, use); err != nil || path != binary || trees.app != tree.app || trees.digest != running.Digest {
+				t.Fatal(path, trees, err)
+			}
+		})
+	}
+}

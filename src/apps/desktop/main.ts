@@ -10,7 +10,7 @@ import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
   announceDrainedQuit,
-  createDesktopHelperLifetime,
+  desktopLifetimePipes,
 } from "../../modules/release/infra/native/lifetime";
 import { app, dialog } from "electron";
 import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
@@ -35,7 +35,7 @@ const host = composeDesktopHost({
   declarations,
   environment,
   parts: {
-    createDesktopHelperLifetime,
+    desktopLifetimePipes,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,
     SharedCodexProxyHost,
