@@ -60,7 +60,7 @@ func (p *Pair) Verify(ctx context.Context) error {
 	return p.verify(ctx, false)
 }
 
-// VerifySaved checks the preserved pair after an externally confirmed installation.
+// VerifySaved checks the preserved pair after the source may have moved.
 // It does not authorize or confirm installation.
 func (p *Pair) VerifySaved(ctx context.Context) error {
 	return p.verify(ctx, true)

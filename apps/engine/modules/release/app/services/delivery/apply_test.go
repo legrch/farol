@@ -29,7 +29,15 @@ func (h applyHost) LocalSource(_ context.Context, expected release.Build) (strin
 	if expected != before {
 		return "", "", "", selection.Running{}, errDisk
 	}
-	return "/Users/somebody", root, userSlot, starting(before, nil).Running, nil
+	running := starting(before, nil).Running
+	running.Artifact = before.Digest
+	switch h.bad {
+	case "missing measurement":
+		running.Artifact = ""
+	case "different measurement":
+		running.Artifact = after.Digest
+	}
+	return "/Users/somebody", root, userSlot, running, nil
 }
 func (h applyHost) LeaseIdentity(context.Context) (release.HelperIdentity, error) {
 	return release.HelperIdentity{Device: "7", Inode: "8"}, nil
@@ -168,9 +176,12 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode"} {
+	for _, fault := range []string{"none", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
+			if fault == "missing measurement" || fault == "different measurement" {
+				h.bad = fault
+			}
 			r := &applyRecords{handoffRecords: &handoffRecords{settling: &h.update, valid: true}, host: h}
 			s := o.Service
 			s.Updates, s.Folders, s.Packages = r, applyFolders{h}, applyPackages{h, r}
@@ -217,6 +228,11 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				var failure *d.Failure
 				calls, checks := 1, 1
 				switch fault {
+				case "missing measurement", "different measurement":
+					if h.claims != 0 || h.saves != 0 || len(h.update.steps) != 0 {
+						t.Fatal("incomplete source reached recovery")
+					}
+					calls, checks = 0, 0
 				case "encode":
 					calls, checks = 0, 0
 				case "missing observation", "lost response":

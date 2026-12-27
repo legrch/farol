@@ -216,8 +216,8 @@ func (b *Backup) Verify(ctx context.Context) error {
 	return b.verify(ctx, false)
 }
 
-// VerifySaved runs after the original child exited and the installation
-// was confirmed independently. The slot now contains the new application.
+// VerifySaved follows the original child's successful exit. The caller must
+// independently check the live slot, journal and closure after this read.
 func (b *Backup) VerifySaved(ctx context.Context) error {
 	return b.verify(ctx, true)
 }

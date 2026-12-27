@@ -61,7 +61,7 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	}
 	home, root, slot, running, err := owner.LocalSource(ctx, cmd.Source)
 	if err != nil || home == "" || root == "" || slot != image.Slot || running.Version != cmd.Source.Version || running.BuildID != cmd.Source.BuildID ||
-		running.Artifact != "" && running.Artifact != cmd.Source.Digest || running.Channel != manifest.Channel || !running.Installed.Precedes(manifest) {
+		running.Artifact != cmd.Source.Digest || running.Channel != manifest.Channel || !running.Installed.Precedes(manifest) {
 		return nil, errors.Join(delivery.Uncertain(settled.SourceUnconfirmed), err)
 	}
 	location := "shared"
