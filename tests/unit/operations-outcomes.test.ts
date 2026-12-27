@@ -292,6 +292,16 @@ it("clamps a long rejection path to the persisted schema bound", async () => {
   expect(() => OperationsDiagnosticsSchema.parse(diagnostics)).not.toThrow();
 });
 
+it("keeps a changed desktop closure uncertain", () => {
+  for (const code of [
+    "QUIT_RECEIPT_CHANGED",
+    "RUN_MARKER_CHANGED",
+    "RUN_MARKER_ROOT_CHANGED",
+    "STARTUP_RUN_MARKER_UNCONFIRMED",
+  ])
+    expect(mappedOperationOutcome(code), code).toBe("unknown");
+});
+
 it("maps every declared TS contract/producer code and Go result kind exactly once", () => {
   expect(closedContractCoverage).toEqual([true, true, true]);
   const declared = declaredOperationOutcomes();
