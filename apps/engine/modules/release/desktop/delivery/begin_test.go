@@ -30,7 +30,7 @@ func TestAnUpdateIsBroughtIn(t *testing.T) {
 		{"find", string(found), installed},
 		{"download", `{"handle":"` + kept["handle"].(string) + `","downloadId":"cccccccccccccccccccccccccccccccc"}`, chosen},
 		{"retain", `{"record":"` + digest + `"}`, kept},
-		{"verify", `{"app":"/unpacked/Farol.app"}`, again},
+		{"verify", `{}`, again},
 		{"discard", `{}`, map[string]any{"handle": "/h"}},
 		{"reclaim", `{}`, pack},
 	} {
@@ -138,5 +138,73 @@ func TestASweepRunsBesideTheWork(t *testing.T) {
 	}
 	if want := `{"more":false,"digest":false,"kept":["installed-updates/installed-execution/.spent-a: late"]}`; state.State != "done" || !same(t, state.Result, want) {
 		t.Errorf("%+v %s", state, state.Result)
+	}
+}
+
+func TestPrepareRequiresTheOriginalRecordAndSource(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildVersion": "89", "buildId": digest, "digest": digest, "record": digest, "operationId": digest[:32]}
+	failed(t, d.do("prepare", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "digest": "missing", "buildVersion": ""} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "prepare", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
+
+func TestUnprepareNeedsTheRecordAndOperationTogether(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32]}
+	// No ready record exists. Even a well-formed request cannot delete anything.
+	failed(t, d.do("unprepare", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid"} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "unprepare", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
+
+func TestDispatchIntentNeedsTheRecordAndOperationTogether(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32]}
+	// No ready record exists. Even a well-formed request cannot record dispatch.
+	failed(t, d.do("dispatchIntent", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid"} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "dispatchIntent", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
+
+func TestWithdrawRefusalNeedsTheRecordAndOperationTogether(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32], "reason": "helper_spawn_failed", "status": "not_started"}
+	// No ready record exists. Even a well-formed request cannot record dispatch.
+	failed(t, d.do("withdrawRefusal", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "buildId": "invalid", "status": "unknown", "reason": ""} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "withdrawRefusal", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
+	}
+}
+
+func TestRecordSpawnNeedsValidProcessAndRecord(t *testing.T) {
+	d := newWorld().desktop(t)
+	body := map[string]any{"slot": starting["slot"], "version": installed["version"], "buildId": digest, "record": digest, "operationId": digest[:32], "pid": "123", "processStart": "start"}
+	failed(t, d.do("recordSpawn", body), "UPDATE_PREPARATION_UNRECONCILED", true)
+	for key, value := range map[string]string{"slot": "./Farol.app", "operationId": "../copy", "record": "", "pid": "9223372036854775808", "processStart": ""} {
+		bad := maps.Clone(body)
+		bad[key] = value
+		if got := d.call("begin", map[string]any{"kind": "recordSpawn", "root": root, "body": bad}); got.Status == "ok" {
+			t.Errorf("accepted %s", key)
+		}
 	}
 }

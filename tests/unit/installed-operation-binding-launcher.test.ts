@@ -12,6 +12,12 @@ vi.mock("node:child_process", async (original) => ({
 }));
 import {
   publishInstalledOperationBinding,
+  placeVerifiedUpdate,
+  discardVerifiedExtraction,
+  retireLocalDownload,
+  settleLocalDownload,
+  retireInterruptedDownload,
+  publishLocalRecord,
   installedSlotBindingBytes,
 } from "../../src/modules/release/infra/native/helper";
 
@@ -266,3 +272,292 @@ it("waits for the original selected Go child after timeout and retains an unknow
   expect(fake.spawn).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
 });
+
+it.each(["UPDATE_PLACED\n", "SLOT_BINDING_OK\n", ""])(
+  "requires an exact placement response %j",
+  async (reply) => {
+    const helper = goHelper();
+    const record = "c".repeat(64);
+    const pending = placeVerifiedUpdate(
+      helper,
+      operation,
+      "shared",
+      () => undefined,
+      "/private/source/farol-update-verify-a12345/Farol.app",
+      record,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "place-verified-update",
+      "--build-id",
+      helper.buildId,
+      "--ready-sha256",
+      record,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 42]);
+    expect(Buffer.concat(request)).toEqual(
+      Buffer.concat([
+        Buffer.from("farol-update-verify-a12345\n"),
+        installedSlotBindingBytes(operation, "shared"),
+      ]),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "UPDATE_PLACED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).toHaveBeenCalledOnce();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["EXTRACTION_CLEARED\n", "UPDATE_PLACED\n", ""])(
+  "checks the held extraction reply %j",
+  async (reply) => {
+    const helper = goHelper();
+    const pending = discardVerifiedExtraction(
+      helper,
+      { fd: 91 },
+      "/private/source/farol-update-verify-b12345",
+      "/private/source/archive.zip",
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "discard-verified-extraction",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 91]);
+    expect(Buffer.concat(request).toString()).toBe(
+      "farol-update-verify-b12345\n/private/source/archive.zip",
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "EXTRACTION_CLEARED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["DOWNLOAD_RETIRED\n", "EXTRACTION_CLEARED\n", ""])(
+  "checks the held download retirement reply %j",
+  async (reply) => {
+    const helper = goHelper();
+    const directory = "/private/source/download-" + "a".repeat(32);
+    const digest = "b".repeat(64);
+    const pending = retireLocalDownload(helper, { fd: 92 }, directory, digest);
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "retire-local-download",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 92]);
+    expect(Buffer.concat(request).toString()).toBe(
+      "download-" + "a".repeat(32) + "\n" + digest,
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "DOWNLOAD_RETIRED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  ["/private/download-invalid", "b".repeat(64)],
+  ["/private/download-" + "A".repeat(32), "b".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "B".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "b".repeat(63)],
+])(
+  "rejects invalid retirement input before spawning",
+  async (directory, digest) => {
+    await expect(
+      retireLocalDownload(goHelper(), { fd: 92 }, directory, digest),
+    ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
+    expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["DOWNLOAD_SETTLED\n", "DOWNLOAD_RETIRED\n", ""])(
+  "checks held download settlement reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      digest = "b".repeat(64),
+      ready = "c".repeat(64);
+    const pending = settleLocalDownload(
+      helper,
+      { fd: 92 },
+      "/private/download-" + "a".repeat(32),
+      digest,
+      ready,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "settle-local-download",
+      "--build-id",
+      helper.buildId,
+      "--ready-sha256",
+      ready,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 92]);
+    expect(Buffer.concat(request).toString()).toBe(
+      "download-" + "a".repeat(32) + "\n" + digest,
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "DOWNLOAD_SETTLED\n") await pending;
+    else
+      await expect(pending).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  ["/private/download-invalid", "b".repeat(64), "c".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "B".repeat(64), "c".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "b".repeat(64), "C".repeat(64)],
+  ["/private/download-" + "a".repeat(32), "b".repeat(64), "c".repeat(63)],
+])(
+  "rejects invalid settlement input before spawning",
+  async (directory, digest, ready) => {
+    await expect(
+      settleLocalDownload(goHelper(), { fd: 92 }, directory, digest, ready),
+    ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
+    expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["LOCAL_RECORD_PUBLISHED\n", "DOWNLOAD_SETTLED\n", ""])(
+  "checks local record publication reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      temporary = "ready.json." + "a".repeat(24),
+      digest = "b".repeat(64),
+      pending = "c".repeat(64),
+      previous = "d".repeat(64);
+    const running = publishLocalRecord(
+      helper,
+      { fd: 93 },
+      temporary,
+      digest,
+      pending,
+      previous,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "publish-local-record",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 93]);
+    expect(Buffer.concat(request).toString()).toBe(
+      [temporary, digest, pending, previous].join("\n"),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "LOCAL_RECORD_PUBLISHED\n") await running;
+    else
+      await expect(running).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it("publishes a pending record with absent prior digests", async () => {
+  const temporary = "download-pending.json." + "a".repeat(24),
+    digest = "b".repeat(64);
+  const running = publishLocalRecord(
+    goHelper(),
+    { fd: 93 },
+    temporary,
+    digest,
+    "-",
+    "-",
+  );
+  await started();
+  expect(Buffer.concat(request).toString()).toBe(
+    [temporary, digest, "-", "-"].join("\n"),
+  );
+  child.stdout.write("LOCAL_RECORD_PUBLISHED\n");
+  child.emit("close", 0, null);
+  await running;
+});
+
+it.each([
+  ["/ready.json." + "a".repeat(24), "b".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "A".repeat(24), "b".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "a".repeat(24), "B".repeat(64), "c".repeat(64), "-"],
+  ["ready.json." + "a".repeat(24), "b".repeat(64), "-", "-"],
+  ["ready.json." + "a".repeat(24), "b".repeat(64), "c".repeat(64), "bad"],
+  [
+    "download-pending.json." + "a".repeat(24),
+    "b".repeat(64),
+    "c".repeat(64),
+    "-",
+  ],
+  [
+    "download-pending.json." + "a".repeat(24),
+    "b".repeat(64),
+    "-",
+    "d".repeat(64),
+  ],
+])(
+  "rejects invalid publication before spawn",
+  async (temporary, digest, pending, previous) => {
+    await expect(
+      publishLocalRecord(
+        goHelper(),
+        { fd: 93 },
+        temporary,
+        digest,
+        pending,
+        previous,
+      ),
+    ).rejects.toThrow("UPDATE_STAGING_OUTCOME_UNKNOWN");
+    expect(fake.spawn).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["INTERRUPTED_DOWNLOAD_RETIRED\n", "DOWNLOAD_SETTLED\n", ""])(
+  "checks interrupted retirement reply %j",
+  async (reply) => {
+    const helper = goHelper(),
+      pending = "c".repeat(64),
+      receipt = "d".repeat(64);
+    const running = retireInterruptedDownload(
+      helper,
+      { fd: 93 },
+      pending,
+      receipt,
+    );
+    await started();
+    const [, args, options] = fake.spawn.mock.calls[0]!;
+    expect(args).toEqual([
+      "retire-interrupted-download",
+      "--build-id",
+      helper.buildId,
+    ]);
+    expect(options.stdio).toEqual(["pipe", "pipe", "pipe", "pipe", 93]);
+    expect(Buffer.concat(request).toString()).toBe(
+      [pending, receipt].join("\n"),
+    );
+    child.stdout.write(reply);
+    child.emit("close", 0, null);
+    if (reply === "INTERRUPTED_DOWNLOAD_RETIRED\n") await running;
+    else
+      await expect(running).rejects.toThrow("UPDATE_SLOT_BINDING_UNCONFIRMED");
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.spawn).toHaveBeenCalledOnce();
+  },
+);

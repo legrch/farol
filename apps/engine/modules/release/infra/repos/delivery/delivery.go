@@ -26,10 +26,12 @@ import (
 
 // system is the steps that a test can make fail.
 type system struct {
-	create func(dir int, name string) (*os.File, error)
-	rename func(fromDir int, from string, toDir int, to string) error
-	sync   func(*os.File) error
-	unlink func(dir int, name string, flags int) error
+	exchange  func(int, string, string) error
+	exclusive func(int, string, string) error
+	create    func(dir int, name string) (*os.File, error)
+	rename    func(fromDir int, from string, toDir int, to string) error
+	sync      func(*os.File) error
+	unlink    func(dir int, name string, flags int) error
 	// clear removes a name with all that is below it.
 	clear func(held *os.Root, name string) error
 }
@@ -44,7 +46,7 @@ var (
 
 // New uses the disk of this machine.
 func New() *Repo {
-	return &Repo{system: system{create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
+	return &Repo{system: system{exchange: exchange, exclusive: exclusive, create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat, clear: (*os.Root).RemoveAll}}
 }
 
 // ID is a new name of 32 hexadecimal digits.
@@ -63,6 +65,17 @@ func (*Repo) NoRoom(err error) bool {
 // write gives name a new content whole: a reader sees the old record or the new
 // one. An error after the rename says nothing about which it is.
 func (r *Repo) write(root, name string, data []byte) error {
+	return r.writeOver(root, name, data, "")
+}
+
+// writeOver checks the expected bytes through the held directory just before
+// publication. The caller must still own the profile and serialize updates:
+// the check and the rename are two separate system calls.
+func (r *Repo) writeOver(root, name string, data []byte, expected string) error {
+	return r.publish(root, name, data, expected, false)
+}
+
+func (r *Repo) publish(root, name string, data []byte, expected string, fresh bool) error {
 	if len(data) > codec.MaxRecordBytes {
 		return codec.Oversized
 	}
@@ -80,8 +93,20 @@ func (r *Repo) write(root, name string, data []byte) error {
 		return err
 	}
 	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
-		trace.Step("rename " + name)
-		err = r.system.rename(at, temporary, at, name)
+		if expected != "" {
+			current, _, readErr := Read(at, name)
+			if readErr != nil || current == nil || digestOf(current) != expected {
+				err = errors.Join(errChanged, readErr)
+			}
+		}
+		if err == nil {
+			trace.Step("rename " + name)
+			if fresh {
+				err = r.system.exclusive(at, temporary, name)
+			} else {
+				err = r.system.rename(at, temporary, at, name)
+			}
+		}
 	}
 	if err != nil {
 		// The name is this call's own, and on a full disk it holds room that the
@@ -179,4 +204,45 @@ func (r *Repo) drop(directory *os.File, name string) error {
 		return err
 	}
 	return r.system.sync(directory)
+}
+
+// retireWitness never unlinks a protocol name. The owner holds the profile
+// claim throughout. Move to a fresh private name that says where the record
+// came from, for Recover to put it back after a crash, check the displaced bytes
+// and the pinned inode, and require proof that this inode lost its only link.
+// A replacement at the protocol name is left intact and prevents success.
+func (r *Repo) retireWitness(parent *os.File, name, digest string, current func() bool) error {
+	at := int(parent.Fd())
+	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	var before unix.Stat_t
+	if unix.Fstat(fd, &before) != nil || before.Mode&unix.S_IFMT != unix.S_IFREG || before.Nlink != 1 || !current() {
+		return errChanged
+	}
+	private := r.retirementName(name)
+	if private == "" {
+		return errChanged
+	}
+	if err = r.system.exclusive(at, name, private); err != nil {
+		return errChanged
+	}
+	restore := func() error {
+		// Exclusive restoration can never replace a newly arrived witness.
+		return errors.Join(errChanged, r.system.exclusive(at, private, name), r.system.sync(parent))
+	}
+	var held, named unix.Stat_t
+	data, _, err := Read(at, private)
+	if err != nil || data == nil || digestOf(data) != digest || !current() || !r.absentIn(at, name) || unix.Fstat(fd, &held) != nil || unix.Fstatat(at, private, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !same(held, named) || held.Nlink != 1 || held.Dev != before.Dev || held.Ino != before.Ino {
+		return restore()
+	}
+	if err = r.system.unlink(at, private, 0); err != nil {
+		return restore()
+	}
+	if unix.Fstat(fd, &held) != nil || held.Nlink != 0 || !r.absentIn(at, private) || !r.absentIn(at, name) || !current() {
+		return errChanged
+	}
+	return nil
 }

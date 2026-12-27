@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Identity contains canonical unsigned 64-bit decimal device/inode values.
@@ -49,6 +51,7 @@ type owner struct {
 	file               *os.File
 	parentPin, filePin fingerprint
 	promotion          bool
+	lent               bool // guarded by gate, shared across all copies
 	until              time.Time
 	hooks              hooks
 	gate               chan struct{}
@@ -153,12 +156,16 @@ func (l *Lease) Verify(ctx context.Context) error {
 
 // WithFile synchronously lends the same authoritative owned File, with pre/post
 // verification. The callback must not close, reconfigure, retain or reenter the
-// lease/File, including through duplicates. Its errors remain behind closed text.
+// lease/File, including through duplicates. Once a promotion has been lent to
+// a child, no further callback may enter. Its errors remain behind closed text.
 func (l *Lease) WithFile(ctx context.Context, fn func(*os.File, Identity) error) error {
 	if fn == nil {
 		return refusal("lock_input")
 	}
 	return l.run(ctx, func(r *runner) error {
+		if r.o.promotion && r.o.lent {
+			return refusal("lock_input")
+		}
 		if e := r.verify(); e != nil {
 			return e
 		}
@@ -178,6 +185,62 @@ func (l *Lease) WithFile(ctx context.Context, fn func(*os.File, Identity) error)
 		// synchronous. Cancellation does not let an active callback escape custody.
 		return combine(callback, r.check(), r.verify())
 	})
+}
+
+// StartWithPromotion lends a duplicate of the original open description for
+// one synchronous child start. The callback maps it to fd5 and must neither
+// close it nor retain it. The parent's original stays locked until Close.
+// Once start has been entered, an error cannot prove that no child exists.
+func (l *Lease) StartWithPromotion(ctx context.Context, start func(*os.File, Identity) error) error {
+	if start == nil {
+		return refusal("lock_input")
+	}
+	return l.run(ctx, func(r *runner) (result error) {
+		o := r.o
+		if !o.promotion || o.lent {
+			return refusal("lock_input")
+		}
+		return r.startChild(start, (*runner).verify)
+	})
+}
+
+// startChild is called under the shared owner gate. Every copy shares
+// the same single attempt and Close waits for the callback to return.
+func (r *runner) startChild(start func(*os.File, Identity) error, verify func(*runner) error) (result error) {
+	o := r.o
+	if err := verify(r); err != nil {
+		return err
+	}
+	var duplicate *os.File
+	err := r.control(o.file, func(fd int) error {
+		n, e := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3)
+		if e != nil {
+			return native(e)
+		}
+		duplicate = os.NewFile(uintptr(n), o.file.Name())
+		return nil
+	})
+	if duplicate == nil {
+		return combine(err, refusal("lock_input"))
+	}
+	defer func() {
+		if e := duplicate.Close(); e != nil {
+			result = combine(result, &Failure{Code: "lock_cleanup", Internal: true, Uncertain: true, cause: e})
+		}
+	}()
+	if err != nil {
+		return err
+	}
+	if err = verify(r); err != nil {
+		return err
+	}
+	o.lent = true
+	r.effected = true
+	var failed error
+	if e := start(duplicate, o.filePin.identity()); e != nil {
+		failed = &Failure{Code: "lock_callback", Internal: true, Uncertain: true, cause: e}
+	}
+	return combine(failed, verify(r))
 }
 
 // Close has no cancelable wait: it must retain ownership until active native

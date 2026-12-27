@@ -120,6 +120,7 @@ async function launch(
     deadlineAt?: number;
     canStartEffect?(): boolean;
     lifetime?: InstalledHelperLifetime;
+    beforeRequest?(): Promise<void>;
   }> = {},
   selected: InstalledUpdateHelperSelection = selection,
 ) {
@@ -505,6 +506,42 @@ describe("installed helper bounded readiness protocol", () => {
     expect(before).toEqual({ requestEnded: false });
     expect(child.requestPipe.writableEnded).toBe(true);
     expect(result.status).toBe("ready");
+  });
+
+  it("keeps the original child observable when the ready record changes after spawn", async () => {
+    const retain = vi.fn(async () => {});
+    const record = vi.fn(
+      async (_operation: import("./helper.js").InstalledUpdateOperation) => {
+        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+      },
+    );
+    const { child, pending } = await launch(
+      1000,
+      request,
+      record,
+      undefined,
+      undefined,
+      {
+        lifetime: { available: () => true, retain },
+      },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      status: "outcome_unknown",
+      reason: "spawn_record_failed",
+    });
+    expect(result.operation).toBe(record.mock.calls[0]![0]);
+    expect(result.operation.pid).toBe(child.pid);
+    expect(result.operation.observe().exit).toBeNull();
+    expect(child.requestPipe.destroyed).toBe(true);
+    expect(child.requests).toHaveLength(0);
+    expect(retain).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+    child.finish(79, "refused");
+    const completion = await result.operation.completion;
+    expect(completion.code).toBe(79);
+    expect(result.operation.observe().exit).toBe(completion);
+    expect(spawn).toHaveBeenCalledOnce();
   });
 
   it.each(["failed", "timed-out"])(
@@ -1098,6 +1135,50 @@ describe("normal-Quit deadline fencing (Node transport doubles and test clocks o
     },
   );
 
+  it.each(["lifetime retain", "final promotion lease verify"])(
+    "rechecks the witness after %s before sending any request bytes",
+    async (stage) => {
+      let witnessValid = true;
+      const beforeRequest = vi.fn(async () => {
+        if (!witnessValid) throw new Error("witness changed");
+      });
+      const child = new Transport();
+      Object.defineProperty(child, "pid", { value: process.pid });
+      const lease =
+        stage === "final promotion lease verify" ? leaseFixture() : undefined;
+      if (lease) {
+        lease.verify
+          .mockResolvedValueOnce(true)
+          .mockImplementationOnce(async () => {
+            witnessValid = false;
+            return true;
+          });
+      }
+      const retain = vi.fn(async () => {
+        witnessValid = false;
+      });
+      const { pending } = await launch(
+        1000,
+        lease ? closedApplyRequest : request,
+        async () => undefined,
+        lease,
+        child,
+        {
+          beforeRequest,
+          ...(lease ? {} : { lifetime: { available: () => true, retain } }),
+        },
+      );
+      const result = await pending;
+      expect(result).toMatchObject({
+        status: "outcome_unknown",
+        reason: "spawn_record_failed",
+      });
+      expect(beforeRequest).toHaveBeenCalledOnce();
+      expect(child.requests).toEqual([]);
+      await retainCompletion(child, result.operation);
+    },
+  );
+
   it("names the Quit's deadline when the lifetime ACK never comes and timers fire early", async () => {
     clock();
     fireTimersEarly();
@@ -1249,6 +1330,7 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
   it("pins the actual action and current-process proof before asynchronous dispatch", async () => {
     const selected: InstalledUpdateRequest = {
       ...closedRequest,
+      stagedIdentity: { device: "11", inode: "42", birthtimeNs: "123" },
       source: { ...closedRequest.source },
       predecessor: {
         ...closedRequest.predecessor!,
@@ -1268,6 +1350,7 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
     });
     Object.assign(selected.source, { buildId: "0".repeat(64) });
     Object.assign(selected.predecessor!.stateIdentity, { inode: "99" });
+    Object.assign(selected.stagedIdentity!, { inode: "101" });
     await tick();
     child.ack.end(JSON.stringify(closedEvent(lease, closedRequest)));
     const result = await pending;
@@ -1280,6 +1363,11 @@ describe("closed predecessor apply transfer protocol (Node pipe doubles only)", 
         source: closedRequest.source,
         predecessor: closedRequest.predecessor,
       });
+    expect(sent.stagedIdentity).toEqual({
+      device: "11",
+      inode: "42",
+      birthtimeNs: "123",
+    });
     expect(sent.relaunch).toBe(false);
     child.finish(0, "verified");
     await result.operation.completion;

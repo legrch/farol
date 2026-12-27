@@ -28,6 +28,8 @@ import (
 type Dependencies struct {
 	Search    capability.DeliverySearch
 	Archives  capability.DeliveryArchives
+	Local     capability.LocalArchives
+	Fresh     repo.FreshOffers
 	Packages  capability.DeliveryPackages
 	Records   repo.DeliveryRecords
 	Updates   repo.SettlementRecords
@@ -50,9 +52,17 @@ type Service struct {
 	opened *opened
 	// cleanup is what the cleanup of this start said.
 	cleanup *lease.Report
+	// owner is held by the serialized filesystem command, even when its
+	// caller has stopped waiting for an answer.
+	owner repo.DeliveryOwner
 }
 
 type opened struct {
+	// checked is present only after Verify, not after a download. It may
+	// authorize at most one preparation while this extraction is held.
+	checked          *verifiedCopy
+	intent           delivery.Intent
+	preparing        bool
 	root, handle, id string
 	release          selection.Manifest
 	notes            string

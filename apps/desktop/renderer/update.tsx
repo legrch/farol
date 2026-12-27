@@ -246,7 +246,7 @@ export function Update({
         {!recoveryMode && update.phase === "available" && (
           <>
             <button
-              disabled={disabled}
+              disabled={disabled || !update.offer}
               onClick={() => {
                 const latest = facade.getSnapshot();
                 if (
@@ -255,17 +255,25 @@ export function Update({
                   latest.intents.update?.state !== "unknown" &&
                   latest.update.phase === "available"
                 )
-                  void facade.update("skip");
+                  void facade.update("skip", update.offer);
               }}
             >
               Skip This Version
             </button>
             <button
               ref={!localDismiss ? safeAction : undefined}
-              disabled={disabled || update.deferred}
+              disabled={disabled || update.deferred || !update.offer}
               onClick={() => {
-                void facade.update("later").then((result) => {
-                  if (result.state === "applied") facade.overlay("none");
+                void facade.update("later", update.offer).then((result) => {
+                  const current = facade.getSnapshot().update;
+                  if (
+                    result.state === "applied" &&
+                    (!(
+                      current.phase === "available" || current.phase === "ready"
+                    ) ||
+                      current.offer === update.offer)
+                  )
+                    facade.overlay("none");
                 });
               }}
             >
@@ -273,7 +281,7 @@ export function Update({
             </button>
             <button
               className="primary"
-              disabled={disabled}
+              disabled={disabled || !update.offer}
               onClick={() => {
                 const latest = facade.getSnapshot();
                 if (
@@ -282,7 +290,7 @@ export function Update({
                   latest.intents.update?.state !== "unknown" &&
                   latest.update.phase === "available"
                 )
-                  void facade.update("download");
+                  void facade.update("download", update.offer);
               }}
             >
               Download Update
@@ -293,10 +301,18 @@ export function Update({
           <>
             <button
               ref={!localDismiss ? safeAction : undefined}
-              disabled={disabled}
+              disabled={disabled || !update.offer}
               onClick={() => {
-                void facade.update("later").then((result) => {
-                  if (result.state === "applied") facade.overlay("none");
+                void facade.update("later", update.offer).then((result) => {
+                  const current = facade.getSnapshot().update;
+                  if (
+                    result.state === "applied" &&
+                    (!(
+                      current.phase === "available" || current.phase === "ready"
+                    ) ||
+                      current.offer === update.offer)
+                  )
+                    facade.overlay("none");
                 });
               }}
             >

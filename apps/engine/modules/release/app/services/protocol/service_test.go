@@ -549,3 +549,58 @@ func (declinedRefusal) Error() string { return "input" }
 func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
 	return r.phase, "input", r.valid
 }
+
+type senderCodec struct {
+	codecFixture
+	encode func(client.HelperContinueFrame) ([]byte, error)
+}
+
+func (c senderCodec) EncodeContinue(f client.HelperContinueFrame) ([]byte, error) { return c.encode(f) }
+
+func TestConfirmClosedRequiresTheExactOriginalAck(t *testing.T) {
+	r := requestFixture()
+	r.Relaunch = false
+	ctx := t.Context()
+	ack := "closed:" + r.OperationID + "\n"
+	continuation := []byte("continue\n")
+	calls := 0
+	codec := senderCodec{codecFixture: codecFixture{
+		handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
+			if f.Phase != ClosedPredecessorReady || f.Schema != HandoffSchema || f.Error != nil {
+				t.Fatal("wrong expected ACK")
+			}
+			return []byte("closed:" + f.Correlation.OperationID + "\n"), nil
+		},
+		continuation: func(b []byte) (client.HelperContinueFrame, error) {
+			if string(b) != "continue\n" {
+				t.Fatal("wrong continuation")
+			}
+			return client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
+		},
+	}, encode: func(f client.HelperContinueFrame) ([]byte, error) {
+		calls++
+		if f.Schema != ContinueSchema || !sameCorrelation(f.Correlation, correlation(r)) {
+			t.Fatal("unbound continuation")
+		}
+		return continuation, nil
+	}}
+	s := bindFixture(t, r, codec)
+	for _, other := range []string{"", ack + "\n", ack + ack, strings.TrimSpace(ack), "closed:" + strings.Repeat("b", 32) + "\n", "refused\n", strings.Repeat("x", 4097)} {
+		if result, err := s.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: []byte(other)}); err == nil || result != nil {
+			t.Fatal("accepted other ACK")
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.ConfirmClosed(cancelled, ConfirmClosedQuery{Frame: []byte(ack)}); err == nil || calls != 0 {
+		t.Fatal("encoded before confirmation")
+	}
+	result, err := s.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: []byte(ack)})
+	if err != nil || calls != 1 {
+		t.Fatal(err)
+	}
+	continuation[0] = 'x'
+	if string(result.Continuation) != "continue\n" {
+		t.Fatal("aliased codec")
+	}
+}

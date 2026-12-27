@@ -379,18 +379,21 @@ describe("a downloaded update that a released version left ready", () => {
     "ready, copy being prepared",
     "ready, helper refused, copy still there",
   ] as const)(
-    "takes the unfinished copy away and offers it again: %s",
+    "preserves an unfinished copy without ownership evidence: %s",
     async (name) => {
       await downloaded();
       await operated(true);
       await write("ready.json", name);
-      expect(await recovered()).toMatchObject({ phase: "ready" });
-      expect(await exists(path.join(operationRoot(), "staged.app"))).toBe(
-        false,
-      );
-      const left = JSON.parse(await read(file("ready.json")));
-      expect(left).toMatchObject({ operation: null, downloadId });
-      expect(left).not.toHaveProperty("preparation");
+      const stage = path.join(operationRoot(), "staged.app");
+      await put(path.join(stage, "sentinel"), "foreign");
+      expect(await recovered()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_PREPARATION_UNRECONCILED",
+        recoveryRequired: true,
+      });
+      expect(await read(path.join(stage, "sentinel"))).toBe("foreign");
+      expect(await read(file("ready.json"))).toBe(text(name));
+      expect(mocks.verify).not.toHaveBeenCalled();
       expect(mocks.helper).not.toHaveBeenCalled();
     },
   );
@@ -984,7 +987,22 @@ describe("a start of the table", () => {
     }
     const before = await seen();
 
-    const { ports } = await launch(false);
+    // Only the engine may retire the prior producer's verifying intent.
+    // The standalone reader must preserve the pair for that next start.
+    const committedPair =
+      row.answer === "ready" && "download-pending.json" in row.files;
+    if (committedPair) {
+      const standalone = await launch(false);
+      expect(await standalone.ports.recover()).toMatchObject({
+        ok: false,
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      });
+      expect(await seen()).toEqual(before);
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(mocks.download).not.toHaveBeenCalled();
+      await standalone.updater.close();
+    }
+    const { ports } = await launch(committedPair);
     const answer = await ports.recover().catch(() => ({
       ok: false as const,
       code: "UPDATE_RECOVERY_UNAVAILABLE",

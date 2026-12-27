@@ -127,12 +127,14 @@ func rejection(err error) error {
 // extraction is one folder, and the archive it is made from.
 type extraction struct {
 	*Extractions
-	path   string
-	folder *folder
-	parent *folder
-	held   *stage.Held
-	tools  Tools
-	lease  *writer
+	path      string
+	folder    *folder
+	bundle    *os.File
+	attempted bool
+	parent    *folder
+	held      *stage.Held
+	tools     Tools
+	lease     *writer
 	// loose says that a child may still write here.
 	loose bool
 }
@@ -244,6 +246,10 @@ func (t Tools) recheck(ctx context.Context) error {
 }
 
 func (x *extraction) Root() string { return x.path }
+
+func (x *extraction) PinArchive(ctx context.Context) (client.ArchivePin, error) {
+	return x.archives.Repin(ctx, x.parent.path, x.held)
+}
 
 func (x *extraction) Close() { x.held.Close() }
 

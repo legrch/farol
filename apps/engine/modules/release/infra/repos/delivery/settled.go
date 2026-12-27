@@ -4,8 +4,10 @@ package delivery
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -78,6 +81,7 @@ func keptOf(r codec.Retained) settled.Kept {
 		Handle: r.Handle, Manifest: r.Manifest, Notes: r.Notes, ID: r.DownloadID, Released: r.ArchiveReleased,
 		Operation: optional(r.Operation, operationOf), Preparation: optional(r.Preparation, operationOf),
 		Named: r.HelperPresent, Helper: optional(r.Helper, helperOf),
+		Staged: optional(r.Staged, func(i codec.StagedIdentity) delivery.Identity { return delivery.Identity(i) }),
 	}
 }
 
@@ -188,6 +192,58 @@ func (r *Repo) Journal(root string, op release.Operation) (*release.Journal, err
 	return &journal, nil
 }
 
+// Allocate never adopts an existing operation, even one with identical bytes.
+// A failed publication or sync leaves its directory for reconciliation.
+func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, shared bool, current func() bool) (*delivery.Identity, error) {
+	data, valid := slot.Bytes(op, shared)
+	if !valid || ctx.Err() != nil {
+		return nil, errChanged
+	}
+	parent, err := stage.Private(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = parent.Close() }()
+	at := int(parent.Fd())
+	if !current() || ctx.Err() != nil {
+		return nil, errChanged
+	}
+	trace.Step("mkdir operation")
+	if err := unix.Mkdirat(at, op.ID, 0700); err != nil {
+		return nil, err
+	}
+	created, err := look(at, op.ID)
+	if err != nil || created == nil || !created.Private {
+		return nil, errChanged
+	}
+	fd, err := unix.Openat(at, op.ID, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	directory := os.NewFile(uintptr(fd), filepath.Join(root, op.ID))
+	defer func() { _ = directory.Close() }()
+	var held unix.Stat_t
+	if unix.Fstat(fd, &held) != nil || !Leads(held, created.Identity) || r.system.sync(parent) != nil {
+		return nil, errChanged
+	}
+	same := func() bool {
+		if !current() {
+			return false
+		}
+		now, err := look(at, op.ID)
+		return err == nil && now != nil && now.Private && now.Identity == created.Identity && ctx.Err() == nil
+	}
+	publisher, err := slot.New(directory)
+	if err != nil || !same() {
+		return nil, errChanged
+	}
+	result, err := publisher.Publish(ctx, data)
+	if err != nil || result.Decision != store.SlotBindingConfirmed || !same() {
+		return nil, errChanged
+	}
+	return &created.Identity, nil
+}
+
 // Bound compares the whole binding.
 func (r *Repo) Bound(root string, op release.Operation, shared bool) bool {
 	data, _, err := r.read(filepath.Join(root, op.ID), settled.Binding)
@@ -200,7 +256,7 @@ func binds(data []byte, op release.Operation, shared bool) bool {
 }
 
 // Refused looks at every refusal beside the folders of the operations.
-func (r *Repo) Refused(root string, target release.Build, code string) (bool, error) {
+func (r *Repo) Refused(root string, target release.Build) (bool, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
 		return false, err
@@ -222,11 +278,52 @@ func (r *Repo) Refused(root string, target release.Build, code string) (bool, er
 		if err != nil || json.Unmarshal(data, &is) != nil {
 			return true, nil
 		}
-		if is.Schema == refusalSchema && is.Action == "apply" && is.Code == code && operationOf(is.Operation).Target == target {
+		if is.Schema == refusalSchema && settled.HoldsRestart(target, operationOf(is.Operation), is.Action, is.Code) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// MatchingRefusal accepts only the exact persisted apply refusal for this operation.
+func (r *Repo) MatchingRefusal(root string, op release.Operation, reason string) bool {
+	name := op.ID + "-refusal.json"
+	if !refusalForm.MatchString(name) || reason == "" {
+		return false
+	}
+	data, _, err := r.find(root, name)
+	if err != nil || data == nil || codec.Damaged(data) {
+		return false
+	}
+	var object, operation, source, target map[string]json.RawMessage
+	if json.Unmarshal(data, &object) != nil || !exactFields(object, "schema", "action", "operation", "code") ||
+		json.Unmarshal(object["operation"], &operation) != nil || !exactFields(operation, "operationId", "source", "target") ||
+		json.Unmarshal(operation["source"], &source) != nil || !exactFields(source, "digest", "version", "buildId") ||
+		json.Unmarshal(operation["target"], &target) != nil || !exactFields(target, "digest", "version", "buildId") {
+		return false
+	}
+	var record struct {
+		Schema    string          `json:"schema"`
+		Action    string          `json:"action"`
+		Operation codec.Operation `json:"operation"`
+		Code      string          `json:"code"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(&record) == nil && record.Schema == refusalSchema && record.Action == "apply" &&
+		record.Operation == recordOf(op) && record.Code == reason
+}
+
+func exactFields(object map[string]json.RawMessage, keys ...string) bool {
+	if len(object) != len(keys) {
+		return false
+	}
+	for _, key := range keys {
+		if _, ok := object[key]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // Entries lists the folder of an operation.
@@ -316,13 +413,26 @@ func (r *Repo) keep(root, name string, value any, read func([]byte) error) error
 }
 
 // Keep writes the update that waits for the owner.
-func (r *Repo) Keep(root string, kept settled.Kept) (digest string, err error) {
-	err = r.keep(root, readyFile, keptFields(kept), func(data []byte) error {
-		digest = digestOf(data)
-		_, err := codec.DecodeRetained(data)
-		return err
-	})
-	return digest, err
+func (r *Repo) Keep(root string, kept settled.Kept, expected string) (string, error) {
+	if expected == "" {
+		return "", errChanged
+	}
+	record := keptFields(kept)
+	// A completed receipt must never authorize removal of a staged bundle.
+	if i := kept.Staged; i != nil {
+		record = append(record, field{"stagedIdentity", fields{{"dev", i.Device}, {"ino", i.Inode}, {"birthtimeNs", i.Birth}}})
+	}
+	data, err := encode(record)
+	if err != nil {
+		return "", err
+	}
+	if _, err := codec.DecodeRetained(data); err != nil {
+		return "", err
+	}
+	if err := r.writeOver(root, readyFile, data, expected); err != nil {
+		return "", err
+	}
+	return digestOf(data), nil
 }
 
 // KeepReceipt writes that of a settled update over the last one.
@@ -403,9 +513,29 @@ func (r *Repo) Archive(root string, op release.Operation, raw []byte) error {
 	return r.system.sync(directory)
 }
 
+// Staged observes the entire namespace through the same held directory.
+func (r *Repo) Staged(root string, op release.Operation, shared bool, expected delivery.Identity, how settled.Removal) bool {
+	held, err := hold(root, op.ID)
+	if err != nil {
+		return false
+	}
+	defer held.close()
+	names, err := held.itself.Readdirnames(-1)
+	if err != nil || len(names) < 2 || !how.Allows(names) {
+		return false
+	}
+	at := int(held.itself.Fd())
+	binding, _, err := Read(at, settled.Binding)
+	if err != nil || !binds(binding, op, shared) {
+		return false
+	}
+	actual, mode, uid, err := Metadata(at, settled.Copy)
+	return err == nil && actual == expected && mode&unix.S_IFMT == unix.S_IFDIR && mode&0722 == 0700 && int(uid) == unix.Geteuid() && held.placed() == nil
+}
+
 // DropCopy checks the folder and removes the copy through one handle on it, so what
 // takes its place meanwhile keeps its own.
-func (r *Repo) DropCopy(root string, op release.Operation, shared bool) error {
+func (r *Repo) DropCopy(root string, op release.Operation, shared bool, how settled.Removal, staged *delivery.Identity) error {
 	held, err := hold(root, op.ID)
 	if err != nil {
 		return err
@@ -416,17 +546,98 @@ func (r *Repo) DropCopy(root string, op release.Operation, shared bool) error {
 		return err
 	}
 	binding, _, err := Read(int(held.itself.Fd()), settled.Binding)
-	if err != nil || !binds(binding, op, shared) || !settled.Removable(names) {
+	if err != nil || !binds(binding, op, shared) || !how.Allows(names) {
 		return errors.Join(errChanged, err)
 	}
+	// Recheck through the held parent after the effect or a lost reply.
+	// An unexpected entry, including another copy, keeps the ready witness.
+	confirm := func() error {
+		if err := r.system.sync(held.itself); err != nil {
+			return err
+		}
+		dir, err := held.below.Open(".")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = dir.Close() }()
+		names, err := dir.Readdirnames(-1)
+		if err != nil || !how.Allows(names) || slices.Contains(names, settled.Copy) {
+			return errChanged
+		}
+		now, _, err := Read(int(dir.Fd()), settled.Binding)
+		if err != nil || !bytes.Equal(binding, now) {
+			return errChanged
+		}
+		return held.placed()
+	}
 	trace.Step("rm " + settled.Copy)
-	if err := r.system.clear(held.below, settled.Copy); err != nil {
+	if staged == nil && how != settled.AtStartup {
+		return errChanged
+	}
+	actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
+	if errors.Is(err, unix.ENOENT) {
+		// Either the move never happened or a previous removal lost its reply.
+		// Never call RemoveAll on an absent name: a stranger may take it.
+		return confirm()
+	}
+	// A legacy record can prove absence, never ownership of a present copy.
+	if staged == nil {
+		return errChanged
+	}
+	if err != nil {
+		return errChanged
+	}
+	device, err := strconv.ParseUint(held.is.Device, 10, 64)
+	if err != nil {
+		return errChanged
+	}
+	witness := *staged
+	if how == settled.AtStartup && staged.Names(actual, device) {
+		// The Mac may have started since, and numbered the same disk anew.
+		witness = actual
+	}
+	if actual != witness || mode&unix.S_IFMT != unix.S_IFDIR || mode&0o722 != 0o700 || int(uid) != unix.Geteuid() || held.placed() != nil {
+		return errChanged
+	}
+	// Open the bundle itself. A replacement under the old name must
+	// never become the root of a recursive deletion.
+	bundle, err := held.below.OpenRoot(settled.Copy)
+	if err != nil {
 		return err
 	}
-	if err := r.system.sync(held.itself); err != nil {
+	defer func() { _ = bundle.Close() }()
+	opened, err := bundle.Open(".")
+	if err != nil {
 		return err
 	}
-	return held.placed()
+	defer func() { _ = opened.Close() }()
+	var pinned unix.Stat_t
+	if unix.Fstat(int(opened.Fd()), &pinned) != nil || !Leads(pinned, witness) {
+		return errChanged
+	}
+	current := func() bool {
+		actual, mode, uid, err := Metadata(int(held.itself.Fd()), settled.Copy)
+		return err == nil && actual == witness && mode&unix.S_IFMT == unix.S_IFDIR && mode&0o722 == 0o700 && int(uid) == unix.Geteuid() && held.placed() == nil
+	}
+	entries, err := opened.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !current() {
+			return errChanged
+		}
+		if err := r.system.clear(bundle, entry); err != nil {
+			return err
+		}
+	}
+	if !current() {
+		return errChanged
+	}
+	if err := r.system.unlink(int(held.itself.Fd()), settled.Copy, unix.AT_REMOVEDIR); err != nil {
+		return err
+	}
+	return confirm()
 }
 
 // DropReady removes the update that waited for the owner.

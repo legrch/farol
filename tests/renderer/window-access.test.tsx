@@ -147,6 +147,7 @@ describe("the keyboard keeps its place", () => {
     named(h.host, "Continue working").focus();
     await view({
       phase: "ready",
+      offer: "shown.ready",
       version: "1.0",
       deferred: false,
       blockedBy: null,
@@ -218,6 +219,7 @@ describe("what is said without sight", () => {
     const notice = () => h.host.querySelector(".update-notice");
     await view({
       phase: "available",
+      offer: "shown.available",
       version: "1.0",
       deferred: false,
       notice: found,

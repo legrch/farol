@@ -1,8 +1,11 @@
 package repo
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
 // DeliveryRecords keeps the records of an update that is brought in, under the
@@ -11,6 +14,9 @@ import (
 type DeliveryRecords interface {
 	// Pending is the download that began; nil only when there is no record.
 	Pending(root string) (*delivery.Intent, error)
+	// PendingRecord preserves the original digest even for earlier encodings.
+	PendingRecord(root string) (*delivery.Intent, string, error)
+	SettlePair(root, pending, ready string, owner DeliveryOwner) error
 	// Begin writes the record of a download, over the one that is there.
 	Begin(root string, intent delivery.Intent) error
 	// Settle removes the record of the download.
@@ -31,6 +37,14 @@ type DeliveryRecords interface {
 	NoRoom(error) bool
 }
 
+// FreshOffers publishes only when the profile has no previous offer.
+type FreshOffers interface {
+	ReserveNew(root string, next delivery.Intent) error
+	OwnsNew(root string, expected delivery.Intent) bool
+	OfferNew(root string, ready delivery.Ready, expected delivery.Intent) (string, error)
+	SettleNew(root string, expected delivery.Intent, record string, owner DeliveryOwner) error
+}
+
 // DeliveryFound is what a name in the update root leads to.
 type DeliveryFound struct {
 	Identity delivery.Identity
@@ -38,8 +52,22 @@ type DeliveryFound struct {
 	Private bool
 }
 
+// DeliveryOwner guards the lifetime of a single filesystem effect. The
+// previous core can still be draining when its successor opens the profile.
+type DeliveryOwner interface {
+	Current(started *lease.Place) bool
+	Release()
+}
+
 // DeliveryFolders keeps the folders of downloads in the update root.
 type DeliveryFolders interface {
+	// Claim excludes startup recovery and preparation without waiting.
+	// It refuses while a record may be half retired or half exchanged.
+	Claim(root string) (DeliveryOwner, error)
+	// Recover is the claim of a start. It first puts back a record whose
+	// retirement an ended process did not finish. Nothing changes once ctx has
+	// ended or if root is not the folder where the caller started; nil is any.
+	Recover(ctx context.Context, root string, started *lease.Place) (DeliveryOwner, error)
 	// Make makes the folder and says which one it is.
 	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.

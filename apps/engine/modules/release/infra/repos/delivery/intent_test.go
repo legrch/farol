@@ -98,3 +98,105 @@ func TestAStandingFenceStaysAsItIs(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func reserveFixture() []delivery.Intent {
+	first := began
+	f := *began.Folder
+	first.Folder = &f
+	second := first
+	g := *first.Folder
+	g.Identity = &delivery.Identity{Device: "1", Inode: "2", Birth: "3"}
+	second.Folder = &g
+	third := second
+	h := *second.Folder
+	h.Step = delivery.Verifying
+	third.Folder = &h
+	return []delivery.Intent{first, second, third}
+}
+
+func TestReserveNewAdvancesOnlyItsOwnIntent(t *testing.T) {
+	root, disk := updateRoot(t), New()
+	steps := reserveFixture()
+	for _, next := range steps {
+		if err := disk.ReserveNew(root, next); err != nil {
+			t.Fatalf("reserve %s: %v", next.Folder.Step, err)
+		}
+		if !disk.OwnsNew(root, next) {
+			t.Fatalf("does not own %+v", next)
+		}
+	}
+	if err := disk.ReserveNew(root, steps[2]); err == nil {
+		t.Fatal("duplicate transition accepted")
+	}
+	if !disk.OwnsNew(root, steps[2]) {
+		t.Fatal("duplicate changed intent")
+	}
+}
+
+func TestReserveNewRefusesForeignPending(t *testing.T) {
+	for _, when := range []string{"before", "during sync"} {
+		for step := range 3 {
+			t.Run(when+"/"+string(rune('0'+step)), func(t *testing.T) {
+				root, disk := updateRoot(t), New()
+				steps := reserveFixture()
+				for _, prior := range steps[:step] {
+					if err := disk.ReserveNew(root, prior); err != nil {
+						t.Fatal(err)
+					}
+				}
+				foreign := steps[step]
+				foreign.BuildID = strings.Repeat("b", 64)
+				raw, err := encode(intentOf(foreign))
+				if err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(root, intentFile)
+				if when == "before" {
+					if err := os.WriteFile(path, raw, 0600); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					original := disk.system.sync
+					injected := false
+					disk.system.sync = func(file *os.File) error {
+						if err := original(file); err != nil {
+							return err
+						}
+						if !injected {
+							injected = true
+							return os.WriteFile(path, raw, 0600)
+						}
+						return nil
+					}
+				}
+				if err := disk.ReserveNew(root, steps[step]); err == nil {
+					t.Fatal("foreign intent overwritten")
+				}
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != string(raw) {
+					t.Fatalf("foreign changed: %q %v", got, err)
+				}
+				if disk.OwnsNew(root, steps[step]) {
+					t.Fatal("foreign intent owned")
+				}
+			})
+		}
+	}
+}
+
+func TestReserveNewOwnsRejectsReady(t *testing.T) {
+	root, disk := updateRoot(t), New()
+	intent := reserveFixture()[0]
+	if err := disk.ReserveNew(root, intent); err != nil {
+		t.Fatal(err)
+	}
+	if !disk.OwnsNew(root, intent) {
+		t.Fatal("initial intent not owned")
+	}
+	if err := os.WriteFile(filepath.Join(root, readyFile), []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if disk.OwnsNew(root, intent) {
+		t.Fatal("owned alongside foreign ready")
+	}
+}

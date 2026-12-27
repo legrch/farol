@@ -1,16 +1,23 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
+import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
+import { manifestTarget } from "../../apps/desktop/update/identity";
 import {
+  applyRefusalRecord,
   cleanupMarkerFor,
   downloadIntentFor,
   interruptedDownloadRecord,
   newDownloadStage,
   stageIdentityOf,
 } from "../../apps/desktop/update/intent";
-import { downloadFailureCode } from "../../apps/desktop/update/stage";
+import {
+  downloadFailureCode,
+  downloadIntentConflicts,
+} from "../../apps/desktop/update/stage";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
 import type {
@@ -57,6 +64,7 @@ export type DeliveryScript = Readonly<{
       }>
     | Lost
   >;
+  place?(from: string, to: string): Promise<void>;
   /** Removes the unpacked package; a throw leaves it there. */
   discard(handle: string): Promise<unknown>;
   reclaim(
@@ -100,7 +108,8 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
   const works: { kind: string; body: Fields }[] = [];
   let found: Readonly<{ manifest: ReleaseManifest; notes?: string }> | null;
   found = null;
-  let opened: { handle: string; downloadId?: string } | null = null;
+  let opened: { handle: string; downloadId?: string; app?: string } | null =
+    null;
   const file = (name: string) => path.join(root, name);
   const pending = file("download-pending.json");
   const write = (name: string, value: unknown) =>
@@ -162,6 +171,64 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     const record = async (name: string) =>
       JSON.parse(await fs.readFile(file(name), "utf8").catch(() => "null"));
     cleaned ??= await cleanup();
+    const kept = await record("ready.json");
+    if (kept?.preparation && !body.source) return { outcome: "source" };
+    // Model only the engine's witnessed preparation cleanup. Never infer ownership
+    // from a directory name or ask the engine-less route to remove the bundle.
+    if (kept?.operation === null && kept.preparation) {
+      const op = kept.preparation;
+      if (
+        typeof op.operationId !== "string" ||
+        !/^[a-f0-9]{32}$/u.test(op.operationId)
+      )
+        throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+      const directory = file(op.operationId);
+      const staged = path.join(directory, "staged.app");
+      if (await present(staged)) {
+        const source = body.source as Fields | undefined;
+        const expected = op.source;
+        const tmp = await fs.realpath(os.tmpdir());
+        const realRoot = await fs.realpath(root);
+        const relative = path.relative(tmp, realRoot);
+        if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        const parentStat = await fs.lstat(directory);
+        const stageStat = await fs.lstat(staged, { bigint: true });
+        const binding = path.join(directory, "slot-binding.json");
+        const bindingStat = await fs.lstat(binding);
+        const names = await fs.readdir(directory);
+        const image =
+          body.slot === "/Applications/Farol.app" ? "shared" : "legacy";
+        const target = manifestTarget(kept.manifest);
+        if (
+          !parentStat.isDirectory() ||
+          !stageStat.isDirectory() ||
+          !bindingStat.isFile() ||
+          names.length !== 2 ||
+          !names.includes("staged.app") ||
+          !names.includes("slot-binding.json") ||
+          (await present(file("restore-pending.json"))) ||
+          !kept.stagedIdentity ||
+          JSON.stringify(stageIdentityOf(stageStat)) !==
+            JSON.stringify(kept.stagedIdentity) ||
+          !source?.digest ||
+          expected?.digest !== source.digest ||
+          expected?.version !== body.version ||
+          expected?.buildId !== body.buildId ||
+          op.target?.digest !== target.digest ||
+          op.target?.version !== target.version ||
+          op.target?.buildId !== target.buildId ||
+          !(await fs.readFile(binding)).equals(
+            installedSlotBindingBytes(op, image),
+          )
+        )
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        // A changed record is no authority to remove the previously inspected copy.
+        if (JSON.stringify(await record("ready.json")) !== JSON.stringify(kept))
+          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
+        await fs.rm(staged, { recursive: true, force: false });
+      }
+    }
     const marker = file("package-cleanup-pending.json");
     if (await present(marker)) {
       // An unfinished copy goes behind the marker too.
@@ -178,7 +245,6 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         throw uncertain();
       await fs.unlink(marker);
     }
-    const kept = await record("ready.json");
     const interrupted = !kept && (await present(pending));
     if (interrupted) await reconcile();
     if (kept?.operation === null) {
@@ -187,6 +253,39 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
         throw uncertain("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
       if (cleaned.complete !== true)
         throw uncertain("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
+    }
+    // A verified, committed pair is settled by the engine. The standalone
+    // supervisor deliberately refuses to retire another producer's record.
+    if (kept && (await present(pending))) {
+      const intent = await record("download-pending.json");
+      if (
+        !intent?.download ||
+        !kept.manifest ||
+        kept.preparation ||
+        downloadIntentConflicts(intent, kept, kept.manifest)
+      )
+        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
+      const prior = await digestOf(pending);
+      const ready = await digestOf(file("ready.json"));
+      const judged = await script.verify(kept.handle, kept.manifest);
+      if (!judged.ok) throw lost(judged);
+      if (!packageMatchesRelease(judged.value.identity, kept.manifest))
+        throw uncertain("UPDATE_PACKAGE_MISMATCH");
+      await script.discard(kept.handle);
+      if (
+        prior !== (await digestOf(pending)) ||
+        ready !== (await digestOf(file("ready.json")))
+      )
+        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
+      await fs.unlink(pending);
+      return {
+        outcome: "ready",
+        handle: kept.handle,
+        downloadId: kept.downloadId,
+        record: ready,
+        manifest: kept.manifest,
+        ...(kept.notes ? { notes: kept.notes } : {}),
+      };
     }
     const said = await recover();
     if (!said.ok && said.recoveryRequired !== false) throw uncertain(said.code);
@@ -291,8 +390,8 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       if (!judged.ok) throw lost(judged);
       if (!packageMatchesRelease(judged.value.identity, manifest))
         throw new Failed("UPDATE_PACKAGE_MISMATCH", false);
-      opened = { handle };
-      return { app: judged.value.stagedAppPath };
+      opened = { handle, app: judged.value.stagedAppPath };
+      return {};
     },
     discard: async (body) => {
       if (opened?.handle === body.handle) await discard();
@@ -308,6 +407,75 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
     },
     sweep: async (body) =>
       (await script.sweep?.(body)) ?? { more: false, digest: false, kept: [] },
+    prepare: async (body) => {
+      if (!opened?.app) throw uncertain();
+      const result = await scriptPreparation(
+        file("ready.json"),
+        body,
+        opened.handle,
+        opened.app,
+        script.place,
+      );
+      await discard();
+      return result;
+    },
+    dispatchIntent: (body) => scriptDispatchIntent(file("ready.json"), body),
+    recordSpawn: (body) => scriptRecordSpawn(file("ready.json"), body),
+    withdrawRefusal: async (body) => {
+      const fileName = file("ready.json");
+      const bytes = await fs.readFile(fileName);
+      const ready = JSON.parse(bytes.toString("utf8"));
+      const operation = ready.operation;
+      if (
+        createHash("sha256").update(bytes).digest("hex") !== body.record ||
+        operation?.operationId !== body.operationId ||
+        typeof body.operationId !== "string" ||
+        !/^[a-f0-9]{32}$/u.test(body.operationId) ||
+        !ready.stagedIdentity ||
+        (body.status !== "not_started" && body.status !== "refused") ||
+        typeof body.reason !== "string"
+      )
+        throw uncertain();
+      const staged = path.join(root, String(body.operationId), "staged.app");
+      const actual = stageIdentityOf(await fs.lstat(staged, { bigint: true }));
+      if (JSON.stringify(actual) !== JSON.stringify(ready.stagedIdentity))
+        throw uncertain();
+      await write(
+        file(`${body.operationId}-refusal.json`),
+        applyRefusalRecord(operation, body.reason),
+      );
+      ready.preparation = operation;
+      ready.operation = null;
+      ready.helper = null;
+      await write(fileName, ready);
+      await fs.rm(staged, { recursive: true, force: true });
+      delete ready.preparation;
+      delete ready.stagedIdentity;
+      await write(fileName, ready);
+      return { record: await digestOf(fileName) };
+    },
+    unprepare: async (body) => {
+      const fileName = file("ready.json");
+      const ready = JSON.parse(await fs.readFile(fileName, "utf8"));
+      if (
+        (await digestOf(fileName)) !== body.record ||
+        ready.preparation?.operationId !== body.operationId ||
+        ready.operation !== null ||
+        !/^[a-f0-9]{32}$/u.test(ready.preparation.operationId)
+      )
+        throw uncertain();
+      await fs.rm(
+        path.join(root, ready.preparation.operationId, "staged.app"),
+        {
+          recursive: true,
+          force: true,
+        },
+      );
+      delete ready.preparation;
+      delete ready.stagedIdentity;
+      await write(fileName, ready);
+      return { record: await digestOf(fileName) };
+    },
     settle: (body) => settle(body),
   };
 
@@ -387,3 +555,109 @@ const lost = ({ kind, certainty, reason }: Lost) =>
     certainty === "unknown",
     reason === undefined ? {} : { reason },
   );
+
+/** The durable write can succeed even when a test loses its answer. */
+export async function scriptPreparation(
+  file: string,
+  body: Fields,
+  handle: string,
+  source: string,
+  place = (from: string, to: string) => fs.rename(from, to),
+) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  if (
+    handle !== ready.handle ||
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    ready.operation !== null ||
+    ready.preparation
+  )
+    throw uncertain();
+  const { operationId, version, digest, buildId } = body;
+  ready.preparation = {
+    operationId,
+    source: { digest, version, buildId },
+    target: manifestTarget(ready.manifest),
+  };
+  const directory = path.join(path.dirname(file), String(operationId));
+  await fs.mkdir(directory, { mode: 0o700 });
+  await fs.writeFile(
+    path.join(directory, "slot-binding.json"),
+    installedSlotBindingBytes(
+      ready.preparation,
+      body.slot === "/Applications/Farol.app" ? "shared" : "legacy",
+    ),
+    { mode: 0o600, flag: "wx" },
+  );
+  // Give this verification a disposable bundle. As in Go, publish its
+  // identity before the move and never rewrite the record on a late return.
+  const extracted = source + ".verified-" + operationId;
+  await fs.cp(source, extracted, {
+    recursive: true,
+    force: false,
+    errorOnExist: true,
+  });
+  const destination = path.join(
+    path.dirname(file),
+    String(operationId),
+    "staged.app",
+  );
+  ready.stagedIdentity = stageIdentityOf(
+    await fs.lstat(extracted, { bigint: true }),
+  );
+  const written = JSON.stringify(ready) + "\n";
+  await fs.writeFile(file, written);
+  await place(extracted, destination);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}
+
+export async function scriptDispatchIntent(file: string, body: Fields) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  if (
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    !ready.stagedIdentity ||
+    ready.preparation?.operationId !== body.operationId ||
+    ready.operation !== null
+  )
+    throw uncertain();
+  ready.operation = ready.preparation;
+  delete ready.preparation;
+  const written = JSON.stringify(ready) + "\n";
+  await fs.writeFile(file, written);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}
+
+/** Scripted record publication; it is not evidence of Go or native durability. */
+export async function scriptRecordSpawn(file: string, body: Fields) {
+  const bytes = await fs.readFile(file);
+  const ready = JSON.parse(bytes.toString("utf8"));
+  const pid =
+    typeof body.pid === "string" && /^[1-9][0-9]*$/u.test(body.pid)
+      ? Number(body.pid)
+      : NaN;
+  if (
+    createHash("sha256").update(bytes).digest("hex") !== body.record ||
+    ready.operation?.operationId !== body.operationId ||
+    !ready.stagedIdentity ||
+    !Number.isSafeInteger(pid) ||
+    pid <= 1 ||
+    (body.processStart === undefined
+      ? ready.helper != null
+      : typeof body.processStart !== "string" ||
+        !body.processStart ||
+        ready.helper?.pid !== pid ||
+        ready.helper?.processStart !== null)
+  )
+    throw uncertain();
+  ready.helper = { pid, processStart: body.processStart ?? null };
+  const written = JSON.stringify(ready) + "\n";
+  if (
+    createHash("sha256")
+      .update(await fs.readFile(file))
+      .digest("hex") !== body.record
+  )
+    throw uncertain();
+  await fs.writeFile(file, written);
+  return { record: createHash("sha256").update(written).digest("hex") };
+}

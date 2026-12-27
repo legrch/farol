@@ -31,6 +31,9 @@ export interface PromotionLeaseTransfer {
 export type InstalledAppLocation = "shared" | "legacy";
 
 export interface InstalledUpdateFields {
+  readonly stagedIdentity?: InstalledUpdateInode & {
+    readonly birthtimeNs: string;
+  };
   readonly installLocation?: InstalledAppLocation;
   readonly operationId: string;
   readonly source: AcceptedInstalledBuild;
@@ -85,6 +88,13 @@ export function assertInput(input: InstalledUpdateRequest): void {
         "predecessor" in input)) ||
     ("installLocation" in input &&
       !["shared", "legacy"].includes(input.installLocation as string)) ||
+    ("stagedIdentity" in input &&
+      (input.action !== "apply" ||
+        !input.stagedIdentity ||
+        !validInode(input.stagedIdentity) ||
+        typeof input.stagedIdentity.birthtimeNs !== "string" ||
+        !/^(0|[1-9][0-9]{0,29})$/u.test(input.stagedIdentity.birthtimeNs) ||
+        input.stagedIdentity.inode === "0")) ||
     !["apply", "recover"].includes(input.action) ||
     !/^[0-9a-f]{32}$/u.test(input.operationId) ||
     !validBuild(input.source) ||

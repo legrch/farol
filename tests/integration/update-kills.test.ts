@@ -1,9 +1,8 @@
 // An installed update on disposable Linux machines: the desktop's own code as a
 // process of its own, the real Go engine and helper, a GitHub that is a folder.
-// The app, its engine, the helper and the engine's one short publisher are killed
-// at the places that docs/installed-update-runtime.md names, one kill a machine,
-// alone and with the
-// other process right after. The owner then does only what the window offers,
+// The app, its engine (including binding publication) and the helper are killed
+// at durable boundaries, one kill per machine or with the other process killed
+// right after. The owner then does only what the window offers,
 // and ends on the new release, or on the old one where Farol cannot know what an
 // ended process did. What the machines have in place of macOS is said in
 // tests/support/update-desk/desk.ts, so codesign, open, renamex_np,
@@ -22,6 +21,13 @@ import {
 } from "../support/update-desk/machine";
 
 type App = ReturnType<Machine["start"]>;
+
+function downloadChoice(app: App) {
+  const view = app.view();
+  if (view?.phase !== "available" || !view.offer)
+    throw new Error("Missing displayed download offer");
+  return { kind: "download", offer: view.offer };
+}
 
 /** The steps of the Go half that leave a disk of their own: what a sync or an
  * acknowledgement adds, a killed process cannot show. */
@@ -55,12 +61,19 @@ const MUST = [
   /^serve1 rename download-pending\.json/u,
   /^serve1 request Farol-.*\.zip/u,
   /^serve1 body Farol-.*\.zip/u,
-  /^serve1 rename ready\.json/u,
+  /^serve1 rename ready\.json 1$/u, // the offer
+  /^serve1 rename ready\.json 2$/u, // the preparation
+  /^serve1 rename-before 1$/u, // exclusive staging of the verified application
+  /^serve1 rename-after 1$/u,
   /^serve1 unlink lease\.json/u,
   /^serve1 rmdir extraction/u,
-  /^app1 rename installed-updates\/ready\.json/u,
+  /^serve1 rename ready\.json 3$/u, // the dispatch intent
+  /^serve1 write ready\.json 4$/u, // before the PID is durable
+  /^serve1 rename ready\.json 4$/u, // original PID
+  /^serve1 rename ready\.json 5$/u, // process start
   /^app1 spawned run-live-release-helper/u,
-  /^publish-installed-slot-binding binding-link-after/u,
+  /^serve1 mkdir operation 1$/u,
+  /^serve1 binding-link-after/u,
   /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
@@ -97,7 +110,9 @@ const FENCED = [
   },
   {
     // The helper is wanted, and no record names its process yet.
-    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 3)/u,
+    // Both hooks run before the rename that first publishes the PID.
+    place:
+      / (spawn(ed)? run-live-release-helper|(write|rename) ready\.json 4$)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },
@@ -305,7 +320,7 @@ async function owner(
         break;
       }
     } else if (view?.phase === "available") {
-      if (downloads++ < 3) await press(app, { kind: "download" });
+      if (downloads++ < 3) await press(app, downloadChoice(app));
       else {
         wrong.push("offered again after three downloads");
         break;
@@ -479,10 +494,12 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         found = places(mac.trace());
         console.log(found.join("\n"));
         // The launch checks by itself; the owner may come before its answer.
-        const pressed = said.filter((command) => !command.includes("check"));
+        const pressed = said
+          .map((command) => JSON.parse(command).kind)
+          .filter((kind) => kind !== "check");
         expect({ wrong, pressed }).toEqual({
           wrong: [],
-          pressed: ['{"kind":"download"}', '{"kind":"restart"}'],
+          pressed: ["download", "restart"],
         });
         for (const step of MUST)
           expect(
@@ -542,7 +559,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
       try {
         const mend = spoil(mac);
         const app = await offered(mac);
-        await app.command({ kind: "download" });
+        await app.command(downloadChoice(app));
         expect(app.view()).toMatchObject({ phase: "failed", code });
         expect(app.view()!.recoveryRequired ?? false).toBe(false);
         const updates = path.join(mac.profile, "installed-updates");
@@ -553,7 +570,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         ).toEqual([]);
         mend();
         await app.command({ kind: "check" });
-        await app.command({ kind: "download" });
+        await app.command(downloadChoice(app));
         expect(app.view()).toMatchObject({ phase: "ready" });
         expect(await mac.installed()).toBe("old");
       } catch (error) {
@@ -579,7 +596,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
           .processes()
           .find(({ command }) => command.includes("serve"))!;
         fs.writeFileSync(mac.at("kill"), `hold ${place}`);
-        app.send({ kind: "download" });
+        app.send(downloadChoice(app));
         await until("the engine holds", () => !fs.existsSync(mac.at("kill")));
         const updates = path.join(mac.profile, "installed-updates");
         const folders = () =>
@@ -611,7 +628,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         process.kill(engine.pid, "SIGKILL");
         const next = await offered(mac);
         expect(folders()).toEqual([]);
-        await next.command({ kind: "download" });
+        await next.command(downloadChoice(next));
         expect(next.view()).toMatchObject({ phase: "ready" });
         next.quit();
         await next.exited;

@@ -140,3 +140,34 @@ func TestADownloadIsThatOfTheReadyUpdate(t *testing.T) {
 		t.Error("another")
 	}
 }
+
+func TestOnlyAPlainOfferIsReplaced(t *testing.T) {
+	released, held := true, false
+	offer := func(change func(*Kept)) Kept {
+		is := Kept{ID: "one", Handle: "/root/download-one/github-updates/a.zip", Released: &held, Named: true}
+		change(&is)
+		return is
+	}
+	intent := func(id string) delivery.Intent { return delivery.Intent{Folder: &delivery.Folder{ID: id}} }
+	if !Replaces(intent("two"), offer(func(*Kept) {}), "/root") {
+		t.Error("a plain offer")
+	}
+	if Replaces(intent("one"), offer(func(*Kept) {}), "/root") || Replaces(delivery.Intent{}, offer(func(*Kept) {}), "/root") {
+		t.Error("its own download, or one without a folder")
+	}
+	for name, change := range map[string]func(*Kept){
+		"an operation":                func(k *Kept) { k.Operation = &op },
+		"a preparation":               func(k *Kept) { k.Preparation = &op },
+		"a helper":                    func(k *Kept) { k.Helper = &release.Helper{} },
+		"an archive given up":         func(k *Kept) { k.Released = &released },
+		"an archive given up now":     func(k *Kept) { k.GivenUp = true },
+		"no download":                 func(k *Kept) { k.ID = "" },
+		"an archive of another":       func(k *Kept) { k.Handle = "/root/download-two/github-updates/a.zip" },
+		"an archive in another place": func(k *Kept) { k.Handle = "/root/download-one/a.zip" },
+		"an archive of another root":  func(k *Kept) { k.Handle = "/other/download-one/github-updates/a.zip" },
+	} {
+		if Replaces(intent("two"), offer(change), "/root") {
+			t.Error(name)
+		}
+	}
+}

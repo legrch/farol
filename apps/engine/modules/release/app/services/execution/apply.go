@@ -29,6 +29,9 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 	if !owned(e.App) {
 		return nil, o.refuse("app_missing")
 	}
+	if expected := o.request.StagedIdentity; expected != (release.HelperIdentity{}) && expected != e.Staged.Identity {
+		return nil, o.refuse("entry_replaced")
+	}
 	if !owned(e.Staged) {
 		return nil, o.refuse("staged_missing")
 	}

@@ -22,8 +22,10 @@ func fullRequest() release.HelperRequest {
 		Drain: release.HelperDrain{Status: "reconciled", AcceptedSource: "b1", AcceptedTarget: "b2"},
 		PID:   1234, ProcessStart: "birth", WaitSeconds: 30, Relaunch: true,
 		RelaunchPresentation: &presentation, InstallLocation: &location,
-		Predecessor:   &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "t", LastQuitSHA256: "q", StateIdentity: release.HelperIdentity{Device: "11", Inode: "12"}},
-		LeaseIdentity: &release.HelperIdentity{Device: "11", Inode: "13"},
+		Predecessor:    &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "t", LastQuitSHA256: "q", StateIdentity: release.HelperIdentity{Device: "11", Inode: "12"}},
+		LeaseIdentity:  &release.HelperIdentity{Device: "11", Inode: "13"},
+		StagedIdentity: release.HelperIdentity{Device: "11", Inode: "14"},
+		StagedBirth:    "123",
 	}
 }
 
@@ -74,7 +76,7 @@ func TestSameRequestComparesEveryField(t *testing.T) {
 			t.Fatalf("%s: a changed field compared equal", path)
 		}
 	})
-	if count != 26 {
+	if count != 29 {
 		t.Fatalf("%d leaf fields; update this test when HelperRequest changes", count)
 	}
 	value := reflect.ValueOf(r)

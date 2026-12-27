@@ -34,8 +34,9 @@ var (
 // machine stands for everything outside the service. Every step it is asked for
 // is written down, and one that fails holds is refused.
 type machine struct {
-	steps []string
-	fails map[string]error
+	replaceAt string
+	steps     []string
+	fails     map[string]error
 
 	search  selection.Result
 	pending *delivery.Intent
@@ -76,6 +77,9 @@ func (m *machine) found(t *testing.T) *Service {
 
 func (m *machine) step(name string) error {
 	m.steps = append(m.steps, name)
+	if name == m.replaceAt {
+		m.pending = &delivery.Intent{BuildID: "replacement"}
+	}
 	return m.fails[name]
 }
 
@@ -132,6 +136,8 @@ type unpacked struct {
 	machine *machine
 }
 
+func (unpacked) SameBundle() bool { return true }
+
 func (u unpacked) Remove() error { return u.machine.step("remove package") }
 
 // Pending has its own failure while there is no record yet.
@@ -186,6 +192,13 @@ func (m *machine) Offered(string) bool { return m.ready != nil }
 func (m *machine) Fence(string, string) error { return m.step("fence") }
 
 func (m *machine) NoRoom(err error) bool { return errors.Is(err, errFull) }
+
+func (m *machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
+func (m *machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOwner, error) {
+	return m, nil
+}
+func (*machine) Current(*lease.Place) bool { return true }
+func (*machine) Release()                  {}
 
 func (m *machine) Make(_, folder string) (delivery.Identity, error) {
 	if err := m.step("make"); err != nil {
@@ -382,4 +395,18 @@ func TestThePackageIsNotOpenedAfterTheRecordsChanged(t *testing.T) {
 		t.Errorf("it was opened: %q", m.steps)
 	}
 	m.clean(t)
+}
+
+func (m *machine) PendingRecord(root string) (*delivery.Intent, string, error) {
+	v, e := m.Pending(root)
+	if v == nil {
+		return nil, "", e
+	}
+	return v, v.BuildID, e
+}
+func (m *machine) SettlePair(root, pending, ready string, owner repo.DeliveryOwner) error {
+	if m.pending == nil || m.pending.BuildID != pending || owner == nil || m.update.record.Digest != ready {
+		return errDisk
+	}
+	return m.Settle(root)
 }

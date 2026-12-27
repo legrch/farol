@@ -139,6 +139,12 @@ async function assertNoPendingUpdate(userData, slot, replaceReady) {
         (await fs.realpath(root)) === root,
       "UPDATE_EXISTING_STATE_UNSAFE",
     );
+    for await (const entry of await fs.opendir(root)) {
+      requireValue(
+        !entry.name.startsWith(".retiring-record-"),
+        "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
+      );
+    }
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
@@ -150,6 +156,8 @@ async function assertNoPendingUpdate(userData, slot, replaceReady) {
       "restore-pending.json",
       "download-pending.json",
       "package-cleanup-pending.json",
+      ".ready-exchange",
+      ".retiring-interrupted",
     ].map((name) => path.join(root, name)),
     slot + ".repair.json",
     path.join(path.dirname(slot), ".farol-closed-repair.json"),

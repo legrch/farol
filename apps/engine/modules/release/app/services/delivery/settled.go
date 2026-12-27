@@ -5,11 +5,16 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/verification"
 )
 
 // sharedSlot is the one place where more than one user's Farol may be installed.
@@ -59,10 +64,11 @@ type SettleResult struct {
 // start is one reading of the records.
 type start struct {
 	SettleCommand
-	pending *settled.Restore
-	intent  *delivery.Intent
-	receipt *settled.Receipt
-	raw     []byte
+	pending      *settled.Restore
+	intent       *delivery.Intent
+	intentDigest string
+	receipt      *settled.Receipt
+	raw          []byte
 	// ready is whether kept is offered, and not what a receipt remembers.
 	ready    bool
 	record   settled.Record
@@ -75,11 +81,49 @@ func (at *start) target() release.Build {
 	return release.Build{Digest: at.manifest.ArtifactSha256, Version: at.manifest.Version, BuildID: at.manifest.BuildID}
 }
 
+// enter runs inside the worker. Shutdown can stop waiting and transfer the
+// profile while this worker still holds the update folders. Cancellation after
+// acquiring the claim also catches a worker scheduled only after that transfer.
+func (s *Service) enter(ctx context.Context, root string) (func(), error) {
+	owner, err := s.Folders.Claim(root)
+	return s.own(ctx, owner, err)
+}
+
+// own keeps a claim for the command that made it.
+func (s *Service) own(ctx context.Context, owner repo.DeliveryOwner, err error) (func(), error) {
+	if err != nil {
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	if ctx.Err() != nil || !owner.Current(s.priorRoot()) {
+		owner.Release()
+		return nil, delivery.Uncertain(settled.Unavailable)
+	}
+	s.owner = owner
+	return func() {
+		s.owner = nil
+		owner.Release()
+	}, nil
+}
+
+func (s *Service) priorRoot() *lease.Place {
+	if s.cleanup != nil {
+		return s.cleanup.Root
+	}
+	return nil
+}
+
 // Settle ends what an earlier process of Farol left of an update, first of all
 // after a start, and says what is there now. Every step may be repeated: until the
 // last one the record that a restart began with stays, and the next start decides
 // the same again. What cannot be proven stays as it is, and nothing is tried anew.
 func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleResult, error) {
+	// Only a start puts back what an ended process was retiring.
+	owner, err := s.Folders.Recover(ctx, command.Root, s.priorRoot())
+	leave, err := s.own(ctx, owner, err)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	marker, damaged := s.Updates.Marker(command.Root)
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {
@@ -166,13 +210,21 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 	if err := s.admit(at); err != nil {
 		return nil, err
 	}
+	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
+		if at.pending != nil || !settled.Replaces(*at.intent, at.kept, at.Root) {
+			return nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
+		if err := s.interrupted(ctx, at); err != nil {
+			return nil, err
+		}
+	}
 	if at.pending != nil && at.pending.NotStartedAt != nil {
 		if err := s.unbegun(ctx, at); err != nil {
 			return nil, err
 		}
 	}
 	if at.kept.Preparation != nil {
-		if err := s.unprepare(ctx, at); err != nil {
+		if err := s.unprepare(ctx, at, settled.AtStartup); err != nil {
 			return nil, err
 		}
 	}
@@ -192,7 +244,7 @@ func (s *Service) settle(ctx context.Context, command SettleCommand, copies bool
 
 // read reads the records and ends a download that no ready update came of.
 func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err error) {
-	if at.intent, err = s.Records.Pending(at.Root); err != nil {
+	if at.intent, at.intentDigest, err = s.Records.PendingRecord(at.Root); err != nil {
 		return false, unread(err)
 	}
 	if at.pending, err = s.Updates.Restore(at.Root); err != nil {
@@ -210,18 +262,10 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 		if at.pending != nil {
 			return false, delivery.Uncertain(settled.RestoreUnknown)
 		}
-		if _, err := s.Reconcile(ctx, ReconcileCommand{Root: at.Root}); err != nil {
-			// These three say why the folder was kept.
-			var failure *delivery.Failure
-			if errors.As(err, &failure) {
-				switch failure.Code {
-				case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
-					return false, failure
-				}
-			}
-			return false, delivery.Uncertain(delivery.StagingUnknown)
+		if err := s.interrupted(ctx, at); err != nil {
+			return false, err
 		}
-		at.intent, interrupted = nil, true
+		interrupted = true
 	}
 	if at.receipt, at.raw, err = s.Updates.Receipt(at.Root); err != nil {
 		return false, unread(err)
@@ -230,6 +274,24 @@ func (s *Service) read(ctx context.Context, at *start) (interrupted bool, err er
 		at.kept = at.receipt.Kept
 	}
 	return interrupted, nil
+}
+
+// interrupted ends the download that an ended process left, and keeps the offer
+// beside it, if there is one, as it is.
+func (s *Service) interrupted(ctx context.Context, at *start) error {
+	if _, err := s.reconcile(ctx, ReconcileCommand{Root: at.Root}, at.intent, at.intentDigest, at.record.Digest); err != nil {
+		// These three say why the folder was kept.
+		var failure *delivery.Failure
+		if errors.As(err, &failure) {
+			switch failure.Code {
+			case delivery.ExtractionUnconfirmed, delivery.FolderChanged, delivery.FolderDisplaced:
+				return failure
+			}
+		}
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	at.intent = nil
+	return nil
 }
 
 // admit checks what the records name against each other, before any of it counts.
@@ -262,9 +324,6 @@ func (s *Service) admit(at *start) error {
 	at.manifest = read.Manifest
 	if first != nil && (first.Target != at.target() || !settled.Runs(at.Running, first.Source) && !settled.Runs(at.Running, first.Target)) {
 		return delivery.Uncertain(settled.IdentityMismatch)
-	}
-	if at.intent != nil && settled.Conflicts(*at.intent, at.kept, at.manifest) {
-		return delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return nil
 }
@@ -309,9 +368,351 @@ func (s *Service) unbegun(ctx context.Context, at *start) error {
 	return nil
 }
 
+// verifiedCopy belongs to the archive extraction, not to the path in a request.
+type verifiedCopy struct{ slot, app string }
+
+// PrepareCommand names the installed side and the record the owner admitted.
+// The target comes from the manifest of the extraction this service holds.
+type PrepareCommand struct {
+	Root, Slot, Version, BuildVersion, BuildID, Digest, OperationID, Record string
+}
+
+// PrepareResult is the digest of the preparation. It fences any later undo.
+type PrepareResult struct{ Record string }
+
+// Prepare records ownership before moving the verified application. A lost answer leaves
+// recovery to startup, even if the caller still has the original ready record.
+func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	held := s.opened
+	if held == nil || held.checked == nil || held.checked.app == "" || held.checked.slot != cmd.Slot || held.root != cmd.Root ||
+		cmd.Record == "" || cmd.Digest == "" || cmd.OperationID == "" {
+		return nil, unknown
+	}
+	kept, record, err := s.Updates.Ready(cmd.Root)
+	if err != nil || kept == nil || record.Digest != cmd.Record || kept.Handle != held.handle || kept.ID != held.id ||
+		kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil {
+		return nil, unknown
+	}
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = cmd.Root, cmd.Slot
+	at.Running.Version, at.Running.BuildID, at.Running.BuildVersion = cmd.Version, cmd.BuildID, cmd.BuildVersion
+	op := release.Operation{
+		ID:     cmd.OperationID,
+		Source: release.Build{Version: cmd.Version, BuildID: cmd.BuildID, Digest: cmd.Digest},
+		Target: release.Build{Version: held.release.Version, BuildID: held.release.BuildID, Digest: held.release.ArtifactSha256},
+	}
+	// Startup can return the offer with an explicit null after proving
+	// that an older helper never started. It names no helper of this attempt.
+	at.kept.Named = false
+	if err := s.admit(at); err != nil {
+		return nil, err
+	}
+	if at.manifest != held.release || op.Target != at.target() || !settled.Runs(at.Running, op.Source) || !at.Running.Installed.Precedes(at.manifest) {
+		return nil, unknown
+	}
+	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !same || ctx.Err() != nil {
+		return nil, unknown
+	}
+	if !held.extraction.SameBundle() {
+		return nil, unknown
+	}
+	held.checked = nil
+	held.preparing = true
+	current := func() bool { return s.owner.Current(s.priorRoot()) }
+	created, err := s.Updates.Allocate(ctx, at.Root, op, at.Slot == sharedSlot, current)
+	if err != nil || created == nil || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	ownsDirectory := func() bool {
+		now, err := s.Folders.Look(at.Root, op.ID)
+		return err == nil && now != nil && now.Private && now.Identity == *created && current()
+	}
+	at.kept.Preparation = &op
+	names, err := s.Updates.Entries(at.Root, op)
+	if err != nil || len(names) != 1 || names[0] != settled.Binding ||
+		!s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) || ctx.Err() != nil || !ownsDirectory() || !held.extraction.SameBundle() {
+		return nil, unknown
+	}
+	// Record the identity before the move, including for a crash during sync.
+	x := held.extraction
+	source, err := s.Folders.Look(x.Root(), verification.App)
+	if err != nil || source == nil || !x.MatchesBundle(source.Identity) {
+		return nil, unknown
+	}
+	at.kept.Staged = &source.Identity
+	if !ownsDirectory() || s.keep(at) != nil {
+		return nil, unknown
+	}
+	fence := func(ctx context.Context) error {
+		same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+		if err != nil || !same || s.journaled(at.Root, op) || !s.Updates.Bound(at.Root, op, at.Slot == sharedSlot) {
+			return unknown
+		}
+		if pending, err := s.Updates.Restore(at.Root); err != nil || pending != nil {
+			return unknown
+		}
+		again, record, err := s.Updates.Ready(at.Root)
+		if err != nil || again == nil || record.Digest != at.record.Digest || !ownsDirectory() || ctx.Err() != nil {
+			return unknown
+		}
+		return nil
+	}
+	if x.Place(ctx, at.Root, op.ID, op.Target.Digest, func(ctx context.Context) error {
+		if err := fence(ctx); err != nil {
+			return err
+		}
+		entries, err := s.Updates.Entries(at.Root, op)
+		if err != nil || len(entries) != 1 || entries[0] != settled.Binding || !x.MatchesBundle(source.Identity) {
+			return unknown
+		}
+		return nil
+	}) != nil {
+		return nil, unknown
+	}
+	if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.discard() != nil || fence(ctx) != nil {
+		return nil, unknown
+	}
+	staged, err := s.Folders.Look(at.Root+"/"+op.ID, settled.Copy)
+	if err != nil || staged == nil || staged.Identity != source.Identity || !ownsDirectory() || ctx.Err() != nil {
+		return nil, unknown
+	}
+	return &PrepareResult{Record: at.record.Digest}, nil
+}
+
+// UnprepareCommand identifies the preparation published before the copy.
+// Record is the digest of that write, never one read after admission was lost.
+type UnprepareCommand struct {
+	Root, Slot, Version, BuildID, OperationID, Record string
+}
+
+// UnprepareResult names the record that once again offers the archive.
+type UnprepareResult struct{ Record string }
+
+// Unprepare ends a copy before dispatch while the desktop still holds admission.
+// Unlike startup this must never settle another operation or reconcile a download.
+func (s *Service) Unprepare(ctx context.Context, command UnprepareCommand) (*UnprepareResult, error) {
+	leave, err := s.enter(ctx, command.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	at, err := s.preparation(command)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.unprepare(ctx, at, settled.BeforeDispatch); err != nil {
+		return nil, err
+	}
+	return &UnprepareResult{Record: at.record.Digest}, nil
+}
+
+func (s *Service) preparation(command UnprepareCommand) (*start, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	kept, record, err := s.Updates.Ready(command.Root)
+	if err != nil || kept == nil || command.Record == "" || record.Digest != command.Record ||
+		kept.Preparation == nil || kept.Preparation.ID != command.OperationID || kept.Operation != nil ||
+		kept.Staged == nil || kept.Named || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(command.Root); err != nil || pending != nil {
+		return nil, unknown
+	}
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = command.Root, command.Slot
+	at.Running.Version, at.Running.BuildID = command.Version, command.BuildID
+	if err := s.admit(at); err != nil {
+		return nil, err
+	}
+	return at, nil
+}
+
+// DispatchIntentCommand identifies the exact preparation admitted after the browser recheck.
+type DispatchIntentCommand UnprepareCommand
+
+// DispatchIntentResult identifies the durable intent before any process is launched.
+type DispatchIntentResult struct{ Record string }
+
+// DispatchIntent consumes the preparation once. A lost result leaves settlement
+// to the next owner, never permission to start a helper or to try again.
+func (s *Service) DispatchIntent(ctx context.Context, cmd DispatchIntentCommand) (*DispatchIntentResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	at, err := s.preparation(UnprepareCommand(cmd))
+	if err != nil {
+		return nil, err
+	}
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	op := *at.kept.Preparation
+	directory := at.Root + "/" + op.ID
+	same := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || at.kept.Staged == nil {
+			return false
+		}
+		return s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch)
+	}
+	if !same() || !settled.Runs(at.Running, op.Source) {
+		return nil, unknown
+	}
+	matches, err := s.Slot.Holds(ctx, directory+"/"+settled.Copy, op.Target)
+	if err != nil || !matches {
+		return nil, unknown
+	}
+	matches, err = s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !matches || !same() || s.journaled(at.Root, op) {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil || ctx.Err() != nil {
+		return nil, unknown
+	}
+	at.kept.Operation, at.kept.Preparation = &op, nil
+	if s.keep(at) != nil || ctx.Err() != nil || !same() {
+		return nil, unknown
+	}
+	return &DispatchIntentResult{Record: at.record.Digest}, nil
+}
+
+// dispatched reads the last acknowledged launch record under the caller's claim.
+func (s *Service) dispatched(cmd UnprepareCommand) (*start, error) {
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	kept, record, err := s.Updates.Ready(cmd.Root)
+	if err != nil || kept == nil || cmd.Record == "" || record.Digest != cmd.Record || kept.Operation == nil ||
+		kept.Operation.ID != cmd.OperationID || kept.Preparation != nil || kept.Staged == nil || kept.ArchiveGone() {
+		return nil, unknown
+	}
+	op := *kept.Operation
+	at := &start{ready: true, kept: *kept, record: record}
+	at.Root, at.Slot = cmd.Root, cmd.Slot
+	at.Running.Version, at.Running.BuildID = cmd.Version, cmd.BuildID
+	if !settled.Runs(at.Running, op.Source) || s.admit(at) != nil {
+		return nil, unknown
+	}
+	return at, nil
+}
+
+// RecordSpawnCommand names one transition of the original child. The first
+// records its PID. Only the next one may add its observed process start.
+type RecordSpawnCommand struct {
+	UnprepareCommand
+	PID          int64
+	ProcessStart string
+}
+
+// RecordSpawnResult identifies the record required for the next transition.
+type RecordSpawnResult struct{ Record string }
+
+// RecordSpawn holds the profile until publication finishes, even if the caller
+// leaves. An unanswered write can never be used to authorize the request.
+func (s *Service) RecordSpawn(ctx context.Context, cmd RecordSpawnCommand) (*RecordSpawnResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	at, err := s.dispatched(cmd.UnprepareCommand)
+	if err != nil {
+		return nil, err
+	}
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	if cmd.PID < 2 || cmd.PID > 9007199254740991 {
+		return nil, unknown
+	}
+	h := at.kept.Helper
+	if cmd.ProcessStart == "" {
+		if at.kept.Named || h != nil {
+			return nil, unknown
+		}
+	} else if !check.Fits(cmd.ProcessStart, 1, 128) || !at.kept.Named || h == nil || h.PID != cmd.PID || h.ProcessStart != "" {
+		return nil, unknown
+	}
+	op := *at.kept.Operation
+	current := func() bool {
+		if ctx.Err() != nil || !s.owner.Current(s.priorRoot()) || s.journaled(at.Root, op) {
+			return false
+		}
+		pending, err := s.Updates.Restore(cmd.Root)
+		return err == nil && pending == nil && s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *at.kept.Staged, settled.BeforeDispatch) && ctx.Err() == nil
+	}
+	if !current() {
+		return nil, unknown
+	}
+	at.kept.Named = true
+	at.kept.Helper = &release.Helper{PID: cmd.PID, ProcessStart: cmd.ProcessStart}
+	if s.keep(at) != nil || !current() {
+		return nil, unknown
+	}
+	return &RecordSpawnResult{Record: at.record.Digest}, nil
+}
+
+// WithdrawRefusalCommand carries the launcher's confirmed no-effect result.
+type WithdrawRefusalCommand struct {
+	UnprepareCommand
+	Status, Reason string
+}
+
+// WithdrawRefusalResult identifies the offer after reclaiming its staged bundle.
+type WithdrawRefusalResult struct{ Record string }
+
+// WithdrawRefusal converts the exact dispatch into a recoverable preparation
+// before clearing any bytes. A lost response never authorizes another launch.
+func (s *Service) WithdrawRefusal(ctx context.Context, cmd WithdrawRefusalCommand) (*WithdrawRefusalResult, error) {
+	leave, err := s.enter(ctx, cmd.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
+	at, err := s.dispatched(cmd.UnprepareCommand)
+	if err != nil {
+		return nil, err
+	}
+	kept := &at.kept
+	op := *kept.Operation
+	how := settled.BeforeDispatch
+	switch cmd.Status {
+	case "not_started":
+		if kept.Named || kept.Helper != nil || !updater.NoProcessReason(cmd.Reason) {
+			return nil, unknown
+		}
+	case "refused":
+		h := kept.Helper
+		if !kept.Named || h == nil || h.PID <= 1 || h.ProcessStart == "" || !updater.Code(cmd.Reason) || updater.NoProcessReason(cmd.Reason) || cmd.Reason == settled.NotStarted || !s.Processes.Gone(ctx, h.PID) {
+			return nil, unknown
+		}
+		how = settled.AfterRefusal
+	default:
+		return nil, unknown
+	}
+	same, err := s.Slot.Holds(ctx, at.Slot, op.Source)
+	if err != nil || !same || s.journaled(at.Root, op) || !s.Updates.MatchingRefusal(at.Root, op, cmd.Reason) ||
+		!s.Updates.Staged(at.Root, op, at.Slot == sharedSlot, *kept.Staged, how) {
+		return nil, unknown
+	}
+	if pending, err := s.Updates.Restore(cmd.Root); err != nil || pending != nil || ctx.Err() != nil {
+		return nil, unknown
+	}
+	at.kept.Operation, at.kept.Named, at.kept.Helper, at.kept.Preparation = nil, true, nil, &op
+	if s.keep(at) != nil || s.unprepare(ctx, at, how) != nil {
+		return nil, unknown
+	}
+	return &WithdrawRefusalResult{Record: at.record.Digest}, nil
+}
+
 // unprepare gives up the copy of a restart that did not begin. The binding stays,
 // for a start behind a lost last write to check this very slot again.
-func (s *Service) unprepare(ctx context.Context, at *start) error {
+func (s *Service) unprepare(ctx context.Context, at *start, how settled.Removal) error {
 	op := *at.kept.Preparation
 	installed, err := s.installed(ctx, at, op)
 	if err != nil {
@@ -321,7 +722,19 @@ func (s *Service) unprepare(ctx context.Context, at *start) error {
 		settled.Settled(op, installed, at.Running) != settled.RolledBack || s.journaled(at.Root, op) {
 		return delivery.Uncertain(settled.PreparationUnknown)
 	}
-	return s.withdraw(at, op)
+	// Measuring the installation can take time. A live cancellation is
+	// allowed to see a helper log only after a confirmed process exit.
+	if how != settled.AtStartup {
+		entries, err := s.Updates.Entries(at.Root, op)
+		if err != nil || !how.Allows(entries) || ctx.Err() != nil {
+			return delivery.Uncertain(settled.PreparationUnknown)
+		}
+	}
+	still, current, err := s.Updates.Ready(at.Root)
+	if err != nil || still == nil || current.Digest != at.record.Digest || ctx.Err() != nil {
+		return delivery.Uncertain(settled.PreparationUnknown)
+	}
+	return s.withdraw(at, op, how)
 }
 
 // journaled is whether there may be a journal of the operation, in any state.
@@ -331,12 +744,13 @@ func (s *Service) journaled(root string, op release.Operation) bool {
 }
 
 // withdraw removes the copy, and then the word that one was being made.
-func (s *Service) withdraw(at *start, op release.Operation) error {
+func (s *Service) withdraw(at *start, op release.Operation, how settled.Removal) error {
 	unknown := delivery.Uncertain(settled.Unavailable)
-	if s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot) != nil {
+	if !s.owner.Current(s.priorRoot()) || s.Updates.DropCopy(at.Root, op, at.Slot == sharedSlot, how, at.kept.Staged) != nil {
 		return unknown
 	}
 	at.kept.Preparation = nil
+	at.kept.Staged = nil
 	if s.keep(at) != nil {
 		return unknown
 	}
@@ -345,7 +759,10 @@ func (s *Service) withdraw(at *start, op release.Operation) error {
 
 // keep writes the record of the ready update, which is then the one that counts.
 func (s *Service) keep(at *start) (err error) {
-	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept)
+	if !s.owner.Current(s.priorRoot()) {
+		return delivery.Uncertain(settled.Unavailable)
+	}
+	at.record.Digest, err = s.Updates.Keep(at.Root, at.kept, at.record.Digest)
 	return err
 }
 
@@ -422,7 +839,7 @@ func (s *Service) refuse(at *start, op release.Operation) error {
 	if s.Updates.KeepRefusal(at.Root, op, settled.NotStarted) != nil || s.keep(at) != nil {
 		return delivery.Uncertain(settled.Unavailable)
 	}
-	return s.withdraw(at, op)
+	return s.withdraw(at, op, settled.AtStartup)
 }
 
 // close writes how a restart ended. The record it began with goes last.
@@ -509,11 +926,11 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 	}
 	// The record and the package together prove that the download was complete, even
 	// if its own record outlived it.
-	if at.intent != nil && s.Records.Settle(at.Root) != nil {
+	if at.intent != nil && s.Records.SettlePair(at.Root, at.intentDigest, at.record.Digest, s.owner) != nil {
 		return nil, unknown
 	}
 	result := &SettleResult{Outcome: Offered, Handle: at.kept.Handle, ID: at.kept.ID, Record: at.record.Digest, Manifest: at.kept.Manifest}
-	if refused, err := s.Updates.Refused(at.Root, at.target(), settled.NotStarted); err != nil {
+	if refused, err := s.Updates.Refused(at.Root, at.target()); err != nil {
 		return nil, delivery.Uncertain(settled.Unavailable)
 	} else if refused {
 		result.BlockedBy = settled.HelperNotStarted

@@ -60,3 +60,49 @@ func TestPrepareLocalImportsAndReplacesTheExactBuild(t *testing.T) {
 	f.reply(rules.Publish, rules.Done{})
 	f.take(rules.Import)
 }
+
+func TestServicePreservesTheDisplayedOfferAcrossAdmission(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	if service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, ""); service != nil || err != ErrUnavailable {
+		t.Fatal("missing generation accepted")
+	}
+	service, err := NewOwner(rules.Ports{}, f.clock, f.timers, f.gate, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service = service
+	f.offered()
+	a := f.status().View.Offer
+	next := found
+	next.BuildID = "another-build"
+	p := f.call(f.check)
+	f.reply(rules.Publish, rules.Done{})
+	f.reply(rules.Discover, next)
+	published := f.reply(rules.Publish, rules.Done{})
+	p.succeeds()
+	b := f.status()
+	if a == "" || b.View.Offer == "" || a == b.View.Offer || published.View.Offer != b.View.Offer {
+		t.Fatal("wrong publication")
+	}
+	for _, key := range []string{"", a} {
+		f.call(func(ctx context.Context) error {
+			_, err := service.Download(ctx, DownloadCommand{Offer: key})
+			return err
+		}).succeeds()
+		f.call(func(ctx context.Context) error { _, err := service.Skip(ctx, SkipCommand{Offer: key}); return err }).succeeds()
+		f.call(func(ctx context.Context) error { _, err := service.Later(ctx, LaterCommand{Offer: key}); return err }).succeeds()
+		f.nothing()
+		if f.status() != b {
+			t.Fatal("stale choice changed the current offer")
+		}
+	}
+	p = f.call(func(ctx context.Context) error {
+		_, err := service.Skip(ctx, SkipCommand{Offer: b.View.Offer})
+		return err
+	})
+	if got := f.reply(rules.SkipBuild, rules.Done{}); got.BuildID != next.BuildID {
+		t.Fatal("skipped wrong build")
+	}
+	f.reply(rules.Publish, rules.Done{})
+	p.succeeds()
+}

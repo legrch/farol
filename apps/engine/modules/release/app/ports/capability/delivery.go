@@ -24,6 +24,11 @@ type DeliveryArchives interface {
 	GiveUp(ctx context.Context, folder, handle string, archive download.Archive) error
 }
 
+// LocalArchives reads an explicitly selected file without a remote fallback.
+type LocalArchives interface {
+	BringLocal(ctx context.Context, folder, path string, archive download.Archive) (handle string, err error)
+}
+
 // DeliveryPackages unpacks and judges a kept archive, and removes what ended
 // processes left unpacked. Every error is a *download.Failure.
 type DeliveryPackages interface {

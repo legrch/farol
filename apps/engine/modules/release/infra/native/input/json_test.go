@@ -338,3 +338,27 @@ func FuzzDecode(f *testing.F) {
 		}
 	})
 }
+
+func TestStagedIdentityBindsOnlyApply(t *testing.T) {
+	input := fixture(false)
+	input["stagedIdentity"] = map[string]string{"birthtimeNs": "123", "device": "1", "inode": "987"}
+	got := parse(t, marshal(t, input), "")
+	if got.StagedBirth != "123" || got.StagedIdentity != (release.HelperIdentity{Device: "1", Inode: "987"}) {
+		t.Fatal(got.StagedIdentity)
+	}
+	input["action"] = "recover"
+	parse(t, marshal(t, input), "input")
+	input["action"] = "apply"
+	for _, value := range []any{
+		nil,
+		map[string]string{"device": "1", "inode": "987"},
+		map[string]string{"device": "1", "inode": "987", "birthtimeNs": "00"},
+		map[string]string{"birthtimeNs": "123", "device": "", "inode": ""},
+		map[string]string{"birthtimeNs": "123", "device": "1", "inode": "0"},
+		map[string]string{"birthtimeNs": "123", "device": "01", "inode": "2"},
+		map[string]any{"birthtimeNs": "123", "device": "1", "inode": 2},
+	} {
+		input["stagedIdentity"] = value
+		parse(t, marshal(t, input), "input")
+	}
+}

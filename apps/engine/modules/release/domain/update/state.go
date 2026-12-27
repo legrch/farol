@@ -23,7 +23,9 @@ type Ports struct {
 
 // State is one updater lifetime. Reduce never changes the value it is given.
 type State struct {
-	ports Ports
+	ports       Ports
+	generation  string
+	readySerial uint64
 	// issued numbers effects and candidates.
 	issued uint64
 
@@ -132,6 +134,17 @@ type lane struct {
 	transfer  transfer
 }
 
+// NewOwner scopes displayed choices to one nonempty, host-issued lifetime.
+// A generation must never be reused by a successor.
+func NewOwner(ports Ports, generation string) (State, bool) {
+	if generation == "" {
+		return State{}, false
+	}
+	state := New(ports)
+	state.generation = generation
+	return state, true
+}
+
 // New returns a lifetime that is not initialized.
 func New(ports Ports) State {
 	state := State{
@@ -166,6 +179,12 @@ func Reduce(state State, now Clock, input Input) (State, Output) {
 	var rejection Rejection
 	switch value := input.(type) {
 	case Command:
+		if state.generation != "" && value.Call != 0 && (value.Kind == Download || value.Kind == Skip || value.Kind == Later) {
+			if value.Offer == "" || value.Offer != state.View().Offer {
+				// Complete the stale call without waking a timer or draining a lane.
+				return state, Output{Completed: []Completion{{Call: value.Call, Command: value.Kind}}}
+			}
+		}
 		rejection = t.command(value)
 	case Reply:
 		rejection = t.reply(value)

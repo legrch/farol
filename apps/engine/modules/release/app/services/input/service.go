@@ -86,6 +86,9 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 		v := *r.LeaseIdentity
 		r.LeaseIdentity = &v
 	}
+	if i := r.StagedIdentity; i != (release.HelperIdentity{}) && (r.Action != "apply" || !identity(i) || i.Inode == "0" || !decimal(r.StagedBirth)) {
+		return refuse("input")
+	}
 	// Preserve the old parser's semantic ordering: optional proof, envelope and
 	// builds precede acceptance, which precedes process and home validation.
 	if r.InstallLocation != nil && *r.InstallLocation != "shared" && *r.InstallLocation != "legacy" {

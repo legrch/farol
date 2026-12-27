@@ -193,6 +193,27 @@ describe("record schemas", () => {
       operation: null,
     };
     expect(accepts(Retained, retained)).toBe(true);
+    const stagedIdentity = {
+      dev: "1",
+      ino: "18446744073709551615",
+      birthtimeNs: "0",
+    };
+    const named = { ...retained, stagedIdentity };
+    expect(accepts(Retained, named)).toBe(false);
+    expect(accepts(Retained, { ...named, preparation: operation })).toBe(true);
+    expect(accepts(Retained, { ...named, operation })).toBe(true);
+    expect(
+      accepts(Retained, { ...named, operation, preparation: operation }),
+    ).toBe(false);
+    for (const ino of ["18446744073709551616", "0", "01", "-1", 1]) {
+      expect(
+        accepts(Retained, {
+          ...named,
+          operation,
+          stagedIdentity: { ...stagedIdentity, ino },
+        }),
+      ).toBe(false);
+    }
     expect(
       accepts(Retained, {
         ...retained,
@@ -231,6 +252,13 @@ describe("record schemas", () => {
       runningBuildId: d("a"),
     };
     expect(accepts(SavedReceipt, saved)).toBe(true);
+    expect(
+      accepts(SavedReceipt, {
+        ...saved,
+        operation,
+        stagedIdentity: { dev: "1", ino: "2", birthtimeNs: "0" },
+      }),
+    ).toBe(false);
     expect(accepts(SavedReceipt, { ...saved, phase: "nope" })).toBe(false);
     expect(
       accepts(SavedReceipt, { ...saved, observedAt: "x".repeat(65) }),

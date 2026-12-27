@@ -113,6 +113,7 @@ type UpdatePhaseView =
   | Readonly<{ phase: "downloading"; progress?: UpdateDownloadProgress }>
   | Readonly<{
       phase: "available";
+      offer?: string;
       version: string;
       deferred: boolean;
       notes?: string;
@@ -120,6 +121,7 @@ type UpdatePhaseView =
     }>
   | Readonly<{
       phase: "ready";
+      offer?: string;
       version: string;
       deferred: boolean;
       blockedBy: string | null;

@@ -14,6 +14,9 @@ type HelperRequest struct {
 	InstallLocation                   *string
 	Predecessor                       *HelperPredecessor
 	LeaseIdentity                     *HelperIdentity
+	// StagedIdentity is the bundle pinned by the engine before dispatch.
+	StagedIdentity HelperIdentity
+	StagedBirth    string
 }
 
 type HelperBuild struct{ Digest, Version, BuildID string }

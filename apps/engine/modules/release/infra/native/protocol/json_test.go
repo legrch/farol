@@ -96,6 +96,17 @@ func TestIndependentProducerAndObserverVectors(t *testing.T) {
 					t.Fatal("observer shape changed")
 				}
 			}
+			if v.Accepted {
+				frame := client.HelperContinueFrame{Schema: "farol.installed-update-continue/1", Correlation: v.Request}
+				encoded, err := codec.EncodeContinue(frame)
+				if err != nil || !bytes.HasSuffix(encoded, []byte("\n")) {
+					t.Fatal("encode continue", err)
+				}
+				decoded, err := codec.Continue(encoded)
+				if err != nil || !reflect.DeepEqual(decoded, frame) {
+					t.Fatal("continue correlation changed", err)
+				}
+			}
 			continued, err := codec.Continue([]byte(v.Continue))
 			if len(v.Continue) > 4096 {
 				if err != client.ErrHelperSize || !reflect.DeepEqual(continued, client.HelperContinueFrame{}) {

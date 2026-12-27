@@ -34,8 +34,22 @@ type ReconcileResult struct{}
 // producer may still work, or whose folder may hold something that was not
 // judged, stays with its record.
 func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*ReconcileResult, error) {
-	intent, err := s.Records.Pending(command.Root)
-	if err != nil || intent == nil {
+	leave, err := s.enter(ctx, command.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	intent, digest, err := s.Records.PendingRecord(command.Root)
+	if err != nil || intent == nil || s.Records.Offered(command.Root) {
+		return nil, delivery.Uncertain(delivery.StagingUnknown)
+	}
+	return s.reconcile(ctx, command, intent, digest, "")
+}
+
+// reconcile ends it. ready is the digest of the offer beside it, empty for none:
+// the record of the download goes only while that is still so.
+func (s *Service) reconcile(ctx context.Context, command ReconcileCommand, intent *delivery.Intent, digest, ready string) (*ReconcileResult, error) {
+	if intent == nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	if !intent.Folder.Claimable() || !s.Processes.Ended(ctx, intent.Folder.Producer.PID, intent.Written) {
@@ -45,7 +59,7 @@ func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*Rec
 		return nil, err
 	}
 	now, _ := s.Clock.Milliseconds()
-	if s.Records.Interrupt(command.Root, *intent, now) != nil || s.Records.Settle(command.Root) != nil {
+	if s.Records.Interrupt(command.Root, *intent, now) != nil || s.Records.SettlePair(command.Root, digest, ready, s.owner) != nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	return &ReconcileResult{}, nil

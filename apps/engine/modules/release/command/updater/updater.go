@@ -20,6 +20,7 @@ import (
 // the live one for every live apply; it would do a relaunching recover too. Neither has an interpreter alternative.
 const (
 	ClosedName = "run-closed-release-helper"
+	OwnedName  = "run-owned-release-helper"
 	LiveName   = "run-live-release-helper"
 )
 
@@ -48,7 +49,22 @@ const (
 
 // NewClosed returns the run-closed-release-helper command.
 func NewClosed(dependencies Dependencies) command.Command {
-	return command.Command{Name: ClosedName, Run: run(ClosedName, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
+	return closedCommand(ClosedName, dependencies)
+}
+
+// OwnedDependencies are composed only with inherited installation custody.
+type OwnedDependencies struct {
+	Closed Closed
+	Now    func() time.Time
+}
+
+// NewOwned has no fallback to standalone acquisition.
+func NewOwned(d OwnedDependencies) command.Command {
+	return closedCommand(OwnedName, Dependencies{Closed: d.Closed, Now: d.Now})
+}
+
+func closedCommand(name string, dependencies Dependencies) command.Command {
+	return command.Command{Name: name, Run: run(name, dependencies.Now, func(ctx context.Context, until time.Time) (updaterdomain.Outcome, bool) {
 		result, err := dependencies.Closed(ctx, updaterapp.ClosedCommand{Until: until})
 		if err != nil || result == nil {
 			return updaterdomain.Outcome{}, false

@@ -333,6 +333,8 @@ export async function writeRecord(
   file: string,
   value: unknown,
   beforeEffect: () => void = () => undefined,
+  expectedDigest?: string,
+  publish?: (temporary: string) => Promise<void>,
 ): Promise<void> {
   const bytes = recordBytes(value);
   if (Buffer.byteLength(bytes) > MAX_RECORD_BYTES)
@@ -340,6 +342,7 @@ export async function writeRecord(
   const temporary = `${file}.${randomBytes(12).toString("hex")}`;
   beforeEffect();
   const fd = await fs.open(temporary, "wx", 0o600);
+  let handedOff = false;
   try {
     try {
       beforeEffect();
@@ -350,8 +353,24 @@ export async function writeRecord(
       await fd.close();
     }
     beforeEffect();
-    await fs.rename(temporary, file);
+    if (expectedDigest !== undefined) {
+      // The profile owner serializes writers. Check the original bytes again
+      // after syncing the temporary file, just before replacing the name.
+      let observed: string | null = null;
+      await readRecord(file, true, (digest) => {
+        observed = digest;
+      });
+      if (observed !== expectedDigest)
+        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+      beforeEffect();
+    }
+    if (publish) {
+      handedOff = true;
+      await publish(temporary);
+    } else await fs.rename(temporary, file);
   } catch (error) {
+    // Once Go owns publication, a lost reply may hide a completed rename.
+    if (handedOff) throw error;
     // Not renamed: the name is this call's own and nobody reads it, and on a
     // full disk what it holds is room the next attempt needs.
     await fs.unlink(temporary).catch(() => undefined);

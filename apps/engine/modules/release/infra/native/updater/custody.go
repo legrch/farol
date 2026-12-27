@@ -59,7 +59,11 @@ func (Custody) AdmitClosed(borrowed client.UpdaterFiles, l client.UpdaterLease, 
 	if err != nil || !ok {
 		return nil, fail(false)
 	}
-	return newClosedAdmission(f, held.file, r, expected, until)
+	a, err := newClosedAdmission(f, held.file, r, expected, until)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 func (c Custody) AdmitLive(borrowed client.UpdaterFiles, r release.HelperRequest, expected []byte, until time.Time) (client.UpdaterLiveAdmission, error) {

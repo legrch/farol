@@ -118,3 +118,26 @@ func TestRemoveEmptiesOnlyTheFolderItWasGiven(t *testing.T) {
 		t.Error(names(t, root), err)
 	}
 }
+
+func TestAReplacementRootCannotBypassAnActiveClaim(t *testing.T) {
+	root := updateRoot(t)
+	disk := New()
+	owner, err := disk.Claim(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Release()
+	if err := os.Rename(root, root+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if owner.Current(nil) {
+		t.Fatal("followed the new root")
+	}
+	if another, err := New().Claim(root); err == nil {
+		another.Release()
+		t.Fatal("two owners of the same profile")
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
+	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -40,6 +41,7 @@ import (
 const (
 	desktopLauncherCommand     = "run-desktop-launcher"
 	closedReleaseHelperCommand = "run-closed-release-helper"
+	ownedReleaseHelperCommand  = "run-owned-release-helper"
 	liveReleaseHelperCommand   = "run-live-release-helper"
 )
 
@@ -49,11 +51,18 @@ const applicationUsage = "usage: farol serve --profile <id>\n"
 var applicationCommands = []string{
 	desktopLauncherCommand,
 	closedReleaseHelperCommand,
+	ownedReleaseHelperCommand,
 	liveReleaseHelperCommand,
 	"discover-preserved-profile",
 	"observe-preserved-profile",
 	"prepare-preserved-recovery",
 	"publish-installed-slot-binding",
+	"publish-local-record",
+	"retire-interrupted-download",
+	"settle-local-download",
+	"retire-local-download",
+	"discard-verified-extraction",
+	"place-verified-update",
 	"prepare-empty-recovery",
 	"inspect-empty-recovery",
 	"inspect-prepared-empty-recovery",
@@ -160,6 +169,7 @@ func applicationCases() []applicationCase {
 	refuse(desktopLauncherCommand, &applicationCase{code: 78}, &applicationCase{code: 78}, nil)
 	// The helpers refuse any extra argument before touching a descriptor.
 	refuse(closedReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + closedReleaseHelperCommand + "\n"}, nil)
+	refuse(ownedReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + ownedReleaseHelperCommand + "\n"}, nil)
 	refuse(liveReleaseHelperCommand, nil, &applicationCase{code: 2, diagnostics: "usage: farol " + liveReleaseHelperCommand + "\n"}, nil)
 	for _, command := range []string{"discover-preserved-profile", "observe-preserved-profile", "prepare-preserved-recovery", "prepare-empty-recovery"} {
 		refuse(command, silent, silentExtra, nil, stdinCases(applicationBinding(applicationDevRoot), "")...)
@@ -168,6 +178,43 @@ func applicationCases() []applicationCase {
 	refuse("publish-installed-slot-binding", silent, silentExtra, nil,
 		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2},
 		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2},
+	)
+	const badPlacement = "UPDATE_PLACEMENT_INPUT_INVALID\n"
+	invalidPlacement := &applicationCase{code: 2, diagnostics: badPlacement}
+	refuse("place-verified-update", invalidPlacement, invalidPlacement, invalidPlacement,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64), "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development", "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badPlacement},
+	)
+	const badExtraction = "UPDATE_EXTRACTION_INPUT_INVALID\n"
+	invalidExtraction := &applicationCase{code: 2, diagnostics: badExtraction}
+	refuse("discard-verified-extraction", invalidExtraction, invalidExtraction, invalidExtraction,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badExtraction},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badExtraction},
+	)
+	const badPublication = "LOCAL_RECORD_INPUT_INVALID\n"
+	invalidPublication := &applicationCase{code: 2, diagnostics: badPublication}
+	refuse("publish-local-record", invalidPublication, invalidPublication, invalidPublication,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badPublication},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badPublication},
+	)
+	const badInterrupted = "INTERRUPTED_DOWNLOAD_INPUT_INVALID\n"
+	invalidInterrupted := &applicationCase{code: 2, diagnostics: badInterrupted}
+	refuse("retire-interrupted-download", invalidInterrupted, invalidInterrupted, invalidInterrupted,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badInterrupted},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badInterrupted},
+	)
+	const badSettlement = "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n"
+	invalidSettlement := &applicationCase{code: 2, diagnostics: badSettlement}
+	refuse("settle-local-download", invalidSettlement, invalidSettlement, invalidSettlement,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64), "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badSettlement},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development", "--ready-sha256", strings.Repeat("a", 64)}, code: 2, diagnostics: badSettlement},
+		applicationCase{name: "invalid-ready", args: []string{"--build-id", strings.Repeat("0", 64), "--ready-sha256", strings.Repeat("B", 64)}, code: 2, diagnostics: badSettlement},
+	)
+	const badRetirement = "LOCAL_DOWNLOAD_INPUT_INVALID\n"
+	invalidRetirement := &applicationCase{code: 2, diagnostics: badRetirement}
+	refuse("retire-local-download", invalidRetirement, invalidRetirement, invalidRetirement,
+		applicationCase{name: "wrong-build", args: []string{"--build-id", strings.Repeat("0", 64)}, code: 2, diagnostics: badRetirement},
+		applicationCase{name: "short-build", args: []string{"--build-id", "development"}, code: 2, diagnostics: badRetirement},
 	)
 	refuse("inspect-empty-recovery",
 		&applicationCase{code: 2, diagnostics: "EMPTY_RECOVERY_INSPECTION_INPUT_INVALID\n"},
@@ -289,7 +336,7 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 }
 
 func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
-	// Each of the 16 names is dispatched to its command, never to the usage
+	// Each listed name is dispatched to its command, never to the usage
 	// refusal of an unknown first token. One extra argument keeps every command
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
@@ -306,8 +353,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 16 {
-		t.Errorf("commands = %d, want 16", len(applicationCommands))
+	if len(applicationCommands) != 23 {
+		t.Errorf("commands = %d, want 23", len(applicationCommands))
 	}
 }
 
@@ -588,12 +635,21 @@ func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
 
 // updaterHelperDescriptors counts the inherited descriptors of each updater
 // helper, from 3 up: request, acknowledgement and, for the closed one, the
-// lease and the continuation.
-var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
+// lease and the continuation. Only the owned entry adds fd9 separately.
+var updaterHelperDescriptors = map[string]int{closedReleaseHelperCommand: 4, ownedReleaseHelperCommand: 4, liveReleaseHelperCommand: 2}
 
 func TestUpdaterHelperChildProcess(t *testing.T) {
 	if command := os.Getenv("FAROL_TEST_UPDATER_HELPER_CHILD"); command != "" {
-		os.Exit(boot.Run([]string{command}, os.Stdin, os.Stdout, os.Stderr))
+		code := boot.Run([]string{command}, os.Stdin, os.Stdout, os.Stderr)
+		if command == ownedReleaseHelperCommand {
+			for _, fd := range []int{3, 4, 6} {
+				var st syscall.Stat_t
+				if syscall.Fstat(fd, &st) != syscall.EBADF {
+					os.Exit(81)
+				}
+			}
+		}
+		os.Exit(code)
 	}
 }
 
@@ -632,6 +688,15 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 			defer cancel()
 			child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
 			child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + command, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+			if command == ownedReleaseHelperCommand {
+				// The malformed request stops before route/lock admission.
+				slot, err := os.Open(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer slot.Close()
+				files = append(files, nil, nil, slot)
+			}
 			child.ExtraFiles = files
 			child.WaitDelay = time.Second
 			var out, diagnostics bytes.Buffer
@@ -1133,4 +1198,318 @@ func serveProfile(t *testing.T) string {
 		}
 	}
 	return root
+}
+
+// These inherited pipes and the directory are disposable; the effect is a mock.
+func TestRetireLocalDownloadInheritedProtocol(t *testing.T) {
+	const modeKey = "FAROL_TEST_RETIRE_CHILD"
+	build, digest := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	name := "download-" + strings.Repeat("c", 32)
+	if mode := os.Getenv(modeKey); mode != "" {
+		calls := 0
+		command := slotcommand.NewRetirement(slotcommand.Retirement{BuildID: build, Retire: func(_ context.Context, parent *os.File, gotName, gotDigest string) error {
+			calls++
+			actual, err := parent.Stat()
+			expected, wantErr := os.Stat(os.Getenv("FAROL_TEST_RETIRE_DIR"))
+			if err != nil || wantErr != nil || !os.SameFile(actual, expected) || gotName != name || gotDigest != digest {
+				os.Exit(91)
+			}
+			if mode == "failure" {
+				return errors.New("refused")
+			}
+			return nil
+		}})
+		code := command.Run([]string{"--build-id", build}, nil, os.Stdout, os.Stderr)
+		if (mode == "success" || mode == "failure") != (calls == 1) {
+			os.Exit(92)
+		}
+		os.Exit(code)
+	}
+	for _, row := range []struct {
+		name, input string
+		code        int
+		output      string
+	}{
+		{"success", name + "\n" + digest, 0, "DOWNLOAD_RETIRED\n"},
+		{"failure", name + "\n" + digest, 75, ""},
+		{"missing separator", name + digest, 75, ""},
+		{"trailing newline", name + "\n" + digest + "\n", 75, ""},
+		{"uppercase digest", name + "\n" + strings.Repeat("B", 64), 75, ""},
+		{"short digest", name + "\n" + digest[:63], 75, ""},
+		{"bad name", "../" + name + "\n" + digest, 75, ""},
+		{"uppercase name", "download-" + strings.Repeat("C", 32) + "\n" + digest, 75, ""},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			parent, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			read, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer read.Close()
+			if _, err := io.WriteString(write, row.input); err != nil {
+				t.Fatal(err)
+			}
+			if err := write.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestRetireLocalDownloadInheritedProtocol$")
+			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_RETIRE_DIR="+dir)
+			cmd.ExtraFiles = []*os.File{read, parent}
+			var out, diagnostics bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			err = cmd.Run()
+			code := 0
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			if code != row.code || out.String() != row.output || diagnostics.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
+}
+
+func TestSettleLocalDownloadRejectsInvalidFlagsBeforeDescriptors(t *testing.T) {
+	build, ready := strings.Repeat("a", 64), strings.Repeat("d", 64)
+	called := false
+	command := slotcommand.NewSettlement(slotcommand.Settlement{BuildID: build, Settle: func(context.Context, *os.File, string, string, string) error { called = true; return nil }})
+	for _, args := range [][]string{
+		{"--build-id", build, "--ready-sha256", strings.Repeat("D", 64)},
+		{"--build-id", build, "--ready-sha256", ready[:63]},
+		{"--build-id", build, "--ready-sha256", ready, "extra"},
+		{"--build-id", build, "--other", ready},
+	} {
+		var diagnostics bytes.Buffer
+		if code := command.Run(args, nil, nil, &diagnostics); code != 2 || diagnostics.String() != "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n" || called {
+			t.Fatalf("args %q: code %d diagnostics %q called %v", args, code, diagnostics.String(), called)
+		}
+	}
+}
+
+// These inherited pipes and the directory are disposable; the effect is a mock.
+func TestSettleLocalDownloadInheritedProtocol(t *testing.T) {
+	const modeKey = "FAROL_TEST_SETTLE_CHILD"
+	build, digest := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	name := "download-" + strings.Repeat("c", 32)
+	if mode := os.Getenv(modeKey); mode != "" {
+		calls := 0
+		command := slotcommand.NewSettlement(slotcommand.Settlement{BuildID: build, Settle: func(_ context.Context, parent *os.File, gotName, gotDigest, readyDigest string) error {
+			calls++
+			actual, err := parent.Stat()
+			expected, wantErr := os.Stat(os.Getenv("FAROL_TEST_SETTLE_DIR"))
+			if err != nil || wantErr != nil || !os.SameFile(actual, expected) || gotName != name || gotDigest != digest || readyDigest != strings.Repeat("d", 64) {
+				os.Exit(91)
+			}
+			if mode == "failure" {
+				return errors.New("refused")
+			}
+			return nil
+		}})
+		code := command.Run([]string{"--build-id", build, "--ready-sha256", strings.Repeat("d", 64)}, nil, os.Stdout, os.Stderr)
+		if (mode == "success" || mode == "failure") != (calls == 1) {
+			os.Exit(92)
+		}
+		os.Exit(code)
+	}
+	for _, row := range []struct {
+		name, input string
+		code        int
+		output      string
+	}{
+		{"success", name + "\n" + digest, 0, "DOWNLOAD_SETTLED\n"},
+		{"failure", name + "\n" + digest, 75, ""},
+		{"missing separator", name + digest, 75, ""},
+		{"trailing newline", name + "\n" + digest + "\n", 75, ""},
+		{"uppercase digest", name + "\n" + strings.Repeat("B", 64), 75, ""},
+		{"short digest", name + "\n" + digest[:63], 75, ""},
+		{"bad name", "../" + name + "\n" + digest, 75, ""},
+		{"uppercase name", "download-" + strings.Repeat("C", 32) + "\n" + digest, 75, ""},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			parent, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			read, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer read.Close()
+			if _, err := io.WriteString(write, row.input); err != nil {
+				t.Fatal(err)
+			}
+			if err := write.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestSettleLocalDownloadInheritedProtocol$")
+			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_SETTLE_DIR="+dir)
+			cmd.ExtraFiles = []*os.File{read, parent}
+			var out, diagnostics bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			err = cmd.Run()
+			code := 0
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			if code != row.code || out.String() != row.output || diagnostics.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
+}
+
+// The inherited directory is disposable and publication is a mock.
+func TestPublishLocalRecordInheritedProtocol(t *testing.T) {
+	const modeKey = "FAROL_TEST_LOCAL_PUBLICATION_CHILD"
+	build, digest, pending, previous := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+	ready := "ready.json." + strings.Repeat("e", 24)
+	pendingName := "download-pending.json." + strings.Repeat("f", 24)
+	if mode := os.Getenv(modeKey); mode != "" {
+		calls := 0
+		command := slotcommand.NewLocalPublication(slotcommand.LocalPublication{BuildID: build, Publish: func(_ context.Context, parent *os.File, name, gotDigest, gotPending, gotPrevious string) error {
+			calls++
+			actual, err := parent.Stat()
+			expected, wantErr := os.Stat(os.Getenv("FAROL_TEST_LOCAL_PUBLICATION_DIR"))
+			wantName, wantPending, wantPrevious := ready, pending, previous
+			if mode == "pending" {
+				wantName, wantPending, wantPrevious = pendingName, "-", "-"
+			}
+			if mode == "ready first" {
+				wantPrevious = "-"
+			}
+			if err != nil || wantErr != nil || !os.SameFile(actual, expected) || name != wantName || gotDigest != digest || gotPending != wantPending || gotPrevious != wantPrevious {
+				os.Exit(91)
+			}
+			if mode == "failure" {
+				return errors.New("refused")
+			}
+			return nil
+		}})
+		code := command.Run([]string{"--build-id", build}, nil, os.Stdout, os.Stderr)
+		if (mode == "ready" || mode == "ready first" || mode == "pending" || mode == "failure") != (calls == 1) {
+			os.Exit(92)
+		}
+		os.Exit(code)
+	}
+	for _, row := range []struct {
+		name, input string
+		code        int
+		output      string
+	}{
+		{"ready", ready + "\n" + digest + "\n" + pending + "\n" + previous, 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"ready first", ready + "\n" + digest + "\n" + pending + "\n-", 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"pending", pendingName + "\n" + digest + "\n-\n-", 0, "LOCAL_RECORD_PUBLISHED\n"},
+		{"failure", ready + "\n" + digest + "\n" + pending + "\n" + previous, 75, ""},
+		{"trailing newline", ready + "\n" + digest + "\n" + pending + "\n-\n", 75, ""},
+		{"missing field", ready + "\n" + digest + "\n" + pending, 75, ""},
+		{"invalid digest", ready + "\n" + strings.Repeat("B", 64) + "\n" + pending + "\n-", 75, ""},
+		{"missing pending", ready + "\n" + digest + "\n-\n-", 75, ""},
+		{"invalid previous", ready + "\n" + digest + "\n" + pending + "\nwrong", 75, ""},
+		{"pending with pending", pendingName + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+		{"pending with previous", pendingName + "\n" + digest + "\n-\n" + previous, 75, ""},
+		{"wrong name", "../" + ready + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+		{"uppercase name", "ready.json." + strings.Repeat("E", 24) + "\n" + digest + "\n" + pending + "\n-", 75, ""},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			parent, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer parent.Close()
+			read, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer read.Close()
+			if _, err := io.WriteString(write, row.input); err != nil {
+				t.Fatal(err)
+			}
+			if err := write.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestPublishLocalRecordInheritedProtocol$")
+			cmd.Env = append(os.Environ(), modeKey+"="+row.name, "FAROL_TEST_LOCAL_PUBLICATION_DIR="+dir)
+			cmd.ExtraFiles = []*os.File{read, parent}
+			var out, diagnostics bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &diagnostics
+			err = cmd.Run()
+			code := 0
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			if code != row.code || out.String() != row.output || diagnostics.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
+	}
+}
+
+// The owned helper must fail before reading or acknowledging a request when fd9 is absent.
+func TestOwnedReleaseHelperRefusesWithoutInstallationLease(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads, writes []*os.File
+	for range 4 {
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer read.Close()
+		defer write.Close()
+		reads, writes = append(reads, read), append(writes, write)
+	}
+	const request = "request must remain unread\n"
+	if _, err := io.WriteString(writes[0], request); err != nil {
+		t.Fatal(err)
+	}
+	if err := writes[0].Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := append([]*os.File(nil), reads...)
+	files[1] = writes[1]
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestUpdaterHelperChildProcess$")
+	child.Env = []string{"FAROL_TEST_UPDATER_HELPER_CHILD=" + ownedReleaseHelperCommand, "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+	// Only fd3 through fd6 are passed. In particular there is no fd9.
+	child.ExtraFiles = files
+	child.WaitDelay = time.Second
+	var out, diagnostics bytes.Buffer
+	child.Stdout, child.Stderr = &out, &diagnostics
+	err = child.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 79 || out.String() != `{"phase": "unknown", "error": "internal"}`+"\n" || diagnostics.Len() != 0 {
+		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
+	}
+	if rest, err := io.ReadAll(reads[0]); err != nil || string(rest) != request {
+		t.Fatalf("request changed: %q, %v", rest, err)
+	}
+	if err := writes[1].Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ack, err := io.ReadAll(reads[1]); err != nil || len(ack) != 0 {
+		t.Fatalf("unexpected ack: %q, %v", ack, err)
+	}
 }

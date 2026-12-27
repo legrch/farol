@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"strconv"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
@@ -83,6 +84,16 @@ func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
 		return a.byHandle(b), false
 	case "verify", "reclaim":
 		return a.byPackage(b), false
+	case "prepare":
+		return a.prepare(b), false
+	case "dispatchIntent":
+		return a.dispatchIntent(b), false
+	case "recordSpawn":
+		return a.recordSpawn(b), false
+	case "withdrawRefusal":
+		return a.withdrawRefusal(b), false
+	case "unprepare":
+		return a.unprepare(b), false
 	case "settle":
 		return a.settle(b), false
 	case "sweep":
@@ -172,11 +183,97 @@ func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
 			_, err := a.service.Reclaim(ctx, owner.ReclaimCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest})
 			return struct{}{}, err
 		}
-		verified, err := a.service.Verify(ctx, owner.VerifyCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest, Image: imageOf(*body.Image)})
+		_, err := a.service.Verify(ctx, owner.VerifyCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest, Image: imageOf(*body.Image)})
 		if err != nil {
 			return nil, err
 		}
-		return wire.ReleaseDeliveryOpened{App: verified.App}, nil
+		return struct{}{}, nil
+	}
+}
+
+func (a *Adapter) prepare(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryPrepare
+	if !decode("ReleaseDeliveryPrepare", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	command := owner.PrepareCommand{
+		Root: b.Root, Slot: body.Slot, Version: body.Version, BuildVersion: body.BuildVersion,
+		Digest: body.Digest, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record,
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.Prepare(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+	}
+}
+
+func (a *Adapter) dispatchIntent(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryDispatchIntent
+	if !decode("ReleaseDeliveryDispatchIntent", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	command := owner.DispatchIntentCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.DispatchIntent(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+	}
+}
+
+func (a *Adapter) recordSpawn(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryRecordSpawn
+	if !decode("ReleaseDeliveryRecordSpawn", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	pid, err := strconv.ParseInt(body.Pid, 10, 64)
+	if err != nil {
+		return nil
+	}
+	start := ""
+	if body.ProcessStart != nil {
+		start = *body.ProcessStart
+	}
+	command := owner.RecordSpawnCommand{UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}, PID: pid, ProcessStart: start}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.RecordSpawn(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+	}
+}
+
+func (a *Adapter) withdrawRefusal(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryWithdrawRefusal
+	if !decode("ReleaseDeliveryWithdrawRefusal", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	command := owner.WithdrawRefusalCommand{UnprepareCommand: owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}, Reason: body.Reason, Status: body.Status}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.WithdrawRefusal(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
+	}
+}
+
+func (a *Adapter) unprepare(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryUnprepare
+	if !decode("ReleaseDeliveryUnprepare", b.Body, &body) || !path.IsAbs(body.Slot) || path.Clean(body.Slot) != body.Slot {
+		return nil
+	}
+	command := owner.UnprepareCommand{Root: b.Root, Slot: body.Slot, Version: body.Version, BuildID: body.BuildId, OperationID: body.OperationId, Record: body.Record}
+	return func(ctx context.Context, _ *work) (any, error) {
+		result, err := a.service.Unprepare(ctx, command)
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryRetained{Record: result.Record}, nil
 	}
 }
 

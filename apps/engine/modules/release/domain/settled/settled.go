@@ -52,9 +52,11 @@ type Kept struct {
 	Manifest               []byte
 	Notes                  *string
 	Operation, Preparation *release.Operation
-	ID                     string
-	Released               *bool
-	GivenUp                bool
+	// Staged identifies the verified bundle across a rename, including a refused launch.
+	Staged   *delivery.Identity
+	ID       string
+	Released *bool
+	GivenUp  bool
 	// Named is whether the record says anything of a helper, Helper what.
 	Named  bool
 	Helper *release.Helper
@@ -69,6 +71,14 @@ type Record struct {
 
 // ArchiveGone is whether the archive holds no bytes any more.
 func (k Kept) ArchiveGone() bool { return k.GivenUp || k.Released != nil && *k.Released }
+
+// Plain is whether the record is only an offer: no restart began with it, and its
+// whole archive is in the folder of the download it names.
+func (k Kept) Plain(root string) bool {
+	file, inside := strings.CutPrefix(k.Handle, root+"/"+delivery.FolderPrefix+k.ID+"/github-updates/")
+	return k.Operation == nil && k.Preparation == nil && k.Helper == nil && !k.ArchiveGone() && k.ID != "" &&
+		inside && file != "" && !strings.Contains(file, "/")
+}
 
 // Saved is the record as the rules of a selection read it.
 func (k Kept) Saved() selection.Saved {
@@ -158,6 +168,13 @@ func Conflicts(intent delivery.Intent, kept Kept, m selection.Manifest) bool {
 	return kept.Operation != nil || intent.BuildID != m.BuildID || intent.ArchiveSHA256 != m.ArchiveSha256 || id != kept.ID
 }
 
+// Replaces is whether a download was to replace this offer and has not: the offer
+// is plain and came of another download. It then says nothing of this one, which
+// ends as if there were no offer.
+func Replaces(intent delivery.Intent, kept Kept, root string) bool {
+	return intent.Folder != nil && intent.Folder.ID != kept.ID && kept.Plain(root)
+}
+
 // ended is the build a settled receipt says was left installed.
 func (r Receipt) ended() *release.Build {
 	switch {
@@ -193,6 +210,27 @@ func (r Receipt) Precedes(next release.Operation) bool {
 	left := r.ended()
 	return r.Running == next.Source.BuildID && slices.Contains([]release.Build{r.Operation.Source, r.Operation.Target}, next.Source) ||
 		left != nil && r.Running == left.BuildID && later(next.Source.Version, r.Operation.Target.Version)
+}
+
+// Removal distinguishes a live refusal from recovery after an earlier start.
+type Removal uint8
+
+const (
+	AtStartup Removal = iota
+	BeforeDispatch
+	AfterRefusal
+)
+
+// Allows says whether this owner may remove a copy with these neighbors.
+func (how Removal) Allows(entries []string) bool {
+	switch how {
+	case BeforeDispatch:
+		return Untouched(entries)
+	case AtStartup, AfterRefusal:
+		return Removable(entries)
+	default:
+		return false
+	}
 }
 
 // Untouched is whether a folder holds only what a restart makes before its helper

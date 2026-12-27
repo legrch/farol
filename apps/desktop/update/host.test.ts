@@ -74,6 +74,9 @@ function fixture(
     scheduledCheck: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
     manualCheck: vi.fn(async () => {}),
+    download: vi.fn(async (_offer: string) => {}),
+    skip: vi.fn(async (_offer: string) => {}),
+    later: vi.fn(async (_offer: string) => {}),
     applyOnNormalQuit: vi.fn(
       async (
         _request: NormalQuitUpdateRequest,
@@ -206,6 +209,20 @@ describe("installed update host", () => {
     f.admission.beginQuit();
     await f.host.command({ kind: "check" });
     expect(f.updater.manualCheck).toHaveBeenCalledOnce();
+  });
+
+  it("forwards the displayed offer unchanged even after the view changes", async () => {
+    const f = fixture({
+      phase: "available",
+      version: "2",
+      deferred: false,
+      offer: "new",
+    });
+    await f.host.initialize();
+    for (const kind of ["download", "skip", "later"] as const) {
+      await f.host.command({ kind, offer: "old" });
+      expect(f.updater[kind]).toHaveBeenCalledWith("old");
+    }
   });
 
   // The window still shows the ready package it was last given.
@@ -343,9 +360,9 @@ describe("installed update host", () => {
     await f.host.initialize();
     for (const command of [
       { kind: "check" },
-      { kind: "download" },
-      { kind: "skip" },
-      { kind: "later" },
+      { kind: "download", offer: "shown" },
+      { kind: "skip", offer: "shown" },
+      { kind: "later", offer: "shown" },
       { kind: "restart" },
       { kind: "restart-confirmed", version: "2.0.0" },
       { kind: "notice-seen", noticeKey: "unconfirmed" },

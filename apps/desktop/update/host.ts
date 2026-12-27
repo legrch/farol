@@ -40,9 +40,9 @@ export type InstalledUpdateOwner = Readonly<{
   close(): Promise<void>;
   ownerHandoffSafe(): boolean;
   manualCheck(): Promise<void>;
-  download(): Promise<void>;
-  skip(): Promise<void>;
-  later(): Promise<void>;
+  download(offer: string): Promise<void>;
+  skip(offer: string): Promise<void>;
+  later(offer: string): Promise<void>;
   acknowledgeNotice(key: string): Promise<void>;
   setAutomaticUpdatePreference(
     enabled: boolean,
@@ -186,9 +186,9 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
         ? restartRequired(updater)
         : updater.snapshot();
     if (command.kind === "check") await updater.manualCheck();
-    else if (command.kind === "download") await updater.download();
-    else if (command.kind === "skip") await updater.skip();
-    else if (command.kind === "later") await updater.later();
+    else if (command.kind === "download") await updater.download(command.offer);
+    else if (command.kind === "skip") await updater.skip(command.offer);
+    else if (command.kind === "later") await updater.later(command.offer);
     else if (command.kind === "notice-seen") {
       await updater.acknowledgeNotice(command.noticeKey);
       // Go publishes the mark beside its reply to the command, so the last

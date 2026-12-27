@@ -73,9 +73,18 @@ func (s *settling) Ready(string) (*settled.Kept, settled.Record, error) {
 	return &is, s.record, nil
 }
 func (s *settling) Journal(string, farol.Operation) (*farol.Journal, error) { return s.journal, nil }
-func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool     { return shared == s.shared }
-func (s *settling) Entries(string, farol.Operation) ([]string, error)       { return s.entries, nil }
-func (s *settling) Keep(_ string, is settled.Kept) (string, error) {
+func (s *settling) Allocate(context.Context, string, farol.Operation, bool, func() bool) (*delivery.Identity, error) {
+	panic("a start allocated a new operation")
+}
+func (s *settling) MatchingRefusal(string, farol.Operation, string) bool {
+	panic("unexpected live refusal")
+}
+func (s *settling) Staged(string, farol.Operation, bool, delivery.Identity, settled.Removal) bool {
+	panic("a start tried to dispatch")
+}
+func (s *settling) Bound(_ string, _ farol.Operation, shared bool) bool { return shared == s.shared }
+func (s *settling) Entries(string, farol.Operation) ([]string, error)   { return s.entries, nil }
+func (s *settling) Keep(_ string, is settled.Kept, _ string) (string, error) {
 	step := "ready"
 	if is.Operation != nil {
 		step += " operation"
@@ -96,14 +105,16 @@ func (s *settling) KeepRefusal(_ string, _ farol.Operation, code string) error {
 	s.refused = true
 	return s.step("refusal " + code)
 }
-func (s *settling) Refused(_ string, target farol.Build, code string) (bool, error) {
-	return s.refused && target == after && code == settled.NotStarted, nil
+func (s *settling) Refused(_ string, target farol.Build) (bool, error) {
+	return s.refused && target == after, nil
 }
 func (s *settling) KeepJournal(_ string, _ *farol.Journal, _ farol.Operation, phase string) error {
 	return s.step("journal " + phase)
 }
-func (s *settling) DropCopy(string, farol.Operation, bool) error { return s.step("drop copy") }
-func (s *settling) DropReady(string) error                       { s.ready = nil; return s.step("drop ready") }
+func (s *settling) DropCopy(string, farol.Operation, bool, settled.Removal, *delivery.Identity) error {
+	return s.step("drop copy")
+}
+func (s *settling) DropReady(string) error { s.ready = nil; return s.step("drop ready") }
 
 func (s *settling) Holds(_ context.Context, _ string, build farol.Build) (bool, error) {
 	held := s.slot == build
@@ -345,6 +356,123 @@ func TestAStartEndsACopyThatWentWithoutItsRecord(t *testing.T) {
 					m.update.wrote(t, "drop copy", "ready")
 				})
 			}
+		}
+	}
+}
+
+func TestUnprepareOnlyGivesUpTheExactUndispatchedCopy(t *testing.T) {
+	for label, change := range map[string]func(*settling){
+		"helper log":                 func(d *settling) { d.entries = append(d.entries, settled.Log) },
+		"unknown entry":              func(d *settling) { d.entries = append(d.entries, "other") },
+		"changed during measurement": func(d *settling) { d.measured = func(int) { d.record.Digest = "another" } },
+		"same preparation":           nil,
+		"missing witness":            func(d *settling) { d.ready.Staged = nil },
+		"other record":               func(d *settling) { d.record.Digest = "another" },
+		"other operation":            func(d *settling) { op := restart; op.ID = "other"; d.ready.Preparation = &op },
+		"no preparation":             func(d *settling) { d.ready.Preparation = nil },
+		"already dispatched":         func(d *settling) { d.ready.Operation = &restart },
+		"named helper":               func(d *settling) { d.ready.Named = true },
+		"journal":                    func(d *settling) { d.journal = &farol.Journal{Operation: restart} },
+		"other binding":              func(d *settling) { d.shared = true },
+		"other slot content":         func(d *settling) { d.slot = after },
+		"no archive":                 func(d *settling) { d.ready.GivenUp = true },
+		"no record":                  func(d *settling) { d.ready = nil },
+	} {
+		t.Run(label, func(t *testing.T) {
+			m := restarted(nil)
+			d := &m.update
+			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
+			if change != nil {
+				change(d)
+			}
+			got, err := m.service().Unprepare(t.Context(), UnprepareCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"})
+			if change != nil {
+				var failure *delivery.Failure
+				if got != nil || !errors.As(err, &failure) || !failure.Unknown {
+					t.Fatalf("%+v %v", got, err)
+				}
+				d.wrote(t)
+				return
+			}
+			if err != nil || got.Record != "ready" || d.ready.Preparation != nil || d.ready.Handle != "/handle" {
+				t.Fatalf("%+v %v", got, err)
+			}
+			d.wrote(t, "drop copy", "ready")
+		})
+	}
+}
+
+func TestALostWithdrawalLeavesThePreparationForAStart(t *testing.T) {
+	for _, step := range []string{"drop copy", "ready"} {
+		t.Run(step, func(t *testing.T) {
+			m := restarted(nil)
+			d := &m.update
+			d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+			d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
+			d.cut = func(name string) error {
+				if name == step {
+					return errors.New("lost")
+				}
+				return nil
+			}
+			got, err := m.service().Unprepare(t.Context(), UnprepareCommand{Root: root, Slot: userSlot, Version: before.Version, BuildID: before.BuildID, OperationID: restart.ID, Record: "restart"})
+			fails(t, err, settled.Unavailable, true)
+			if got != nil || d.ready.Preparation == nil {
+				t.Fatalf("%+v %+v", got, d.ready)
+			}
+			if step == "ready" {
+				d.wrote(t, "drop copy", "ready")
+			} else {
+				d.wrote(t, "drop copy")
+			}
+			d.cut, d.steps = nil, nil
+			settledAgain, err := m.service().Settle(t.Context(), starting(before, nil))
+			if err != nil || settledAgain.Outcome != Asked {
+				t.Fatalf("%+v %v", settledAgain, err)
+			}
+			d.wrote(t, "drop copy", "ready")
+		})
+	}
+}
+
+func TestStartupChangedReadyDuringMeasurement(t *testing.T) {
+	m := restarted(nil)
+	d := &m.update
+	d.ready.Operation, d.ready.Preparation, d.ready.Named = nil, &restart, false
+	d.ready.Staged = &delivery.Identity{Device: "1", Inode: "2"}
+	d.measured = func(int) {
+		other := *d.ready
+		other.Handle = "/another"
+		d.ready = &other
+		d.record.Digest = "another"
+	}
+	got, err := m.service().Settle(t.Context(), starting(before, nil))
+	if got != nil {
+		t.Fatalf("got %+v", got)
+	}
+	fails(t, err, settled.PreparationUnknown, true)
+	d.wrote(t)
+	if d.ready.Handle != "/another" || d.record.Digest != "another" {
+		t.Fatalf("replacement changed: %+v %+v", d.ready, d.record)
+	}
+}
+
+func TestFreshSettleAdmitsOnlyTheOriginalLegacyPair(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		m := restarted(nil)
+		m.update.ready = &settled.Kept{Handle: "/handle", Manifest: []byte(readyManifest)}
+		m.pending = &delivery.Intent{BuildID: sixtyFour, ArchiveSHA256: sixtyFour}
+		if replace {
+			m.replaceAt = "remove package"
+		}
+		got, err := m.service().Settle(t.Context(), starting(before, &Source{Digest: "f"}))
+		if replace {
+			if err == nil || got != nil || m.pending == nil || m.pending.BuildID != "replacement" {
+				t.Fatal("lost changed pending", got, err, m.steps)
+			}
+		} else if err != nil || got == nil || got.Outcome != Offered || m.pending != nil {
+			t.Fatal("legacy recovery", got, err, m.steps)
 		}
 	}
 }

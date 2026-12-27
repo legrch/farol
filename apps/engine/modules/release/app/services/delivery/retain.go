@@ -16,7 +16,7 @@ type RetainResult struct{ Record string }
 // verified again before it is installed; the unpacked package goes.
 func (s *Service) Retain(_ context.Context, command RetainCommand) (*RetainResult, error) {
 	held := s.opened
-	if held == nil || held.id == "" || held.root != command.Root || held.handle != command.Handle {
+	if held == nil || held.preparing || held.id == "" || held.root != command.Root || held.handle != command.Handle {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	unknown := delivery.Uncertain(delivery.StagingUnknown)
@@ -54,6 +54,9 @@ type DiscardResult struct{}
 // Discard removes the unpacked package and keeps its archive.
 func (s *Service) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
 	if s.opened != nil && s.opened.handle == command.Handle {
+		if s.opened.preparing {
+			return nil, delivery.Uncertain(delivery.StagingUnknown)
+		}
 		if err := s.discard(); err != nil {
 			return nil, err
 		}

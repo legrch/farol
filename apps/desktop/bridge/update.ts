@@ -105,9 +105,9 @@ const commandShapes: Readonly<Record<Method, string>> = {
   check: "ReleaseUpdateCheck",
   manual: "ReleaseUpdateCommand",
   scheduled: "ReleaseUpdateCommand",
-  download: "ReleaseUpdateCommand",
-  skip: "ReleaseUpdateCommand",
-  later: "ReleaseUpdateCommand",
+  download: "ReleaseUpdateChoice",
+  skip: "ReleaseUpdateChoice",
+  later: "ReleaseUpdateChoice",
   prepare: "ReleaseUpdatePrepare",
   restart: "ReleaseUpdateCommand",
   confirm: "ReleaseUpdateConfirm",
@@ -180,6 +180,7 @@ function phaseView(view: ReleaseUpdateView): UpdateView {
       const shared = {
         version,
         deferred: view.deferred === true,
+        ...text("offer", view.offer),
         ...text("notes", view.notes),
         ...notice,
       };
@@ -465,17 +466,23 @@ export class UpdateDriver {
     }
   }
 
-  download(): Promise<void> {
-    return this.run("download", {}, true);
+  download(offer = ""): Promise<void> {
+    return this.run("download", { offer }, true);
   }
 
-  skip(): Promise<void> {
-    return this.run("skip", {}, true);
+  skip(offer = ""): Promise<void> {
+    return this.run("skip", { offer }, true);
   }
 
-  later(): Promise<void> {
-    if (this.usable() && this.view.phase === "ready") this.postponed = true;
-    return this.run("later", {}, true);
+  later(offer = ""): Promise<void> {
+    if (
+      this.usable() &&
+      this.view.phase === "ready" &&
+      offer &&
+      this.view.offer === offer
+    )
+      this.postponed = true;
+    return this.run("later", { offer }, true);
   }
 
   prepareLocal(expectedReadyBuildId?: string): Promise<void> {

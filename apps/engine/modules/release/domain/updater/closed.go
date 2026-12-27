@@ -1,0 +1,175 @@
+package updater
+
+import release "github.com/legrch/farol/apps/engine/modules/release/domain"
+
+// EnginePresence is an observation of the profile owner. An unavailable
+// socket or a timeout leaves it unknown.
+type EnginePresence uint8
+
+const (
+	EngineUnknown EnginePresence = iota
+	EngineRunning
+	EngineAbsent
+)
+
+type ClosedRoute uint8
+
+const (
+	NoRoute ClosedRoute = iota
+	SendToEngine
+	ClaimProfile
+)
+
+// ClosedCommand belongs to one explicit request, serialized by its caller.
+// Choosing a route spends the request before any transport or lock call.
+// An unanswered send cannot turn into a second attempt by a local updater.
+type ClosedCommand struct {
+	step      closedStep
+	desktop   release.HelperSelfIdentity
+	prior     string
+	admitted  Closure
+	operation release.Operation
+	helper    release.HelperSelfIdentity
+}
+
+type closedStep uint8
+
+const (
+	stopped closedStep = iota
+	requested
+	claiming
+	observing
+	waitingForQuit
+	closedAdmitted
+	awaitingExit
+)
+
+func RequestClosedUpdate() *ClosedCommand { return &ClosedCommand{step: requested} }
+
+func (c *ClosedCommand) Route(engine EnginePresence) ClosedRoute {
+	if c.step != requested {
+		return NoRoute
+	}
+	c.step = stopped
+	switch engine {
+	case EngineRunning:
+		return SendToEngine
+	case EngineAbsent:
+		c.step = claiming
+		return ClaimProfile
+	default:
+		return NoRoute
+	}
+}
+
+// ClosedOwnership records observations made under the profile lifetime lock,
+// then the profile promotion lease and independent installation slot claim. Neither replaces the delivery claim
+// taken inside Settle. A previous helper may outlive its engine.
+type ClosedOwnership struct {
+	ProfileHeld, PromotionHeld, SlotHeld   bool
+	Engine                                 EnginePresence
+	PreviousWriterGone, PreviousHelperGone bool
+}
+
+func (c *ClosedCommand) MaySettleLocally(o ClosedOwnership) bool {
+	if c.step != claiming {
+		return false
+	}
+	c.step = stopped
+	if !o.ProfileHeld || !o.PromotionHeld || !o.SlotHeld || o.Engine != EngineAbsent || !o.PreviousWriterGone || !o.PreviousHelperGone {
+		return false
+	}
+	c.step = observing
+	return true
+}
+
+// RequestQuit spends the sole Quit of this explicit operation on the
+// measured desktop. The already-closed route never asks for one.
+func (c *ClosedCommand) RequestQuit(desktop release.HelperSelfIdentity, previousReceipt string) bool {
+	if c.step != observing {
+		return false
+	}
+	c.step = waitingForQuit
+	c.desktop, c.prior = desktop, previousReceipt
+	return desktop.PID > 1 && desktop.ProcessStart != ""
+}
+
+// AdmitClosure requires either fresh evidence from the original desktop,
+// or two matching observations of a cleanly closed profile.
+func (c *ClosedCommand) AdmitClosure(desktop release.HelperSelfIdentity, first, last Closure) bool {
+	step := c.step
+	c.step = stopped
+	if !last.confirmed() {
+		return false
+	}
+	switch step {
+	case waitingForQuit:
+		if c.desktop.PID <= 1 || c.desktop.ProcessStart == "" || desktop != c.desktop || last.Desktop != c.desktop || last.Receipt.LastQuitSHA256 == c.prior {
+			return false
+		}
+	case observing:
+		if desktop != (release.HelperSelfIdentity{}) || first != last {
+			return false
+		}
+	default:
+		return false
+	}
+	c.admitted = last
+	c.step = closedAdmitted
+	return true
+}
+
+// AllowSend checks the fresh observation against the original admission
+// before the first byte goes to the measured helper. No second send follows.
+func (c *ClosedCommand) AllowSend(op release.Operation, helper release.HelperSelfIdentity, current Closure) bool {
+	if c.step != closedAdmitted {
+		return false
+	}
+	c.step = stopped
+	if current != c.admitted || helper.PID <= 1 || helper.ProcessStart == "" || !ID(op.ID) ||
+		op.Source.Version == "" || op.Source.BuildID == "" || op.Source.Digest == "" ||
+		op.Target.Version == "" || op.Target.BuildID == "" || op.Target.Digest == "" || op.Source == op.Target {
+		return false
+	}
+	c.operation, c.helper = op, helper
+	c.step = awaitingExit
+	return true
+}
+
+// Closure describes the same profile before and after the exchange. Receipt
+// and process identities have already passed the native reader's validation.
+type Closure struct {
+	Receipt                            release.HelperPredecessor
+	Desktop                            release.HelperSelfIdentity
+	MarkerAbsent, Drained, ProcessGone bool
+}
+
+func (c Closure) confirmed() bool {
+	r := c.Receipt
+	return c.MarkerAbsent && c.Drained && c.ProcessGone && r.Kind == "confirmed_closed" && r.StartedAt != "" && r.LastQuitSHA256 != "" && r.StateIdentity.Device != "" && r.StateIdentity.Inode != ""
+}
+
+// Operation and Installed are admitted build values, never raw request data.
+// ClosedResult compares the original helper's observed exit, a fresh slot
+// measurement and a second observation of the same closed lifetime.
+// A continuation frame alone proves none of them.
+type ClosedResult struct {
+	Operation        release.Operation
+	Original, Exited release.HelperSelfIdentity
+	Launch           Launch
+	Installed        release.Build
+	Before, After    Closure
+}
+
+// Verified consumes the result once. False after a possible effect means
+// unknown, including when both observations refer to another closed lifetime.
+func (c *ClosedCommand) Verified(r ClosedResult) bool {
+	if c.step != awaitingExit {
+		return false
+	}
+	c.step = stopped
+	l := r.Launch
+	return r.Operation == c.operation && r.Before == c.admitted && r.After == c.admitted &&
+		r.Original == c.helper && r.Exited == c.helper && l.PID != nil && int64(*l.PID) == c.helper.PID &&
+		l.Decide() == Applied && l.OperationID == c.operation.ID && r.Installed == c.operation.Target
+}

@@ -1711,6 +1711,14 @@
   ],
   "release-journal": [
     {
+      "why": "StagedBirth and StagedIdentity identify the staged bundle in the transient helper request. This adds no field to the persisted operation, journal or receipt.",
+      "added": ["StagedBirth", "StagedIdentity"]
+    },
+    {
+      "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. Birth names the in-memory birthtimeNs value.",
+      "added": ["Birth", "stagedIdentity"]
+    },
+    {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new; the helper's failure is an error. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": [
         "AcceptedSource",
@@ -1787,6 +1795,18 @@
     }
   ],
   "update-records": [
+    {
+      "why": "The optional publish callback receives the temporary filename after record serialization and sync. It is never a field or value in the saved record.",
+      "added": ["publish"]
+    },
+    {
+      "why": "expectedDigest is an in-memory precondition for replacing ready.json. A mismatch raises UPDATE_ORIGINAL_READY_CHANGED before rename. Neither name is written into the record.",
+      "added": ["UPDATE_ORIGINAL_READY_CHANGED", "expectedDigest"]
+    },
+    {
+      "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. The two decimal bounds validate existing file identity values.",
+      "added": ["0", "18446744073709551615", "stagedIdentity"]
+    },
     {
       "why": "No record gained a member or a value: ENOSPC and EDQUOT are error numbers a failed write is compared with, custody and lock are the path of the lock the installer holds, which this release only asks for, exclusive is its lock mode, and hold and installedDigest are inputs of the settling function.",
       "added": [

@@ -58,3 +58,103 @@ func TestNotesKeepTheirTextAndLimit(t *testing.T) {
 		}
 	}
 }
+
+// These are codec fixtures, not native filesystem identity evidence.
+func TestStagedIdentityRetainedBoundary(t *testing.T) {
+	op := map[string]any{"operationId": strings.Repeat("e", 32), "source": map[string]any{"digest": strings.Repeat("a", 64), "version": "0.1.8-owner.beta.1", "buildId": strings.Repeat("b", 64)}, "target": map[string]any{"digest": strings.Repeat("c", 64), "version": "0.1.9-owner.beta.1", "buildId": strings.Repeat("d", 64)}}
+	identity := func(dev, ino, birth any) map[string]any {
+		return map[string]any{"dev": dev, "ino": ino, "birthtimeNs": birth}
+	}
+	record := func(owner string, id any, include bool, receipt bool) []byte {
+		m := map[string]any{"schema": "farol.ready-update/1", "handle": "fixture", "manifest": map[string]any{}, "operation": nil}
+		switch owner {
+		case "preparation":
+			m["preparation"] = op
+		case "operation":
+			m["operation"] = op
+		case "both":
+			m["preparation"] = op
+			m["operation"] = op
+		case "null-preparation":
+			m["preparation"] = nil
+		}
+		if include {
+			m["stagedIdentity"] = id
+		}
+		if receipt {
+			m["observedAt"] = ""
+			m["phase"] = "completed"
+			m["runningBuildId"] = strings.Repeat("a", 64)
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	valid := identity("0", "1", "18446744073709551615")
+	maximum := identity("18446744073709551615", "18446744073709551615", "0")
+	if r, err := DecodeRetained(record("operation", maximum, true, false)); err != nil || r == nil {
+		t.Fatalf("maximum identity rejected: %v", err)
+	}
+	for _, owner := range []string{"preparation", "operation"} {
+		t.Run("valid-"+owner, func(t *testing.T) {
+			if r, err := DecodeRetained(record(owner, valid, true, false)); err != nil || r == nil {
+				t.Fatalf("valid identity rejected: %v", err)
+			}
+		})
+		t.Run("receipt-"+owner, func(t *testing.T) {
+			if r, err := DecodeReceipt(record(owner, valid, true, true)); err != Invalid || r != nil {
+				t.Fatalf("receipt admitted identity: %v", err)
+			}
+		})
+	}
+	for _, owner := range []string{"", "preparation", "operation"} {
+		t.Run("legacy-"+owner, func(t *testing.T) {
+			if r, err := DecodeRetained(record(owner, nil, false, false)); err != nil || r == nil {
+				t.Fatalf("legacy ready rejected: %v", err)
+			}
+			if r, err := DecodeReceipt(record(owner, nil, false, true)); err != nil || r == nil {
+				t.Fatalf("legacy receipt rejected: %v", err)
+			}
+		})
+	}
+	invalid := []struct {
+		name, owner string
+		id          any
+	}{
+		{"orphan", "", valid}, {"null-owner", "null-preparation", valid}, {"both-owners", "both", valid},
+		{"null", "preparation", nil}, {"array", "preparation", []any{}},
+		{"missing-dev", "preparation", map[string]any{"ino": "1", "birthtimeNs": "0"}},
+		{"missing-ino", "preparation", map[string]any{"dev": "0", "birthtimeNs": "0"}},
+		{"missing-birth", "preparation", map[string]any{"dev": "0", "ino": "1"}},
+		{"extra", "preparation", map[string]any{"dev": "0", "ino": "1", "birthtimeNs": "0", "extra": "0"}},
+	}
+	for _, field := range []string{"dev", "ino", "birthtimeNs"} {
+		for _, value := range []any{"", "00", "01", "-1", "+1", " 1", "1 ", "1.0", "1e1", "18446744073709551616", 1, nil, true} {
+			id := identity("0", "1", "0")
+			id[field] = value
+			invalid = append(invalid, struct {
+				name, owner string
+				id          any
+			}{field + "/" + stringValue(value), "preparation", id})
+		}
+	}
+	invalid = append(invalid, struct {
+		name, owner string
+		id          any
+	}{"zero-ino", "operation", identity("0", "0", "0")})
+	duplicate := strings.Replace(string(record("operation", valid, true, false)), `"dev":"0"`, `"dev":"0","dev":"0"`, 1)
+	if r, err := DecodeRetained([]byte(duplicate)); err != Invalid || r != nil {
+		t.Fatalf("duplicate identity field admitted: %v", err)
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			if r, err := DecodeRetained(record(tc.owner, tc.id, true, false)); err != Invalid || r != nil {
+				t.Fatalf("invalid identity admitted: %v", err)
+			}
+		})
+	}
+}
+
+func stringValue(v any) string { b, _ := json.Marshal(v); return string(b) }

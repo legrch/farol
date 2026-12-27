@@ -532,6 +532,26 @@ describe("Updates panel native fixture (no Electron process or installed updater
     expect(f.owner.webContents.send).not.toHaveBeenCalled();
     expect(f.panel.state()).toEqual({ status: "unavailable" });
   });
+  it("relays the offer shown by the panel without replacing it", async () => {
+    const f = await fixture();
+    f.panel.publish(event(f.owner), {
+      ...projection,
+      update: {
+        phase: "available",
+        version: "2",
+        deferred: false,
+        offer: "new",
+      },
+      allowed: { ...projection.allowed, download: true },
+    });
+    f.panel.relay(event(f.window), { kind: "download" });
+    expect(f.owner.webContents.send).not.toHaveBeenCalled();
+    f.panel.relay(event(f.window), { kind: "download", offer: "old" });
+    expect(f.owner.webContents.send).toHaveBeenCalledExactlyOnceWith(
+      updatesChannels.command,
+      { sequence: 1, intent: { kind: "download", offer: "old" } },
+    );
+  });
   it("rejects a stale restart version and never sends the generic restart command", async () => {
     const f = await fixture();
     f.panel.publish(event(f.owner), {

@@ -365,6 +365,11 @@ func (r *replay) command(step map[string]any) (string, map[string]any) {
 		}
 	}
 	switch name {
+	case "download", "skip", "later":
+		body["offer"] = r.f.offer
+		if r.f.offer == "" {
+			body["offer"] = "legacy"
+		}
 	case "open":
 		body["ports"] = r.ports
 	case "check":
@@ -520,7 +525,7 @@ func (r *replay) take() {
 		}
 		r.calls = append(r.calls, call(r.f.t, *effect))
 		if r.tape != nil {
-			r.tape.add(r.f.t, "effect", plain(r.f.t, effect))
+			r.tape.add(r.f.t, "effect", legacyView(plain(r.f.t, effect)))
 			r.observe()
 		}
 		if effect.Kind == string(rules.CancelPending) {
@@ -563,6 +568,7 @@ func number(text any) any { return json.Number(fmt.Sprint(text)) }
 
 func shown(t *testing.T, view wire.ReleaseUpdateView) map[string]any {
 	out := plain(t, view)
+	delete(out, "offer") // Legacy replay fixtures predate the opaque offer identity.
 	null := func(fields map[string]any, names ...string) {
 		for _, name := range names {
 			if _, ok := fields[name]; !ok {
@@ -801,6 +807,8 @@ func (loaded table) steps(t *testing.T, row scenario) []map[string]any {
 // requestShape is the closed shape of a command's body.
 func requestShape(method string) string {
 	switch method {
+	case "download", "skip", "later":
+		return "ReleaseUpdateChoice"
 	case "open":
 		return "ReleaseUpdateOpen"
 	case "check":
@@ -909,12 +917,20 @@ func (p *tape) add(t *testing.T, kind string, value any) {
 	p.write(kind, p.ref(t, value))
 }
 
+// legacyView projects the new opaque field out of the frozen exchange.
+func legacyView(fields map[string]any) map[string]any {
+	if view, ok := fields["view"].(map[string]any); ok {
+		delete(view, "offer")
+	}
+	return fields
+}
+
 // observe records the state the adapter shows whenever it changed.
 func (r *replay) observe() {
 	if r.tape == nil || r.f.adapter.current() == nil {
 		return
 	}
-	state := r.tape.ref(r.f.t, plain(r.f.t, r.f.state()))
+	state := r.tape.ref(r.f.t, legacyView(plain(r.f.t, r.f.state())))
 	if state != r.tape.state {
 		r.tape.state = state
 		r.tape.write("state", state)
@@ -940,6 +956,7 @@ func (p *tape) send(r *replay, step map[string]any, name string, body map[string
 	}
 	sent := maps.Clone(body)
 	delete(sent, "deadlineMillis")
+	delete(sent, "offer")
 	p.write("send", name, p.ref(r.f.t, sent))
 	return true
 }
@@ -1047,7 +1064,20 @@ func (p *tape) completions(r *replay) {
 			outcome["code"] = done.outcome.Code
 		}
 		if done.outcome.Data != nil {
-			outcome["data"] = done.outcome.Data
+			var data map[string]any
+			if err := json.Unmarshal(done.outcome.Data, &data); err != nil {
+				r.f.t.Fatal(err)
+			}
+			if _, ok := data["view"]; ok {
+				var state wire.ReleaseUpdateState
+				if err := json.Unmarshal(done.outcome.Data, &state); err != nil {
+					r.f.t.Fatal(err)
+				}
+				state.View.Offer = nil
+				outcome["data"] = state
+			} else {
+				outcome["data"] = done.outcome.Data
+			}
 		}
 		ended = append(ended, []string{methodNames[done.command], canonical(r.f.t, outcome)})
 		synctest.Wait()
@@ -1124,7 +1154,7 @@ func TestTheRecordedWireExchangeIsCurrent(t *testing.T) {
 			is = lines[index]
 		}
 		if was != is {
-			t.Fatalf("the recorded exchange is stale: run this test with -record\nline %d holds %s\nand is now    %s", index+1, was, is)
+			t.Fatalf("the recorded exchange is stale: run this test with -record\nline %d holds %s\nand is now    %s\nprevious held %v\nprevious new %v", index+1, was, is, held[max(0, index-8):index], lines[max(0, index-8):index])
 		}
 	}
 }

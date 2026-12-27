@@ -1,0 +1,120 @@
+package updater
+
+import (
+	"strings"
+	"testing"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+)
+
+// These are measured facts supplied to pure rules, not real locks or exits.
+func TestClosedUpdateCannotFallBackOrReuseAClaim(t *testing.T) {
+	held := ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}
+	var ordinary ClosedCommand
+	if ordinary.Route(EngineAbsent) != NoRoute || ordinary.MaySettleLocally(held) {
+		t.Fatal("ordinary Quit started an update")
+	}
+	for engine, want := range map[EnginePresence]ClosedRoute{EngineUnknown: NoRoute, EngineRunning: SendToEngine, EngineAbsent: ClaimProfile} {
+		c := RequestClosedUpdate()
+		if c.Route(engine) != want || c.Route(EngineAbsent) != NoRoute || c.MaySettleLocally(held) != (want == ClaimProfile) || c.MaySettleLocally(held) {
+			t.Fatal(engine)
+		}
+	}
+	for name, change := range map[string]func(*ClosedOwnership){
+		"another profile owns the slot":   func(o *ClosedOwnership) { o.SlotHeld = false },
+		"profile promotion busy":          func(o *ClosedOwnership) { o.PromotionHeld = false },
+		"busy profile":                    func(o *ClosedOwnership) { o.ProfileHeld = false },
+		"engine appeared":                 func(o *ClosedOwnership) { o.Engine = EngineRunning },
+		"unanswered probe":                func(o *ClosedOwnership) { o.Engine = EngineUnknown },
+		"writer still draining":           func(o *ClosedOwnership) { o.PreviousWriterGone = false },
+		"engine died but helper survived": func(o *ClosedOwnership) { o.PreviousHelperGone = false },
+	} {
+		c := RequestClosedUpdate()
+		o := held
+		change(&o)
+		if c.Route(EngineAbsent) != ClaimProfile || c.MaySettleLocally(o) || c.MaySettleLocally(held) || c.RequestQuit(release.HelperSelfIdentity{PID: 45, ProcessStart: "start"}, "") {
+			t.Fatal(name)
+		}
+	}
+}
+
+func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
+	command := func() *ClosedCommand {
+		c := RequestClosedUpdate()
+		if c.Route(EngineAbsent) != ClaimProfile || !c.MaySettleLocally(ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+			t.Fatal("claim failed")
+		}
+		return c
+	}
+	proof := Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-12T12:00:00Z", LastQuitSHA256: strings.Repeat("a", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, MarkerAbsent: true, Drained: true, ProcessGone: true}
+	var absent release.HelperSelfIdentity
+	live := release.HelperSelfIdentity{PID: 45, ProcessStart: "original"}
+	other := live
+	other.ProcessStart = "reused"
+	liveProof := proof
+	liveProof.Desktop = live
+	c := command()
+	if !c.AdmitClosure(absent, proof, proof) || c.RequestQuit(live, "") {
+		t.Fatal("already closed")
+	}
+	for _, owner := range []release.HelperSelfIdentity{live, other} {
+		c := command()
+		if !c.RequestQuit(live, "previous") || c.RequestQuit(live, "previous") || c.AdmitClosure(owner, Closure{}, liveProof) != (owner == live) || c.AdmitClosure(live, Closure{}, liveProof) {
+			t.Fatal("wrong Quit owner")
+		}
+	}
+	c = command()
+	if !c.RequestQuit(live, proof.Receipt.LastQuitSHA256) || c.AdmitClosure(live, Closure{}, liveProof) {
+		t.Fatal("stale receipt")
+	}
+	c = command()
+	if !c.RequestQuit(live, "previous") || c.AdmitClosure(live, Closure{}, proof) {
+		t.Fatal("unrelated receipt accepted")
+	}
+	pid, zero := 123, 0
+	op := release.Operation{ID: strings.Repeat("a", 32), Source: release.Build{Version: "1", BuildID: strings.Repeat("a", 64), Digest: strings.Repeat("b", 64)}, Target: release.Build{Version: "2", BuildID: strings.Repeat("c", 64), Digest: strings.Repeat("d", 64)}}
+	helper := release.HelperSelfIdentity{PID: int64(pid), ProcessStart: "helper"}
+	l := Launch{OperationID: op.ID, Status: "terminal", PID: &pid, Closed: true, Correlated: true, Phase: ClosedPredecessorReady, Released: true, Continued: true, Exit: &LaunchExit{Code: &zero, Terminal: &Outcome{OperationID: op.ID, Kind: Succeeded, Phase: "verified"}}}
+	result := ClosedResult{Operation: op, Original: helper, Exited: helper, Launch: l, Installed: op.Target, Before: proof, After: proof}
+	sent := func() *ClosedCommand {
+		c := command()
+		if !c.AdmitClosure(absent, proof, proof) || !c.AllowSend(op, helper, proof) || c.AllowSend(op, helper, proof) {
+			t.Fatal("wrong send count")
+		}
+		return c
+	}
+	completed := sent()
+	if !completed.Verified(result) || completed.Verified(result) {
+		t.Fatal("missing success")
+	}
+	for name, change := range map[string]func(*ClosedResult){
+		"matching substitute receipts": func(r *ClosedResult) { r.Before.Receipt.LastQuitSHA256 = strings.Repeat("f", 64); r.After = r.Before },
+		"matching substitute profiles": func(r *ClosedResult) { r.Before.Receipt.StateIdentity.Inode = "77"; r.After = r.Before },
+		"matching substitute helpers":  func(r *ClosedResult) { r.Original.ProcessStart = "another"; r.Exited = r.Original },
+		"no original exit":             func(r *ClosedResult) { r.Exited = absent },
+		"another helper":               func(r *ClosedResult) { r.Exited.ProcessStart = "other" },
+		"other operation":              func(r *ClosedResult) { r.Operation.ID = strings.Repeat("b", 32) },
+		"same version different build": func(r *ClosedResult) { r.Installed.BuildID = op.Source.BuildID },
+		"continued":                    func(r *ClosedResult) { r.Launch.Status = "continued"; r.Launch.Exit = nil },
+		"reopened":                     func(r *ClosedResult) { r.After.MarkerAbsent = false },
+		"new receipt":                  func(r *ClosedResult) { r.After.Receipt.LastQuitSHA256 = strings.Repeat("e", 64) },
+		"not drained":                  func(r *ClosedResult) { r.Before.Drained = false; r.After = r.Before },
+		"alive":                        func(r *ClosedResult) { r.After.ProcessGone = false },
+	} {
+		changed := result
+		change(&changed)
+		attempt := sent()
+		if attempt.Verified(changed) || attempt.Verified(result) {
+			t.Error(name)
+		}
+		if changed.Before != proof {
+			c := command()
+			if !c.AdmitClosure(absent, proof, proof) || c.AllowSend(op, helper, changed.Before) || c.AllowSend(op, helper, proof) {
+				t.Error("wrong pre-send admission", name)
+			}
+		}
+		if changed.After != proof && command().AdmitClosure(absent, proof, changed.After) {
+			t.Error("unstable closure", name)
+		}
+	}
+}

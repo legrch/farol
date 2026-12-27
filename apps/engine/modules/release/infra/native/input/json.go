@@ -25,7 +25,7 @@ func (JSONDecoder) Decode(input []byte) (release.HelperRequest, error) {
 	}
 	m, ok := object(input,
 		[]string{"schema", "action", "home", "operationId", "source", "target", "drain", "pid", "processStart", "waitSeconds", "relaunch"},
-		[]string{"installLocation", "predecessor", "leaseIdentity", "relaunchPresentation"})
+		[]string{"installLocation", "predecessor", "leaseIdentity", "relaunchPresentation", "stagedIdentity"})
 	if !ok || !texts(m, map[string]*string{"schema": &r.Schema, "action": &r.Action, "home": &r.Home, "operationId": &r.OperationID, "processStart": &r.ProcessStart}) ||
 		!build(m["source"], &r.Source) || !build(m["target"], &r.Target) || !drain(m["drain"], &r.Drain) {
 		return release.HelperRequest{}, errInput
@@ -67,6 +67,12 @@ func (JSONDecoder) Decode(input []byte) (release.HelperRequest, error) {
 			return release.HelperRequest{}, errInput
 		}
 		r.Predecessor = v
+	}
+	if raw, present := m["stagedIdentity"]; present {
+		fields, ok := object(raw, []string{"device", "inode", "birthtimeNs"}, nil)
+		if !ok || !texts(fields, map[string]*string{"device": &r.StagedIdentity.Device, "inode": &r.StagedIdentity.Inode, "birthtimeNs": &r.StagedBirth}) || r.StagedIdentity == (release.HelperIdentity{}) {
+			return release.HelperRequest{}, errInput
+		}
 	}
 	if raw, present := m["leaseIdentity"]; present {
 		v := new(release.HelperIdentity)

@@ -32,7 +32,8 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if err != nil {
 		return nil, failureOf(err)
 	}
-	s.opened = &opened{root: command.Root, handle: command.Handle, id: command.ID, release: command.Manifest, extraction: unpacked}
+	s.opened = &opened{root: command.Root, handle: command.Handle, id: command.ID, release: command.Manifest, extraction: unpacked,
+		checked: &verifiedCopy{slot: command.Image.Slot, app: app}}
 	return &VerifyResult{App: app}, nil
 }
 

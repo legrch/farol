@@ -136,16 +136,18 @@ taken. The desktop replays the leases and the packages. No real package and no r
 to the offer to restart. It composes the search, the archive and the package above
 through capability ports and keeps the records of `infra/repos/delivery`:
 
-| Work       | What it does                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settle`   | the first work of a start: ends what an ended process left of a download, a preparation or a restart, and says what is there now                       |
-| `find`     | searches, and keeps what it found for `download`                                                                                                       |
-| `download` | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
-| `retain`   | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
-| `verify`   | judges a kept archive again, at a start and at Restart                                                                                                 |
-| `discard`  | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
-| `reclaim`  | empties a kept archive that the installed release no longer needs                                                                                      |
-| `sweep`    | removes at most one image of an earlier version, or says why it stays                                                                                  |
+| Work        | What it does                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `settle`    | the first work of a start: ends what an ended process left of a download, a preparation or a restart, and says what is there now                       |
+| `find`      | searches, and keeps what it found for `download`                                                                                                       |
+| `download`  | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
+| `retain`    | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
+| `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
+| `prepare`   | publishes the preparation for the archive that this engine just verified and returns the digest of the new record                                      |
+| `unprepare` | withdraws exactly that preparation on a known refusal before dispatch and returns the digest of the offer                                              |
+| `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
+| `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
+| `sweep`     | removes at most one image of an earlier version, or says why it stays                                                                                  |
 
 `sweep` is the work of an owner of its own, `services/sweep`, after a settled start:
 [what goes and what stays](../../../installed-update-runtime.md#what-a-settled-update-leaves).
@@ -167,7 +169,12 @@ also tells the startup guard, before there is an engine, whether to wait for a h
 and whether a restart that names none can only be ended by the engine.
 
 The records and folders keep their form, so an older Farol reads what this one
-left and the other way round. The producer in `download-pending.json` is the
+left and the other way round. One record is an exception: while a restart is being
+prepared or is under way, `ready.json` has `stagedIdentity`, and an older Farol
+refuses that record as a whole. It keeps running, but offers no update until a Farol
+that knows the field has settled the record. That can happen after a manual downgrade,
+and after a supervised update of an older installation whose controller died, or
+whose helper never started, before the installation was replaced. The producer in `download-pending.json` is the
 engine. It has ended only when `ps` knows no such process: another engine at work,
 even a second one over the same profile, keeps its download.
 
@@ -183,8 +190,9 @@ content verifier and Electron in the captured image of the running application, 
 Go measures that image again before it starts them. A work whose answer was lost is
 never begun again: the engine of the next start judges what it left.
 
-The desktop keeps what follows the click on Restart: the copy beside the slot, the
-binding, the helper and Quit. It also keeps the update's operation in `ready.json`.
+At Restart Go publishes the slot binding and moves the verified bundle beside it. Before that it checks the running build, the verified extraction, its manifest and the exact offered record, and writes `preparation` in `ready.json`. A successful answer identifies those bytes for cancellation. A lost answer keeps admission held and leaves the extraction for recovery.
+
+The Go worker holds an exclusive claim on the profile directory during `prepare`, `unprepare` and `settle`, including startup cleanup. A successor refuses a busy profile even after desktop shutdown has stopped waiting. Go also records the dispatch intent and the helper process. The desktop owns the final browser check, the helper launch and Quit. Its admission covers the lifetime of the prepared copy.
 
 ## Updater state machine
 

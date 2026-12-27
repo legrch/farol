@@ -285,6 +285,38 @@ func TestPackagesAreJudgedAsTheDesktopDoes(t *testing.T) {
 			if left := b.left(t); len(left) != 1 || result.App != filepath.Join(left[0], "Farol.app") {
 				t.Fatalf("the package is %s, the folder has %v", result.App, left)
 			}
+			// Verify already closed the archive. The next restart step must
+			// still see this bundle, including for the package with no engine.
+			if !result.Package.SameBundle() {
+				t.Fatal("the archive close released the admitted directory")
+			}
+			pin, err := result.Package.PinArchive(t.Context())
+			if err != nil || !pin.Unchanged() {
+				t.Fatalf("cannot pin retained archive: %v", err)
+			}
+			if err := os.Rename(b.handle, b.handle+".kept"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(b.handle, []byte("archive"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if pin.Unchanged() {
+				t.Fatal("replacement inherited archive proof")
+			}
+			pin.Close()
+			if other, err := result.Package.PinArchive(t.Context()); err == nil {
+				other.Close()
+				t.Fatal("verified a different archive")
+			}
+			if err := os.Rename(result.App, result.App+".kept"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(result.App, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if result.Package.SameBundle() {
+				t.Fatal("the new folder inherited the verdict")
+			}
 			if err := result.Package.Remove(); err != nil || len(b.left(t)) != 0 {
 				t.Fatalf("a package that is given up: %v, left %v", err, b.left(t))
 			}

@@ -33,6 +33,7 @@ console.log(found[1]);
 export type View = Readonly<{
   phase: string;
   version?: string;
+  offer?: string;
   code?: string;
   blockedBy?: string | null;
   recoveryRequired?: boolean;

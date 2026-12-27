@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/execution"
@@ -62,8 +63,44 @@ func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher(
 // ReleaseClosedHelper is the role of the closed updater helper.
 func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
 
+// ReleaseOwnedHelper accepts only a transferred installation slot.
+func ReleaseOwnedHelper() updatercommand.OwnedDependencies {
+	service := composeUpdater(updaternative.OwnedCustody{})
+	return updatercommand.OwnedDependencies{Closed: service.Closed, Now: time.Now}
+}
+
 // ReleaseLiveHelper is the role of the live updater helper.
 func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
+
+// ReleaseLocalPublication builds the local record publication owner.
+func ReleaseLocalPublication(buildID string) slotcommand.LocalPublication {
+	return slotcommand.LocalPublication{BuildID: buildID, Publish: deliveryrepo.New().PublishLocal}
+}
+
+// ReleaseInterruptedRetirement builds the interrupted download owner.
+func ReleaseInterruptedRetirement(buildID string) slotcommand.InterruptedRetirement {
+	return slotcommand.InterruptedRetirement{BuildID: buildID, Retire: deliveryrepo.New().RetireInterrupted}
+}
+
+// ReleaseSettlement builds the local download settlement owner.
+func ReleaseSettlement(buildID string) slotcommand.Settlement {
+	return slotcommand.Settlement{BuildID: buildID, Settle: deliveryrepo.New().SettleLocal}
+}
+
+// ReleaseRetirement builds the local download owner without opening a server.
+func ReleaseRetirement(buildID string) slotcommand.Retirement {
+	return slotcommand.Retirement{BuildID: buildID, Retire: deliveryrepo.New().RetireLocal}
+}
+
+// ReleaseCleanup builds the extraction owner without opening a server.
+func ReleaseCleanup(buildID string) slotcommand.Cleanup {
+	return slotcommand.Cleanup{BuildID: buildID, Clean: deliveryrepo.New().CleanLocal}
+}
+
+// ReleasePlacement builds only the standalone staging operation.
+func ReleasePlacement(buildID string) slotcommand.Placement {
+	return slotcommand.Placement{BuildID: buildID, Place: deliveryrepo.New().PlaceLocal}
+}
 
 // ReleaseSlot is the role of the slot publication command; buildID is the
 // compiled identity the host must repeat.
@@ -80,8 +117,12 @@ func (a *releaseArea) launcher() launcher.Dependencies {
 
 func (a *releaseArea) updater() *updaterapp.Service {
 	return a.updaterService.Get(func() *updaterapp.Service {
-		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
+		return composeUpdater(updaternative.Custody{Waits: wait.Waits{}})
 	})
+}
+
+func composeUpdater(custody client.UpdaterCustody) *updaterapp.Service {
+	return updaterapp.New(updaterapp.Dependencies{Custody: custody, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
 }
 
 // images is Release's answer to whether an application image is the one a digest
@@ -110,6 +151,7 @@ func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 		return deliverydesktop.New(deliverysvc.New(deliverysvc.Dependencies{
 			Search:   search.Searches{Service: search.New(github, signature.Pinned())},
 			Archives: download.Archives{Service: download.New(github, archives)},
+			Local:    download.NewLocal(archives), Fresh: disk,
 			Packages: verify.Packages{Service: verify.New(packages)},
 			Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
 		}), sweepsvc.New(sweepnative.New()))

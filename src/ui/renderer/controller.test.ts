@@ -2595,8 +2595,11 @@ describe("F0 window owner", () => {
     const c = new WindowController(f.api);
     await c.start();
     expect((await c.update("restart")).state).toBe("refused");
-    await c.update("later");
-    expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "later" });
+    await c.update("later", "shown.1");
+    expect(f.api.installedUpdate).toHaveBeenCalledWith({
+      kind: "later",
+      offer: "shown.1",
+    });
     expect(f.api.installedUpdate).not.toHaveBeenCalledWith({ kind: "restart" });
     c.dispose();
   });

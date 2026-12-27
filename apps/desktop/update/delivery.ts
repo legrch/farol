@@ -11,12 +11,16 @@ import {
   type Outcome,
   type ReleaseDeliveryFound,
   type ReleaseDeliveryImage,
-  type ReleaseDeliveryOpened,
+  type ReleaseDeliveryPrepare,
   type ReleaseDeliveryRetained,
   type ReleaseDeliverySettle,
   type ReleaseDeliverySettled,
   type ReleaseDeliveryStaged,
   type ReleaseDeliveryState,
+  type ReleaseDeliveryDispatchIntent,
+  type ReleaseDeliveryRecordSpawn,
+  type ReleaseDeliveryWithdrawRefusal,
+  type ReleaseDeliveryUnprepare,
   type ReleaseDeliverySweep,
   type ReleaseDeliverySwept,
 } from "../bridge/wire.ts";
@@ -130,10 +134,8 @@ export class UpdateDelivery {
     return this.run("retain", { handle });
   }
 
-  /** Unpacks a kept archive again and judges it. It stays until discard. */
-  async verify(
-    archive: KeptArchive,
-  ): Promise<Delivered<ReleaseDeliveryOpened>> {
+  /** Unpacks a kept archive again and judges it. Prepare consumes it, or discard releases it. */
+  async verify(archive: KeptArchive): Promise<Delivered<unknown>> {
     const image = await this.captured();
     return image.ok
       ? this.run("verify", { ...kept(archive), image: image.value })
@@ -146,6 +148,37 @@ export class UpdateDelivery {
 
   reclaim(archive: KeptArchive): Promise<Delivered<unknown>> {
     return this.run("reclaim", kept(archive));
+  }
+
+  prepare(
+    asked: ReleaseDeliveryPrepare,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("prepare", { ...asked });
+  }
+
+  dispatchIntent(
+    asked: ReleaseDeliveryDispatchIntent,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("dispatchIntent", { ...asked });
+  }
+
+  recordSpawn(
+    asked: ReleaseDeliveryRecordSpawn,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("recordSpawn", { ...asked });
+  }
+
+  withdrawRefusal(
+    asked: ReleaseDeliveryWithdrawRefusal,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("withdrawRefusal", { ...asked });
+  }
+
+  /** Withdraws an exact preparation before launch. */
+  unprepare(
+    asked: ReleaseDeliveryUnprepare,
+  ): Promise<Delivered<ReleaseDeliveryRetained>> {
+    return this.run("unprepare", { ...asked });
   }
 
   /** Ends what an earlier process left of an update, first of all after a start,
@@ -182,7 +215,8 @@ export class UpdateDelivery {
     progress?: DeliveryProgress,
   ): Promise<Delivered<T>> {
     const { core } = this;
-    const begun = await this.begin(core, { kind, root: this.root, body });
+    const begun = await this.begin(core, kind, body);
+    if (typeof begun !== "string") return begun;
     let stage: string | undefined;
     for (;;) {
       const state = await this.wait(core, begun);
@@ -209,8 +243,35 @@ export class UpdateDelivery {
     }
   }
 
-  private async begin(core: Core, body: Json): Promise<string> {
-    const outcome = await once(core, "release.delivery.begin", body);
+  private async begin(
+    core: Core,
+    kind: keyof typeof results,
+    body: Json,
+  ): Promise<string | DeliveryFailure> {
+    const outcome = await once(core, "release.delivery.begin", {
+      kind,
+      root: this.root,
+      body,
+    }).catch((error: unknown) => {
+      if (kind === "verify" && error instanceof RequestNotSentError)
+        return null;
+      throw error;
+    });
+    // Only a refusal before Go starts Verify can release the admission.
+    // Backpressure on wait says nothing about the extraction already begun.
+    if (
+      kind === "verify" &&
+      (outcome === null ||
+        (outcome.status === "refused" &&
+          (outcome.code === "update_delivery_busy" ||
+            outcome.code === "update_delivery_unavailable")))
+    )
+      return {
+        ok: false,
+        code: "UPDATE_PREPARE_FAILED",
+        unknown: false,
+        reason: "not_started",
+      };
     if (
       outcome?.status !== "ok" ||
       !validate("ReleaseDeliveryBegun", outcome.data)
@@ -248,9 +309,14 @@ const results = {
   find: "ReleaseDeliveryFound",
   download: "ReleaseDeliveryStaged",
   retain: "ReleaseDeliveryRetained",
-  verify: "ReleaseDeliveryOpened",
+  verify: "Empty",
   discard: "Empty",
   reclaim: "Empty",
+  prepare: "ReleaseDeliveryRetained",
+  dispatchIntent: "ReleaseDeliveryRetained",
+  recordSpawn: "ReleaseDeliveryRetained",
+  withdrawRefusal: "ReleaseDeliveryRetained",
+  unprepare: "ReleaseDeliveryRetained",
   settle: "ReleaseDeliverySettled",
   sweep: "ReleaseDeliverySwept",
 } as const;

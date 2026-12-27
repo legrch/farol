@@ -178,6 +178,8 @@ export async function startInstalledUpdateHelper(
     // The application records this actual handle before any helper program or
     // operation bytes are sent. Failure remains an observed, unknown launch.
     recordSpawn?(operation: InstalledUpdateOperation): Promise<void>;
+    // Retention and lease verification can outlive the recorded dispatch.
+    beforeRequest?(): Promise<void>;
   }> = {},
 ): Promise<InstalledUpdateLaunch> {
   assertInput(input);
@@ -234,6 +236,9 @@ export async function startInstalledUpdateHelper(
   // Pin the request before asynchronous preflight; later caller mutation cannot
   // change either the bytes sent or the identity expected in the acknowledgment.
   const fields: InstalledUpdateFields = {
+    ...(input.stagedIdentity
+      ? { stagedIdentity: { ...input.stagedIdentity } }
+      : {}),
     ...(input.relaunchPresentation !== undefined
       ? { relaunchPresentation: input.relaunchPresentation }
       : {}),
@@ -687,7 +692,12 @@ export async function startInstalledUpdateHelper(
   };
   child.once("spawn", () => {
     spawned = true;
-    if (!options.recordSpawn && !lease && !options.lifetime) {
+    if (
+      !options.recordSpawn &&
+      !options.beforeRequest &&
+      !lease &&
+      !options.lifetime
+    ) {
       sendRequest();
       return;
     }
@@ -724,6 +734,14 @@ export async function startInstalledUpdateHelper(
           }
         } catch {
           unknown("promotion_lease_unconfirmed");
+          return;
+        }
+      }
+      if (options.beforeRequest) {
+        try {
+          await options.beforeRequest();
+        } catch {
+          unknown("spawn_record_failed");
           return;
         }
       }
@@ -770,7 +788,41 @@ export async function publishInstalledOperationBinding(
   installLocation: InstalledAppLocation,
   beforeEffect: () => void = () => undefined,
 ): Promise<void> {
-  const bytes = installedSlotBindingBytes(operation, installLocation);
+  return withOperationDirectory(go, operation, installLocation, beforeEffect);
+}
+
+export async function placeVerifiedUpdate(
+  go: InstalledGoSlotBindingHelper,
+  operation: InstalledBoundOperation,
+  installLocation: InstalledAppLocation,
+  beforeEffect: () => void,
+  source: string,
+  record: string,
+): Promise<void> {
+  const name = path.basename(path.dirname(source));
+  if (
+    path.basename(source) !== "Farol.app" ||
+    !/^farol-update-verify-[a-zA-Z0-9]{6}$/u.test(name) ||
+    !sha.test(record)
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return withOperationDirectory(go, operation, installLocation, beforeEffect, {
+    name,
+    record,
+  });
+}
+
+async function withOperationDirectory(
+  go: InstalledGoSlotBindingHelper,
+  operation: InstalledBoundOperation,
+  installLocation: InstalledAppLocation,
+  beforeEffect: () => void,
+  placement?: Readonly<{ name: string; record: string }>,
+): Promise<void> {
+  const binding = installedSlotBindingBytes(operation, installLocation);
+  const bytes = placement
+    ? Buffer.concat([Buffer.from(placement.name + "\n", "ascii"), binding])
+    : binding;
   const home = os.userInfo();
   if (
     home.uid !== process.geteuid?.() ||
@@ -826,92 +878,268 @@ export async function publishInstalledOperationBinding(
       )
         throw new Error("UPDATE_SLOT_BINDING_CHANGED");
     };
-    // The attested Go publisher is the only one; a failed attestation or
-    // execution refuses and never reaches a Python helper.
-    const executable = await go.qualify();
-    if (
-      !path.isAbsolute(executable) ||
-      path.normalize(executable) !== executable ||
-      !sha.test(go.buildId)
-    )
-      throw new Error("UPDATE_SLOT_BINDING_INVALID");
-    await recheck();
-    beforeEffect();
-    // Inherit only the pinned operation directory; all writes occur relative to fd4.
-    const child = spawn(
-      executable,
-      ["publish-installed-slot-binding", "--build-id", go.buildId],
-      {
-        cwd: "/",
-        env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
-        stdio: ["pipe", "pipe", "pipe", "pipe", fd.fd],
-      },
+    await runSlotCommand(
+      go,
+      fd,
+      bytes,
+      beforeEffect,
+      recheck,
+      placement
+        ? { kind: "place", record: placement.record }
+        : { kind: "bind" },
     );
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let failure: unknown;
-    let outputBytes = 0;
-    const closed = new Promise<{
-      code: number | null;
-      signal: NodeJS.Signals | null;
-    }>((resolve) => {
-      child.once("close", (code, signal) => resolve({ code, signal }));
-    });
-    let stopRequested = false;
-    const stop = (error: unknown) => {
-      failure ??= error;
-      if (stopRequested) return;
-      stopRequested = true;
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        /* retain original close */
-      }
-    };
-    child.once("error", stop);
-    for (const stream of [
-      child.stdin,
-      child.stdout,
-      child.stderr,
-      child.stdio[3],
-    ])
-      stream?.on("error", stop);
-    for (const [stream, chunks] of [
-      [child.stdout, stdout],
-      [child.stderr, stderr],
-    ] as const)
-      stream?.on("data", (chunk: Buffer) => {
-        outputBytes += chunk.length;
-        if (outputBytes > 4096)
-          stop(new Error("UPDATE_SLOT_BINDING_UNCONFIRMED"));
-        else chunks.push(chunk);
-      });
-    const deadline = setTimeout(
-      () => stop(new Error("UPDATE_SLOT_BINDING_UNCONFIRMED")),
-      5000,
-    );
-    try {
-      beforeEffect();
-      child.stdin!.end();
-      (child.stdio[3] as Writable).end(bytes);
-    } catch (error) {
-      stop(error);
-    }
-    // A timeout/kill request never substitutes for this exact child's terminal proof.
-    const result = await closed.finally(() => clearTimeout(deadline));
-    if (
-      failure ||
-      result.code !== 0 ||
-      result.signal !== null ||
-      Buffer.concat(stderr).length !== 0 ||
-      Buffer.concat(stdout).toString() !== "SLOT_BINDING_OK\n"
-    )
-      throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
-    if ((await go.qualify()) !== executable)
-      throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
-    await recheck();
-    beforeEffect();
   } finally {
     await fd.close();
   }
+}
+
+// The supervisor must retain the original descriptor from creation until close.
+export async function discardVerifiedExtraction(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  directory: string,
+  handle: string,
+): Promise<void> {
+  const name = path.basename(directory);
+  if (
+    !/^farol-update-verify-[a-zA-Z0-9]{6}$/u.test(name) ||
+    !path.isAbsolute(handle)
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from(name + "\n" + handle),
+    () => undefined,
+    async () => undefined,
+    { kind: "clean" },
+  );
+}
+
+// The caller retains the original download directory descriptor until return.
+export async function retireLocalDownload(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  directory: string,
+  digest: string,
+): Promise<void> {
+  const name = path.basename(directory);
+  if (!/^download-[a-f0-9]{32}$/u.test(name) || !sha.test(digest))
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from(name + "\n" + digest),
+    () => undefined,
+    async () => undefined,
+    { kind: "retire" },
+  );
+}
+
+// Settle the same held download only for the exact published ready record.
+export async function settleLocalDownload(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  directory: string,
+  digest: string,
+  readyDigest: string,
+): Promise<void> {
+  const name = path.basename(directory);
+  if (
+    !/^download-[a-f0-9]{32}$/u.test(name) ||
+    !sha.test(digest) ||
+    !sha.test(readyDigest)
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from(name + "\n" + digest),
+    () => undefined,
+    async () => undefined,
+    { kind: "settle", record: readyDigest },
+  );
+}
+
+export async function retireInterruptedDownload(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  pending: string,
+  receipt: string,
+): Promise<void> {
+  if (!sha.test(pending) || !sha.test(receipt))
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from([pending, receipt].join("\n")),
+    () => undefined,
+    async () => undefined,
+    { kind: "interrupted" },
+  );
+}
+
+// Publish a temporary local record through the held updates directory.
+export async function publishLocalRecord(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  temporary: string,
+  digest: string,
+  pending: string,
+  previous: string,
+): Promise<void> {
+  const match = /^(ready|download-pending)\.json\.[a-f0-9]{24}$/u.exec(
+    temporary,
+  );
+  if (
+    !match ||
+    !sha.test(digest) ||
+    !(pending === "-" || sha.test(pending)) ||
+    !(previous === "-" || sha.test(previous)) ||
+    (match[1] === "download-pending" &&
+      (pending !== "-" || previous !== "-")) ||
+    (match[1] === "ready" && !sha.test(pending))
+  )
+    throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  return runSlotCommand(
+    go,
+    fd,
+    Buffer.from([temporary, digest, pending, previous].join("\n")),
+    () => undefined,
+    async () => undefined,
+    { kind: "publish" },
+  );
+}
+
+async function runSlotCommand(
+  go: InstalledGoSlotBindingHelper,
+  fd: Readonly<{ fd: number }>,
+  bytes: Buffer,
+  beforeEffect: () => void,
+  recheck: () => Promise<void>,
+  command: Readonly<
+    | { kind: "bind" | "clean" | "retire" | "publish" | "interrupted" }
+    | { kind: "place" | "settle"; record: string }
+  >,
+): Promise<void> {
+  const executable = await go.qualify();
+  if (
+    !path.isAbsolute(executable) ||
+    path.normalize(executable) !== executable ||
+    !sha.test(go.buildId)
+  )
+    throw new Error("UPDATE_SLOT_BINDING_INVALID");
+  await recheck();
+  beforeEffect();
+  // Pass the original directory on fd4 for the command's ownership check.
+  const child = spawn(
+    executable,
+    command.kind === "interrupted"
+      ? ["retire-interrupted-download", "--build-id", go.buildId]
+      : command.kind === "publish"
+        ? ["publish-local-record", "--build-id", go.buildId]
+        : command.kind === "settle"
+          ? [
+              "settle-local-download",
+              "--build-id",
+              go.buildId,
+              "--ready-sha256",
+              command.record,
+            ]
+          : command.kind === "retire"
+            ? ["retire-local-download", "--build-id", go.buildId]
+            : command.kind === "clean"
+              ? ["discard-verified-extraction", "--build-id", go.buildId]
+              : command.kind === "place"
+                ? [
+                    "place-verified-update",
+                    "--build-id",
+                    go.buildId,
+                    "--ready-sha256",
+                    command.record,
+                  ]
+                : ["publish-installed-slot-binding", "--build-id", go.buildId],
+    {
+      cwd: "/",
+      env: { LANG: "C.UTF-8", PATH: "/usr/bin:/bin" },
+      stdio: ["pipe", "pipe", "pipe", "pipe", fd.fd],
+    },
+  );
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  let failure: unknown;
+  let outputBytes = 0;
+  const closed = new Promise<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+  }>((resolve) => {
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  let stopRequested = false;
+  const stop = (error: unknown) => {
+    failure ??= error;
+    if (stopRequested) return;
+    stopRequested = true;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* retain original close */
+    }
+  };
+  child.once("error", stop);
+  for (const stream of [
+    child.stdin,
+    child.stdout,
+    child.stderr,
+    child.stdio[3],
+  ])
+    stream?.on("error", stop);
+  for (const [stream, chunks] of [
+    [child.stdout, stdout],
+    [child.stderr, stderr],
+  ] as const)
+    stream?.on("data", (chunk: Buffer) => {
+      outputBytes += chunk.length;
+      if (outputBytes > 4096)
+        stop(new Error("UPDATE_SLOT_BINDING_UNCONFIRMED"));
+      else chunks.push(chunk);
+    });
+  const deadline = setTimeout(
+    () => stop(new Error("UPDATE_SLOT_BINDING_UNCONFIRMED")),
+    command.kind !== "bind" ? 605000 : 5000,
+  );
+  try {
+    beforeEffect();
+    child.stdin!.end();
+    (child.stdio[3] as Writable).end(bytes);
+  } catch (error) {
+    stop(error);
+  }
+  // A timeout/kill request never substitutes for this exact child's terminal proof.
+  const result = await closed.finally(() => clearTimeout(deadline));
+  if (
+    failure ||
+    result.code !== 0 ||
+    result.signal !== null ||
+    Buffer.concat(stderr).length !== 0 ||
+    Buffer.concat(stdout).toString() !==
+      (command.kind === "interrupted"
+        ? "INTERRUPTED_DOWNLOAD_RETIRED\n"
+        : command.kind === "publish"
+          ? "LOCAL_RECORD_PUBLISHED\n"
+          : command.kind === "settle"
+            ? "DOWNLOAD_SETTLED\n"
+            : command.kind === "retire"
+              ? "DOWNLOAD_RETIRED\n"
+              : command.kind === "clean"
+                ? "EXTRACTION_CLEARED\n"
+                : command.kind === "place"
+                  ? "UPDATE_PLACED\n"
+                  : "SLOT_BINDING_OK\n")
+  )
+    throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
+  if ((await go.qualify()) !== executable)
+    throw new Error("UPDATE_SLOT_BINDING_UNCONFIRMED");
+  await recheck();
+  beforeEffect();
 }

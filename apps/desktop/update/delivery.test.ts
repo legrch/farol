@@ -75,6 +75,11 @@ describe("the update that Go brings in", () => {
       discard: "ReleaseDeliveryHandle",
       verify: "ReleaseDeliveryPackage",
       reclaim: "ReleaseDeliveryPackage",
+      prepare: "ReleaseDeliveryPrepare",
+      dispatchIntent: "ReleaseDeliveryDispatchIntent",
+      recordSpawn: "ReleaseDeliveryRecordSpawn",
+      withdrawRefusal: "ReleaseDeliveryWithdrawRefusal",
+      unprepare: "ReleaseDeliveryUnprepare",
       settle: "ReleaseDeliverySettle",
       sweep: "ReleaseDeliverySweep",
     };
@@ -83,9 +88,14 @@ describe("the update that Go brings in", () => {
       done({ manifest, notes: "notes" }),
       done({ handle: "/h", downloadId: id }),
       done({ record: digest }),
-      done({ app: "/a" }),
       done({}),
       done({}),
+      done({}),
+      done({ record: digest }),
+      done({ record: digest }),
+      done({ record: digest }),
+      done({ record: digest }),
+      done({ record: digest }),
       done({ more: true, digest: false, kept: ["why"] }),
     ]);
     const delivery = over(served);
@@ -107,10 +117,61 @@ describe("the update that Go brings in", () => {
     const archive = { handle: "/h", downloadId: id, manifest };
     expect(await delivery.verify(archive)).toEqual({
       ok: true,
-      value: { app: "/a" },
+      value: {},
     });
     await delivery.discard("/h");
     await delivery.reclaim({ handle: "/h", manifest });
+    expect(
+      await delivery.prepare({
+        slot: start.slot,
+        version: start.version,
+        buildVersion: start.buildVersion,
+        buildId: start.buildId,
+        digest: start.source.digest,
+        operationId: id,
+        record: digest,
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
+      await delivery.dispatchIntent({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
+      await delivery.recordSpawn({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+        pid: "123",
+        processStart: "start",
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
+      await delivery.withdrawRefusal({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+        reason: "helper_spawn_failed",
+        status: "not_started",
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
+    expect(
+      await delivery.unprepare({
+        slot: start.slot,
+        version: start.version,
+        buildId: start.buildId,
+        operationId: id,
+        record: digest,
+      }),
+    ).toEqual({ ok: true, value: { record: digest } });
     expect(
       await delivery.sweep({ codexConfig: "/c", buildId: digest, digest }),
     ).toEqual({
@@ -127,6 +188,11 @@ describe("the update that Go brings in", () => {
         "verify",
         "discard",
         "reclaim",
+        "prepare",
+        "dispatchIntent",
+        "recordSpawn",
+        "withdrawRefusal",
+        "unprepare",
         "sweep",
       ]);
     for (const { body, operationId } of served.begun()) {
@@ -218,6 +284,50 @@ describe("the update that Go brings in", () => {
     expect(served.requests.at(-1)?.body).toMatchObject({ work: "w2" });
   });
 
+  it("distinguishes a refused Verify from a refusal to wait for it", async () => {
+    const busy = {
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as Outcome;
+    const archive = { handle: "/h", manifest };
+    const refusal = {
+      ok: false,
+      unknown: false,
+      code: "UPDATE_PREPARE_FAILED",
+      reason: "not_started",
+    };
+    for (const obstacle of [busy, new RequestNotSentError()]) {
+      const before = core([], Array<Answer>(5).fill(obstacle));
+      expect(await over(before).verify(archive)).toEqual(refusal);
+      expect(before.begun()).toHaveLength(5);
+      expect(before.requests).toHaveLength(5);
+      expect(new Set(before.begun().map((r) => r.operationId)).size).toBe(1);
+
+      // A wait can be repeated until a real answer or a lost transport.
+      const after = core([
+        ...Array<Answer>(5).fill(obstacle),
+        new BridgeError("unknown", "invalid_response"),
+      ]);
+      await expect(over(after).verify(archive)).rejects.toThrow(
+        "invalid_response",
+      );
+      expect(after.begun()).toHaveLength(1);
+      expect(after.requests).toHaveLength(7);
+    }
+    for (const obstacle of [
+      new RequestNotSentError("request_deadline_expired"),
+      { status: "refused", code: "update_delivery_busy" } as Outcome,
+      { status: "refused", code: "update_delivery_unavailable" } as Outcome,
+    ]) {
+      const before = core([], [obstacle]);
+      expect(await over(before).verify(archive)).toEqual(refusal);
+      expect(before.requests).toHaveLength(1);
+    }
+    const lost = core([], [new BridgeError("unknown", "response_timeout")]);
+    await expect(over(lost).verify(archive)).rejects.toThrow(BridgeError);
+    expect(lost.requests).toHaveLength(1);
+  });
+
   it("never begins twice after an answer was lost", async () => {
     const served = core([], [new BridgeError("unknown", "response_timeout")]);
     await expect(over(served).discard("/h")).rejects.toThrow(
@@ -233,6 +343,7 @@ describe("the update that Go brings in", () => {
       Array<Answer>(9).fill({ status: "refused", code: "x" } as Outcome),
     ],
     ["a result of another kind", [done({ app: 7 })]],
+    ["a legacy extraction path", [done({ app: "/verified/Farol.app" })]],
   ])("throws for %s", async (_name, waits) => {
     await expect(
       over(core(waits as Answer[])).verify({ handle: "/h", manifest }),

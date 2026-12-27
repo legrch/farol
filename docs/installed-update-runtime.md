@@ -29,9 +29,11 @@ retains its legacy selection. Native updater requests carry the closed
 The helper mutates and relaunches that same slot. Each modern operation has an
 immutable private `installed-updates/<operationId>/slot-binding.json` record,
 using `farol.installed-operation-slot/1`. Its canonical ASCII JSON bytes bind the
-operation ID, `installLocation`, and exact source/target build pair. Desktop
-publishes it through a pinned directory descriptor with atomic no-overwrite
-placement before durable preparation or helper dispatch. Every explicit-slot
+operation ID, `installLocation`, and exact source/target build pair. The engine
+creates a fresh private directory and publishes the binding through its held
+descriptor before recording preparation. Even a matching directory from an
+earlier attempt blocks allocation. The supervised local archive route uses
+the standalone Go publisher. Both use atomic no-overwrite placement. Every explicit-slot
 helper request verifies it before handoff, journal writes and mutation fences.
 Runtime journal/recovery/relaunch readback also verifies the exact slot binding.
 Missing, noncanonical, displaced, unsafe or differently bound records stay fenced
@@ -252,7 +254,7 @@ edits, changed grants, unknown connection outcomes and selected Codex routes
 continue to exclude automatic resume. Historical completion is not live proof;
 fresh readiness must be established. No Send or verification challenge is replayed.
 
-Electron's ASAR filesystem must not reinterpret release bytes. The desktop copy
+Electron's ASAR filesystem must not reinterpret release bytes. The supervised local archive copy
 port uses Electron's `original-fs`, and trusted verifier/readback subprocesses use
 `ELECTRON_RUN_AS_NODE=1` plus `ELECTRON_NO_ASAR=1`. The ordinary application keeps
 its normal filesystem semantics.
@@ -452,8 +454,7 @@ filename remains `update-archive.py` for package compatibility; it is executed
 directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
 helper is the attested Go `farol-backend` too: the runtime selects it with
-`selectUpdateHelper` (the same private execution image and adapter as slot-binding
-publication) and spawns `run-closed-release-helper` under a transferred promotion lease
+`selectUpdateHelper` from the verified execution image and spawns `run-closed-release-helper` under a transferred promotion lease
 or `run-live-release-helper` otherwise. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
@@ -504,16 +505,57 @@ within the updater lifetime, preventing rejected checks from accumulating large
 archives. A substituted entry stays untouched. Unknown cleanup preserves the
 intent and blocks another download.
 
-The ready record is committed before retention disposes the extraction, so a
-crash at that boundary still identifies the exact archive. Before copying an
-app for Restart, the same record durably names a preparation operation. Startup
-can reclaim that unfinished copy only while the installed source still matches,
-no helper/journal exists, and the private operation directory contains only
-staged.app. It then physically re-verifies the retained archive. Dispatch is a
-separate durable transition; an uncertain dispatch is never treated as preparation.
+The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
+
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+
+Desktop captures the private execution image before preparation. A failure at
+that step cannot leave a dispatch record waiting for a helper that never ran.
+
+Live cancellation requires the whole saved identity. Startup accepts another
+device number when the inode and birth time agree, because macOS may number the
+same disk anew at a boot. A preparation without a saved identity can only be
+closed when its copy is absent; a present copy stays. Go clears children through the open bundle and checks the binding and remaining
+entries again after syncing the parent. A mismatch preserves the ready record
+for reconciliation. The final empty-directory removal relies on exclusive
+profile ownership because the name check and removal are separate calls.
+
+After the final browser check, the desktop sends `dispatchIntent` with the
+operation ID and the digest returned by preparation. Under the profile lock
+the engine checks both builds, the binding, the staged directory and the
+absence of a journal or restore. It changes the preparation to an operation
+and returns the digest of that record. This transition starts no process.
+
+Desktop checks that digest after helper selection. On the engine route,
+two recordSpawn calls under the update lock record the original PID and
+then its observed start time. Each requires the previous digest, binding
+and staged directory identity. Desktop checks the last digest again after
+helper retention and lease verification, just before sending any bytes. These checks rely on exclusive profile ownership.
+They cannot make two filesystem calls atomic against a separate writer.
+A failed spawn record prevents the request from being sent. The apply request
+carries the prepared device, inode and birth time. The helper checks the
+directory before its first journal write and again before exchange.
+
+After a confirmed launch refusal, Desktop sends `withdrawRefusal` with the
+last acknowledged record digest, operation ID, status and reason. The engine
+checks the refusal record, original installation and staged directory under
+the update lock. Only an exited helper with a recorded start time may leave a
+log. A no-process refusal requires an untouched directory. The engine records
+preparation before reclaiming the witnessed copy. Losing the response keeps
+the operation blocked until recovery.
+
+The supervised importer records the verified bundle identity before calling
+the attested Go command `place-verified-update`. Under the profile claim the
+command checks the ready digest, binding, extraction lease and bundle, then
+moves only the bundle between held directories without replacing a target.
+It checks the contents again after the move. A conflict or missing reply
+blocks dispatch and preserves evidence. Recovery can clear an absent copy,
+but an existing copy requires the original durable identity even at startup.
+A helper that provably never started leaves a preparation, not a dispatch, so
+the next start can end it without waiting for a reboot.
 
 A ready update keeps only its archive during Later. Successful verification
-extractions are released after retention, cold verification and copying into the
+extractions are released after retention, cold verification and staging in the
 helper's operation directory. Explicit Restart re-verifies that same archive.
 Unconfirmed extraction cleanup creates a durable obligation and blocks another
 verification or helper. At most two abandoned verification directories may be
@@ -600,9 +642,9 @@ Anything else stays, with one line in the log: another file, a missing one, one 
 cannot be read. Such an image is measured again at every start. A `.DS_Store` file is
 allowed beside `Farol.app` in a capture, where the digest does not reach, and nowhere
 else. That keeps for good what the updater itself refused after the exchange: its
-`failed.app` does not have the target's content. A copy into `staged.app` that was stopped has no journal,
-so it was never removed here: the desktop removes it with the preparation that it
-belongs to. An image with more
+`failed.app` does not have the target's content. An interrupted preparation has no journal.
+The engine reconciles it separately, using the binding and the recorded
+identity of the staged application when present. An image with more
 than 10,000 entries stays too. All of this is asked for each image again, right before
 it is taken away. A start that finds nothing to remove lists no processes and measures
 nothing.
@@ -922,8 +964,8 @@ settlement, from the same report; and only then the existing
 
 The desktop reads no record for this. It gives the slot and the build that runs,
 and, when the engine asks, the accepted source, and shows the answer. Behind a closed
-app there is no engine: the supervised route settles an unfinished copy or an ended
-operation itself, never the marker.
+app the standalone supervisor leaves a present staged bundle for engine
+recovery. It cannot remove a copy or settle the cleanup marker itself.
 
 **A restart that did not begin.** `ready.json` names an operation, and the helper it
 names has ended, the source is in the slot, and the operation's folder holds neither
@@ -1026,9 +1068,9 @@ the generic recovery-unavailable or staging code.
 
 **Interrupted download.** A download intent records a producer (pid and process
 start) and a phase, `downloading` and then `verifying` once the native verifier
-may run. At startup, with no ready record, an intent whose producer has
-provably ended has its stage directory removed, identity-bound, in either
-phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
+may run. At startup, with no ready record or beside the plain offer of another
+download (see below), an intent whose producer has provably ended has its stage
+directory removed, identity-bound, in either phase. A `verifying` stage may hold verifier extractions, so the reclaim runs
 first and its report is bound to the directory that is then removed. The
 report lists every staging parent it scanned with the identity it captured,
 besides those it kept or skipped. The stage is removed only if the root was
@@ -1068,6 +1110,56 @@ with its intent for the next ordinary start. The one window left is between the 
 removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.
+
+**A retirement or an exchange that was cut off.** A record is retired by moving it to
+a private name, checking it there and only then removing it. The private name says
+which record it was: `.retiring-record-download-pending-<id>`,
+`.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
+where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
+`.retiring-interrupted` for the intent of an interrupted download, and
+`.ready-exchange` while one offer replaces another. Every command refuses with
+`UPDATE_RECOVERY_UNAVAILABLE` while any of these names is there. The claim of the
+profile is an exclusive lock, so a name found under a new claim was left by a process
+that ended. Only the startup settlement of the engine then recovers it, before its
+fence check. It never assumes that the step completed. It restores the state before
+the step, and the ordinary settlement decides again:
+
+| What is there                                         | What the start does first                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| a private name                                        | moves the record back to the name it came from              |
+| `.retiring-interrupted` with a download intent        | moves it back to `download-pending.json`                    |
+| `.ready-exchange` new, `ready.json` the earlier offer | retires the exchange file; the earlier offer stays as it is |
+| `.ready-exchange` earlier, `ready.json` the new offer | retires the exchange file; the new offer stays as it is     |
+
+The two states of an exchange are told apart by the download ID of the pending
+`verifying` intent and by both offers. A move never replaces a file, and the folder is
+synced after it. If the recovery is cut off as well, the next start continues it.
+
+Everything else stays fenced and untouched: more than one of these names, a name
+without a known origin (older builds wrote `.retiring-record-<id>`), an occupied
+origin, a file that is not a private regular file of this user with one link, and an
+exchange in any other state. The route without an engine and the supervised
+controller recover none of these names.
+
+**An offer beside an unfinished replacement.** Only the supervised controller
+downloads while an offer is there: the updater of the window refuses a download
+as long as it has an offer or an unresolved recovery. If the controller ends before
+it publishes the new offer, the earlier `ready.json` is left beside the intent of
+another download. The startup settlement of the engine ends that download by the
+proofs above, in every phase, records it in `last-interrupted-download.json`, and
+offers the earlier update again. It does so only if:
+
+- the earlier record is a plain offer: no operation, preparation or helper, an
+  archive that was not given up, and a handle in the folder of the download it names;
+- the intent names a folder, with another download ID than the offer; and
+- there is no `restore-pending.json`.
+
+The intent is retired only while `ready.json` still has the content that was
+admitted. The folder and the record of the earlier offer are not changed, and no
+download is repeated. Otherwise both records stay and the start reports
+`UPDATE_STAGING_OUTCOME_UNKNOWN`, or the reason the stage was kept. The live
+`Reconcile` command still refuses beside any offer, and so does the route without
+an engine.
 
 **Installs that are already fenced.** The fix runs inside the new build, so an
 install that is already fenced by an older build cannot receive it through the

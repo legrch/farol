@@ -95,6 +95,8 @@ func (w *world) CleanUp(context.Context, string) lease.Report {
 
 type unpacked struct{ client.PackageExtraction }
 
+func (unpacked) SameBundle() bool { return true }
+
 func (unpacked) Remove() error { return nil }
 
 // machine is a disk and a process table that say yes. No record is there.
@@ -108,9 +110,16 @@ func (machine) Offer(string, delivery.Ready) (string, error)   { return digest, 
 func (machine) Publisher(string) installdomain.SignedRecords {
 	return installdomain.SignedRecords{}
 }
-func (machine) Offered(string) bool                              { return false }
-func (machine) Fence(string, string) error                       { return nil }
-func (machine) NoRoom(error) bool                                { return false }
+func (machine) Offered(string) bool                        { return false }
+func (machine) Fence(string, string) error                 { return nil }
+func (machine) NoRoom(error) bool                          { return false }
+func (m machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
+func (m machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOwner, error) {
+	return m, nil
+}
+func (machine) Current(*lease.Place) bool { return true }
+func (machine) Release()                  {}
+
 func (machine) Make(string, string) (delivery.Identity, error)   { return delivery.Identity{}, nil }
 func (machine) Look(string, string) (*repo.DeliveryFound, error) { return nil, nil }
 func (machine) Drop(string, string) error                        { return nil }
@@ -299,3 +308,6 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 		close(release)
 	})
 }
+
+func (machine) PendingRecord(string) (*delivery.Intent, string, error)      { return nil, "", nil }
+func (machine) SettlePair(string, string, string, repo.DeliveryOwner) error { return nil }
