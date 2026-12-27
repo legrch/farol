@@ -2,12 +2,12 @@
 // private pipe once and is then found in its own file and nowhere else.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService } from "../support/rules";
+import { profileParent } from "../support/settings";
 
 // An invented value in the shape of a key: no account accepts it.
 const MARKER = "fixture-runtime-key-marker-0000000000";
@@ -38,7 +38,7 @@ async function files(directory: string): Promise<Map<string, string>> {
 describe("the connector key over the real core", () => {
   it("is kept in its file and written nowhere else", async () => {
     const base = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-key-switch-")),
+      await fs.mkdtemp(path.join(profileParent(), "farol-key-switch-")),
     );
     roots.push(base);
     const state = path.join(base, "farol-state");

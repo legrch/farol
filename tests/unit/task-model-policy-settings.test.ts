@@ -1,11 +1,11 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";
+import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -15,7 +15,7 @@ afterEach(async () => {
 
 async function fixture(resolve?: TaskModelPolicyResolver) {
   const root = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-task-model-settings-"),
+    path.join(profileParent(), "farol-task-model-settings-"),
   );
   roots.push(root);
   const store = new ProductSettingsStore({ root: path.join(root, "state") });

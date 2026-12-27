@@ -73,7 +73,7 @@ export function assertFreshReady(
     "FRESH_START_GLOBALLY_LIMITED",
   );
   assert.match(command, /--startup-mode fresh(?:\s|$)/u);
-  assert.match(command, /--settings-mutations(?:\s|$)/u);
+  assert.match(command, /--state-directory(?:\s|$)/u);
   assert.doesNotMatch(
     command,
     /--startup-mode recovery|--previous-host-drain-confirmed/u,

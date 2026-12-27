@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import {
   runGitShellJourney,
@@ -9,6 +8,7 @@ import {
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import { ownerSettingsComputerApproval } from "../support/approval";
+import { profileParent } from "../support/settings.ts";
 
 describe("package Git witness original admission evidence", () => {
   for (const [status, code, state] of [
@@ -25,7 +25,7 @@ describe("package Git witness original admission evidence", () => {
   ] as const) {
     it(`retains ${status} before throwing and never replays or observes an absent handle`, async () => {
       const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-git-witness-contract-"),
+        path.join(profileParent(), "farol-git-witness-contract-"),
       );
       const home = path.join(root, "home");
       const repository = path.join(home, "code", "fixture");
@@ -87,7 +87,9 @@ describe("package Git witness original admission evidence", () => {
 
 // Real disposable Settings persistence; injected listing/publishing, no native command or provider.
 it("verifies both admitted scopes against fresh generations", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-git-scopes-"));
+  const root = await fs.mkdtemp(
+    path.join(profileParent(), "farol-git-scopes-"),
+  );
   try {
     const configuration = new ProductConfigurationService(
       new ProductSettingsStore({ root }),

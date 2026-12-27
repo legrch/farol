@@ -6,7 +6,6 @@ import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
 import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -24,7 +23,7 @@ import {
   RuledConfigurationService as ProductConfigurationService,
 } from "../support/rules";
 import type { SetupSignIn } from "../../apps/desktop/configuration/input";
-import { writeSettings } from "../support/settings";
+import { writeSettings, profileParent } from "../support/settings";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -367,7 +366,7 @@ async function stateRoot(): Promise<string> {
   // Resolved, as the desktop's own state root is: the reading before the core
   // accepts no other spelling.
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-product-settings-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-product-settings-")),
   );
   roots.push(root);
   return path.join(root, "state");
@@ -389,7 +388,7 @@ let setupEngine: ReturnType<typeof buildEngine>;
 let setupEngineRoot: string;
 beforeAll(async () => {
   setupEngineRoot = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-setup-build-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-setup-build-")),
   );
   setupEngine = buildEngine(setupEngineRoot, setupBuild);
 }, 300_000);
@@ -709,7 +708,7 @@ describe("legacy live-only attachment capture at launch", () => {
     options: { missingWorkspace?: boolean; shell?: boolean } = {},
   ) {
     const workspaceRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-legacy-workspace-")),
+      await fs.mkdtemp(path.join(profileParent(), "farol-legacy-workspace-")),
     );
     roots.push(workspaceRoot);
     const measured = await fs.lstat(workspaceRoot, { bigint: true });
@@ -748,7 +747,7 @@ describe("legacy live-only attachment capture at launch", () => {
     const identities = new Map([[workspaceId, rootIdentity]]);
     if (options.shell) {
       const secondRoot = await fs.realpath(
-        await fs.mkdtemp(path.join(os.tmpdir(), "farol-legacy-second-")),
+        await fs.mkdtemp(path.join(profileParent(), "farol-legacy-second-")),
       );
       roots.push(secondRoot);
       const secondMeasured = await fs.lstat(secondRoot, { bigint: true });

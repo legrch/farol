@@ -1,14 +1,44 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import type { Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "./client.ts";
 import { parseJSON } from "./frame.ts";
-import type { ProfileLaunchBinding } from "./profile.ts";
 import {
   validate,
   type CoreRetirementAcknowledged,
   type CoreTerminalObservation,
 } from "./wire.ts";
+
+// The profile a record is for, as the one-shot's flags name it.
+export type ProfileBinding = Readonly<{
+  profileId: string;
+  root: string;
+  device: string;
+  inode: string;
+}>;
+
+// The binding of the profile an engine opened below its state directory, or none
+// where that cannot be seen.
+export function profileBinding(
+  stateDirectory: string,
+  profileId: string,
+): ProfileBinding | undefined {
+  const root = path.join(stateDirectory, "go-core");
+  try {
+    const stat = fs.lstatSync(root, { bigint: true });
+    if (!stat.isDirectory()) return undefined;
+    return Object.freeze({
+      profileId,
+      root,
+      device: String(stat.dev),
+      inode: String(stat.ino),
+    });
+  } catch {
+    return undefined;
+  }
+}
 
 // The one reply is exactly one LF-terminated strict UTF-8 line carrying the
 // expected acknowledgement. Anything else throws.
@@ -33,7 +63,7 @@ function verifyReply(reply: Buffer, expected: CoreRetirementAcknowledged) {
 // that has neither failed nor been killed, and otherwise gets none.
 export function recordTerminal(
   executable: string,
-  profile: ProfileLaunchBinding,
+  profile: ProfileBinding,
   observation: CoreTerminalObservation,
   expected: CoreRetirementAcknowledged,
 ): Promise<void> {

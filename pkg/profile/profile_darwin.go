@@ -33,3 +33,12 @@ func (Native) PhysicalPath(fd int) (string, error) {
 	}
 	return "", Fail(Unavailable)
 }
+
+// flush also empties the cache of the disk, which fsync does not do here. A
+// volume that cannot is synced as far as it goes.
+func flush(fd int) error {
+	if _, err := unix.FcntlInt(uintptr(fd), unix.F_FULLFSYNC, 0); err == nil {
+		return nil
+	}
+	return unix.Fsync(fd)
+}

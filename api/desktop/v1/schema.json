@@ -259,6 +259,10 @@
         },
         "maxFrameBytes": {
           "type": "uint32"
+        },
+        "profileMutations": {
+          "type": "boolean",
+          "optional": true
         }
       }
     },

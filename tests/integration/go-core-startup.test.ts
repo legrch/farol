@@ -22,6 +22,7 @@ import {
   approving,
   OwnerConfigurationService,
   tellCore,
+  writeSettings,
 } from "../support/settings";
 import { previewForIntent } from "../support/read-intent";
 
@@ -409,6 +410,70 @@ it("cleans a post-connect startup abort without publishing a retirement", async 
   expect(fs.readdirSync(chatRoot).sort()).toEqual(before);
   cleanupConfirmed = true;
 });
+
+it("opens, as the desktop does, a profile the engine made for the saved Computer", async () => {
+  cleanupConfirmed = false;
+  const stateRoot = path.join(root, "saved-state");
+  const home = path.join(root, "saved-home");
+  fs.mkdirSync(stateRoot, { mode: 0o700 });
+  fs.mkdirSync(home, { mode: 0o700 });
+  const configuration = settingsOwner(stateRoot, home);
+  await configuration.initialize();
+  const shown = configuration.snapshot();
+  if (shown.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
+  const settings = shown.settings;
+  const saved = settings.computer.computerId;
+  writeSettings(stateRoot, settings);
+  // A hosted start that names no Computer; its input ends at once.
+  execFileSync(
+    path.join(artifactRoot, "farol-backend"),
+    [
+      "serve",
+      "--state-directory",
+      stateRoot,
+      "--owner",
+      "owner-desktop",
+      "--home",
+      home,
+      "--host-lifetime",
+      "earlier-host",
+      "--child-launch",
+      "earlier-child",
+    ],
+    { input: "", timeout: 30_000 },
+  );
+  const stored = (...names: string[]) =>
+    fs.readFileSync(path.join(stateRoot, "go-core", ...names), "utf8");
+  expect(JSON.parse(stored("profile.json")).computerId).toBe(saved);
+  expect(stored("computer", "computer-access.json")).toContain(saved);
+  const forbidden = async (): Promise<never> => {
+    throw new Error("PROVIDER_FORBIDDEN");
+  };
+  // The earlier start retired nothing, so the desktop takes a fresh session.
+  const host = await startDesktopGoCore({
+    previousHostDrainConfirmed: false,
+    startupPurpose: "fresh",
+    compiledArtifact: artifact,
+    build,
+    artifactRoot,
+    stateRoot,
+    home,
+    settings: () => settings,
+    browser: () => ({
+      driver: {
+        prepare: forbidden,
+        verifySend: forbidden,
+        send: forbidden,
+        observe: forbidden,
+        cancel: forbidden,
+        dispose: forbidden,
+      },
+      withdraw: () => undefined,
+    }),
+  });
+  await host.close();
+  cleanupConfirmed = true;
+}, 40000);
 
 it("saves Go pending before one native edit and reopens to exact Go result ACK", async () => {
   cleanupConfirmed = false;

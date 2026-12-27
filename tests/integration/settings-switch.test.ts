@@ -2,7 +2,6 @@
 // what each side does at a first run, between two callers, over a file it
 // cannot read, without a core, and beside an installed update.
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -18,6 +17,7 @@ import {
   releasePromotionLease,
 } from "../../apps/desktop/update/lease";
 import {
+  goCoreExecutable,
   RuledConfigurationService,
   startSettingsCore,
   stopSettingsCore,
@@ -25,8 +25,10 @@ import {
 import { openAdmission, openAuthority } from "../support/desktop-admission";
 import {
   approving,
+  openSettingsCore,
   OwnerConfigurationService,
   tellCore,
+  profileParent,
 } from "../support/settings";
 
 const roots: string[] = [];
@@ -39,7 +41,7 @@ afterEach(async () => {
 
 async function directory(): Promise<string> {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-switch-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-switch-")),
   );
   roots.push(root);
   return root;
@@ -533,4 +535,24 @@ describe("a guarded edit and an installed update", () => {
       await stopSettingsCore(core);
     }
   });
+});
+
+it("starts no core over one whose end is not confirmed", async () => {
+  const input = {
+    executable: goCoreExecutable(),
+    stateDirectory: await directory(),
+  };
+  const first = await openSettingsCore(input);
+  const end = first.client.close.bind(first.client);
+  first.client.close = () =>
+    Promise.reject(new BridgeError("unknown", "backend_cleanup_unconfirmed"));
+  try {
+    for (let start = 0; start < 2; start++)
+      await expect(openSettingsCore(input)).rejects.toMatchObject({
+        code: "backend_cleanup_unconfirmed",
+      });
+    await expect(fs.stat(first.profileRoot)).resolves.toBeDefined();
+  } finally {
+    await end();
+  }
 });

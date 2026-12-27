@@ -64,17 +64,21 @@ func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 		{"--codex-read-host", "codex"},
 		{"--codex-read-temp", "/app/tmp"},
 		{"--codex-read-host=", "--codex-read-temp="},
-		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp"}, // No native profile.
-		{"--profile-root=/not-opened", "--codex-read-host=other", "--codex-read-temp=/app/tmp"},
-		{"--profile-root=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/"},
-		{"--profile-root=/not-opened", "--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
-		{"--profile-root=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
+		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp"}, // No state directory.
+		{"--state-directory=/not-opened", "--codex-read-host=other", "--codex-read-temp=/app/tmp"},
+		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/"},
+		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
+		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
 		{"--codex-read-host"},
 		{"--codex-read-unknown=codex"},
 		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "unexpected"},
 	} {
 		var diagnostics, output bytes.Buffer
-		status := boot.Run(append([]string{"serve", "--profile=controlled"}, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
+		command := []string{"serve", "--profile=controlled"}
+		if strings.HasPrefix(args[0], "--state-directory") {
+			command = command[:1]
+		}
+		status := boot.Run(append(command, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
 		if status != 2 || output.Len() != 0 || strings.Contains(diagnostics.String(), "farol backend:") {
 			t.Fatal("invalid launch reached serve", args, status, diagnostics.String())
 		}

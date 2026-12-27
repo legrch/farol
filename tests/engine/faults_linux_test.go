@@ -893,13 +893,12 @@ func (fx *fixture) published(t *testing.T) bool {
 }
 
 // desktop sets what the desktop would ask of the next engine of a profile whose
-// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
-// fresh session: create while no store is published and the profile holds no
-// more than is made on the way to one, and else open. It answers what else is
-// there.
+// first start did not finish: a fresh session. The engine creates while no store
+// is published and the profile holds no more than is made on the way to one
+// (neverServed, pkg/profile), and else opens. It answers what else is there.
 func (fx *fixture) desktop(t *testing.T) []string {
 	t.Helper()
-	fx.before, fx.mode = dirty, "open"
+	fx.before = dirty
 	if fx.published(t) {
 		return nil
 	}
@@ -922,17 +921,14 @@ func (fx *fixture) desktop(t *testing.T) []string {
 			}
 		}
 	}
-	if len(other) == 0 {
-		fx.mode = "create"
-	}
 	return other
 }
 
 // first is the command of a desktop whose engine never served. An interrupted
-// start that leaves what makes the desktop ask to open over no store fails.
+// start that leaves what makes the engine only open over no store fails.
 func (fx *fixture) first(t *testing.T) {
 	t.Helper()
 	if other := fx.desktop(t); len(other) != 0 {
-		t.Fatal("the desktop would ask to open over", other)
+		t.Fatal("the engine would open over", other)
 	}
 }

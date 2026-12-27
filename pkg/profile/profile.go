@@ -1,7 +1,8 @@
 // Package profile qualifies ONE already selected physical profile root: an
 // exact, descriptor-anchored chain of directories whose fixed computer, chat and
-// task children are distinct, private and unchanged. It opens no state files and
-// creates, chmods, repairs or restores nothing.
+// task children are distinct, private and unchanged. Qualification opens no state
+// files and creates, chmods, repairs or restores nothing. Open is the one rule
+// that names, makes and opens the profile of a state directory.
 //
 // Testable qualification logic lives here so boot stays thin (owner decision of
 // 2026-11-29). Its consumers are boot, and Chat's command adapters

@@ -42,7 +42,7 @@ func TestDispatchAnswersAnUnownedArgumentWithTheUsageLine(t *testing.T) {
 		"no table": {command.Table{}, []string{"go", "x"}},
 	} {
 		diagnostics.Reset()
-		if code := Dispatch(refused.table, refused.args, untouched{}, untouched{}, &diagnostics); code != 2 || diagnostics.String() != "usage: farol serve --profile <id>\n" {
+		if code := Dispatch(refused.table, refused.args, untouched{}, untouched{}, &diagnostics); code != 2 || diagnostics.String() != "usage: farol serve --state-directory <path> --owner <id> --home <path>, or serve --profile <id>\n" {
 			t.Errorf("%s: code %d, diagnostics %q", name, code, diagnostics.String())
 		}
 	}

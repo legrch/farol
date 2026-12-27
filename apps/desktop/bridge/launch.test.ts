@@ -11,19 +11,13 @@ import {
   writeShellMetadata,
   type NativeCoreLaunch,
 } from "./launch.ts";
-import type { ProfileLaunchBinding } from "./profile.ts";
 
 function launch(fields: Partial<NativeCoreLaunch> = {}): NativeCoreLaunch {
   return {
-    profile: {
-      beforeSpawn: () => {
-        throw new Error("not used");
-      },
-      close: () => ({ state: "closed" }),
-    },
+    stateDirectory: "/private/state",
+    home: "/home",
     ownerId: "owner-1",
     computerId: "computer-1",
-    storeMode: "open",
     ...fields,
   };
 }
@@ -37,14 +31,6 @@ function refusal(action: () => void): string | undefined {
   }
   return undefined;
 }
-
-const binding = {
-  root: "/profile/root",
-  device: "12",
-  inode: "34",
-  home: "/home",
-  profileId: "profile",
-} as unknown as ProfileLaunchBinding;
 
 describe("copyNativeCodexReadLaunch", () => {
   it("returns nothing when the field is absent or undefined", () => {
@@ -144,60 +130,43 @@ describe("refuseInvalidNative", () => {
           launch({
             hostLifetimeId: "host",
             childLaunchId: "child",
-            settingsMutations: true,
           }),
         ),
       ),
     ).toBeUndefined();
   });
 
-  it("refuses unsafe identifiers, a half pair and a bad store mode", () => {
+  it("refuses unsafe identifiers, a half pair and a bad path", () => {
     for (const fields of [
       { ownerId: "-bad" },
       { computerId: "" },
       { hostLifetimeId: "host" },
       { childLaunchId: "child" },
       { hostLifetimeId: "host", childLaunchId: "/bad" },
-      { storeMode: "other" as unknown as "open" },
-      { settingsMutations: "yes" as unknown as boolean },
+      { stateDirectory: "state" },
+      { home: undefined as unknown as string },
     ])
       expect(refusal(() => refuseInvalidNative(launch(fields)))).toBe(code);
   });
 });
 
 describe("nativeArguments and startupArguments", () => {
-  it("binds the child to the profile and native identity in order", () => {
-    expect(nativeArguments(launch(), binding)).toEqual([
-      "--profile-root",
-      "/profile/root",
-      "--profile-device",
-      "12",
-      "--profile-inode",
-      "34",
+  it("names the state directory and native identity in order", () => {
+    expect(nativeArguments(launch())).toEqual([
+      "--state-directory",
+      "/private/state",
       "--owner",
       "owner-1",
       "--computer",
       "computer-1",
       "--home",
       "/home",
-      "--store-mode",
-      "open",
     ]);
     expect(
       nativeArguments(
         launch({ hostLifetimeId: "host", childLaunchId: "child" }),
-        binding,
       ).slice(-4),
     ).toEqual(["--host-lifetime", "host", "--child-launch", "child"]);
-  });
-
-  it("names the live task directory only when it is given", () => {
-    expect(
-      startupArguments(launch({ stateDirectory: "/profile/state" }), undefined),
-    ).toEqual(["--state-directory", "/profile/state"]);
-    expect(
-      startupArguments(launch({ settingsMutations: true }), undefined),
-    ).toEqual(["--settings-mutations"]);
   });
 
   it("adds optional flags only when they were requested", () => {
@@ -208,7 +177,6 @@ describe("nativeArguments and startupArguments", () => {
         launch({
           startupMode: "fresh",
           previousHostDrainConfirmed: true,
-          settingsMutations: true,
         }),
         { hostId: "codex", trustedTemp: "/tmp/codex" },
       ),
@@ -216,7 +184,6 @@ describe("nativeArguments and startupArguments", () => {
       "--startup-mode",
       "fresh",
       "--previous-host-drain-confirmed",
-      "--settings-mutations",
       "--codex-read-host",
       "codex",
       "--codex-read-temp",
@@ -227,7 +194,6 @@ describe("nativeArguments and startupArguments", () => {
 
 describe("copyShellMetadata", () => {
   const ready = {
-    settingsMutations: true,
     hostLifetimeId: "host",
     childLaunchId: "child",
   };
@@ -252,7 +218,6 @@ describe("copyShellMetadata", () => {
       { ...ready, shellMetadata: new Uint8Array() },
       { ...ready, shellMetadata: new Uint8Array(256 * 1024 + 1) },
       { ...ready, shellMetadata: "bytes" as unknown as Uint8Array },
-      { ...ready, settingsMutations: false, shellMetadata: new Uint8Array(1) },
       { shellMetadata: new Uint8Array(1) },
     ])
       expect(refusal(() => copyShellMetadata(launch(fields)))).toBe(code);

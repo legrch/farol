@@ -6,12 +6,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
-import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import {
+  spawnCore,
+  unstatedProfile,
+  type Client,
+} from "../../apps/desktop/bridge/client";
 import {
   changeAuthority,
   type AuthorityReply,
 } from "../../apps/desktop/bridge/authority";
+import { recordedComputerId } from "../../apps/desktop/bridge/storage";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
 import type {
   ComputerAuthorityChange,
@@ -48,11 +52,32 @@ export type SettingsCore = Readonly<{
 // names a parent of its own.
 export function profileParent(given?: string): string {
   if (given) return given;
-  if (process.platform !== "linux") return os.tmpdir();
+  if (process.platform !== "linux") return fs.realpathSync(os.tmpdir());
   const parent = path.resolve(import.meta.dirname, "../../_output/tmp");
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
   return parent;
 }
+
+// The Computer a start over this state directory names, as the desktop does:
+// the profile's, else the saved document's, else a new one.
+function computerOf(state: string): string {
+  const recorded = recordedComputerId(state);
+  if (recorded) return recorded;
+  try {
+    const saved = JSON.parse(
+      fs.readFileSync(path.join(state, "config.json"), "utf8"),
+    ) as { computer?: { computerId?: unknown } };
+    if (typeof saved.computer?.computerId === "string")
+      return saved.computer.computerId;
+  } catch {
+    // No document, or one the engine will refuse.
+  }
+  return randomUUID();
+}
+
+// The core running over each state directory. A state directory holds one
+// profile, so a new start ends the earlier one first.
+const running = new Map<string, () => Promise<void>>();
 
 export async function openSettingsCore(
   input: Readonly<{
@@ -61,8 +86,6 @@ export async function openSettingsCore(
     buildId?: string;
     computerId?: string;
     home?: string;
-    /** Where its disposable profile goes, in place of `profileParent`'s. */
-    parent?: string;
     /** Serves guarded edits, as a profile with mutation storage does. */
     mutations?: boolean;
     /** Leaves the core as it starts, for a desktop that pushes what it knows. */
@@ -70,38 +93,23 @@ export async function openSettingsCore(
   }>,
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
-  const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(profileParent(input.parent), "farol-profile-")),
-  );
-  for (const child of ["computer", "chat", "task"])
-    fs.mkdirSync(path.join(root, child), { mode: 0o700 });
-  if (input.mutations)
-    fs.mkdirSync(path.join(root, "computer", "mutations"), { mode: 0o700 });
-  const profileId = randomUUID();
-  const qualified = qualifyProfileLaunch({
-    profileId,
-    root,
-    home: fs.realpathSync(input.home ?? os.homedir()),
-  });
-  if (qualified.state !== "qualified") throw new Error(qualified.code);
+  const state = fs.realpathSync(input.stateDirectory);
+  await running.get(state)?.();
+  // The engine makes its profile there; closing removes it again.
+  const root = path.join(state, "go-core");
   const client = await spawnCore(
     input.executable,
-    profileId,
+    unstatedProfile,
     input.buildId ?? "development",
     15_000,
     {
-      profile: qualified.profile,
+      stateDirectory: state,
+      home: fs.realpathSync(input.home ?? os.homedir()),
       ownerId: "owner-desktop",
-      computerId: input.computerId ?? randomUUID(),
-      storeMode: "create",
-      stateDirectory: fs.realpathSync(input.stateDirectory),
+      computerId: input.computerId ?? computerOf(state),
       // Mutation storage is bound to one host and one child of it.
       ...(input.mutations
-        ? {
-            settingsMutations: true,
-            hostLifetimeId: randomUUID(),
-            childLaunchId: randomUUID(),
-          }
+        ? { hostLifetimeId: randomUUID(), childLaunchId: randomUUID() }
         : {}),
     },
   );
@@ -110,19 +118,20 @@ export async function openSettingsCore(
   const documents = new SettingsDocuments(client, (state) =>
     served.push(state),
   );
-  return {
-    client,
-    profileRoot: root,
-    served,
-    documents,
-    close: async () => {
+  let ended: Promise<void> | undefined;
+  const close = () =>
+    (ended ??= (async () => {
       // Closing ends the wait; a stop alone would sit out its deadline.
       const stopped = documents.stop().catch(() => undefined);
-      await client.close().catch(() => undefined);
+      // An engine that may still run keeps its profile and its place: no later
+      // start over this directory can take either.
+      await client.close();
       await stopped;
       fs.rmSync(root, { recursive: true, force: true });
-    },
-  };
+      running.delete(state);
+    })());
+  running.set(state, close);
+  return { client, profileRoot: root, served, documents, close };
 }
 
 /**

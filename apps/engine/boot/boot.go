@@ -15,6 +15,7 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
@@ -33,6 +34,11 @@ var BuildID = "development"
 
 func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
 	return serve(ctx, profileID, nil, in, out)
+}
+
+// refuse answers a handshake as the server of this build would, with a refusal.
+func refuse(in io.Reader, out io.Writer, code string) error {
+	return desktopserver.Refuse(in, out, BuildID, code)
 }
 
 func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
@@ -65,7 +71,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}
-		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})
+		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods, ProfileMutations: launch.Mutations()})
 		if err != nil {
 			return err
 		}
@@ -124,7 +130,7 @@ func commandTable() (command.Table, error) {
 		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
-		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
+		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Computer: settingsrepo.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
 	)
 }
 
@@ -154,7 +160,7 @@ func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Wri
 // decodeShellLaunch decodes the inherited Shell metadata against what the host
 // already fixed about this child.
 func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]) (*shellinfra.Config, error) {
-	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
+	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID,
 		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
 }
 

@@ -14,7 +14,7 @@ import { defaultSettings } from "../../src/apps/desktop/settings/rules";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-async function lost(release = () => undefined) {
+async function lost() {
   const child = Object.assign(new EventEmitter(), {
     pid: 123,
     exitCode: null,
@@ -54,7 +54,6 @@ async function lost(release = () => undefined) {
   const client = new Client(
     child as unknown as ChildProcessWithoutNullStreams,
     true,
-    release,
   );
   await client.handshake(
     {
@@ -94,17 +93,6 @@ it("is released once its exit was seen after all", async () => {
   await expect(core.discard()).resolves.toBeUndefined();
   // For Quit it stays an end that was not confirmed.
   await expect(core.close()).rejects.toMatchObject({
-    code: "backend_cleanup_unconfirmed",
-  });
-});
-
-it("is not released while what its launch held is not let go", async () => {
-  const { child, core } = await lost(() => {
-    throw new Error("the profile is still held");
-  });
-  child.emit("close", null, "SIGKILL");
-  await vi.advanceTimersByTimeAsync(0);
-  await expect(core.discard()).rejects.toMatchObject({
     code: "backend_cleanup_unconfirmed",
   });
 });

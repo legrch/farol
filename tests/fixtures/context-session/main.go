@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -149,7 +150,7 @@ func option(args []string, name string) string {
 }
 
 func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
-	server, closing, err := compose(option(args, "--profile"), option(args, "--state-directory"))
+	server, closing, err := compose(cmp.Or(option(args, "--profile"), "profile"), option(args, "--state-directory"))
 	if err != nil {
 		fmt.Fprintln(diagnostic, "fixture_composition_failed")
 		return 2

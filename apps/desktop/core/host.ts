@@ -11,6 +11,7 @@ import {
   BridgeError,
   copyNativeCodexReadLaunch,
   exitSeenMillis,
+  unstatedProfile,
   type BackendLifecycleObservation,
   type Client,
   type ClientEnd,
@@ -53,8 +54,6 @@ import {
   type ComputerCheckAdvanceRequest,
   type SettingsDocumentChange,
 } from "../bridge/wire.ts";
-import { qualifyProfileLaunch } from "../bridge/profile.ts";
-import { openNativeProfileStorage } from "../bridge/storage.ts";
 import {
   CORE_QUALIFICATION_BUDGET_MS,
   verifyCoreResources,
@@ -786,95 +785,66 @@ export async function startDesktopGoCore(
     if (shellBundle.path !== appRoot)
       throw new BridgeError("refused", "shell_host_layout_mismatch");
   }
-  const storage = openNativeProfileStorage(
-    selection.stateRoot,
-    settings.computer.computerId,
-  );
-  const qualified = qualifyProfileLaunch({
-    profileId: storage.profileId,
-    root: storage.root,
-    home: selection.home,
-  });
-  if (qualified.state !== "qualified")
-    throw new BridgeError(qualified.state, qualified.code);
-  let handedToClient = false;
-  let released = false;
-  const profile = {
-    beforeSpawn: () => {
-      selection.beforeSpawn?.();
-      handedToClient = true;
-      return qualified.profile.beforeSpawn();
-    },
-    close: () => {
-      released = true;
-      return qualified.profile.close();
-    },
-  };
-  let client: Client;
-  let qualifiedShell = false;
   const attested = new AttestedCore(artifact, {
     artifactRoot: selection.artifactRoot,
     build: expected.build,
     binary: expected.binary,
-    profileId: storage.profileId,
+    profileId: unstatedProfile,
   });
+  const hostLifetimeId = randomUUID();
+  const childLaunchId = randomUUID();
+  // Package attestation ran above. A version-1 profile keeps its read-only Go
+  // route: its engine drops these bytes, and optional Shell adds no storage.
+  const shellMetadata =
+    shell && shellBundle
+      ? encodeShellLaunch(shell, shell, expected, {
+          hostLifetimeId,
+          childLaunchId,
+          appRoot: shellBundle,
+        })
+      : undefined;
+  // The engine opens the profile of the state directory before it serves; a
+  // profile it refuses is answered to the handshake with the refusal's code.
+  const client = await attested.start(DESKTOP_CORE_STARTUP_TIMEOUT_MS, {
+    stateDirectory: selection.stateRoot,
+    home: selection.home,
+    ownerId: "owner-desktop",
+    computerId: settings.computer.computerId,
+    ...(fresh ? { startupMode: "fresh" as const } : {}),
+    previousHostDrainConfirmed: selection.previousHostDrainConfirmed,
+    hostLifetimeId,
+    childLaunchId,
+    ...(codexRead ? { codexRead } : {}),
+    ...(selection.beforeSpawn ? { beforeSpawn: selection.beforeSpawn } : {}),
+    ...(selection.onStartReading
+      ? { onStartReading: selection.onStartReading }
+      : {}),
+    ...(selection.desktopLifetime
+      ? { desktopLifetime: selection.desktopLifetime }
+      : {}),
+    ...(shellMetadata ? { shellMetadata } : {}),
+    ...(selection.onLifecycleObservation
+      ? { onLifecycleObservation: selection.onLifecycleObservation }
+      : {}),
+    ...(selection.abandon ? { abandon: selection.abandon } : {}),
+  });
+  let host: DesktopGoCore;
   try {
-    const hostLifetimeId = randomUUID();
-    const childLaunchId = randomUUID();
-    // Version-1 profiles retain their read-only Go route. Package attestation
-    // still ran above; optional Shell cannot add storage or force a migration.
-    const shellMetadata =
-      shell && shellBundle && storage.settingsMutations
-        ? encodeShellLaunch(shell, shell, expected, {
-            profileId: storage.profileId,
-            hostLifetimeId,
-            childLaunchId,
-            appRoot: shellBundle,
-          })
-        : undefined;
-    qualifiedShell = shellMetadata !== undefined;
-    client = await attested.start(DESKTOP_CORE_STARTUP_TIMEOUT_MS, {
-      profile,
-      ownerId: "owner-desktop",
-      computerId: settings.computer.computerId,
-      storeMode: storage.storeMode,
-      settingsMutations: storage.settingsMutations,
-      ...(fresh ? { startupMode: "fresh" as const } : {}),
-      previousHostDrainConfirmed: selection.previousHostDrainConfirmed,
-      hostLifetimeId,
-      childLaunchId,
-      ...(codexRead ? { codexRead } : {}),
-      ...(selection.onStartReading
-        ? { onStartReading: selection.onStartReading }
-        : {}),
-      ...(selection.desktopLifetime
-        ? { desktopLifetime: selection.desktopLifetime }
-        : {}),
-      // Go owns the settings document and the live tasks of this directory.
-      stateDirectory: selection.stateRoot,
-      ...(shellMetadata ? { shellMetadata } : {}),
-      ...(selection.onLifecycleObservation
-        ? { onLifecycleObservation: selection.onLifecycleObservation }
-        : {}),
-      ...(selection.abandon ? { abandon: selection.abandon } : {}),
-    });
+    // A version-1 profile says it takes none and keeps its read-only route.
+    const mutations = client.verifiedProfileMutations;
+    host = new DesktopGoCore(
+      client,
+      selection.settings,
+      (ack) => attested.completeRetirement(ack),
+      mutations,
+      selection.build.buildId,
+      mutations && shellMetadata !== undefined,
+      fresh,
+    );
   } catch (error) {
-    if (!handedToClient && !released) {
-      const closed = profile.close();
-      if (closed.state !== "closed")
-        throw new BridgeError(closed.state, closed.code);
-    }
+    await client.close();
     throw error;
   }
-  const host = new DesktopGoCore(
-    client,
-    selection.settings,
-    (ack) => attested.completeRetirement(ack),
-    storage.settingsMutations,
-    selection.build.buildId,
-    qualifiedShell,
-    fresh,
-  );
   try {
     await host.publishStarted(selection.unanswered);
     host.connectBrowser(selection.browser(client.verifiedContext));

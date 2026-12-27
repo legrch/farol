@@ -176,7 +176,13 @@ export const stores = {
   },
   profile: {
     release: [`${desktop}/bridge/profile-storage.ts`],
-    current: [`${desktop}/bridge/storage.ts`],
+    // The engine writes the profile; the desktop reads it.
+    current: [
+      `${desktop}/bridge/storage.ts`,
+      "pkg/profile/open.go",
+      "pkg/profile/marker.go",
+      "pkg/profile/prepare.go",
+    ],
   },
   // Every name of a file the product creates or reads, wherever it is written.
   "file-names": {

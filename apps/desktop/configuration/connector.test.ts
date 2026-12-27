@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "./product";
@@ -30,6 +29,7 @@ import { createConnectorCommands } from "../connector/command";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { initial } from "../renderer/snapshot";
+import { profileParent } from "../../../tests/support/settings";
 
 // These scripted ports cover command routing only. They do not qualify native
 // startup, credentials, filesystem Stop, a live provider or a production profile.
@@ -229,7 +229,7 @@ afterEach(async () => {
 // its execution fence recovered, its engine of the window's build.
 async function harness({ recovered = false } = {}) {
   const base = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-connector-key-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-connector-key-")),
   );
   roots.push(base);
   // As the desktop lays out its data: Go keeps the key beside the state.
@@ -411,6 +411,11 @@ async function standInTunnelClient(directory: string) {
     "});",
   ].join("\n");
   await fs.writeFile(executablePath, body, { mode: 0o700 });
+  // Below the checkout the script would otherwise load as a module.
+  await fs.writeFile(
+    path.join(directory, "package.json"),
+    '{"type":"commonjs"}',
+  );
   return {
     executablePath,
     executableSha256: createHash("sha256").update(body).digest("hex"),

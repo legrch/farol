@@ -235,13 +235,13 @@ func (s *server) cancel(id string) {
 	}
 }
 
-// broken stops serving a client that takes no more answers. The process still
-// waits for the end of its input.
+// broken stops serving a client that takes no more answers, and says so once no
+// further call can start. The process still waits for the end of its input.
 func (s *server) broken() {
-	s.trouble()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
+	s.mu.Unlock()
+	s.trouble()
 }
 
 func (s *server) trouble() { s.say(wordsTrouble) }

@@ -18,7 +18,7 @@ import {
   type CoreArtifactDeclaration,
 } from "../bridge/attested.ts";
 import type { BrowserDriver } from "../bridge/browser.ts";
-import { startupArguments } from "../bridge/launch.ts";
+import { nativeArguments } from "../bridge/launch.ts";
 import { BridgeError, type Client } from "../bridge/client.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
 import type { Json, Outcome } from "../bridge/wire.ts";
@@ -36,9 +36,6 @@ const ports = vi.hoisted(() => ({
   declaration: "",
   open: vi.fn(() => 41),
   close: vi.fn(),
-  provision: vi.fn(),
-  existing: vi.fn(),
-  qualify: vi.fn(),
   resources: vi.fn(async (..._args: unknown[]) => undefined),
   runtime: vi.fn(async (..._args: unknown[]) => ({
     path: "/synthetic/Farol.app",
@@ -72,13 +69,6 @@ vi.mock("node:fs", async (original) => {
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawn: ports.spawn,
-}));
-vi.mock("../bridge/storage.ts", () => ({
-  openNativeProfileStorage: ports.provision,
-  openExistingNativeProfileStorage: ports.existing,
-}));
-vi.mock("../bridge/profile.ts", () => ({
-  qualifyProfileLaunch: ports.qualify,
 }));
 vi.mock("../bridge/core-resources.ts", async (original) => ({
   ...(await original<typeof import("../bridge/core-resources.ts")>()),
@@ -286,6 +276,7 @@ function transport(fault?: Fault) {
     close,
     closeAndObserve,
     verifiedContext: context,
+    verifiedProfileMutations: true,
     verifiedCapabilities: Object.freeze([
       "core.status",
       "computer.settings.list",
@@ -307,7 +298,6 @@ function transport(fault?: Fault) {
 
 let settings: ProductSettings;
 let selection: DesktopCoreSelection;
-let profileClose: ReturnType<typeof vi.fn>;
 let start: MockInstance<AttestedCore["start"]>;
 function shellSelection(): DesktopCoreSelection {
   const core = {
@@ -377,26 +367,6 @@ beforeEach(async () => {
     })),
   };
   ports.declaration = JSON.stringify(artifact);
-  ports.provision.mockReturnValue({
-    profileId: context.profileId,
-    root: "/synthetic/state/go-core",
-    storeMode: "open",
-    settingsMutations: true,
-  });
-  ports.existing.mockReturnValue({
-    profileId: context.profileId,
-    root: "/synthetic/state/go-core",
-    storeMode: "open",
-    settingsMutations: false,
-  });
-  profileClose = vi.fn(() => ({ state: "closed" as const }));
-  ports.qualify.mockReturnValue({
-    state: "qualified",
-    profile: {
-      beforeSpawn: vi.fn(() => ({ state: "qualified", binding: {} })),
-      close: profileClose,
-    },
-  });
   start = vi
     .spyOn(AttestedCore.prototype, "start")
     .mockRejectedValue(new Error("Unconfigured synthetic core launch"));
@@ -515,8 +485,6 @@ describe("normal Go host startup", () => {
       });
       expect(selection.settings).not.toHaveBeenCalled();
       expect(ports.open).not.toHaveBeenCalled();
-      expect(ports.provision).not.toHaveBeenCalled();
-      expect(ports.qualify).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
   );
@@ -536,7 +504,6 @@ describe("normal Go host startup", () => {
         }),
       ).rejects.toMatchObject({ code: "core_host_build_mismatch" });
       expect(ports.open).not.toHaveBeenCalled();
-      expect(ports.provision).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
   );
@@ -567,8 +534,6 @@ describe("normal Go host startup", () => {
       });
       expect(ports.open).toHaveBeenCalledTimes(1);
       expect(ports.close).toHaveBeenCalledExactlyOnceWith(41);
-      expect(ports.provision).not.toHaveBeenCalled();
-      expect(ports.qualify).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
   );
@@ -581,8 +546,6 @@ describe("normal Go host startup", () => {
       await expect(startDesktopGoCore(selection)).rejects.toBe(failure);
       expect(start).toHaveBeenCalledTimes(1);
       expect(start.mock.calls[0]![0]).toBe(15_000);
-      expect(ports.provision).toHaveBeenCalledTimes(1);
-      expect(profileClose).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -600,8 +563,6 @@ describe("normal Go host startup", () => {
       expect.any(Number),
       undefined,
     );
-    expect(ports.provision).not.toHaveBeenCalled();
-    expect(ports.qualify).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -724,7 +685,7 @@ describe("normal Go host startup", () => {
     const host = await startDesktopGoCore(selection);
     const native = start.mock.calls[0]![1]!;
     expect(native.stateDirectory).toBe(selection.stateRoot);
-    expect(startupArguments(native, native.codexRead).join(" ")).toContain(
+    expect(nativeArguments(native).join(" ")).toContain(
       `--state-directory ${selection.stateRoot}`,
     );
     await host.close();
@@ -760,7 +721,6 @@ describe("normal Go host startup", () => {
     });
     expect(get).not.toHaveBeenCalled();
     expect(ports.resources).not.toHaveBeenCalled();
-    expect(ports.provision).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -776,7 +736,6 @@ describe("normal Go host startup", () => {
         }),
       ).rejects.toBe(failure);
       expect(start).toHaveBeenCalledTimes(1);
-      expect(profileClose).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -788,7 +747,7 @@ describe("normal Go host startup", () => {
     const native = start.mock.calls[0]![1]!;
     const payload = JSON.parse(Buffer.from(native.shellMetadata!).toString());
     expect(payload.BuildID).toBe(artifact.build.buildId);
-    expect(payload.ProfileID).toBe(context.profileId);
+    expect(payload).not.toHaveProperty("ProfileID");
     expect(payload.HostLifetimeID).toBe(native.hostLifetimeId);
     expect(payload.ChildLaunchID).toBe(native.childLaunchId);
     expect(payload.Support.ProtectedBundle).toEqual({
@@ -805,30 +764,39 @@ describe("normal Go host startup", () => {
       ports.runtime.mock.invocationCallOrder[0]!,
     );
     expect(ports.runtime.mock.invocationCallOrder[0]).toBeLessThan(
-      ports.provision.mock.invocationCallOrder[0]!,
+      start.mock.invocationCallOrder[0]!,
     );
     expect(start).toHaveBeenCalledTimes(1);
     await host.close();
   });
 
-  it("keeps the readable packaged route for a version-1 profile without Shell metadata", async () => {
-    const input = shellSelection();
-    ports.provision.mockReturnValueOnce({
-      profileId: context.profileId,
-      root: "/synthetic/state/go-core",
-      storeMode: "open",
-      settingsMutations: false,
-    });
+  it("closes the spawned client when the host cannot be built over it", async () => {
     const f = transport();
+    Object.defineProperty(f.client, "verifiedProfileMutations", {
+      get: () => {
+        throw new Error("context_unverified");
+      },
+    });
+    start.mockResolvedValue(f.client);
+    await expect(startDesktopGoCore(shellSelection())).rejects.toThrow(
+      "context_unverified",
+    );
+    expect(f.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the readable packaged route for a version-1 profile without a Shell", async () => {
+    const input = shellSelection();
+    const f = transport();
+    // What the engine's hello says of the profile.
+    Object.defineProperty(f.client, "verifiedProfileMutations", {
+      value: false,
+    });
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(input);
     expect(ports.resources).toHaveBeenCalledTimes(1);
     expect(ports.runtime).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
-    const native = start.mock.calls[0]![1]!;
-    expect(native.storeMode).toBe("open");
-    expect(native.settingsMutations).toBe(false);
-    expect(Object.hasOwn(native, "shellMetadata")).toBe(false);
+    expect(host.shellAvailable).toBe(false);
     expect(() => host.settingsMutationProfile()).toThrow(
       "host_mutation_storage_unavailable",
     );
@@ -843,7 +811,6 @@ describe("normal Go host startup", () => {
         startDesktopGoCore({ ...input, compiledResources }),
       ).rejects.toThrow("shell_host_resources_missing");
       expect(ports.runtime).not.toHaveBeenCalled();
-      expect(ports.provision).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
   );
@@ -858,7 +825,6 @@ describe("normal Go host startup", () => {
     );
     expect(ports.resources).not.toHaveBeenCalled();
     expect(ports.runtime).not.toHaveBeenCalled();
-    expect(ports.provision).not.toHaveBeenCalled();
   });
 
   it("refuses an unpackaged Shell layout without provisioning", async () => {
@@ -867,7 +833,6 @@ describe("normal Go host startup", () => {
       startDesktopGoCore({ ...input, artifactRoot: "/synthetic/artifact" }),
     ).rejects.toThrow("shell_host_layout_mismatch");
     expect(ports.runtime).not.toHaveBeenCalled();
-    expect(ports.provision).not.toHaveBeenCalled();
   });
 
   it("qualifies source Dev Shell from its launcher-owned protected resource layout", async () => {
@@ -919,7 +884,6 @@ describe("normal Go host startup", () => {
       await expect(startDesktopGoCore({ ...input, artifactRoot })).rejects.toBe(
         failure,
       );
-      expect(ports.provision).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
   );
@@ -929,7 +893,6 @@ describe("normal Go host startup", () => {
     const failure = new BridgeError("refused", "shell_runtime_unqualified");
     ports.runtime.mockRejectedValueOnce(failure);
     await expect(startDesktopGoCore(input)).rejects.toBe(failure);
-    expect(ports.provision).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -980,7 +943,6 @@ describe("normal Go host startup", () => {
     ports.resources.mockRejectedValueOnce(failure);
     await expect(startDesktopGoCore(input)).rejects.toBe(failure);
     expect(ports.runtime).not.toHaveBeenCalled();
-    expect(ports.provision).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -994,7 +956,6 @@ describe("normal Go host startup", () => {
     await expect(startDesktopGoCore(input)).rejects.toThrow(
       "shell_host_layout_mismatch",
     );
-    expect(ports.provision).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -1017,7 +978,7 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
-  it("closes the original profile when the Shell launch cannot be encoded", async () => {
+  it("starts nothing when the Shell launch cannot be encoded", async () => {
     const input = shellSelection();
     ports.runtime.mockResolvedValueOnce({
       path: "/synthetic/Farol.app",
@@ -1027,14 +988,13 @@ describe("normal Go host startup", () => {
     await expect(startDesktopGoCore(input)).rejects.toThrow(
       "invalid_shell_launch_metadata",
     );
-    expect(profileClose).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
   });
 
   it("starts no process where the owner withholds it at the spawn", async () => {
     let spawned = false;
     start.mockImplementation(async (_deadline, native) => {
-      native!.profile.beforeSpawn();
+      native!.beforeSpawn?.();
       spawned = true;
       return transport().client;
     });
@@ -1048,14 +1008,13 @@ describe("normal Go host startup", () => {
       }),
     ).rejects.toBe(withheld);
     expect(spawned).toBe(false);
-    expect(profileClose).toHaveBeenCalledOnce();
   });
 
   it("publishes current settings before exposing the started host", async () => {
     const f = transport();
     start.mockImplementation(async (_deadline, native) => {
       f.events.push("start");
-      native!.profile.beforeSpawn();
+      native!.beforeSpawn?.();
       return f.client;
     });
     const compiledResources = { synthetic: "independent-resource-selection" };
@@ -1076,25 +1035,15 @@ describe("normal Go host startup", () => {
     ]);
     expect(selection.browser).toHaveBeenCalledExactlyOnceWith(context);
     expect(host.chat).toBeDefined();
-    expect(ports.provision).toHaveBeenCalledExactlyOnceWith(
-      selection.stateRoot,
-      settings.computer.computerId,
-    );
-    expect(ports.qualify).toHaveBeenCalledExactlyOnceWith({
-      profileId: context.profileId,
-      root: "/synthetic/state/go-core",
-      home: selection.home,
-    });
     expect(start).toHaveBeenCalledWith(
       15_000,
       expect.objectContaining({
+        stateDirectory: selection.stateRoot,
+        home: selection.home,
         ownerId: "owner-desktop",
         computerId: settings.computer.computerId,
-        storeMode: "open",
-        settingsMutations: true,
       }),
     );
-    expect(profileClose).not.toHaveBeenCalled();
     await host.close();
     expect(f.close).toHaveBeenCalledTimes(1);
     await host.close();
@@ -1151,18 +1100,6 @@ describe("normal Go host startup", () => {
     expect(f.events).not.toContain("chat.browser.next");
   });
 
-  it("retains profile ownership with the client after an unknown launch handoff", async () => {
-    const failure = new BridgeError("unknown", "backend_cleanup_unconfirmed");
-    start.mockImplementation(async (_deadline, native) => {
-      native!.profile.beforeSpawn();
-      throw failure;
-    });
-    await expect(startDesktopGoCore(selection)).rejects.toBe(failure);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(ports.provision).toHaveBeenCalledTimes(1);
-    expect(profileClose).not.toHaveBeenCalled();
-  });
-
   it("closes the selected client after unknown startup publication without retrying", async () => {
     const failure = new BridgeError("unknown", "publication_lost");
     const f = transport((method, outcome) => {
@@ -1170,7 +1107,7 @@ describe("normal Go host startup", () => {
       return outcome;
     });
     start.mockImplementation(async (_deadline, native) => {
-      native!.profile.beforeSpawn();
+      native!.beforeSpawn?.();
       return f.client;
     });
     await expect(startDesktopGoCore(selection)).rejects.toMatchObject({
@@ -1179,7 +1116,6 @@ describe("normal Go host startup", () => {
     });
     expect(f.events).toEqual([...methods.slice(0, 1), "client.close"]);
     expect(start).toHaveBeenCalledTimes(1);
-    expect(profileClose).not.toHaveBeenCalled();
   });
 });
 
@@ -1302,7 +1238,6 @@ it("refuses unknown prior host drain before provisioning or child launch", async
     startDesktopGoCore({ ...selection, previousHostDrainConfirmed: false }),
   ).rejects.toMatchObject({ code: "previous_host_drain_unconfirmed" });
   expect(start).not.toHaveBeenCalled();
-  expect(ports.provision).not.toHaveBeenCalled();
 });
 
 it.each(["core.retirement.prepare", "core.retirement.ack"])(
@@ -1483,7 +1418,7 @@ it.each([
 );
 
 // Fresh admission has its own current-session drain, never a previous ACK.
-it("starts a fresh session with the qualified mutation storage", async () => {
+it("starts a fresh session with the profile's mutation storage", async () => {
   const f = transport();
   start.mockResolvedValueOnce(f.client);
   const host = await startDesktopGoCore({
@@ -1494,7 +1429,6 @@ it("starts a fresh session with the qualified mutation storage", async () => {
   expect(start.mock.calls[0]?.[1]).toMatchObject({
     startupMode: "fresh",
     previousHostDrainConfirmed: false,
-    settingsMutations: true,
   });
   await host.close();
   expect(f.events).toContain("core.fresh.close");
@@ -1628,7 +1562,6 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
   });
   const native = start.mock.calls[0]![1]!;
   expect(native.startupMode).toBe("fresh");
-  expect(native.settingsMutations).toBe(true);
   expect(native.shellMetadata).toBeDefined();
   const payload = JSON.parse(Buffer.from(native.shellMetadata!).toString());
   expect(payload.HostLifetimeID).toBe(native.hostLifetimeId);

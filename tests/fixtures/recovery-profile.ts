@@ -6,8 +6,7 @@ import {
   AttestedCore,
   parseCoreArtifactDeclaration,
 } from "../../apps/desktop/bridge/attested";
-import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
-import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import { unstatedProfile } from "../../apps/desktop/bridge/client";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
 import {
   approving,
@@ -43,16 +42,14 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
   );
   const physical = await fs.lstat(input.workspace, { bigint: true });
   const store = new ProductSettingsStore({ root: input.stateRoot });
-  // Go writes the document: a core of the same build, with a disposable
-  // profile of its own, serves the state directory while it is seeded.
+  // Go writes the document: a core of the same build serves the state directory
+  // while it is seeded, over a profile that is removed with it.
   const artifact = parseCoreArtifactDeclaration(input.core);
   const seed = await openSettingsCore({
     executable: path.join(input.artifactRoot, artifact.binary.path),
     buildId: artifact.build.buildId,
     stateDirectory: input.stateRoot,
     home: input.home,
-    // This is a bundle, which cannot find the checkout by itself.
-    parent: path.dirname(input.home),
   });
   const service = new OwnerConfigurationService(store, {
     homeDirectory: input.home,
@@ -80,56 +77,24 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
 // interrupted, no outcome is replayed and no provider/browser/Shell is selected.
 export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
   const { settings } = await prepareRecoverySettings(input);
-  const storage = openNativeProfileStorage(
-    input.stateRoot,
-    settings.computer.computerId,
-  );
-  assert.equal(storage.storeMode, "create");
-  const selected = qualifyProfileLaunch({
-    profileId: storage.profileId,
-    root: storage.root,
-    home: input.home,
-  });
-  assert.equal(selected.state, "qualified");
-  if (selected.state !== "qualified")
-    throw Error("fixture profile qualification failed");
   const core = parseCoreArtifactDeclaration(input.core);
   const attested = new AttestedCore(core, {
     artifactRoot: input.artifactRoot,
     build: core.build,
     binary: core.binary,
-    profileId: storage.profileId,
+    profileId: unstatedProfile,
   });
-  let handed = false,
-    released = false;
-  const profile = {
-    beforeSpawn: () => {
-      handed = true;
-      return selected.profile.beforeSpawn();
-    },
-    close: () => {
-      released = true;
-      return selected.profile.close();
-    },
-  };
-  let client;
-  try {
-    client = await attested.start(15_000, {
-      profile,
-      ownerId: "owner-desktop",
-      computerId: settings.computer.computerId,
-      storeMode: "create",
-      settingsMutations: storage.settingsMutations,
-      stateDirectory: input.stateRoot,
-      previousHostDrainConfirmed: true,
-      hostLifetimeId: randomUUID(),
-      childLaunchId: randomUUID(),
-    });
-  } catch (error) {
-    if (!handed && !released) assert.equal(profile.close().state, "closed");
-    throw error;
-  }
-  const generation = client.verifiedContext.backendGeneration;
+  const client = await attested.start(15_000, {
+    stateDirectory: input.stateRoot,
+    home: input.home,
+    ownerId: "owner-desktop",
+    computerId: settings.computer.computerId,
+    previousHostDrainConfirmed: true,
+    hostLifetimeId: randomUUID(),
+    childLaunchId: randomUUID(),
+  });
+  // A closed client answers no context.
+  const { profileId, backendGeneration } = client.verifiedContext;
   try {
     // The core serves the saved approval into its own profile.
     const documents = new SettingsDocuments(client, () => {});
@@ -140,8 +105,8 @@ export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
   assert.equal(client.cleanupState, "confirmed");
   return {
     workspaceId: settings.computer.workspaces[0]!.workspaceId,
-    profileId: storage.profileId,
-    oldGeneration: generation,
+    profileId,
+    oldGeneration: backendGeneration,
     originalChildCleanup: client.cleanupState,
     originalLifecycle: client.lifecycleObservations,
     settingsRevision: settings.revision,

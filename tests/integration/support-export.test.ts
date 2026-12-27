@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import { realpathSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -37,6 +36,7 @@ import {
   storedLiveVerification,
 } from "../fixtures/agent-verification";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
+import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
 const stores: OperationsStore[] = [];
@@ -120,7 +120,7 @@ async function scene(
   hostFacts: () => object = () => ({}),
 ) {
   const root = realpathSync(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-support-export-")),
   );
   roots.push(root);
   const configuration = new RuledConfigurationService(

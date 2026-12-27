@@ -626,6 +626,11 @@ describe("a start that could not write to the disk", () => {
     ],
   ])("says what is wrong after %s", async (code, title, message) => {
     expect(await shown(failure(code))).toEqual([title, message]);
+    // The same where the engine could not write and answered the errno name.
+    expect(await shown(new BridgeError("refused", code))).toEqual([
+      title,
+      message,
+    ]);
     const bounded = await runDesktopStartupBoundary("configuration", () => {
       throw failure(code);
     }).catch((error: unknown) => error);

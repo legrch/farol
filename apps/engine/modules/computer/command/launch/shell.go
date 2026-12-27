@@ -14,23 +14,27 @@ const (
 	shellDeadline   = 2 * time.Second
 )
 
-// shell owns descriptor in this child, selected only by the explicit flag. No
-// filename, alternate descriptor, stdin fallback or second read attempt exists.
-// Only an inherited descriptor is claimed: one this process opened itself is
-// refused untouched. A bounded EOF read must finish before parsing or native composition. Every
-// failure is the same settled refusal and discloses no cause.
-func shell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, launch Launch[R, S]) (S, error) {
-	var none S
+// shellPayload owns descriptor in this child, selected only by the explicit
+// flag. No filename, alternate descriptor, stdin fallback or second read attempt
+// exists. Only an inherited descriptor is claimed: one this process opened itself
+// is refused untouched. A bounded EOF read must finish before parsing or native
+// composition. Every failure is the same settled refusal and discloses no cause.
+func shellPayload(descriptor int, limit int64) ([]byte, error) {
 	pipe, err := pipe.Claim(descriptor, "farol-shell-launch")
 	if err != nil {
-		return none, shellRefusal()
+		return nil, shellRefusal()
 	}
-	raw, err := pipe.Read(time.Now().Add(shellDeadline), dependencies.ShellLimit)
+	raw, err := pipe.Read(time.Now().Add(shellDeadline), limit)
 	if err != nil {
-		return none, shellRefusal()
+		return nil, shellRefusal()
 	}
+	return raw, nil
+}
+
+func decodeShell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], raw []byte, launch Launch[R, S]) (S, error) {
 	selection, err := dependencies.DecodeShell(raw, launch)
 	if err != nil {
+		var none S
 		return none, shellRefusal()
 	}
 	return selection, nil

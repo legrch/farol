@@ -311,3 +311,28 @@ func TestAFullQueueEndsTheServer(t *testing.T) {
 		t.Fatal("the server goes on")
 	}
 }
+
+type written func([]byte)
+
+func (w written) Write(data []byte) (int, error) {
+	w(data)
+	return len(data), nil
+}
+
+// Whoever reads that the transport failed may send another effect at once.
+func TestBrokenTakesNothingMoreBeforeItSaysSo(t *testing.T) {
+	said := false
+	s := &server{}
+	s.diagnostics = written(func(data []byte) {
+		said = string(data) == wordsTrouble
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.closed {
+			t.Error("a call would still be taken")
+		}
+	})
+	s.broken()
+	if !said {
+		t.Error("the trouble was not said")
+	}
+}

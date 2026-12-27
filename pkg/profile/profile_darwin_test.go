@@ -42,3 +42,20 @@ func TestProfileNativePhysicalPathKeepsTheStoredSpelling(t *testing.T) {
 		t.Fatalf("alias spelled %q: %v", spelled, err)
 	}
 }
+
+// Another spelling of HOME opens the same directory on a case-folding volume,
+// but it would go on as a path of its own.
+func TestAdmitHomeKeepsTheStoredSpelling(t *testing.T) {
+	base, err := filepath.EvalSymlinks(profileBase(t))
+	check(t, err)
+	home := filepath.Join(base, "home")
+	check(t, os.Mkdir(home, 0700))
+	if err := AdmitHome(home); err != nil {
+		unqualifiable(t, err)
+	}
+	other := filepath.Join(base, "HOME")
+	if _, err := os.Lstat(other); err != nil {
+		t.Skip("the volume tells the spellings apart")
+	}
+	refusedAs(t, AdmitHome(other), PathRefused)
+}

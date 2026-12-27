@@ -36,7 +36,6 @@ const BRIDGE_FAILURE_CODES = new Set([
   "host_settings_store_unavailable",
   "backend_unavailable",
   "backend_cleanup_unconfirmed",
-  "profile_cleanup_unconfirmed",
   "core_resources_unqualified",
   "core_resources_deadline_expired",
   "shell_runtime_unqualified",
@@ -285,6 +284,9 @@ const DISK_FAILURE_CODES: Readonly<Record<string, string>> = {
 export function desktopStartupFailureCode(error: unknown): string {
   if (error instanceof BridgeError) {
     if (error.code === PROFILE_NEWER_THAN_BUILD_CODE) return error.code;
+    // A disk the engine could not write is answered by its errno name.
+    const disk = DISK_FAILURE_CODES[error.code];
+    if (disk) return disk;
     if (BRIDGE_FAILURE_CODES.has(error.code))
       return `GO_CORE_${error.code.toUpperCase()}`;
     switch (error.state) {

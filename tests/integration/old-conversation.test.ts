@@ -9,7 +9,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +25,7 @@ import { fixtureBuildId } from "../fixtures/guided-onboarding";
 import { deepFixture, readySettings } from "../support/deep-test-fixture";
 import { openAuthority } from "../support/desktop-admission";
 import { startSettingsCore, stopSettingsCore } from "../support/rules";
+import { profileParent } from "../support/settings";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 
@@ -142,7 +142,9 @@ type Placed = Readonly<{
 
 /** The state directory as the earlier release left it. */
 function left({ record, mode = 0o600, linked = false }: Placed) {
-  const state = mkdtempSync(path.join(os.tmpdir(), "farol-old-conversation-"));
+  const state = mkdtempSync(
+    path.join(profileParent(), "farol-old-conversation-"),
+  );
   directories.push(state);
   const folder = path.join(state, "chatgpt-conversation");
   const real = linked ? path.join(state, "elsewhere") : folder;

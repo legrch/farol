@@ -1923,15 +1923,15 @@ async function assertInstance(observed, instance, identity, other) {
     await fs.realpath(runtime.executable),
     await fs.realpath(instance.executable),
   );
-  // The backend helper carries this instance's home and profile root.
+  // The backend helper carries this instance's home and state directory.
   const flag = (name) =>
     new RegExp(`--${name} (.+?)(?= --[a-z]|$)`, "u").exec(
       observed.backend.command,
     )?.[1];
   assert.equal(flag("home"), instance.home);
   assert.equal(
-    flag("profile-root"),
-    path.join(identity.userData, "farol-state/go-core"),
+    flag("state-directory"),
+    path.join(identity.userData, "farol-state"),
   );
   assert.ok(
     observed.backend.command.startsWith(

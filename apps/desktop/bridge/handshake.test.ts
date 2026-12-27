@@ -37,6 +37,15 @@ describe("qualifyHandshake", () => {
     expect(qualifyHandshake(reply(identity), expected)).toEqual({ identity });
   });
 
+  it("accepts the profile the engine opened where the request named none", () => {
+    expect(
+      qualifyHandshake(reply(identity), {
+        ...expected,
+        profileId: "unstated",
+      }),
+    ).toEqual({ identity });
+  });
+
   it("accepts a newer backend minor version", () => {
     const newer = { ...identity, protocolMinor: 4 };
     expect(qualifyHandshake(reply(newer), expected)).toEqual({

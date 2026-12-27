@@ -3,7 +3,6 @@ import { BridgeError } from "./client.ts";
 import { bindShellSupportDeclaration } from "./support.ts";
 
 export interface ShellLaunchHost {
-  readonly profileId: string;
   readonly hostLifetimeId: string;
   readonly childLaunchId: string;
   // The host must separately qualify this exact app bundle and its full bytes.
@@ -28,7 +27,7 @@ export function encodeShellLaunch(
     expectedCore,
   );
   const id = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/u;
-  for (const value of [host.profileId, host.hostLifetimeId, host.childLaunchId])
+  for (const value of [host.hostLifetimeId, host.childLaunchId])
     if (typeof value !== "string" || id.exec(value)?.[0] !== value) refuse();
   const root = host.appRoot.path;
   if (
@@ -55,7 +54,6 @@ export function encodeShellLaunch(
     JSON.stringify({
       Schema: "farol-shell-launch/2",
       BuildID: support.core.build.buildId,
-      ProfileID: host.profileId,
       HostLifetimeID: host.hostLifetimeId,
       ChildLaunchID: host.childLaunchId,
       Support: {

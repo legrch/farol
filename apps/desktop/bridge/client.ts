@@ -39,6 +39,7 @@ import {
 } from "./lane.ts";
 import { StartAbandoned, unlessAbandoned } from "./abandon.ts";
 import { qualifyHandshake } from "./handshake.ts";
+export { unstatedProfile } from "./handshake.ts";
 import { watchReading } from "./reading.ts";
 import { createSequencer } from "./sequence.ts";
 import {
@@ -199,8 +200,6 @@ export class Client {
     this.writerBusy = false;
   };
   private cleanupPromise: Promise<void> | undefined;
-  private resourceReleased = false;
-  private resourceError: BridgeError | undefined;
   private cleanup: "none" | "pending" | "confirmed" | "unknown" = "none";
   private closeRequested = false;
   private readonly lifecycle = new Map<
@@ -211,7 +210,6 @@ export class Client {
   constructor(
     private child: ChildProcessWithoutNullStreams,
     private owned = false,
-    private releaseResource?: () => void,
     private readonly onLifecycleObservation?: (
       observation: BackendLifecycleObservation,
     ) => void,
@@ -276,15 +274,11 @@ export class Client {
       );
       this.fail("backend_unavailable");
       clearTimeout(this.endLimit);
-      // Told as seen only once what this launch held is let go, also where the
-      // cleanup had given up before the exit came.
+      // Told as seen once the cleanup is over, also where it had given up
+      // before the exit came.
       const { terminal } = this;
-      const tell = (): void => {
-        this.releaseOnce();
-        if (!this.resourceError) this.tellEnd(terminal);
-        else if (!this.end) this.tellEnd("unobserved");
-      };
-      void this.cleanupOwned().then(tell, tell);
+      const tell = (): void => this.tellEnd(terminal);
+      void this.terminateOwned().then(tell, tell);
     };
     child.stdout.on("data", onData);
     child.stdout.on("end", onEnd);
@@ -366,6 +360,12 @@ export class Client {
     if (!this.identity)
       throw new BridgeError("unavailable", "handshake_required");
     return this.identity.capabilities;
+  }
+
+  // Whether the engine said in its hello that its profile takes mutations.
+  get verifiedProfileMutations(): boolean {
+    void this.verifiedContext;
+    return this.identity?.profileMutations === true;
   }
 
   request(
@@ -1046,7 +1046,7 @@ export class Client {
     }
     // Admission cannot recover this pipe. Cleanup never resubmits work or proves
     // cancellation of a module-owned OS/provider operation.
-    void this.cleanupOwned().catch(() => {
+    void this.terminateOwned().catch(() => {
       /* close() exposes unconfirmed cleanup. */
     });
     // Set here and not in the cleanup, which takes an exit code for an end.
@@ -1098,25 +1098,6 @@ export class Client {
     });
     return this.cleanupPromise;
   }
-  private async cleanupOwned(): Promise<void> {
-    await this.terminateOwned();
-    // Retain the profile if exact child termination is unknown. Closing these
-    // descriptors is not a clean-retirement or successor-admission proof.
-    if (this.cleanup === "confirmed") this.releaseOnce();
-    if (this.resourceError) throw this.resourceError;
-  }
-  private releaseOnce(): void {
-    if (!this.owned || this.resourceReleased) return;
-    this.resourceReleased = true;
-    try {
-      this.releaseResource?.();
-    } catch {
-      this.resourceError = new BridgeError(
-        "unknown",
-        "profile_cleanup_unconfirmed",
-      );
-    }
-  }
   /**
    * Ends an engine that is still starting and sees it leave. Nothing was asked
    * of it, and what its start wrote the next one finishes or removes, as after
@@ -1134,7 +1115,7 @@ export class Client {
     this.closeRequested = true;
     this.fail("client_closed");
     this.listeners.clear();
-    await this.cleanupOwned();
+    await this.terminateOwned();
   }
 
   // Repeated observation returns the same retained facts without another signal.
@@ -1175,76 +1156,51 @@ export async function spawnCore(
   timeoutMs = 2000,
   native?: NativeCoreLaunch,
 ): Promise<Client> {
-  const profileOwner = native?.profile;
-  let released = false;
-  const release = (): void => {
-    if (!profileOwner || released) return;
-    released = true;
-    const result = profileOwner.close();
-    if (result.state !== "closed")
-      throw new BridgeError(result.state, result.code);
-  };
-  let child: ChildProcessWithoutNullStreams;
-  let shellMetadata: Buffer | undefined;
-  try {
-    const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
-    refuseInvalidStartup(native);
-    if (native?.abandon?.aborted) throw new StartAbandoned(true);
-    if (!isAbsolute(executable))
-      throw new BridgeError("refused", "executable_path_required");
-    if (
-      !validate("Handshake", {
-        protocolMajor,
-        protocolMinor,
-        buildId,
-        profileId,
-      })
-    )
-      throw new BridgeError("refused", "invalid_handshake");
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30000)
-      throw new BridgeError("refused", "invalid_deadline");
-    const args = ["serve", "--profile", profileId];
-    if (native) {
-      refuseInvalidNative(native);
-      if (!profileOwner)
-        throw new BridgeError("refused", "invalid_native_launch");
-      const selected = profileOwner.beforeSpawn();
-      if (selected.state !== "qualified")
-        throw new BridgeError(selected.state, selected.code);
-      const binding = selected.binding;
-      if (binding.profileId !== profileId)
-        throw new BridgeError("refused", "profile_binding_mismatch");
-      args.push(...nativeArguments(native, binding));
-    }
-    args.push(...startupArguments(native, codexRead));
-    shellMetadata = copyShellMetadata(native);
-    if (shellMetadata) args.push("--shell-support-fd", "3");
-    // stdin/stdout/stderr remain pipes in both variants. The fourth stream is
-    // private startup input only, never part of the ordinary RPC protocol.
-    child = spawn(executable, args, {
-      env: engineEnvironment(process.env),
-      stdio: [
-        "pipe",
-        "pipe",
-        "pipe",
-        ...(shellMetadata ? (["pipe"] as const) : []),
-        ...(native?.desktopLifetime
-          ? [
-              ...(shellMetadata ? [] : (["ignore"] as const)),
-              ...native.desktopLifetime,
-            ]
-          : []),
-      ],
-    }) as ChildProcessWithoutNullStreams;
-  } catch (error) {
-    // No child was returned: release only this launch's qualified descriptors.
-    release();
-    throw error;
-  }
+  const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
+  refuseInvalidStartup(native);
+  if (native?.abandon?.aborted) throw new StartAbandoned(true);
+  if (!isAbsolute(executable))
+    throw new BridgeError("refused", "executable_path_required");
+  if (
+    !validate("Handshake", {
+      protocolMajor,
+      protocolMinor,
+      buildId,
+      profileId,
+    })
+  )
+    throw new BridgeError("refused", "invalid_handshake");
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30000)
+    throw new BridgeError("refused", "invalid_deadline");
+  const args = ["serve"];
+  if (native) {
+    refuseInvalidNative(native);
+    args.push(...nativeArguments(native));
+  } else args.push("--profile", profileId);
+  args.push(...startupArguments(native, codexRead));
+  const shellMetadata = copyShellMetadata(native);
+  if (shellMetadata) args.push("--shell-support-fd", "3");
+  native?.beforeSpawn?.();
+  // stdin/stdout/stderr remain pipes in both variants. The fourth stream is
+  // private startup input only, never part of the ordinary RPC protocol.
+  const child = spawn(executable, args, {
+    env: engineEnvironment(process.env),
+    stdio: [
+      "pipe",
+      "pipe",
+      "pipe",
+      ...(shellMetadata ? (["pipe"] as const) : []),
+      ...(native?.desktopLifetime
+        ? [
+            ...(shellMetadata ? [] : (["ignore"] as const)),
+            ...native.desktopLifetime,
+          ]
+        : []),
+    ],
+  }) as ChildProcessWithoutNullStreams;
   const client = new Client(
     child,
     true,
-    release,
     native?.onLifecycleObservation,
     native?.hostLifetimeId !== undefined && native.childLaunchId !== undefined
       ? {

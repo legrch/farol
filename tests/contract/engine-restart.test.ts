@@ -74,25 +74,10 @@ async function launch(
       "task-registry-peer",
       15_000,
       {
-        profile: {
-          beforeSpawn: () => {
-            spawning();
-            return {
-              state: "qualified",
-              binding: {
-                profileId: "profile",
-                root: directory,
-                home: directory,
-                device: "1",
-                inode: "1",
-              },
-            };
-          },
-          close: () => ({ state: "closed" }),
-        },
+        home: directory,
+        beforeSpawn: spawning,
         ownerId: "owner",
         computerId: "computer",
-        storeMode: "open",
         stateDirectory: state,
       },
     );

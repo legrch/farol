@@ -3,7 +3,6 @@
 // Agent or loses its core, and that no refusal writes anything. No connector,
 // provider or account is involved.
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -27,6 +26,7 @@ import {
   stopSettingsCore,
 } from "../support/rules";
 import type { SettingsCore } from "../support/settings";
+import { profileParent } from "../support/settings";
 
 const roots: string[] = [];
 const cores = new Set<SettingsCore>();
@@ -45,7 +45,7 @@ afterEach(async () => {
 let engine: ReturnType<typeof buildEngine>;
 beforeAll(async () => {
   const directory = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-build-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-authority-build-")),
   );
   built.push(directory);
   engine = buildEngine(directory, "c".repeat(64));
@@ -67,7 +67,7 @@ const none = {
 /** The desktop as the host composes it, over a core that can be replaced. */
 async function desktop() {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-")),
+    await fs.mkdtemp(path.join(profileParent(), "farol-authority-")),
   );
   roots.push(root);
   const service = new ProductConfigurationService(
