@@ -900,6 +900,34 @@
         "verification-refused",
         "workspace_root_identity"
       ]
+    },
+    {
+      "why": "No row holds it: the closed update answers on its standard output and does not write this log. A row with it would be skipped and counted by the release, like the words above.",
+      "added": [
+        "PROMOTION_DRAIN_REQUIRED",
+        "PROMOTION_STATE_UNREADABLE",
+        "UPDATE_ARCHIVE_CHANGED",
+        "UPDATE_ARCHIVE_UNSAFE",
+        "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
+        "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
+        "UPDATE_INSTALLED_SLOT_AMBIGUOUS",
+        "UPDATE_MANIFEST_INVALID",
+        "UPDATE_PREDECESSOR_EXIT_UNCONFIRMED",
+        "UPDATE_PREFLIGHT_EXPIRED",
+        "UPDATE_PROFILE_BUSY",
+        "UPDATE_PROMOTION_BUSY",
+        "UPDATE_RECOVERY_PARENT_UNSAFE",
+        "UPDATE_REPLACE_READY_UNSUPPORTED",
+        "UPDATE_RESOURCES_CHANGED",
+        "UPDATE_RESOURCES_INVALID",
+        "UPDATE_RESOURCE_OVERLAP",
+        "UPDATE_SELECTED_IDENTITIES_INVALID",
+        "UPDATE_SOURCE_CHANGED",
+        "UPDATE_SUPERVISOR_ARGUMENTS_INVALID",
+        "UPDATE_SUPERVISOR_FAILED",
+        "UPDATE_SUPERVISOR_INPUT_CHANGED",
+        "UPDATE_SUPERVISOR_INPUT_UNSAFE"
+      ]
     }
   ],
   "chat-conversation": [
