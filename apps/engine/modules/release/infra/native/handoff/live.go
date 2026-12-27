@@ -30,6 +30,7 @@ type liveState struct {
 	captured, confirmed, exited                         bool
 	markerAttempt, markerCaptured, waitAttempt, stopped bool
 	started                                             string
+	booted                                              *int64
 	quitDigest                                          [32]byte
 	quitBound                                           bool
 	markerDigest                                        [32]byte
@@ -78,14 +79,14 @@ func (l *Live) CaptureMarker(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		at, err := liveMarker(data, l.route.expected.PID, l.route.expected.ProcessStart)
+		at, booted, err := liveMarker(data, l.route.expected.PID, l.route.expected.ProcessStart)
 		if err != nil {
 			return err
 		}
 		if err := canceled(ctx); err != nil {
 			return err
 		}
-		l.state.started, l.state.markerCaptured = at, true
+		l.state.started, l.state.booted, l.state.markerCaptured = at, booted, true
 		l.state.markerDigest = sha256.Sum256(data)
 		return nil
 	}, func() { l.state.captured = true })
@@ -93,6 +94,16 @@ func (l *Live) CaptureMarker(ctx context.Context) error {
 
 // Started is the start of the desktop as its captured marker has it.
 func (l *Live) Started() string { return l.state.started }
+
+// bootTolerance is SAME_BOOT_TOLERANCE_MS of the desktop, which writes the time.
+const bootTolerance = 5_000
+
+// SameBoot is whether the captured marker was written since this machine
+// started at now, in milliseconds. A marker without that time proves nothing.
+func (l *Live) SameBoot(now int64) bool {
+	at := l.state.booted
+	return at != nil && now > 0 && max(*at-now, now-*at) <= bootTolerance
+}
 
 // Running reads whom the run marker names, 0 without a marker, and the digest of
 // the last quit receipt, empty without one. It proves neither to be true.
@@ -137,10 +148,12 @@ func running(ctx context.Context, state int) (pid int, receipt string, err error
 	return pid, hex.EncodeToString(sum[:]), nil
 }
 
-func liveMarker(data []byte, expectedPID int, expectedStart string) (string, error) {
+// liveMarker returns the start of the desktop and, unless it is null, the start
+// of the machine that the marker has.
+func liveMarker(data []byte, expectedPID int, expectedStart string) (string, *int64, error) {
 	fields, err := recordFields(data)
 	if err != nil || len(fields) != 5 || !bytes.Equal(bytes.TrimSpace(fields["schema"]), []byte("1")) {
-		return "", errRunMarkerMismatch
+		return "", nil, errRunMarkerMismatch
 	}
 	var pid int
 	var start, at string
@@ -148,18 +161,22 @@ func liveMarker(data []byte, expectedPID int, expectedStart string) (string, err
 	// Match the current producer's value schema. These fields still supply no
 	// process or lease authentication; the original native owners supply that.
 	if !bootPresent || json.Unmarshal(fields["pid"], &pid) != nil || pid != expectedPID || json.Unmarshal(fields["processStart"], &start) != nil || json.Unmarshal(fields["startedAt"], &at) != nil || !updater.SameStart(start, at, expectedStart, time.Local) {
-		return "", errRunMarkerMismatch
+		return "", nil, errRunMarkerMismatch
 	}
 	boot := bytes.TrimSpace(fields["bootTime"])
 	var bootMillis float64
 	if !bytes.Equal(boot, []byte("null")) && (json.Unmarshal(boot, &bootMillis) != nil || bootMillis < 0 || bootMillis > 9007199254740991 || math.Trunc(bootMillis) != bootMillis) {
-		return "", errRunMarkerMismatch
+		return "", nil, errRunMarkerMismatch
 	}
 	parsed, ok := timestamp(at)
 	if !ok || parsed.UTC().Format("2006-01-02T15:04:05.000Z") != at {
-		return "", errRunMarkerMismatch
+		return "", nil, errRunMarkerMismatch
 	}
-	return at, nil
+	if bytes.Equal(boot, []byte("null")) {
+		return at, nil, nil
+	}
+	booted := int64(bootMillis)
+	return at, &booted, nil
 }
 
 func (l *Live) ConfirmIdentity(ctx context.Context) error {

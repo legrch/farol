@@ -17,9 +17,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -52,14 +54,19 @@ type initiatorState struct {
 	waits         capability.UpdaterWaits
 	open          func(pid int) (client.UpdaterProbe, error)
 	quit          func(pid int) error
-	spent         atomic.Bool
+	// booted and image are the kernel's words for the start of this machine and
+	// for the executable of a process.
+	booted func() (int64, bool)
+	image  func(ctx context.Context, pid int) (string, error)
+	spent  atomic.Bool
 }
 
 func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers func(string) handoff.WorkReaders,
 	drain func(context.Context, string, func() error) (ComputerDrain, error), waits capability.UpdaterWaits) *Initiator {
 	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers, drain: drain, waits: waits,
-		open: func(pid int) (client.UpdaterProbe, error) { return probe.New(pid) },
-		quit: func(pid int) error { return unix.Kill(pid, unix.SIGTERM) },
+		open:   func(pid int) (client.UpdaterProbe, error) { return probe.New(pid) },
+		quit:   func(pid int) error { return unix.Kill(pid, unix.SIGTERM) },
+		booted: new(verification.Extractions).Booted, image: install.Processes{}.Resolve,
 	}}
 }
 

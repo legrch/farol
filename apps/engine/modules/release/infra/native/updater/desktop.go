@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -95,7 +97,7 @@ func (t *site) Desktop(ctx context.Context) (*updater.QuitRequest, error) {
 	if pid == 0 {
 		return nil, nil
 	}
-	if t.live != nil || pid == os.Getpid() || t.waits == nil || t.open == nil {
+	if t.live != nil || pid == os.Getpid() || t.waits == nil || t.open == nil || t.booted == nil || t.image == nil {
 		return nil, coded(delivery.DesktopUnconfirmed)
 	}
 	if t.probe, err = t.open(pid); err != nil {
@@ -117,9 +119,26 @@ func (t *site) Desktop(ctx context.Context) (*updater.QuitRequest, error) {
 	if err := live.CaptureMarker(ctx); err != nil {
 		return nil, coded(delivery.DesktopUnconfirmed, err)
 	}
+	if err := t.genuine(ctx, live, pid); err != nil {
+		return nil, coded(delivery.DesktopUnconfirmed, err)
+	}
 	t.live, t.pid = live, pid
 	t.gone = watched{open: t.open, until: t.until}
 	return &updater.QuitRequest{PromotionHeld: true, Desktop: desktop, StartedAt: live.Started(), PreviousReceipt: receipt}, nil
+}
+
+// genuine refuses a process that only has the number and the start of the desktop:
+// the marker must be of this very run of the machine, and the kernel must name an
+// executable inside the selected application.
+func (t *site) genuine(ctx context.Context, live *handoff.Live, pid int) error {
+	if now, ok := t.booted(); !ok || !live.SameBoot(now) {
+		return fail(false)
+	}
+	path, err := t.image(ctx, pid)
+	if err != nil || filepath.Clean(path) != path || !strings.HasPrefix(path, slotOf(t.home, t.location)+"/") {
+		return fail(false, err)
+	}
+	return nil
 }
 
 func (t *site) Quit(ctx context.Context, until time.Time, permit func() bool) (updater.Closure, error) {
@@ -135,6 +154,9 @@ func (t *site) Quit(ctx context.Context, until time.Time, permit func() bool) (u
 		return zero, coded(delivery.DesktopChanged, err)
 	}
 	if err := t.live.ConfirmIdentity(ctx); err != nil {
+		return zero, coded(delivery.DesktopChanged, err)
+	}
+	if err := t.genuine(ctx, t.live, t.pid); err != nil {
 		return zero, coded(delivery.DesktopChanged, err)
 	}
 	if !permit() {

@@ -27,7 +27,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -41,6 +43,7 @@ type homeFixture struct {
 	claims, signals                   int
 	session                           *updater.ClosedCommand
 	alone                             func() error
+	boot                              string // what the marker says of it
 }
 
 func newHome(t *testing.T) *homeFixture {
@@ -77,7 +80,7 @@ func newHome(t *testing.T) *homeFixture {
 
 func openHome(home string) *homeFixture {
 	user := home + "/Library/Application Support/io.github.legrch.farol"
-	f := &homeFixture{home: home, state: user + "/farol-state", updates: user + "/installed-updates", app: home + "/Applications/Farol.app", claim: &lifetimeFixture{}}
+	f := &homeFixture{home: home, state: user + "/farol-state", updates: user + "/installed-updates", app: home + "/Applications/Farol.app", claim: &lifetimeFixture{}, boot: thisBoot()}
 	f.marker = f.state + "/running.json"
 	f.s = initiatorState{
 		claim:         func(context.Context, string) (ProfileClaim, error) { f.claims++; return f.claim, nil },
@@ -92,9 +95,12 @@ func openHome(home string) *homeFixture {
 		drain: func(_ context.Context, _ string, current func() error) (ComputerDrain, error) {
 			return &preservationDrain{path: f.mutation()}, current()
 		},
-		waits: wait.Waits{},
-		open:  func(pid int) (client.UpdaterProbe, error) { return probe.New(pid) },
-		quit:  func(pid int) error { f.signals++; return unix.Kill(pid, unix.SIGTERM) },
+		waits:  wait.Waits{},
+		open:   func(pid int) (client.UpdaterProbe, error) { return probe.New(pid) },
+		quit:   func(pid int) error { f.signals++; return unix.Kill(pid, unix.SIGTERM) },
+		booted: new(verification.Extractions).Booted,
+		// The child is this test, which stands in for the application.
+		image: func(context.Context, int) (string, error) { return f.app + "/Contents/MacOS/Farol", nil },
 	}
 	return f
 }
@@ -155,11 +161,17 @@ func (f *homeFixture) desktop(t *testing.T, mode string) (pid int) {
 
 func (f *homeFixture) mark(t *testing.T, pid int, start string) {
 	t.Helper()
-	requireBindingSetup(t, os.WriteFile(f.marker, markerOf(pid, start, time.Now()), 0600))
+	requireBindingSetup(t, os.WriteFile(f.marker, markerOf(pid, start, f.boot, time.Now()), 0600))
 }
 
-func markerOf(pid int, start string, at time.Time) []byte {
-	return fmt.Appendf(nil, `{"schema":1,"pid":%d,"startedAt":%q,"bootTime":null,"processStart":%q}`+"\n", pid, at.UTC().Format(millis), start)
+// thisBoot is the start of this machine, as the desktop writes it.
+func thisBoot() string {
+	at, _ := new(verification.Extractions).Booted()
+	return strconv.FormatInt(at, 10)
+}
+
+func markerOf(pid int, start, boot string, at time.Time) []byte {
+	return fmt.Appendf(nil, `{"schema":1,"pid":%d,"startedAt":%q,"bootTime":%s,"processStart":%q}`+"\n", pid, at.UTC().Format(millis), boot, start)
 }
 
 func quitOf(at time.Time, drained bool) []byte {
@@ -200,7 +212,7 @@ func closeDesktop(state, mode string) error {
 		return err
 	}
 	if mode == "another desktop" {
-		return os.WriteFile(state+"/running.json", markerOf(1<<20, "Mon Jan  5 10:00:00 2026", time.Now()), 0600)
+		return os.WriteFile(state+"/running.json", markerOf(1<<20, "Mon Jan  5 10:00:00 2026", thisBoot(), time.Now()), 0600)
 	}
 	return os.Remove(state + "/running.json")
 }
@@ -284,17 +296,52 @@ func TestSiteAsksTheMarkedDesktopOnce(t *testing.T) {
 		{mode: "PID reused before the signal", code: delivery.DesktopChanged},
 		{mode: "marker replaced before the signal", code: delivery.DesktopChanged},
 		{mode: "replacement by maintenance", code: delivery.OperationPending},
+		{mode: "marker without a boot time", code: delivery.DesktopUnconfirmed},
+		{mode: "marker of another boot", code: delivery.DesktopUnconfirmed},
+		{mode: "unknown boot time", code: delivery.DesktopUnconfirmed},
+		{mode: "boot time within the tolerance", signals: 1, claims: 1},
+		{mode: "another executable", code: delivery.DesktopUnconfirmed},
+		{mode: "executable beside the application", code: delivery.DesktopUnconfirmed},
+		{mode: "another boot before the signal", code: delivery.DesktopChanged},
+		{mode: "another executable before the signal", code: delivery.DesktopChanged},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			f := newHome(t)
 			if tc.mode == "earlier receipt" {
 				requireBindingSetup(t, os.WriteFile(f.state+"/last-quit.json", quitOf(time.Now().Add(-time.Hour), true), 0600))
 			}
+			real, _ := new(verification.Extractions).Booted()
+			switch tc.mode {
+			case "marker without a boot time":
+				f.boot = "null"
+			case "marker of another boot":
+				f.boot = strconv.FormatInt(real-6_000, 10)
+			case "boot time within the tolerance":
+				f.boot = strconv.FormatInt(real-5_000, 10)
+			}
 			pid := f.desktop(t, tc.mode)
 			ask := quitOnce(2 * time.Second)
 			switch tc.mode {
 			case "reused PID":
 				f.mark(t, pid, "Mon Jan  5 10:00:00 2026")
+			case "unknown boot time":
+				f.s.booted = func() (int64, bool) { return 0, false }
+			case "another boot before the signal":
+				asked := 0
+				f.s.booted = func() (int64, bool) { asked++; return real + int64(asked-1)*60_000, true }
+			case "another executable":
+				// What the kernel says of the child: the test itself.
+				f.s.image = install.Processes{}.Resolve
+			case "executable beside the application":
+				f.s.image = func(context.Context, int) (string, error) { return f.app + ".old/Contents/MacOS/Farol", nil }
+			case "another executable before the signal":
+				image, asked := f.s.image, 0
+				f.s.image = func(ctx context.Context, pid int) (string, error) {
+					if asked++; asked > 1 {
+						return "/bin/sleep", nil
+					}
+					return image(ctx, pid)
+				}
 			case "exit seen too late":
 				// The second look at the process outlasts the whole Quit.
 				open, opened := f.s.open, 0
@@ -387,7 +434,7 @@ func TestSiteLeavesAClosedDesktopAlone(t *testing.T) {
 	f := newHome(t)
 	ended := exec.Command(os.Args[0], "-test.run=^$")
 	requireBindingSetup(t, ended.Run())
-	requireBindingSetup(t, os.WriteFile(f.marker, markerOf(ended.Process.Pid, "Mon Jan  5 10:00:00 2026", time.Date(2026, 1, 5, 10, 0, 5, 0, time.UTC)), 0600))
+	requireBindingSetup(t, os.WriteFile(f.marker, markerOf(ended.Process.Pid, "Mon Jan  5 10:00:00 2026", thisBoot(), time.Date(2026, 1, 5, 10, 0, 5, 0, time.UTC)), 0600))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	// The marker names a process that is gone.
