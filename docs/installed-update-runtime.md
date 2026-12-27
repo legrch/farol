@@ -822,6 +822,21 @@ promotion lease, and requests one ordinary Quit. Only the exact predecessor's
 confirmed exit and fresh drained receipt permit preservation and staging.
 An uncertain Quit, pending update intent or changed identity refuses progression.
 
+The existing controller allows replacement only with explicit `replaceReady`
+consent for the observed record digest and build ID. Before Quit it checks the
+retained record and canonical archive name, rejects a repeated build, archive
+or artifact digest, and verifies the selected local archive again. It checks
+the lease and offer both immediately before Quit and before preservation.
+Go checks the bytes of both archives under the delivery claim at publication.
+It holds both folders and files across the exchange, rejects reused download
+IDs or handles and verifies the records before retiring the displaced record.
+
+A lost final sync after retirement leaves the outcome unknown. A fresh start
+can verify the published candidate and settle its matching pending record
+without publishing again. A remaining exchange or retirement witness blocks
+recovery and preserves the evidence. The separate Go import still requires
+the absence of an existing offer.
+
 The preservation adapter copies the closed app and profile into a private root.
 It retains file bytes, POSIX modes and literal symlinks under bounded inventory,
 identity and readback checks. A capacity estimate precedes copying; it reserves
