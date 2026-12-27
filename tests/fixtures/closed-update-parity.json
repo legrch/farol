@@ -1,5 +1,5 @@
 {
-  "about": "Observable facts of one update with the interface closed, asserted against the old JavaScript controller (tests/integration/closed-update-parity.test.mjs) and the Go closed apply (delivery_test.go). null: the seam's doubles cannot observe the fact. verdict: same = shared facts agree (code, closed and quits depend on the entry and are not compared); differs = a real difference; gap = the Go path lacks the behaviour; unproven = one side's double cannot decide it.",
+  "about": "Observable facts of one update from outside the application, asserted against the old JavaScript controller (tests/integration/closed-update-parity.test.mjs) and the Go command (delivery_test.go). null: the seam's doubles cannot observe the fact. doubled: facts of the old column that only its doubled runtime decided, so they are null. verdict: same = every shared fact agrees; differs = a difference on purpose, which the note gives a reason for.",
   "rows": [
     {
       "id": "replacement-succeeds",
@@ -24,14 +24,14 @@
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
     {
       "id": "target-not-newer",
       "title": "The selected target is not newer than the source",
-      "verdict": "differs",
+      "verdict": "same",
       "old": {
         "outcome": "refused",
         "code": "UPDATE_SELECTED_IDENTITIES_INVALID",
@@ -44,10 +44,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_SOURCE_IDENTITY_UNCONFIRMED",
+        "outcome": "refused",
+        "code": "UPDATE_SELECTED_IDENTITIES_INVALID",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": [],
         "backup": false,
         "launches": 0,
@@ -58,7 +58,7 @@
     {
       "id": "slot-already-target",
       "title": "The slot already holds the target",
-      "verdict": "differs",
+      "verdict": "same",
       "old": {
         "outcome": "refused",
         "code": "UPDATE_SOURCE_CHANGED",
@@ -71,10 +71,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_SOURCE_IDENTITY_UNCONFIRMED",
+        "outcome": "refused",
+        "code": "UPDATE_SOURCE_CHANGED",
         "slot": "target",
-        "closed": true,
+        "closed": false,
         "records": [],
         "backup": false,
         "launches": 0,
@@ -85,8 +85,7 @@
     {
       "id": "archive-digest-mismatch",
       "title": "The selected archive does not have the manifest's digest",
-      "verdict": "differs",
-      "note": "Go compares the digest only at import, after the backup.",
+      "verdict": "same",
       "old": {
         "outcome": "refused",
         "code": "UPDATE_ARCHIVE_CHANGED",
@@ -99,12 +98,12 @@
         "repeat": true
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_CHECKSUM_MISMATCH",
+        "outcome": "refused",
+        "code": "UPDATE_ARCHIVE_CHANGED",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": [],
-        "backup": true,
+        "backup": false,
         "launches": 0,
         "quits": 0,
         "repeat": true
@@ -113,8 +112,7 @@
     {
       "id": "archive-replaced-before-use",
       "title": "The archive is replaced between the first check and its use",
-      "verdict": "differs",
-      "note": "The replacement happens after the old preflight and after the Go admission.",
+      "verdict": "same",
       "old": {
         "outcome": "refused",
         "code": "UPDATE_ARCHIVE_CHANGED",
@@ -127,12 +125,12 @@
         "repeat": true
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_CHECKSUM_MISMATCH",
+        "outcome": "refused",
+        "code": "UPDATE_ARCHIVE_CHANGED",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": [],
-        "backup": true,
+        "backup": false,
         "launches": 0,
         "quits": 0,
         "repeat": true
@@ -141,7 +139,7 @@
     {
       "id": "ready-present",
       "title": "A ready record exists and no replacement is named",
-      "verdict": "differs",
+      "verdict": "same",
       "seed": ["ready.json"],
       "old": {
         "outcome": "refused",
@@ -155,10 +153,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_RECOVERY_UNAVAILABLE",
+        "outcome": "refused",
+        "code": "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": ["ready.json"],
         "backup": false,
         "launches": 0,
@@ -169,8 +167,8 @@
     {
       "id": "ready-named-for-replacement",
       "title": "The caller names the existing ready record for replacement",
-      "verdict": "gap",
-      "note": "Go gap: ApplyCommand cannot name a ready record, and any ready record refuses.",
+      "verdict": "differs",
+      "note": "On purpose: the command does not retire a ready record yet, and says so before it opens anything.",
       "seed": ["ready.json"],
       "old": {
         "outcome": "done",
@@ -184,10 +182,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_RECOVERY_UNAVAILABLE",
+        "outcome": "refused",
+        "code": "UPDATE_REPLACE_READY_UNSUPPORTED",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": ["ready.json"],
         "backup": false,
         "launches": 0,
@@ -198,7 +196,7 @@
     {
       "id": "download-pending-left",
       "title": "A download-pending record is left behind",
-      "verdict": "differs",
+      "verdict": "same",
       "seed": ["download-pending.json"],
       "old": {
         "outcome": "refused",
@@ -212,10 +210,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_RECOVERY_UNAVAILABLE",
+        "outcome": "refused",
+        "code": "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": ["download-pending.json"],
         "backup": false,
         "launches": 0,
@@ -226,7 +224,7 @@
     {
       "id": "ready-exchange-left",
       "title": "A .ready-exchange record is left behind",
-      "verdict": "differs",
+      "verdict": "same",
       "seed": [".ready-exchange"],
       "old": {
         "outcome": "refused",
@@ -240,10 +238,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_RECOVERY_UNAVAILABLE",
+        "outcome": "refused",
+        "code": "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": [".ready-exchange"],
         "backup": false,
         "launches": 0,
@@ -254,7 +252,7 @@
     {
       "id": "retiring-record-left",
       "title": "A .retiring-record-* entry is left behind",
-      "verdict": "differs",
+      "verdict": "same",
       "seed": [".retiring-record-fixture"],
       "old": {
         "outcome": "refused",
@@ -268,10 +266,10 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_RECOVERY_UNAVAILABLE",
+        "outcome": "refused",
+        "code": "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
         "slot": "source",
-        "closed": true,
+        "closed": false,
         "records": [".retiring-record-fixture"],
         "backup": false,
         "launches": 0,
@@ -282,16 +280,17 @@
     {
       "id": "slot-changed-after-preparation",
       "title": "The slot changes after the target was prepared",
-      "verdict": "unproven",
-      "note": "The old controller does not re-read the slot before restart. Any such check is in the doubled runtime, so its launch count proves nothing about the old stack.",
+      "verdict": "same",
+      "note": "The old controller does not read the slot again before the restart. Whether a helper is launched, and so its code, was up to the doubled runtime; the command compares the slot itself and launches none.",
+      "doubled": ["code", "launches"],
       "old": {
         "outcome": "unknown",
-        "code": "UPDATE_TARGET_UNCONFIRMED",
+        "code": null,
         "slot": "other",
         "closed": true,
         "records": null,
         "backup": true,
-        "launches": 1,
+        "launches": null,
         "quits": 1,
         "repeat": null
       },
@@ -303,14 +302,14 @@
         "records": ["ready.json"],
         "backup": true,
         "launches": 0,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
     {
       "id": "helper-refuses-before-effect",
       "title": "The helper refuses and changes nothing",
-      "verdict": "differs",
+      "verdict": "same",
       "old": {
         "outcome": "refused",
         "code": "UPDATE_HELPER_REFUSED",
@@ -323,14 +322,14 @@
         "repeat": null
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_PREPARATION_UNRECONCILED",
+        "outcome": "refused",
+        "code": "UPDATE_HELPER_REFUSED",
         "slot": "source",
         "closed": true,
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
@@ -351,13 +350,13 @@
       },
       "go": {
         "outcome": "unknown",
-        "code": "UPDATE_PREPARATION_UNRECONCILED",
+        "code": "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
         "slot": "source",
         "closed": true,
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
@@ -378,13 +377,13 @@
       },
       "go": {
         "outcome": "unknown",
-        "code": "UPDATE_PREPARATION_UNRECONCILED",
+        "code": "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
         "slot": "source",
         "closed": true,
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
@@ -405,21 +404,20 @@
       },
       "go": {
         "outcome": "unknown",
-        "code": "UPDATE_PREPARATION_UNRECONCILED",
+        "code": "UPDATE_HELPER_COMPLETION_UNCONFIRMED",
         "slot": "target",
         "closed": true,
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false
       }
     },
     {
       "id": "live-predecessor",
       "title": "The application is still running when the update is requested",
-      "verdict": "gap",
-      "note": "Go gap: it has no Quit; a running Engine spends the route before any check.",
+      "verdict": "same",
       "old": {
         "outcome": "done",
         "code": null,
@@ -432,22 +430,21 @@
         "repeat": false
       },
       "go": {
-        "outcome": "unknown",
-        "code": "UPDATE_PREPARATION_UNRECONCILED",
-        "slot": "source",
-        "closed": false,
-        "records": [],
-        "backup": false,
-        "launches": 0,
-        "quits": 0,
-        "repeat": true
+        "outcome": "done",
+        "code": null,
+        "slot": "target",
+        "closed": true,
+        "records": ["ready.json"],
+        "backup": true,
+        "launches": 1,
+        "quits": 1,
+        "repeat": false
       }
     },
     {
       "id": "progress-reports",
       "title": "The caller observes progress while the update runs",
-      "verdict": "gap",
-      "note": "Go gap: the closed apply takes no observer and returns one result.",
+      "verdict": "same",
       "old": {
         "outcome": "done",
         "code": null,
@@ -468,9 +465,37 @@
         "records": ["ready.json"],
         "backup": true,
         "launches": 1,
-        "quits": 0,
+        "quits": 1,
         "repeat": false,
-        "progress": false
+        "progress": true
+      }
+    },
+    {
+      "id": "application-already-closed",
+      "title": "The application is closed already when the update is requested",
+      "verdict": "differs",
+      "note": "On purpose: the old controller needs a run marker to begin; the command accepts the proof that the last desktop closed completely.",
+      "old": {
+        "outcome": "refused",
+        "code": "UPDATE_SUPERVISOR_FAILED",
+        "slot": "source",
+        "closed": true,
+        "records": [],
+        "backup": false,
+        "launches": 0,
+        "quits": 0,
+        "repeat": true
+      },
+      "go": {
+        "outcome": "done",
+        "code": null,
+        "slot": "target",
+        "closed": true,
+        "records": ["ready.json"],
+        "backup": true,
+        "launches": 1,
+        "quits": 0,
+        "repeat": false
       }
     }
   ]

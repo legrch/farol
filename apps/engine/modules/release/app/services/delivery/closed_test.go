@@ -62,13 +62,11 @@ func (o *offlineHost) end() {
 }
 func (o *offlineHost) OfflineOwnership(_ context.Context, r, slot string) (updater.ClosedOwnership, error) {
 	o.checks++
-	held := updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}
+	held := updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true}
 	if r != root || slot != userSlot || o.bad == "lost owner" && o.checks >= 2 || o.bad == "late owner" && o.cleaned > 0 {
 		return held, errDisk
 	}
 	switch o.bad {
-	case "live engine":
-		held.Engine = updater.EngineRunning
 	case "slot":
 		held.SlotHeld = false
 	case "profile":
@@ -156,14 +154,14 @@ func offlineFixture(t *testing.T) (Offline, *offlineHost, SettleCommand, *update
 	s.Folders, s.Processes, s.Packages = host, host, host
 	cmd := starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 	session := updater.RequestClosedUpdate()
-	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
-		t.Fatal("route")
+	if !session.BeginPreflight() || !session.ClaimIfVacant() {
+		t.Fatal("claim")
 	}
 	return Offline{Service: s, Owner: host, Backup: host, Work: host.idle}, host, cmd, session
 }
 
 func TestOfflineSettlementRequiresOriginalOwnersAndProof(t *testing.T) {
-	for _, fault := range []string{"none", "writer", "profile", "promotion", "slot", "live engine", "lost owner", "new marker", "new receipt", "no predecessor", "read", "work missing", "task", "route", "unreadable", "partial cleanup", "pending", "source", "missing baseline", "root replaced", "late receipt", "late work", "late owner", "recovery"} {
+	for _, fault := range []string{"none", "writer", "profile", "promotion", "slot", "lost owner", "new marker", "new receipt", "no predecessor", "read", "work missing", "task", "route", "unreadable", "partial cleanup", "pending", "source", "missing baseline", "root replaced", "late receipt", "late work", "late owner", "recovery"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, cmd, c := offlineFixture(t)
 			copy := *c

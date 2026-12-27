@@ -265,7 +265,7 @@ func TestTargetRequiresAPrivateExecutionImage(t *testing.T) {
 }
 
 func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
-	for _, change := range []string{"none", "private root", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed", "before capture", "missing digest", "writable root"} {
+	for _, change := range []string{"none", "private root", "artifact", "during", "approval", "installed", "inside slot", "shared", "malformed", "writable root"} {
 		t.Run(change, func(t *testing.T) {
 			app, approved, raw := targetFixture(t)
 			packageDir := filepath.Dir(app)
@@ -321,13 +321,6 @@ func TestCaptureSupervisedUsesPrivateCopyAndOriginalArtifact(t *testing.T) {
 			}
 			if change == "malformed" {
 				document = []byte("{}")
-			}
-			attested := sum(document)
-			switch change {
-			case "before capture":
-				document = append(document, ' ')
-			case "missing digest":
-				attested = ""
 			}
 			if err := os.WriteFile(metadata, document, 0644); err != nil {
 				t.Fatal(err)

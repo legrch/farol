@@ -183,6 +183,10 @@ const scenarios = {
   },
   "live-predecessor": () => {},
   "progress-reports": () => {},
+  // The absent run marker is an ENOENT of the original owner.
+  "application-already-closed": ({ world }) => {
+    world.running = false;
+  },
 };
 
 let root;
@@ -261,21 +265,25 @@ async function drive(row) {
   };
   ports.slot.mockReturnValue(path.join(root, "Applications/Farol.app"));
   ports.observe.mockImplementation(async () => builds[world.slot]);
-  ports.capture.mockImplementation(async () => ({
-    original: {
-      pid: 4321,
-      processStart: "exact original",
-      startedAt: "2026-10-06T00:00:00.000Z",
-    },
-    requestQuit: async () => {
-      world.quits++;
-      world.running = false;
-    },
-    observeClosed: async () => {
-      if (world.running) throw new Error("UPDATE_PREDECESSOR_STILL_PRESENT");
-      return { quitDigest: "c".repeat(64) };
-    },
-  }));
+  ports.capture.mockImplementation(async () => {
+    if (!world.running)
+      throw Object.assign(new Error("no run marker"), { code: "ENOENT" });
+    return {
+      original: {
+        pid: 4321,
+        processStart: "exact original",
+        startedAt: "2026-10-06T00:00:00.000Z",
+      },
+      requestQuit: async () => {
+        world.quits++;
+        world.running = false;
+      },
+      observeClosed: async () => {
+        if (world.running) throw new Error("UPDATE_PREDECESSOR_STILL_PRESENT");
+        return { quitDigest: "c".repeat(64) };
+      },
+    };
+  });
   ports.acquire.mockResolvedValue({ file: "owned-lease-fixture" });
   ports.lease.mockResolvedValue(true);
   ports.release.mockResolvedValue(undefined);
@@ -363,6 +371,8 @@ async function drive(row) {
     await run();
     facts.repeat = runtime.restart.mock.calls.length > facts.launches;
   }
+  // What only the doubled runtime decided is not evidence of the old stack.
+  for (const key of row.doubled ?? []) facts[key] = null;
   return facts;
 }
 
@@ -372,21 +382,18 @@ describe("closed update parity: old controller (doubled lifecycle)", () => {
   });
 
   it.each(table.rows)("$id: the verdict matches the two columns", (row) => {
-    const differing = ["outcome", "slot", "records", "backup", "launches"]
-      .concat("repeat")
-      .filter(
-        (key) =>
-          row.old[key] !== null &&
-          row.go[key] !== null &&
-          JSON.stringify(row.old[key]) !== JSON.stringify(row.go[key]),
-      );
-    expect(["same", "differs", "gap", "unproven"]).toContain(row.verdict);
-    if (row.verdict === "same") expect(differing).toEqual([]);
-    else {
-      expect(row.go.code === null && row.verdict !== "gap").toBe(false);
-      if (row.verdict === "differs") expect(differing).not.toEqual([]);
-      else expect(row.note).toBeTruthy();
-    }
+    // Only a fact that one side cannot observe is left out.
+    const differing = Object.keys(row.old).filter(
+      (key) =>
+        row.old[key] !== null &&
+        row.go[key] !== null &&
+        JSON.stringify(row.old[key]) !== JSON.stringify(row.go[key]),
+    );
+    if (row.old.outcome !== "unknown" && row.old.code !== row.go.code)
+      differing.push("code");
+    expect(["same", "differs"]).toContain(row.verdict);
+    expect(differing.length > 0).toBe(row.verdict === "differs");
+    if (row.verdict === "differs") expect(row.note).toBeTruthy();
   });
 
   it.each(table.rows)("$id: $title", async (row) => {
