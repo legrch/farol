@@ -130,13 +130,15 @@ of that package: a changed value loses them.
 A fence record is also what makes the next launch look into the store, so none
 comes down before the recovery concluded: neither what is found over, nor the
 sweep, nor a deletion lowers one before that. The reconciliation first raises
-every missing record and then takes down those that are over. After a start that
-could not read everything all records stay, and only a deletion of their task
-takes them down. Where not even the sentinel could be raised, or the recovery
-failed, a deletion does not either: the next launch reconciles.
+every missing record and then takes down those that are over. A start that could
+not read everything, or whose recovery failed, raised nothing, so in it no record
+comes down at all, not even with its task: Computer calls stay refused until a
+later launch reads the store. Where the reconciliation failed and the sentinel
+stands, records come down again, since the sentinel sends the next launch into
+the store. Where not even the sentinel could be raised, none does.
 
-The engine keeps the conclusion, which the connector's start gate and the
-connection check read through `contracts/continuity`. A recovery that failed or
+The engine keeps the conclusion, which the connector's start gate and the Full
+check read through `contracts/continuity`; a Ping needs a connector that runs. A recovery that failed or
 was cut off concludes nothing, and the connector is refused. A second call
 answers the state and runs nothing again. A deletion is refused for a task that
 is still in the registry; a store that the recovery left alone is opened for it.

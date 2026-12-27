@@ -480,6 +480,56 @@ func TestTheLastRecordOutlivesALaunchThatRaisedNothing(t *testing.T) {
 	}
 }
 
+// The same loss after a start that could not read everything and so raised
+// nothing: the owner then closes the task of the one record that stands.
+func TestTheLastRecordOutlivesAClosedTaskWhereTheStoreWasNotRead(t *testing.T) {
+	for name, c := range map[string]struct{ file, code string }{
+		"a session": {"session.json", "CONTEXT_TASK_UNREADABLE"},
+		"a request": {filepath.Join("summary-attempts", "*"), "CONTEXT_STORE_UNREADABLE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := state(t)
+			sent(t, root, openTask, false)
+			found, err := filepath.Glob(filepath.Join(root, storeName, "tasks", "*", c.file))
+			if err != nil || len(found) != 1 {
+				t.Fatal(found, err)
+			}
+			settled(t, root, closedTask)
+			raise(t, root, "operation", closedTask)
+			ran(t, root, 1)
+			whole, err := os.ReadFile(found[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := records(t, root)
+
+			broken(t, found[0])
+			l := boot(t, root, container.ContextFences)
+			l.admit(t, 0)
+			l.recover(t)
+			l.concluded(t, connector.FenceRecovery{Status: "kept", Code: c.code}, true)
+			if _, err := l.delete(t, closedTask); err != nil {
+				t.Fatal(err)
+			}
+			l.end(t)
+			if after := records(t, root); len(before) != 1 || !slices.Equal(before, after) {
+				t.Fatal("the last record went", after)
+			}
+
+			if err := os.WriteFile(found[0], whole, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			l = boot(t, root, container.ContextFences)
+			l.admit(t, 0)
+			l.recover(t)
+			l.concluded(t, follows, true)
+			if after := records(t, root); len(after) != 1 || slices.Equal(before, after) {
+				t.Fatal("the summary has no fence", after)
+			}
+		})
+	}
+}
+
 func TestASecondRecoveryRunsNothing(t *testing.T) {
 	root := state(t)
 	settled(t, root, openTask)

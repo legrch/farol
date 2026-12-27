@@ -138,9 +138,10 @@ func (r *Recovery) Run(ctx context.Context, cmd RunCommand) (*RunResult, error) 
 
 func (r *Recovery) conclude(fence RecoverResult) {
 	r.attempted, r.fence = true, fence
-	// Where not even the sentinel could be raised, the records that stand are all
-	// that sends the next launch into the store.
-	r.fences.follow = fence.Code != fenceUnreconciled || fence.Held
+	// A start that kept the fence as it was may not have raised every missing
+	// record. Without the sentinel, those that stand are then all that sends the
+	// next launch into the store.
+	r.fences.follow = fence.Status != FenceKept || fence.Held
 	close(r.concluded)
 }
 

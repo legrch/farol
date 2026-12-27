@@ -95,7 +95,8 @@ export interface TaskOwner {
   close(task: TaskRef): Promise<RegistryAnswer<null>>;
   /**
    * Go recovers what earlier versions kept of the tasks' conversations, once an
-   * engine, and shows each task what it found.
+   * engine, and shows each task what it found. A refusal gives no tasks; the
+   * engine may still have recovered them, and keeps what it concluded.
    */
   recover(): Promise<RegistryAnswer<ProductTasksState>>;
   /** Removes that of a task that is gone. */

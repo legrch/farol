@@ -87,13 +87,14 @@ export const leaseAnswerMillis = 18_000;
 // deadline a caller may name.
 export const queuedAnswerMillis = 30_000;
 
-// Go may wait 30 s for the execution fence before it answers these, so their
-// caller waits longer than that.
+// Go may wait 30 s for the execution fence before it answers these, and a
+// recovery that could not have it waits as long again for the sentinel, so
+// their caller waits longer than both.
 const waitForFence: ReadonlySet<string> = new Set([
   "task.context.recover",
   "task.context.delete",
 ]);
-export const fenceAnswerMillis = 45_000;
+export const fenceAnswerMillis = 75_000;
 
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(

@@ -90,9 +90,9 @@ describe("validCallDeadline", () => {
   it.each(["task.context.recover", "task.context.delete"])(
     "lets %s wait longer than Go waits for the fence",
     (method) => {
-      expect(validCallDeadline(45_000, undefined, method)).toBe(true);
-      expect(validCallDeadline(45_001, undefined, method)).toBe(false);
-      expect(validCallDeadline(45_000, undefined, "task.registry.read")).toBe(
+      expect(validCallDeadline(75_000, undefined, method)).toBe(true);
+      expect(validCallDeadline(75_001, undefined, method)).toBe(false);
+      expect(validCallDeadline(75_000, undefined, "task.registry.read")).toBe(
         false,
       );
     },

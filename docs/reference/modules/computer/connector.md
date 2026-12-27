@@ -833,6 +833,7 @@ sent its client answers as one that a Quit overtook does.
 | `chat.browser.next` and the turns that wait for the page                                    | `PeerGone` of the exchange  | none                                    |
 | `release.update.next` and an effect the desktop has not answered                            | the channel's context       | none                                    |
 | `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`  | the request                 | none                                    |
+| `task.context.recover` and `task.context.delete` waiting for the execution fence            | the request                 | none                                    |
 | A check whose message is authorized, a question about a file                                | no request is held open     | none                                    |
 | A start: the client's readiness                                                             | `PeerGone`                  | none                                    |
 | A start: the client's probe and doctor                                                      | any withdrawal              | TERM at once, a kill after 1 s          |

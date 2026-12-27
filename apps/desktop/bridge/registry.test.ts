@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { orderRows, orderTable } from "../../../tests/support/order";
 import { orderSteps } from "../../../tests/support/tasks";
 import {
@@ -1285,34 +1285,113 @@ describe("the context of an earlier version", () => {
     },
   );
 
-  it("does not take back an address that was answered while it ran", async () => {
-    const { fake, bridge, a } = await opened();
+  // Go answers it beside other requests, so another answer may come first.
+  describe("answered after a change that came while it ran", () => {
     const [old, moved] = ["old", "new"].map(
       (id) => `https://chatgpt.com/c/${id}`,
     ) as [string, string];
-    let answers!: (reply: Partial<Outcome>) => void;
-    fake.on(
-      "task.context.recover",
-      new Promise((resolve) => (answers = resolve)),
-    );
-    const recovering = bridge.recover();
+    const found = { epoch: "1", phase: "active" } as const;
+
+    // The change moves the state to `seen`; the recovery then answers `revision`.
+    async function overtaken(seen: number, revision: number) {
+      const { fake, bridge, a } = await opened();
+      let answers!: (reply: Partial<Outcome>) => void;
+      fake.on(
+        "task.context.recover",
+        new Promise((resolve) => (answers = resolve)),
+      );
+      const recovering = bridge.recover();
+      const label = seen === 10 ? {} : { label: "Named" };
+      fake.on(
+        "observe",
+        change(seen, wire("a", { conversationUrl: moved, ...label })),
+      );
+      await bridge.observe(a, { conversation: moved });
+      const later = revision > seen;
+      answers(
+        state(
+          revision,
+          wire("a", {
+            context: found,
+            conversationUrl: later ? moved : old,
+            ...(later ? label : {}),
+          }),
+          wire("b"),
+        ) as Partial<Outcome>,
+      );
+      await expect(recovering).resolves.toMatchObject({
+        status: "done",
+        value: { revision: Math.max(seen, revision) },
+      });
+      // No answer is asked for again, so none that fails can leave an old state.
+      expect(fake.methods()).not.toContain("read");
+      return bridge;
+    }
+
+    it("shows a newer state", async () => {
+      const bridge = await overtaken(11, 12);
+      expect(bridge.state).toMatchObject({
+        revision: 12,
+        tasks: [{ label: "Named", context: { epoch: 1 } }, { taskId: "b" }],
+      });
+      expect(bridge.conversationUrl("a")).toBe(moved);
+    });
+
     // An address moves no revision.
-    fake.on("observe", change(10, wire("a", { conversationUrl: moved })));
-    await bridge.observe(a, { conversation: moved });
-    fake.on(
-      "read",
-      state(10, wire("a", { conversationUrl: moved }), wire("b")),
-    );
-    answers(
-      state(
-        10,
-        wire("a", { conversationUrl: old }),
-        wire("b"),
-      ) as Partial<Outcome>,
-    );
-    await expect(recovering).resolves.toMatchObject({ status: "done" });
-    expect(bridge.conversationUrl("a")).toBe(moved);
-    expect(fake.calls.at(-1)!.method).toBe("task.registry.read");
+    it.each([
+      ["an older state", 11, 10],
+      ["an older address", 10, 10],
+    ])("does not go back to %s", async (_name, seen, revision) => {
+      const bridge = await overtaken(seen, revision);
+      expect(bridge.state!.tasks[0]!.context).toBeUndefined();
+      expect(bridge.conversationUrl("a")).toBe(moved);
+    });
+  });
+
+  describe("where Go had no room for the call", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const full: Reply = { status: "unavailable", code: "handler_backpressure" };
+
+    it.each([
+      [
+        "task.context.recover",
+        state(11, wire("a"), wire("b")),
+        (bridge: TaskRegistryBridge) => bridge.recover(),
+        { status: "done" },
+      ],
+      [
+        "task.context.delete",
+        { data: { status: "deleted" } } as Reply,
+        async (bridge: TaskRegistryBridge) => ({
+          status: await bridge.deleteContext("gone"),
+        }),
+        { status: "deleted" },
+      ],
+    ] as const)("asks %s again", async (method, reply, ask, is) => {
+      const { fake, bridge } = await opened();
+      fake.on(method, full, full, reply);
+      const answer = ask(bridge);
+      await vi.runAllTimersAsync();
+      await expect(answer).resolves.toMatchObject(is);
+      // Go ran none of the first ones, and each is a call of its own.
+      expect(new Set(fake.calls.map((call) => call.operationId)).size).toBe(3);
+    });
+
+    it("gives up after five, and at once when Quit does", async () => {
+      const { fake, bridge } = await opened();
+      fake.on("task.context.recover", full, full, full, full, full);
+      const answer = bridge.recover();
+      await vi.runAllTimersAsync();
+      await expect(answer).resolves.toMatchObject({ status: "unavailable" });
+      expect(fake.calls).toHaveLength(5);
+      fake.on("task.context.delete", full);
+      const removal = bridge.deleteContext("gone");
+      bridge.giveUp();
+      await vi.runAllTimersAsync();
+      await expect(removal).resolves.toBe("failed");
+      expect(fake.calls).toHaveLength(6);
+    });
   });
 
   it.each([

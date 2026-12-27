@@ -137,8 +137,6 @@ export class TaskRegistryBridge {
   private givenUp = false;
   // The held state may lack a change: the next answer is not applied onto it.
   private behind = false;
-  // How often an answer replaced the held state.
-  private changes = 0;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
@@ -181,17 +179,21 @@ export class TaskRegistryBridge {
   }
 
   recover(): Promise<RegistryAnswer<ProductTasksState>> {
-    return this.afterUnknown(this.whole("task.context.recover", true));
+    return this.afterUnknown(
+      this.roomy(() => this.whole("task.context.recover", true)),
+    );
   }
 
   async deleteContext(taskId: string): Promise<"deleted" | "failed"> {
-    const answer = await this.send(
-      "task.context.delete",
-      "TaskContextDelete",
-      { taskId },
-      [taskId],
-      "TaskContextDeletion",
-      (data) => (data as TaskContextDeletion).status,
+    const answer = await this.roomy(() =>
+      this.send(
+        "task.context.delete",
+        "TaskContextDelete",
+        { taskId },
+        [taskId],
+        "TaskContextDeletion",
+        (data) => (data as TaskContextDeletion).status,
+      ),
     );
     // Without an answer nothing shows the context is gone.
     return answer.status === "done" ? answer.value : "failed";
@@ -423,12 +425,7 @@ export class TaskRegistryBridge {
         if (repinned) tasks.sort((a, b) => Number(b.pinned) - Number(a.pinned));
       }
     }
-    this.hold({ state: { revision, tasks }, urls });
-  }
-
-  private hold(held: Held): void {
-    this.held = held;
-    this.changes += 1;
+    this.held = { state: { revision, tasks }, urls };
   }
 
   // An answer that changes nothing still shows how far the state has moved.
@@ -443,7 +440,6 @@ export class TaskRegistryBridge {
       "task.registry.open" | "task.registry.read" | "task.context.recover",
     effect: boolean,
   ): Promise<RegistryAnswer<ProductTasksState>> {
-    const before = this.changes;
     const answer = await this.send(
       method,
       "Empty",
@@ -458,16 +454,14 @@ export class TaskRegistryBridge {
     );
     if (answer.status !== "done") return answer;
     const { state, urls } = answer.value;
-    // Go answers a recovery beside other requests, so it may show a task as it
-    // was before an answer that came first. An address changes no revision that
-    // would tell. A read is answered in order.
-    if (method === "task.context.recover" && this.changes !== before) {
-      this.behind = true;
-      await this.read();
-      return { status: "done", value: this.state! };
-    }
-    if (this.held === null || state.revision >= this.held.state.revision) {
-      this.hold({ state, urls });
+    const held = this.held?.state.revision ?? -1;
+    if (method === "task.context.recover") {
+      // Go answers it beside other requests, so an answer that came first may
+      // show more: an older address too, which moves no revision. Only a newer
+      // revision holds all of them.
+      if (state.revision > held) this.held = { state, urls };
+    } else if (state.revision >= held) {
+      this.held = { state, urls };
       this.behind = false;
     }
     return { status: "done", value: this.state! };
@@ -482,6 +476,24 @@ export class TaskRegistryBridge {
     this.behind = true;
     const read = await this.read();
     return { ...answer, seen: read.status === "done" ? read.value : null };
+  }
+
+  // Go runs only so many calls beside each other. One it had no room for did
+  // nothing, so it is asked for again as a new call.
+  private async roomy<T>(
+    call: () => Promise<RegistryAnswer<T>>,
+  ): Promise<RegistryAnswer<T>> {
+    for (const pause of roomPausesMs) {
+      const answer = await call();
+      if (
+        answer.status !== "unavailable" ||
+        answer.code !== "handler_backpressure"
+      )
+        return answer;
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (this.givenUp) return answer;
+    }
+    return call();
   }
 
   // A request refused because the pipe is full was not written, so asking for
@@ -604,6 +616,7 @@ export class TaskRegistryBridge {
 
 const pipeWaitMs = 2_000;
 const pipePollMs = 10;
+const roomPausesMs = [100, 200, 400, 800];
 
 const refused = (code: string): Promise<RegistryAnswer<never>> =>
   Promise.resolve({ status: "refused", code });
