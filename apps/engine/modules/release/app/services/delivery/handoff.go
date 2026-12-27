@@ -16,6 +16,7 @@ type Handoff struct {
 	Service          *Service
 	Root, Slot, Home string
 	Observe          func(context.Context, release.HelperSelfIdentity) (updaterdomain.Closure, error)
+	finish           func(context.Context, updaterdomain.Closure) error
 }
 
 var _ capability.ClosedChecks = (*Handoff)(nil)
@@ -159,6 +160,16 @@ func (h *Handoff) observeAround(ctx context.Context, child release.HelperSelfIde
 	last, err := h.Observe(ctx, child)
 	if err != nil || first != last || !check() {
 		return updaterdomain.Closure{}, unknown
+	}
+	// The saved pair is inspected after the last observation. Do not let
+	// that read outlive the dispatch claim or mask a changed record.
+	if h.finish != nil {
+		if err := h.finish(ctx, last); err != nil {
+			return updaterdomain.Closure{}, err
+		}
+		if !check() {
+			return updaterdomain.Closure{}, unknown
+		}
 	}
 	return last, nil
 }

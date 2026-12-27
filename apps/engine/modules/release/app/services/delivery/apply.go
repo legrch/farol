@@ -256,11 +256,9 @@ func (o *localObserver) Installed(ctx context.Context, op release.Operation, rec
 	if err := o.backup.VerifySaved(ctx); err != nil {
 		return updater.Closure{}, errors.Join(unknown, err)
 	}
-	proof, err := o.Handoff.Installed(ctx, op, record, child)
-	if err != nil || !proof.Confirms(o.proof) || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
-		return updater.Closure{}, errors.Join(unknown, err)
-	}
-	if err := o.backup.CheckInventory(ctx); err != nil || !o.samePair() || ctx.Err() != nil {
+	handoff := o.observing(true)
+	proof, err := handoff.Installed(ctx, op, record, child)
+	if err != nil {
 		return updater.Closure{}, errors.Join(unknown, err)
 	}
 	o.verified = child
@@ -276,14 +274,25 @@ func (o *localObserver) Inspect(ctx context.Context, r release.HelperRequest, re
 	if !o.target.Retains(ctx) {
 		return updater.Closure{}, delivery.Uncertain(settled.PreparationUnknown)
 	}
-	proof, err := o.Handoff.Inspect(ctx, r, record, child, ack)
-	if err != nil || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
-		return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
-	}
-	if ack {
-		if err := o.backup.CheckInventory(ctx); err != nil || !o.samePair() || ctx.Err() != nil {
-			return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
+	handoff := o.observing(ack)
+	return handoff.Inspect(ctx, r, record, child, ack)
+}
+
+// Each observation has its own final check under the same delivery claim.
+// The saved inventory is required at ACK and after the original helper exits.
+func (o *localObserver) observing(inventory bool) Handoff {
+	h := *o.Handoff
+	h.finish = func(ctx context.Context, proof updater.Closure) error {
+		unknown := delivery.Uncertain(settled.PreparationUnknown)
+		if !proof.Confirms(o.proof) || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
+			return unknown
 		}
+		if inventory {
+			if err := o.backup.CheckInventory(ctx); err != nil || !o.samePair() || ctx.Err() != nil {
+				return errors.Join(unknown, err)
+			}
+		}
+		return nil
 	}
-	return proof, nil
+	return h
 }

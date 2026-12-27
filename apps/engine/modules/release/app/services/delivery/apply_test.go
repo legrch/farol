@@ -590,7 +590,7 @@ func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfI
 }
 
 func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
-	for _, fault := range []string{"none", "inventory at ack", "inventory after exit", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
+	for _, fault := range []string{"none", "inventory at ack", "inventory after exit", "ready during ack inventory", "ready during exit inventory", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
 		t.Run(fault, func(t *testing.T) {
 			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
 			op := release.Operation{ID: name, Source: source, Target: after}
@@ -610,6 +610,23 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			slot := &bridgeSlot{source: source}
 			s.Slot = slot
 			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source, fault: fault}
+			changeAfterExit := fault == "ready during exit inventory"
+			changeReady := fault == "ready during ack inventory" || changeAfterExit
+			foreignDigest := strings.Repeat("f", 64)
+			if changeReady {
+				// Replace only the record during the last inventory read of this
+				// phase. The saved pair, installed slot and inventory still agree.
+				host.onInventory = func() {
+					if !slices.Contains(host.events, "ack") || changeAfterExit != slices.Contains(host.events, "wait") {
+						return
+					}
+					if len(records.writes) != 4 || records.record.Digest != records.writes[3] {
+						t.Fatal("expected the named helper record before inventory")
+					}
+					records.record.Digest = foreignDigest
+					host.onInventory = nil
+				}
+			}
 			o.Owner, o.Backup = host, host
 			parser := inputapp.NewRequests(inputnative.JSONDecoder{})
 			binder := protocolapp.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}}
@@ -652,7 +669,7 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			} else {
 				var failure *d.Failure
 				wantContinuation := 0
-				if fault == "inventory after exit" || fault == "cleanup" || fault == "duplicate callback" || fault == "canceled after exit" {
+				if fault == "inventory after exit" || changeAfterExit || fault == "cleanup" || fault == "duplicate callback" || fault == "canceled after exit" {
 					wantContinuation = 1
 				}
 				if !errors.As(err, &failure) || !failure.Unknown || got != nil || exchange.confirmFailed != (wantContinuation == 0) || exchange.continuations != wantContinuation || exchange.waits != wantContinuation {
@@ -674,6 +691,15 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			cmd.Session = &copy
 			if again, err := installation.Run(t.Context(), cmd); err == nil || again != nil || exchange.calls != 1 || opens != 1 {
 				t.Fatalf("replay = %+v, %v", again, err)
+			}
+			if changeReady {
+				offer := slices.Index(h.steps, "offer")
+				if offer < 0 || slices.Contains(h.steps[offer+1:], "offer") || len(records.writes) != 4 || records.record.Digest != foreignDigest {
+					t.Fatalf("unexpected publication: %v, %v, %v", records.record, records.writes, h.steps)
+				}
+				if host.recoveryID != savedRecoveryID || host.profileDigest != savedProfileDigest || slot.installed != changeAfterExit {
+					t.Fatal("saved pair or installed slot changed")
+				}
 			}
 		})
 	}
