@@ -17,8 +17,9 @@ import { createBuildIdentity } from "../../../../tooling/build-identity-contract
 const [binary, root] = process.argv.slice(2);
 const scenario = process.env.FIXTURE_REPLY;
 const interrupted = scenario === "launch-recorded-interrupted";
+const writing = scenario === "launch-recorded-writing";
 const ownerFile = path.join(root, "owner.json");
-if (scenario === "reopen") {
+if (scenario === "reopen" || scenario === "reopen-writing") {
   const { readClosedAttempt } =
     await import("../../../../tooling/supervised-update-attempt.mjs");
   const { evidence, directory } = JSON.parse(
@@ -26,10 +27,14 @@ if (scenario === "reopen") {
   );
   const observed = readClosedAttempt(evidence);
   assert.deepEqual(observed, { status: "unconfirmed", root: directory });
-  const receipt = JSON.parse(
-    await fs.readFile(path.join(observed.root, "preservation.json"), "utf8"),
-  );
-  assert.equal(receipt.schema, "farol.closed-installed-pair-preservation/1");
+  if (scenario === "reopen-writing") {
+    assert.deepEqual(await fs.readdir(observed.root), []);
+  } else {
+    const receipt = JSON.parse(
+      await fs.readFile(path.join(observed.root, "preservation.json"), "utf8"),
+    );
+    assert.equal(receipt.schema, "farol.closed-installed-pair-preservation/1");
+  }
   const previous = path.join(
     root,
     "recovery",
@@ -359,7 +364,7 @@ async function runLauncher() {
   await fs.mkdir(path.dirname(earlier), { mode: 0o700 });
   await fs.writeFile(earlier, "earlier attempt", { mode: 0o400 });
   const saved = recorded ? await saveAttempt() : undefined;
-  if (interrupted) {
+  if (interrupted || writing) {
     await fs.writeFile(ownerFile, JSON.stringify(saved), {
       mode: 0o600,
       flag: "wx",
@@ -375,6 +380,12 @@ async function runLauncher() {
     writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
   };
   let launches = 0;
+  let published = false;
+  function interrupt() {
+    assert.equal(launches, 1);
+    assert.equal(published, false);
+    process.exit(79);
+  }
   let closed = false;
   let profileReleased = false;
   let measured = 0;
@@ -432,26 +443,33 @@ async function runLauncher() {
         assert.equal(options.stdio.length, 8);
         const child = spawn(binary, [...args.slice(0, 3), ...argv.slice(1)], {
           ...options,
+          // Only the synthetic process receives these extra test channels.
+          stdio: writing ? [...options.stdio, "pipe", 3, 4] : options.stdio,
           env: {
             ...options.env,
-            FIXTURE_REPLY: afterApp
-              ? "after-app"
-              : partial
-                ? "partial"
-                : lost
-                  ? "lost"
-                  : "success",
+            FIXTURE_REPLY: writing
+              ? "writing"
+              : afterApp
+                ? "after-app"
+                : partial
+                  ? "partial"
+                  : lost
+                    ? "lost"
+                    : "success",
           },
         });
+        if (writing) {
+          child.stdio[8].once("data", (bytes) => {
+            assert.deepEqual(bytes, Buffer.from([1]));
+            interrupt();
+          });
+        }
         child.once("close", (code, signal) => {
           assert.equal(signal, null);
           assert.equal(code, lost || partial ? 79 : 0);
           assert.equal(profileReleased, false);
           // The Go child has exited, but the supervisor hasn't handled close.
-          if (interrupted) {
-            assert.equal(launches, 1);
-            process.exit(79);
-          }
+          if (interrupted) interrupt();
           closed = true;
         });
         return child;
@@ -498,6 +516,10 @@ async function runLauncher() {
   const run = await prepareClosedUpdate(selection);
   const custody = saved?.evidence ?? remember;
   const attempt = run(request, custody);
+  const markPublished = () => {
+    published = true;
+  };
+  attempt.result.then(markPublished, markPublished);
   if (refused) {
     await assert.rejects(
       attempt.result,

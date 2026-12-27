@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
+  holdClosedAttempt: vi.fn(),
   capture: vi.fn(),
   compatibility: vi.fn(),
   qualify: vi.fn(),
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   verifyExecutable: vi.fn(),
 }));
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn }));
+vi.mock("../../tooling/supervised-update-attempt.mjs", () => ({
+  holdClosedAttempt: mocks.holdClosedAttempt,
+}));
 vi.mock("../../tooling/supervised-update-resources.mjs", () => ({
   captureClosedUpdateResources: mocks.capture,
 }));
@@ -95,7 +99,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function fixture(refusal, noPipes = false) {
+async function fixture(refusal, noPipes = false, evidence) {
   const close = vi.fn(() => ({ state: "closed" }));
   const releaseDirectories = vi.fn();
   const releaseResources = vi.fn();
@@ -244,7 +248,11 @@ async function fixture(refusal, noPipes = false) {
     expect(mocks.spawn).not.toHaveBeenCalled();
     return;
   }
-  const { result: pending, settled, recovery } = run(request, remember);
+  const {
+    result: pending,
+    settled,
+    recovery,
+  } = run(request, evidence ?? remember);
   await Promise.race([
     noPipes ? started.promise : finished,
     pending.then(() => {
@@ -338,6 +346,44 @@ it("lends only the selected inputs and accepts a bound result after close", asyn
   expect(() => f.run(request, f.remember)).toThrow(
     "UPDATE_CLOSED_LAUNCH_SPENT",
   );
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+});
+
+it("leaves a bound result unconfirmed when closing the held attempt throws", async () => {
+  const evidence = {
+    file: request.recoveryParent + "/farol-closed-attempt-" + recoveryId,
+    sha256: "8".repeat(64),
+  };
+  const held = {
+    recoveryId,
+    root: recoveryRoot,
+    before: vi.fn(),
+    check: vi.fn(() => true),
+    close: vi.fn(() => {
+      throw new Error("close failed");
+    }),
+  };
+  mocks.holdClosedAttempt.mockReturnValueOnce(held);
+  const f = await fixture(undefined, false, evidence);
+  const rejected = expect(f.pending).rejects.toThrow(
+    /^UPDATE_CLOSED_RESULT_UNKNOWN$/u,
+  );
+  expect(mocks.holdClosedAttempt).toHaveBeenCalledExactlyOnceWith(evidence);
+  expect(held.close).not.toHaveBeenCalled();
+  await f.finish(reply);
+  await f.settled;
+  await rejected;
+  expect(held.check).toHaveBeenCalledOnce();
+  expect(held.check).toHaveBeenCalledBefore(held.close);
+  expect(held.close).toHaveBeenCalledOnce();
+  expect(f.recovery()).toStrictEqual({
+    status: "unconfirmed",
+    root: recoveryRoot,
+  });
+  expect(f.close).toHaveBeenCalledOnce();
+  expect(f.releaseDirectories).toHaveBeenCalledOnce();
+  expect(f.releaseResources).toHaveBeenCalledOnce();
+  expect(() => f.run(request, evidence)).toThrow("UPDATE_CLOSED_LAUNCH_SPENT");
   expect(mocks.spawn).toHaveBeenCalledOnce();
 });
 
