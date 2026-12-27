@@ -22,7 +22,7 @@ import (
 // Disposable names and descriptors only. The callback stands in for the
 // invocation; no profile, packaged application or install is used.
 func TestPackageLoan(t *testing.T) {
-	for _, fault := range []string{"valid", "directory before", "metadata before", "different bytes", "metadata read-write", "missing app", "missing metadata", "same bytes after", "directory after", "in-place after", "cancel", "lost response", "borrow closed", "duplicate closed", "incorrect build", "aliased reply"} {
+	for _, fault := range []string{"valid", "directory before", "metadata before", "different bytes", "metadata read-write", "missing app", "missing metadata", "same bytes after", "directory after", "in-place after", "cancel", "lost response", "borrow closed", "duplicate closed", "incorrect build", "aliased reply", "concurrent"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -61,7 +61,7 @@ func TestPackageLoan(t *testing.T) {
 				"expected":       map[string]string{"version": m.Version, "buildVersion": m.BuildVersion, "buildId": m.BuildID, "sourceCommit": m.SourceCommit, "sourceTreeDigest": m.SourceTreeDigest, "artifactSha256": m.ArtifactSha256},
 			})
 			must(err)
-			l := PackageLoan{Application: application, Metadata: metadata, Selection: string(record)}
+			l := PackageFiles{Application: application, Metadata: metadata, Selection: string(record)}
 			build := m.BuildID
 			swapDir := func() { must(os.Rename(app, app+".previous")); must(os.Mkdir(app, 0755)) }
 			swapFile := func() { must(os.Rename(file, file+".previous")); must(os.WriteFile(file, bytes, 0600)) }
@@ -87,8 +87,10 @@ func TestPackageLoan(t *testing.T) {
 			default:
 				wantCalls = 1
 			}
-			borrow := l.Bind(build)
-			again := borrow
+			loan := NewPackageLoan(l)
+			alias := loan
+			borrow := loan.Bind(build)
+			again := alias.Bind(build)
 			l.Selection = "changed"
 			calls := 0
 			var retained *os.File
@@ -117,6 +119,12 @@ func TestPackageLoan(t *testing.T) {
 					must(metadata.Close())
 				case "duplicate closed":
 					must(retained.Close())
+				case "concurrent":
+					denied := make(chan error, 1)
+					go func() { denied <- alias.Bind(build)(ctx, manifest, func(LocalPackage) error { return nil }) }()
+					if err := <-denied; err == nil {
+						t.Fatal("concurrent rebinding reopened loan")
+					}
 				case "aliased reply":
 					if err := again(ctx, manifest, func(LocalPackage) error { t.Fatal("accepted second call"); return nil }); err == nil {
 						t.Fatal("reentered")
@@ -125,7 +133,7 @@ func TestPackageLoan(t *testing.T) {
 				return nil
 			}
 			err = borrow(ctx, manifest, callback)
-			success := fault == "valid" || fault == "aliased reply"
+			success := fault == "valid" || fault == "aliased reply" || fault == "concurrent"
 			if (err == nil) != success || calls != wantCalls {
 				t.Fatalf("calls=%d err=%v", calls, err)
 			}
@@ -136,6 +144,9 @@ func TestPackageLoan(t *testing.T) {
 			}
 			if err := again(t.Context(), manifest, callback); err == nil || calls != wantCalls {
 				t.Fatal("replayed loan")
+			}
+			if err := loan.Bind(build)(t.Context(), manifest, callback); err == nil || calls != wantCalls {
+				t.Fatal("late rebinding reopened loan")
 			}
 			if retained != nil {
 				if _, err := retained.Stat(); err == nil {
@@ -154,5 +165,12 @@ func TestPackageLoan(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPackageLoanNeedsOwner(t *testing.T) {
+	var loan PackageLoan
+	if err := loan.Bind("build")(t.Context(), nil, func(LocalPackage) error { t.Fatal("unowned invocation"); return nil }); err == nil {
+		t.Fatal("zero loan accepted")
 	}
 }

@@ -19,10 +19,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// PackageLoan borrows the host's descriptors through the entire invocation.
+// PackageFiles are borrowed from the host through the entire invocation.
 // Only Selection comes from package attestation. The physical installation
 // site, profile binding, scratch and recovery directories are independent.
-type PackageLoan struct {
+type PackageFiles struct {
 	Home, Location        string
 	Binding               profile.Binding
 	Private, Recovery     *os.File
@@ -30,22 +30,33 @@ type PackageLoan struct {
 	Selection             string
 }
 
+// PackageLoan owns one invocation, including all copies and repeated Bind
+// calls. The command creates it once when it takes the inherited files.
+type PackageLoan struct{ state *packageState }
+type packageState struct {
+	files PackageFiles
+	spent atomic.Bool
+}
+
+func NewPackageLoan(files PackageFiles) PackageLoan {
+	return PackageLoan{state: &packageState{files: files}}
+}
+
 // Bind spends the selection before the first physical read. Even a failed
 // read or a lost response leaves no second attempt on this invocation.
 func (l PackageLoan) Bind(buildID string) func(context.Context, []byte, func(LocalPackage) error) error {
-	var spent atomic.Bool
 	return func(ctx context.Context, manifest []byte, run func(LocalPackage) error) error {
-		if !spent.CompareAndSwap(false, true) {
+		if l.state == nil || !l.state.spent.CompareAndSwap(false, true) {
 			return fail(true)
 		}
-		return l.withSelection(ctx, buildID, manifest, run)
+		return l.state.files.withSelection(ctx, buildID, manifest, run)
 	}
 }
 
 // withSelection labels a private duplicate of the original directory. It
 // never reopens an application by a name from the record. The metadata name
 // also has to match the open original before and after the complete call.
-func (l PackageLoan) withSelection(ctx context.Context, buildID string, manifest []byte, run func(LocalPackage) error) (result error) {
+func (l PackageFiles) withSelection(ctx context.Context, buildID string, manifest []byte, run func(LocalPackage) error) (result error) {
 	if ctx == nil || ctx.Err() != nil || run == nil || l.Application == nil || l.Metadata == nil || len(l.Selection) > input.MaxPackageSelection {
 		return fail(false)
 	}
