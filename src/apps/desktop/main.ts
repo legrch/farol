@@ -4,9 +4,6 @@ import {
   readCompiledDeclarations,
   readDesktopEnvironment,
 } from "../../../apps/desktop/host/environment";
-import { exactProject } from "../../modules/chat/contract/project";
-import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
-import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
   announceDrainedQuit,
@@ -38,9 +35,6 @@ const host = composeDesktopHost({
     createDesktopHelperLifetime,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,
-    SharedCodexProxyHost,
-    PhysicalCodexHandoffAuthority,
-    exactProject,
   },
 });
 

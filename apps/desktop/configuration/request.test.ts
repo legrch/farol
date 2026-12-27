@@ -53,6 +53,24 @@ describe("one Settings request", () => {
     expect(h.run).not.toHaveBeenCalled();
   });
 
+  it("refuses the removed task route setup like any unknown command", async () => {
+    const h = harness();
+    await expect(
+      h.ask({
+        kind: "host.configure-codex-tasks",
+        socketPath: "/fixture/codex.sock",
+        expectedCodexHome: "/fixture/codex-home",
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        projectId: "00000000-0000-4000-8000-000000000003",
+        projectRoot: "/fixture/project",
+        sandbox: "read-only",
+        approvalPolicy: "on-request",
+      }),
+    ).resolves.toEqual({ ok: false, error: "SETTINGS_INPUT_INVALID" });
+    expect(h.run).not.toHaveBeenCalled();
+    expect(h.deliver).not.toHaveBeenCalled();
+  });
+
   it("runs once while it is counted, and publishes its reply", async () => {
     const h = harness();
     h.run.mockImplementation(async () => {

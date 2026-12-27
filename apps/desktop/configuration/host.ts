@@ -1,17 +1,9 @@
-import os from "node:os";
-import path from "node:path";
-import type { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { AuthorityCommands } from "./authority";
-import {
-  codexTaskRouteFailureCode,
-  codexTaskRouteFailureRecord,
-  codexTaskRouteRefusalRecord,
-} from "../../../src/apps/desktop/codex-task-route-error";
 import type {
   DiscoveryCandidate,
   discoverExecutables,
@@ -35,25 +27,6 @@ export type CodexHostCommand = Extract<
       | "host.verify-codex";
   }
 >;
-
-// The shared proxy as the approval of a task route uses it.
-export type CodexProxy = Readonly<{
-  request(method: string, params: unknown): Promise<unknown>;
-  close(): void;
-}>;
-
-type HandoffGrant = Readonly<{
-  workspaceId: string;
-  writerRoot: string;
-  writerIdentity: Readonly<{ device: string; inode: string }>;
-  projectRoot: string;
-  projectIdentity: Readonly<{ device: string; inode: string }>;
-  gitCommonDirectory: string;
-  execution: Readonly<{
-    sandbox: "read-only" | "workspace-write";
-    approvalPolicy: "untrusted" | "on-request";
-  }>;
-}>;
 
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter or callback, bound to its real receiver at call time; the module
@@ -80,33 +53,6 @@ export type ConfigurationHostPorts = Readonly<{
     requestedPath: string,
   ) => Promise<DiscoveryCandidate | "stale" | "declined">;
   discoverExecutables: typeof discoverExecutables;
-  SharedCodexProxyHost: Readonly<{
-    attach: (
-      input: Readonly<{
-        executablePath: string;
-        executableSha256: string;
-        socketPath: string;
-        cwd: string;
-        expectedCodexHome: string;
-      }>,
-    ) => Promise<CodexProxy>;
-  }>;
-  PhysicalCodexHandoffAuthority: new (
-    grant: HandoffGrant,
-  ) => Readonly<{ resolve: (workspaceId: string) => Promise<unknown> }>;
-  exactProject: (
-    host: CodexProxy,
-    projectId: string,
-    root: string,
-  ) => Promise<boolean>;
-  fileSystem: Readonly<{
-    chmod: typeof chmod;
-    lstat: typeof lstat;
-    mkdtemp: typeof mkdtemp;
-    realpath: typeof realpath;
-    rm: typeof rm;
-  }>;
-  writeStderr: (text: string) => void;
 }>;
 
 export function createConfigurationHost(ports: ConfigurationHostPorts) {
@@ -123,13 +69,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     verifyCodexExecutable,
     reverifyDiscoveredCandidate,
     discoverExecutables,
-    SharedCodexProxyHost,
-    PhysicalCodexHandoffAuthority,
-    exactProject,
-    fileSystem,
-    writeStderr,
   } = ports;
-  const { chmod, lstat, mkdtemp, realpath, rm } = fileSystem;
 
   // Go refuses a host that would change under an Agent or a running connector,
   // as it is written. Asked here first, so that no picker or probe is opened for
@@ -225,221 +165,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           command,
           snapshot.settings.nativeHosts.codex.executablePath,
         );
-      }
-      case "host.configure-codex-tasks": {
-        const refuseRoute = (
-          phase: Parameters<typeof codexTaskRouteRefusalRecord>[0],
-        ) => {
-          writeStderr(
-            `farol-codex-task-route ${codexTaskRouteRefusalRecord(phase)}\n`,
-          );
-          return configurationFailure("CODEX_TASK_ROUTE_REFUSED");
-        };
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          codexAgentOperationActive()
-        ) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (snapshot.status !== "ready") {
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        }
-        const settings = snapshot.settings;
-        const resolvedModel = await configuration()!.resolveTaskModel({
-          harness: "codex",
-        });
-        const afterModel = configuration()!.snapshot();
-        if (
-          resolvedModel.status !== "ready" ||
-          afterModel.status !== "ready" ||
-          afterModel.settings.revision !== settings.revision
-        ) {
-          return refuseRoute("model_policy");
-        }
-        const selected = settings.nativeHosts.codex;
-        const workspace = settings.computer.workspaces.find(
-          (entry) => entry.workspaceId === command.workspaceId,
-        );
-        if (!selected?.localVerification) {
-          return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
-        }
-        if (
-          !workspace?.rootIdentity ||
-          !workspace.gitMetadata ||
-          settings.setup.computer.verified?.workspaceId !==
-            command.workspaceId ||
-          settings.setup.computer.verified.configRevision !==
-            settings.computer.generation ||
-          (command.sandbox === "workspace-write" &&
-            workspace.access !== "write")
-        ) {
-          return refuseRoute("workspace_identity");
-        }
-        // Go policy awaited above. Claim the host lane synchronously so a later
-        // reply cannot enter alongside an admitted setup or a newly active Agent.
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          codexAgentOperationActive()
-        )
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        const codexAdmission =
-          desktopAdmission.reserveAdmitted("codex-host-task");
-        let proxy: CodexProxy | null = null;
-        let scratch: string | null = null;
-        try {
-          const refused = await codexAdmission.refusal();
-          if (refused) return configurationFailure(refused);
-          const projectStat = await lstat(command.projectRoot, {
-            bigint: true,
-          });
-          if (
-            !projectStat.isDirectory() ||
-            projectStat.isSymbolicLink() ||
-            (await realpath(command.projectRoot)) !== command.projectRoot
-          ) {
-            return refuseRoute("project_root");
-          }
-          // Path-bound approval: freeze the writer folder's live identity now;
-          // the saved pair is diagnostic and goes stale when a reboot renumbers
-          // the volume. Every later admission re-measures against this witness.
-          const writerStat = await lstat(workspace.root, { bigint: true });
-          if (
-            !writerStat.isDirectory() ||
-            writerStat.isSymbolicLink() ||
-            (await realpath(workspace.root)) !== workspace.root
-          ) {
-            return refuseRoute("workspace_identity");
-          }
-          const authority = new PhysicalCodexHandoffAuthority({
-            workspaceId: command.workspaceId,
-            writerRoot: workspace.root,
-            writerIdentity: {
-              device: String(writerStat.dev),
-              inode: String(writerStat.ino),
-            },
-            projectRoot: command.projectRoot,
-            projectIdentity: {
-              device: String(projectStat.dev),
-              inode: String(projectStat.ino),
-            },
-            gitCommonDirectory: workspace.gitMetadata.commonDirectory,
-            execution: {
-              sandbox: command.sandbox,
-              approvalPolicy: command.approvalPolicy,
-            },
-          });
-          if (!(await authority.resolve(command.workspaceId))) {
-            return refuseRoute("git_identity");
-          }
-          scratch = await realpath(
-            await mkdtemp(
-              path.join(os.tmpdir(), "farol-codex-task-selection-"),
-            ),
-          );
-          await chmod(scratch, 0o700);
-          proxy = await SharedCodexProxyHost.attach({
-            executablePath: selected.executablePath,
-            executableSha256: selected.executableSha256,
-            socketPath: command.socketPath,
-            cwd: scratch,
-            expectedCodexHome: command.expectedCodexHome,
-          });
-          if (
-            !(await exactProject(proxy, command.projectId, command.projectRoot))
-          ) {
-            return refuseRoute("project_catalogue");
-          }
-          if (command.observeThreadId) {
-            const response = await proxy.request("thread/read", {
-              threadId: command.observeThreadId,
-              includeTurns: false,
-            });
-            const thread =
-              response &&
-              typeof response === "object" &&
-              !Array.isArray(response)
-                ? (response as { thread?: unknown }).thread
-                : null;
-            if (
-              !thread ||
-              typeof thread !== "object" ||
-              Array.isArray(thread) ||
-              (thread as { id?: unknown }).id !== command.observeThreadId ||
-              (thread as { projectId?: unknown }).projectId !==
-                command.projectId ||
-              (thread as { cwd?: unknown }).cwd !== workspace.root ||
-              !(await authority.resolve(command.workspaceId))
-            )
-              return configurationFailure("CODEX_TASK_OBSERVATION_REFUSED");
-          }
-          // The proxy and catalogue queries take time; save the route only if
-          // the writer folder is still the one measured at setup.
-          const writerNow = await lstat(workspace.root, { bigint: true }).catch(
-            () => null,
-          );
-          if (
-            writerNow === null ||
-            !writerNow.isDirectory() ||
-            writerNow.isSymbolicLink() ||
-            writerNow.dev !== writerStat.dev ||
-            writerNow.ino !== writerStat.ino ||
-            (await realpath(workspace.root).catch(() => null)) !==
-              workspace.root
-          )
-            return refuseRoute("workspace_identity");
-          const approvedAt = new Date().toISOString();
-          return await authorityCommands.change(
-            command,
-            "codexRoute",
-            {
-              transport: "codex-shared-proxy/v1",
-              socketPath: command.socketPath,
-              expectedCodexHome: command.expectedCodexHome,
-              workspaceId: command.workspaceId,
-              projectId: command.projectId,
-              ...(command.observeThreadId === undefined
-                ? {}
-                : { observeThreadId: command.observeThreadId }),
-              ...(command.observeTurnId === undefined
-                ? {}
-                : { observeTurnId: command.observeTurnId }),
-              projectRoot: command.projectRoot,
-              projectIdentity: {
-                device: String(projectStat.dev),
-                inode: String(projectStat.ino),
-              },
-              writerIdentity: {
-                device: String(writerStat.dev),
-                inode: String(writerStat.ino),
-              },
-              gitCommonDirectory: workspace.gitMetadata.commonDirectory,
-              execution: {
-                sandbox: command.sandbox,
-                approvalPolicy: command.approvalPolicy,
-              },
-              harness: "codex",
-              computerGeneration: settings.computer.generation,
-              hostGeneration: settings.nativeHosts.generation,
-              approvedAt,
-              expiresAt: Date.parse(approvedAt) + 12 * 60 * 60 * 1_000,
-            },
-            settings.revision,
-          );
-        } catch (error) {
-          writeStderr(
-            `farol-codex-task-route ${codexTaskRouteFailureRecord(error)}\n`,
-          );
-          return configurationFailure(codexTaskRouteFailureCode(error));
-        } finally {
-          proxy?.close();
-          if (scratch) {
-            await rm(scratch, { recursive: true, force: true }).catch(
-              () => undefined,
-            );
-          }
-          codexAdmission.release();
-        }
       }
       case "host.clear-codex-tasks":
         if (desktopAdmission.occupied("codex-host-task")) {

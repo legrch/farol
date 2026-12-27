@@ -1,4 +1,3 @@
-import type { ConfigurationAssemblyPorts } from "../configuration/assembly";
 import type { createInstalledUpdateHost } from "../update/host";
 
 // The module classes and functions the composition is lent. Application code
@@ -7,13 +6,8 @@ import type { createInstalledUpdateHost } from "../update/host";
 
 type Updates = Parameters<typeof createInstalledUpdateHost>[0];
 
-export type DesktopParts = Readonly<
-  Pick<
-    ConfigurationAssemblyPorts,
-    "SharedCodexProxyHost" | "PhysicalCodexHandoffAuthority" | "exactProject"
-  > & {
-    createDesktopHelperLifetime: Updates["createHelperLifetime"];
-    announceDrainedQuit: () => boolean;
-    updateIdleCheckMs: number;
-  }
->;
+export type DesktopParts = Readonly<{
+  createDesktopHelperLifetime: Updates["createHelperLifetime"];
+  announceDrainedQuit: () => boolean;
+  updateIdleCheckMs: number;
+}>;

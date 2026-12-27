@@ -219,7 +219,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "host.discover-codex":
       case "host.select-discovered-codex":
       case "host.verify-codex":
-      case "host.configure-codex-tasks":
       case "host.clear-codex-tasks":
       case "host.remove-codex":
         return configurationHost().configureAdmittedHost(command);

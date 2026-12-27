@@ -1,4 +1,3 @@
-import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { captureChatStartupProfile } from "../chat/startup";
 import { AccountObservationConfirmation } from "../chat/confirmation";
 import { ReadAccountConfirmation } from "../chat/verification";
@@ -97,10 +96,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "e2eCodexExecutable"
       | "verifyCodexExecutable"
       | "reverifyDiscoveredCandidate"
-      | "SharedCodexProxyHost"
-      | "PhysicalCodexHandoffAuthority"
-      | "exactProject"
-      | "writeStderr"
     > &
     Pick<
       Connector,
@@ -294,11 +289,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       verifyCodexExecutable: ports.verifyCodexExecutable,
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
-      SharedCodexProxyHost: ports.SharedCodexProxyHost,
-      PhysicalCodexHandoffAuthority: ports.PhysicalCodexHandoffAuthority,
-      exactProject: ports.exactProject,
-      fileSystem: { chmod, lstat, mkdtemp, realpath, rm },
-      writeStderr: ports.writeStderr,
     }));
   }
   let configurationHostCache: ReturnType<

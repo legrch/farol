@@ -26,7 +26,7 @@ export function composeConfiguration(
     ViewStep &
     StatusStep,
 ) {
-  const { cells, parts } = base;
+  const { cells } = base;
   const { buildIdentity, runtimeEnvironment, activeDesktopIdentity } =
     base.environment;
   const configurationHosts = assembleConfiguration({
@@ -85,9 +85,6 @@ export function composeConfiguration(
     setPreviewedEdit: cells.work.edit.set,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     openExternal: (url) => shell.openExternal(url),
-    writeStderr: (text) => {
-      process.stderr.write(text);
-    },
     desktopAdmission: done.desktopAdmission,
     buildIdentity,
     runtimeEnvironment,
@@ -129,9 +126,6 @@ export function composeConfiguration(
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
-    SharedCodexProxyHost: parts.SharedCodexProxyHost,
-    PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,
-    exactProject: parts.exactProject,
   });
 
   return configurationHosts;
