@@ -585,3 +585,49 @@ func TestWriteListDecodesOneWriteAtATime(t *testing.T) {
 		}
 	}
 }
+
+type unsentCodecBrowser struct{ providerCodecBrowser }
+
+func (*unsentCodecBrowser) Prepare(client.PrepareRequest) (*client.PrepareResponse, error) {
+	return nil, client.ErrNotHandedOut
+}
+
+// The stored end of a turn that no browser was given replays, and only after the
+// preparation it ends.
+func TestAPreparationThatWasNotHandedOutRoundtrips(t *testing.T) {
+	ctx := context.Background()
+	p := &physicalFixture{}
+	r, err := claimFixture(t, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &unsentCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createOn(s, ctx, capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: 100}); err != app.Unavailable || out == nil {
+		t.Fatal(out, err)
+	}
+	stored := codecRoundtrip(t, r, p)
+	last := len(stored.Writes) - 1
+	if stored.Writes[last].Entry.Kind != "not-handed-out" || stored.Writes[last-1].Entry.Effect != "prepare" {
+		t.Fatal(stored.Writes[last])
+	}
+	for name, change := range map[string]func(*record){
+		"still reserved": func(c *record) { c.Writes[last].Entry.After.Reserved = true },
+		"other result":   func(c *record) { c.Writes[last].Entry.After.Result.Code = "SEND_NOT_SENT" },
+		"no preparation": func(c *record) { c.Writes[last-1].Entry.Effect = "" },
+	} {
+		changed := stored
+		changed.Writes = append(changed.Writes[:0:0], stored.Writes...)
+		change(&changed)
+		if raw, err := encode(changed, r.owner.limits); err == nil {
+			if _, err := decode(raw, r.owner.limits); err == nil {
+				t.Error("accepted:", name)
+			}
+		}
+	}
+}

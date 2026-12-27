@@ -113,9 +113,14 @@ type chatPhysical struct {
 	prepares      int
 	distinctViews bool
 	verifyHook    func()
+	// unsent: no desktop is given a command.
+	unsent bool
 }
 
 func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
+	if p.unsent {
+		return nil, client.ErrNotHandedOut
+	}
 	switch r := c.(type) {
 	case bridge.PrepareCommand:
 		p.prepares++

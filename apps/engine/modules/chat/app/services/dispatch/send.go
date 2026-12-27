@@ -1,6 +1,11 @@
 package dispatch
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+)
 
 // SendCommand names one queued turn.
 type SendCommand struct{ Handle string }
@@ -9,8 +14,9 @@ type SendCommand struct{ Handle string }
 // queued, and may be asked for again.
 type SendResult struct{ Sent bool }
 
-// Send gives the turn a page and sends it. An error leaves it unknown whether
-// the message was sent; a repeat returns the first attempt's own answer and asks
+// Send gives the turn a page and sends it. client.ErrNotHandedOut says that the
+// message was not sent and that the turn has ended; any other error leaves it
+// unknown whether the message was sent. A repeat returns the first attempt's own answer and asks
 // the page nothing.
 func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
 	known, free := s.enter(cmd.Handle)
@@ -42,6 +48,11 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 			return false, nil
 		}
 		handle, full, err := s.parts.Turns.Next(step, s.deadline())
+		// The refusal belongs to the turn that ended. The wanted one stays queued.
+		if errors.Is(err, client.ErrNotHandedOut) && handle != wanted {
+			s.record(handle, err)
+			return false, nil
+		}
 		if err != nil || full {
 			return false, err
 		}

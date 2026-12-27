@@ -185,3 +185,135 @@ func TestAPageThatIsGoneDuringTheSendWritesItAsUnknown(t *testing.T) {
 		})
 	}
 }
+
+// No browser was given the preparation: the turn has ended, durably and without
+// an unknown, its slot serves the next one, and the owner retires.
+func TestAPreparationThatWasNotHandedOutEndsItsTurn(t *testing.T) {
+	s, b, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	c, err := createOn(s, ctx, input("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.unsent = "prepare"
+	out, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100})
+	if err != Unavailable || out == nil || out.Withdrawn != c.handle.fixed {
+		t.Fatal(out, err)
+	}
+	view := queueView(t, s, c)
+	if view.Phase != turn.Cancelled || view.Reserved || view.Result.Code != "NOT_DISPATCHED" || s.unknown || s.pending != nil {
+		t.Fatal(view, s.unknown)
+	}
+	if last := j.writes[len(j.writes)-1].Entry; last.Kind != "not-handed-out" || last.After != view {
+		t.Fatal("not settled durably", last)
+	}
+	// It is not sent later, by a repeat of its creation or of its Send.
+	if err := c.Send(ctx, 100); err == nil {
+		t.Fatal("an ended turn was sent")
+	}
+	if _, err := createOn(s, ctx, input("1")); err != Unavailable {
+		t.Fatal("the creation is not refused", err)
+	}
+	result, err := c.Result(ctx)
+	if err != nil || result.Complete || result.Code != "NOT_DISPATCHED" {
+		t.Fatal(result, err)
+	}
+	b.unsent = ""
+	if _, err := createOn(s, ctx, input("2")); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := prepareOn(s, ctx, 100); err != nil || next.Lease.Identity.TaskID != "task-2" || next.Lease.SlotOrdinal != 1 {
+		t.Fatal(next, err)
+	}
+	if len(b.prepares) != 2 || len(b.sent) != 0 {
+		t.Fatal(len(b.prepares), len(b.sent))
+	}
+}
+
+func TestAnOwnerWithOnlyUnsentTurnsRetires(t *testing.T) {
+	for _, name := range []string{"queued", "refused", "acknowledged"} {
+		t.Run(name, func(t *testing.T) {
+			s, b, _, _ := durableConversationOwner(t)
+			ctx := context.Background()
+			c, err := createOn(s, ctx, input("1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name != "queued" {
+				b.unsent = "prepare"
+				if _, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); err != Unavailable {
+					t.Fatal(err)
+				}
+			}
+			if name == "acknowledged" {
+				if err := c.Acknowledge(ctx, c.handle.fixed.OperationID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			proof, err := retired(s, ctx)
+			if err != nil {
+				t.Fatal("work without an effect blocked retirement", err)
+			}
+			if turns := receiptOf(t, proof).Write.Turns; len(turns) != 1 || turns[0].Snapshot.Result.Code != "NOT_DISPATCHED" {
+				t.Fatal(turns)
+			}
+		})
+	}
+}
+
+// A refusal to write the end of the turn leaves it unknown, like any other.
+func TestAnUnconfirmedEndOfAnUnsentTurnStaysUnknown(t *testing.T) {
+	s, b, j, _ := durableConversationOwner(t)
+	if _, err := createOn(s, context.Background(), input("1")); err != nil {
+		t.Fatal(err)
+	}
+	b.unsent = "prepare"
+	j.hook = func(w repo.JournalWrite) {
+		if w.Entry.Kind == "not-handed-out" {
+			j.fault = "error"
+		}
+	}
+	if out, err := s.PrepareNext(context.Background(), PrepareNextCommand{DeadlineMillis: 100}); out != nil || !errors.Is(err, Unsettled) || !s.unknown {
+		t.Fatal(out, err, s.unknown)
+	}
+}
+
+func TestAMessageThatWasNotHandedOutIsSettledAsNotSent(t *testing.T) {
+	for _, step := range []string{"verify-send", "send"} {
+		s, b, _, _ := durableConversationOwner(t)
+		ctx := context.Background()
+		c, _ := createPrepared(t, s)
+		b.unsent = step
+		if err := c.Send(ctx, 100); err != Unavailable {
+			t.Fatal(step, err)
+		}
+		view := queueView(t, s, c)
+		if view.Result.Outcome != turn.Failed || view.Result.Code != "SEND_NOT_SENT" || s.unknown || s.pending != nil {
+			t.Fatal(step, view, s.unknown)
+		}
+		b.unsent = ""
+		if err := c.Send(ctx, 100); err == nil {
+			t.Fatal(step, "sent after it ended")
+		}
+		if want := map[string]int{"verify-send": 0, "send": 1}[step]; len(b.sent) != want {
+			t.Fatal(step, len(b.sent))
+		}
+	}
+}
+
+func TestAReadThatWasNotHandedOutChangesNothing(t *testing.T) {
+	s, b, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	c, _ := createPrepared(t, s)
+	b.events = observations("user-1", "reply-1", "pear")
+	if err := c.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	before := j.count()
+	b.unsent = "observe"
+	if err := c.Observe(ctx, 100); err != Unavailable || j.count() != before || s.unknown {
+		t.Fatal(err, s.unknown)
+	}
+	b.unsent = ""
+	observeOK(t, c)
+}

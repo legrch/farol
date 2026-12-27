@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -150,4 +151,30 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 	if handle, full, err := f.ingress.Next(ctx, deadline); err == nil || full || handle != "" {
 		t.Fatal(handle, full, err)
 	}
+}
+
+func TestAnUnsentStepNamesItsTurnAndIsNotUnknown(t *testing.T) {
+	f := newChatFixture(t)
+	h, err := f.ingress.create(context.Background(), "unsent", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.physical.unsent = true
+	if handle, full, err := f.ingress.Next(context.Background(), stepDeadline()); handle != h.HandleId || full || err != client.ErrNotHandedOut {
+		t.Fatal(handle, full, err)
+	}
+	f, sent := wired(t)
+	f.physical.unsent = true
+	if err := f.ingress.Send(context.Background(), sent.HandleId, stepDeadline()); err != client.ErrNotHandedOut || f.physical.sends != 0 {
+		t.Fatal(err)
+	}
+	f, read := wired(t)
+	send(t, f, read)
+	f.physical.unsent = true
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.observe", "unsent", wire.ChatAction{HandleId: read.HandleId, DeadlineMillis: soon()})
+	if err != nil || out.Status != "refused" || out.Code != conversation.UnavailableCode {
+		t.Fatal(out, err)
+	}
+	f.physical.unsent = false
+	step(t, f, "observe", "after", read)
 }

@@ -194,6 +194,17 @@ func (q *Queue) Cancel(identity Identity, resultID string) (Snapshot, error) {
 	return snapshot, nil
 }
 
+// Withdraw ends a turn whose preparation was never handed to a browser and frees
+// its slot. The slot's generation stays used.
+func (q *Queue) Withdraw(r Reservation, resultID string) (Snapshot, error) {
+	snapshot, err := q.change(r.Identity, func(t Turn) (Turn, error) { return t.Withdraw(r, resultID) })
+	if err != nil {
+		return Snapshot{}, err
+	}
+	q.slots[int(r.Ordinal)-1] = ""
+	return snapshot, nil
+}
+
 func (q *Queue) Release(r Reservation) error {
 	t, err := q.get(r.Identity)
 	if err != nil {

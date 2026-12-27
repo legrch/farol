@@ -91,7 +91,9 @@ type Handle struct {
 	retained                                       *store.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
 	// Why an admitted conversation turn is not queued: Busy while its creator is
-	// still queueing it, then that creator's error. Protected by owner's gate.
+	// still queueing it, then that creator's error. Unavailable again for a turn
+	// that left the queue because no browser was given its preparation. Protected
+	// by owner's gate.
 	unqueued error
 	// A later Follow took this never queued turn's place, so it may not be
 	// queued any more. Protected by owner's gate.
@@ -566,6 +568,9 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		switch m.entry.Kind {
 		case string(Enqueue):
 			m.handle.unqueued = nil
+		case "not-handed-out":
+			// Nothing will start it, as if its queueing had been refused.
+			m.handle.unqueued = Unavailable
 		case "finish", "send-settled":
 			if m.retained != nil {
 				copy := *m.retained

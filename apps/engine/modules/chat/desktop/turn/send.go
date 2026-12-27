@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
@@ -28,6 +29,10 @@ func (s *Ingress) serveObserve(ctx context.Context, r envelope.Request) (*envelo
 		if busy(err) {
 			return nil
 		}
+		// No browser was asked to read: a clean refusal.
+		if unavailable(err) {
+			return refusal(conversation.UnavailableCode)
+		}
 		return err
 	})
 }
@@ -46,5 +51,5 @@ func (s *Ingress) serveAction(ctx context.Context, r envelope.Request, step func
 		return envelope.InvalidRequest()
 	}
 	e = step(h, ctx, envelope.Uint(in.DeadlineMillis))
-	return envelope.ShapedResult("Empty", wire.Empty{}, e)
+	return outcome("Empty", wire.Empty{}, e)
 }

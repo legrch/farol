@@ -45,7 +45,7 @@ type RetireCommand struct{}
 
 type RetireResult struct{ Retirement repo.CleanRetirement }
 
-// Retire freezes admission, records the turns that were never queued, then
+// Retire freezes admission, records the turns that were never started, then
 // checks the actual live registry. Busy or incomplete cleanup performs no
 // retirement IO; the frozen owner can finish only its existing settlement. Once
 // publication starts, every failed/late reply is sticky uncertainty and cannot
@@ -58,7 +58,7 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	if !ok {
 		return nil, Unavailable
 	}
-	if err := s.settleNeverQueued(ctx); err != nil {
+	if err := s.settleNeverStarted(ctx); err != nil {
 		return nil, err
 	}
 	s.deps.Gate.Lock()
@@ -131,12 +131,14 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	return &RetireResult{Retirement: s.retired}, nil
 }
 
-// settleNeverQueued freezes the owner and records as cancelled and acknowledged
-// every conversation turn whose creator was refused the queueing: nothing will
-// start it, so that outcome is known. A turn whose creator is still at it is
-// left alone. Each step is one durable write, in operation ID order, and a write
-// that is not confirmed leaves the owner unknown, so none is repeated.
-func (s *Service) settleNeverQueued(ctx context.Context) error {
+// settleNeverStarted freezes the owner and records as cancelled and acknowledged
+// every conversation turn that nothing will start, so that its outcome is known:
+// one whose creator was refused the queueing, one that no browser was given, and
+// one still queued without a page, which the freeze keeps from getting one. A
+// turn whose creator is still at it is left alone. Each step is one durable
+// write, in operation ID order, and a write that is not confirmed leaves the
+// owner unknown, so none is repeated.
+func (s *Service) settleNeverStarted(ctx context.Context) error {
 	type never struct {
 		h    *Handle
 		view turn.Snapshot
@@ -149,11 +151,14 @@ func (s *Service) settleNeverQueued(ctx context.Context) error {
 		if err != nil {
 			break
 		}
-		if h.conversation == nil || h.unqueued == nil || h.unqueued == Busy {
+		if h.conversation == nil || h.unqueued == Busy {
 			continue
 		}
 		var view turn.Snapshot
 		view, err = s.queue.Snapshot(identity(h.fixed))
+		if h.unqueued == nil && (view.Phase != turn.Pending || view.Reserved) {
+			continue
+		}
 		turns = append(turns, never{h, view})
 	}
 	s.deps.Gate.Unlock()

@@ -17,7 +17,12 @@ import (
 // PrepareNextCommand bounds the one preparation of the next eligible route.
 type PrepareNextCommand struct{ DeadlineMillis uint64 }
 
-type PrepareNextResult struct{ Binding browser.Binding }
+// PrepareNextResult accompanies Unavailable too: then Withdrawn is the turn that
+// ended because its preparation was never handed out.
+type PrepareNextResult struct {
+	Binding   browser.Binding
+	Withdrawn turn.TurnBinding
+}
 
 // PrepareNext reserves only the queue's next eligible route. Ordinal is never
 // used as a route lookup. The journal records the exact lease before one Prepare;
@@ -73,6 +78,9 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	}
 	lease := browserLease(reservation)
 	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
+	if errors.Is(err, client.ErrNotHandedOut) {
+		return s.withdrawPrepare(ctx, m, reservation)
+	}
 	if errors.Is(err, client.ErrPageGone) {
 		return nil, pageGone()
 	}
@@ -105,6 +113,31 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	return &PrepareNextResult{Binding: binding}, nil
 }
 
+// withdrawPrepare settles a preparation that no browser was given: the turn ends
+// as never dispatched, in one durable write, and its slot is free again.
+func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, reservation turn.Reservation) (*PrepareNextResult, error) {
+	h := m.handle
+	err := s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		after, err := q.Withdraw(reservation, h.fixed.OperationID)
+		return repo.JournalEntry{Binding: h.fixed, Kind: "not-handed-out", Before: before, After: after, Closed: true}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.deps.Gate.Lock()
+	defer s.deps.Gate.Unlock()
+	h.prompt = ""
+	if h.conversation != nil {
+		frames := h.frames.Clone()
+		if err := failureFrames(h, m.entry.After.Result.Code, frames); err != nil {
+			s.unknown = true
+			return nil, Unsettled
+		}
+		h.frames = frames
+	}
+	return &PrepareNextResult{Withdrawn: h.fixed}, Unavailable
+}
+
 // pageGone ends a step that was still waiting for the page when the pipe to the
 // desktop ended. As after a passed deadline nothing is settled: the intent stays
 // pending, in the journal and here, so no other write can follow. It is not the
@@ -120,7 +153,12 @@ type SendCommand struct {
 	FailureResultID string
 }
 
-type SendResult struct{ Turn turn.Snapshot }
+// SendResult has the turn as its Send left it. NotHandedOut: no browser was given
+// the message, and the turn ended as not sent.
+type SendResult struct {
+	Turn         turn.Snapshot
+	NotHandedOut bool
+}
 
 // Send durably records one exact intent, then calls Desktop once with transient
 // prompt bytes. It never replays. Submitted is not provider acceptance; Accept
@@ -174,6 +212,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	h.prompt = ""
 	s.deps.Gate.Unlock()
 	var verification browser.SendVerification
+	notHandedOut := false
 	if target.Mode != "" {
 		verified, ok := s.deps.Browser.(client.VerifiedBrowser)
 		if !ok {
@@ -181,19 +220,20 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		}
 		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := verified.VerifySend(request)
-		if errors.Is(err, client.ErrPageGone) {
+		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
+		if !notHandedOut && errors.Is(err, client.ErrPageGone) {
 			return nil, pageGone()
 		}
-		if err != nil || !browser.ValidVerification(request, proof) {
+		if !notHandedOut && (err != nil || !browser.ValidVerification(request, proof)) {
 			return nil, s.fail(m)
 		}
 		s.deps.Gate.Lock()
 		err = s.current(ctx, m)
-		if err == nil && s.usedVerifications[proof.EvidenceID] {
+		if err == nil && !notHandedOut && s.usedVerifications[proof.EvidenceID] {
 			err = Unsettled
 			s.unknown = true
 		}
-		if err == nil {
+		if err == nil && !notHandedOut {
 			verification = *proof
 			s.usedVerifications[proof.EvidenceID] = true
 			h.verification = verification
@@ -204,15 +244,20 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 			return nil, err
 		}
 	}
-	request, authorizationErr := s.authorizeSend(ctx, m, client.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis})
+	notSent := &client.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: client.NotSent}
 	var reply *client.SendResponse
 	var browserErr error
-	if authorizationErr != nil {
+	if notHandedOut {
+		reply = notSent
+	} else if request, err := s.authorizeSend(ctx, m, client.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis}); err != nil {
 		// No physical call occurred. Settle through the same known not-sent
 		// result path; failure to retain/commit still fences the owning mutation.
-		reply = &client.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: client.NotSent}
+		reply = notSent
 	} else {
 		reply, browserErr = s.deps.Browser.Send(*request)
+		if notHandedOut = errors.Is(browserErr, client.ErrNotHandedOut); notHandedOut {
+			reply, browserErr = notSent, nil
+		}
 	}
 	outcome := turn.UnknownOutcome
 	code := "SEND_OUTCOME_UNKNOWN"
@@ -259,7 +304,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	if err != nil {
 		return nil, err
 	}
-	return &SendResult{Turn: m.entry.After}, nil
+	return &SendResult{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
 }
 
 func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {

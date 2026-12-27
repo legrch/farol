@@ -562,3 +562,48 @@ func TestCallFenceLeavesNoFreeSlot(t *testing.T) {
 		}
 	}
 }
+
+func TestWithdrawRemovesOnlyWhatNoPollWasGiven(t *testing.T) {
+	q, _ := newQueue(t, 2)
+	waiting := submit(t, q, context.Background(), "waiting")
+	if !waiting.Withdraw() || !waiting.Withdraw() {
+		t.Fatal("an undelivered call was kept")
+	}
+	if state := q.State(); state.Live != 0 || len(state.Waiting) != 0 {
+		t.Fatal("withdrawn call left", state)
+	}
+	if command, err := q.Next(context.Background(), soon(20*time.Millisecond)); command != nil || err != nil {
+		t.Fatal("withdrawn command delivered", command, err)
+	}
+	given := submit(t, q, context.Background(), "given")
+	command := poll(t, q)
+	if given.Withdraw() || given.Err() != nil || q.State().Live != 1 {
+		t.Fatal("a delivered call was withdrawn")
+	}
+	if err := q.Complete(command.ID, echo("answer")); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := given.Wait(); err != nil || answer != "answer" {
+		t.Fatal(answer, err)
+	}
+}
+
+// Whoever wins, the command is either given to the poll or withdrawn, not both
+// and not neither.
+func TestWithdrawAndDeliveryNeverBothHappen(t *testing.T) {
+	for range 400 {
+		q, _ := newQueue(t, 1)
+		call := submit(t, q, context.Background(), "raced")
+		start, given := make(chan struct{}), make(chan bool, 1)
+		go func() {
+			<-start
+			command, _ := q.Next(context.Background(), soon(5*time.Millisecond))
+			given <- command != nil
+		}()
+		close(start)
+		withdrawn := call.Withdraw()
+		if delivered := <-given; delivered == withdrawn {
+			t.Fatalf("delivered %t, withdrawn %t", delivered, withdrawn)
+		}
+	}
+}

@@ -186,38 +186,28 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 }
 
 // The engine's pipe offers a chat send with nothing to carry it out: with no
-// browser peer a dispatch is not refused at once. The engine queues the request
-// for a page, waits out its own step of twelve seconds and answers that the
-// outcome is unknown. From then on it cannot retire, and the end of its pipe
-// ends it with a failure. That is today's behaviour, and none of it hangs; an
-// explicit refusal before any effect, and a clean exit after it, are not there.
-func TestWithNoBrowserPeerADispatchEndsUnknown(t *testing.T) {
+// browser peer a dispatch is refused before any effect, soon and for good. The
+// engine then retires, leaves cleanly and starts again.
+func TestWithNoBrowserPeerADispatchIsRefused(t *testing.T) {
 	t.Parallel()
-	e := newFixture(t).start(t)
+	fx := newFixture(t)
+	e := fx.start(t)
+	withoutDesktop(t, e)
 	p := &page{e: e}
 	turn := p.follows("create", nil)
-	// The answer is awaited under the harness's bound, so a hang fails here.
-	got := e.outcome(p.dispatch(turn.HandleId, "send"))
-	if got.Status != "unknown" || value(got.Code) != "owner_outcome_unknown" {
-		t.Fatalf("a dispatch with no browser: %s %s %s", got.Status, value(got.Code), got.Data)
+	began := time.Now()
+	for _, operation := range []string{"send", "send-again"} {
+		refusedUnsent(t, e.outcome(p.dispatch(turn.HandleId, operation)))
 	}
-	// It goes on answering, and cannot be retired.
+	// Well below the engine's own step of twelve seconds.
+	if took := time.Since(began); took > 8*time.Second {
+		t.Fatalf("refused after %s", took)
+	}
 	e.ok("core.status", wire.Empty{}, "")
-	retiring := e.call("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-headless"}, "retire")
-	if retiring.Status != "unknown" || value(retiring.Code) != "NATIVE_RETIREMENT_UNKNOWN" {
-		t.Fatalf("a retirement after it: %s %s", retiring.Status, value(retiring.Code))
-	}
-	// The harness requires a clean exit, so this case ends the engine itself.
-	must(t, e.input.Close())
-	select {
-	case <-e.exited:
-		e.ended = true
-	case <-time.After(answerBound):
-		t.Fatal("the engine did not stop")
-	}
-	if e.exit == nil || e.command.ProcessState.ExitCode() != 1 || !strings.Contains(e.stderr.String(), "CHAT_LIFECYCLE_UNSETTLED") {
-		t.Fatalf("the engine ended with %v: %s", e.exit, e.stderr)
-	}
+	e.stop(t)
+	next := fx.start(t)
+	next.ok("core.status", wire.Empty{}, "")
+	next.stop(t)
 }
 
 // withoutDesktop requires that the engine was given nothing of a desktop
