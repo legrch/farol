@@ -5,13 +5,14 @@ package delivery
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
 func TestRetireLocal(t *testing.T) {
@@ -322,7 +323,7 @@ func TestPublishLocalRecords(t *testing.T) {
 		"foreign ready", "foreign pending", "foreign temporary", "changed archive", "changed after sync", "new pending after sync",
 		"reject stale prior", "reject same build", "reject same archive", "reject same artifact",
 		"reject invalid prior", "reject invalid candidate", "reject missing prior archive", "reject changed prior archive",
-		"reject retired candidate",
+		"reject retired candidate", "lost final sync",
 		"prior archive swapped after first sync", "prior archive swapped after exchange", "prior archive swapped after retirement",
 	} {
 		t.Run(scenario, func(t *testing.T) {
@@ -489,6 +490,15 @@ func TestPublishLocalRecords(t *testing.T) {
 						return nil
 					}
 				}
+				if scenario == "lost final sync" {
+					r.system.sync = func(dir *os.File) error {
+						syncs++
+						if syncs == 3 {
+							return errChanged
+						}
+						return dir.Sync()
+					}
+				}
 				r.system.exchange = func(fd int, from, to string) error {
 					exchanges++
 					if scenario == "interrupted before exchange" {
@@ -535,6 +545,35 @@ func TestPublishLocalRecords(t *testing.T) {
 				}
 			}
 			switch scenario {
+			case "lost final sync":
+				if syncs != 3 || !errors.Is(err, errChanged) || !r.absent(root, exchangeFile) ||
+					content(t, root, readyFile) != string(raw) || digestOf([]byte(content(t, root, intentFile))) != pending {
+					t.Fatalf("lost final sync: syncs=%d, err=%v", syncs, err)
+				}
+				fresh := New()
+				fresh.system.exchange = func(int, string, string) error {
+					t.Fatal("startup exchanged the records again")
+					return errChanged
+				}
+				move := fresh.system.exclusive
+				fresh.system.exclusive = func(fd int, from, to string) error {
+					if from != intentFile || !strings.HasPrefix(to, retirementPrefix) {
+						t.Fatalf("unexpected recovery move %s -> %s", from, to)
+					}
+					return move(fd, from, to)
+				}
+				m := settleMachine{folder: settleFolder{root: root}, runs: "source"}
+				source, running := settleBuild(m.runs)
+				running.Version, running.Channel = "0.5.34-owner.beta.89", selection.OwnerBeta
+				result, e := m.service(fresh).Settle(t.Context(), service.SettleCommand{
+					Root: root, Slot: settleSlot, Running: running, Source: &service.Source{Digest: source.Digest},
+				})
+				if e != nil || result.Outcome != service.Offered || result.Record != record || result.Handle != handle ||
+					!fresh.absent(root, intentFile) || !fresh.absent(root, exchangeFile) || content(t, root, readyFile) != string(raw) ||
+					content(t, filepath.Dir(priorHandle), filepath.Base(priorHandle)) != "earlier" ||
+					content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+					t.Fatalf("fresh recovery after failed sync: %+v, %v", result, e)
+				}
 			case "prior archive swapped after retirement":
 				fresh := New()
 				owner, claimErr := fresh.Claim(root)
