@@ -1,13 +1,14 @@
 package updater
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 )
 
 // The journal binding is the pinned operation directory beneath the update

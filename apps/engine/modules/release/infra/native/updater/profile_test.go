@@ -6,15 +6,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
-	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -52,8 +51,10 @@ func localFixture(t *testing.T) (route.Parents, string) {
 	return p, state
 }
 
+func unprepared(context.Context, *lock.Lease) (time.Time, error) { return time.Time{}, nil }
+
 func TestInitiatorOrderedExclusion(t *testing.T) {
-	for _, obstacle := range []string{"none", "engine", "promotion", "slot", "changed profile", "changed route", "changed lease", "close", "cancel"} {
+	for _, obstacle := range []string{"none", "engine", "promotion", "preparation", "slot", "changed profile", "changed route", "changed lease", "close", "cancel"} {
 		t.Run(obstacle, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -97,7 +98,7 @@ func TestInitiatorOrderedExclusion(t *testing.T) {
 				if active != ctx || computer != "computer" {
 					t.Fatal("wrong lifetime input")
 				}
-				occupied(obstacle == "promotion", obstacle == "slot")
+				occupied(true, obstacle == "slot")
 				if obstacle == "engine" {
 					return nil, errors.New("busy")
 				}
@@ -111,7 +112,17 @@ func TestInitiatorOrderedExclusion(t *testing.T) {
 				}
 				return nil
 			}
-			err := s.hold(ctx, p, "computer", check, func(active context.Context, o *LocalOwners) error {
+			prepared := 0
+			err := s.hold(ctx, p, "computer", check, func(active context.Context, promotion *lock.Lease) (time.Time, error) {
+				prepared++
+				if claims != 0 || promotion.Verify(active) != nil {
+					t.Fatal("prepared without the lease alone")
+				}
+				if obstacle == "preparation" {
+					return time.Time{}, errors.New("refused")
+				}
+				return time.Time{}, nil
+			}, func(active context.Context, o *LocalOwners) error {
 				runs++
 				saved = o
 				occupied(true, true)
@@ -140,18 +151,22 @@ func TestInitiatorOrderedExclusion(t *testing.T) {
 				}
 				return nil
 			})
-			wantRuns, wantCloses := 1, 1
+			wantPrepared, wantClaims, wantRuns, wantCloses := 1, 1, 1, 1
 			switch obstacle {
 			case "engine":
 				wantRuns, wantCloses = 0, 0
-			case "promotion", "slot":
+			case "promotion":
+				wantPrepared, wantClaims, wantRuns, wantCloses = 0, 0, 0, 0
+			case "preparation":
+				wantClaims, wantRuns, wantCloses = 0, 0, 0
+			case "slot":
 				wantRuns = 0
 			case "close":
 				if !errors.Is(err, lost) {
 					t.Fatal("lost cleanup error")
 				}
 			}
-			if claims != 1 || runs != wantRuns || f.closed != wantCloses || (err == nil) != (obstacle == "none") {
+			if prepared != wantPrepared || claims != wantClaims || runs != wantRuns || f.closed != wantCloses || (err == nil) != (obstacle == "none") {
 				t.Fatalf("claims=%d runs=%d closes=%d err=%v", claims, runs, f.closed, err)
 			}
 			if saved != nil && saved.CheckProfile(t.Context()) == nil {
@@ -169,7 +184,7 @@ func TestInitiatorDoesNotReplayAMismatchedLease(t *testing.T) {
 	f := &lifetimeFixture{}
 	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
 	entered := 0
-	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(active context.Context, o *LocalOwners) error {
 		copy := *o
 		id, err := o.LeaseIdentity(active)
 		if err != nil {
@@ -200,20 +215,68 @@ func TestInitiatorDoesNotReplayAMismatchedLease(t *testing.T) {
 	}
 }
 
-func TestInitiatorRejectsCrossedProfileAndConsumesRoute(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	calls := 0
-	i := NewInitiator(strings.Repeat("a", 64), func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, func(string) handoff.WorkReaders { calls++; return handoff.WorkReaders{} }, func(context.Context, string, func() error) (ComputerDrain, error) { calls++; return nil, nil })
-	copy := *i
-	b := profile.Binding{ProfileID: "test", Root: "/unrelated/go-core", Device: 1, Inode: 2}
-	run := func(context.Context, *LocalOwners) error { calls++; return nil }
-	if i.Local(ctx, "/home", "legacy", b, run) == nil || !copy.state.spent.Load() {
-		t.Fatal("crossed profile or unspent route")
-	}
-	b.Root = "/home/Library/Application Support/io.github.legrch.farol/farol-state/go-core"
-	if copy.Local(ctx, "/home", "legacy", b, run) == nil || calls != 0 {
-		t.Fatal("replayed local route")
+func TestClaimIsAskedAgainOnlyWhileAnotherHoldsIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lifetime")
+	free := errors.New("the profile was changed")
+	for _, tc := range []struct {
+		name    string
+		ends    int // the holder is gone after this many refusals
+		wait    time.Duration
+		err     error
+		code    delivery.Code
+		claims  int
+		stopped bool
+	}{
+		{name: "free", wait: 0, claims: 1},
+		{name: "the engine ends after its desktop", ends: 3, wait: 5 * time.Second, claims: 4},
+		{name: "the engine stays", ends: 1 << 30, wait: 60 * time.Millisecond, code: delivery.ProfileBusy},
+		{name: "an engine without a desktop", ends: 1 << 30, code: delivery.ProfileBusy, claims: 1},
+		{name: "another refusal", ends: 1 << 30, wait: 5 * time.Second, err: free, code: delivery.ProfileUnsafe, claims: 1},
+		{name: "cancelled", ends: 1 << 30, wait: 5 * time.Second, code: delivery.ProfileBusy, claims: 1, stopped: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			holder, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer holder.Close()
+			if err := unix.Flock(int(holder.Fd()), unix.LOCK_EX); err != nil {
+				t.Fatal(err)
+			}
+			f, claims := &lifetimeFixture{}, 0
+			s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) {
+				claims++
+				if tc.stopped {
+					cancel()
+				}
+				if tc.err != nil {
+					return nil, tc.err
+				}
+				if claims > tc.ends {
+					_ = holder.Close()
+				}
+				next, err := os.Open(path)
+				if err != nil {
+					return nil, err
+				}
+				defer next.Close()
+				if err := descriptor.Flock(ctx, int(next.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+					return nil, err
+				}
+				return f, nil
+			}}
+			begin := time.Now()
+			got, err := s.claimBefore(ctx, "computer", begin.Add(tc.wait))
+			var failure *delivery.Failure
+			if tc.code == "" && (err != nil || got != ProfileClaim(f)) || tc.code != "" && (got != nil || !errors.As(err, &failure) || failure.Code != tc.code) {
+				t.Fatal(got, err)
+			}
+			if tc.claims != 0 && claims != tc.claims || time.Since(begin) > 4*time.Second {
+				t.Fatal("claims", claims, time.Since(begin))
+			}
+		})
 	}
 }
 
@@ -227,7 +290,7 @@ func TestInitiatorLosesProfileDuringInspection(t *testing.T) {
 	s := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return f, nil }}
 	process := NewOwnedProcess(nil)
 	inspections := 0
-	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(active context.Context, o *LocalOwners) error {
 		id, err := o.LeaseIdentity(active)
 		if err != nil {
 			t.Fatal(err)
@@ -281,7 +344,7 @@ func TestInitiatorCancelsIndependentExchange(t *testing.T) {
 	var continuation *os.File
 	read := make(chan error, 1)
 	starts, confirms := 0, 0
-	err := s.hold(local, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+	err := s.hold(local, p, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 		id, err := o.LeaseIdentity(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -406,7 +469,7 @@ func TestLocalDrainHeldInsideAllOwners(t *testing.T) {
 				}
 				return held, nil
 			}}
-			err := i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+			err := i.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 				o.local.state = p.State
 				name := state
 				if mode == "other state" {
@@ -477,7 +540,7 @@ func TestLocalOwnersJoinRetainedChildBeforeRelease(t *testing.T) {
 			done := make(chan error, 1)
 			frames := make(chan string, 1)
 			go func() {
-				done <- i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(active context.Context, o *LocalOwners) error {
+				done <- i.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(active context.Context, o *LocalOwners) error {
 					o.local.drain = drain
 					id, err := o.LeaseIdentity(active)
 					if err != nil {
@@ -624,7 +687,7 @@ func TestInitiatorRetainsBothLeasesThroughFinalChecks(t *testing.T) {
 			t.Fatal("failed to measure exclusion", err, ctx.Err())
 		}
 	}
-	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+	err := s.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 		borrower = o
 		if err := errors.Join(o.local.slot.Close(), o.local.promotion.Close()); err != nil {
 			return err
@@ -663,7 +726,7 @@ func TestInitiatorReleasesAnEnclosedClaimAfterTheChild(t *testing.T) {
 	done := make(chan error, 1)
 	left := errors.New("the command gave up")
 	go func() {
-		done <- s.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+		done <- s.hold(ctx, p, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 			late = o
 			o.local.drain = &drainFixture{check: func() error { return nil }, close: func() error {
 				if released != 1 {

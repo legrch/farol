@@ -3,11 +3,12 @@ package updater
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
 // unheldAdmission is a writer admission whose scope never acquired the update

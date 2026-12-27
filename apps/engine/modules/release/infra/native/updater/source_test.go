@@ -4,88 +4,151 @@ package updater
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
-	"github.com/legrch/farol/pkg/profile"
 )
 
-// Only disposable directory descriptions participate. No profile contents,
-// installed application, executable or archive are read by this test.
-func TestLocalPackagePhysicalSelection(t *testing.T) {
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	mkdir := func(name string) *os.File {
-		path := filepath.Join(home, name)
-		if err := os.MkdirAll(path, 0700); err != nil {
-			t.Fatal(err)
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = f.Close() })
-		return f
-	}
-	root := mkdir("Library/Application Support/io.github.legrch.farol")
-	slot := mkdir("Applications/Farol.app")
-	archive := filepath.Join(home, "selection.zip")
-	artifact := filepath.Join(home, "artifact.json")
-	for _, file := range []string{archive, artifact} {
-		if err := os.WriteFile(file, []byte("test"), 0600); err != nil {
-			t.Fatal(err)
+func TestLocateTheOnlyInstallation(t *testing.T) {
+	home := t.TempDir()
+	shared := filepath.Join(home, "shared")
+	check := func(want string, code delivery.Code) {
+		t.Helper()
+		if got, err := locate(home, shared); got != want || codeOf(err) != code || (err == nil) != (code == "") {
+			t.Fatal(got, err)
 		}
 	}
-	p := LocalPackage{Home: home, Location: "legacy", Binding: profile.Binding{Root: root.Name() + "/farol-state/go-core", ProfileID: "test", Device: 1, Inode: 2}, Application: mkdir("package/Farol.app"), Private: mkdir("private"), Recovery: mkdir("recovery"), Artifact: artifact}
-	for _, fault := range []string{"none", "binding", "location", "nested", "archive", "canceled", "recovery replaced"} {
-		t.Run(fault, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			q := p
-			selected := archive
-			switch fault {
-			case "binding":
-				q.Binding.Root += "/other"
-			case "location":
-				q.Location = "private"
-			case "nested":
-				q.Private = mkdir("recovery/scratch")
-			case "archive":
-				selected = filepath.Join(q.Application.Name(), "inside.zip")
-				if err := os.WriteFile(selected, []byte("test"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			case "canceled":
-				cancel()
-			case "recovery replaced":
-				if err := os.Rename(p.Recovery.Name(), p.Recovery.Name()+".prior"); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Mkdir(p.Recovery.Name(), 0700); err != nil {
-					t.Fatal(err)
-				}
+	check("", delivery.SourceChanged)
+	requireBindingSetup(t, os.Mkdir(shared, 0700))
+	check("shared", "")
+	requireBindingSetup(t, os.MkdirAll(slotOf(home, "legacy"), 0700))
+	check("", delivery.SlotAmbiguous)
+	requireBindingSetup(t, os.Remove(shared))
+	check("legacy", "")
+}
+
+// Only disposable directories participate. No installed application, executable
+// or real archive is read by this test.
+func selectedFixture(t *testing.T) *selected {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	requireBindingSetup(t, err)
+	requireBindingSetup(t, os.Mkdir(filepath.Join(root, "temporary"), 0700))
+	t.Setenv("TMPDIR", filepath.Join(root, "temporary"))
+	for _, name := range []string{"support", "Farol.app", "package/Farol.app", "recovery"} {
+		requireBindingSetup(t, os.MkdirAll(filepath.Join(root, name), 0700))
+	}
+	for _, name := range []string{"selection.zip", "artifact.json"} {
+		requireBindingSetup(t, os.WriteFile(filepath.Join(root, name), []byte("test"), 0600))
+	}
+	return &selected{support: root + "/support", slot: root + "/Farol.app", LocalPackage: LocalPackage{Installation: updater.Installation{
+		AppPath: root + "/package/Farol.app", RecoveryParent: root + "/recovery", ArchivePath: root + "/selection.zip", ArtifactFile: root + "/artifact.json",
+	}}, check: func(_ context.Context, path string, _ download.Archive) error {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "test" {
+			return errors.Join(errors.New("changed"), err)
+		}
+		return nil
+	}}
+}
+
+func TestSelectedPackageIsLookedAtAgain(t *testing.T) {
+	swap := func(path string) error {
+		return errors.Join(os.Rename(path, path+".prior"), os.Mkdir(path, 0700))
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*selected) error
+		code   delivery.Code
+	}{
+		{"unchanged", func(*selected) error { return nil }, ""},
+		{"archive content", func(p *selected) error { return os.WriteFile(p.ArchivePath, []byte("evil"), 0600) }, delivery.ArchiveChanged},
+		{"archive gone", func(p *selected) error { return os.Remove(p.ArchivePath) }, delivery.ArchiveUnsafe},
+		{"archive linked", func(p *selected) error { return os.Link(p.ArchivePath, p.ArchivePath+".2") }, delivery.ArchiveUnsafe},
+		{"archive writable by others", func(p *selected) error { return os.Chmod(p.ArchivePath, 0666) }, delivery.ArchiveUnsafe},
+		{"artifact file gone", func(p *selected) error { return os.Remove(p.ArtifactFile) }, delivery.ResourcesInvalid},
+		{"application replaced", func(p *selected) error { return swap(p.AppPath) }, delivery.ResourcesInvalid},
+		{"recovery parent replaced", func(p *selected) error { return swap(p.RecoveryParent) }, delivery.ResourcesInvalid},
+		{"recovery parent opened to others", func(p *selected) error { return os.Chmod(p.RecoveryParent, 0750) }, delivery.RecoveryParentUnsafe},
+		{"archive in the application", func(p *selected) error {
+			p.ArchivePath = p.AppPath + "/inside.zip"
+			return os.WriteFile(p.ArchivePath, []byte("test"), 0600)
+		}, delivery.ResourceOverlap},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := selectedFixture(t)
+			requireBindingSetup(t, p.open())
+			defer p.close(false)
+			requireBindingSetup(t, p.again(t.Context()))
+			requireBindingSetup(t, tc.change(p))
+			if err := p.again(t.Context()); codeOf(err) != tc.code || (err == nil) != (tc.code == "") {
+				t.Fatal(err, codeOf(err))
 			}
-			place, err := q.paths(ctx, selected)
-			if fault == "none" {
-				if err != nil || place != slot.Name() {
-					t.Fatal(place, err)
-				}
-			} else if err == nil {
-				t.Fatal("invalid selection accepted", fault)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if p.again(ctx) == nil {
+				t.Fatal("cancelled check accepted")
 			}
 		})
 	}
-	for _, dir := range []*os.File{root, slot, p.Private} {
-		if entries, err := dir.ReadDir(-1); err != nil || len(entries) != 0 {
-			t.Fatal("unexpected effect", entries, err)
+}
+
+func TestSelectedRecoveryParentMustBePrivate(t *testing.T) {
+	for name, change := range map[string]func(string) error{
+		"missing": os.Remove,
+		"shared":  func(path string) error { return os.Chmod(path, 0755) },
+		"link":    func(path string) error { return errors.Join(os.Rename(path, path+".2"), os.Symlink(path+".2", path)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := selectedFixture(t)
+			requireBindingSetup(t, change(p.RecoveryParent))
+			if err := p.open(); codeOf(err) != delivery.RecoveryParentUnsafe || p.private != nil {
+				t.Fatal(err, p.private)
+			}
+			_ = p.close(false)
+		})
+	}
+}
+
+// The private directory goes unless the outcome is unknown, also when the disk
+// was full in the middle of the copy, and never one that took its place.
+func TestSelectedPrivateCopyEndsWithTheOutcome(t *testing.T) {
+	for _, mode := range []string{"known", "unknown", "replaced"} {
+		t.Run(mode, func(t *testing.T) {
+			p := selectedFixture(t)
+			requireBindingSetup(t, p.open())
+			private := p.private.Name()
+			st, err := os.Stat(private)
+			if err != nil || st.Mode().Perm() != 0700 || filepath.Dir(private) != os.TempDir() {
+				t.Fatal(private, st, err)
+			}
+			requireBindingSetup(t, os.WriteFile(private+"/half", []byte("copied"), 0600))
+			if mode == "replaced" {
+				requireBindingSetup(t, errors.Join(os.Rename(private, private+".prior"), os.Mkdir(private, 0700)))
+			}
+			requireBindingSetup(t, p.close(mode == "unknown"))
+			if _, err := os.Stat(private); (err == nil) != (mode != "known") {
+				t.Fatal(mode, err)
+			}
+		})
+	}
+	for _, full := range []error{unix.ENOSPC, unix.EDQUOT} {
+		if err := roomless(delivery.ResourcesInvalid, fmt.Errorf("copy: %w", full)); codeOf(err) != delivery.NoRoom {
+			t.Fatal(err)
 		}
+	}
+	if err := roomless(delivery.ResourcesInvalid, unix.EIO); codeOf(err) != delivery.ResourcesInvalid {
+		t.Fatal(err)
 	}
 }
 
@@ -94,11 +157,14 @@ func TestLocalPackageFailureConsumesTheInitiator(t *testing.T) {
 	copy := *i
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	err := i.WithPackage(ctx, LocalPackage{}, release.Build{}, "", nil, func(context.Context, string, download.Archive) error { t.Fatal("unexpected read"); return nil }, func(context.Context, *verification.Target, *Backup) error { t.Fatal("unexpected effect"); return nil })
-	if err == nil || !copy.state.spent.Load() {
-		t.Fatal("invalid entry reusable")
-	}
-	if copy.Local(ctx, "", "", profile.Binding{}, nil) == nil {
-		t.Fatal("fallback")
+	for range 2 {
+		if err := copy.WithPackage(ctx, updater.RequestClosedUpdate(), LocalPackage{}, func(context.Context, string, download.Archive) error { t.Fatal("unexpected read"); return nil },
+			func(context.Context, client.ClosedSite) (time.Time, error) {
+				t.Fatal("unexpected site")
+				return time.Time{}, nil
+			},
+			func(context.Context, *verification.Target, *Backup) error { t.Fatal("unexpected effect"); return nil }); err == nil || !i.state.spent.Load() {
+			t.Fatal("invalid entry reusable")
+		}
 	}
 }

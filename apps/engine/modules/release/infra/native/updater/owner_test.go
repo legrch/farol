@@ -911,7 +911,7 @@ func TestIdentificationFailureKeepsTheOriginalWaiter(t *testing.T) {
 		original.exit.state = &childExitState{done: exit}
 		finished := make(chan error, 1)
 		go func() {
-			finished <- i.hold(ctx, parents, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+			finished <- i.hold(ctx, parents, "computer", func(context.Context) error { return nil }, unprepared, func(ctx context.Context, o *LocalOwners) error {
 				o.local.drain = drain
 				id, err := o.LeaseIdentity(ctx)
 				if err != nil {

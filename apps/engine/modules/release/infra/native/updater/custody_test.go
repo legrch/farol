@@ -2,14 +2,15 @@ package updater
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 )
 
 // Admission is built only over this package's own route set and lease.
