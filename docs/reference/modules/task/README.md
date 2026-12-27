@@ -597,6 +597,37 @@ removed TypeScript discovery and is frozen. Go replays it; the one difference is
 that a matched requirement without an intact signature is no longer offered.
 The tunnel client is not searched for: it is the one bundled with the app.
 
+## Codex route approval
+
+`app/services/route` approves the one saved route by which coding tasks reach the
+owner's Codex, and forgets it. `desktop/route` serves it to the engine's callers as
+`task.codex.route.approve` and `task.codex.route.revoke`. Both are effects: a
+repeated operation ID answers `unknown` and runs nothing. No window calls them yet.
+
+`Approve` takes a folder, a project or a thread (with an optional turn) and a
+sandbox. It reads the settings, runs the saved Codex again through
+`infra/clients/probe`, which runs nothing unless the file at the saved path has
+the saved bytes, asks the running Codex for its projects and that thread
+through a proxy of the same file, and measures both folders before and after. It
+starts no task and sends no other method. A proof that differs from the saved one
+is `CODEX_HOST_RECHECK_REQUIRED`. Everything before the save has 25 seconds.
+
+The settings stay with the Computer: `contracts/route` there is the one writer of
+a route, admits the change and saves it over exactly the revision that was read. A lost answer is `Unknown` with
+`SETTINGS_WRITE_FAILED` and is never repeated by itself; the same approval may be
+given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,
+and is done where there is none. It does not wait for an approval under way. That
+approval is refused and saves nothing, as it also is after a clear that the owner
+asks of the Computer (`host.clear-codex-tasks`): an approval reads the settings
+before it is under way, and a clear always moves their revision. A second approval
+meanwhile is refused with `AUTHORITY_CHANGE_IN_PROGRESS`.
+
+The turn is saved as the owner gives it: Codex is asked for the thread, not for its
+turns, so a turn that is not there shows only when it is read.
+
+The Codex home is `.codex` in the home folder that the engine was launched with. `CODEX_TASK_ROUTE_REFUSED` carries the
+check that refused in its detail.
+
 ## Verification and integration
 
 The pre-K0 disposable module scaffold is retired; Task packages are verified by

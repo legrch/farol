@@ -1,0 +1,178 @@
+package probe
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+)
+
+const output = "codex-cli 0.153.4\n"
+
+// The proofs that the desktop's inspectors gave for the very same bytes. The
+// owner's saved proof of a host is one of these digests, so they must not move.
+var desktop = codex.Probed{
+	Version: "0.153.4", Protocol: codex.Protocol, SchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc",
+	Handoff:   codex.Witness{BaseSchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc", SchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c"},
+	Followup:  codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "d69ef2375ec8ce20e17c3c5bb0096951a26adf1ea6781a425dfba578ea93812e"},
+	Message:   codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "93619cc3112d25dd3957bfbfa8805f220129a987b51c71ebd848aa44473d7872"},
+	Interrupt: codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "2caa57150d6a9a669fece147ca06fa1b9006406cb5f8be035610a7c159eba59b"},
+}
+
+// generated is a schema in memory: every file of testdata/schema.json, which
+// holds only the parts that Farol reads.
+type generated map[string]map[string]any
+
+func compatible(t *testing.T) generated {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files generated
+	if err := json.Unmarshal(raw, &files); err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func (g generated) source() source {
+	return func(name string) (file, error) {
+		value, present := g[name]
+		if !present {
+			return file{}, refuse(codex.SchemaUnsafe)
+		}
+		raw, err := json.Marshal(value)
+		return file{bytes: raw, value: value}, err
+	}
+}
+
+// drop removes one member; it must have been there.
+func drop(t *testing.T, value any, keys ...string) {
+	t.Helper()
+	parent, last := record(child(value, keys[:len(keys)-1]...)), keys[len(keys)-1]
+	if _, present := parent[last]; !present {
+		t.Fatal("the fixture has no ", keys)
+	}
+	delete(parent, last)
+}
+
+func code(err error) string {
+	var failed *codex.Failure
+	if err == nil || !errors.As(err, &failed) {
+		return ""
+	}
+	return failed.Code
+}
+
+func TestProofsAreThoseOfTheDesktop(t *testing.T) {
+	read := compatible(t).source()
+	base, _, err := read.base(output)
+	if err != nil || base != desktop.SchemaSHA256 {
+		t.Error("base ", base, err)
+	}
+	if got := witness(read.handoff(output)); got != desktop.Handoff {
+		t.Error("handoff ", got)
+	}
+	for name, tc := range map[string]struct {
+		control control
+		want    codex.Witness
+	}{"followup": {followup, desktop.Followup}, "message": {message, desktop.Message}, "interrupt": {interrupt, desktop.Interrupt}} {
+		if got := witness(read.control(output, tc.control)); got != tc.want {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestVersionIsOnlyWhatCodexPrints(t *testing.T) {
+	for said, want := range map[string]string{"codex-cli 0.153.4\n": "0.153.4", "codex-cli 1.2.3-alpha.1": "1.2.3-alpha.1",
+		"codex 0.153.4": "", "codex-cli 0.153": "", "codex-cli 0.153.4 extra": "", "\ncodex-cli 0.153.4": "", "": ""} {
+		if got := versionOf(said); got != want {
+			t.Errorf("%q: %q", said, got)
+		}
+	}
+}
+
+func TestBaselineRefusesWhatFarolCannotDoWithout(t *testing.T) {
+	for want, change := range map[string]func(generated){
+		codex.DynamicToolsLacking: func(g generated) { drop(t, g["v2/ThreadStartParams.json"], "properties", "dynamicTools") },
+		codex.CorrelationLacking:  func(g generated) { drop(t, g["DynamicToolCallParams.json"], "required") },
+		codex.DescendantsLacking: func(g generated) {
+			drop(t, g["v2/ThreadListParams.json"], "properties", "ancestorThreadId")
+		},
+		codex.AgentsLacking: func(g generated) {
+			drop(t, g["v2/ThreadReadResponse.json"], "definitions", "ThreadItem")
+		},
+		codex.CompactionLacking: func(g generated) { drop(t, g["ClientRequest.json"], "oneOf") },
+		codex.SchemaUnsafe:      func(g generated) { delete(g, "ServerRequest.json") },
+	} {
+		g := compatible(t)
+		change(g)
+		if _, _, err := g.source().base(output); code(err) != want {
+			t.Error(want, " answered ", err)
+		}
+	}
+	if _, _, err := compatible(t).source().base("codex 1"); code(err) != codex.VersionInvalid {
+		t.Error("version: ", err)
+	}
+	g := compatible(t)
+	g["ServerRequest.json"]["oneOf"] = []any{}
+	if _, _, err := g.source().base(output); code(err) != codex.CorrelationLacking {
+		t.Error("server request: ", err)
+	}
+}
+
+func TestControlsNameWhatIsLacking(t *testing.T) {
+	for name, tc := range map[string]struct {
+		control control
+		want    string
+		change  func(generated)
+	}{
+		"no latest first": {followup, codex.FollowupLacking, func(g generated) {
+			for _, turns := range []any{g["v2/ThreadTurnsListParams.json"], child(g["ClientRequest.json"], "definitions", "ThreadTurnsListParams")} {
+				drop(t, turns, "properties", "sortDirection")
+			}
+		}},
+		"no client message ID": {message, codex.MessageLacking, func(g generated) {
+			for _, start := range []any{g["v2/TurnStartParams.json"], child(g["ClientRequest.json"], "definitions", "TurnStartParams")} {
+				drop(t, start, "properties", "clientUserMessageId")
+			}
+		}},
+		"interrupt takes more":   {interrupt, codex.InterruptLacking, func(g generated) { delete(g["v2/TurnInterruptParams.json"], "required") }},
+		"interrupt is not there": {interrupt, codex.SchemaUnsafe, func(g generated) { delete(g, "v2/TurnInterruptParams.json") }},
+		"handoff is not there":   {message, codex.HandoffLacking, func(g generated) { drop(t, g["v2/ProjectListResponse.json"], "definitions", "Project") }},
+	} {
+		g := compatible(t)
+		tc.change(g)
+		if got := witness(g.source().control(output, tc.control)); got != (codex.Witness{Code: tc.want}) {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestControlRefusesFilesThatMoved(t *testing.T) {
+	g, reads := compatible(t), 0
+	still := g.source()
+	moving := source(func(name string) (file, error) {
+		if name == "v2/ThreadStartResponse.json" {
+			if reads++; reads == 2 {
+				g[name]["title"] = "another"
+			}
+		}
+		return still(name)
+	})
+	if got := witness(moving.control(output, message)); got.Code != codex.TaskSourceChanged {
+		t.Error(got)
+	}
+}
+
+func TestWitnessKeepsOnlyTheCodesOfATaskSource(t *testing.T) {
+	if got := witness(codex.Witness{}, refuse(codex.VersionInvalid)); got.Code != codex.TaskSourceUnconfirmed {
+		t.Error(got)
+	}
+	if got := witness(codex.Witness{}, errors.New("private")); got.Code != codex.TaskSourceUnconfirmed {
+		t.Error(got)
+	}
+}

@@ -91,7 +91,6 @@ export const unsent: string[] = [
   "computer.update-exclusions",
   "general.update",
   "host.clear-codex-tasks",
-  "host.configure-codex-tasks",
   "host.discover-codex",
   "host.remove-codex",
   "host.select-codex",

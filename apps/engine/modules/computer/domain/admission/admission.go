@@ -124,12 +124,13 @@ func Of(command Command) (Rule, bool) {
 
 // applied is, for each command that changes the authority through one change of
 // the settings, the kinds of change that may be it. The desktop measures a Codex
-// host itself, so what it measured is either its record or its failure.
+// host itself, so what it measured is either its record or its failure. The Task
+// route is none of them: its one writer proves it first and is admitted by the
+// rule of its command.
 var applied = map[Command][]string{
 	"host.select-codex":            {"codexHost", "codexHostFailure"},
 	"host.select-discovered-codex": {"codexHost", "codexHostFailure"},
 	"host.verify-codex":            {"codexHost", "codexHostFailure"},
-	"host.configure-codex-tasks":   {"codexRoute"},
 	"host.clear-codex-tasks":       {"clearCodexRoute"},
 	"host.remove-codex":            {"clearCodexHost"},
 	"computer.rename":              {"rename"},

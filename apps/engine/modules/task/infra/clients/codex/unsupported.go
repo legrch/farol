@@ -5,6 +5,8 @@ package codex
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,3 +23,18 @@ func (unavailableBoundary) Launch(context.Context, Selection) (Process, error) {
 type Revisions struct{}
 
 func (Revisions) Head(context.Context, task.Root) (string, error) { return "", task.ErrUnavailable }
+
+// Folders measures nothing here.
+type Folders struct{}
+
+func (Folders) Measure(string) (task.Root, error)       { return task.Root{}, task.ErrUnavailable }
+func (Folders) Shares(context.Context, task.Root) error { return task.ErrUnavailable }
+
+// Connections attaches to nothing here.
+type Connections struct{}
+
+func NewConnections(string) *Connections { return &Connections{} }
+
+func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
+	return nil, &domain.Failure{Code: domain.RouteUnavailable}
+}

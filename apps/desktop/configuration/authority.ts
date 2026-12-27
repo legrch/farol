@@ -28,7 +28,6 @@ const kinds = [
   "host.select-discovered-codex",
   "host.verify-codex",
   "host.remove-codex",
-  "host.configure-codex-tasks",
   "host.clear-codex-tasks",
 ] as const satisfies readonly ProductConfigurationCommand["kind"][];
 

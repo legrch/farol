@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	grant "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -709,5 +710,41 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// Admit answers what Change would first answer, and does nothing.
+func TestAdmitOnlyLooks(t *testing.T) {
+	const route = "host.configure-codex-tasks"
+	for name, row := range map[string]struct {
+		kind  string
+		given func(*world)
+		code  string
+	}{
+		"free":            {route, func(*world) {}, ""},
+		"unknown command": {"host.unheard-of", func(*world) {}, codeInput},
+		"closed":          {route, func(w *world) { w.closed = true }, codeTransition},
+		"agent":           {route, func(w *world) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
+		"running":         {route, func(w *world) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
+	} {
+		s, w := open(t)
+		row.given(w)
+		got, err := s.Admit(context.Background(), AdmitQuery{Kind: admission.Command(row.kind)})
+		if err != nil || got.Code != row.code || w.asked != nil || s.taken() {
+			t.Error(name, got, err, w.asked)
+		}
+	}
+	s, w := open(t)
+	var during, free *AdmitResult
+	w.on["apply"] = func() {
+		during, _ = s.Admit(context.Background(), AdmitQuery{Kind: route})
+		free, _ = s.Admit(context.Background(), AdmitQuery{Kind: "general.update"})
+	}
+	if change(t, s, w, rename); during.Code != codeTransition || free.Code != "" {
+		t.Error("beside a change: ", during, free)
+	}
+	s.deps.Records = nil
+	if got, _ := s.Admit(context.Background(), AdmitQuery{Kind: route}); got.Code != codeUnavailable {
+		t.Error("without settings: ", got)
 	}
 }

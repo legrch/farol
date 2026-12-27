@@ -277,23 +277,12 @@ connector restart. The send checks the admission deadline and current
 workspace again inside a cross-process fence lock shared with desktop summary
 raises. A crash or outcome-unknown after submitting the host request leaves
 that lock fail-closed for explicit recovery; a preflight refusal releases it.
-`PhysicalCodexHandoffAuthority`
-re-measures the approved writer and saved-project root device/inode and
-requires their current Git common directory to match the explicitly selected
-repository. It refuses symlinked, replaced or foreign roots. This adapter
-requires a separately issued task-creation grant from desktop; a Computer
-folder grant alone never creates a task. `SharedCodexProxyHost`
-connects through the supported `codex app-server proxy --sock` command to an
-**already running, explicitly selected** Unix socket. It checks executable
-digest, socket ownership/canonical path and serving Codex home; it never starts
-or stops the daemon. The proxy child gets a private disposable `HOME` and a
-fixed executable search path; the selected socket determines which serving
-profile it reaches. A dropped proxy rejects pending calls and cannot silently
-reconnect/replay them. Known provider consent requests receive no reply from this unqualified client;
-other unsupported methods receive an explicit refusal. Request ownership and an
-owner-facing approval path remain absent. Its local fixture uses the installed CLI
-against a disposable fake socket; this is not a connection to the owner's
-running daemon or proof that native Desktop shares that runtime.
+The approval of the Codex route measures the approved writer and the saved
+project in the Go engine and requires that both belong to one Git repository. It
+refuses symlinked, replaced or foreign roots. A Computer folder grant alone never
+creates a task. The engine asks an **already running** Codex through its own
+`codex app-server proxy --sock` command and never starts or stops the daemon. See
+[Codex route approval](reference/modules/task/README.md#codex-route-approval).
 The source-only `inspectCodexHandoffHostContract` gate now checks the relevant
 installed-host schema methods and response fields, including
 `thread/items/list`, its turn filter, the typed final-answer phase, and
