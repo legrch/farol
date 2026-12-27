@@ -43,7 +43,8 @@ be approved or changed here.
   with the start's code: `CONNECTOR_CONFIGURE_FAILED` where nothing is saved,
   `TUNNEL_CLIENT_EXECUTABLE_UNSAFE` where the client is missing.
 - One that is lost later is the engine's to recover, by the rule of
-  [the connector](connector.md); the host asks for no second start.
+  [the connector](connector.md); the host asks for no second start. It does not yet
+  say that one was lost for good: it keeps the engine until it is told to end.
 
 What the host says and how it ends:
 
