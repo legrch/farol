@@ -54,7 +54,10 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 	if i == nil || i.state == nil || !i.state.spent.CompareAndSwap(false, true) {
 		return fail(true)
 	}
-	s := i.state
+	return i.state.local(ctx, home, location, binding, run)
+}
+
+func (s *initiatorState) local(ctx context.Context, home, location string, binding profile.Binding, run func(context.Context, *LocalOwners) error) error {
 	if ctx == nil || s.claim == nil || s.drain == nil || s.refusePending == nil || run == nil || !profile.ValidBinding(binding) ||
 		binding.Root != home+"/Library/Application Support/io.github.legrch.farol/farol-state/go-core" {
 		return fail(false)

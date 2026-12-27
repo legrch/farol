@@ -3,14 +3,18 @@
 package startup_test
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	service "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	native "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 )
 
 func TestReleaseOfflineUsesOnlyLocalInputs(t *testing.T) {
@@ -59,5 +63,30 @@ func TestReleaseLocalUpdateRefusesMissingOwnersAndReplay(t *testing.T) {
 	}
 	if session.Route(updater.EngineAbsent) != updater.NoRoute {
 		t.Fatal("reopened spent route")
+	}
+}
+
+func TestReleaseInstallationConsumesInvalidLocalSelection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	entry := container.ReleaseInstallation(native.LocalPackage{})
+	if entry.WithOwner == nil {
+		t.Fatal("missing local owner")
+	}
+	session := updater.RequestClosedUpdate()
+	if session.Route(updater.EngineAbsent) != updater.ClaimProfile {
+		t.Fatal("route")
+	}
+	alias := *session
+	cmd := service.ApplyCommand{Session: session, Source: release.Build{Version: "old", BuildID: "invalid", Digest: "invalid"}, Path: "invalid", Manifest: []byte("{}")}
+	if got, err := entry.Run(ctx, cmd); got != nil || err == nil {
+		t.Fatal("admitted invalid package")
+	}
+	if alias.BeginInspection() {
+		t.Fatal("retained inspection permission")
+	}
+	cmd.Session = &alias
+	if got, err := entry.Run(ctx, cmd); got != nil || err == nil {
+		t.Fatal("replayed local route")
 	}
 }

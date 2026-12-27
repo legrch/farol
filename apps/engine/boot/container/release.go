@@ -43,6 +43,7 @@ import (
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
@@ -229,6 +230,17 @@ func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Bac
 		Service: composeDelivery(target, hostclient.Offline{}),
 		Owner:   owners, Work: owners.SavedWork, Backup: backup,
 	}
+}
+
+// ReleaseInstallation borrows the same trusted selection for one command.
+// All claims and I/O are deferred until the local route has been consumed.
+func ReleaseInstallation(pkg updaternative.LocalPackage) deliverysvc.Installation {
+	initiator := ReleaseInitiator()
+	return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, run func(context.Context, deliverysvc.LocalUpdate) error) error {
+		return initiator.WithPackage(ctx, pkg, source, archive, manifest, stagenative.New().CheckLocal, func(active context.Context, target *verificationnative.Target, backup *updaternative.Backup) error {
+			return run(active, ReleaseLocalUpdate(target, backup))
+		})
+	}}
 }
 
 // ReleaseLocalUpdate composes the offline local owner and its owned handoff.
