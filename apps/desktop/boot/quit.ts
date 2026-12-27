@@ -38,6 +38,7 @@ export function armQuit(
     drainedExit: () => e2eDrainedExitObservation()?.(),
     disposeMenuBar: () => cells.quit.menuBar.get()?.(),
     startup,
+    runWitness: admission.runWitness,
     previousHostAdmissionReady: admission.previousHostAdmissionReady,
     compiledGoCore: base.declarations.compiledGoCore,
     desktopAdmission: done.desktopAdmission,

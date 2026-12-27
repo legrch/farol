@@ -1,3 +1,4 @@
+import type { RunWitness } from "../../../src/apps/desktop/run-marker";
 import type { AuthorityStep } from "./authority";
 import type { ChatStep } from "./chat";
 import type { composeConfiguration } from "./configuration";
@@ -24,6 +25,7 @@ export type DesktopSteps = AuthorityStep &
 /** What admission behind the promotion lease found about this launch. */
 export type Admission = Readonly<{
   stateRoot: string;
+  runWitness: RunWitness;
   freshStartup: boolean;
   previousHostAdmissionReady: boolean;
 }>;

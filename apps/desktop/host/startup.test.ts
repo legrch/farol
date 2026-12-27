@@ -87,6 +87,10 @@ describe("startup admission", () => {
         lease,
       ),
     ).resolves.toBe(true);
+    expect(host.runWitness().marker).toBe(await readFile(marker(root), "utf8"));
+    expect(host.runWitness().fileInode).toBe(
+      String((await stat(marker(root), { bigint: true })).ino),
+    );
     expect(owner.installedUpdates.resourcesOrigin).toBe(origin);
     expect(recheck).toHaveBeenCalled();
     expect(host.freshStartup()).toBe(true);

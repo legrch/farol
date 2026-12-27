@@ -58,6 +58,7 @@ async function admitStartup(
   );
   return {
     stateRoot,
+    runWitness: startup.runWitness(),
     freshStartup: startup.freshStartup(),
     previousHostAdmissionReady,
   };

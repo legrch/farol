@@ -118,6 +118,16 @@ export const RunMarkerSchema = z.strictObject({
 
 export type RunMarker = z.infer<typeof RunMarkerSchema>;
 
+// Kept only by the generation that wrote running.json. The exact bytes
+// and identities are never reconstructed from the file seen at Quit.
+export type RunWitness = Readonly<{
+  marker: string;
+  stateDevice: string;
+  stateInode: string;
+  fileDevice: string;
+  fileInode: string;
+}>;
+
 export type RunMarkerVerdict = "running" | "crashed" | "boot_unknown";
 
 export type RunMarkerProbe = Readonly<{
@@ -365,6 +375,13 @@ export function runMarkerPath(stateRoot: string): string {
  */
 export async function writeRunMarker(
   stateRoot: string,
+  input: Parameters<typeof writeOwnedRunMarker>[1],
+): Promise<RunMarker> {
+  return (await writeOwnedRunMarker(stateRoot, input)).marker;
+}
+
+export async function writeOwnedRunMarker(
+  stateRoot: string,
   input: Readonly<{
     pid: number;
     now: number;
@@ -373,7 +390,7 @@ export async function writeRunMarker(
     // at write so the reader can prove the pid still names this process.
     processStart: string | null;
   }>,
-): Promise<RunMarker> {
+): Promise<Readonly<{ marker: RunMarker; witness: RunWitness }>> {
   const target = runMarkerPath(stateRoot);
   // Every desktop generation publishes this obligation, including historical
   // coreless builds. A retained maintenance intent fences all of them before
@@ -396,6 +413,7 @@ export async function writeRunMarker(
     processStart: input.processStart,
   });
   await ensureRoot(stateRoot);
+  const state = await fs.lstat(stateRoot, { bigint: true });
   try {
     if (!isPrivateFile(await fs.lstat(target)))
       markerError("RUN_MARKER_UNSAFE");
@@ -408,6 +426,7 @@ export async function writeRunMarker(
     `.${RUN_MARKER_FILE_NAME}.${randomUUID()}.tmp`,
   );
   let handle;
+  let temporaryOwned = false;
   try {
     handle = await fs.open(
       temporary,
@@ -418,18 +437,76 @@ export async function writeRunMarker(
         CLOSE_ON_EXEC,
       0o600,
     );
+    temporaryOwned = true;
+    await handle.chmod(0o600);
     await handle.writeFile(serialized, "utf8");
     await handle.sync();
+    const file = await handle.stat({ bigint: true });
     await handle.close();
     handle = undefined;
     await fs.rename(temporary, target);
-    await fs.chmod(target, 0o600);
+    temporaryOwned = false;
     await syncRoot(stateRoot);
+    const witness = Object.freeze({
+      marker: serialized,
+      stateDevice: String(state.dev),
+      stateInode: String(state.ino),
+      fileDevice: String(file.dev),
+      fileInode: String(file.ino),
+    });
+    await requireRunMarker(stateRoot, witness);
+    return { marker, witness };
   } finally {
     await handle?.close().catch(() => undefined);
-    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    if (temporaryOwned)
+      await fs.rm(temporary, { force: true }).catch(() => undefined);
   }
-  return marker;
+}
+
+export async function requireRunMarker(
+  stateRoot: string,
+  witness: RunWitness,
+): Promise<void> {
+  const target = runMarkerPath(stateRoot);
+  const state = await fs.lstat(stateRoot, { bigint: true });
+  if (
+    !state.isDirectory() ||
+    (state.mode & 0o077n) !== 0n ||
+    String(state.dev) !== witness.stateDevice ||
+    String(state.ino) !== witness.stateInode
+  )
+    markerError("RUN_MARKER_ROOT_CHANGED");
+  const handle = await fs.open(
+    target,
+    fsConstants.O_RDONLY | NO_FOLLOW | CLOSE_ON_EXEC | fsConstants.O_NONBLOCK,
+  );
+  try {
+    const file = await handle.stat({ bigint: true });
+    const exact = Buffer.from(witness.marker, "utf8");
+    if (
+      !isPrivateFile(await handle.stat()) ||
+      file.size !== BigInt(exact.length) ||
+      exact.length > MAX_RUN_MARKER_BYTES ||
+      String(file.dev) !== witness.fileDevice ||
+      String(file.ino) !== witness.fileInode
+    )
+      markerError("RUN_MARKER_CHANGED");
+    const buffer = Buffer.alloc(exact.length + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const named = await fs.lstat(target, { bigint: true });
+    if (
+      bytesRead !== exact.length ||
+      !buffer.subarray(0, bytesRead).equals(exact) ||
+      file.dev !== named.dev ||
+      file.ino !== named.ino ||
+      file.ctimeNs !== named.ctimeNs ||
+      file.mtimeNs !== named.mtimeNs ||
+      file.size !== named.size
+    )
+      markerError("RUN_MARKER_CHANGED");
+  } finally {
+    await handle.close();
+  }
 }
 
 /**
@@ -488,6 +565,8 @@ export async function readRunMarker(stateRoot: string): Promise<RunMarkerRead> {
 export async function removeRunMarker(
   stateRoot: string,
   pid: number,
+  witness?: RunWitness,
+  forced?: () => boolean,
 ): Promise<RunMarkerRemoval> {
   const target = runMarkerPath(stateRoot);
   const current = await readRunMarker(stateRoot);
@@ -497,6 +576,8 @@ export async function removeRunMarker(
   }
   if (current.marker.pid !== pid)
     return { removed: false, reason: "OTHER_PID" };
+  if (witness) await requireRunMarker(stateRoot, witness);
+  if (forced?.()) return { removed: false, reason: "UNSAFE" };
   try {
     await fs.unlink(target);
   } catch (error) {
@@ -505,5 +586,6 @@ export async function removeRunMarker(
     }
     throw error;
   }
+  await syncRoot(stateRoot);
   return { removed: true };
 }
