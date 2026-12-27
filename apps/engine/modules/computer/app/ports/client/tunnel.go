@@ -32,7 +32,7 @@ type TunnelStart struct {
 	// that the start's own withdrawal ends the wait: Confirm is asked once.
 	// Nil asks nothing.
 	Wait func(context.Context) error
-	// Recheck confirms again what the client runs from. It is asked after that
+	// Recheck confirms the app's execution resources again. It is asked after that
 	// wait, right before the spawn: an error spawns nothing. Nil asks nothing.
 	Recheck func(context.Context) error
 	// Confirm is asked once, after everything else, right before the spawn. It

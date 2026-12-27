@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"slices"
+	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -43,8 +44,32 @@ type Call struct {
 	// effected says that the call was sent as an effect that may have happened.
 	effected bool
 
+	// before is closed when the call that was entered before this one and every
+	// earlier one have their place at the engine or need none, placed when this
+	// one has too: the engine gets the calls in the client's order.
+	before <-chan struct{}
+	placed chan struct{}
+	once   sync.Once
+
 	ctx    context.Context
 	cancel context.CancelFunc
+}
+
+// place lets the calls behind this one go on.
+func (c *Call) place() { c.once.Do(func() { close(c.placed) }) }
+
+// forgo ends the wait for a call that sends nothing more. One that never sent
+// anything does not let the next one overtake those before it.
+func (c *Call) forgo() {
+	select {
+	case <-c.before:
+		c.place()
+	default:
+		go func() {
+			<-c.before
+			c.place()
+		}()
+	}
 }
 
 // held is the key under which the context of a call carries it to the gate.
@@ -53,7 +78,7 @@ type held struct{}
 // Enter takes one call of a listed tool. From here on a session that closes
 // waits for its Run.
 func (s *Session) Enter(name string, arguments []byte) *Call {
-	call := &Call{session: s, name: name, arguments: arguments}
+	call := &Call{session: s, name: name, arguments: arguments, placed: make(chan struct{})}
 	call.ctx, call.cancel = context.WithCancel(context.WithValue(s.ctx, held{}, call))
 	call.entered = s.enter(call)
 	return call

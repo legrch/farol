@@ -20,9 +20,7 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	if ctx.Err() != nil {
 		return cancelled()
 	}
-	select {
-	case s.turn <- struct{}{}:
-	default:
+	if !s.free(entry) {
 		if err := s.queued(ctx, entry); err != nil {
 			return err
 		}
@@ -51,6 +49,9 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 		return err
 	}
 	s.sequence++
+	if entry.placed != nil {
+		entry.placed()
+	}
 	go s.expire(entry)
 	writing = true
 	written := make(chan struct{})
@@ -69,22 +70,48 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	return nil
 }
 
-// queued waits, but not for long, while another request is written: a peer that
-// does not read must not hold up every caller. Nothing of this one is sent.
+// free takes the turn where nothing has to be waited for.
+func (s *session) free(entry *pending) bool {
+	if entry.after != nil {
+		select {
+		case <-entry.after:
+		default:
+			return false
+		}
+	}
+	select {
+	case s.turn <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+// queued waits, but not for long, for the request that comes before this one
+// and while another is written: a peer that does not read must not hold up every
+// caller. Nothing of this one is sent.
 func (s *session) queued(ctx context.Context, entry *pending) error {
 	due, stop := s.timers.Timer(turnTime)
 	defer stop()
-	select {
-	case s.turn <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return failure.Wrap(failure.Refused, codeCancelled, ctx.Err())
-	case <-entry.withdrawn:
-		return failure.New(failure.Refused, codeCancelled)
-	case <-s.done:
-		return failure.New(failure.Unavailable, codeUnavailable)
-	case <-due:
-		return failure.New(failure.Unavailable, codeBusy)
+	after, turn := entry.after, s.turn
+	if after != nil {
+		turn = nil
+	}
+	for {
+		select {
+		case <-after:
+			after, turn = nil, s.turn
+		case turn <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+			return failure.Wrap(failure.Refused, codeCancelled, ctx.Err())
+		case <-entry.withdrawn:
+			return failure.New(failure.Refused, codeCancelled)
+		case <-s.done:
+			return failure.New(failure.Unavailable, codeUnavailable)
+		case <-due:
+			return failure.New(failure.Unavailable, codeBusy)
+		}
 	}
 }
 

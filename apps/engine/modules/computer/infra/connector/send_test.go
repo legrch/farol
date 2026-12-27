@@ -85,6 +85,42 @@ func TestARequestDoesNotWaitLongForAStalledWriter(t *testing.T) {
 	}
 }
 
+// A request takes its place after the one it has to follow, and only for as long
+// as a request waits at all.
+func TestARequestFollowsTheOneBeforeIt(t *testing.T) {
+	member, peer, timers := timed(t)
+	before := make(chan struct{})
+	placed := make(chan struct{})
+	call := write("op")
+	call.After, call.Placed = before, func() { close(placed) }
+	second := start(bounded(t), member, call)
+	armed(t, timers, turnTime, 1)
+	start(bounded(t), member, list(`{}`))
+	if first := peer.request(); first.Method != "computer.workspace.list" {
+		t.Fatal("the request did not wait", first.Method)
+	}
+	select {
+	case <-placed:
+		t.Fatal("placed before its turn")
+	default:
+	}
+	close(before)
+	next := peer.request()
+	if next.Method != call.Method {
+		t.Fatal(next.Method)
+	}
+	<-placed
+	peer.reply(next, "ok", "", "")
+	<-second
+
+	call.After, call.Placed = make(chan struct{}), func() { t.Error("placed without its turn") }
+	late := start(bounded(t), member, call)
+	timers.Fire(armed(t, timers, turnTime, 2), time.Time{})
+	err := (<-late).err
+	kind(t, err, failure.Unavailable, secret)
+	coded(t, err, codeBusy)
+}
+
 func TestAWithdrawnRequestIsNotWritten(t *testing.T) {
 	member, peer, timers := timed(t)
 	finish := stalled(t, member, peer)

@@ -56,7 +56,7 @@ func (s *Service) Resources(ctx context.Context, _ ResourcesQuery) (*ResourcesRe
 		return nil, ErrResources
 	}
 	if told.Pinned && (s.deps.Image == nil || s.deps.Image.Recheck(ctx, capability.Image{
-		Directory: told.Directory, Executable: told.Executable, Digest: told.Digest}) != nil) {
+		Directory: told.Directory, Executable: told.Executable, Digest: told.Digest, Program: s.deps.Program}) != nil) {
 		return nil, ErrResources
 	}
 	return &ResourcesResult{Executable: told.Executable, Directory: told.Directory}, nil

@@ -62,7 +62,7 @@ func TestResourcesAreNamedAndAPinnedCopyIsChecked(t *testing.T) {
 func TestTheFactsAnswerWhileAnImageIsChecked(t *testing.T) {
 	var s *Service
 	var told capability.Image
-	s = New(Dependencies{Image: image{asked: func(asked capability.Image) {
+	s = New(Dependencies{Program: "/app/code/farol", Image: image{asked: func(asked capability.Image) {
 		told = asked
 		push(t, s, 2, Snapshot{Quit: true})
 		if !facts(t, s).Closed {
@@ -74,7 +74,7 @@ func TestTheFactsAnswerWhileAnImageIsChecked(t *testing.T) {
 	if _, err := s.Resources(context.Background(), ResourcesQuery{}); err != nil {
 		t.Fatal(err)
 	}
-	if told != (capability.Image{Directory: "/app/code", Executable: "/app/run", Digest: digest}) {
+	if told != (capability.Image{Directory: "/app/code", Executable: "/app/run", Digest: digest, Program: "/app/code/farol"}) {
 		t.Fatal(told)
 	}
 }

@@ -35,7 +35,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	}
 	// The client runs the server it was composed with, over this start's own
 	// launch contract.
-	if got := w.configured; got.Program != "/farol" || got.Command != "computer-mcp" || got.LaunchContract == "" {
+	if got := w.configured; got.Program != "/farol" || got.Command != "computer-mcp" || got.LaunchContract != "/launch" {
 		t.Fatalf("%+v", got)
 	}
 }

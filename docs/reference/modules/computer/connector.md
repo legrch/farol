@@ -247,8 +247,8 @@ Go publishes the launch envelope once with descriptor-relative exclusive creatio
 in the captured private directory. It checks inode, ownership, mode, link count,
 exact length and EOF around write/sync/readback. Substitution cannot redirect the
 secret write. Any partial or uncertain publication remains fenced; no retry or
-path cleanup restores it. The TypeScript loader only reads and validates the
-protected file; it grants no authority.
+path cleanup restores it. The loader of `farol computer-mcp` only reads and
+validates the protected file; it grants no authority.
 
 Verification reserves one attempt in the current Go owner before native directory inspection.
 The inspection does not enumerate child entries; ordinary child changes do not
@@ -1322,7 +1322,7 @@ synchronization. Four native Store suites cover journal publication, withdrawal
 and refusal. Darwin socket suites exercise private endpoint identity, same-user
 authentication, canonical handshake, route restriction, bounded close/cancel and
 path substitution. The appended-byte publication regression is authored; its
-execution must be recorded separately against the final bytes. The TypeScript
+execution must be recorded separately against the final bytes. The
 protected-file loader, process composition, normal Dev, external client, package
 and installed journeys remain distinct qualification gates.
 
@@ -1367,9 +1367,11 @@ A core that is killed gives up its own locks before its anchor has ended the
 group. So each client inherits the lock of `client.lock` in the private root,
 through the anchor, and the core closes its own copy after the spawn: the lock is
 taken while the client, or anything it started that inherited the descriptor,
-lives. A start takes it first and only then checks again what the client runs
-from, the app's resources at their configured places and the client's digest, so
-that the check is right before the spawn; a `Stop` that withdraws a preparation
+lives. A start takes it first and only then checks again the app's resources at
+their configured places and the client's digest, so that the check is right
+before the spawn. Where the app runs from a private copy of the installed image,
+that check reads the whole copy and requires that the engine, whose own command
+the client runs, lies in it; a `Stop` that withdraws a preparation
 lets its lock go at once. It waits up to five seconds for an earlier client to
 end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned
 and the start is of unknown outcome, because whether that client ever ends is not

@@ -135,8 +135,8 @@ func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.Tunn
 	if !s.keep(held, taken) {
 		return nil, nil, errWithdrawn
 	}
-	// What the client runs from is checked after that wait, right before the
-	// spawn.
+	// The app's execution resources are checked after that wait, right before
+	// the spawn.
 	if !admitted(ctx, start.Recheck) {
 		// A read that the start's withdrawal ended says nothing of the resources.
 		if !admitted(ctx, start.Wait) {
