@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/fake"
 )
 
 // departed is what a leave failed with.
@@ -194,12 +195,12 @@ func TestJoinObserveAndLeaveClassifyTheAnswer(t *testing.T) {
 	// A code that could be a token or free text is not repeated.
 	for _, code := range []string{secret, "free text " + secret} {
 		ended := make(chan error, 1)
-		go func() { _, err := member.Observe(bounded(t)); ended <- err }()
+		go func() { _, err := member.Observe(bounded(t), func() {}); ended <- err }()
 		peer.reply(peer.request(), "refused", code, "")
 		kind(t, <-ended, failure.Refused, secret)
 	}
 	ended := make(chan error, 1)
-	go func() { _, err := member.Observe(bounded(t)); ended <- err }()
+	go func() { _, err := member.Observe(bounded(t), func() {}); ended <- err }()
 	peer.reply(peer.request(), "ok", "", `{"stopping":"yes"}`)
 	kind(t, <-ended, failure.Unknown, secret)
 }
@@ -326,7 +327,7 @@ func TestTheUnansweredCallsAreBounded(t *testing.T) {
 func TestLeaveWaitsForTheOtherCallsButNotAReadThatWaits(t *testing.T) {
 	member, peer := joined(t)
 	observed := make(chan error, 1)
-	go func() { _, err := member.Observe(bounded(t)); observed <- err }()
+	go func() { _, err := member.Observe(bounded(t), func() {}); observed <- err }()
 	peer.request()
 	out := start(bounded(t), member, write("op"))
 	request := peer.request()
@@ -439,6 +440,136 @@ func TestCloseLeavesNothingBehind(t *testing.T) {
 		}
 		if d, _ := deadline.Deadline(); time.Now().After(d) {
 			t.Fatal("the reader stayed")
+		}
+	}
+}
+
+// timed is a member whose waits the test ends, after the peer greeted it.
+func timed(t *testing.T) (client.Member, *peer, *fake.Timers) {
+	t.Helper()
+	listener, endpoint := listen(t)
+	accepted := make(chan *peer, 1)
+	go func() {
+		p := accept(t, listener)
+		if p != nil {
+			p.greet()
+		}
+		accepted <- p
+	}()
+	timers := &fake.Timers{}
+	member, err := Entry{Timers: timers}.Open(bounded(t), endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = member.Close() })
+	return member, <-accepted, timers
+}
+
+// asked is how many timers of this length were asked for.
+func asked(timers *fake.Timers, length time.Duration) (count int) {
+	for _, one := range timers.Durations() {
+		if one == length {
+			count++
+		}
+	}
+	return count
+}
+
+// armed waits until a timer of this length was asked for the nth time.
+func armed(t *testing.T, timers *fake.Timers, length time.Duration, nth int) int {
+	t.Helper()
+	for ctx := bounded(t); ctx.Err() == nil; time.Sleep(time.Millisecond) {
+		left := nth
+		for i, one := range timers.Durations() {
+			if one == length {
+				if left--; left == 0 {
+					return i
+				}
+			}
+		}
+	}
+	t.Fatalf("no timer %d of %v in %v", nth, length, timers.Durations())
+	return 0
+}
+
+// expired is what each request that the peer took and never answered ends with.
+func expired(t *testing.T, err error) {
+	t.Helper()
+	var classified *failure.Error
+	if !errors.As(err, &classified) || classified.Kind() != failure.Unknown || classified.Code() != "response_timeout" {
+		t.Error(err)
+	}
+}
+
+// An answer that does not come ends the connection with every request on it,
+// each unknown, after the lease or, however often it is renewed, at the end.
+func TestARequestThatIsNotAnsweredEndsTheConnection(t *testing.T) {
+	for _, length := range []time.Duration{leaseTime, longestTime} {
+		member, p, timers := timed(t)
+		known := asked(timers, length)
+		ended := make(chan error, 1)
+		go func() { _, err := member.Call(context.Background(), write("op-1")); ended <- err }()
+		p.request()
+		timers.Fire(armed(t, timers, length, known+1), time.Time{})
+		expired(t, <-ended)
+		<-member.Done()
+	}
+}
+
+// The engine's lease of a request starts when it reaches it: an answer to one
+// sent before starts the wait anew, and one to a later request does not.
+func TestAnEarlierAnswerRenewsTheLease(t *testing.T) {
+	member, p, timers := timed(t)
+	first, second := make(chan error, 1), make(chan error, 1)
+	known := asked(timers, leaseTime)
+	go func() { _, err := member.Call(context.Background(), list("{}")); first <- err }()
+	one := p.request()
+	armed(t, timers, leaseTime, known+1)
+	go func() { _, err := member.Call(context.Background(), list("{}")); second <- err }()
+	p.request()
+	secondLease := armed(t, timers, leaseTime, known+2)
+	p.reply(one, "ok", "", "{}")
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	renewed := armed(t, timers, leaseTime, known+3)
+	if timers.Fire(secondLease, time.Time{}) {
+		t.Fatal("an ended wait still runs")
+	}
+	timers.Fire(renewed, time.Time{})
+	expired(t, <-second)
+}
+
+// The engine holds a read about a Stop for up to 25 s, and the log is no reason
+// to give up a connection sooner: neither has a lease.
+func TestOnlyLeasedRequestsHaveALease(t *testing.T) {
+	for method, want := range map[string]bool{methodObserve: false, "operation.log.append": false, "computer.workspace.list": true} {
+		if got := (&pending{method: method}).leased(); got != want {
+			t.Errorf("%s: %v", method, got)
+		}
+	}
+}
+
+// The outcomes of a connection that ends under several calls arrive one after
+// the other in the order the calls were sent, each before its Call returns.
+func TestOutcomesArriveInOrder(t *testing.T) {
+	member, p := joined(t)
+	const count = 16
+	var arrived []int
+	ended := make(chan error, count)
+	for i := range count {
+		call := list("{}")
+		call.Arrived = func() { arrived = append(arrived, i) }
+		go func() { _, err := member.Call(context.Background(), call); ended <- err }()
+		p.request()
+	}
+	_ = p.conn.Close()
+	for range count {
+		<-ended
+	}
+	for i := range count {
+		if len(arrived) != count || arrived[i] != i {
+			t.Fatal(arrived)
 		}
 	}
 }

@@ -25,6 +25,7 @@ import (
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -176,7 +177,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 		launch.ChallengeSHA256 != strings.Repeat("c", 64) || launch.LifecycleRoot == "" {
 		t.Fatal("the launch does not name what was published")
 	}
-	member, err := Entry{}.Open(ctx, launch.Opened.Endpoint)
+	member, err := Entry{Timers: clock.System{}}.Open(ctx, launch.Opened.Endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	kind(t, member.Join(ctx, launch.SHA256), failure.Refused, endpoint.Token)
-	if stopping, err := member.Observe(ctx); err != nil || stopping {
+	if stopping, err := member.Observe(ctx, func() {}); err != nil || stopping {
 		t.Fatal("observe", stopping, err)
 	}
 	answer, err = member.Call(ctx, list(`{"n":1}`))
@@ -240,7 +241,7 @@ func TestTheRealEngineAdmitsAndReleasesAMember(t *testing.T) {
 func TestTheRealEngineSaysThatAStopArrived(t *testing.T) {
 	p := compose(t)
 	ctx := bounded(t)
-	member, err := Entry{}.Open(ctx, p.listener.Endpoint())
+	member, err := Entry{Timers: clock.System{}}.Open(ctx, p.listener.Endpoint())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +252,7 @@ func TestTheRealEngineSaysThatAStopArrived(t *testing.T) {
 	if _, err := p.lifetime.Stop(ctx, app.StopCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	if stopping, err := member.Observe(ctx); err != nil || !stopping {
+	if stopping, err := member.Observe(ctx, func() {}); err != nil || !stopping {
 		t.Fatal("observe", stopping, err)
 	}
 	answer, err := member.Call(ctx, write("op-1"))
@@ -267,7 +268,7 @@ func TestTheRealEngineSaysThatAStopArrived(t *testing.T) {
 func TestTheRealEngineClosingEndsTheMember(t *testing.T) {
 	p := compose(t)
 	ctx := bounded(t)
-	member, err := Entry{}.Open(ctx, p.listener.Endpoint())
+	member, err := Entry{Timers: clock.System{}}.Open(ctx, p.listener.Endpoint())
 	if err != nil {
 		t.Fatal(err)
 	}

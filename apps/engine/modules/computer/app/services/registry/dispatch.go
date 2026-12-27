@@ -56,10 +56,9 @@ type fault struct {
 	unsent bool
 }
 
-// send asks the engine once. The call is waited for even where the caller gave
-// up: only its answer tells what a later call is to be told.
+// send asks the engine once.
 func (a *attempt) send(ctx context.Context, method, operationID string, body *document.Object) (response.Reply, *fault) {
-	answer, err := a.registry.deps.Member.Call(context.WithoutCancel(ctx), client.MemberCall{
+	answer, err := a.registry.session.Member.Call(ctx, client.MemberCall{
 		Method: method, OperationID: operationID, Body: document.Compact(body),
 	})
 	if err != nil {
@@ -73,8 +72,6 @@ func (a *attempt) send(ctx context.Context, method, operationID string, body *do
 		case failure.Refused:
 			out.status = "refused"
 			out.unsent = out.code == "invalid_request" || out.code == "connector_member_left"
-		default:
-			a.lost = true
 		}
 		return response.Reply{}, out
 	}
@@ -147,7 +144,7 @@ func (a *attempt) verification(ctx context.Context) *document.Object {
 	}
 	// A stale or invented phrase is refused before anything is sent.
 	sum := sha256.Sum256([]byte(a.input.Text("challenge")))
-	if hex.EncodeToString(sum[:]) != a.registry.deps.Launch.ChallengeSHA256 {
+	if hex.EncodeToString(sum[:]) != a.registry.session.Launch.ChallengeSHA256 {
 		return a.failure("refused", "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH")
 	}
 	verdict := a.verified(ctx, body)
@@ -162,7 +159,7 @@ func (a *attempt) verified(ctx context.Context, body *document.Object) response.
 	if fault != nil {
 		return response.Verdict{Status: fault.status, Code: fault.code}
 	}
-	return response.Verification(a.call(a.id, "", body), reply, a.registry.deps.Launch.ChallengeSHA256, a.tool.Answers, a.registry.valid)
+	return response.Verification(a.call(a.id, "", body), reply, a.registry.session.Launch.ChallengeSHA256, a.tool.Answers, a.registry.valid)
 }
 
 func (a *attempt) files(ctx context.Context) *document.Object {
@@ -188,29 +185,50 @@ func (a *attempt) files(ctx context.Context) *document.Object {
 	return a.answer(a.id, false, response.Workspace(a.call(a.id, "", body), reply, a.tool.Answers, a.tool.Refusal, a.registry.valid))
 }
 
+const (
+	// How long a look into the log may be asked for, and how often.
+	lookupTime  = 5 * time.Second
+	lookupEvery = 25 * time.Millisecond
+)
+
+// untaken says that no handler ran: the request was never sent, or the engine
+// had no room for it.
+func untaken(reply response.Reply, fault *fault) bool {
+	if fault != nil {
+		return fault.unsent && fault.status == "unavailable"
+	}
+	return reply.Status == "unavailable" && (reply.Code == "handler_backpressure" || reply.Code == "capability_unavailable")
+}
+
 func (a *attempt) diagnostic(ctx context.Context) *document.Object {
 	found := func(pairs ...document.Pair) *document.Object {
 		return a.answer(a.id, false, response.Verdict{Status: "ok", Data: document.New(pairs...)})
 	}
 	unavailable := found(pair("lookup", "unavailable"))
-	journal := a.registry.deps.Journal
-	if journal == nil {
-		return unavailable
-	}
-	writer, counts, ok := journal.Flush(ctx)
+	deps := a.registry.deps
+	until := deps.Clock.Now().Add(lookupTime)
+	writer, counts, ok := a.registry.journal.Flush(ctx, lookupTime)
 	if !ok {
 		return found(pair("lookup", "incomplete"))
 	}
 	diagnostics, err := document.Decode(counts)
-	id, unnamed := a.registry.deps.IDs.NewID()
+	id, unnamed := deps.IDs.NewID()
 	if err != nil || unnamed != nil {
 		return unavailable
 	}
 	subject := a.input.Text("requestId")
-	reply, fault := a.send(ctx, a.tool.Method, "", document.New(
+	body := document.New(
 		pair("writer", writer), pair("diagnostics", diagnostics), pair("requestId", subject),
 		pair("read", joined(a.registry.execution.With("callId", id), a.input.Without("requestId"))),
-	))
+	)
+	reply, fault := a.send(ctx, a.tool.Method, "", body)
+	// A look that nobody took is asked again: it changes nothing.
+	for untaken(reply, fault) && deps.Clock.Now().Add(lookupEvery).Before(until) {
+		tick, stop := deps.Timers.Timer(lookupEvery)
+		<-tick
+		stop()
+		reply, fault = a.send(ctx, a.tool.Method, "", body)
+	}
 	if fault != nil {
 		return unavailable
 	}
@@ -424,10 +442,15 @@ func (a *attempt) watched(ctx context.Context, input *document.Object) *document
 			return answer
 		}
 		tick, stop := deps.Timers.Timer(lookEvery)
-		<-tick
+		select {
+		case <-tick:
+		case <-a.over:
+		}
 		stop()
-		if ctx.Err() != nil || a.stopping() || deps.Lifecycle != nil && deps.Lifecycle.Closing() {
+		select {
+		case <-a.over:
 			return answer
+		default:
 		}
 		id, err := deps.IDs.NewID()
 		if err != nil {
@@ -455,9 +478,9 @@ func (a *attempt) start(ctx context.Context) *document.Object {
 	asked := hex.EncodeToString(sum[:])
 	var known *start
 	first := false
-	a.registry.locked(func(held *memory) {
-		if known = held.starts.get(a.operationID); known == nil {
-			known, first = held.starts.add(a.operationID, &start{asked: asked}), true
+	a.registry.locked(func(starts *ledger[start]) {
+		if known = starts.get(a.operationID); known == nil {
+			known, first = starts.add(a.operationID, &start{asked: asked, target: a.target()}), true
 		}
 	})
 	if piped {
@@ -465,11 +488,11 @@ func (a *attempt) start(ctx context.Context) *document.Object {
 	}
 	answer := a.processed(ctx, a.id, a.operationID, input)
 	status, data := answer.Text("status"), answer.At("data")
-	a.registry.locked(func(held *memory) {
+	a.registry.locked(func(starts *ledger[start]) {
 		switch {
 		case status == "refused":
 			if first {
-				held.starts.drop(a.operationID, known)
+				starts.drop(a.operationID, known)
 			}
 		case first && data != nil:
 			known.handle = data.Text("handle")

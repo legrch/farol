@@ -3,17 +3,18 @@
 package computer_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/command/server"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/netgex/command"
@@ -22,7 +23,7 @@ import (
 // goServer is the Go server with the two tools that bundle.mjs gives the
 // JavaScript one.
 func goServer() command.Command {
-	return server.New(dispatch.New(dispatch.Dependencies{Entry: connector.Entry{}, Tools: fixtures{}, Timers: clock.System{}}))
+	return server.New(dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout}))
 }
 
 func serveUnderTest(args []string) int {
@@ -37,18 +38,20 @@ func (fixtures) Open(_ context.Context, session capability.ToolSession) (capabil
 
 type fixtureTools struct{ capability.ToolSession }
 
-func (fixtureTools) List([]string) []capability.Tool {
+func (fixtureTools) List() []byte {
 	const schema, annotations = `"inputSchema":{"type":"object","$schema":"https://json-schema.org/draft/2020-12/schema","properties":`,
 		`,"additionalProperties":false},"annotations":{"readOnlyHint":%t,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}`
-	return []capability.Tool{
-		{Name: "fixture_read", Definition: fmt.Appendf(nil, `{"name":"fixture_read","title":"Read a fixture","description":"Reads <one> & changes nothing.",`+
-			schema+`{"text":{"type":"string"}},"required":["text"]`+annotations, true)},
-		{Name: "fixture_effect", Definition: fmt.Appendf(nil, `{"name":"fixture_effect","title":"Have an effect","description":"Has one effect.",`+
-			schema+`{"operationId":{"type":"string","minLength":1,"maxLength":120},"text":{"type":"string"}},"required":["operationId","text"]`+annotations, false)},
-	}
+	read := fmt.Sprintf(`{"name":"fixture_read","title":"Read a fixture","description":"Reads <one> & changes nothing.",`+
+		schema+`{"text":{"type":"string"}},"required":["text"]`+annotations, true)
+	effect := fmt.Sprintf(`{"name":"fixture_effect","title":"Have an effect","description":"Has one effect.",`+
+		schema+`{"operationId":{"type":"string","minLength":1,"maxLength":120},"text":{"type":"string"}},"required":["operationId","text"]`+annotations, false)
+	return []byte(`{"tools":[` + read + "," + effect + "]}")
 }
 
-func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) capability.ToolResult {
+func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
+	if name != "fixture_read" && name != "fixture_effect" {
+		return nil, capability.ErrUnknownTool
+	}
 	var given map[string]any
 	_ = json.Unmarshal(arguments, &given)
 	work := fixtureWork{session: t.ToolSession, name: name}
@@ -72,17 +75,27 @@ func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) c
 	if _, more := given["more"]; more {
 		return invalid(name, `Unrecognized key: "more"`)
 	}
+	id, err := connector.IDs{}.NewID()
+	if err != nil {
+		return nil, err
+	}
+	work.id = id
 	answer := t.Gate.Pass(ctx, work)
-	return capability.ToolResult{Body: answer.Body, Failed: answer.Status != "ok"}
+	result := document.New(pair("content", []any{document.New(pair("type", "text"), pair("text", string(document.Compact(answer))))}), pair("structuredContent", answer))
+	if answer.Text("status") != "ok" {
+		result = result.With("isError", true)
+	}
+	return document.Compact(result), nil
 }
 
-func invalid(name, problem string) capability.ToolResult {
-	return capability.ToolResult{Problem: "Input validation error: Invalid arguments for tool " + name + ": " + problem}
+func invalid(name, problem string) ([]byte, error) {
+	text := "Input validation error: Invalid arguments for tool " + name + ": " + problem
+	return document.Compact(document.New(pair("content", []any{document.New(pair("type", "text"), pair("text", text))}), pair("isError", true))), nil
 }
 
 type fixtureWork struct {
-	session               capability.ToolSession
-	name, operation, text string
+	session                   capability.ToolSession
+	id, name, operation, text string
 }
 
 func (w fixtureWork) Effect() capability.ToolEffect {
@@ -90,62 +103,51 @@ func (w fixtureWork) Effect() capability.ToolEffect {
 	return capability.ToolEffect{Effect: effect, Changes: effect, Family: w.name, OperationID: w.operation}
 }
 
-func (w fixtureWork) Run(ctx context.Context, attempt capability.ToolAttempt) (capability.ToolAnswer, error) {
+func (w fixtureWork) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
 	method := "computer.workspace.list"
 	if w.operation != "" {
 		method = "computer.workspace.write"
 	}
-	got, err := w.session.Member.Call(ctx, client.MemberCall{Method: method, OperationID: w.operation, Body: spelled(map[string]string{"text": w.text})})
-	if err != nil {
-		return capability.ToolAnswer{}, err
+	got, err := w.session.Member.Call(ctx, client.MemberCall{Method: method, OperationID: w.operation, Body: document.Compact(document.New(pair("text", w.text)))})
+	var fault *failure.Error
+	switch {
+	case errors.As(err, &fault) && fault.Kind() == failure.Unknown:
+		return w.Fail(attempt, "unknown", fault.Code())
+	case errors.As(err, &fault) && (w.operation != "" || fault.Kind() == failure.Refused):
+		return w.Fail(attempt, "refused", fault.Code())
+	case errors.As(err, &fault):
+		return w.Fail(attempt, "unavailable", fault.Code())
 	}
-	body := member("status", got.Status) + w.call(attempt) + w.named()
+	answer := document.New(append([]document.Pair{pair("status", got.Status)}, w.named()...)...)
 	if got.Code != "" {
-		body += member("code", got.Code)
+		answer = answer.With("code", got.Code)
 	}
 	if got.Data != nil {
-		var data any
-		_ = json.Unmarshal(got.Data, &data)
-		body += member("data", data)
+		data, _ := document.Decode(got.Data)
+		answer = answer.With("data", data)
 	}
 	if got.Status != "ok" {
-		body += member("resent", attempt.Resent)
+		answer = answer.With("resent", attempt.Resent)
 	}
-	return capability.ToolAnswer{Status: got.Status, Code: got.Code, HasData: got.Data != nil, Body: document(body)}, nil
-}
-
-func (w fixtureWork) Fail(attempt capability.ToolAttempt, status, code string) capability.ToolAnswer {
-	return capability.ToolAnswer{Status: status, Code: code, Body: document(w.call(attempt) + w.named() + member("status", status) +
-		member("code", code) + member("retry", "never") + member("resent", attempt.Resent))}
-}
-
-func (fixtureWork) Finish(_ context.Context, _ capability.ToolAttempt, answer capability.ToolAnswer) capability.ToolAnswer {
 	return answer
 }
 
-func (w fixtureWork) call(attempt capability.ToolAttempt) string {
-	return member("requestId", attempt.RequestID) + `"context":{` + member("profileId", w.session.Binding.ProfileID) +
-		strings.TrimSuffix(member("backendGeneration", w.session.Binding.BackendGeneration), ",") + `},`
+func (w fixtureWork) Fail(attempt capability.ToolAttempt, status, code string) *document.Object {
+	return document.New(append(w.named(), pair("status", status), pair("code", code), pair("retry", "never"), pair("resent", attempt.Resent))...)
 }
 
-func (w fixtureWork) named() string {
-	if w.operation == "" {
-		return ""
+func (fixtureWork) Finish(_ context.Context, _ capability.ToolAttempt, answer *document.Object) *document.Object {
+	return answer
+}
+
+// named is whose call it is and which effect it names.
+func (w fixtureWork) named() []document.Pair {
+	binding := w.session.Launch.Opened.Endpoint.Binding
+	pairs := []document.Pair{pair("requestId", w.id), pair("context", document.New(pair("profileId", binding.ProfileID), pair("backendGeneration", binding.BackendGeneration)))}
+	if w.operation != "" {
+		pairs = append(pairs, pair("operationId", w.operation))
 	}
-	return member("operationId", w.operation)
+	return pairs
 }
 
-func member(name string, value any) string { return `"` + name + `":` + string(spelled(value)) + `,` }
-
-func document(members string) []byte { return []byte("{" + strings.TrimSuffix(members, ",") + "}") }
-
-// spelled is JSON as JavaScript spells it.
-func spelled(value any) []byte {
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		panic(err)
-	}
-	return bytes.ReplaceAll(bytes.TrimSpace(out.Bytes()), []byte(`\u2028`), []byte("\u2028"))
-}
+func pair(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }

@@ -9,7 +9,7 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -101,8 +101,7 @@ type server struct {
 func serve(session *dispatch.Session, signalled <-chan struct{}, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
 	s := &server{session: session, diagnostics: diagnostics, calls: map[string]*dispatch.Call{}}
 	s.queue = newQueue(out, s.broken)
-	tools := session.Tools()
-	s.protocol = &protocol{schemas: newSchemas(), tools: names(tools), listed: listed(tools),
+	s.protocol = &protocol{schemas: newSchemas(), listed: string(session.Tools()),
 		send: func(line string) { s.queue.put([]byte(line)) }, trouble: s.trouble, call: s.call, cancel: s.cancel}
 	drained := make(chan struct{})
 	go s.read(newReader(in, maximumLine), drained)
@@ -191,21 +190,31 @@ func (s *server) start() {
 	}
 }
 
-func (s *server) call(id, name string, arguments []byte, stamped bool) {
-	call := s.session.Enter(requestID(), name, arguments)
+func (s *server) call(id, name string, arguments []byte, current bool) {
+	call := s.session.Enter(name, arguments)
 	s.calls[id] = call
 	s.handlers.Add(1)
 	s.waiting = append(s.waiting, func() {
 		defer s.handlers.Done()
-		result := call.Run()
+		result, err := call.Run()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.calls[id] == call {
 			delete(s.calls, id)
 		}
 		// Nobody waits for the answer of a cancelled request.
-		if !call.Cancelled() {
-			s.protocol.result(id, shown(result, stamped))
+		switch {
+		case call.Cancelled():
+		case errors.Is(err, capability.ErrUnknownTool):
+			s.protocol.fail(id, invalidParams, "Tool "+name+" not found", "")
+		case errors.Is(err, capability.ErrArguments):
+			s.protocol.fail(id, invalidParams, "Invalid tools/call request: the arguments are not a JSON object", "")
+		case err != nil:
+			s.protocol.fail(id, internalError, "Internal error", "")
+		case current:
+			s.protocol.result(id, stamped(string(result), false))
+		default:
+			s.protocol.result(id, string(result))
 		}
 		call.Cancel()
 	})
@@ -230,57 +239,9 @@ func (s *server) trouble() { s.say(wordsTrouble) }
 
 func (s *server) say(words string) { _, _ = io.WriteString(s.diagnostics, words) }
 
-// shown is the result of one call: the same document as text and as structured
-// content, for a client reads either.
-func shown(result capability.ToolResult, stamped bool) string {
-	words := result.Problem
-	if words == "" {
-		words = string(result.Body)
-	}
-	out := append([]byte(`{"content":[{"type":"text","text":`), quote(nil, words)...)
-	out = append(out, `}]`...)
-	if result.Problem == "" {
-		out = append(append(out, `,"structuredContent":`...), result.Body...)
-	}
-	if result.Failed || result.Problem != "" {
-		out = append(out, `,"isError":true`...)
-	}
-	if stamped {
-		out = append(out, stamp(false)...)
-	}
-	return string(append(out, '}'))
-}
-
 func failed(id string, code int, words, data string) string {
 	if data != "" {
 		data = `,"data":` + data
 	}
 	return `{"jsonrpc":"2.0","id":` + id + `,"error":{"code":` + strconv.Itoa(code) + `,"message":` + string(quote(nil, words)) + data + `}}`
-}
-
-func names(tools []capability.Tool) []string {
-	names := make([]string, len(tools))
-	for i, tool := range tools {
-		names[i] = tool.Name
-	}
-	return names
-}
-
-func listed(tools []capability.Tool) string {
-	out := []byte{'['}
-	for i, tool := range tools {
-		if i > 0 {
-			out = append(out, ',')
-		}
-		out = append(out, tool.Definition...)
-	}
-	return string(append(out, ']'))
-}
-
-// requestID is a random UUID, which the tools show to the client.
-func requestID() string {
-	var id [16]byte
-	_, _ = rand.Read(id[:])
-	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 }

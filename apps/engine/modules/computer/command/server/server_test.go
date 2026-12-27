@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -41,7 +41,8 @@ func (e *engine) Leave(_ context.Context, unresolved bool) (bool, error) {
 	return unresolved, nil
 }
 func (e *engine) Open(context.Context, connector.Endpoint) (client.Member, error) { return e, nil }
-func (e *engine) Observe(context.Context) (bool, error) {
+func (e *engine) Observe(_ context.Context, asked func()) (bool, error) {
+	asked()
 	<-e.done
 	return false, errors.New("ended")
 }
@@ -58,12 +59,21 @@ func (t tools) Open(_ context.Context, session capability.ToolSession) (capabili
 	return tools{t.engine, session.Gate}, func(context.Context) {}, nil
 }
 
-func (tools) List([]string) []capability.Tool {
-	return []capability.Tool{{Name: "a", Definition: []byte(`{"name":"a"}`)}, {Name: "b", Definition: []byte(`{"name":"b"}`)}}
-}
+func (tools) List() []byte { return []byte(`{"tools":[{"name":"a"}]}`) }
 
-func (t tools) Call(ctx context.Context, _ string, arguments []byte) capability.ToolResult {
-	return capability.ToolResult{Body: t.gate.Pass(ctx, work{t.engine, arguments}).Body}
+// Call fails as its tool is named.
+func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
+	switch name {
+	case "unknown":
+		return nil, capability.ErrUnknownTool
+	case "arguments":
+		return nil, capability.ErrArguments
+	case "broken":
+		return nil, errors.New("secret")
+	case "panics":
+		panic("secret")
+	}
+	return document.Compact(t.gate.Pass(ctx, work{t.engine, arguments})), nil
 }
 
 type work struct {
@@ -72,15 +82,15 @@ type work struct {
 }
 
 func (work) Effect() capability.ToolEffect { return capability.ToolEffect{} }
-func (w work) Run(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
+func (w work) Run(context.Context, capability.ToolAttempt) *document.Object {
 	w.engine.begun <- string(w.body)
 	<-w.engine.held
-	return capability.ToolAnswer{Status: "ok", Body: w.body}, nil
+	return document.New(document.Pair{Key: "status", Value: "ok"}, document.Pair{Key: "asked", Value: string(w.body)})
 }
-func (work) Fail(_ capability.ToolAttempt, status, code string) capability.ToolAnswer {
-	return capability.ToolAnswer{Status: status, Body: []byte(`{"code":"` + code + `"}`)}
+func (work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
+	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
 }
-func (work) Finish(_ context.Context, _ capability.ToolAttempt, answer capability.ToolAnswer) capability.ToolAnswer {
+func (work) Finish(_ context.Context, _ capability.ToolAttempt, answer *document.Object) *document.Object {
 	return answer
 }
 
@@ -89,7 +99,7 @@ func newEngine() *engine {
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	return New(dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}})).Run(args, in, out, diagnostics)
+	return New(dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})).Run(args, in, out, diagnostics)
 }
 
 func TestWrongArgumentsAndAFailedStartSayOneFixedLine(t *testing.T) {
@@ -132,7 +142,7 @@ func TestTwoHundredConcurrentCalls(t *testing.T) {
 			t.Fatal("the answers ended")
 		}
 		got = append(got, lines.Text())
-		wanted = append(wanted, fmt.Sprintf(`{"result":{"content":[{"type":"text","text":"{\"n\":%d}"}],"structuredContent":{"n":%d}},"jsonrpc":"2.0","id":%d}`, i, i, i))
+		wanted = append(wanted, fmt.Sprintf(`{"result":{"status":"ok","asked":"{\"n\":%d}"},"jsonrpc":"2.0","id":%d}`, i, i))
 	}
 	slices.Sort(got)
 	slices.Sort(wanted)
@@ -152,24 +162,32 @@ func TestTwoHundredConcurrentCalls(t *testing.T) {
 	}
 }
 
-func TestResultsAreShownTwice(t *testing.T) {
-	for wanted, result := range map[string]capability.ToolResult{
-		`{"content":[{"type":"text","text":"{\"a\":\"\\n\"}"}],"structuredContent":{"a":"\n"}}`: {Body: []byte(`{"a":"\n"}`)},
-		`{"content":[{"type":"text","text":"{}"}],"structuredContent":{},"isError":true}`:       {Body: []byte(`{}`), Failed: true},
-		`{"content":[{"type":"text","text":"no"}],"isError":true}`:                              {Problem: "no"},
+func TestWhatTheToolsSayBecomesAnAnswer(t *testing.T) {
+	const end = `,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"farol-computer","version":"0.1.0-preview.0"}}}`
+	for name, answers := range map[string][]string{
+		"unknown":   {`"error":{"code":-32602,"message":"Tool unknown not found"}}`, `"error":{"code":-32602,"message":"Tool unknown not found"}}`},
+		"arguments": {`"error":{"code":-32602,"message":"Invalid tools/call request: the arguments are not a JSON object"}}`, `"error":{"code":-32602,"message":"Invalid tools/call request: the arguments are not a JSON object"}}`},
+		"broken":    {`"error":{"code":-32603,"message":"Internal error"}}`, `"error":{"code":-32603,"message":"Internal error"}}`},
+		"panics": {`{"result":{"content":[{"type":"text","text":"computer_mcp_handler_failed"}],"isError":true},`,
+			`{"result":{"content":[{"type":"text","text":"computer_mcp_handler_failed"}],"isError":true` + end},
 	} {
-		if got := shown(result, false); got != wanted {
-			t.Error(got)
+		for era, params := range []string{`"name":"` + name + `"`, `"name":"` + name + `",` + envelope} {
+			e := newEngine()
+			stdout, out := io.Pipe()
+			in, stdin := io.Pipe()
+			done := make(chan int, 1)
+			go func() { done <- e.run([]string{"--launch-contract", "file"}, in, out, io.Discard) }()
+			if _, err := io.WriteString(stdin, said("1", "tools/call", params)+"\n"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := bufio.NewReader(stdout).ReadString('\n')
+			if err != nil || !strings.Contains(got, answers[era]) {
+				t.Errorf("%s %s %v", name, got, err)
+			}
+			_ = stdin.Close()
+			if code := <-done; code != 0 {
+				t.Error(name, code)
+			}
 		}
-		if got := shown(result, true); got != strings.TrimSuffix(wanted, "}")+stamp(false)+"}" {
-			t.Error(got)
-		}
-	}
-}
-
-func TestRequestIDsAreRandomUUIDs(t *testing.T) {
-	shape := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	if a, b := requestID(), requestID(); a == b || !shape.MatchString(a) || !shape.MatchString(b) {
-		t.Fatal(a, b)
 	}
 }

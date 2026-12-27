@@ -7,98 +7,103 @@ package registry
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
-var (
-	// ErrUnknownTool is a name that this connection offers no tool for.
-	ErrUnknownTool = errors.New("this connection offers no such tool")
-	// ErrArguments is arguments that are not one JSON object, which the protocol
-	// refuses before any tool is asked.
-	ErrArguments = errors.New("the arguments of a tool are not a JSON object")
-)
-
 // Clock is the time that deadlines and waits are measured by.
 type Clock interface{ Now() time.Time }
 
-// Dependencies are the registry's ports. Lifecycle and Journal may be nil: such
-// a process never closes, and has no log to look in.
+// Dependencies are the registry's ports, all of them required.
 type Dependencies struct {
-	Member    client.Member
-	Launch    client.MemberLaunch
-	Shapes    client.Shapes
-	IDs       client.IDs
-	Timers    client.Timers
-	Clock     Clock
-	Lifecycle client.MemberLifecycle
-	Journal   client.MemberJournal
+	Shapes   client.Shapes
+	IDs      client.IDs
+	Timers   client.Timers
+	Clock    Clock
+	Journals client.JournalEntry
+}
+
+// Entry opens a registry for each connection.
+type Entry struct{ dependencies Dependencies }
+
+// NewEntry returns the entry over its dependencies.
+func NewEntry(dependencies Dependencies) *Entry { return &Entry{dependencies: dependencies} }
+
+// Open opens the log of a connection that has joined, then its tools. It refuses
+// an engine that serves an unusable part of a set of methods.
+func (e *Entry) Open(ctx context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+	offer, err := judged(session)
+	if err != nil {
+		return nil, nil, err
+	}
+	journal, err := e.dependencies.Journals.Open(ctx, session.Member, session.Launch.Opened.Endpoint.Binding)
+	if err != nil {
+		return nil, nil, err
+	}
+	return newRegistry(e.dependencies, session, journal, offer), journal.Close, nil
 }
 
 // Registry is the tools of one connection. It is safe for concurrent use.
 type Registry struct {
 	deps    Dependencies
+	session capability.ToolSession
+	journal client.MemberJournal
 	offer   catalogue.Offer
 	tools   map[string]catalogue.Tool
 	list    []byte
 	context *document.Object
 	// The identity of this connection as the wire has it.
 	binding, execution, selection *document.Object
-	// state holds the memory of this connection while nobody uses it.
-	state chan *memory
-}
-
-// memory is what one connection remembers of its operations.
-type memory struct {
-	// sent has the operation IDs under which this connection may have had an
-	// effect, by kind, with the calls that are under way or ended without a
-	// refusal.
-	sent ledger[int]
-	// starts has the commands started, by operation ID.
-	starts ledger[start]
+	// state holds the commands that this connection started, by operation ID,
+	// while nobody uses them.
+	state chan *ledger[start]
 }
 
 // start is one command, without its text or its input.
 type start struct {
 	asked  string
 	handle string
+	target client.JournalTarget
 }
 
-// New composes the registry over a connection whose handshake is done. It
-// refuses an engine that serves an unusable part of a set of methods.
-func New(deps Dependencies) (*Registry, error) {
-	opened := deps.Launch.Opened
-	offer, err := catalogue.Judge(deps.Member.Capabilities(), opened.CodexRead != nil)
+// judged is what the engine offers, where that can be served.
+func judged(session capability.ToolSession) (catalogue.Offer, error) {
+	opened := session.Launch.Opened
+	offer, err := catalogue.Judge(session.Member.Capabilities(), opened.CodexRead != nil)
 	if err != nil {
-		return nil, err
+		return catalogue.Offer{}, err
 	}
-	b, e := opened.Endpoint.Binding, opened.Execution
 	if read := opened.CodexRead; read != nil &&
-		(read.Binding.Provider != "codex" || read.Binding.HostID != "codex" || read.Binding.ProfileID != b.ProfileID) {
-		return nil, catalogue.ErrCodex
+		(read.Binding.Provider != "codex" || read.Binding.HostID != "codex" || read.Binding.ProfileID != opened.Endpoint.Binding.ProfileID) {
+		return catalogue.Offer{}, catalogue.ErrCodex
 	}
+	return offer, nil
+}
+
+func newRegistry(deps Dependencies, session capability.ToolSession, journal client.MemberJournal, offer catalogue.Offer) *Registry {
+	b, e := session.Launch.Opened.Endpoint.Binding, session.Launch.Opened.Execution
 	r := &Registry{
-		deps: deps, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *memory, 1),
+		deps: deps, session: session, journal: journal, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *ledger[start], 1),
 		context: document.New(pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration)),
 		binding: document.New(pair("buildId", b.BuildID), pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration),
 			pair("runtimeId", b.RuntimeID), pair("connectorGeneration", b.ConnectorGeneration)),
 		execution: document.New(pair("ownerId", e.OwnerID), pair("sessionId", e.SessionID), pair("taskId", e.TaskID), pair("taskEpoch", e.TaskEpoch),
 			pair("participantId", e.ParticipantID), pair("turnId", e.TurnID), pair("generation", e.Generation)),
-		selection: response.Selection(opened.CodexRead),
+		selection: response.Selection(session.Launch.Opened.CodexRead),
 	}
-	r.state <- &memory{}
+	r.state <- &ledger[start]{}
 	served := catalogue.Served(offer)
 	r.list = catalogue.List(served)
 	for _, tool := range served {
 		r.tools[tool.Name] = tool
 	}
-	return r, nil
+	return r
 }
 
 // List is the result of tools/list as JSON.
@@ -108,13 +113,10 @@ func (r *Registry) List() []byte { return r.list }
 // an answer that is not ok, isError. arguments may be empty for none. An error
 // means that no tool was asked and that the caller owes a protocol error; every
 // failure of a tool itself is a result.
-//
-// A call whose context ends is still waited for: what the engine then answers
-// decides what a later call with its operation ID is told.
 func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
 	tool, ok := r.tools[name]
 	if !ok {
-		return nil, ErrUnknownTool
+		return nil, capability.ErrUnknownTool
 	}
 	if len(arguments) == 0 {
 		arguments = []byte("{}")
@@ -122,7 +124,7 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 	value, err := document.Decode(arguments)
 	input, ok := value.(*document.Object)
 	if err != nil || !ok {
-		return nil, ErrArguments
+		return nil, capability.ErrArguments
 	}
 	// The protocol's own reader leaves this one name out.
 	input = input.Without("__proto__")
@@ -136,7 +138,8 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 		return nil, err
 	}
 	one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
-	return encoded(one.run(ctx)), nil
+	one.end = r.journal.Begin(one.recorded())
+	return encoded(r.session.Gate.Pass(ctx, one)), nil
 }
 
 // encoded is one answer, given twice, which about doubles its bytes: a client
@@ -158,8 +161,8 @@ func (r *Registry) valid(name string, value any) bool {
 	return r.deps.Shapes.Valid(name, document.Compact(value))
 }
 
-// locked runs one step on the connection's memory.
-func (r *Registry) locked(step func(*memory)) {
+// locked runs one step on the commands that were started.
+func (r *Registry) locked(step func(*ledger[start])) {
 	held := <-r.state
 	step(held)
 	r.state <- held

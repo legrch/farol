@@ -37,8 +37,9 @@ type MemberLaunch struct {
 type Member interface {
 	// Join is the first call of the connection.
 	Join(ctx context.Context, digest string) error
-	// Observe waits, as long as the engine holds it, to hear of a Stop.
-	Observe(context.Context) (stopping bool, err error)
+	// Observe waits, as long as the engine holds it, to hear of a Stop. asked
+	// is called when the question is out, and not where it never got out.
+	Observe(ctx context.Context, asked func()) (stopping bool, err error)
 	// Call asks one method. A nil error means that the engine answered; the
 	// answer carries what it said, which may itself be a refusal or unknown.
 	Call(context.Context, MemberCall) (MemberAnswer, error)
@@ -64,6 +65,10 @@ type MemberCall struct {
 	Method      string
 	OperationID string
 	Body        []byte
+	// Arrived, where set, is called when the outcome of a request that was sent
+	// is here: for one request after the other, in the order the outcomes came,
+	// and before its Call returns. It must not wait or use the connection.
+	Arrived func()
 }
 
 // MemberAnswer is what the engine answered. Status is ok, unavailable,

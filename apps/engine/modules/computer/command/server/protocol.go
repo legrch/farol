@@ -34,15 +34,14 @@ const (
 // use. It writes nothing itself and starts no call.
 type protocol struct {
 	schemas schemas
-	tools   []string
-	// listed is the tools array.
+	// listed is the result of tools/list.
 	listed string
 
 	send func(line string)
 	// trouble says that a message could not be taken.
 	trouble func()
 	// call starts a tool; cancel withdraws the latest request of an ID.
-	call   func(id, name string, arguments []byte, stamped bool)
+	call   func(id, name string, arguments []byte, current bool)
 	cancel func(id string)
 
 	era era
@@ -157,11 +156,11 @@ func (p *protocol) deliver(m message) {
 				return
 			}
 		}
-		end := "}"
+		listed := p.listed
 		if current {
-			end = stamp(true) + "}"
+			listed = stamped(listed, true)
 		}
-		p.result(m.id, `{"tools":`+p.listed+end)
+		p.result(m.id, listed)
 	case "tools/call":
 		p.callTool(m, current)
 	}
@@ -174,6 +173,11 @@ func stamp(cached bool) string {
 		cache = `,"ttlMs":0,"cacheScope":"private"`
 	}
 	return `,"resultType":"complete"` + cache + `,"_meta":{"` + keyServer + `":` + serverInfo + `}`
+}
+
+// stamped is a result object with that end.
+func stamped(result string, cached bool) string {
+	return strings.TrimSuffix(result, "}") + stamp(cached) + "}"
 }
 
 func (p *protocol) initialize(m message) {
@@ -202,15 +206,7 @@ func (p *protocol) callTool(m message, current bool) {
 		return
 	}
 	name, _ := text(m.params["name"])
-	if !slices.Contains(p.tools, name) {
-		p.fail(m.id, invalidParams, "Tool "+name+" not found", "")
-		return
-	}
-	arguments := m.params["arguments"]
-	if arguments == nil {
-		arguments = []byte("{}")
-	}
-	p.call(m.id, name, arguments, current)
+	p.call(m.id, name, m.params["arguments"], current)
 }
 
 // withdraw cancels the request a notification names. JavaScript takes 0 and ""

@@ -4,7 +4,7 @@ The observable behaviour of the Computer MCP server
 (`apps/desktop/mcp/main.ts`, built as `computer-mcp.cjs`), recorded so that a
 replacement can be held to it. The engine on the socket is a script: these files
 are not evidence of the Go engine, Codex, the tunnel or an installed app. All
-data in them is synthetic.
+data in them is synthetic. The files are in `tests/fixtures/mcp-golden/`.
 
 The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 `tests/fixtures/mcp-golden-harness.ts` (process, socket, record) and
@@ -17,7 +17,7 @@ npx vitest run tests/integration/computer/mcp-golden.test.ts
 
 # Another server: a JSON array, the command (an absolute path) and its first
 # arguments. The runner appends --launch-contract <file>.
-FAROL_MCP_GOLDEN_SERVER='["/path/to/server"]' \
+FAROL_MCP_GOLDEN_SERVER='["/path/to/farol","computer-mcp"]' \
   npx vitest run tests/integration/computer/mcp-golden.test.ts
 
 # Write the files again, from the JavaScript server only. Read the diff: it is
@@ -62,6 +62,10 @@ Files are compared as JSON values: the order of object keys does not matter,
 the order of arrays does. `content[].text` is a string and is compared byte for
 byte, so a replacement has to keep the order of keys inside it.
 
+Calls under way at once are answered, and logged, in the order in which the
+engine answered them. A closing server gives up the rest in the order in which
+they came. The protocol asks for neither, but the records hold both.
+
 ## Placeholders
 
 Equal values get equal names inside one record.
@@ -91,3 +95,5 @@ a running command between the first and the last one.
   to a reader that stops reading, and a failing operations log.
 - Server-side bounds reached only by many calls (1024 remembered operation IDs).
 - How fast anything is, beyond the ranges of `answeredAfter`.
+
+[Development](README.md)

@@ -36,6 +36,7 @@ const (
 	codeViolation   = "connector_protocol_violation"
 	codeEnded       = "connector_transport_ended"
 	codeTransport   = "connector_transport_failed"
+	codeTimeout     = "response_timeout"
 	codeClosed      = "connector_closed"
 	codeAnswer      = "connector_answer_invalid"
 )
@@ -46,17 +47,24 @@ const handshakeTime = 2 * time.Second
 // maxHello is the largest first message the listener reads.
 const maxHello = 8192
 
-// Entry is the member side of the socket. The zero value is ready.
-type Entry struct{}
+// Entry is the member side of the socket.
+type Entry struct{ Timers client.Timers }
+
+// IDs makes the identifiers that a connection shows to a client.
+type IDs struct{}
+
+// NewID is one random UUID.
+func (IDs) NewID() (string, error) { return newID() }
 
 var (
 	_ client.MemberEntry = Entry{}
+	_ client.IDs         = IDs{}
 	_ client.Member      = (*session)(nil)
 )
 
 // Open connects, greets the listener with the endpoint's token and makes the
 // handshake. It sends each message once and keeps no token.
-func (Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member, error) {
+func (e Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member, error) {
 	binding := bindingToWire(endpoint.Binding)
 	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: endpoint.SocketPath, Token: endpoint.Token})
 	if err != nil || wire.Validate("ComputerConnectorEndpoint", offered) != nil ||
@@ -66,7 +74,7 @@ func (Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member,
 	if ended := ctx.Err(); ended != nil {
 		return nil, failure.Wrap(failure.Refused, codeCancelled, ended)
 	}
-	nonce, err := newNonce()
+	nonce, err := newID()
 	if err != nil {
 		return nil, failure.New(failure.Unavailable, codeUnavailable)
 	}
@@ -79,7 +87,7 @@ func (Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member,
 	}
 	// Ending the context closes the stream, which ends any read or write of it.
 	stop := context.AfterFunc(bounded, func() { _ = conn.Close() })
-	s := &session{conn: conn, binding: binding, nonce: nonce, turn: make(chan struct{}, 1), pending: map[string]*pending{},
+	s := &session{conn: conn, timers: e.Timers, binding: binding, nonce: nonce, turn: make(chan struct{}, 1), pending: map[string]*pending{},
 		changed: make(chan struct{}), done: make(chan struct{}), read: make(chan struct{})}
 	err = s.greet(endpoint.Token)
 	if !stop() && err == nil {
@@ -147,8 +155,8 @@ func (s *session) greet(token string) error {
 	return nil
 }
 
-// newNonce is one random UUID, which numbers the requests of one connection.
-func newNonce() (string, error) {
+// newID is one random UUID.
+func newID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err

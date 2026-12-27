@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -27,7 +28,7 @@ func TestFailureWords(t *testing.T) {
 	if len(rows) != 267 {
 		t.Fatal(len(rows), "rows")
 	}
-	s := open(t, success.capabilities, nil, nil)
+	s := open(t, success.capabilities, nil)
 	operation := 0
 	for i, value := range rows {
 		row := object(value)
@@ -124,13 +125,13 @@ func TestNothingIsSentAgain(t *testing.T) {
 		{failure.Refused, "connector_member_left", "refused", "refused", "refused"},
 		{failure.Refused, "invalid_request", "refused", "refused", "refused"},
 		{failure.Refused, "duplicate_operation_id", "unknown", "unknown", "unknown"},
-		{failure.Unknown, "connector_transport_failed", "unknown", "unknown", "unknown"},
+		{failure.Unknown, "connector_transport_ended", "unknown", "unknown", "unknown"},
 		{failure.Unknown, "connector_protocol_violation", "unknown", "unknown", "unknown"},
 	} {
 		for tool, call := range map[string][2]string{
 			"computer_workspace_write": {write, test.write}, "computer_shell_start": {start, test.start}, "coding_task_create": {task, test.tasks},
 		} {
-			s := open(t, r.capabilities, []exchange{{err: failure.New(test.kind, test.code)}}, nil)
+			s := open(t, r.capabilities, []exchange{{err: failure.New(test.kind, test.code)}})
 			s.engine.anything = true
 			raw, err := s.Call(context.Background(), tool, []byte(call[0]))
 			if err != nil || !strings.Contains(string(raw), `"status":"`+call[1]+`"`) || len(s.engine.asked) != 1 {
@@ -175,7 +176,7 @@ func TestCorpus(t *testing.T) {
 }
 
 func replayed(t *testing.T, line *document.Object) int {
-	s := open(t, texts(line.List("capabilities")), nil, nil)
+	s := open(t, texts(line.List("capabilities")), nil)
 	labels := line.At("labels")
 	for _, id := range labels.Keys() {
 		s.labels[id] = labels.Text(id)
@@ -200,11 +201,79 @@ func replayed(t *testing.T, line *document.Object) int {
 			}
 			continue
 		}
+		// The recorder asked once where the server asks again until it is taken.
+		s.engine.again, s.engine.ended = s.tools[name].Family == catalogue.Diagnostic, false
 		s.call(t, name, raw, call.At("result"))
+		s.clock.now = time.UnixMilli(1700000000000)
+		if s.engine.again && len(s.engine.exchanges) == 1 {
+			s.engine.exchanges = nil
+		}
 		if left := len(s.engine.exchanges); left != 0 {
 			t.Errorf("%s %.300s: %d requests not sent", name, raw, left)
 			s.engine.exchanges = nil
 		}
 	}
 	return len(calls)
+}
+
+// A look ends with the answer it has when nobody waits for it any more.
+func TestALookEndsWithItsConnection(t *testing.T) {
+	transcripts := object(read(t, golden+"transcripts/shell-read.json"))
+	tried := 0
+	for i, wait := range []string{"8 s or more"} {
+		for _, name := range transcripts.Keys() {
+			value, _ := transcripts.Member(name)
+			r := recorded(t, object(value))
+			if r.waits[0] != wait || len(r.calls) != 1 {
+				continue
+			}
+			tried++
+			s := r.open(t)
+			s.engine.again = true
+			close(s.gate.over)
+			if _, err := s.Call(context.Background(), r.calls[0].Text("name"), arguments(r.calls[0])); err != nil || len(s.engine.asked) != 1 {
+				t.Errorf("%d %s: asked %d times, %v", i, name, len(s.engine.asked), err)
+			}
+		}
+	}
+	if tried == 0 {
+		t.Error("no recorded look lasts")
+	}
+}
+
+// Only a look into the log that nobody took is asked again, for five seconds.
+func TestLooksIntoTheLog(t *testing.T) {
+	const look = `{"requestId":"00000000-0000-4000-8000-000000000001","workspaceId":"workspace"}`
+	r := recorded(t, object(read(t, golden+"transcripts/tools-success.json")))
+	tool, input := "", []byte(nil)
+	for _, params := range r.calls {
+		if s := r.open(t); s.tools[params.Text("name")].Family == catalogue.Diagnostic {
+			tool, input = params.Text("name"), arguments(params)
+		}
+	}
+	if tool == "" {
+		t.Fatal("no recorded look like", look)
+	}
+	answered := func(status, code string) exchange {
+		return exchange{reply: document.New(pair("status", status), pair("code", code))}
+	}
+	for name, test := range map[string]struct {
+		exchanges []exchange
+		again     bool
+		asked     int
+		lookup    string
+	}{
+		"never taken":  {[]exchange{answered("unavailable", "handler_backpressure")}, true, 200, "unavailable"},
+		"never sent":   {[]exchange{{err: failure.New(failure.Unavailable, "backpressure")}}, true, 200, "unavailable"},
+		"taken later":  {[]exchange{answered("unavailable", "capability_unavailable"), answered("unavailable", "other")}, false, 2, "unavailable"},
+		"lost":         {[]exchange{{err: failure.New(failure.Unknown, "response_timeout")}}, false, 1, "unavailable"},
+		"log not kept": {nil, false, 0, "incomplete"},
+	} {
+		s := open(t, r.capabilities, test.exchanges)
+		s.engine.anything, s.engine.again, s.log.unready = true, test.again, test.lookup == "incomplete"
+		raw, err := s.Call(context.Background(), tool, input)
+		if err != nil || len(s.engine.asked) != test.asked || !strings.Contains(string(raw), `"lookup":"`+test.lookup+`"`) {
+			t.Errorf("%s: asked %d times, %s %v", name, len(s.engine.asked), raw, err)
+		}
+	}
 }

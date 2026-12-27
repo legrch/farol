@@ -2,19 +2,18 @@ package dispatch
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // work is one call: its answers are the status and the code.
 type work struct {
 	effect    bool
 	operation string
-	run       func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error)
+	run       func(context.Context, capability.ToolAttempt) *document.Object
 	finished  int
 	resent    bool
 }
@@ -23,43 +22,54 @@ func (w *work) Effect() capability.ToolEffect {
 	return capability.ToolEffect{Effect: w.effect, Changes: w.effect, Family: "family", OperationID: w.operation}
 }
 
-func (w *work) Run(ctx context.Context, attempt capability.ToolAttempt) (capability.ToolAnswer, error) {
+func (w *work) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
 	if w.run == nil {
-		return capability.ToolAnswer{Status: "ok"}, nil
+		return said("ok", "")
 	}
 	return w.run(ctx, attempt)
 }
 
-func (w *work) Fail(_ capability.ToolAttempt, status, code string) capability.ToolAnswer {
-	return capability.ToolAnswer{Status: status, Code: code}
+func (w *work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
+	return said(status, code)
 }
 
-func (w *work) Finish(_ context.Context, attempt capability.ToolAttempt, answer capability.ToolAnswer) capability.ToolAnswer {
+func said(status, code string) *document.Object {
+	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
+}
+
+func (w *work) Finish(_ context.Context, attempt capability.ToolAttempt, answer *document.Object) *document.Object {
 	w.finished++
 	w.resent = attempt.Resent
 	return answer
 }
 
-func shown(answer capability.ToolAnswer) capability.ToolResult {
-	return capability.ToolResult{Body: []byte(answer.Status + " " + answer.Code)}
+func shown(answer *document.Object) []byte {
+	return []byte(answer.Text("status") + " " + answer.Text("code"))
+}
+
+// run gives the result of a call that reached the tools.
+func run(call *Call) string {
+	result, err := call.Run()
+	if err != nil {
+		return err.Error()
+	}
+	return string(result)
 }
 
 func pass(session *Session, e *entry, w *work, before func(*Call)) string {
-	e.call = func(ctx context.Context, _ []byte) capability.ToolResult {
+	e.call = func(ctx context.Context, _ []byte) []byte {
 		return shown(e.session.Gate.Pass(ctx, w))
 	}
-	call := session.Enter("id", "tool", nil)
+	call := session.Enter("tool", nil)
 	if before != nil {
 		before(call)
 	}
-	return string(call.Run().Body)
+	return run(call)
 }
 
 func TestOutcomesAreClassified(t *testing.T) {
-	answers := func(status, code string, err error) func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
-		return func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
-			return capability.ToolAnswer{Status: status, Code: code}, err
-		}
+	answers := func(status, code string) func(context.Context, capability.ToolAttempt) *document.Object {
+		return func(context.Context, capability.ToolAttempt) *document.Object { return said(status, code) }
 	}
 	for _, c := range []struct {
 		name       string
@@ -68,13 +78,11 @@ func TestOutcomesAreClassified(t *testing.T) {
 		unresolved bool
 	}{
 		{"ok", work{effect: true}, "ok ", false},
-		{"refused", work{effect: true, run: answers("", "", failure.New(failure.Refused, "no"))}, "refused no", false},
-		{"unavailable", work{effect: true, run: answers("", "", failure.New(failure.Unavailable, "away"))}, "unavailable away", false},
-		{"unknown", work{effect: true, run: answers("", "", failure.New(failure.Unknown, "lost"))}, "unknown lost", true},
-		{"an unknown read", work{run: answers("", "", failure.New(failure.Unknown, "lost"))}, "unknown lost", false},
-		{"an unknown answer", work{effect: true, run: answers("unknown", "said", nil)}, "unknown said", true},
-		{"an error of no class", work{effect: true, run: answers("", "", errors.New("secret"))}, "unknown " + codeHandler, true},
-		{"a panic", work{effect: true, run: func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) { panic("secret") }}, "unknown " + codeHandler, true},
+		{"refused", work{effect: true, run: answers("refused", "no")}, "refused no", false},
+		{"unavailable", work{effect: true, run: answers("unavailable", "away")}, "unavailable away", false},
+		{"unknown", work{effect: true, run: answers("unknown", "lost")}, "unknown lost", true},
+		{"an unknown read", work{run: answers("unknown", "lost")}, "unknown lost", false},
+		{"a panic", work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object { panic("secret") }}, "unknown " + codeHandler, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			session, e, _ := started(t)
@@ -91,23 +99,23 @@ func TestOutcomesAreClassified(t *testing.T) {
 
 func TestACancellationBeforeTheWorkRefusesItAndAfterLeavesItUnknown(t *testing.T) {
 	session, e, _ := started(t)
-	never := &work{effect: true, run: func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
+	never := &work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object {
 		t.Error("a cancelled call ran")
-		return capability.ToolAnswer{}, nil
+		return said("ok", "")
 	}}
-	if got := pass(session, e, never, (*Call).Cancel); got != "refused "+codeAbortedBefore {
+	if got := pass(session, e, never, (*Call).Cancel); got != "refused "+capability.CodeUnstarted {
 		t.Fatal(got)
 	}
 	var running *Call
-	w := &work{effect: true, run: func(ctx context.Context, attempt capability.ToolAttempt) (capability.ToolAnswer, error) {
+	w := &work{effect: true, run: func(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
 		running.Cancel()
 		<-attempt.Over
 		if ctx.Err() != nil {
 			t.Error("the work was cancelled with its client")
 		}
-		return capability.ToolAnswer{Status: "ok"}, nil
+		return said("ok", "")
 	}}
-	if got := pass(session, e, w, func(call *Call) { running = call }); got != "unknown "+codeAbortedAfter || !running.Cancelled() {
+	if got := pass(session, e, w, func(call *Call) { running = call }); got != "unknown "+codeAborted || !running.Cancelled() {
 		t.Fatal(got)
 	}
 	session.Answer()
@@ -118,29 +126,28 @@ func TestACancellationBeforeTheWorkRefusesItAndAfterLeavesItUnknown(t *testing.T
 
 func TestAnEffectIsRememberedUnlessItWasRefused(t *testing.T) {
 	session, e, _ := started(t)
-	send := func(operation string, err error) bool {
-		w := &work{effect: true, operation: operation, run: func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
-			return capability.ToolAnswer{Status: "ok"}, err
+	send := func(operation, status string) bool {
+		w := &work{effect: true, operation: operation, run: func(context.Context, capability.ToolAttempt) *document.Object {
+			return said(status, "")
 		}}
 		pass(session, e, w, nil)
 		return w.resent
 	}
-	refused := failure.New(failure.Refused, "no")
-	if send("a", refused) || send("a", nil) || !send("a", refused) || !send("a", nil) || send("b", nil) {
+	if send("a", "refused") || send("a", "ok") || !send("a", "refused") || !send("a", "ok") || send("b", "ok") {
 		t.Fatal("resent is wrong")
 	}
 	for i := range remembered {
-		send("more "+strconv.Itoa(i), nil)
+		send("more "+strconv.Itoa(i), "ok")
 	}
-	if send("a", nil) || len(session.sent) != remembered || len(session.order) != remembered {
+	if send("a", "ok") || len(session.sent) != remembered || len(session.order) != remembered {
 		t.Fatal("not bounded", len(session.sent), len(session.order))
 	}
 }
 
 func TestAPanicOfTheToolsIsAProblemAndEndsTheCall(t *testing.T) {
 	session, e, _ := started(t)
-	e.call = func(context.Context, []byte) capability.ToolResult { panic("secret") }
-	if got := session.Enter("id", "tool", nil).Run(); got.Problem != codeHandler {
+	e.call = func(context.Context, []byte) []byte { panic("secret") }
+	if got := run(session.Enter("tool", nil)); got != problem {
 		t.Fatal(got)
 	}
 	session.Answer()
@@ -151,7 +158,7 @@ func TestAPanicOfTheToolsIsAProblemAndEndsTheCall(t *testing.T) {
 
 func TestTheGateRefusesWorkOfNoCall(t *testing.T) {
 	session, _, _ := started(t)
-	if got := session.Pass(context.Background(), &work{}); got.Status != statusRefused {
+	if got := session.Pass(context.Background(), &work{}); got.Text("status") != statusRefused {
 		t.Fatal(got)
 	}
 }

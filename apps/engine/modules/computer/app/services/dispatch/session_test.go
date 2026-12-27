@@ -8,21 +8,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // under starts one call that ends with an ok answer when it is let go.
 func under(t *testing.T, session *Session, e *entry, effect bool) (answered <-chan string, letGo func()) {
 	t.Helper()
 	entered, held, out := make(chan struct{}), make(chan struct{}), make(chan string, 1)
-	e.call = func(ctx context.Context, _ []byte) capability.ToolResult {
-		return shown(e.session.Gate.Pass(ctx, &work{effect: effect, run: func(context.Context, capability.ToolAttempt) (capability.ToolAnswer, error) {
+	e.call = func(ctx context.Context, _ []byte) []byte {
+		return shown(e.session.Gate.Pass(ctx, &work{effect: effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
 			close(entered)
 			<-held
-			return capability.ToolAnswer{Status: "ok"}, nil
+			return said("ok", "")
 		}}))
 	}
-	call := session.Enter("id", "tool", nil)
-	go func() { out <- string(call.Run().Body) }()
+	call := session.Enter("tool", nil)
+	go func() { out <- run(call) }()
 	<-entered
 	return out, func() { close(held) }
 }
@@ -88,11 +90,11 @@ func TestAStopRefusesNewCallsAndTakesTheOutcomeOfOthers(t *testing.T) {
 	if got := <-answered; got != "unknown "+codeStopping {
 		t.Fatal(got)
 	}
-	late := session.Enter("late", "tool", nil)
-	e.call = func(ctx context.Context, _ []byte) capability.ToolResult {
+	late := session.Enter("tool", nil)
+	e.call = func(ctx context.Context, _ []byte) []byte {
 		return shown(e.session.Gate.Pass(ctx, &work{}))
 	}
-	if got := string(late.Run().Body); got != "refused "+codeStopping {
+	if got := run(late); got != "refused "+codeStopping {
 		t.Fatal(got)
 	}
 	session.Answer()
@@ -108,21 +110,6 @@ func TestAnEngineThatIsGoneIsNotLeft(t *testing.T) {
 	session.Answer()
 	if got := session.Leave(); got != (Departure{Verified: true, Lost: true}) || len(e.left) != 0 {
 		t.Fatal(got, e.left)
-	}
-}
-
-func TestAnEngineThatDoesNotAnswerTheWatchIsGone(t *testing.T) {
-	session, e, timers := started(t)
-	fire(t, timers, observeWithin, 1)
-	<-session.Over()
-	select {
-	case <-e.Done():
-	default:
-		t.Fatal("the connection stayed")
-	}
-	session.Answer()
-	if got := session.Leave(); !got.Lost || got.Left {
-		t.Fatal(got)
 	}
 }
 
@@ -167,9 +154,8 @@ func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 			session.Answer()
 			out := make(chan Departure, 1)
 			go func() { out <- session.Leave() }()
-			// The first timer of this length bounds what the tools settle.
 			for i := range min(c.busy, leaveAgain) {
-				fire(t, timers, leavePause, i+2)
+				fire(t, timers, leavePause, i+1)
 			}
 			if got := <-out; got != c.wanted || len(e.left) != c.asked {
 				t.Fatal(got, len(e.left))
@@ -178,13 +164,109 @@ func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 	}
 }
 
-func TestWithinEndsByItsTimerAndByItsStop(t *testing.T) {
-	_, _, timers := started(t)
-	bounded, stop := within(context.Background(), timers, time.Hour)
-	fire(t, timers, time.Hour, 1)
-	<-bounded.Done()
-	stop()
-	bounded, stop = within(context.Background(), timers, time.Minute)
-	stop()
-	<-bounded.Done()
+// Calls that a closing session gives up at once are answered in the order they
+// came, and one whose answer is not taken holds up the next for a moment only.
+func TestAClosingSessionAnswersInOrder(t *testing.T) {
+	for _, stuck := range []bool{false, true} {
+		session, e, timers := started(t)
+		const count = 8
+		held := make(chan struct{})
+		entered := make(chan struct{})
+		e.call = func(ctx context.Context, _ []byte) []byte {
+			return shown(e.session.Gate.Pass(ctx, &work{run: func(context.Context, capability.ToolAttempt) *document.Object {
+				entered <- struct{}{}
+				<-held
+				return said("ok", "")
+			}}))
+		}
+		answered := make(chan int, count)
+		for i := range count {
+			call := session.Enter("tool", nil)
+			go func() {
+				run(call)
+				answered <- i
+				if !stuck {
+					call.Cancel()
+				}
+			}()
+			<-entered
+		}
+		go session.Answer()
+		<-session.Over()
+		fire(t, timers, answerWithin, 1)
+		if got := <-answered; got != 0 {
+			t.Fatal("first", got)
+		}
+		for i := 1; i < count; i++ {
+			if stuck {
+				fire(t, timers, turnWithin, i)
+				<-answered
+			} else if got := <-answered; got != i {
+				t.Fatalf("%d instead of %d", got, i)
+			}
+		}
+		close(held)
+	}
+}
+
+// No call can be served before the engine was asked about a Stop.
+func TestAStopIsWatchedForBeforeACallIsServed(t *testing.T) {
+	e, _, service := opening("")
+	e.asked = make(chan struct{})
+	t.Cleanup(e.end)
+	ready := make(chan struct{})
+	go func() {
+		defer close(ready)
+		if _, err := service.Start(context.Background(), StartCommand{File: "file"}); err != nil {
+			t.Error(err)
+		}
+	}()
+	select {
+	case <-ready:
+		t.Fatal("started before the question was out")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(e.asked)
+	<-ready
+}
+
+// Outcomes that arrive together are told in the order they arrived, whichever
+// call is the first to go on. One that asks again has no outcome yet.
+func TestOutcomesAreToldInTheOrderTheyCame(t *testing.T) {
+	session, e, _ := started(t)
+	e.call = func(ctx context.Context, arguments []byte) []byte {
+		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+			for range len(arguments) {
+				_, _ = e.session.Member.Call(ctx, client.MemberCall{})
+			}
+			return said("ok", "")
+		}}))
+	}
+	answered := make(chan string, 3)
+	enter := func(name string, requests int) request {
+		call := session.Enter("tool", make([]byte, requests))
+		go func() { run(call); answered <- name; call.Cancel() }()
+		return <-e.requests
+	}
+	again := enter("again", 2)
+	again.Arrived()
+	close(again.returns)
+	last := <-e.requests
+	younger, older := enter("younger", 1), enter("older", 1)
+	older.Arrived()
+	younger.Arrived()
+	close(younger.returns)
+	select {
+	case name := <-answered:
+		t.Fatal("too early:", name)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(older.returns)
+	last.Arrived()
+	close(last.returns)
+	for _, want := range []string{"older", "younger", "again"} {
+		if got := <-answered; got != want {
+			t.Errorf("%s instead of %s", got, want)
+		}
+	}
 }

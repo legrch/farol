@@ -3,17 +3,15 @@ package registry
 import (
 	"context"
 	"regexp"
+	"strings"
+	"unicode"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
-)
-
-const (
-	codeStopping      = "COMPUTER_MCP_STOPPING"
-	codeAbortedBefore = "computer_mcp_aborted_before_dispatch"
-	codeAbortedAfter  = "computer_mcp_aborted_after_dispatch"
 )
 
 // attempt is one call of one tool whose arguments passed their check.
@@ -23,11 +21,12 @@ type attempt struct {
 	input       *document.Object
 	id          string
 	operationID string
+	// end records the end of the call.
+	end func(*document.Object)
 	// resent says that this connection sent the operation ID before and that
-	// call may have had its effect.
+	// call may have had its effect. over is closed when nobody waits any more.
 	resent bool
-	// lost says that the connection ended under a request.
-	lost bool
+	over   <-chan struct{}
 }
 
 // changes says that the call may record something, so that one which was cut has
@@ -37,70 +36,36 @@ func (a *attempt) changes() bool {
 	return a.tool.Kind != catalogue.Read || acknowledges
 }
 
-func (a *attempt) stopping() bool {
-	life := a.registry.deps.Lifecycle
-	return life != nil && life.Stopping()
+// Effect names what the call may leave behind.
+func (a *attempt) Effect() capability.ToolEffect {
+	return capability.ToolEffect{Effect: a.tool.Kind.Effect(), Changes: a.changes(), Family: string(a.tool.Kind), OperationID: a.operationID}
 }
 
-// run asks the engine and says what came of it.
-func (a *attempt) run(ctx context.Context) *document.Object {
-	if ctx.Err() != nil {
-		return a.failure("refused", codeAbortedBefore)
+// tried is the call in one attempt. Work that nobody waits for any more keeps an
+// attempt of its own.
+func (a *attempt) tried(attempt capability.ToolAttempt) *attempt {
+	one := *a
+	one.resent, one.over = attempt.Resent, attempt.Over
+	return &one
+}
+
+// Run asks the engine and says what came of it.
+func (a *attempt) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
+	return outcome.Explain(a.tool.Name, a.tool.Kind, a.tried(attempt).ask(ctx), a.input.Flag("write"), attempt.Resent)
+}
+
+// Fail is an answer that no engine gave.
+func (a *attempt) Fail(attempt capability.ToolAttempt, status, code string) *document.Object {
+	return a.tried(attempt).failure(status, code)
+}
+
+// Finish names the workspace of a Read only refusal, records the end of the call
+// and takes out what the caller sent itself.
+func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, answer *document.Object) *document.Object {
+	if a.tool.Kind.Effect() && answer.Text("status") == "refused" && answer.Text("refusalReason") == "workspace_read_only" {
+		answer = answer.With("message", outcome.ReadOnly(a.workspace(ctx), a.tool.Name == "computer_workspace_remove", attempt.Resent))
 	}
-	life := a.registry.deps.Lifecycle
-	release, overdue := func() {}, (<-chan struct{})(nil)
-	if life != nil {
-		if release = life.Enter(); release == nil {
-			return a.failure("refused", codeStopping)
-		}
-		overdue = life.Overdue()
-	}
-	if a.stopping() {
-		release()
-		return a.failure("refused", codeStopping)
-	}
-	forget := a.mark()
-	working := make(chan *document.Object, 1)
-	go func() { working <- a.ask(ctx) }()
-	var answer *document.Object
-	select {
-	case answer = <-working:
-	case <-overdue:
-		// An answer that is already here stands.
-		select {
-		case answer = <-working:
-		default:
-		}
-	}
-	if answer != nil {
-		answer = a.settled(ctx, answer)
-	} else {
-		// Answered by a closing process while the engine still has the call, which
-		// stays under way until it returns.
-		finished := release
-		release = func() {}
-		go func() {
-			<-working
-			finished()
-		}()
-		status := "unavailable"
-		if a.changes() {
-			status = "unknown"
-		}
-		answer = a.failure(status, codeStopping)
-	}
-	effect := a.tool.Kind.Effect()
-	if effect && life != nil && answer.Text("status") == "unknown" {
-		life.EffectUnknown()
-	}
-	if effect && answer.Text("status") == "refused" && answer.Text("refusalReason") == "workspace_read_only" {
-		answer = answer.With("message", outcome.ReadOnly(a.workspace(ctx), a.tool.Name == "computer_workspace_remove", a.resent))
-	}
-	release()
-	switch answer.Text("status") {
-	case "refused", "unavailable", "unsupported":
-		forget()
-	}
+	a.end(answer)
 	switch a.tool.Family {
 	case catalogue.Workspace, catalogue.Diagnostic, catalogue.Mutation, catalogue.Process:
 		answer = outcome.WithoutEcho(answer)
@@ -108,61 +73,63 @@ func (a *attempt) run(ctx context.Context) *document.Object {
 	return answer
 }
 
-// settled is what an answer counts for once it is here.
-func (a *attempt) settled(ctx context.Context, answer *document.Object) *document.Object {
-	answer = outcome.Explain(a.tool.Name, a.tool.Kind, answer, a.input.Flag("write"), a.resent)
-	// The engine ends what a Stop overtakes and says so itself: that answer is
-	// classified already and stays.
-	ended := answer.Text("status") == "refused" && answer.Text("code") == codeStopping
-	if ctx.Err() != nil {
-		answer = a.failure("unknown", codeAbortedAfter)
-	} else if a.stopping() && !ended {
-		answer = a.failure("unknown", codeStopping)
+// recorded is what the log is told of a call that begins.
+func (a *attempt) recorded() client.JournalCall {
+	call := client.JournalCall{Source: "ChatGPT", Kind: a.tool.Name, Target: a.target()}
+	switch a.tool.Family {
+	case catalogue.Codex:
+		call.Source = "Codex"
+	case catalogue.Tasks:
+		call.RequestID = a.id
+	case catalogue.Workspace:
+		if a.tool.Name == "computer_workspace_read" {
+			call.RequestID = a.id
+		}
+	case catalogue.Process:
+		if a.tool.Kind == catalogue.Start {
+			call.OperationID = a.operationID
+			break
+		}
+		call.OperationID, call.SubjectID = a.input.Text("cancelOperationId"), a.operationID
+		call.Target = a.started()
 	}
-	// A closing process that got no outcome of a read has read nothing.
-	life := a.registry.deps.Lifecycle
-	_, held := answer.Member("data")
-	if !a.changes() && !held && answer.Text("status") == "unknown" && (a.lost || life != nil && life.Closing()) {
-		answer = a.failure("unavailable", answer.Text("code"))
-	}
-	return answer
+	return call
 }
 
-// mark remembers that an effect is about to be sent. The returned func takes it
-// back for a call that had none; another call with the same operation ID may
-// have had one, and its mark stays.
-func (a *attempt) mark() func() {
-	if !a.tool.Kind.Effect() {
-		return func() {}
+// target is what the call names itself.
+func (a *attempt) target() client.JournalTarget {
+	target := client.JournalTarget{WorkspaceID: a.input.Text("workspaceId"),
+		RelativePath: a.input.Text("relativePath") + a.input.Text("relativeDirectory") + a.input.Text("relativeCwd")}
+	if words := strings.FieldsFunc(a.input.Text("command"), blank); len(words) > 0 && word.MatchString(words[0]) {
+		target.Command = words[0]
 	}
-	id := string(a.tool.Kind) + " " + a.operationID
-	var calls *int
-	a.registry.locked(func(held *memory) {
-		if calls = held.sent.get(id); calls == nil {
-			calls = held.sent.add(id, new(int))
-		} else {
-			a.resent = true
-		}
-		*calls++
-	})
-	return func() {
-		a.registry.locked(func(held *memory) {
-			if *calls--; *calls == 0 {
-				held.sent.drop(id, calls)
-			}
-		})
-	}
+	return target
 }
+
+// started is the target of the command that the call names, where this
+// connection started it.
+func (a *attempt) started() client.JournalTarget {
+	target := client.JournalTarget{Unstarted: true}
+	a.registry.locked(func(starts *ledger[start]) {
+		if known := starts.get(a.operationID); known != nil && (known.handle == "" || known.handle == a.input.Text("handle")) {
+			target = known.target
+		}
+	})
+	return target
+}
+
+var word = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
+
+// blank is what JavaScript takes for white space.
+func blank(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
 
 var label = regexp.MustCompile(`^\P{Cc}{1,120}$`)
 
 // workspace names the workspace as its owner does now, or else by its ID.
 func (a *attempt) workspace(ctx context.Context) string {
 	id := a.input.Text("workspaceId")
-	if journal := a.registry.deps.Journal; journal != nil {
-		if name := journal.Label(ctx, id); label.MatchString(name) {
-			return name
-		}
+	if name := a.registry.journal.Label(ctx, id); label.MatchString(name) {
+		return name
 	}
 	return id
 }

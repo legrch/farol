@@ -1,9 +1,10 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"sync"
+	"slices"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -12,9 +13,6 @@ import (
 )
 
 const (
-	// observeWithin is six times what the engine holds a waiting read for, so
-	// that only a dead one misses it.
-	observeWithin = 30 * time.Second
 	// observeAgain is when a read that nobody was asked is asked again.
 	observeAgain = 250 * time.Millisecond
 	// answerWithin is how long a closing session waits before it answers the
@@ -24,6 +22,10 @@ const (
 	drainWithin  = 4 * time.Second
 	// settleWithin bounds what the tools finish before the leave.
 	settleWithin = 250 * time.Millisecond
+	// turnWithin is how long a call lets those whose outcome came before its own
+	// be answered first. It is far more than such a call needs, and little
+	// enough where that one goes on to ask the engine again.
+	turnWithin = 25 * time.Millisecond
 	// The engine refuses a leave while it still works on a call of this
 	// connection. It is asked again this often, this far apart.
 	leaveAgain = 8
@@ -37,7 +39,9 @@ type Session struct {
 	tools  capability.ToolRegistry
 	settle func(context.Context)
 	timers client.Timers
-	ctx    context.Context
+	// withTimeout bounds what the tools finish.
+	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	ctx         context.Context
 
 	// serving ends when no call may start any more; end ends it.
 	serving context.Context
@@ -47,11 +51,15 @@ type Session struct {
 	// when the watch has returned.
 	late, idle, watched chan struct{}
 
-	mu sync.Mutex
+	mu lock
 	// closed refuses every new call. stopping says that a Stop closed it.
 	closed, stopping bool
 	// calls are those whose work has not ended.
 	calls map[*Call]struct{}
+	// entries counts them all.
+	entries uint64
+	// arrived are the calls whose outcome is here, in the order it came.
+	arrived []*Call
 	// unresolved says that an effect ended without a known outcome.
 	unresolved bool
 	// sent are the effects this connection may have had, by family and
@@ -63,8 +71,8 @@ type Session struct {
 	stopDrain func() bool
 }
 
-// Tools are the tools in the order a client sees them.
-func (s *Session) Tools() []capability.Tool { return s.tools.List(s.member.Capabilities()) }
+// Tools is the result of tools/list as JSON.
+func (s *Session) Tools() []byte { return s.tools.List() }
 
 // Over is closed when the session serves no longer: a Stop arrived, the
 // connection ended or the engine stopped answering.
@@ -80,6 +88,16 @@ func (s *Session) Answer() {
 	select {
 	case <-s.idle:
 	case <-due:
+		s.mu.Lock()
+		under := make([]*Call, 0, len(s.calls))
+		for call := range s.calls {
+			under = append(under, call)
+		}
+		slices.SortFunc(under, func(a, b *Call) int { return cmp.Compare(a.number, b.number) })
+		s.mu.Unlock()
+		for _, call := range under {
+			s.arrive(call)
+		}
 		close(s.late)
 	}
 }
@@ -111,7 +129,7 @@ func (s *Session) Leave() Departure {
 			drained = false
 		}
 	}
-	settling, stop := within(s.ctx, s.timers, settleWithin)
+	settling, stop := s.withTimeout(s.ctx, settleWithin)
 	s.settle(settling)
 	stop()
 	s.mu.Lock()
@@ -130,17 +148,9 @@ func (s *Session) Leave() Departure {
 	return departure
 }
 
-func (s *Session) join(ctx context.Context, digest string) error {
-	bounded, stop := within(ctx, s.timers, memberWithin)
-	defer stop()
-	return s.member.Join(bounded, digest)
-}
-
 func (s *Session) leave(unresolved bool) (told bool, err error) {
 	for again := leaveAgain; ; again-- {
-		bounded, stop := within(s.ctx, s.timers, memberWithin)
-		told, err = s.member.Leave(bounded, unresolved)
-		stop()
+		told, err = s.member.Leave(s.ctx, unresolved)
 		if again == 0 || !coded(err, "COMPUTER_MCP_MEMBER_BUSY") {
 			return told, err
 		}
@@ -159,21 +169,22 @@ func (s *Session) pause(length time.Duration) {
 }
 
 // watch asks again and again until a Stop arrives. A read that was asked and
-// failed says nothing about a Stop, so it counts as one.
-func (s *Session) watch() {
+// failed says nothing about a Stop, so it counts as one. An engine that holds the
+// read for too long ends the connection. asked gets a value when the first read
+// is out or failed.
+func (s *Session) watch(asked chan<- struct{}) {
 	defer close(s.watched)
+	out := func() {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+	}
 	for {
-		bounded, stop := within(s.ctx, s.timers, observeWithin)
-		stopping, err := s.member.Observe(bounded)
-		silent := err != nil && bounded.Err() != nil
-		stop()
+		stopping, err := s.member.Observe(s.ctx, out)
+		out()
 		switch {
 		case s.isClosed():
-			return
-		case silent:
-			// The engine no longer answers: every call under way is unknown.
-			_ = s.member.Close()
-			s.close(false)
 			return
 		case err == nil && !stopping:
 		case coded(err, "backpressure"), coded(err, "handler_backpressure"):
@@ -228,8 +239,61 @@ func (s *Session) enter(call *Call) bool {
 	if s.closed || s.ended() {
 		return false
 	}
+	s.entries++
+	call.number = s.entries
 	s.calls[call] = struct{}{}
 	return true
+}
+
+// tracked is the connection as the tools have it. What comes back for a call is
+// noted in the order it came.
+type tracked struct {
+	client.Member
+	session *Session
+}
+
+func (t tracked) Call(ctx context.Context, asked client.MemberCall) (client.MemberAnswer, error) {
+	if call, _ := ctx.Value(held{}).(*Call); call != nil {
+		// A call that asks again has no outcome yet.
+		t.session.forget(call)
+		asked.Arrived = func() { t.session.arrive(call) }
+	}
+	return t.Member.Call(ctx, asked)
+}
+
+func (s *Session) arrive(call *Call) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Contains(s.arrived, call) {
+		s.arrived = append(slices.DeleteFunc(s.arrived, (*Call).Cancelled), call)
+	}
+}
+
+func (s *Session) forget(call *Call) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arrived = slices.DeleteFunc(s.arrived, func(one *Call) bool { return one == call })
+}
+
+// turn lets the calls whose outcome came before this one's be answered first, so
+// that the client and the log are told in that order. One that is not answered
+// holds up the others for a moment only.
+func (s *Session) turn(call *Call) {
+	s.mu.Lock()
+	before := slices.Clone(s.arrived[:max(0, slices.Index(s.arrived, call))])
+	s.mu.Unlock()
+	if len(before) == 0 {
+		return
+	}
+	due, stop := s.timers.Timer(turnWithin)
+	defer stop()
+	for _, one := range before {
+		select {
+		case <-one.ctx.Done():
+		case <-due:
+			return
+		}
+	}
 }
 
 func (s *Session) release(call *Call) {
@@ -257,3 +321,11 @@ func (s *Session) doubt() {
 	defer s.mu.Unlock()
 	s.unresolved = true
 }
+
+// lock guards state: the one value in it is the right to use that state.
+type lock chan struct{}
+
+func newLock() lock { return make(lock, 1) }
+
+func (l lock) Lock()   { l <- struct{}{} }
+func (l lock) Unlock() { <-l }

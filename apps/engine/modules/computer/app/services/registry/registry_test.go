@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -136,17 +137,18 @@ type engine struct {
 	// anything takes a request that was not recorded.
 	anything bool
 	asked    []string
-	// hold, where set, is waited for before each answer.
-	hold chan struct{}
-	seen chan struct{}
+	// ended says that an answer never came because the connection ended.
+	ended bool
 }
 
-func (e *engine) Join(context.Context, string) error    { return nil }
-func (e *engine) Observe(context.Context) (bool, error) { return false, nil }
-func (e *engine) Leave(context.Context, bool) error     { return nil }
-func (e *engine) Capabilities() []string                { return e.capabilities }
-func (e *engine) Done() <-chan struct{}                 { return nil }
-func (e *engine) Close() error                          { return nil }
+func (e *engine) Join(context.Context, string) error            { return nil }
+func (e *engine) Observe(context.Context, func()) (bool, error) { return false, nil }
+func (e *engine) Leave(_ context.Context, unresolved bool) (bool, error) {
+	return unresolved, nil
+}
+func (e *engine) Capabilities() []string { return e.capabilities }
+func (e *engine) Done() <-chan struct{}  { return nil }
+func (e *engine) Close() error           { return nil }
 
 func (e *engine) Call(_ context.Context, call client.MemberCall) (client.MemberAnswer, error) {
 	e.mu.Lock()
@@ -154,7 +156,7 @@ func (e *engine) Call(_ context.Context, call client.MemberCall) (client.MemberA
 	if len(e.exchanges) == 0 {
 		e.mu.Unlock()
 		e.t.Errorf("asked %s %s beyond the recording", call.Method, call.Body)
-		return client.MemberAnswer{}, failure.New(failure.Unknown, "connector_transport_failed")
+		return client.MemberAnswer{}, failure.New(failure.Unknown, "connector_transport_ended")
 	}
 	next := e.exchanges[0]
 	if len(e.exchanges) > 1 || !e.again {
@@ -176,13 +178,9 @@ func (e *engine) Call(_ context.Context, call client.MemberCall) (client.MemberA
 		e.t.Errorf("body of %s %v", call.Method, err)
 	}
 	e.mu.Unlock()
-	if e.seen != nil {
-		e.seen <- struct{}{}
-	}
-	if e.hold != nil {
-		<-e.hold
-	}
 	if next.err != nil {
+		var classified *failure.Error
+		e.ended = errors.As(next.err, &classified) && slices.Contains([]string{"connector_transport_ended", "connector_protocol_violation"}, classified.Code())
 		return client.MemberAnswer{}, next.err
 	}
 	e.mu.Lock()
@@ -242,11 +240,41 @@ func (c *clock) Ticker(time.Duration) (<-chan time.Time, func()) { panic("no tic
 type journal struct {
 	engine *engine
 	labels map[string]string
+	log    *log
 }
+
+// log is what a connection recorded.
+type log struct {
+	mu      sync.Mutex
+	begun   []client.JournalCall
+	ended   []*document.Object
+	unready bool
+	closed  bool
+}
+
+func (j journal) Open(context.Context, client.Member, connector.Binding) (client.MemberJournal, error) {
+	return j, nil
+}
+
+func (j journal) Begin(call client.JournalCall) func(*document.Object) {
+	j.log.mu.Lock()
+	defer j.log.mu.Unlock()
+	j.log.begun = append(j.log.begun, call)
+	return func(answer *document.Object) {
+		j.log.mu.Lock()
+		defer j.log.mu.Unlock()
+		j.log.ended = append(j.log.ended, answer)
+	}
+}
+
+func (j journal) Close(context.Context) { j.log.closed = true }
 
 func (j journal) Label(_ context.Context, id string) string { return j.labels[id] }
 
-func (j journal) Flush(context.Context) (string, []byte, bool) {
+func (j journal) Flush(context.Context, time.Duration) (string, []byte, bool) {
+	if j.log.unready {
+		return "", nil, false
+	}
 	j.engine.mu.Lock()
 	defer j.engine.mu.Unlock()
 	if len(j.engine.exchanges) == 0 {
@@ -270,14 +298,61 @@ func selected() *connector.CodexRead {
 	}}
 }
 
+// gate passes work as the owner of a connection does. It remembers the effects
+// it passed, and says of a read whose connection ended that nothing was read. An
+// answer set in fail takes the place of the engine's.
+type gate struct {
+	engine *engine
+	mu     sync.Mutex
+	sent   map[string]bool
+	fail   func(name string) (status, code string, failed bool)
+	over   chan struct{}
+	last   capability.ToolEffect
+}
+
+func (g *gate) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+	effect := work.Effect()
+	name := effect.Family + " " + effect.OperationID
+	g.mu.Lock()
+	g.last = effect
+	attempt := capability.ToolAttempt{Resent: effect.Effect && g.sent[name], Over: g.over}
+	g.mu.Unlock()
+	var answer *document.Object
+	status, code, failed := "", "", false
+	if g.fail != nil {
+		status, code, failed = g.fail(g.named(work))
+	}
+	if failed {
+		answer = work.Fail(attempt, status, code)
+	} else {
+		answer = work.Run(ctx, attempt)
+	}
+	if _, held := answer.Member("data"); g.engine.ended && !effect.Changes && !held && answer.Text("status") == "unknown" {
+		answer = work.Fail(attempt, "unavailable", answer.Text("code"))
+	}
+	answer = work.Finish(ctx, attempt, answer)
+	switch answer.Text("status") {
+	case "refused", "unavailable", "unsupported":
+	default:
+		g.mu.Lock()
+		g.sent[name] = effect.Effect
+		g.mu.Unlock()
+	}
+	return answer
+}
+
+func (*gate) named(work capability.ToolWork) string { return work.(*attempt).tool.Name }
+
 type session struct {
 	*Registry
 	engine *engine
 	clock  *clock
 	labels map[string]string
+	gate   *gate
+	log    *log
 }
 
-func open(t testing.TB, capabilities []string, exchanges []exchange, life client.MemberLifecycle) session {
+func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	t.Helper()
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
 	sum := sha256.Sum256([]byte("synthetic-challenge"))
@@ -288,13 +363,17 @@ func open(t testing.TB, capabilities []string, exchanges []exchange, life client
 	if slices.Contains(capabilities, "task.codex.selected.read") {
 		launch.Opened.CodexRead = selected()
 	}
-	s := session{engine: e, clock: &clock{now: time.UnixMilli(1700000000000)}, labels: map[string]string{}}
-	registry, err := New(Dependencies{Member: e, Launch: launch, Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
-		Lifecycle: life, Journal: journal{e, s.labels}})
+	s := session{engine: e, clock: &clock{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
+		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
+	registry, settle, err := NewEntry(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
+		Journals: journal{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Registry = registry
+	s.Registry = registry.(*Registry)
+	if settle(context.Background()); !s.log.closed {
+		t.Fatal("settling does not close the log")
+	}
 	return s
 }
 
@@ -350,7 +429,7 @@ func recorded(t testing.TB, transcript *document.Object) recording {
 		default:
 			next := exchange{method: method, operationID: frame.Text("params.operationId"), body: string(document.Compact(frame.At("params.body"))), reply: answer}
 			if answer == nil {
-				next.err = failure.New(failure.Unknown, "connector_transport_failed")
+				next.err = failure.New(failure.Unknown, "connector_transport_ended")
 			}
 			out.exchanges = append(out.exchanges, next)
 		}
@@ -382,7 +461,7 @@ func arguments(params *document.Object) []byte {
 }
 
 func (r recording) open(t testing.TB) session {
-	s := open(t, r.capabilities, r.exchanges, nil)
+	s := open(t, r.capabilities, r.exchanges)
 	maps.Copy(s.labels, r.labels)
 	return s
 }
@@ -427,17 +506,17 @@ func TestListIsTheRecordedOne(t *testing.T) {
 }
 
 func TestCallsThatReachNoTool(t *testing.T) {
-	s := open(t, nil, nil, nil)
+	s := open(t, nil, nil)
 	for name, test := range map[string]struct {
 		tool, arguments string
 		want            error
 	}{
-		"unknown":    {"golden_unknown", "{}", ErrUnknownTool},
-		"not served": {"computer_shell_start", "{}", ErrUnknownTool},
-		"array":      {"computer_workspace_list", "[]", ErrArguments},
-		"null":       {"computer_workspace_list", "null", ErrArguments},
-		"no JSON":    {"computer_workspace_list", "{", ErrArguments},
-		"two values": {"computer_workspace_list", "{}{}", ErrArguments},
+		"unknown":    {"golden_unknown", "{}", capability.ErrUnknownTool},
+		"not served": {"computer_shell_start", "{}", capability.ErrUnknownTool},
+		"array":      {"computer_workspace_list", "[]", capability.ErrArguments},
+		"null":       {"computer_workspace_list", "null", capability.ErrArguments},
+		"no JSON":    {"computer_workspace_list", "{", capability.ErrArguments},
+		"two values": {"computer_workspace_list", "{}{}", capability.ErrArguments},
 	} {
 		if out, err := s.Call(context.Background(), test.tool, []byte(test.arguments)); !errors.Is(err, test.want) || out != nil {
 			t.Errorf("%s: %s %v", name, out, err)
@@ -456,7 +535,8 @@ func TestAnUnusableEngineIsRefused(t *testing.T) {
 		{[]string{"task.codex.selected.read"}, &connector.CodexRead{Binding: connector.CodexBinding{Provider: "codex", HostID: "codex", ProfileID: "other"}}, catalogue.ErrCodex},
 	} {
 		launch := client.MemberLaunch{Opened: connector.Opened{CodexRead: test.codex}}
-		if r, err := New(Dependencies{Member: &engine{capabilities: test.capabilities}, Launch: launch}); !errors.Is(err, test.want) || r != nil {
+		opened := capability.ToolSession{Launch: launch, Member: &engine{capabilities: test.capabilities}}
+		if r, _, err := NewEntry(Dependencies{}).Open(context.Background(), opened); !errors.Is(err, test.want) || r != nil {
 			t.Errorf("%v: %v", test.capabilities, err)
 		}
 	}

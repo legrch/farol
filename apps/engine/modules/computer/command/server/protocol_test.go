@@ -19,10 +19,10 @@ type spoken struct {
 
 func speaking() *spoken {
 	s := &spoken{}
-	s.protocol = &protocol{schemas: newSchemas(), tools: []string{"tool"}, listed: "[]",
+	s.protocol = &protocol{schemas: newSchemas(), listed: `{"tools":[]}`,
 		send: func(line string) { s.sent = append(s.sent, line) }, trouble: func() { s.troubles++ },
-		call: func(id, name string, arguments []byte, stamped bool) {
-			s.called = append(s.called, fmt.Sprint(id, name, string(arguments), stamped))
+		call: func(id, name string, arguments []byte, current bool) {
+			s.called = append(s.called, fmt.Sprint(id, name, string(arguments), current))
 		},
 		cancel: func(id string) { s.cancelled = append(s.cancelled, id) }}
 	return s
@@ -74,15 +74,15 @@ func TestTheFirstMessageSettlesTheEra(t *testing.T) {
 func TestCallsAndCancellationsReachTheirOwner(t *testing.T) {
 	s := speaking()
 	s.hear(said("1", "tools/call", `"name":"tool"`), said(`"b"`, "tools/call", `"name":"tool","arguments":{"a":1}`),
-		said("2", "tools/call", `"name":"other"`),
+		said("2", "tools/call", `"name":5`),
 		said("", "notifications/cancelled", `"requestId":1`), said("", "notifications/cancelled", `"requestId":0`),
 		said("", "notifications/cancelled", `"requestId":1,"reason":5`), said("", "other", `"requestId":1`))
-	if !slices.Equal(s.called, []string{"1tool{}false", `"b"tool{"a":1}false`}) || !slices.Equal(s.cancelled, []string{"1"}) || len(s.sent) != 1 {
+	if !slices.Equal(s.called, []string{"1toolfalse", `"b"tool{"a":1}false`}) || !slices.Equal(s.cancelled, []string{"1"}) || len(s.sent) != 1 {
 		t.Fatal(s.called, s.cancelled, s.sent)
 	}
 	s = speaking()
 	s.hear(said("1", "tools/call", `"name":"tool",`+envelope))
-	if !slices.Equal(s.called, []string{"1tool{}true"}) {
+	if !slices.Equal(s.called, []string{"1tooltrue"}) {
 		t.Fatal(s.called)
 	}
 }

@@ -1,7 +1,7 @@
 // One server process on a connector root and a scripted engine on its socket,
 // and the record of everything that passed: stdin, stdout, the frames of the
 // socket in both directions, stderr and the exit. See
-// mcp-golden/README.md for the format of the record.
+// docs/development/mcp-golden.md for the format of the record.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";

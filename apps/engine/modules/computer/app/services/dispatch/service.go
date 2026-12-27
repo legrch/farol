@@ -11,15 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// The engine answers a join and a leave within the first bound, or it does not
-// answer at all.
-const memberWithin = 18 * time.Second
-
 // Dependencies are what the service needs. All are required.
 type Dependencies struct {
 	Entry  client.MemberEntry
 	Tools  capability.ToolEntry
 	Timers client.Timers
+	// WithTimeout is context.WithTimeout.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Service starts sessions.
@@ -46,42 +44,28 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return nil, err
 	}
 	session := &Session{
-		member: member, timers: s.dependencies.Timers, ctx: context.WithoutCancel(ctx),
+		member: member, timers: s.dependencies.Timers, withTimeout: s.dependencies.WithTimeout, ctx: context.WithoutCancel(ctx),
 		late: make(chan struct{}), idle: make(chan struct{}), watched: make(chan struct{}),
-		calls: map[*Call]struct{}{}, sent: map[string]*mark{},
+		mu: newLock(), calls: map[*Call]struct{}{}, sent: map[string]*mark{},
 	}
 	session.serving, session.end = context.WithCancel(session.ctx)
-	if err := session.join(ctx, launch.SHA256); err != nil {
+	if err := member.Join(ctx, launch.SHA256); err != nil {
 		_ = member.Close()
 		return nil, err
 	}
-	session.tools, session.settle, err = s.dependencies.Tools.Open(ctx, capability.ToolSession{
-		Binding: launch.Opened.Endpoint.Binding, Execution: launch.Opened.Execution,
-		ChallengeSHA256: launch.ChallengeSHA256, Member: member, Gate: session,
-	})
+	session.tools, session.settle, err = s.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: session})
 	if err != nil {
 		// Nothing was asked of the engine that could be unresolved.
 		_, _ = session.leave(false)
 		_ = member.Close()
 		return nil, err
 	}
-	go session.watch()
-	return &StartResult{Session: session}, nil
-}
-
-// within bounds a context by a timer of the port. stop releases both.
-func within(ctx context.Context, timers client.Timers, bound time.Duration) (bounded context.Context, stop func()) {
-	bounded, cancel := context.WithCancel(ctx)
-	due, withdraw := timers.Timer(bound)
-	go func() {
-		select {
-		case <-due:
-			cancel()
-		case <-bounded.Done():
-		}
-	}()
-	return bounded, func() {
-		withdraw()
-		cancel()
+	// A Stop is watched for before any call is served.
+	asked := make(chan struct{}, 1)
+	go session.watch(asked)
+	select {
+	case <-asked:
+	case <-session.watched:
 	}
+	return &StartResult{Session: session}, nil
 }

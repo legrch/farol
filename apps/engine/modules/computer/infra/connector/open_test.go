@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -122,7 +123,7 @@ func joined(t *testing.T) (client.Member, *peer) {
 		}
 		accepted <- p
 	}()
-	member, err := Entry{}.Open(bounded(t), endpoint)
+	member, err := Entry{Timers: clock.System{}}.Open(bounded(t), endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func TestOpenGreetsAndShakesHandsOnce(t *testing.T) {
 		p.reply(request, "ok", "", string(encoded(t, identityOf())))
 		p.gone()
 	}()
-	member, err := Entry{}.Open(bounded(t), endpoint)
+	member, err := Entry{Timers: clock.System{}}.Open(bounded(t), endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestOpenRefusesAWrongPeer(t *testing.T) {
 					p.gone()
 				}
 			}()
-			member, err := Entry{}.Open(bounded(t), endpoint)
+			member, err := Entry{Timers: clock.System{}}.Open(bounded(t), endpoint)
 			if member != nil {
 				t.Fatal("opened")
 			}
@@ -230,7 +231,7 @@ func TestOpenRefusesBeforeItConnects(t *testing.T) {
 	_, endpoint := listen(t)
 	over, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := Entry{}.Open(over, endpoint)
+	_, err := Entry{Timers: clock.System{}}.Open(over, endpoint)
 	kind(t, err, failure.Refused, secret)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
@@ -243,7 +244,7 @@ func TestOpenRefusesBeforeItConnects(t *testing.T) {
 	} {
 		changed := endpoint
 		change(&changed)
-		_, err := Entry{}.Open(bounded(t), changed)
+		_, err := Entry{Timers: clock.System{}}.Open(bounded(t), changed)
 		if err == nil {
 			t.Fatal("accepted", name)
 		}
@@ -251,7 +252,7 @@ func TestOpenRefusesBeforeItConnects(t *testing.T) {
 	}
 	missing := endpoint
 	missing.SocketPath += "x"
-	_, err = Entry{}.Open(bounded(t), missing)
+	_, err = Entry{Timers: clock.System{}}.Open(bounded(t), missing)
 	kind(t, err, failure.Unavailable, secret)
 }
 
@@ -267,7 +268,7 @@ func TestOpenEndsWithItsContext(t *testing.T) {
 		cancel()
 		p.gone()
 	}()
-	_, err := Entry{}.Open(ctx, endpoint)
+	_, err := Entry{Timers: clock.System{}}.Open(ctx, endpoint)
 	kind(t, err, failure.Unavailable, secret)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
@@ -276,8 +277,8 @@ func TestOpenEndsWithItsContext(t *testing.T) {
 }
 
 func TestNoncesAreFreshUUIDs(t *testing.T) {
-	first, err := newNonce()
-	second, again := newNonce()
+	first, err := newID()
+	second, again := newID()
 	if err != nil || again != nil || first == second || len(first) != 36 || first[14] != '4' {
 		t.Fatal(first, second, err, again)
 	}

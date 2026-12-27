@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -308,6 +309,9 @@ func ParseDetails(raw json.RawMessage) (Details, bool) {
 
 var nativeReasons = []string{"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity",
 	"cwd_fence", "directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified"}
+
+// NativeReason says that a value is one of the closed native reasons.
+func NativeReason(value string) bool { return slices.Contains(nativeReasons, value) }
 
 func nativeReason(raw json.RawMessage) (string, bool) {
 	if value, ok := one(raw, nativeReasons...); ok {

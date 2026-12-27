@@ -1,5 +1,5 @@
 // The observable behaviour of the Computer MCP server, frozen as golden files
-// (tests/fixtures/mcp-golden/README.md). The server is a separate process named
+// (docs/development/mcp-golden.md). The server is a separate process named
 // by one command, so that another implementation can be held to the same files.
 // The engine is scripted: no Go engine, Codex, tunnel or app.
 import fs from "node:fs";

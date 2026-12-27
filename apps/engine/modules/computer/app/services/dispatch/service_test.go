@@ -20,6 +20,9 @@ import (
 type member struct {
 	observed chan error // nil is a Stop
 	done     chan struct{}
+	// asked, where set, holds back the question about a Stop.
+	asked    chan struct{}
+	requests chan request
 	once     sync.Once
 
 	mu     sync.Mutex
@@ -35,7 +38,11 @@ func (m *member) Join(_ context.Context, digest string) error {
 	return m.join
 }
 
-func (m *member) Observe(ctx context.Context) (bool, error) {
+func (m *member) Observe(ctx context.Context, asked func()) (bool, error) {
+	if m.asked != nil {
+		<-m.asked
+	}
+	asked()
 	select {
 	case err := <-m.observed:
 		return err == nil, err
@@ -46,8 +53,18 @@ func (m *member) Observe(ctx context.Context) (bool, error) {
 	}
 }
 
-func (m *member) Call(context.Context, client.MemberCall) (client.MemberAnswer, error) {
-	return client.MemberAnswer{}, errors.New("nothing calls the member itself")
+// Call hands its request to the test, which says when its outcome arrives and
+// when the call returns.
+func (m *member) Call(_ context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+	one := request{call, make(chan struct{})}
+	m.requests <- one
+	<-one.returns
+	return client.MemberAnswer{Status: "ok"}, nil
+}
+
+type request struct {
+	client.MemberCall
+	returns chan struct{}
 }
 
 func (m *member) Leave(_ context.Context, unresolved bool) (bool, error) {
@@ -81,7 +98,7 @@ type entry struct {
 	session capability.ToolSession
 	settled int
 	// call is what the only tool does.
-	call func(context.Context, []byte) capability.ToolResult
+	call func(context.Context, []byte) []byte
 }
 
 var errStep = failure.New(failure.Unavailable, "step")
@@ -113,18 +130,16 @@ func (e tools) Open(_ context.Context, session capability.ToolSession) (capabili
 	return e, func(context.Context) { e.settled++ }, nil
 }
 
-func (e tools) List(capabilities []string) []capability.Tool {
-	return []capability.Tool{{Name: "tool for " + capabilities[0]}}
-}
+func (e tools) List() []byte { return []byte("the tools") }
 
-func (e tools) Call(ctx context.Context, _ string, arguments []byte) capability.ToolResult {
-	return e.call(ctx, arguments)
+func (e tools) Call(ctx context.Context, _ string, arguments []byte) ([]byte, error) {
+	return e.call(ctx, arguments), nil
 }
 
 func opening(fails string) (*entry, *fake.Timers, *Service) {
-	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), done: make(chan struct{})}}
+	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), requests: make(chan request), done: make(chan struct{})}}
 	timers := &fake.Timers{}
-	return e, timers, New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers})
+	return e, timers, New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
 }
 
 func started(t *testing.T) (*Session, *entry, *fake.Timers) {
@@ -159,10 +174,10 @@ func fire(t *testing.T, timers *fake.Timers, length time.Duration, nth int) {
 
 func TestStartJoinsAndOpensTheTools(t *testing.T) {
 	session, e, _ := started(t)
-	if e.joined != "digest of file" || e.session.ChallengeSHA256 != "challenge" || e.session.Execution.TaskID != "task" || e.session.Member != client.Member(e.member) || e.session.Gate == nil {
+	if e.joined != "digest of file" || e.session.Launch.ChallengeSHA256 != "challenge" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != client.Member(tracked{e.member, session}) || e.session.Gate == nil {
 		t.Fatal(e.joined, e.session)
 	}
-	if got := session.Tools(); len(got) != 1 || got[0].Name != "tool for one" {
+	if got := string(session.Tools()); got != "the tools" {
 		t.Fatal(got)
 	}
 }
