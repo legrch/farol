@@ -7,6 +7,7 @@
 // ended process did. What the machines have in place of macOS is said in
 // desk.ts, so codesign, open, renamex_np,
 // LaunchServices and lsof are not shown here.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -433,6 +434,13 @@ const ENOUGH_FAILURES = 5;
 let built: Desk;
 const desk_ = (release: "old" | "new") => built.images[release];
 
+/** The part that tries a kill: by its name, since each part finds the places
+ * itself, and two machines may find them in another order. */
+function partOf(place: string, both: boolean, parts: number): number {
+  const digest = createHash("sha256").update(`${place} ${both}`).digest();
+  return digest.readUInt32BE(0) % parts;
+}
+
 /** The suite over one part of the kills; the first part has the other cases too.
  * Together the parts try every kill, each part on a hosted machine of its own. */
 export function updateKills(part: number, parts: number): void {
@@ -674,7 +682,7 @@ export function updateKills(part: number, parts: number): void {
         const kills = [
           ...found.map((place) => ({ place, both: false })),
           ...together(found).map((place) => ({ place, both: true })),
-        ].filter((_, index) => index % parts === part);
+        ].filter(({ place, both }) => partOf(place, both, parts) === part);
         const wrong: string[] = [];
         let story = "";
         let next = 0;
