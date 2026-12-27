@@ -46,30 +46,52 @@ func TestClosedUpdateRequiresTheSameClosedLifetime(t *testing.T) {
 		}
 		return c
 	}
-	proof := Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-12T12:00:00Z", LastQuitSHA256: strings.Repeat("a", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, MarkerAbsent: true, Drained: true, ProcessGone: true}
+	proof := Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-12T12:00:00Z", LastQuitSHA256: strings.Repeat("a", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "original"}, MarkerAbsent: true, Drained: true, ProcessGone: true}
 	var absent release.HelperSelfIdentity
-	live := release.HelperSelfIdentity{PID: 45, ProcessStart: "original"}
+	live := proof.Desktop
 	other := live
 	other.ProcessStart = "reused"
-	liveProof := proof
-	liveProof.Desktop = live
 	c := command()
 	if !c.AdmitClosure(absent, proof, proof) || c.RequestQuit(live, "") {
 		t.Fatal("already closed")
 	}
 	for _, owner := range []release.HelperSelfIdentity{live, other} {
 		c := command()
-		if !c.RequestQuit(live, "previous") || c.RequestQuit(live, "previous") || c.AdmitClosure(owner, Closure{}, liveProof) != (owner == live) || c.AdmitClosure(live, Closure{}, liveProof) {
+		if !c.RequestQuit(live, "previous") || c.RequestQuit(live, "previous") || c.AdmitClosure(owner, Closure{}, proof) != (owner == live) || c.AdmitClosure(live, Closure{}, proof) {
 			t.Fatal("wrong Quit owner")
 		}
 	}
 	c = command()
-	if !c.RequestQuit(live, proof.Receipt.LastQuitSHA256) || c.AdmitClosure(live, Closure{}, liveProof) {
+	if !c.RequestQuit(live, proof.Receipt.LastQuitSHA256) || c.AdmitClosure(live, Closure{}, proof) {
 		t.Fatal("stale receipt")
 	}
 	c = command()
-	if !c.RequestQuit(live, "previous") || c.AdmitClosure(live, Closure{}, proof) {
+	missingIdentity := proof
+	missingIdentity.Desktop = absent
+	if !c.RequestQuit(live, "previous") || c.AdmitClosure(live, Closure{}, missingIdentity) {
 		t.Fatal("unrelated receipt accepted")
+	}
+	for name, identity := range map[string]release.HelperSelfIdentity{
+		"missing": {}, "invalid pid": {PID: 1, ProcessStart: "original"}, "missing start": {PID: 45},
+	} {
+		for _, quit := range []bool{false, true} {
+			c := command()
+			bad := proof
+			bad.Desktop = identity
+			if quit && !c.RequestQuit(live, "previous") {
+				t.Fatal("request quit")
+			}
+			arg := absent
+			if quit {
+				arg = live
+			}
+			if c.AdmitClosure(arg, bad, bad) || c.AdmitClosure(arg, proof, proof) {
+				t.Fatalf("%s quit=%v accepted or replayed", name, quit)
+			}
+			if _, ok := c.BeginHandoff(); ok {
+				t.Fatalf("%s quit=%v allowed handoff", name, quit)
+			}
+		}
 	}
 	pid, zero := 123, 0
 	op := release.Operation{ID: strings.Repeat("a", 32), Source: release.Build{Version: "1", BuildID: strings.Repeat("a", 64), Digest: strings.Repeat("b", 64)}, Target: release.Build{Version: "2", BuildID: strings.Repeat("c", 64), Digest: strings.Repeat("d", 64)}}

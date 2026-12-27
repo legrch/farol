@@ -100,7 +100,8 @@ func (c *ClosedCommand) RequestQuit(desktop release.HelperSelfIdentity, previous
 }
 
 // AdmitClosure requires either fresh evidence from the original desktop,
-// or two matching observations of a cleanly closed profile.
+// or two matching observations of a cleanly closed profile. An empty
+// Quit recipient never excuses a missing predecessor identity.
 func (c *ClosedCommand) AdmitClosure(desktop release.HelperSelfIdentity, first, last Closure) bool {
 	if c == nil || c.closedState == nil {
 		return false
@@ -178,7 +179,7 @@ type Closure struct {
 
 func (c Closure) confirmed() bool {
 	r := c.Receipt
-	return c.MarkerAbsent && c.Drained && c.ProcessGone && r.Kind == "confirmed_closed" && r.StartedAt != "" && r.LastQuitSHA256 != "" && r.StateIdentity.Device != "" && r.StateIdentity.Inode != ""
+	return c.Desktop.PID > 1 && c.Desktop.ProcessStart != "" && c.MarkerAbsent && c.Drained && c.ProcessGone && r.Kind == "confirmed_closed" && r.StartedAt != "" && r.LastQuitSHA256 != "" && r.StateIdentity.Device != "" && r.StateIdentity.Inode != ""
 }
 
 // Operation and Installed are admitted build values, never raw request data.

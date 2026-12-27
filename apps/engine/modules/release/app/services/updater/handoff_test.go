@@ -124,19 +124,66 @@ func (f *senderFixture) Exchange(ctx context.Context, request []byte, lease rele
 	return nil
 }
 
-func senderSetup(t *testing.T) (*senderFixture, *updaterdomain.ClosedCommand) {
-	t.Helper()
+func newSenderFixture() *senderFixture {
 	desktop := release.HelperSelfIdentity{PID: 22, ProcessStart: "desktop-start"}
 	receipt := release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "start", LastQuitSHA256: "fresh", StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}
 	closure := updaterdomain.Closure{Receipt: receipt, Desktop: desktop, MarkerAbsent: true, Drained: true, ProcessGone: true}
 	lease := release.HelperIdentity{Device: "3", Inode: "4"}
 	location := "shared"
 	req := release.HelperRequest{Action: "apply", InstallLocation: &location, OperationID: strings.Repeat("1", 32), Source: release.HelperBuild{Version: "1", BuildID: "source", Digest: "source"}, Target: release.HelperBuild{Version: "2", BuildID: "target", Digest: "target"}, PID: desktop.PID, ProcessStart: desktop.ProcessStart, Predecessor: &receipt, LeaseIdentity: &lease, StagedIdentity: release.HelperIdentity{Device: "5", Inode: "6"}, StagedBirth: "birth"}
+	return &senderFixture{request: req, closure: closure}
+}
+
+func claimedSession(t *testing.T) *updaterdomain.ClosedCommand {
+	t.Helper()
 	c := updaterdomain.RequestClosedUpdate()
-	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) || !c.RequestQuit(desktop, "old") || !c.AdmitClosure(desktop, updaterdomain.Closure{}, closure) {
+	if c.Route(updaterdomain.EngineAbsent) != updaterdomain.ClaimProfile || !c.MaySettleLocally(updaterdomain.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updaterdomain.EngineAbsent, PreviousWriterGone: true, PreviousHelperGone: true}) {
+		t.Fatal("could not claim profile")
+	}
+	return c
+}
+
+func senderSetup(t *testing.T) (*senderFixture, *updaterdomain.ClosedCommand) {
+	t.Helper()
+	f, c := newSenderFixture(), claimedSession(t)
+	desktop := f.closure.Desktop
+	if !c.RequestQuit(desktop, "old") || !c.AdmitClosure(desktop, updaterdomain.Closure{}, f.closure) {
 		t.Fatal("could not admit closure")
 	}
-	return &senderFixture{request: req, closure: closure}, c
+	return f, c
+}
+
+func TestSenderAlreadyClosedRequiresOriginalDesktopIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		change   func(*senderFixture)
+		launches int
+	}{
+		{name: "matching identity", launches: 1},
+		{name: "different pid", change: func(f *senderFixture) { f.request.PID++ }},
+		{name: "different process start", change: func(f *senderFixture) { f.request.ProcessStart = "other" }},
+		{name: "missing pid", change: func(f *senderFixture) { f.request.PID = 0 }},
+		{name: "missing process start", change: func(f *senderFixture) { f.request.ProcessStart = "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newSenderFixture(), claimedSession(t)
+			if !c.AdmitClosure(release.HelperSelfIdentity{}, f.closure, f.closure) {
+				t.Fatal("could not admit already-closed desktop")
+			}
+			if tc.change != nil {
+				tc.change(f)
+			}
+			s := Sender{Protocols: f, Checks: f, Exchange: f}
+			cmd := SendCommand{Session: c, Input: []byte("request"), Record: strings.Repeat("a", 64)}
+			result, err := s.Send(context.Background(), cmd)
+			if (err == nil) != (tc.launches == 1) || (result != nil) != (tc.launches == 1) || f.exchangeCount != tc.launches {
+				t.Fatalf("result=%v err=%v launches=%d events=%v", result, err, f.exchangeCount, f.events)
+			}
+			if _, err := s.Send(context.Background(), cmd); err == nil || f.exchangeCount != tc.launches {
+				t.Fatalf("replayed: err=%v launches=%d", err, f.exchangeCount)
+			}
+		})
+	}
 }
 
 func TestSenderBindsObservationsAndRecordChain(t *testing.T) {
