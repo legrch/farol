@@ -1340,6 +1340,12 @@ anchor ignores TERM and INT, reports the client's end and kills its group when t
 pipe from its owner closes. The owner signals the group only while the anchor is
 not yet reaped, and calls it gone only when a probe answers ESRCH.
 
+The MCP server the client is configured with is this binary too, under its
+`computer-mcp` command: the client gives a shell the one line
+`'<engine>' 'computer-mcp' '--launch-contract' '<file>'`. The line takes nothing
+from the desktop, but a start still goes on only while the execution resources the
+desktop told are confirmed, and still in place after its wait.
+
 A configuration and a start never run beside each other: the second is refused. An
 unknown outcome of either forbids another of both in that supervisor, and a
 configuration is refused while a tunnel is owned. A `Stop` that ended unknown is

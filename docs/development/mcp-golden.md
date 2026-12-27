@@ -4,7 +4,9 @@ The observable behaviour of the Computer MCP server
 (`apps/desktop/mcp/main.ts`, built as `computer-mcp.cjs`), recorded so that a
 replacement can be held to it. The engine on the socket is a script: these files
 are not evidence of the Go engine, Codex, the tunnel or an installed app. All
-data in them is synthetic. The files are in `tests/fixtures/mcp-golden/`.
+data in them is synthetic. The files are in `tests/fixtures/mcp-golden/`. The
+tunnel client is configured with the Go server, `farol computer-mcp`; the
+JavaScript one is still built and recorded, and nothing starts it.
 
 The runner is `tests/integration/computer/mcp-golden.test.ts`, with
 `tests/fixtures/mcp-golden-harness.ts` (process, socket, record) and
