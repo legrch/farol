@@ -36,7 +36,6 @@ const ports = vi.hoisted(() => ({
   declaration: "",
   open: vi.fn(() => 41),
   close: vi.fn(),
-  mutations: vi.fn(),
   resources: vi.fn(async (..._args: unknown[]) => undefined),
   runtime: vi.fn(async (..._args: unknown[]) => ({
     path: "/synthetic/Farol.app",
@@ -70,9 +69,6 @@ vi.mock("node:fs", async (original) => {
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawn: ports.spawn,
-}));
-vi.mock("../bridge/storage.ts", () => ({
-  profileHasMutations: ports.mutations,
 }));
 vi.mock("../bridge/core-resources.ts", async (original) => ({
   ...(await original<typeof import("../bridge/core-resources.ts")>()),
@@ -280,6 +276,7 @@ function transport(fault?: Fault) {
     close,
     closeAndObserve,
     verifiedContext: context,
+    verifiedProfileMutations: true,
     verifiedCapabilities: Object.freeze([
       "core.status",
       "computer.settings.list",
@@ -370,7 +367,6 @@ beforeEach(async () => {
     })),
   };
   ports.declaration = JSON.stringify(artifact);
-  ports.mutations.mockReturnValue(true);
   start = vi
     .spyOn(AttestedCore.prototype, "start")
     .mockRejectedValue(new Error("Unconfigured synthetic core launch"));
@@ -776,14 +772,16 @@ describe("normal Go host startup", () => {
 
   it("keeps the readable packaged route for a version-1 profile without a Shell", async () => {
     const input = shellSelection();
-    ports.mutations.mockReturnValue(false);
     const f = transport();
+    // What the engine's hello says of the profile.
+    Object.defineProperty(f.client, "verifiedProfileMutations", {
+      value: false,
+    });
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(input);
     expect(ports.resources).toHaveBeenCalledTimes(1);
     expect(ports.runtime).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
-    expect(ports.mutations).toHaveBeenCalledExactlyOnceWith(input.stateRoot);
     expect(host.shellAvailable).toBe(false);
     expect(() => host.settingsMutationProfile()).toThrow(
       "host_mutation_storage_unavailable",

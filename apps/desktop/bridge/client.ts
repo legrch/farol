@@ -362,6 +362,12 @@ export class Client {
     return this.identity.capabilities;
   }
 
+  // Whether the engine said in its hello that its profile takes mutations.
+  get verifiedProfileMutations(): boolean {
+    void this.verifiedContext;
+    return this.identity?.profileMutations === true;
+  }
+
   request(
     method: string,
     body: Json,

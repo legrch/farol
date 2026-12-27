@@ -59,7 +59,7 @@ function fixture(closeOnEnd = true) {
 }
 // A connected client over a framed in-memory peer that answers the handshake
 // alone. It proves the client's rules, not what Go does.
-async function connected() {
+async function connected(said: Readonly<Record<string, Json>> = {}) {
   const child = Object.assign(new EventEmitter(), {
     pid: 123,
     exitCode: null,
@@ -103,6 +103,7 @@ async function connected() {
           ...context,
           capabilities: [],
           maxFrameBytes: 1048576,
+          ...said,
         });
     }),
   );
@@ -134,6 +135,18 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
 });
+
+// The hello of a version 2 profile says it takes mutations, another nothing.
+it.each([
+  [{ profileMutations: true }, true],
+  [{}, false],
+])(
+  "reads from the hello %j whether mutations are taken",
+  async (said, taken) => {
+    const f = await connected(said);
+    expect(f.client.verifiedProfileMutations).toBe(taken);
+  },
+);
 
 describe("response correlation evidence", () => {
   const read = "task.registry.read";

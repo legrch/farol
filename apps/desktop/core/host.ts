@@ -54,7 +54,6 @@ import {
   type ComputerCheckAdvanceRequest,
   type SettingsDocumentChange,
 } from "../bridge/wire.ts";
-import { profileHasMutations } from "../bridge/storage.ts";
 import {
   CORE_QUALIFICATION_BUDGET_MS,
   verifyCoreResources,
@@ -829,16 +828,23 @@ export async function startDesktopGoCore(
       : {}),
     ...(selection.abandon ? { abandon: selection.abandon } : {}),
   });
-  const mutations = profileHasMutations(selection.stateRoot);
-  const host = new DesktopGoCore(
-    client,
-    selection.settings,
-    (ack) => attested.completeRetirement(ack),
-    mutations,
-    selection.build.buildId,
-    mutations && shellMetadata !== undefined,
-    fresh,
-  );
+  let host: DesktopGoCore;
+  try {
+    // A version-1 profile says it takes none and keeps its read-only route.
+    const mutations = client.verifiedProfileMutations;
+    host = new DesktopGoCore(
+      client,
+      selection.settings,
+      (ack) => attested.completeRetirement(ack),
+      mutations,
+      selection.build.buildId,
+      mutations && shellMetadata !== undefined,
+      fresh,
+    );
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
   try {
     await host.publishStarted(selection.unanswered);
     host.connectBrowser(selection.browser(client.verifiedContext));

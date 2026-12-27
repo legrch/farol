@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   openExistingNativeProfileStorage,
-  profileHasMutations,
   refuseProfileNewerThanBuild,
   recordedComputerId,
 } from "../../apps/desktop/bridge/storage.ts";
@@ -210,8 +209,5 @@ describe("shared profile scenarios", () => {
       storeMode: "open",
       settingsMutations: false,
     });
-    expect(profileHasMutations(state)).toBe(
-      s.name.includes("version 2") || s.mutations === true,
-    );
   });
 });

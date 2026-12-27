@@ -95,11 +95,11 @@ export function refuseProfileNewerThanBuild(stateRoot: string): void {
   if (schemaIsNewer(schema)) newerThanBuild();
 }
 
-// What the marker of the profile says, or null where it is not reachable
-// without following a link, is no regular file or says nothing.
-function readMarker(
-  stateRoot: string,
-): { schema?: unknown; computerId?: unknown } | null {
+// The Computer identity an earlier start recorded for this native profile, read
+// before the core runs: a first run that stopped between the profile and the
+// settings must name the same Computer again. Anything unreadable is left to
+// the engine's check, which refuses it.
+export function recordedComputerId(stateRoot: string): string | null {
   let fd: number | undefined;
   try {
     plainDirectory(stateRoot);
@@ -111,30 +111,17 @@ function readMarker(
     if (!fs.fstatSync(fd, { bigint: true }).isFile()) return null;
     const bytes = Buffer.alloc(PROFILE_MARKER_MAX + 1);
     const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
-    return JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
-      schema?: unknown;
-      computerId?: unknown;
-    } | null;
+    const recorded = (
+      JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
+        computerId?: unknown;
+      } | null
+    )?.computerId;
+    return typeof recorded === "string" && ID.test(recorded) ? recorded : null;
   } catch {
     return null;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
-}
-
-// The Computer identity an earlier start recorded for this native profile, read
-// before the core runs: a first run that stopped between the profile and the
-// settings must name the same Computer again. Anything unreadable is left to
-// the engine's check, which refuses it.
-export function recordedComputerId(stateRoot: string): string | null {
-  const recorded = readMarker(stateRoot)?.computerId;
-  return typeof recorded === "string" && ID.test(recorded) ? recorded : null;
-}
-
-// Whether the profile the engine opened has mutation storage: a version 1
-// profile keeps its read-only route.
-export function profileHasMutations(stateRoot: string): boolean {
-  return readMarker(stateRoot)?.schema === "farol-native-profile/2";
 }
 
 // The closed update tool selects an existing identity only, and goes with this

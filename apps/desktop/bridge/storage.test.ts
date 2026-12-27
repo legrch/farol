@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import {
   openExistingNativeProfileStorage,
-  profileHasMutations,
   recordedComputerId,
   refuseProfileNewerThanBuild,
 } from "./storage.ts";
@@ -38,13 +37,9 @@ function profile(schema: number): string {
   return state;
 }
 
-it.each([
-  [1, false],
-  [2, true],
-])("reads a version %i profile", (schema, mutations) => {
+it.each([1, 2])("reads a version %i profile", (schema) => {
   const state = profile(schema);
   expect(recordedComputerId(state)).toBe("computer");
-  expect(profileHasMutations(state)).toBe(mutations);
   expect(() => refuseProfileNewerThanBuild(state)).not.toThrow();
   expect(openExistingNativeProfileStorage(state, "computer")).toEqual({
     profileId: "profile",
@@ -64,5 +59,4 @@ it("says nothing where no profile is, and refuses a newer one", () => {
   );
   const absent = path.join(state, "absent");
   expect(recordedComputerId(absent)).toBeNull();
-  expect(profileHasMutations(absent)).toBe(false);
 });
