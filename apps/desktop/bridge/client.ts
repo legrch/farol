@@ -812,6 +812,8 @@ export class Client {
     }
     return undefined;
   }
+  // Only another call still pending at receipt can be recognized here.
+  // Never preserve the identities of calls that have already ended.
   private operationDifference(
     pending: Pending,
     received: string | undefined,

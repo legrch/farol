@@ -920,22 +920,82 @@ func (c *sharedConnection) answers(t *testing.T, id string) {
 	}
 }
 
+const browserQuitPollID = "desktop-poll-browser:" + testNonce + ":1"
+
+func heldBrowserPoll(held *heldCalls) envelope.Method {
+	wait := untilReleased(held)
+	return envelope.Method{
+		Concurrent: true,
+		Lane:       envelope.Lane{Name: "browser", Body: "BrowserNext"},
+		Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+			if _, err := wait(ctx, r); err != nil {
+				return nil, err
+			}
+			return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+		},
+	}
+}
+
+func (c *sharedConnection) startPollAndQuit(t *testing.T, method, operation, body string) string {
+	t.Helper()
+	c.frames <- request(browserQuitPollID, "chat.browser.next", `{"deadlineMillis":"1"}`, &c.bound)
+	c.enters(t, browserQuitPollID)
+	id := c.id()
+	frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method,
+		Params: wire.Call{Context: &c.bound, OperationId: optional(operation), Body: json.RawMessage(body)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.frames <- frame
+	c.enters(t, id)
+	return id
+}
+
+func (c *sharedConnection) quitReply(t *testing.T, effectID, operation, status string) string {
+	t.Helper()
+	raw := c.readFrame(t)
+	var reply struct {
+		ID     string `json:"id"`
+		Result struct {
+			RequestID   string          `json:"requestId"`
+			OperationID json.RawMessage `json:"operationId"`
+			Status      string          `json:"status"`
+		} `json:"result"`
+	}
+	if err := wire.Validate("Response", raw); err != nil {
+		t.Fatalf("invalid response: %s: %v", raw, err)
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.ID != reply.Result.RequestID {
+		t.Fatalf("crossed response: %s", raw)
+	}
+	switch reply.ID {
+	case browserQuitPollID:
+		// A JSON null would also decode to a nil *string in wire.Outcome.
+		if reply.Result.OperationID != nil || reply.Result.Status != "ok" {
+			t.Fatalf("poll acquired an operation or failed: %s", raw)
+		}
+	case effectID:
+		if string(reply.Result.OperationID) != `"`+operation+`"` || reply.Result.Status != status {
+			t.Fatalf("Quit effect lost its operation or outcome: %s", raw)
+		}
+	default:
+		t.Fatalf("unexpected response: %s", raw)
+	}
+	return reply.ID
+}
+
 // A browser poll may answer on either side of the ordered Quit drain. Hold
 // both calls until the test chooses which complete frame leaves first.
 func TestBrowserPollAndQuitDrainKeepOperationIdentity(t *testing.T) {
-	const pollID = "desktop-poll-browser:" + testNonce + ":1"
 	const operation = "quit-drain-op"
 	for _, pollFirst := range []bool{true, false} {
 		for _, status := range []string{"ok", "refused", "unknown"} {
 			t.Run(fmt.Sprintf("pollFirst=%t/%s", pollFirst, status), func(t *testing.T) {
 				held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 2)}
 				wait := untilReleased(held)
-				poll := func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-					if _, err := wait(ctx, r); err != nil {
-						return nil, err
-					}
-					return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
-				}
 				drain := func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 					if _, err := wait(ctx, r); err != nil {
 						return nil, err
@@ -950,51 +1010,55 @@ func TestBrowserPollAndQuitDrainKeepOperationIdentity(t *testing.T) {
 					}
 				}
 				c := heldServer(t, held, map[string]envelope.Method{
-					"chat.browser.next":   {Concurrent: true, Lane: envelope.Lane{Name: "browser", Body: "BrowserNext"}, Handle: poll},
+					"chat.browser.next":   heldBrowserPoll(held),
 					"task.registry.drain": {Handle: drain},
 				})
-				c.frames <- request(pollID, "chat.browser.next", `{"deadlineMillis":"1"}`, &c.bound)
-				c.enters(t, pollID)
-				drainID := c.id()
-				frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: drainID, Method: "task.registry.drain",
-					Params: wire.Call{Context: &c.bound, OperationId: optional(operation), Body: json.RawMessage(`{}`)}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				c.frames <- frame
-				c.enters(t, drainID)
-				order := []string{pollID, drainID}
+				drainID := c.startPollAndQuit(t, "task.registry.drain", operation, `{}`)
+				order := []string{browserQuitPollID, drainID}
 				if !pollFirst {
 					order[0], order[1] = order[1], order[0]
 				}
 				for _, id := range order {
 					held.release(id)
-					raw := c.readFrame(t)
-					var reply struct {
-						ID     string `json:"id"`
-						Result struct {
-							RequestID   string          `json:"requestId"`
-							OperationID json.RawMessage `json:"operationId"`
-							Status      string          `json:"status"`
-						} `json:"result"`
-					}
-					if err := json.Unmarshal(raw, &reply); err != nil {
-						t.Fatal(err)
-					}
-					if reply.ID != id || reply.Result.RequestID != id {
-						t.Fatalf("crossed response for %s: %s", id, raw)
-					}
-					if id == pollID {
-						// A JSON null would also decode to a nil *string in wire.Outcome.
-						if reply.Result.OperationID != nil || reply.Result.Status != "ok" {
-							t.Fatalf("poll acquired an operation or failed: %s", raw)
-						}
-					} else if string(reply.Result.OperationID) != `"`+operation+`"` || reply.Result.Status != status {
-						t.Fatalf("drain lost its operation or outcome: %s", raw)
+					if got := c.quitReply(t, drainID, operation, status); got != id {
+						t.Fatalf("expected %s, received %s", id, got)
 					}
 				}
 			})
 		}
+	}
+}
+
+// The desktop also has an Ahead reader. Both concurrent replies can contend
+// for the writer when Quit releases them together.
+func TestBrowserPollAndConnectorStopKeepOperationIdentity(t *testing.T) {
+	const operation = "quit-stop-op"
+	const body = `{"kind":"quit","deadlineMillis":"1800000000000"}`
+	if err := wire.Validate("ComputerConnectorStop", []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 2)}
+	release := held.gate(browserQuitPollID)
+	stop := func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		held.entered <- r.RequestID
+		select {
+		case <-release:
+			return nil, errors.New("stop outcome unknown")
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	c := heldServer(t, held, map[string]envelope.Method{
+		memberWatch:               {Ahead: true, Handle: untilReleased(held)},
+		"chat.browser.next":       heldBrowserPoll(held),
+		"computer.connector.stop": {Concurrent: true, Handle: stop},
+	})
+	stopID := c.startPollAndQuit(t, "computer.connector.stop", operation, body)
+	close(release)
+	first := c.quitReply(t, stopID, operation, "unknown")
+	second := c.quitReply(t, stopID, operation, "unknown")
+	if first == second {
+		t.Fatalf("duplicate reply for %s", first)
 	}
 }
 

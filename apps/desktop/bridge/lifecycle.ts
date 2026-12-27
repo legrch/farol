@@ -27,7 +27,8 @@ const operationDifferences = [
   "other-pending",
 ] as const;
 const activities = [
-  "browser",
+  "browser-wait",
+  "browser-response",
   "connection",
   "task",
   "settings",
@@ -46,7 +47,8 @@ export type ResponseCorrelation = Readonly<{
 }>;
 
 export function activityOf(method: string): Activity {
-  if (method.startsWith("chat.browser.")) return "browser";
+  if (method === "chat.browser.next") return "browser-wait";
+  if (method === "chat.browser.reply") return "browser-response";
   if (method.startsWith("computer.connector.")) return "connection";
   if (method.startsWith("task.registry.")) return "task";
   if (method.startsWith("computer.settings.")) return "settings";
@@ -76,6 +78,8 @@ export function responseCorrelation(
         if (
           lane === "pending" &&
           mismatch === "operation" &&
+          operation &&
+          activity &&
           operationDifferences.includes(operation) &&
           activities.includes(activity)
         )

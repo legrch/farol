@@ -284,13 +284,30 @@ describe("response correlation evidence", () => {
             code: "crossed_response_context",
           });
         expectFailure(f.client, "pending", "operation", {
-          activity: order === "missing" ? "connection" : "browser",
+          activity: order === "missing" ? "connection" : "browser-wait",
           operation: order,
         });
       }
       expect(f.sent).toHaveLength(2);
     },
   );
+
+  it("distinguishes a browser response from a poll when an operation is omitted", async () => {
+    const f = await connected();
+    const waiting = failure(
+      f.client.request("chat.browser.reply", {}, { operationId: "reply-370" }),
+    );
+    const request = f.asked("chat.browser.reply")[0]!;
+    f.reply({ ...request, params: { body: {} } });
+    expect(await waiting).toMatchObject({
+      state: "unknown",
+      code: "crossed_response_context",
+    });
+    expectFailure(f.client, "pending", "operation", {
+      activity: "browser-response",
+      operation: "missing",
+    });
+  });
 
   it("classifies a late wire fault without retaining the expired read or error details", async () => {
     vi.useFakeTimers();
