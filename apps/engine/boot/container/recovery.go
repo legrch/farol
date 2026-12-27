@@ -22,9 +22,11 @@ import (
 	computerinspection "github.com/legrch/farol/apps/engine/modules/computer/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
 	inspectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/inspection"
 	evidencedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/evidence"
+	childinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/child"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
@@ -100,6 +102,12 @@ func SupportReport() evidencecommand.Dependencies {
 	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
 		Files: evidencerepo.File{}, Timers: systemclock.System{}})
 	return evidencecommand.Dependencies{Read: evidencedesktop.Read, Publish: publisher.Publish}
+}
+
+// ComputerHost is the service of an engine without a desktop, which starts this
+// binary as its child under the build that runs it.
+func ComputerHost(buildID string) *run.Service {
+	return run.New(run.Dependencies{Engines: childinfra.Entry{BuildID: buildID}, Timers: systemclock.System{}})
 }
 
 // ComputerServer is the role of the command that serves the Computer tools to a
