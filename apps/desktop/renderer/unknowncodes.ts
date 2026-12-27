@@ -534,7 +534,6 @@ export const unknownCodes = [
   "preserved_recovery_launch_unconfirmed",
   "preserved_recovery_unconfirmed",
   "previous_host_drain_unconfirmed",
-  "profile_cleanup_unconfirmed",
   "promotion_lease_unconfirmed",
   "provider_error",
   "read",

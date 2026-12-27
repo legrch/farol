@@ -77,7 +77,6 @@ const codes = new Set([
   "truncated_frame",
   "unavailable",
   "unknown",
-  "profile_cleanup_unconfirmed",
 ]);
 // The machine codes of the engine, the adapter and the link to the core are words of
 // the source, never content: no digit, separator or lower case beside upper.
