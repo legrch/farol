@@ -45,9 +45,11 @@ func (fx *fixture) hosting(state string, arguments ...string) *exec.Cmd {
 }
 
 // host starts a host and, at the test's end, leaves none and no engine.
-func (fx *fixture) host(t *testing.T, state string) *host {
+func (fx *fixture) host(t *testing.T, state string, more ...string) *host {
 	t.Helper()
-	h := &host{command: fx.hosting(state), state: state, lines: make(chan string, 16), exited: make(chan struct{})}
+	command := fx.hosting(state)
+	command.Args = append(command.Args, more...)
+	h := &host{command: command, state: state, lines: make(chan string, 16), exited: make(chan struct{})}
 	h.command.Stderr = &h.stderr
 	receive, send, err := os.Pipe()
 	must(t, err)
@@ -405,6 +407,139 @@ func TestHostSignalledBeforeItServesLeavesNothing(t *testing.T) {
 	next := fx.host(t, fx.state)
 	next.serving(t)
 	next.stop(t)
+}
+
+// connectable is a profile whose owner approved and checked a folder, saved a
+// connector in the desktop and quit, leaving it stopped.
+func connectable(t *testing.T) (*fixture, tunnel) {
+	t.Helper()
+	fx := newFixture(t)
+	fx.write(t, "workspace/notes.md", "engine notes\n")
+	client := fx.standIn(t)
+	fx.before = dirty // a fresh session, as the desktop starts one
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("check", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	e.quitsFresh(client)
+	gone(t, fx.runs(t)[0])
+	return fx, client
+}
+
+// The model reads a file of the approved folder while no desktop runs, and the
+// end of the host leaves neither a client nor an MCP process.
+func TestHostServesTheToolsOfTheSavedConnector(t *testing.T) {
+	fx, client := connectable(t)
+	plain := fx.host(t, fx.state)
+	plain.serving(t)
+	plain.stop(t)
+	if ran := fx.runs(t); len(ran) != 1 {
+		t.Fatal("a host that was not asked to connect ran a client:", ran)
+	}
+	fx.write(t, "home/"+mcpName, "")
+	h := fx.host(t, fx.state, "--connect")
+	h.serving(t)
+	ran := fx.runs(t)
+	if len(ran) != 2 {
+		t.Fatal("the client ran", len(ran), "times")
+	}
+	model := fx.model(t, nil)
+	if text, refused := model.tool(2, "computer_workspace_read", map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}); refused || !strings.Contains(text, "engine notes") {
+		t.Fatal(text, refused)
+	}
+	h.stop(t)
+	gone(t, ran[1])
+	model.ended()
+
+	// The desktop finds a connector that was stopped in order, and starts it.
+	must(t, os.Remove(filepath.Join(fx.home, mcpName)))
+	fx.before = dirty
+	e := fx.start(t)
+	e.push(client, false)
+	e.ok("computer.settings.document.publish", wire.Empty{}, "publish-after")
+	if got := e.starts("start", "after"); got != "done" {
+		t.Fatal(got)
+	}
+	e.quitsFresh(client)
+}
+
+// The saved client is gone, as that of an app that was removed: the start names
+// its cause, and another client is run where the owner names one.
+func TestHostRunsTheClientItIsGiven(t *testing.T) {
+	fx, saved := connectable(t)
+	other := fx.copies(t, "elsewhere")
+	must(t, os.Remove(saved.executable.Path))
+	without := fx.host(t, fx.state, "--connect")
+	without.left(t, 1, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
+	vacated(t, fx.state)
+	h := fx.host(t, fx.state, "--connect", "--tunnel-client", other.executable.Path)
+	h.serving(t)
+	if ran := fx.runs(t); len(ran) != 2 {
+		t.Fatal("the clients ran", len(ran), "times")
+	}
+	h.stop(t)
+	gone(t, fx.runs(t)[1])
+}
+
+// A signal while the client is not ready yet ends the start and the client: the
+// host's stop is behind no start.
+func TestHostSignalledWhileItsConnectorStartsLeavesNothing(t *testing.T) {
+	fx, _ := connectable(t)
+	fx.write(t, "home/"+holdName, "")
+	h := fx.host(t, fx.state, "--connect")
+	until(t, "the client under way", func() bool { return len(fx.runs(t)) == 2 })
+	h.stop(t)
+	gone(t, fx.runs(t)[1])
+}
+
+// A key file that was not there at one start is found again at the next one, and
+// a folder that is gone loses its check: both as at a launch of the desktop.
+func TestHostSettlesWhatChangedWhileNothingRan(t *testing.T) {
+	fx, _ := connectable(t)
+	file := filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key")
+	must(t, os.Rename(file, file+".away"))
+	without := fx.host(t, fx.state, "--connect")
+	without.left(t, 1, "CONNECTOR_CREDENTIAL_REQUIRED")
+	vacated(t, fx.state)
+	must(t, os.Rename(file+".away", file))
+
+	checked := func() bool {
+		raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+		must(t, err)
+		var held struct {
+			Computer struct {
+				Workspaces []struct {
+					AccessCheck *struct{} `json:"accessCheck"`
+				} `json:"workspaces"`
+			} `json:"computer"`
+		}
+		must(t, json.Unmarshal(raw, &held))
+		if len(held.Computer.Workspaces) != 1 {
+			t.Fatalf("the approved folders: %s", raw)
+		}
+		return held.Computer.Workspaces[0].AccessCheck != nil
+	}
+	if !checked() {
+		t.Fatal("the approved folder was never checked")
+	}
+	must(t, os.Rename(fx.workspace, fx.workspace+"-moved"))
+	h := fx.host(t, fx.state, "--connect")
+	h.serving(t)
+	h.stop(t)
+	if checked() {
+		t.Fatal("a folder that is gone kept its check")
+	}
+}
+
+// Nobody waits beside a host for a connector that will not come.
+func TestHostWithoutAConnectorToStartLeaves(t *testing.T) {
+	fx := newFixture(t)
+	h := fx.host(t, fx.empty(t), "--connect")
+	h.left(t, 1, "CONNECTOR_CONFIGURE_FAILED")
+	vacated(t, h.state)
 }
 
 func TestHostRefusesWithoutMakingAnything(t *testing.T) {

@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -25,6 +28,9 @@ import (
 const played = "CHILD_TEST_ENGINE"
 
 const build = "b0b0"
+
+// document is the state of the settings that a connector's answer carries.
+const document = `{"sequence":"1","served":"none"}`
 
 func TestMain(m *testing.M) {
 	if part := os.Getenv(played); part != "" && len(os.Args) > 1 && os.Args[1] == "serve" {
@@ -64,6 +70,20 @@ func play(part string) int {
 			outcome.Data, _ = json.Marshal(wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: build, ProfileId: "p", BackendGeneration: "g", Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes})
 		case "core.fresh.close":
 			outcome.Data = json.RawMessage(`{"drained":` + map[bool]string{true: "false", false: "true"}[part == "held"] + `}`)
+		case "computer.desktop.facts":
+			outcome.Data = json.RawMessage(`{"applied":` + map[bool]string{true: "false", false: "true"}[part == "stale"] + `}`)
+		case "computer.folder.withdraw":
+			answer := map[string]any{"status": "done", "state": json.RawMessage(document), "settled": true, "drifts": []string{}, "vanished": 0, "withdrawn": true, "unmeasured": []string{}}
+			if part == "unsettled" {
+				answer["status"], answer["code"], answer["settled"] = "refused", "SOME_CODE", false
+			}
+			outcome.Data, _ = json.Marshal(answer)
+		case "computer.connector.start", "computer.connector.stop":
+			answer := map[string]any{"status": "done", "state": json.RawMessage(document)}
+			if status, code, given := strings.Cut(part, " with "); given {
+				answer["status"], answer["code"] = status, code
+			}
+			outcome.Data, _ = json.Marshal(answer)
 		default:
 			outcome.Data = json.RawMessage(`{"saved":true,"drained":true}`)
 		}
@@ -79,6 +99,9 @@ func play(part string) int {
 			case "generation":
 				outcome.Context.BackendGeneration = other
 			}
+		}
+		if part == "deafened" && request.Method != "core.handshake" {
+			time.Sleep(time.Minute)
 		}
 		if part == "refusing" {
 			response.Error = &wire.Fault{Code: -32001, Message: "PROFILE_BINDING_INVALID"}
@@ -207,6 +230,155 @@ func TestACrossedAnswerIsNotTaken(t *testing.T) {
 		}
 		if err := engine.Drain(within(t)); !invalid(err) {
 			t.Error(crossed, "close:", err)
+		}
+	}
+}
+
+// connected is an engine that was asked to run its connector up to its start.
+func connected(t *testing.T, part string, facts client.HostFacts) (client.Engine, *bytes.Buffer) {
+	t.Helper()
+	engine, said := start(t, part)
+	ctx := within(t)
+	if _, err := engine.Greet(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Tell(ctx, facts); err != nil {
+		t.Fatal(err)
+	}
+	return engine, said
+}
+
+func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
+	facts := client.HostFacts{Home: "/home", Tunnel: &client.TunnelExecutable{Path: "/client", SHA256: strings.Repeat("a", 64)}}
+	engine, said := connected(t, "serving", facts)
+	ctx := within(t)
+	if err := engine.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	facts.Tunnel, facts.Quitting = nil, true
+	if err := engine.Tell(ctx, facts); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Disconnect(ctx, time.UnixMilli(1_700_000_000_123)); err != nil {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	exit(t, engine)
+	asked := strings.Split(strings.TrimSuffix(said.String(), "\n"), "\n")[3:]
+	directory, _ := json.Marshal(filepath.Dir(os.Args[0]))
+	executable, _ := json.Marshal(os.Args[0])
+	temp, _ := json.Marshal(filepath.Clean(os.TempDir()))
+	paths := fmt.Sprintf(`"resources":{"executable":%s,"directory":%s,"pinned":false,"home":"/home","temp":%s`, executable, directory, temp)
+	client := `,"client":{"path":"/client","sha256":"` + strings.Repeat("a", 64) + `"}}`
+	want := []struct{ method, body string }{
+		{"task.registry.open", `{}`},
+		{"task.context.recover", `{}`},
+		{"computer.settings.document.publish", `{}`},
+		{"computer.custody.settle", `{}`},
+		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + client + `}`},
+		{"computer.folder.withdraw", `{}`},
+		{"computer.connector.start", `{"kind":"start"}`},
+		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + `}}`},
+		{"computer.connector.stop", `{"kind":"quit","deadlineMillis":"1700000000123"}`},
+	}
+	if len(asked) != len(want) {
+		t.Fatal(asked)
+	}
+	for index, one := range want {
+		method, body, _ := strings.Cut(strings.TrimPrefix(asked[index], "asked "), " ")
+		if method != one.method || !sameJSON(t, body, one.body) {
+			t.Errorf("%s\n%s\n%s", method, body, one.body)
+		}
+	}
+}
+
+func sameJSON(t *testing.T, one, other string) bool {
+	t.Helper()
+	var values [2]any
+	for index, text := range []string{one, other} {
+		if err := json.Unmarshal([]byte(text), &values[index]); err != nil {
+			t.Fatal(text, err)
+		}
+	}
+	return reflect.DeepEqual(values[0], values[1])
+}
+
+// A folder that is gone and keeps its check holds the start back, as at the
+// desktop's launch.
+func TestNothingStartsOverAFolderThatKeepsItsCheck(t *testing.T) {
+	engine, said := connected(t, "unsettled", client.HostFacts{Home: "/home"})
+	var refusal *failure.Error
+	if err := engine.Connect(within(t)); !errors.As(err, &refusal) || refusal.Code() != "SOME_CODE" {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	exit(t, engine)
+	if strings.Contains(said.String(), "computer.connector.start") {
+		t.Fatal(said)
+	}
+}
+
+// A signal between two steps is not followed by the next one.
+func TestNothingIsAskedAfterTheEndOfItsTime(t *testing.T) {
+	engine, said := connected(t, "serving", client.HostFacts{Home: "/home"})
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := engine.Connect(over); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	exit(t, engine)
+	if strings.Contains(said.String(), "computer.folder.withdraw") {
+		t.Fatal(said)
+	}
+}
+
+// An engine that reads nothing holds back neither the request nor the next one.
+func TestAnEngineThatDoesNotReadIsGivenUpInTime(t *testing.T) {
+	engine, _ := start(t, "deafened")
+	if _, err := engine.Greet(within(t)); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []func(context.Context) error{engine.Flush, func(ctx context.Context) error {
+		// More than the pipe holds.
+		return engine.Tell(ctx, client.HostFacts{Home: "/" + strings.Repeat("h", ipc.MaxFrameBytes/2)})
+	}} {
+		limit, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		if err := request(limit); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		cancel()
+	}
+	if err := engine.Disconnect(within(t), time.Now()); !errors.Is(err, client.ErrEngineSilent) {
+		t.Fatal(err)
+	}
+	engine.CloseInput()
+	engine.Kill()
+	exit(t, engine)
+}
+
+// Facts that the engine passed over leave its admission as it was.
+func TestFactsThatAreNotTakenFail(t *testing.T) {
+	engine, _ := start(t, "stale")
+	if _, err := engine.Greet(within(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Tell(within(t), client.HostFacts{Home: "/home"}); err == nil || failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+}
+
+func TestAConnectorThatDoesNotRunOrStopGivesTheCode(t *testing.T) {
+	for status, kind := range map[string]failure.Kind{"refused": failure.Refused, "unknown": failure.Unknown} {
+		engine, _ := connected(t, status+" with SOME_CODE", client.HostFacts{Home: "/home"})
+		for name, err := range map[string]error{"start": engine.Connect(within(t)), "stop": engine.Disconnect(within(t), time.Now())} {
+			said, ok := err.(*failure.Error)
+			if !ok || said.Code() != "SOME_CODE" || failure.Of(err) != kind {
+				t.Error(status, name, err)
+			}
 		}
 	}
 }

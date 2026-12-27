@@ -20,6 +20,9 @@ import (
 type engine struct {
 	launches []client.EngineLaunch
 	refusal  error
+	// told are the facts, unconnected how the connector's start fails.
+	told        []client.HostFacts
+	unconnected error
 	// gone: it leaves as soon as it has served.
 	gone   bool
 	closed int
@@ -46,8 +49,15 @@ func (e *engine) Greet(context.Context) (client.EngineIdentity, error) {
 	}
 	return client.EngineIdentity{ProfileID: "p", BuildID: "b"}, e.refusal
 }
-func (e *engine) Flush(context.Context) error { return nil }
-func (e *engine) Drain(context.Context) error { return nil }
+func (e *engine) Prepare(context.Context) error { return nil }
+func (e *engine) Tell(_ context.Context, facts client.HostFacts) error {
+	e.told = append(e.told, facts)
+	return nil
+}
+func (e *engine) Connect(context.Context) error               { return e.unconnected }
+func (e *engine) Disconnect(context.Context, time.Time) error { return nil }
+func (e *engine) Flush(context.Context) error                 { return nil }
+func (e *engine) Drain(context.Context) error                 { return nil }
 func (e *engine) CloseInput() {
 	e.closed++
 	e.leave()
@@ -76,10 +86,44 @@ func (o *output) Write(data []byte) (int, error) {
 func (*output) Close() error { panic("stdout was closed") }
 
 func execute(e *engine, out *output, args ...string) (int, string) {
-	command := New(run.New(run.Dependencies{Engines: e, Timers: clock.System{}}))
+	command := New(run.New(run.Dependencies{Engines: e, Programs: programs{}, Timers: clock.System{}, Now: time.Now}))
 	var diagnostics bytes.Buffer
 	code := command.Run(args, nil, out, &diagnostics)
 	return code, diagnostics.String()
+}
+
+type programs struct{}
+
+func (programs) Named(path string) (*client.TunnelExecutable, error) {
+	return &client.TunnelExecutable{Path: path}, nil
+}
+
+func TestTheConnectorIsStartedWhereAsked(t *testing.T) {
+	for want, args := range map[string][]string{
+		"none": nil, "saved": {"--connect"}, "/client": {"--connect", "--tunnel-client=/client"},
+	} {
+		e := &engine{}
+		out := &output{wrote: func() { e.leave() }}
+		execute(e, out, append([]string{"--state-directory=/s", "--home=/h"}, args...)...)
+		got := "none"
+		if len(e.told) > 0 {
+			got = "saved"
+			if named := e.told[0].Tunnel; named != nil {
+				got = named.Path
+			}
+		}
+		if got != want || out.Len() == 0 {
+			t.Error(want, got, out.String())
+		}
+	}
+}
+
+func TestAConnectorThatDoesNotStartLeavesNoHost(t *testing.T) {
+	e, out := &engine{unconnected: failure.New(failure.Refused, "CONNECTOR_START_FAILED")}, &output{}
+	code, diagnostics := execute(e, out, "--state-directory=/s", "--home=/h", "--connect")
+	if code != 1 || diagnostics != "farol run: CONNECTOR_START_FAILED\n" || out.Len() != 0 || e.closed != 1 {
+		t.Fatal(code, diagnostics, out.String(), e.closed)
+	}
 }
 
 func TestTheCommandIsRun(t *testing.T) {
@@ -91,19 +135,27 @@ func TestTheCommandIsRun(t *testing.T) {
 func TestArgumentsThatAreNotTaken(t *testing.T) {
 	const line = "farol run: RUN_ARGUMENTS_INVALID\n"
 	for name, args := range map[string][]string{
-		"nothing":        nil,
-		"no state":       {"--home=/h"},
-		"empty state":    {"--state-directory="},
-		"relative state": {"--state-directory=state"},
-		"unclean state":  {"--state-directory=/s/../s"},
-		"repeated state": {"--state-directory=/s", "--state-directory=/s"},
-		"relative home":  {"--state-directory=/s", "--home=h"},
-		"empty home":     {"--state-directory=/s", "--home="},
-		"repeated home":  {"--state-directory=/s", "--home=/h", "--home=/h"},
-		"an owner":       {"--state-directory=/s", "--owner=o"},
-		"positional":     {"--state-directory=/s", "/private/value"},
-		"unknown":        {"--/private/value"},
-		"help":           {"--help"},
+		"nothing":              nil,
+		"no state":             {"--home=/h"},
+		"empty state":          {"--state-directory="},
+		"relative state":       {"--state-directory=state"},
+		"unclean state":        {"--state-directory=/s/../s"},
+		"repeated state":       {"--state-directory=/s", "--state-directory=/s"},
+		"relative home":        {"--state-directory=/s", "--home=h"},
+		"empty home":           {"--state-directory=/s", "--home="},
+		"repeated home":        {"--state-directory=/s", "--home=/h", "--home=/h"},
+		"an owner":             {"--state-directory=/s", "--owner=o"},
+		"client alone":         {"--state-directory=/s", "--tunnel-client=/c"},
+		"relative client":      {"--state-directory=/s", "--connect", "--tunnel-client=c"},
+		"empty client":         {"--state-directory=/s", "--connect", "--tunnel-client="},
+		"repeated client":      {"--state-directory=/s", "--connect", "--tunnel-client=/c", "--tunnel-client=/c"},
+		"repeated connect":     {"--state-directory=/s", "--connect", "--connect"},
+		"contradicted connect": {"--state-directory=/s", "--connect", "--connect=false"},
+		"undecided connect":    {"--state-directory=/s", "--connect=perhaps"},
+		"client not connected": {"--state-directory=/s", "--connect=false", "--tunnel-client=/c"},
+		"positional":           {"--state-directory=/s", "/private/value"},
+		"unknown":              {"--/private/value"},
+		"help":                 {"--help"},
 	} {
 		e, out := &engine{}, &output{}
 		if code, diagnostics := execute(e, out, args...); code != 2 || diagnostics != line || out.Len() != 0 || e.launches != nil {

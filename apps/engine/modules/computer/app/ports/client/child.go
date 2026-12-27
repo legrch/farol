@@ -1,6 +1,14 @@
 package client
 
-import "context"
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// ErrEngineSilent is the failure of a request to an engine that answers nothing
+// more: its answers ended, or its input cannot be written.
+var ErrEngineSilent = errors.New("the engine answers nothing more")
 
 // EngineLaunch is what the host of an engine says about the start it asks for.
 // Diagnostics takes what the engine writes on its standard error.
@@ -16,6 +24,21 @@ type Diagnostics interface {
 
 // EngineIdentity is what a serving engine says it is.
 type EngineIdentity struct{ ProfileID, BuildID string }
+
+// HostFacts is what an engine is told of the host it serves under.
+type HostFacts struct {
+	Home string
+	// Tunnel is the tunnel client of this host, which the engine checks and saves
+	// where it is not the saved one. Nil leaves the saved one.
+	Tunnel   *TunnelExecutable
+	Quitting bool
+}
+
+// TunnelPrograms names a tunnel client that the owner picked by its path.
+type TunnelPrograms interface {
+	// Named is its canonical path and digest. It runs nothing.
+	Named(path string) (*TunnelExecutable, error)
+}
 
 // EngineExit is how an engine's process left. Refusal is the code the engine
 // gave for why it would not serve, empty where it gave none.
@@ -36,6 +59,20 @@ type EngineEntry interface {
 type Engine interface {
 	// Greet makes the handshake. A refused one fails with the engine's code.
 	Greet(context.Context) (EngineIdentity, error)
+	// Prepare asks for what a connector start needs of a new session: the tasks
+	// read, their contexts recovered, the saved settings served and what they say
+	// of the key compared with its file.
+	Prepare(context.Context) error
+	// Tell gives the engine the facts of its host, which open its admission, or
+	// close it for good where the host is quitting.
+	Tell(context.Context, HostFacts) error
+	// Connect withdraws the check of each approved folder that is gone and then
+	// starts the connector as its owner's button does. One that does not run fails
+	// with the engine's code.
+	Connect(context.Context) error
+	// Disconnect stops the connector as a Quit does and fails unless it is
+	// confirmed. The engine waits for that no longer than until.
+	Disconnect(ctx context.Context, until time.Time) error
 	// Flush is the closing flush of the operations log.
 	Flush(context.Context) error
 	// Drain closes the engine's session and fails unless it says it is drained.

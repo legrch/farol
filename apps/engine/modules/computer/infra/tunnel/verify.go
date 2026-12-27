@@ -34,6 +34,23 @@ func (s *Supervisor) Verify(_ context.Context, selected client.TunnelExecutable)
 	return verifyExecutable(selected)
 }
 
+// Programs names the tunnel clients that a host is given.
+type Programs struct{}
+
+var _ client.TunnelPrograms = Programs{}
+
+// Named is the canonical path and the digest of the file at an absolute path.
+func (Programs) Named(path string) (*client.TunnelExecutable, error) {
+	if !absolute(path) {
+		return nil, errSelectionInvalid
+	}
+	canonical, digest, err := pin(path)
+	if err != nil {
+		return nil, err
+	}
+	return &client.TunnelExecutable{Path: canonical, SHA256: digest}, nil
+}
+
 func verifyExecutable(selected client.TunnelExecutable) error {
 	if !digestText.MatchString(selected.SHA256) || !absolute(selected.Path) {
 		return errSelectionInvalid
