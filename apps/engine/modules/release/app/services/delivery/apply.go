@@ -43,6 +43,12 @@ func (u LocalUpdate) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 		return nil, unknown
 	}
 	defer session.AbandonLocal()
+	return u.applyInspected(ctx, cmd)
+}
+
+func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
+	session := cmd.Session
+	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	o := u.Offline
 	s := o.Service
 	owner, ok := o.Owner.(client.LocalUpdateOwner)

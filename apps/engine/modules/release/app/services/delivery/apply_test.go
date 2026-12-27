@@ -401,12 +401,13 @@ func (s *bridgeSlot) Holds(_ context.Context, path string, build release.Build) 
 }
 
 type bridgeExchange struct {
-	binder                      protocolapp.Binder
-	records                     *bridgeRecords
-	slot                        *bridgeSlot
-	fault                       string
-	calls, continuations, waits int
-	child                       release.HelperSelfIdentity
+	binder                       protocolapp.Binder
+	records                      *bridgeRecords
+	slot                         *bridgeSlot
+	fault                        string
+	calls, continuations, waits  int
+	confirmCalled, confirmFailed bool
+	child                        release.HelperSelfIdentity
 }
 
 func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease release.HelperIdentity, target release.Build, preflight func(context.Context) error, before func(context.Context, release.HelperSelfIdentity) error, confirm func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error)) error {
@@ -438,13 +439,16 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 		x.records.record.Digest = strings.Repeat("f", 64)
 	}
 	frame, err := confirm(ctx, x.child, ack)
+	x.confirmCalled, x.confirmFailed = true, err != nil
+	if len(frame) > 0 {
+		x.continuations++
+	}
 	if err != nil {
 		return err
 	}
 	if len(frame) == 0 || p.ValidateContinuation(ctx, frame) != nil {
 		return errDisk
 	}
-	x.continuations++
 	return nil
 }
 func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfIdentity) (client.ClosedExit, error) {
@@ -456,7 +460,7 @@ func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfI
 }
 
 func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
-	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready"} {
+	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready", "cleanup", "duplicate callback", "canceled after exit"} {
 		t.Run(fault, func(t *testing.T) {
 			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
 			op := release.Operation{ID: name, Source: source, Target: after}
@@ -483,14 +487,45 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			flow := LocalUpdate{Offline: o, Encode: inputnative.EncodeClosed, Parser: parser, Transfer: updaterapp.Transfer{Protocols: binder, Exchange: exchange, Process: exchange}}
 			copy := *session
 			cmd := ApplyCommand{Session: session, Source: source, Path: "/archive", Manifest: []byte(readyManifest)}
-			got, err := flow.Apply(t.Context(), cmd)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			opens := 0
+			installation := Installation{WithOwner: func(active context.Context, actual release.Build, path string, raw []byte, run func(context.Context, LocalUpdate) error) error {
+				opens++
+				if actual != source || path != cmd.Path || string(raw) != readyManifest {
+					t.Fatal("wrong selection")
+				}
+				raw[0] = 0
+				if err := run(active, flow); err != nil {
+					return err
+				}
+				switch fault {
+				case "cleanup":
+					return errDisk
+				case "duplicate callback":
+					if run(active, flow) == nil {
+						t.Fatal("admitted duplicate handler")
+					}
+				case "canceled after exit":
+					cancel()
+				}
+				return nil
+			}}
+			got, err := installation.Run(ctx, cmd)
+			if !exchange.confirmCalled {
+				t.Fatal("missed ACK observation")
+			}
 			if fault == "none" {
 				if err != nil || got == nil || got.Operation != op || got.Helper != exchange.child || exchange.continuations != 1 || exchange.waits != 1 || records.journal == nil || records.journal.Phase != "verified" {
 					t.Fatalf("got %+v, %v; exchange %+v", got, err, exchange)
 				}
 			} else {
 				var failure *d.Failure
-				if !errors.As(err, &failure) || !failure.Unknown || got != nil || exchange.continuations != 0 || exchange.waits != 0 {
+				wantContinuation := 0
+				if fault == "cleanup" || fault == "duplicate callback" || fault == "canceled after exit" {
+					wantContinuation = 1
+				}
+				if !errors.As(err, &failure) || !failure.Unknown || got != nil || exchange.confirmFailed != (wantContinuation == 0) || exchange.continuations != wantContinuation || exchange.waits != wantContinuation {
 					t.Fatalf("fault admitted: %+v, %v; exchange %+v", got, err, exchange)
 				}
 			}
@@ -498,7 +533,7 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 				t.Fatalf("digest chain: %v / %+v calls %d", records.writes, records.helpers, exchange.calls)
 			}
 			cmd.Session = &copy
-			if again, err := flow.Apply(t.Context(), cmd); err == nil || again != nil || exchange.calls != 1 {
+			if again, err := installation.Run(t.Context(), cmd); err == nil || again != nil || exchange.calls != 1 || opens != 1 {
 				t.Fatalf("replay = %+v, %v", again, err)
 			}
 		})
