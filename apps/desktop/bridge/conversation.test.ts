@@ -410,6 +410,46 @@ describe("normal read conversation mechanical client", () => {
     expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
     expect(f.chat.dispatch).not.toHaveBeenCalled();
   });
+  it("shows the end of a queued turn when its later dispatch is refused", async () => {
+    const f = fixture();
+    f.submit.mockResolvedValueOnce({
+      started: structuredClone({ handle, ...selected }),
+      sent: false,
+    });
+    await f.client.start(f.submit);
+    const refusal = new BridgeError("refused", "CHAT_LIFECYCLE_UNAVAILABLE");
+    f.chat.dispatch.mockRejectedValue(refusal);
+    // A refusal of a turn that goes on, or whose state is unread, stays one.
+    await expect(f.client.progress(handle.handleId, "0")).rejects.toBe(refusal);
+    f.states.set(handle.handleId, {
+      ...state(handle),
+      phase: "cancelled",
+      hasResult: true,
+    });
+    f.chat.result.mockRejectedValueOnce(
+      new BridgeError("unknown", "CHAT_LIFECYCLE_UNKNOWN"),
+    );
+    await expect(f.client.progress(handle.handleId, "0")).rejects.toBe(refusal);
+    f.chat.result.mockImplementation(async () => ({
+      ...terminal(
+        handle,
+        f.states.get(handle.handleId)!.deliveryAcknowledged,
+      ),
+      phase: "cancelled",
+      outcome: "cancelled",
+      code: "NOT_DISPATCHED",
+      text: "",
+      complete: false,
+    }));
+    const dispatches = f.chat.dispatch.mock.calls.length;
+    const shown = await f.client.progress(handle.handleId, "0");
+    expect(shown.result?.code).toBe("NOT_DISPATCHED");
+    await f.client.acknowledge(handle.handleId, shown.result!.resultId);
+    await f.client.progress(handle.handleId, "0");
+    expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(dispatches + 1);
+    expect(f.chat.observe).not.toHaveBeenCalled();
+  });
   it.each([
     ["NOT_DISPATCHED", "cancelled", "cancelled", false],
     ["SEND_NOT_SENT", "result-ready", "failed", false],

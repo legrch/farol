@@ -198,11 +198,25 @@ export class ReadConversationClient {
   // page stays queued, and a later deliberate progress request asks again. One
   // that ended unsent is not asked for.
   private async advance(t: TransportTurn): Promise<void> {
-    if (
-      t.delivery === "queued" &&
-      (await this.chat.dispatch(t.handle.handleId))
-    )
-      t.delivery = "sent";
+    if (t.delivery !== "queued") return;
+    try {
+      if (await this.chat.dispatch(t.handle.handleId)) t.delivery = "sent";
+    } catch (error) {
+      // The refusal can be the end of the turn itself. Its owner then has to
+      // see and acknowledge the result, which no later request would give.
+      if (!(await this.endedUnsent(t))) throw error;
+      t.delivery = "unsent";
+    }
+  }
+  private async endedUnsent(t: TransportTurn): Promise<boolean> {
+    try {
+      const state = await this.read(() => this.chat.state(t.handle));
+      if (!state.hasResult) return false;
+      const result = await this.read(() => this.chat.result(t.handle.handleId));
+      return unsentCodes.includes(result.code);
+    } catch {
+      return false;
+    }
   }
   private cursor(t: TransportTurn, after: string): bigint {
     if (!/^(0|[1-9][0-9]{0,19})$/u.test(after))
