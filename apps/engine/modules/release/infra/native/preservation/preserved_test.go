@@ -1,0 +1,79 @@
+//go:build darwin || linux
+
+package preservation
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+)
+
+func TestPreservedRejectsChangedLockAndLateRecord(t *testing.T) {
+	for _, name := range []string{"closed descriptor", "changed mutation", "other directory", "late receipt", "wrong proof"} {
+		t.Run(name, func(t *testing.T) {
+			req, profile := captureFixture(t)
+			if name == "other directory" {
+				dir := filepath.Join(profile, "other")
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				h, err := os.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer h.Close()
+				req.Mutation = h
+				if got, err := Capture(t.Context(), req); err == nil || got != nil {
+					t.Fatal("hid a different directory")
+				}
+				return
+			}
+			var path string
+			count := 0
+			req.Observe = func(ctx context.Context) (updater.Closure, error) {
+				proof := req.Proof
+				if path != "" {
+					count++
+					if count == 2 && name == "late receipt" {
+						if err := os.WriteFile(path, []byte("altered"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if name == "wrong proof" {
+						proof.Desktop.PID++
+					}
+				}
+				return proof, nil
+			}
+			pair, err := Capture(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := *pair
+			path = filepath.Join(pair.Root(), receiptName)
+			switch name {
+			case "closed descriptor":
+				if err := req.Mutation.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "changed mutation":
+				if err := os.WriteFile(filepath.Join(req.Mutation.Name(), "child"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := pair.Verify(t.Context()); err == nil {
+				t.Fatal("accepted changed evidence")
+			}
+			if name == "late receipt" && count < 2 {
+				t.Fatal("did not reach second observation")
+			}
+			path = ""
+			if err := other.Verify(t.Context()); err == nil {
+				t.Fatal("aliased verifier remained usable")
+			}
+		})
+	}
+}

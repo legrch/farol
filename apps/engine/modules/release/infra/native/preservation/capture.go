@@ -1,0 +1,296 @@
+//go:build darwin || linux
+
+package preservation
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"golang.org/x/sys/unix"
+
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
+	"github.com/legrch/farol/pkg/descriptor"
+)
+
+const (
+	appName     = "Farol.app"
+	profileName = "profile"
+	receiptName = "preservation.json"
+)
+
+// Request is assembled under the existing lifetime, promotion, installation
+// and Computer exclusions. None of these handles comes from a wire request.
+// The caller retains them and the approved Source through the last Verify.
+type Request struct {
+	Application, Profile, Parent, Mutation *os.File
+	Source                                 release.Build
+	Proof                                  updater.Closure
+	Observe                                func(context.Context) (updater.Closure, error)
+}
+
+// Partial identifies evidence to preserve, never a successful capture.
+type Partial struct {
+	Root  string
+	cause error
+}
+
+func (p *Partial) Error() string { return "closed update preservation incomplete" }
+func (p *Partial) Unwrap() error { return p.cause }
+
+type roots map[string]unix.Stat_t
+
+func sameDirectory(a, b unix.Stat_t) bool {
+	return descriptor.Same(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Gid == b.Gid && a.Mode&unix.S_IFMT == unix.S_IFDIR
+}
+
+// Remember path identities, not timestamps of shared ancestors. A sticky
+// temporary ancestor is allowed above a private directory only.
+func pinRoots(r Request) (roots, error) {
+	pins := make(roots)
+	if r.Application == nil || r.Profile == nil || r.Parent == nil || r.Mutation == nil || r.Observe == nil ||
+		filepath.Base(r.Application.Name()) != appName || filepath.Base(r.Profile.Name()) != "io.github.legrch.farol" {
+		return nil, errInventory
+	}
+	for _, f := range []*os.File{r.Application, r.Profile, r.Parent} {
+		path := f.Name()
+		if !filepath.IsAbs(path) || path == "/" || filepath.Clean(path) != path || len(path) > inventoryPathBytes {
+			return nil, errInventory
+		}
+		for dir := path; ; dir = filepath.Dir(dir) {
+			var st unix.Stat_t
+			if unix.Lstat(dir, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR ||
+				int(st.Uid) != os.Geteuid() && (dir == path || st.Uid != 0) ||
+				st.Mode&0022 != 0 && (dir == path || st.Uid != 0 || st.Mode&unix.S_ISVTX == 0) {
+				return nil, errInventory
+			}
+			if previous, ok := pins[dir]; ok && !sameDirectory(st, previous) {
+				return nil, errInventory
+			}
+			pins[dir] = st
+			if dir == "/" {
+				break
+			}
+		}
+		held, err := descriptor.Stat(int(f.Fd()))
+		if err != nil || !sameDirectory(held, pins[path]) || f != r.Application && held.Mode&07777 != 0700 {
+			return nil, errInventory
+		}
+	}
+	// Compare physical ancestors, including on case-insensitive volumes.
+	for _, f := range []*os.File{r.Parent, r.Profile, r.Application} {
+		for path := f.Name(); ; path = filepath.Dir(path) {
+			for _, src := range []*os.File{r.Profile, r.Application} {
+				if f != src && descriptor.Same(pins[path], pins[src.Name()]) {
+					return nil, errInventory
+				}
+			}
+			if path == "/" {
+				break
+			}
+		}
+	}
+	state := filepath.Join(r.Profile.Name(), "farol-state")
+	var st unix.Stat_t
+	id := r.Proof.Receipt.StateIdentity
+	if unix.Lstat(state, &st) != nil || !capacityParent(st, st) ||
+		strconv.FormatUint(uint64(st.Dev), 10) != id.Device || strconv.FormatUint(st.Ino, 10) != id.Inode {
+		return nil, errInventory
+	}
+	pins[state] = st
+	// A borrowed descriptor for another empty folder cannot authorize
+	// excluding it from the saved profile.
+	marker := filepath.Join(state, "secure-mcp-connector", "computer-authority", "execution-fence-mutation.lock")
+	if r.Mutation.Name() != marker {
+		return nil, errInventory
+	}
+	info, err := descriptor.Stat(int(r.Mutation.Fd()))
+	if err != nil || !capacityParent(info, info) {
+		return nil, errInventory
+	}
+	pins[marker] = info
+	return pins, nil
+}
+
+func (p roots) check(ctx context.Context, r Request) error {
+	if ctx == nil || ctx.Err() != nil {
+		return errInventory
+	}
+	for name, initial := range p {
+		var current unix.Stat_t
+		if unix.Lstat(name, &current) != nil || !sameDirectory(initial, current) {
+			return errInventory
+		}
+	}
+	var mutation unix.Stat_t
+	if unix.Lstat(r.Mutation.Name(), &mutation) != nil || !stableInventory(mutation, p[r.Mutation.Name()]) {
+		return errInventory
+	}
+	for _, f := range []*os.File{r.Application, r.Profile, r.Parent, r.Mutation} {
+		held, err := descriptor.Stat(int(f.Fd()))
+		if err != nil || !sameDirectory(held, p[f.Name()]) {
+			return errInventory
+		}
+	}
+	return ctx.Err()
+}
+
+func (p roots) observe(ctx context.Context, r Request) error {
+	if err := p.check(ctx, r); err != nil {
+		return err
+	}
+	closure, err := r.Observe(ctx)
+	if err != nil || !closure.Confirms(r.Proof) {
+		return errors.Join(errInventory, err)
+	}
+	return p.check(ctx, r)
+}
+
+// Capture creates an independently measured application/profile pair. The
+// record is written last. Its presence alone never qualifies a partial tree.
+func Capture(ctx context.Context, r Request) (pair *Pair, err error) {
+	if ctx == nil || ctx.Err() != nil || r.Proof.Desktop.PID == int64(os.Getpid()) {
+		return nil, errInventory
+	}
+	if _, err = receipt(r.Source, r.Proof, r.Source.Digest); err != nil {
+		return nil, err
+	}
+	pins, err := pinRoots(r)
+	if err != nil {
+		return nil, err
+	}
+	if err = pins.observe(ctx, r); err != nil {
+		return nil, err
+	}
+	var limits budget
+	app := sourceTree{root: r.Application, path: r.Application.Name()}
+	profile := sourceTree{root: r.Profile, path: r.Profile.Name(), mutation: r.Mutation}
+	if app.entries, err = inventory(ctx, app.root, app.path, &limits); err != nil {
+		return nil, err
+	}
+	if profile.entries, err = inventory(ctx, profile.root, profile.path, &limits); err != nil {
+		return nil, err
+	}
+	if _, err = profile.transient(); err != nil {
+		return nil, err
+	}
+	if err = preflightSpace(r.Parent, pins[r.Parent.Name()], limits); err != nil {
+		return nil, err
+	}
+	if err = (tree.Measurer{}).Measure(ctx, app.path, r.Source.Digest); err != nil {
+		return nil, err
+	}
+	if err = pins.observe(ctx, r); err != nil {
+		return nil, err
+	}
+	name, err := descriptor.Name("farol-closed-pair-", 16, "")
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Join(r.Parent.Name(), name)
+	if len(root) > inventoryPathBytes {
+		return nil, errInventory
+	}
+	check := func() error { return pins.check(ctx, r) }
+	fd := int(r.Parent.Fd())
+	// The wrapper has an unpredictable name already. Report that name on
+	// every later failure, including a failed first open.
+	if err = check(); err != nil {
+		return nil, err
+	}
+	if err = unix.Mkdirat(fd, name, 0700); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			pair = nil
+			err = &Partial{Root: root, cause: err}
+		}
+	}()
+	wrapper, err := openDirectory(r.Parent, name, root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, wrapper.Close()) }()
+	initial, err := descriptor.Stat(int(wrapper.Fd()))
+	if err != nil || !capacityParent(initial, initial) {
+		return nil, errInventory
+	}
+	guard := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		current, ok := descriptor.Named(fd, name, int(wrapper.Fd()))
+		if !ok || !capacityParent(current, initial) {
+			return errInventory
+		}
+		var named unix.Stat_t
+		if unix.Lstat(root, &named) != nil || !capacityParent(named, initial) {
+			return errInventory
+		}
+		return nil
+	}
+	s := &savedPair{request: r, pins: pins, root: root}
+	for _, part := range []struct {
+		name string
+		src  sourceTree
+		dest *savedTree
+	}{
+		{appName, app, &s.app}, {profileName, profile, &s.profile},
+	} {
+		if err = pins.observe(ctx, r); err != nil {
+			return nil, err
+		}
+		out := destination{ctx: ctx, parent: wrapper, name: part.name, guard: guard}
+		digest, e := part.src.transfer(ctx, &out)
+		if e != nil {
+			return nil, e
+		}
+		*part.dest = savedTree{name: part.name, entries: out.saved, digest: digest}
+		if part.name == profileName {
+			s.settings = out.settings
+		}
+	}
+	if err = pins.observe(ctx, r); err != nil {
+		return nil, err
+	}
+	raw, err := receipt(r.Source, r.Proof, s.profile.digest)
+	if err != nil {
+		return nil, err
+	}
+	item := entry{stat: unix.Stat_t{Mode: unix.S_IFREG | 0600, Nlink: 1, Size: int64(len(raw))}}
+	s.record, s.sum, err = writeFile(ctx, int(wrapper.Fd()), receiptName, item, guard, func(w io.Writer) ([32]byte, error) {
+		_, e := w.Write(raw)
+		return sha256.Sum256(raw), e
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = errors.Join(wrapper.Sync(), r.Parent.Sync(), guard()); err != nil {
+		return nil, err
+	}
+	if s.identity, err = descriptor.Stat(int(wrapper.Fd())); err != nil {
+		return nil, err
+	}
+	if err = s.verify(ctx, []sourceTree{app, profile}); err != nil {
+		return nil, err
+	}
+	return &Pair{state: s}, nil
+}
+
+func openDirectory(parent *os.File, name, path string) (*os.File, error) {
+	if !validWriteName(name) {
+		return nil, errInventory
+	}
+	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, errInventory
+	}
+	return os.NewFile(uintptr(fd), path), nil
+}

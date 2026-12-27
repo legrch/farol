@@ -18,37 +18,7 @@ import (
 // fingerprint measures only the files admitted by preflight. A final fresh
 // listing also detects an earlier sibling changing while a later file is read.
 func fingerprint(ctx context.Context, root *os.File, path string, expected []entry) (string, error) {
-	d := newDigest()
-	index := 0
-	buf := make([]byte, 1<<20)
-	seen, err := walkInventory(ctx, root, path, &budget{}, func(chain []inventoryFrame, item entry) error {
-		if index >= len(expected) || !sameEntry(expected[index], item) {
-			return errInventory
-		}
-		index++
-		mode := uint32(item.stat.Mode)
-		switch mode & unix.S_IFMT {
-		case unix.S_IFDIR:
-			return d.directory(item.path, mode)
-		case unix.S_IFLNK:
-			return d.link(item.path, mode, item.link)
-		case unix.S_IFREG:
-			sum, err := readFile(ctx, chain, item, buf, nil)
-			if err != nil {
-				return err
-			}
-			return d.file(item.path, mode, sum)
-		}
-		return errInventory
-	})
-	if err != nil || !sameInventory(expected, seen) {
-		return "", errors.Join(errInventory, err)
-	}
-	final, err := inventory(ctx, root, path, &budget{})
-	if err != nil || !sameInventory(expected, final) || ctx.Err() != nil {
-		return "", errors.Join(errInventory, err, ctx.Err())
-	}
-	return d.finish(), nil
+	return sourceTree{root: root, path: path, entries: expected}.transfer(ctx, nil)
 }
 
 // readFile streams a regular file through the observed parent. Both the

@@ -1,0 +1,169 @@
+//go:build darwin || linux
+
+package preservation
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync/atomic"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
+	"github.com/legrch/farol/pkg/descriptor"
+)
+
+// Pair is a borrowed, single-owner verifier. A failed observation revokes
+// all copies. Paths and digests are retained only for reporting.
+type Pair struct{ state *savedPair }
+
+type savedPair struct {
+	request          Request
+	pins             roots
+	root, settings   string
+	app, profile     savedTree
+	identity, record unix.Stat_t
+	sum              [32]byte
+	busy, refused    atomic.Bool
+}
+
+type savedTree struct {
+	name, digest string
+	entries      []entry
+}
+
+func (p *Pair) Root() string {
+	if p == nil || p.state == nil {
+		return ""
+	}
+	return p.state.root
+}
+func (p *Pair) ProfileDigest() string {
+	if p == nil || p.state == nil {
+		return ""
+	}
+	return p.state.profile.digest
+}
+func (p *Pair) SettingsSHA256() string {
+	if p == nil || p.state == nil {
+		return ""
+	}
+	return p.state.settings
+}
+
+// Verify permits subsequent staging in the live profile. The original roots,
+// closed predecessor, immutable pair and receipt still have to match.
+func (p *Pair) Verify(ctx context.Context) error {
+	if p == nil || p.state == nil {
+		return errInventory
+	}
+	s := p.state
+	if s.refused.Load() || !s.busy.CompareAndSwap(false, true) {
+		s.refused.Store(true)
+		return errInventory
+	}
+	defer s.busy.Store(false)
+	if err := s.verify(ctx, nil); err != nil || s.refused.Load() {
+		s.refused.Store(true)
+		return errors.Join(errInventory, err)
+	}
+	return nil
+}
+
+func (s *savedPair) verify(ctx context.Context, original []sourceTree) (err error) {
+	r := s.request
+	if err = s.pins.observe(ctx, r); err != nil {
+		return err
+	}
+	wrapper, err := openDirectory(r.Parent, filepath.Base(s.root), s.root)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, wrapper.Close()) }()
+	check := func() error {
+		if err := s.pins.check(ctx, r); err != nil {
+			return err
+		}
+		held, ok := descriptor.Named(int(r.Parent.Fd()), filepath.Base(s.root), int(wrapper.Fd()))
+		if !ok || !stableInventory(held, s.identity) {
+			return errInventory
+		}
+		frame := inventoryFrame{file: wrapper, parent: int(r.Parent.Fd()), name: filepath.Base(s.root), stat: s.identity, stable: true}
+		sum, err := readFile(ctx, []inventoryFrame{frame}, entry{path: receiptName, stat: s.record}, make([]byte, 4096), nil)
+		if err != nil || sum != s.sum {
+			return errors.Join(errInventory, err)
+		}
+		return nil
+	}
+	if err = check(); err != nil {
+		return err
+	}
+	// Do not seal extra entries that appeared before the wrapper's final stat.
+	names, err := wrapper.Readdirnames(4)
+	slices.Sort(names)
+	if err != nil || !slices.Equal(names, []string{appName, receiptName, profileName}) {
+		return errInventory
+	}
+	saved := []savedTree{s.app, s.profile}
+	for i, part := range saved {
+		path := filepath.Join(s.root, part.name)
+		if err := s.verifyTree(ctx, wrapper, part, path); err != nil {
+			return err
+		}
+		if original != nil {
+			got, err := original[i].transfer(ctx, nil)
+			if err != nil || got != part.digest {
+				return errors.Join(errInventory, err)
+			}
+		}
+	}
+	if original != nil {
+		if err = (tree.Measurer{}).Measure(ctx, r.Application.Name(), r.Source.Digest); err != nil {
+			return err
+		}
+	}
+	if err = s.pins.observe(ctx, r); err != nil {
+		return err
+	}
+	// The observation callback may have taken time. Compare all names again
+	// after it, including earlier siblings in both saved trees.
+	var liveBudget, savedBudget budget
+	for _, src := range original {
+		list, err := inventory(ctx, src.root, src.path, &liveBudget)
+		if err != nil || !sameInventory(src.entries, list) {
+			return errors.Join(errInventory, err)
+		}
+	}
+	for _, part := range saved {
+		path := filepath.Join(s.root, part.name)
+		f, err := openDirectory(wrapper, part.name, path)
+		if err != nil {
+			return err
+		}
+		list, err := inventory(ctx, f, path, &savedBudget)
+		err = errors.Join(err, f.Close())
+		if err != nil || !sameInventory(part.entries, list) {
+			return errors.Join(errInventory, err)
+		}
+	}
+	return check()
+}
+
+func (s *savedPair) verifyTree(ctx context.Context, wrapper *os.File, part savedTree, path string) (err error) {
+	f, err := openDirectory(wrapper, part.name, path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	got, err := fingerprint(ctx, f, path, part.entries)
+	if err != nil || got != part.digest {
+		return errors.Join(errInventory, err)
+	}
+	if part.name == appName {
+		return tree.Held(ctx, wrapper, f, appName, s.request.Source.Digest, func(int, string, uint64) error { return nil })
+	}
+	return nil
+}
