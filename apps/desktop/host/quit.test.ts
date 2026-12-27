@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import fs, { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -342,6 +342,40 @@ describe("quit assembly", () => {
       panel.stages.indexOf("preparation-end"),
     );
     expect(panel.stages).toContain("update-preparation-begin");
+  });
+
+  it("gives a committed marker removal priority over a late Force Quit", async () => {
+    const f = await fixture();
+    const unlink = fs.unlink.bind(fs);
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let removing = false;
+    const block = vi.spyOn(fs, "unlink").mockImplementation(async (name) => {
+      if (name === runMarkerPath(f.ports.statePaths().state)) {
+        removing = true;
+        await wait;
+      }
+      return unlink(name);
+    });
+    try {
+      assembleQuit(f.ports);
+      f.quit();
+      await vi.waitFor(() => expect(removing).toBe(true));
+      panel.force!();
+      release();
+      await ended(f.log);
+      expect(f.log).toContain("announce");
+      expect(f.log).toContain("drained-exit");
+      expect(await f.marked()).toBe(false);
+      expect(await f.companion()).toMatchObject({
+        marker: f.ports.runWitness.marker,
+      });
+    } finally {
+      release();
+      block.mockRestore();
+    }
   });
 
   it("writes nothing more once Force Quit is pressed during the record step", async () => {

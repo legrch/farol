@@ -184,7 +184,9 @@ export function assembleQuit(ports: QuitPorts): void {
     terminal: quitTerminal,
   });
   const quitProgress = createQuitProgressWindow({
-    onForce: forceQuit,
+    onForce: () => {
+      if (quitRecordGate.claimForce()) forceQuit();
+    },
     visible: () => windowMode !== "hidden",
     ...(windowMode === "secondary-visible"
       ? {
@@ -238,8 +240,17 @@ export function assembleQuit(ports: QuitPorts): void {
       setQuitDrained: drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
       removeMarker: () =>
-        removeRunMarker(statePaths().state, process.pid, ports.runWitness, () =>
-          quitTerminal.started(),
+        removeRunMarker(
+          statePaths().state,
+          process.pid,
+          ports.runWitness,
+          () => {
+            // No asynchronous gap between this claim and submitting unlink.
+            if (quitTerminal.started() || !quitRecordGate.claimRemoval())
+              return false;
+            quitProgress.dispose();
+            return true;
+          },
         ),
       quitTrace: trace,
     }),
@@ -249,7 +260,7 @@ export function assembleQuit(ports: QuitPorts): void {
     quit: () => {
       try {
         // app.exit skips will-quit; release the owned tray explicitly. The
-        // progress window is destroyed by the terminal exit itself.
+        // terminal exit also destroys any remaining progress window.
         ports.disposeMenuBar();
       } finally {
         quitExiting = true;

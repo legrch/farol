@@ -448,7 +448,7 @@ describe("offline quit evidence", () => {
       ok: true,
       receipt: { schema: 1, at: AT, ...RECEIPT },
     });
-    expect(await removeRunMarker(root, 42, witness, () => false)).toEqual({
+    expect(await removeRunMarker(root, 42, witness, () => true)).toEqual({
       removed: true,
     });
     expect((await fs.readdir(root)).sort()).toEqual([
@@ -491,9 +491,9 @@ describe("offline quit evidence", () => {
     const root = await stateRoot();
     const { witness } = await writeOwnedRunMarker(root, started);
     await writeQuitReceipt(root, RECEIPT, AT, witness);
-    expect((await removeRunMarker(root, 42, witness, () => true)).removed).toBe(
-      false,
-    );
+    expect(
+      (await removeRunMarker(root, 42, witness, () => false)).removed,
+    ).toBe(false);
     expect(await fs.readFile(path.join(root, "running.json"), "utf8")).toBe(
       witness.marker,
     );

@@ -3,8 +3,10 @@ package handoff
 import (
 	"bytes"
 	"encoding/json"
+	"time"
 
 	kerneldigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
 // parseClosedReceipt decodes the companion to a clean shutdown receipt. It
@@ -38,7 +40,12 @@ func parseClosedReceipt(data []byte) (Expected, Identity, error) {
 	var pid int
 	var start string
 	if json.Unmarshal(m["pid"], &pid) != nil || pid < 2 || pid > 2147483647 ||
-		json.Unmarshal(m["processStart"], &start) != nil || !validText(start, 128) {
+		json.Unmarshal(m["processStart"], &start) != nil || !validText(start, 128) || !lease.ValidStart(start) {
+		return invalid()
+	}
+	const layout = "Mon Jan _2 15:04:05 2006"
+	when, err := time.Parse(layout, start)
+	if err != nil || when.Format(layout) != start {
 		return invalid()
 	}
 	at, err := liveMarker([]byte(marker), pid, start)

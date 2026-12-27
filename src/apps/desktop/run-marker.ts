@@ -566,7 +566,7 @@ export async function removeRunMarker(
   stateRoot: string,
   pid: number,
   witness?: RunWitness,
-  forced?: () => boolean,
+  permitRemoval?: () => boolean,
 ): Promise<RunMarkerRemoval> {
   const target = runMarkerPath(stateRoot);
   const current = await readRunMarker(stateRoot);
@@ -577,7 +577,8 @@ export async function removeRunMarker(
   if (current.marker.pid !== pid)
     return { removed: false, reason: "OTHER_PID" };
   if (witness) await requireRunMarker(stateRoot, witness);
-  if (forced?.()) return { removed: false, reason: "UNSAFE" };
+  if (permitRemoval && !permitRemoval())
+    return { removed: false, reason: "UNSAFE" };
   try {
     await fs.unlink(target);
   } catch (error) {

@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseClosedReceipt(t *testing.T) {
-	marker := "{\"schema\":1,\"pid\":42,\"startedAt\":\"2026-10-18T00:00:00.000Z\",\"bootTime\":null,\"processStart\":\"birth\"}\n"
+	marker := "{\"schema\":1,\"pid\":42,\"startedAt\":\"2026-10-18T00:00:00.000Z\",\"bootTime\":null,\"processStart\":\"Sun Oct 18 00:00:00 2026\"}\n"
 	digest := strings.Repeat("a", 64)
 	makeRecord := func(m string) string {
 		encoded, _ := json.Marshal(m)
@@ -16,7 +16,7 @@ func TestParseClosedReceipt(t *testing.T) {
 	}
 	valid := makeRecord(marker)
 	expected, quit, err := parseClosedReceipt([]byte(valid))
-	want := Expected{StateIdentity: Identity{"1", "2"}, PID: 42, ProcessStart: "birth", StartedAt: "2026-10-18T00:00:00.000Z", LastQuitSHA256: digest}
+	want := Expected{StateIdentity: Identity{"1", "2"}, PID: 42, ProcessStart: "Sun Oct 18 00:00:00 2026", StartedAt: "2026-10-18T00:00:00.000Z", LastQuitSHA256: digest}
 	if err != nil || expected != want || quit != (Identity{"3", "4"}) {
 		t.Fatalf("got %#v, %#v, %v", expected, quit, err)
 	}
@@ -38,8 +38,12 @@ func TestParseClosedReceipt(t *testing.T) {
 		"marker two newlines":   makeRecord(marker + "\n"),
 		"marker duplicate":      makeRecord(strings.Replace(marker, `"pid":42`, `"pid":42,"pid":42`, 1)),
 		"marker extra":          makeRecord(strings.Replace(marker, `"pid":42`, `"pid":42,"x":1`, 1)),
-		"marker absent start":   makeRecord(strings.Replace(marker, `,"processStart":"birth"`, "", 1)),
-		"marker empty start":    makeRecord(strings.Replace(marker, `"birth"`, `""`, 1)),
+		"marker absent start":   makeRecord(strings.Replace(marker, `,"processStart":"Sun Oct 18 00:00:00 2026"`, "", 1)),
+		"impossible date":       makeRecord(strings.Replace(marker, "Oct 18", "Oct 32", 1)),
+		"incorrect weekday":     makeRecord(strings.Replace(marker, "Sun Oct", "Mon Oct", 1)),
+		"symbolic start":        makeRecord(strings.Replace(marker, "Sun Oct 18 00:00:00 2026", "birth", 1)),
+		"blank start":           makeRecord(strings.Replace(marker, "Sun Oct 18 00:00:00 2026", "   ", 1)),
+		"marker empty start":    makeRecord(strings.Replace(marker, `"Sun Oct 18 00:00:00 2026"`, `""`, 1)),
 		"marker pid low":        makeRecord(strings.Replace(marker, `"pid":42`, `"pid":1`, 1)),
 		"marker pid high":       makeRecord(strings.Replace(marker, `"pid":42`, `"pid":2147483648`, 1)),
 		"marker timestamp":      makeRecord(strings.Replace(marker, `.000Z`, `Z`, 1)),
