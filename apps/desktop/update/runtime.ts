@@ -26,6 +26,7 @@ import {
   packageMatchesRelease,
   parseGithubReleaseManifest,
   parseRetainedGithubReleaseManifest,
+  replacementSourceBuild,
 } from "../../../src/modules/release/app/github-release";
 import type {
   GithubReleasePorts,
@@ -932,6 +933,10 @@ type SupervisedExecution = Readonly<{
 export async function observeSupervisedReadyUpdate(
   userData: string,
   expected: Readonly<{ recordSha256: string; buildId: string }>,
+  candidate?: Pick<
+    ReleaseManifest,
+    "buildId" | "archiveSha256" | "artifactSha256"
+  >,
 ): Promise<boolean> {
   try {
     Digest.parse(expected.recordSha256);
@@ -948,11 +953,10 @@ export async function observeSupervisedReadyUpdate(
       },
     );
     const ready = Retained.parse(raw);
-    const manifest = parseRetainedGithubReleaseManifest(ready);
     return readyMatches({
       digest,
       expectedDigest: expected.recordSha256,
-      manifestBuildId: manifest.ok ? manifest.value.buildId : null,
+      manifestBuildId: replacementSourceBuild(ready, candidate),
       expectedBuildId: expected.buildId,
       ready,
       root,

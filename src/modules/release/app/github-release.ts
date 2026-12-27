@@ -1,3 +1,4 @@
+import { localManifestRepeats } from "./candidate.ts";
 import {
   FAROL_BUNDLE_ID,
   GITHUB_RELEASE_PAGES,
@@ -260,6 +261,32 @@ export function parseRetainedGithubReleaseManifest(
   // Archive-only Ready records still require fresh local archive/package
   // verification before readiness, under the existing retained handle.
   return parsed;
+}
+
+/** The retained build and all comparisons must come from the same observation. */
+export function replacementSourceBuild(
+  record: RetainedReleaseRecord,
+  selected?: Pick<
+    ReleaseManifest,
+    "buildId" | "archiveSha256" | "artifactSha256"
+  >,
+): string | null {
+  const prior = parseRetainedGithubReleaseManifest(record);
+  if (!prior.ok) return null;
+  if (selected !== undefined) {
+    const { buildId, archiveSha256, artifactSha256 } = selected;
+    if (
+      ![buildId, archiveSha256, artifactSha256].every(
+        (field) => typeof field === "string" && SHA256.test(field),
+      ) ||
+      localManifestRepeats(
+        { buildId, archiveSha256, artifactSha256 },
+        prior.value,
+      )
+    )
+      return null;
+  }
+  return prior.value.buildId;
 }
 
 function validResponseUrl(

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { z } from "zod";
 import type { InstalledUpdateResourcesOrigin } from "./startup";
 
 // The pure refusals of who may run the update owner: a correlated relaunch's
@@ -52,6 +53,8 @@ export function supervisedControlRefused(input: {
   );
 }
 
+const archiveID = z.uuidv4().lowercase();
+
 /** True when a retained Ready record is exactly the one a supervisor must replace. */
 export function readyMatches(input: {
   digest: string | null;
@@ -69,6 +72,7 @@ export function readyMatches(input: {
   root: string;
 }): boolean {
   const { ready } = input;
+  const leaf = path.basename(ready.handle);
   return (
     input.digest === input.expectedDigest &&
     input.manifestBuildId !== null &&
@@ -78,8 +82,14 @@ export function readyMatches(input: {
     (ready.helper === undefined || ready.helper === null) &&
     ready.archiveReleased !== true &&
     ready.downloadId !== undefined &&
-    ready.handle.startsWith(
-      path.join(input.root, `download-${ready.downloadId}`) + path.sep,
-    )
+    leaf.endsWith(".zip") &&
+    archiveID.safeParse(leaf.slice(0, -4)).success &&
+    ready.handle ===
+      path.join(
+        input.root,
+        "download-" + ready.downloadId,
+        "github-updates",
+        leaf,
+      )
   );
 }

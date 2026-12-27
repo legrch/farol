@@ -33,9 +33,13 @@ vi.mock("../../apps/desktop/update/lease.ts", () => ({
   releasePromotionLease: ports.release,
   verifyPromotionLease: ports.lease,
 }));
-vi.mock("../../src/modules/release/infra/native/helper.ts", () => ({
-  installedFarolSlot: ports.slot,
-}));
+vi.mock(
+  "../../src/modules/release/infra/native/helper.ts",
+  async (original) => ({
+    ...(await original()),
+    installedFarolSlot: ports.slot,
+  }),
+);
 vi.mock("../../tooling/promotion-obligations.mjs", async (original) => ({
   ...(await original()),
   activationObligations: ports.obligations,
@@ -231,6 +235,7 @@ describe("supervised update composition (mocked lifecycle)", () => {
     expect(ports.ready).toHaveBeenCalledWith(
       path.join(root, "Library/Application Support/io.github.legrch.farol"),
       input.replaceReady,
+      input.manifest,
     );
     expect(selected.replaceReady).toEqual(input.replaceReady);
     expect(runtime.prepareLocal).toHaveBeenCalledExactlyOnceWith(
@@ -299,6 +304,179 @@ describe("supervised update composition (mocked lifecycle)", () => {
     });
     expect(predecessor.requestQuit).not.toHaveBeenCalled();
     expect(ports.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "buildId",
+    "artifactSha256",
+    "archiveSha256",
+    "all",
+    "none",
+    "wrong directory",
+    "wrong leaf",
+  ])(
+    "checks the original Ready before Quit with shared identities or handle mismatch (%s)",
+    async (same) => {
+      // Read the original record through the actual observer. Lifecycle, package
+      // execution and admission remain doubles on a disposable profile.
+      const { observeSupervisedReadyUpdate } = await vi.importActual(
+        "../../apps/desktop/update/runtime.ts",
+      );
+      ports.ready.mockImplementation(observeSupervisedReadyUpdate);
+      const manifest = { ...input.manifest };
+      for (const [field, digit] of [
+        ["buildId", "8"],
+        ["artifactSha256", "9"],
+      ]) {
+        if (same !== "all" && field !== same)
+          manifest[field] = digit.repeat(64);
+      }
+      const archive =
+        same === "all" || same === "archiveSha256"
+          ? await fs.readFile(input.archivePath)
+          : Buffer.from("original retained archive");
+      manifest.archiveSha256 = createHash("sha256")
+        .update(archive)
+        .digest("hex");
+      manifest.archiveSize = archive.length;
+      const directory = path.join(
+        root,
+        "Library/Application Support/io.github.legrch.farol/installed-updates",
+      );
+      const downloadId = "d".repeat(32);
+      const handle = path.join(
+        directory,
+        "download-" +
+          (same === "wrong directory" ? "5".repeat(32) : downloadId),
+        "github-updates",
+        same === "wrong leaf"
+          ? "original.zip"
+          : "3f0c4a52-8d1e-4b6f-9a37-5c2e71d80b94.zip",
+      );
+      await fs.mkdir(path.dirname(handle), { recursive: true, mode: 0o700 });
+      await fs.writeFile(handle, archive, { mode: 0o600 });
+      const bytes =
+        JSON.stringify({
+          schema: "farol.ready-update/1",
+          operation: null,
+          downloadId,
+          handle,
+          manifest,
+        }) + "\n";
+      const file = path.join(directory, "ready.json");
+      await fs.writeFile(file, bytes, { mode: 0o600 });
+      input.replaceReady = {
+        recordSha256: createHash("sha256").update(bytes).digest("hex"),
+        buildId: manifest.buildId,
+      };
+      expect(
+        await observeSupervisedReadyUpdate(
+          path.dirname(directory),
+          input.replaceReady,
+        ),
+      ).toBe(!same.startsWith("wrong "));
+      if (same === "none") {
+        runtime.snapshot.mockReturnValueOnce({
+          phase: "ready",
+          version: manifest.version,
+          blockedBy: null,
+        });
+        expect((await runSupervisedUpdate(input)).status).toBe(
+          "verified_closed",
+        );
+        expect(predecessor.requestQuit).toHaveBeenCalledOnce();
+        expect(runtime.prepareLocal).toHaveBeenCalledExactlyOnceWith(
+          manifest.buildId,
+        );
+        expect(runtime.restart).toHaveBeenCalledOnce();
+        return;
+      }
+      expect(await runSupervisedUpdate(input)).toMatchObject({
+        status: "blocked",
+        code: "UPDATE_ORIGINAL_READY_UNCONFIRMED",
+        predecessorClosed: false,
+        helper: null,
+      });
+      expect(predecessor.requestQuit).not.toHaveBeenCalled();
+      expect(ports.backup).not.toHaveBeenCalled();
+      expect(ports.create).not.toHaveBeenCalled();
+      expect(runtime.prepareLocal).not.toHaveBeenCalled();
+      expect(runtime.restart).not.toHaveBeenCalled();
+      expect(await fs.readFile(file, "utf8")).toBe(bytes);
+      expect(await fs.readFile(handle)).toEqual(archive);
+    },
+  );
+
+  it.each(["ready", "lease", "intent"])(
+    "stops before Quit when %s changes during the last package observation",
+    async (change) => {
+      input.replaceReady = {
+        recordSha256: "a".repeat(64),
+        buildId: "b".repeat(64),
+      };
+      ports.ready.mockResolvedValue(true);
+      const directory = path.join(
+        root,
+        "Library/Application Support/io.github.legrch.farol/installed-updates",
+      );
+      const file = path.join(directory, "download-pending.json");
+      resource.verify
+        .mockResolvedValueOnce(true)
+        .mockImplementationOnce(async () => {
+          if (change === "ready") ports.ready.mockResolvedValue(false);
+          if (change === "lease") ports.lease.mockResolvedValue(false);
+          if (change === "intent") {
+            await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+            await fs.writeFile(file, "a newer producer", { mode: 0o600 });
+          }
+          return true;
+        });
+      const result = await runSupervisedUpdate(input);
+      expect(result).toMatchObject({
+        status: "blocked",
+        predecessorClosed: false,
+        helper: null,
+        code: {
+          ready: "UPDATE_ORIGINAL_READY_UNCONFIRMED",
+          lease: "UPDATE_LEASE_CHANGED",
+          intent: "UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW",
+        }[change],
+      });
+      expect(ports.ready.mock.calls[0][1]).toEqual(input.replaceReady);
+      if (change === "ready") {
+        expect(ports.ready).toHaveBeenCalledTimes(2);
+        expect(ports.ready.mock.calls[1][1]).toEqual(input.replaceReady);
+      }
+      if (change === "intent")
+        expect(await fs.readFile(file, "utf8")).toBe("a newer producer");
+      expect(predecessor.requestQuit).not.toHaveBeenCalled();
+      expect(ports.backup).not.toHaveBeenCalled();
+      expect(ports.create).not.toHaveBeenCalled();
+      expect(ports.release).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("preserves a changed offer on confirmed Quit without starting a backup", async () => {
+    input.replaceReady = {
+      recordSha256: "a".repeat(64),
+      buildId: "b".repeat(64),
+    };
+    ports.ready.mockResolvedValue(true);
+    predecessor.requestQuit.mockImplementationOnce(async () => {
+      ports.ready.mockResolvedValue(false);
+    });
+    expect(await runSupervisedUpdate(input)).toMatchObject({
+      status: "blocked",
+      predecessorClosed: true,
+      helper: null,
+      code: "UPDATE_ORIGINAL_READY_UNCONFIRMED",
+    });
+    expect(predecessor.requestQuit).toHaveBeenCalledOnce();
+    expect(ports.ready).toHaveBeenCalledTimes(3);
+    expect(ports.ready.mock.calls[2][1]).toEqual(input.replaceReady);
+    expect(ports.backup).not.toHaveBeenCalled();
+    expect(ports.create).not.toHaveBeenCalled();
+    expect(ports.release).toHaveBeenCalledOnce();
   });
 
   it("preserves the closed pair before staging and observes the original terminal before slot success", async () => {

@@ -128,7 +128,7 @@ async function verifyArchive(file, manifest) {
   }
 }
 
-async function assertNoPendingUpdate(userData, slot, replaceReady) {
+async function assertNoPendingUpdate(userData, slot, replaceReady, manifest) {
   const root = path.join(userData, "installed-updates");
   try {
     const info = await fs.lstat(root);
@@ -172,7 +172,7 @@ async function assertNoPendingUpdate(userData, slot, replaceReady) {
   }
   if (replaceReady)
     requireValue(
-      await observeSupervisedReadyUpdate(userData, replaceReady),
+      await observeSupervisedReadyUpdate(userData, replaceReady, manifest),
       "UPDATE_ORIGINAL_READY_UNCONFIRMED",
     );
 }
@@ -332,7 +332,7 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
       "promotion",
     );
     requireValue(lease !== null, "UPDATE_PROMOTION_BUSY");
-    await assertNoPendingUpdate(userData, slot, input.replaceReady);
+    await assertNoPendingUpdate(userData, slot, input.replaceReady, manifest);
     const obligations = await activationObligations(userData);
     assertActivationDrained({
       ...obligations,
@@ -344,6 +344,13 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
     requireValue(await resources.verify(), "UPDATE_RESOURCES_CHANGED");
     publishSafely(report("prepared"));
     requireReporting();
+    // Package verification and the report can outlive the observed offer.
+    // Recheck the same selection immediately before requesting the only Quit.
+    const recheck = async () => {
+      requireValue(await verifyPromotionLease(lease), "UPDATE_LEASE_CHANGED");
+      await assertNoPendingUpdate(userData, slot, input.replaceReady, manifest);
+    };
+    await recheck();
     stage = "quit";
     quitAttempted = true;
     await predecessor.requestQuit();
@@ -351,6 +358,7 @@ export async function runSupervisedUpdate(raw, publish = () => {}) {
     quitConfirmed = true;
     stage = "preserve";
     assertActivationDrained(await activationObligations(userData));
+    await recheck();
     backup = await preserveClosedInstalledPair({
       destinationParent: input.recoveryParent,
       predecessor,
