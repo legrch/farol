@@ -780,6 +780,14 @@ identity, closed predecessor and lease. A stale acknowledgement receives no
 continuation. The fixture uses disposable claims and a simulated installation
 callback. It cannot qualify a packaged executable or a native update.
 
+An explicit first import must find no pending update or repair. The Go
+owner checks the held update and Applications directories under the profile
+and slot claims before preservation, again before cleanup, and under the
+delivery claim before importing. An existing offer, interrupted exchange
+or pending repair remains for its own recovery path. Ordinary startup
+reconciliation is unchanged. Replacing an existing ready update is outside
+this first-import command.
+
 The adapter requires the caller to record the exact private recovery location
 before spawning the child. A deadline can make the result unknown while that
 child is still running. The caller retains the target resources until

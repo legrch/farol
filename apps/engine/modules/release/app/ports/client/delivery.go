@@ -59,6 +59,9 @@ type OfflinePreservation interface {
 // the same lifetime claim used during recovery.
 type LocalUpdateOwner interface {
 	OfflineOwner
+	// CheckVacant refuses existing update or repair intents before a new
+	// import. Only their original recovery path may settle them.
+	CheckVacant(ctx context.Context, root, slot string) error
 	LocalSource(ctx context.Context, expected release.Build) (home, root, slot string, running selection.Running, err error)
 	LeaseIdentity(context.Context) (release.HelperIdentity, error)
 }

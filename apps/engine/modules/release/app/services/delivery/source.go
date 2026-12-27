@@ -24,6 +24,10 @@ type ImportResult struct {
 // Import is for the explicit closed-owner operation after startup recovery.
 // It neither replaces a prior ready update nor creates a network candidate.
 func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportResult, error) {
+	return s.importChecked(ctx, command, nil)
+}
+
+func (s *Service) importChecked(ctx context.Context, command ImportCommand, vacant func() bool) (*ImportResult, error) {
 	start := command.Start
 	m, ok := selection.ReadPublished(command.Manifest, s.Pin)
 	if !ok || command.Path == "" || start.Source == nil || start.Source.Digest == "" || start.Slot == "" || start.Source.Image.Slot != start.Slot || m.Channel != start.Running.Channel || !start.Running.Installed.Precedes(m) || s.Fresh == nil || s.Local == nil {
@@ -58,7 +62,7 @@ func (s *Service) Import(ctx context.Context, command ImportCommand) (*ImportRes
 		}
 		return !s.Records.Offered(start.Root) && ctx.Err() == nil && s.owner.Current(s.priorRoot())
 	}
-	if !admitted() {
+	if !admitted() || vacant != nil && (!vacant() || ctx.Err() != nil || !s.owner.Current(s.priorRoot())) {
 		return nil, unknown
 	}
 	got, err := s.acquire(ctx, DownloadCommand{local: true, Root: start.Root, Image: start.Source.Image}, m, "", func(folder string, archive download.Archive) (string, error) {

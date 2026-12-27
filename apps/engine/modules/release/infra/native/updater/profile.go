@@ -119,7 +119,7 @@ func (s *initiatorState) local(ctx context.Context, home, location string, bindi
 			if parents.SharedParent {
 				o.local.slotPath = "/Applications/Farol.app"
 			}
-			o.local.state = parents.State
+			o.local.state, o.local.update = parents.State, parents.Update
 			o.local.readers = s.readers(witness.computerID)
 			o.local.observation = newObservation(offline, until)
 			if err := s.exclude(active, o, home+"/Library/Application Support/io.github.legrch.farol/farol-state"); err != nil {
@@ -140,7 +140,7 @@ type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
 	readers                        handoff.WorkReaders
-	state, applications            *os.File
+	state, applications, update    *os.File
 	drain                          ComputerDrain
 	claim                          ProfileClaim
 	process                        *OwnedProcess

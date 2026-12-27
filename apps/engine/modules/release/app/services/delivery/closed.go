@@ -30,12 +30,12 @@ func (o Offline) Settle(ctx context.Context, cmd SettleCommand, session *updater
 	if !session.BeginInspection() {
 		return nil, unknown
 	}
-	return o.settleInspected(ctx, cmd, session)
+	return o.settleInspected(ctx, cmd, session, nil)
 }
 
 // settleInspected is shared with the one-shot owner that spent its route
 // before it made the first physical observation of the installed source.
-func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session *updater.ClosedCommand) (*SettleResult, error) {
+func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session *updater.ClosedCommand, vacant func() bool) (*SettleResult, error) {
 	unknown := delivery.Uncertain(settled.Unavailable)
 	admitted := false
 	defer func() {
@@ -105,6 +105,9 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 		}
 		return o.Owner.ObserveOffline(ctx, release.HelperSelfIdentity{})
 	}
+	if vacant != nil && (!vacant() || !current()) {
+		return nil, unknown
+	}
 	first, err := observe()
 	if err != nil {
 		return nil, err
@@ -130,6 +133,9 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	}
 	held.PreviousWriterGone = true
 	held.PreviousHelperGone = true
+	if vacant != nil && (prior.pending != "" || prior.ready.Digest != "" || prior.back != "" || !vacant() || !current()) {
+		return nil, unknown
+	}
 	if !session.MaySettleLocally(held) || !last.Confirms(first) {
 		return nil, unknown
 	}
@@ -139,7 +145,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	if err := o.Backup.Preserve(ctx, cmd.Root, cmd.Slot, build, first); err != nil {
 		return nil, errors.Join(unknown, err)
 	}
-	if !current() {
+	if !current() || vacant != nil && !vacant() {
 		return nil, unknown
 	}
 	fresh, err := observe()
@@ -153,7 +159,7 @@ func (o Offline) settleInspected(ctx context.Context, cmd SettleCommand, session
 	if err != nil || again != prior || !current() {
 		return nil, unknown
 	}
-	got, err := s.settleOwned(ctx, cmd, &prior)
+	got, err := s.settleOwned(ctx, cmd, &prior, vacant)
 	if err != nil {
 		return nil, err
 	}

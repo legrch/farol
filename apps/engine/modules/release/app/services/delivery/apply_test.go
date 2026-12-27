@@ -34,6 +34,7 @@ const (
 type applyHost struct {
 	*offlineHost
 	beforeSaved               func() error
+	onInventory               func()
 	recoveryID, profileDigest string
 	inventoryChanged          bool
 }
@@ -42,7 +43,17 @@ func (h applyHost) RecoveryID() string    { return h.recoveryID }
 func (h applyHost) ProfileDigest() string { return h.profileDigest }
 
 func (h applyHost) CheckInventory(context.Context) error {
+	if h.onInventory != nil {
+		h.onInventory()
+	}
 	if h.inventoryChanged {
+		return errDisk
+	}
+	return nil
+}
+
+func (h applyHost) CheckVacant(ctx context.Context, r, slot string) error {
+	if !h.held || ctx.Err() != nil || r != root || slot != userSlot || h.pending != nil {
 		return errDisk
 	}
 	return nil
@@ -213,7 +224,7 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "prior intent", "intent during backup", "intent before import", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
 			if fault == "missing measurement" || fault == "different measurement" || fault == "backup changed" {
@@ -234,7 +245,15 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			var captured release.HelperRequest
 			savedChecks := 0
 			host := &applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest}
+			prior := abandoned().pending
+			conflict := func() { h.pending = prior }
 			switch fault {
+			case "prior intent":
+				conflict()
+			case "intent during backup":
+				h.onSave = conflict
+			case "intent before import":
+				host.onInventory = conflict
 			case "inventory before import":
 				host.inventoryChanged = true
 			case "missing recovery":
@@ -298,6 +317,18 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				var failure *d.Failure
 				calls, checks := 1, 1
 				switch fault {
+				case "prior intent", "intent during backup", "intent before import":
+					saves, cleanups := 1, 0
+					if fault == "prior intent" {
+						saves = 0
+					}
+					if fault == "intent before import" {
+						cleanups = 1
+					}
+					if h.claims == 0 || h.held || h.releases != h.claims || h.saves != saves || h.cleaned != cleanups || h.pending != prior || len(h.steps) != 0 || len(h.update.steps) != 0 || r.ready != nil {
+						t.Fatalf("conflicting intent: claims %d/%d, saves %d, cleanups %d, pending %+v, steps %v / %v", h.claims, h.releases, h.saves, h.cleaned, h.pending, h.steps, h.update.steps)
+					}
+					calls, checks = 0, 0
 				case "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed":
 					if h.saves != 1 || h.verified != 1 || slices.Contains(h.steps, "local") || r.ready != nil {
 						t.Fatal("invalid recovery evidence reached import", h.steps)
@@ -350,11 +381,12 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				}
 			}
 			steps, writes, calls := len(h.steps), len(h.update.steps), transfer.calls
+			saves, cleanups := h.saves, h.cleaned
 			cmd.Session = &copy
 			if again, err := flow.Apply(t.Context(), cmd); err == nil || again != nil {
 				t.Fatalf("replay = %+v, %v", again, err)
 			}
-			if len(h.steps) != steps || len(h.update.steps) != writes || transfer.calls != calls {
+			if len(h.steps) != steps || len(h.update.steps) != writes || transfer.calls != calls || h.saves != saves || h.cleaned != cleanups {
 				t.Fatal("replay made an effect")
 			}
 		})

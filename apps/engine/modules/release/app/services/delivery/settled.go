@@ -116,12 +116,12 @@ func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleRes
 		return nil, err
 	}
 	defer leave()
-	return s.settleOwned(ctx, command, nil)
+	return s.settleOwned(ctx, command, nil, nil)
 }
 
 // Both startup and an explicit offline command enter once, retaining the
 // same delivery claim from their first observation through recovery.
-func (s *Service) settleOwned(ctx context.Context, command SettleCommand, prior *previous) (*SettleResult, error) {
+func (s *Service) settleOwned(ctx context.Context, command SettleCommand, prior *previous, vacant func() bool) (*SettleResult, error) {
 	marker, damaged := s.Updates.Marker(command.Root)
 	if prior != nil {
 		if damaged != nil {
@@ -132,6 +132,11 @@ func (s *Service) settleOwned(ctx context.Context, command SettleCommand, prior 
 		if err := s.confirmPrevious(ctx, &start{SettleCommand: command}, *prior); err != nil {
 			return nil, err
 		}
+	}
+	// The explicit first import must still be vacant after the blocking
+	// observations above. Startup recovery keeps its existing authority.
+	if vacant != nil && (marker != nil || !vacant() || ctx.Err() != nil || !s.owner.Current(s.priorRoot())) {
+		return nil, delivery.Uncertain(settled.Unavailable)
 	}
 	// Once: what this start could not remove stays an objection to the end of it.
 	if s.cleanup == nil {

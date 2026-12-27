@@ -82,7 +82,10 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 		location = "legacy"
 	}
 	start := SettleCommand{Root: root, Slot: slot, Running: running, Source: &Source{Digest: cmd.Source.Digest, Image: image}}
-	state, err := o.settleInspected(ctx, start, session)
+	// A first import may not retire an existing offer or consume another
+	// operation's recovery marker just to obtain an idle state.
+	vacant := func() bool { return owner.CheckVacant(ctx, root, slot) == nil }
+	state, err := o.settleInspected(ctx, start, session, vacant)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +112,7 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	if err := backup.CheckInventory(ctx); err != nil || !samePair() || ctx.Err() != nil {
 		return nil, errors.Join(unknown, err)
 	}
-	offer, err := s.Import(ctx, ImportCommand{Start: start, Path: cmd.Path, Manifest: raw})
+	offer, err := s.importChecked(ctx, ImportCommand{Start: start, Path: cmd.Path, Manifest: raw}, vacant)
 	if err != nil {
 		return nil, err
 	}
