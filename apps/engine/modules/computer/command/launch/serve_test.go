@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -80,8 +83,22 @@ func run(s *spy, descriptor int, args ...string) (int, string) {
 	return code, diagnostics.String()
 }
 
-func native(extra ...string) []string {
-	return append([]string{"--profile=p", "--profile-root=/root", "--profile-device=7", "--profile-inode=9"}, extra...)
+// native is a start over a new private state directory, and that directory.
+func native(t *testing.T, extra ...string) ([]string, string) {
+	t.Helper()
+	state, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = os.Chmod(state, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append([]string{"--state-directory=" + state}, extra...), state
+}
+
+func arguments(t *testing.T, extra ...string) []string {
+	args, _ := native(t, extra...)
+	return args
 }
 
 func TestNewNamesTheCommandAndAsksOnlyForDescriptorThree(t *testing.T) {
@@ -92,7 +109,7 @@ func TestNewNamesTheCommandAndAsksOnlyForDescriptorThree(t *testing.T) {
 	}
 	var diagnostics bytes.Buffer
 	for _, fd := range []string{"1", "2", "4"} {
-		if code := command.Run(native("--shell-support-fd="+fd), &stream{}, &stream{}, &diagnostics); code != 2 || diagnostics.Len() != 0 || s.serves != 0 {
+		if code := command.Run(arguments(t, "--shell-support-fd="+fd), &stream{}, &stream{}, &diagnostics); code != 2 || diagnostics.Len() != 0 || s.serves != 0 {
 			t.Fatal(fd, code, diagnostics.String())
 		}
 	}
@@ -101,7 +118,7 @@ func TestNewNamesTheCommandAndAsksOnlyForDescriptorThree(t *testing.T) {
 	}
 }
 
-func TestServeWithoutARootHasNoLaunch(t *testing.T) {
+func TestServeWithoutAStateDirectoryHasNoLaunch(t *testing.T) {
 	s := &spy{read: &readSelection{}}
 	in, out := &stream{"in"}, &stream{"out"}
 	var diagnostics bytes.Buffer
@@ -115,73 +132,141 @@ func TestServeWithoutARootHasNoLaunch(t *testing.T) {
 	}
 }
 
-func TestServeCarriesEveryFlagIntoTheLaunch(t *testing.T) {
+// The launch is what the flags say over the profile the engine opened.
+func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	s := &spy{read: &readSelection{valid: true}}
-	code, diagnostics := run(s, shellDescriptor, native(
-		"--owner=o", "--computer=c", "--home=/home", "--store-mode=open", "--startup-mode=normal",
-		"--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed", "--settings-mutations",
-		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp", "--state-directory=/state/farol")...)
-	want := testLaunch{Profile: profile.Binding{ProfileID: "p", Root: "/root", Device: 7, Inode: 9}, OwnerID: "o", ComputerID: "c", Home: "/home",
-		StoreMode: "open", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: "/state/farol"}
-	if code != 0 || diagnostics != "" || s.launch == nil || *s.launch != want || s.profile != "p" || !s.native || s.decoded != nil {
+	args, state := native(t,
+		"--owner=o", "--computer=c", "--home=home", "--startup-mode=normal",
+		"--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed",
+		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp")
+	code, diagnostics := run(s, shellDescriptor, args...)
+	if code != 0 || diagnostics != "" || s.launch == nil {
 		t.Fatalf("%d %q %+v", code, diagnostics, s.launch)
+	}
+	opened, err := profile.OpenExisting(state, "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: "c", Home: "home",
+		StoreMode: "create", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: state}
+	if *s.launch != want || s.profile != opened.Binding.ProfileID || !s.native || s.decoded != nil {
+		t.Fatalf("%q %+v", s.profile, s.launch)
 	}
 	if s.host != (occurrences{"b", 2}) || s.temp != (occurrences{"/tmp", 1}) {
 		t.Fatal("read flags", s.host, s.temp)
 	}
 	s = &spy{}
-	if code, _ := run(s, shellDescriptor, native("--desktop-lifetime-fds=4,5")...); code != 0 || s.launch.DesktopLifetime != [2]int{4, 5} {
+	if code, _ := run(s, shellDescriptor, arguments(t, "--desktop-lifetime-fds=4,5")...); code != 0 || s.launch.DesktopLifetime != [2]int{4, 5} {
 		t.Fatalf("%d %+v", code, s.launch)
 	}
-	// Defaults stay what they are: an unset flag is not invented.
-	s = &spy{}
-	if code, _ := run(s, shellDescriptor, native()...); code != 0 || *s.launch != (testLaunch{Profile: want.Profile, StartupMode: "normal"}) {
-		t.Fatalf("%d %+v", code, s.launch)
+}
+
+// Without a named Computer the profile's own is taken, else a new one. A served
+// profile is only opened, and without a host no settings are written.
+func TestServeTakesTheRecordedComputer(t *testing.T) {
+	args, state := native(t)
+	first := &spy{}
+	if code, diagnostics := run(first, shellDescriptor, args...); code != 0 {
+		t.Fatal(code, diagnostics)
+	}
+	if first.launch.ComputerID == "" || first.launch.StoreMode != "create" || first.launch.SettingsMutations || profile.Recorded(state) != first.launch.ComputerID {
+		t.Fatalf("%+v", first.launch)
+	}
+	if err := os.WriteFile(filepath.Join(state, "go-core", "computer", "computer-access.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next := &spy{}
+	if code, diagnostics := run(next, shellDescriptor, args...); code != 0 {
+		t.Fatal(code, diagnostics)
+	}
+	if next.launch.ComputerID != first.launch.ComputerID || next.launch.StoreMode != "open" || next.profile != first.profile {
+		t.Fatalf("%+v", next.launch)
 	}
 }
 
 func TestServeReportsTheServerError(t *testing.T) {
 	s := &spy{serveErr: errors.New("PROFILE_BINDING_INVALID")}
-	if code, diagnostics := run(s, shellDescriptor, native()...); code != 1 || diagnostics != "farol backend: PROFILE_BINDING_INVALID\n" {
+	if code, diagnostics := run(s, shellDescriptor, arguments(t)...); code != 1 || diagnostics != "farol backend: PROFILE_BINDING_INVALID\n" {
 		t.Fatal(code, diagnostics)
 	}
 }
 
-// Every refusal ends before the server and before the descriptor is touched,
-// with the descriptor asked for.
+// A refused opening is said on the diagnostics and answers the peer's handshake
+// with its code; the server never starts.
+func TestServeAnswersTheHandshakeWithAnOpeningRefusal(t *testing.T) {
+	for code, arrange := range map[profile.Code]func(state string) error{
+		profile.Storage: func(state string) error { return os.Chmod(state, 0o755) },
+		profile.Newer: func(state string) error {
+			err := os.Mkdir(filepath.Join(state, "go-core"), 0o700)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(state, "go-core", "profile.json"), []byte(`{"schema":"farol-native-profile/3"}`), 0o600)
+			}
+			return err
+		},
+		profile.PathRefused: func(state string) error { return nil },
+	} {
+		args, state := native(t, "--shell-support-fd=3")
+		if code == profile.PathRefused {
+			args = append(args, "--home="+filepath.Join(state, "absent"))
+		}
+		if err := arrange(state); err != nil {
+			t.Fatal(err)
+		}
+		var hello, reply, diagnostics bytes.Buffer
+		if err := ipc.WriteFrame(&hello, []byte(`{"id":"desktop-call:1"}`)); err != nil {
+			t.Fatal(err)
+		}
+		s := &spy{}
+		status := serve(s.dependencies(), filled(t, "payload"), args, io.NopCloser(&hello), buffer{&reply}, &diagnostics)
+		answer, err := ipc.ReadFrame(&reply)
+		if status != 1 || s.serves != 0 || diagnostics.String() != "farol backend: "+string(code)+"\n" || err != nil ||
+			string(answer) != `{"jsonrpc":"2.0","id":"desktop-call:1","error":{"code":-32001,"message":"`+string(code)+`"}}` {
+			t.Errorf("%s: %d %q %q %v", code, status, diagnostics.String(), answer, err)
+		}
+	}
+}
+
+type buffer struct{ *bytes.Buffer }
+
+func (buffer) Close() error { return nil }
+
+// Every refusal ends before the server, before the profile is opened and before
+// the descriptor is touched, with the descriptor asked for.
 func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 	const readRefused = "CODEX_READ_LAUNCH_INVALID\n"
-	asked := func(extra ...string) []string { return native(append([]string{"--shell-support-fd=3"}, extra...)...) }
+	_, state := native(t)
+	asked := func(extra ...string) []string {
+		return append([]string{"--state-directory=" + state, "--shell-support-fd=3"}, extra...)
+	}
 	for name, c := range map[string]struct {
 		args        []string
 		readRefused bool
 		diagnostics string
 	}{
 		"parse":                   {args: asked("--unknown"), diagnostics: "flag provided but not defined: -unknown\n"},
+		"removed root":            {args: asked("--profile-root=/root"), diagnostics: "flag provided but not defined: -profile-root\n"},
+		"removed store mode":      {args: asked("--store-mode=open"), diagnostics: "flag provided but not defined: -store-mode\n"},
+		"removed mutations":       {args: asked("--settings-mutations"), diagnostics: "flag provided but not defined: -settings-mutations\n"},
 		"positional":              {args: asked("extra"), readRefused: true},
-		"no profile":              {args: []string{"--profile-root=/root", "--shell-support-fd=3"}, readRefused: true},
+		"nothing":                 {args: []string{"--shell-support-fd=3"}, readRefused: true},
+		"profile with a state":    {args: asked("--profile=p"), readRefused: true},
 		"startup mode":            {args: asked("--startup-mode=other"), readRefused: true},
 		"read before fresh":       {args: asked("--startup-mode=fresh"), readRefused: true, diagnostics: readRefused},
-		"read before identity":    {args: asked("--profile-device=01"), readRefused: true, diagnostics: readRefused},
-		"fresh without store":     {args: asked("--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k")},
-		"fresh without host":      {args: asked("--startup-mode=fresh", "--store-mode=open", "--child-launch=k")},
-		"fresh without child":     {args: asked("--startup-mode=fresh", "--store-mode=open", "--host-lifetime=h")},
-		"fresh with drain":        {args: asked("--startup-mode=fresh", "--store-mode=open", "--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed")},
-		"fresh without root":      {args: asked("--profile-root=", "--startup-mode=fresh", "--store-mode=open", "--host-lifetime=h", "--child-launch=k")},
-		"device":                  {args: asked("--profile-device=0")},
-		"padded device":           {args: asked("--profile-device=07")},
-		"inode":                   {args: asked("--profile-inode=+9")},
-		"rootless with the fd":    {args: []string{"--profile=p", "--shell-support-fd=3"}},
-		"rootless with mutations": {args: []string{"--profile=p", "--settings-mutations"}},
-		"rootless with a state":   {args: []string{"--profile=p", "--state-directory=/state"}},
-		"empty state":             {args: asked("--state-directory=")},
-		"relative state":          {args: asked("--state-directory=state")},
-		"unclean state":           {args: asked("--state-directory=/state/../state")},
-		"trailing slash state":    {args: asked("--state-directory=/state/")},
-		"control in state":        {args: asked("--state-directory=/st\nate")},
+		"fresh without host":      {args: asked("--startup-mode=fresh", "--child-launch=k")},
+		"fresh without child":     {args: asked("--startup-mode=fresh", "--host-lifetime=h")},
+		"fresh with drain":        {args: asked("--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed")},
+		"fresh without state":     {args: []string{"--profile=p", "--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k"}},
+		"profile with the fd":     {args: []string{"--profile=p", "--shell-support-fd=3"}},
+		"profile with an owner":   {args: []string{"--profile=p", "--owner=o"}},
+		"profile with a computer": {args: []string{"--profile=p", "--computer=c"}},
+		"profile with a lifetime": {args: []string{"--profile=p", "--desktop-lifetime-fds=4,5"}},
+		"empty state":             {args: []string{"--state-directory=", "--shell-support-fd=3"}},
+		"relative state":          {args: []string{"--state-directory=state", "--shell-support-fd=3"}},
+		"unclean state":           {args: []string{"--state-directory=/state/../state", "--shell-support-fd=3"}},
+		"trailing slash state":    {args: []string{"--state-directory=/state/", "--shell-support-fd=3"}},
+		"control in state":        {args: []string{"--state-directory=/st\nate", "--shell-support-fd=3"}},
 		"other lifetime fds":      {args: asked("--desktop-lifetime-fds=5,4")},
-		"rootless with lifetime":  {args: []string{"--profile=p", "--desktop-lifetime-fds=4,5"}},
-		"repeated state":          {args: asked("--state-directory=/state", "--state-directory=/state")},
+		"repeated state":          {args: asked("--state-directory=/state")},
 	} {
 		s := &spy{}
 		if c.readRefused {
@@ -199,6 +284,9 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 			continue
 		}
 		_ = syscall.Close(descriptor)
+	}
+	if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+		t.Fatal("a refused start opened the profile", entries, err)
 	}
 }
 

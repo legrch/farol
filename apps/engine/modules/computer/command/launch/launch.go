@@ -16,8 +16,9 @@ type Read interface {
 	Valid() bool
 }
 
-// Launch is supplied by the trusted desktop launcher. The explicit create mode
-// belongs only to known first provisioning; open never falls back to create.
+// Launch is supplied by the trusted desktop launcher, over the profile of its
+// state directory. The create mode belongs only to a profile no engine has
+// served; open never falls back to create.
 // Root qualification owns no approval or live membership. HOME is independent
 // from the physical profile and selects only the already trusted filesystem port.
 type Launch[R Read, S any] struct {
@@ -30,8 +31,9 @@ type Launch[R Read, S any] struct {
 	PreviousHostDrainConfirmed    bool
 	SettingsMutations             bool
 	CodexRead                     R
-	// StateDirectory is the one directory holding the live tasks and the update's
-	// promotion lease. Empty when the host did not name one.
+	// StateDirectory is the one directory holding the native profile, the live
+	// tasks and the update's promotion lease. serve always names one; a
+	// composition of its own may not.
 	StateDirectory string `json:",omitempty"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.

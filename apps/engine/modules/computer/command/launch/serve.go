@@ -5,11 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
+	"github.com/legrch/farol/pkg/server"
 	"github.com/legrch/netgex/command"
 )
 
@@ -29,15 +29,15 @@ type Flag[F any] interface {
 // Dependencies are what the command needs from its caller.
 type Dependencies[F any, P Flag[F], R Read, S any] struct {
 	// DecodeRead takes the two Codex read flags as one optional pair. native
-	// reports whether a profile root was selected. Its error text is the
+	// reports whether a state directory was named. Its error text is the
 	// diagnostic line.
 	DecodeRead func(host, temp F, native bool) (R, error)
 	// DecodeShell turns the inherited payload into the launch's Shell selection.
 	DecodeShell func(raw []byte, launch Launch[R, S]) (S, error)
 	// ShellLimit bounds the inherited Shell payload in bytes.
 	ShellLimit int64
-	// Serve serves one profile until it ends; launch is nil without a profile
-	// root.
+	// Serve serves one profile until it ends; launch is nil without a state
+	// directory.
 	Serve func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
 }
 
@@ -68,78 +68,117 @@ func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R,
 func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	id := flags.String("profile", "", "exact backend profile ID")
-	root := flags.String("profile-root", "", "selected existing physical private profile root")
-	device := flags.String("profile-device", "", "selected root device, canonical decimal")
-	inode := flags.String("profile-inode", "", "selected root inode, canonical decimal")
+	id := flags.String("profile", "", "exact backend profile ID of a start without a state directory")
 	owner := flags.String("owner", "", "trusted current owner identity")
-	computer := flags.String("computer", "", "trusted current Computer identity")
+	computer := flags.String("computer", "", "trusted current Computer identity; empty takes the recorded one, else a new one")
 	home := flags.String("home", "", "explicit independent selected HOME")
 	startupMode := flags.String("startup-mode", "normal", "normal runtime or fresh start")
-	storeMode := flags.String("store-mode", "", "known first create or existing open; no fallback")
-	settingsMutations := flags.Bool("settings-mutations", false, "qualified version 2 profile mutation storage; no migration")
 	hostLifetime := flags.String("host-lifetime", "", "trusted initiating host lifetime")
 	previousDrain := flags.Bool("previous-host-drain-confirmed", false, "trusted exact-profile previous host drain witness; never inferred from journal")
 	childLaunch := flags.String("child-launch", "", "exact child launch identity")
 	shellFD := flags.Int("shell-support-fd", 0, "optional inherited trusted Shell metadata descriptor; only 3 is supported")
 	lifetimeFDs := flags.String("desktop-lifetime-fds", "", "optional inherited lifetime pipes of the desktop launcher; only 4,5 is supported")
 	var state once
-	flags.Var(&state, "state-directory", "optional desktop state directory of the live tasks and the promotion lease")
+	flags.Var(&state, "state-directory", "private state directory, whose native profile this engine opens and makes")
 	var codexReadHost, codexReadTemp F
 	flags.Var(P(&codexReadHost), "codex-read-host", "optional trusted selected Codex host slot; requires codex-read-temp")
 	flags.Var(P(&codexReadTemp), "codex-read-temp", "exact canonical trusted temp parent for the optional Codex read selection")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *id == "" {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return 2
 	}
-	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) || (*lifetimeFDs != "" && (*lifetimeFDs != lifetimeDescriptors || *root == "")) {
+	// A state directory is what makes a start native, and it names the profile
+	// itself. Given at all, it is one absolute, clean path.
+	native := state.count != 0
+	if native && (state.count != 1 || *id != "" || !profile.ValidPath(state.value)) {
 		return 2
 	}
-	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp, *root != "")
+	if !native && (*id == "" || *owner != "" || *computer != "" || *home != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *shellFD != 0 || *lifetimeFDs != "") {
+		return 2
+	}
+	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) || (*lifetimeFDs != "" && *lifetimeFDs != lifetimeDescriptors) {
+		return 2
+	}
+	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp, native)
 	if err != nil {
 		fmt.Fprintln(diagnostics, err)
 		return 2
 	}
-	if *startupMode == "fresh" && (*root == "" || (*storeMode != "open" && *storeMode != "create") || *hostLifetime == "" || *childLaunch == "" || *previousDrain) {
+	if *startupMode == "fresh" && (!native || *hostLifetime == "" || *childLaunch == "" || *previousDrain) {
 		return 2
 	}
-	// Given at all, it is one absolute, clean path of a native launch.
-	if state.count != 0 && (state.count != 1 || *root == "" || !profile.ValidPath(state.value)) {
-		return 2
-	}
-	var launch *Launch[R, S]
-	if *root != "" {
-		dev, ok := identity(*device)
-		if !ok {
-			return 2
-		}
-		ino, ok := identity(*inode)
-		if !ok {
-			return 2
-		}
-		launch = &Launch[R, S]{Profile: profile.Binding{ProfileID: *id, Root: *root, Device: dev, Inode: ino}, OwnerID: *owner, ComputerID: *computer, Home: *home, StoreMode: *storeMode, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, SettingsMutations: *settingsMutations, CodexRead: codexRead, StateDirectory: state.value}
-		if *lifetimeFDs != "" {
-			launch.DesktopLifetime = [2]int{4, 5}
-		}
-	} else if *device != "" || *inode != "" || *owner != "" || *computer != "" || *home != "" || *storeMode != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *settingsMutations || *shellFD != 0 {
-		return 2
-	}
+	// The Shell payload is taken before the profile is opened, so that the
+	// launcher's write completes whatever the opening answers.
+	var payload []byte
 	if *shellFD == shellDescriptor {
-		selection, err := shell(dependencies, descriptor, *launch)
-		if err != nil {
+		if payload, err = shellPayload(descriptor, dependencies.ShellLimit); err != nil {
 			fmt.Fprintln(diagnostics, err)
 			return 2
 		}
-		launch.Shell = selection
 	}
 	// The desktop may be gone with both ends of its pipe. A reply or the
 	// diagnostic line then fails as a write and does not end the process before
 	// serve has saved and closed what it owns.
 	defer pipe.BrokenPipeIsAnError()()
+	var launch *Launch[R, S]
+	if native {
+		launch = &Launch[R, S]{OwnerID: *owner, ComputerID: *computer, Home: *home, StartupMode: *startupMode, HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain, CodexRead: codexRead, StateDirectory: state.value}
+		if *lifetimeFDs != "" {
+			launch.DesktopLifetime = [2]int{4, 5}
+		}
+		if err := open(launch); err != nil {
+			return refuse(err, in, out, diagnostics)
+		}
+		*id = launch.Profile.ProfileID
+	}
+	// A profile without mutation storage has no Shell; its payload is dropped.
+	if payload != nil && launch.SettingsMutations {
+		if launch.Shell, err = decodeShell(dependencies, payload, *launch); err != nil {
+			fmt.Fprintln(diagnostics, err)
+			return 2
+		}
+	}
+	// A HOME that is no path is refused with the launch's own checks.
+	if native && profile.ValidPath(launch.Home) {
+		if err := profile.Admit(launch.Profile, launch.Home); err != nil {
+			return refuse(err, in, out, diagnostics)
+		}
+	}
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1
 	}
 	return 0
+}
+
+// refuse says why the profile of this start cannot be served. The desktop shows
+// the reason its handshake is answered with.
+func refuse(reason error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
+	fmt.Fprintln(diagnostics, "farol backend:", reason)
+	_ = server.Refuse(in, out, reason.Error())
+	return 1
+}
+
+// open opens the profile of the launch's state directory, which takes the named
+// Computer, else the one it records, else a new one. Mutation storage is bound to
+// one host and one child of it, so a launch that names none writes no settings.
+func open[R Read, S any](launch *Launch[R, S]) error {
+	if launch.ComputerID == "" {
+		launch.ComputerID = profile.Recorded(launch.StateDirectory)
+	}
+	if launch.ComputerID == "" {
+		launch.ComputerID = profile.NewID()
+	}
+	opened, err := profile.Open(launch.StateDirectory, launch.ComputerID)
+	if err != nil {
+		return err
+	}
+	launch.Profile = opened.Binding
+	launch.StoreMode = "open"
+	if opened.Create {
+		launch.StoreMode = "create"
+	}
+	launch.SettingsMutations = opened.Mutations && launch.HostLifetimeID != ""
+	return nil
 }
 
 // once is a path flag that knows how often it was given, so that a repeated or
@@ -154,10 +193,4 @@ func (o *once) String() string { return o.value }
 func (o *once) Set(value string) error {
 	o.value, o.count = value, o.count+1
 	return nil
-}
-
-// identity reads a root identity: a canonical, non-zero, unsigned decimal.
-func identity(value string) (uint64, bool) {
-	number, err := strconv.ParseUint(value, 10, 64)
-	return number, err == nil && strconv.FormatUint(number, 10) == value && number != 0
 }

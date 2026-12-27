@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -17,6 +18,11 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 )
+
+// Unstated is the profile ID of a hello from a peer that cannot know it yet:
+// the backend opened the profile of a state directory itself, and the identity
+// it answers names it.
+const Unstated = "unstated"
 
 type Config struct {
 	BuildID    string
@@ -65,6 +71,24 @@ func New(config Config) (*Server, error) {
 	}
 	config.Methods = methods
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
+}
+
+// Refuse answers the first request, which is the peer's handshake, with why
+// this backend cannot serve. It serves nothing and reads nothing further.
+func Refuse(in io.Reader, out io.Writer, code string) error {
+	data, err := ipc.ReadFrame(in)
+	if err != nil {
+		return err
+	}
+	var request wire.Request
+	if err := json.Unmarshal(data, &request); err != nil {
+		return err
+	}
+	encoded, err := responseJSON(fault(request.Id, -32001, code))
+	if err != nil {
+		return err
+	}
+	return ipc.WriteFrame(out, encoded)
 }
 
 type invocation struct {
@@ -200,7 +224,7 @@ func (s *Server) handshake(req wire.Request) wire.Response {
 	if err := json.Unmarshal(req.Params.Body, &hello); err != nil {
 		return fault(req.Id, -32602, "invalid handshake")
 	}
-	if hello.ProtocolMajor != wire.ProtocolMajor || hello.ProtocolMinor > wire.ProtocolMinor || hello.BuildId != s.config.BuildID || hello.ProfileId != s.config.ProfileID {
+	if hello.ProtocolMajor != wire.ProtocolMajor || hello.ProtocolMinor > wire.ProtocolMinor || hello.BuildId != s.config.BuildID || hello.ProfileId != s.config.ProfileID && hello.ProfileId != Unstated {
 		return fault(req.Id, -32003, "incompatible backend identity")
 	}
 	caps := []string{"core.status"}

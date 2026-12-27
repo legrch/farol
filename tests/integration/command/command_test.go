@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -37,7 +36,7 @@ import (
 // inspect-native-state with a valid binding opens the profile;
 // run-install-release-swap with valid flags is pinned only up to its refusal of
 // the staged directory, before it opens /Applications; serve with a valid
-// profile starts the server.
+// profile or state directory starts the server.
 
 const (
 	desktopLauncherCommand     = "run-desktop-launcher"
@@ -252,21 +251,16 @@ func applicationUnknownFlag(set, flags string) string {
 const applicationServeFlags = "-child-launch string\n    \texact child launch identity\n" +
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
-	"  -computer string\n    \ttrusted current Computer identity\n" +
+	"  -computer string\n    \ttrusted current Computer identity; empty takes the recorded one, else a new one\n" +
 	"  -desktop-lifetime-fds string\n    \toptional inherited lifetime pipes of the desktop launcher; only 4,5 is supported\n" +
 	"  -home string\n    \texplicit independent selected HOME\n" +
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +
 	"  -owner string\n    \ttrusted current owner identity\n" +
 	"  -previous-host-drain-confirmed\n    \ttrusted exact-profile previous host drain witness; never inferred from journal\n" +
-	"  -profile string\n    \texact backend profile ID\n" +
-	"  -profile-device string\n    \tselected root device, canonical decimal\n" +
-	"  -profile-inode string\n    \tselected root inode, canonical decimal\n" +
-	"  -profile-root string\n    \tselected existing physical private profile root\n" +
-	"  -settings-mutations\n    \tqualified version 2 profile mutation storage; no migration\n" +
+	"  -profile string\n    \texact backend profile ID of a start without a state directory\n" +
 	"  -shell-support-fd int\n    \toptional inherited trusted Shell metadata descriptor; only 3 is supported\n" +
 	"  -startup-mode string\n    \tnormal runtime or fresh start (default \"normal\")\n" +
-	"  -state-directory value\n    \toptional desktop state directory of the live tasks and the promotion lease\n" +
-	"  -store-mode string\n    \tknown first create or existing open; no fallback\n"
+	"  -state-directory value\n    \tprivate state directory, whose native profile this engine opens and makes\n"
 
 func TestApplicationRunPinsCommandRefusals(t *testing.T) {
 	for _, c := range applicationCases() {
@@ -758,29 +752,41 @@ func TestApplicationRunUpdaterHelpersTakeTheirOwnRequest(t *testing.T) {
 	}
 }
 
-// serve's launch arguments below name nothing that exists: a launch that passes
-// every flag check is refused by the backend before anything is created.
+// A launch below that passes every flag check and names no real state directory
+// is refused with its opening, before anything is created.
 const (
-	serveRoot          = "/nonexistent/farol-serve/root"
+	serveState         = "/nonexistent/farol-serve/state"
 	serveCodexInvalid  = "CODEX_READ_LAUNCH_INVALID\n"
 	serveShellInvalid  = "SHELL_LAUNCH_METADATA_INVALID\n"
 	serveLaunchInvalid = "farol backend: PROFILE_BINDING_INVALID\n"
-	serveRootRefused   = "farol backend: CHAT_HANDOFF_REFUSED\n"
+	serveStateRefused  = "farol backend: native_profile_storage_invalid\n"
+	serveHomeRefused   = "farol backend: PROFILE_PATH_REFUSED\n"
 )
 
-// serveNative is a complete native launch without the flags named in without,
-// followed by extra.
-func serveNative(without []string, extra ...string) []string {
+// serveNative is a complete native launch over state without the flags named in
+// without, followed by extra.
+func serveNative(state string, without []string, extra ...string) []string {
 	args := []string{"serve"}
 	for _, flag := range []struct{ name, value string }{
-		{"profile", "p1"}, {"profile-root", serveRoot}, {"profile-device", "1"}, {"profile-inode", "2"},
-		{"owner", "owner"}, {"computer", "computer"}, {"home", "/nonexistent/home"}, {"store-mode", "create"},
+		{"state-directory", state}, {"owner", "owner"}, {"computer", "computer"}, {"home", "/nonexistent/home"},
 	} {
 		if !slices.Contains(without, flag.name) {
 			args = append(args, "--"+flag.name+"="+flag.value)
 		}
 	}
 	return append(args, extra...)
+}
+
+func privateState(t *testing.T) string {
+	t.Helper()
+	state, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = os.Chmod(state, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
 }
 
 func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
@@ -800,111 +806,102 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 	codex := []string{"--codex-read-host=codex", "--codex-read-temp=/nonexistent/tmp"}
 	half := "--codex-read-host=codex"
 	lifetime := []string{"--host-lifetime=host", "--child-launch=child"}
+	native := func(extra ...string) []string { return serveNative(serveState, nil, extra...) }
 	fresh := func(without []string, extra ...string) []string {
-		return serveNative(without, append(append([]string{"--startup-mode=fresh"}, lifetime...), extra...)...)
+		return serveNative(serveState, without, append(append([]string{"--startup-mode=fresh"}, lifetime...), extra...)...)
 	}
 	bare := func(extra ...string) []string { return append([]string{"serve", "--profile=p1"}, extra...) }
+	// A real state directory is opened; the launch's own checks follow.
+	opened := func(without []string, extra ...string) []string {
+		return serveNative(privateState(t), without, extra...)
+	}
 
 	rows := []row{
 		// The flag package's own refusals.
 		flagged("help", "", "-h"),
 		flagged("missing-value", "flag needs an argument: -profile\n", "--profile"),
 		flagged("bad-int", "invalid value \"abc\" for flag -shell-support-fd: parse error\n", "--shell-support-fd=abc"),
-		flagged("bad-bool", "invalid boolean value \"maybe\" for -settings-mutations: parse error\n", "--settings-mutations=maybe"),
 		flagged("bad-drain-bool", "invalid boolean value \"maybe\" for -previous-host-drain-confirmed: parse error\n", "--previous-host-drain-confirmed=maybe"),
+		flagged("no-root-flag", "flag provided but not defined: -profile-root\n", "--profile-root=/nonexistent"),
+		flagged("no-device-flag", "flag provided but not defined: -profile-device\n", "--profile-device=1"),
+		flagged("no-inode-flag", "flag provided but not defined: -profile-inode\n", "--profile-inode=2"),
+		flagged("no-store-mode-flag", "flag provided but not defined: -store-mode\n", "--store-mode=open"),
+		flagged("no-mutations-flag", "flag provided but not defined: -settings-mutations\n", "--settings-mutations"),
 		silent("positional", bare("extra")),
-		silent("positional-after-native", serveNative(nil, "extra")),
+		silent("positional-after-native", native("extra")),
 
-		silent("no-profile", serveNative(without("profile"))),
-		silent("empty-profile", serveNative(without("profile"), "--profile=")),
-		backend("invalid-profile-without-root", []string{"serve", "--profile=bad id"}, "farol backend: invalid Identity\n"),
+		silent("no-profile", []string{"serve"}),
+		silent("empty-profile", []string{"serve", "--profile="}),
+		silent("profile-with-state", native("--profile=p1")),
+		backend("invalid-profile-without-state", []string{"serve", "--profile=bad id"}, "farol backend: invalid Identity\n"),
 
 		silent("startup-empty", bare("--startup-mode=")),
-		silent("startup-other", serveNative(nil, "--startup-mode=Normal")),
-		silent("lifetime-fds-other", serveNative(nil, "--desktop-lifetime-fds=5,4")),
+		silent("startup-other", native("--startup-mode=Normal")),
+		silent("lifetime-fds-other", native("--desktop-lifetime-fds=5,4")),
 		silent("lifetime-fds-rootless", bare("--desktop-lifetime-fds=4,5")),
-		silent("shell-fd-1", serveNative(nil, "--shell-support-fd=1")),
-		silent("shell-fd-4", serveNative(nil, "--shell-support-fd=4")),
-		silent("shell-fd-negative", serveNative(nil, "--shell-support-fd=-1")),
-		backend("shell-fd-0", serveNative(nil, "--shell-support-fd=0"), serveRootRefused),
+		silent("shell-fd-1", native("--shell-support-fd=1")),
+		silent("shell-fd-4", native("--shell-support-fd=4")),
+		silent("shell-fd-negative", native("--shell-support-fd=-1")),
+		backend("shell-fd-0", native("--shell-support-fd=0"), serveStateRefused),
 
-		// Without a profile root every native-only flag is out of place.
-		silent("fresh-without-root", bare("--startup-mode=fresh", "--store-mode=open", "--host-lifetime=host", "--child-launch=child")),
-		silent("empty-root-is-no-root", serveNative(without("profile-root"), "--profile-root=")),
-		silent("rootless-device", bare("--profile-device=1")),
-		silent("rootless-inode", bare("--profile-inode=2")),
+		// Without a state directory every native-only flag is out of place.
+		silent("fresh-without-state", bare("--startup-mode=fresh", "--host-lifetime=host", "--child-launch=child")),
+		silent("empty-state", serveNative("", nil)),
+		silent("relative-state", serveNative("state", nil)),
+		silent("repeated-state", native("--state-directory="+serveState)),
 		silent("rootless-owner", bare("--owner=owner")),
 		silent("rootless-computer", bare("--computer=computer")),
 		silent("rootless-home", bare("--home=/nonexistent/home")),
-		silent("rootless-store-mode", bare("--store-mode=open")),
 		silent("rootless-host-lifetime", bare("--host-lifetime=host")),
 		silent("rootless-child-launch", bare("--child-launch=child")),
 		silent("rootless-drain", bare("--previous-host-drain-confirmed")),
-		silent("rootless-mutations", bare("--settings-mutations")),
 		silent("rootless-shell", bare("--shell-support-fd=3")),
 
-		// The Codex pair is all or nothing, once each, with a native root.
-		said("codex-host-only", serveNative(nil, half), serveCodexInvalid),
-		said("codex-temp-only", serveNative(nil, "--codex-read-temp=/nonexistent/tmp"), serveCodexInvalid),
-		said("codex-other-host", serveNative(nil, "--codex-read-host=other", "--codex-read-temp=/nonexistent/tmp"), serveCodexInvalid),
-		said("codex-root-temp", serveNative(nil, half, "--codex-read-temp=/"), serveCodexInvalid),
-		said("codex-twice", serveNative(nil, append(codex, half)...), serveCodexInvalid),
-		said("codex-without-root", bare(codex...), serveCodexInvalid),
-		backend("codex-pair", serveNative(nil, codex...), serveRootRefused),
+		// The Codex pair is all or nothing, once each, with a state directory.
+		said("codex-host-only", native(half), serveCodexInvalid),
+		said("codex-temp-only", native("--codex-read-temp=/nonexistent/tmp"), serveCodexInvalid),
+		said("codex-other-host", native("--codex-read-host=other", "--codex-read-temp=/nonexistent/tmp"), serveCodexInvalid),
+		said("codex-root-temp", native(half, "--codex-read-temp=/"), serveCodexInvalid),
+		said("codex-twice", native(append(codex, half)...), serveCodexInvalid),
+		said("codex-without-state", bare(codex...), serveCodexInvalid),
+		backend("codex-pair", native(codex...), serveStateRefused),
 
 		// Refusal order.
-		silent("profile-before-codex", serveNative(without("profile"), half)),
-		silent("positional-before-codex", serveNative(nil, half, "extra")),
-		silent("startup-before-codex", serveNative(nil, "--startup-mode=other", half)),
-		silent("shell-fd-before-codex", serveNative(nil, "--shell-support-fd=4", half)),
-		said("codex-before-fresh", fresh(without("store-mode"), half), serveCodexInvalid),
-		said("codex-before-device", serveNative(without("profile-device"), half), serveCodexInvalid),
-		said("codex-before-rootless", bare("--owner=owner", half), serveCodexInvalid),
+		silent("positional-before-codex", native(half, "extra")),
+		silent("startup-before-codex", native("--startup-mode=other", half)),
+		silent("shell-fd-before-codex", native("--shell-support-fd=4", half)),
+		said("codex-before-fresh", fresh(nil, half), serveCodexInvalid),
+		silent("rootless-before-codex", bare("--owner=owner", half)),
 
-		// A fresh start needs a known store mode, both lifetime identities and no
-		// drain witness. These are Run's own, silent refusals.
-		backend("fresh-create", fresh(nil), serveRootRefused),
-		backend("fresh-open", fresh(without("store-mode"), "--store-mode=open"), serveRootRefused),
-		silent("fresh-no-store-mode", fresh(without("store-mode"))),
-		silent("fresh-other-store-mode", fresh(without("store-mode"), "--store-mode=other")),
+		// A fresh start needs both lifetime identities and no drain witness. These
+		// are Run's own, silent refusals.
+		backend("fresh", fresh(nil), serveStateRefused),
 		silent("fresh-no-host-lifetime", fresh(nil, "--host-lifetime=")),
 		silent("fresh-no-child-launch", fresh(nil, "--child-launch=")),
 		silent("fresh-with-drain", fresh(nil, "--previous-host-drain-confirmed")),
 
-		// The root identity is a canonical, non-zero, unsigned decimal.
-		backend("largest-identity", serveNative(without("profile-device", "profile-inode"), "--profile-device=18446744073709551615", "--profile-inode=18446744073709551615"), serveRootRefused),
-
-		// The backend's own launch checks, then the root itself.
-		backend("complete", serveNative(nil), serveRootRefused),
-		backend("normal-mode", serveNative(nil, "--startup-mode=normal"), serveRootRefused),
-		backend("store-open", serveNative(without("store-mode"), "--store-mode=open"), serveRootRefused),
-		backend("no-store-mode", serveNative(without("store-mode")), serveLaunchInvalid),
-		backend("other-store-mode", serveNative(without("store-mode"), "--store-mode=Open"), serveLaunchInvalid),
-		backend("no-owner", serveNative(without("owner")), serveLaunchInvalid),
-		backend("bad-owner", serveNative(without("owner"), "--owner=bad owner"), serveLaunchInvalid),
-		backend("no-computer", serveNative(without("computer")), serveLaunchInvalid),
-		backend("bad-computer", serveNative(without("computer"), "--computer=bad computer"), serveLaunchInvalid),
-		backend("no-home", serveNative(without("home")), serveLaunchInvalid),
-		backend("relative-home", serveNative(without("home"), "--home=home"), serveLaunchInvalid),
-		backend("lifetime-pair", serveNative(nil, lifetime...), serveRootRefused),
-		backend("host-lifetime-only", serveNative(nil, "--host-lifetime=host"), serveLaunchInvalid),
-		backend("child-launch-only", serveNative(nil, "--child-launch=child"), serveLaunchInvalid),
-		backend("bad-host-lifetime", serveNative(nil, "--host-lifetime=bad host", "--child-launch=child"), serveLaunchInvalid),
-		backend("bad-child-launch", serveNative(nil, "--host-lifetime=host", "--child-launch=bad child"), serveLaunchInvalid),
-		backend("mutations-without-lifetime", serveNative(nil, "--settings-mutations"), serveLaunchInvalid),
-		backend("mutations", serveNative(nil, append([]string{"--settings-mutations"}, lifetime...)...), serveRootRefused),
-		backend("drain-in-normal-mode", serveNative(nil, "--previous-host-drain-confirmed"), serveRootRefused),
-	}
-	for _, name := range []string{"profile-device", "profile-inode"} {
-		rows = append(rows, silent("missing-"+name, serveNative(without(name))))
-		for _, value := range []string{"", "0", "01", "+1", "-1", "0x1", "1 ", "a", "18446744073709551616"} {
-			rows = append(rows, silent(name+"="+value, serveNative(without(name), "--"+name+"="+value)))
-		}
+		// The state directory, the backend's own launch checks, then HOME.
+		backend("complete", native(), serveStateRefused),
+		backend("bad-computer", opened(without("computer"), "--computer=bad computer"), serveStateRefused),
+		backend("no-owner", opened(without("owner", "home"), "--home=home"), serveLaunchInvalid),
+		backend("bad-owner", opened(without("owner", "home"), "--owner=bad owner"), serveLaunchInvalid),
+		backend("no-home", opened(without("home")), serveLaunchInvalid),
+		backend("relative-home", opened(without("home"), "--home=home"), serveLaunchInvalid),
+		backend("host-lifetime-only", opened(without("home"), "--host-lifetime=host"), serveLaunchInvalid),
+		backend("child-launch-only", opened(without("home"), "--child-launch=child"), serveLaunchInvalid),
+		backend("absent-home", opened(nil), serveHomeRefused),
+		backend("absent-home-without-computer", opened(without("computer"), lifetime...), serveHomeRefused),
 	}
 	for _, c := range rows {
 		t.Run(c.name, func(t *testing.T) {
 			var diagnostics bytes.Buffer
-			code := boot.Run(c.args, applicationUntouched{}, applicationUntouched{}, &diagnostics)
+			// A refused opening reads the peer's handshake, and nothing else does.
+			var in io.ReadCloser = applicationUntouched{}
+			var out io.WriteCloser = applicationUntouched{}
+			if c.diagnostics == serveStateRefused || c.diagnostics == serveHomeRefused {
+				in, out = &applicationInput{}, &applicationOutput{}
+			}
+			code := boot.Run(c.args, in, out, &diagnostics)
 			if code != c.code || diagnostics.String() != c.diagnostics {
 				t.Fatalf("boot.Run(%q) = %d, %q; want %d, %q", c.args, code, diagnostics.String(), c.code, c.diagnostics)
 			}
@@ -991,8 +988,8 @@ func serveShell(t *testing.T) ([]byte, []string) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	return fixture.Payload, serveNative([]string{"profile", "home"}, "--profile=fixture-profile", "--home=/Users/fixture",
-		"--host-lifetime=fixture-host", "--child-launch=fixture-child", "--settings-mutations", "--shell-support-fd=3")
+	return fixture.Payload, serveNative(privateState(t), []string{"home"}, "--home=/Users/fixture",
+		"--host-lifetime=fixture-host", "--child-launch=fixture-child", "--shell-support-fd=3")
 }
 
 func TestApplicationRunReadsShellMetadataFromDescriptorThree(t *testing.T) {
@@ -1013,17 +1010,15 @@ func TestApplicationRunReadsShellMetadataFromDescriptorThree(t *testing.T) {
 		code        int
 		diagnostics string
 	}{
-		// Accepted metadata reaches the backend, which refuses the absent root.
-		{"accepted", args, payload, 1, serveRootRefused},
-		{"accepted-hexadecimal-three", replaced("--shell-support-fd=3", "--shell-support-fd=0x3"), payload, 1, serveRootRefused},
-		{"at-the-limit", args, padded(limit), 1, serveRootRefused},
+		// Accepted metadata reaches the HOME check, which refuses the absent one.
+		{"accepted", args, payload, 1, serveHomeRefused},
+		{"accepted-hexadecimal-three", replaced("--shell-support-fd=3", "--shell-support-fd=0x3"), payload, 1, serveHomeRefused},
+		{"at-the-limit", args, padded(limit), 1, serveHomeRefused},
 		{"over-the-limit", args, padded(limit + 1), 2, serveShellInvalid},
 		{"empty", args, nil, 2, serveShellInvalid},
 		{"not-metadata", args, []byte("{}"), 2, serveShellInvalid},
-		{"another-profile", replaced("--profile=fixture-profile", "--profile=p1"), payload, 2, serveShellInvalid},
 		{"another-host-lifetime", replaced("--host-lifetime=fixture-host", "--host-lifetime=host"), payload, 2, serveShellInvalid},
 		{"another-child", replaced("--child-launch=fixture-child", "--child-launch=child"), payload, 2, serveShellInvalid},
-		{"without-mutations", replaced("--settings-mutations", "--settings-mutations=false"), payload, 2, serveShellInvalid},
 		// Decoding refuses before the backend's own launch checks.
 		{"metadata-before-backend-checks", replaced("--owner=owner", "--owner="), []byte("{}"), 2, serveShellInvalid},
 	} {
@@ -1068,14 +1063,13 @@ func TestApplicationRunLeavesDescriptorThreeUnread(t *testing.T) {
 		code        int
 		diagnostics string
 	}{
-		{"not-asked", with("--shell-support-fd=0"), 1, serveRootRefused},
+		{"not-asked", with("--shell-support-fd=0"), 1, serveHomeRefused},
 		{"unknown-flag", with("--unknown"), 2, "flag provided but not defined: -unknown\nUsage of serve:\n  " + applicationServeFlags},
 		{"startup-mode", with("--startup-mode=other"), 2, ""},
 		{"codex-half", with("--codex-read-host=codex"), 2, serveCodexInvalid},
 		{"fresh-with-drain", with("--startup-mode=fresh", "--previous-host-drain-confirmed"), 2, ""},
-		{"device", with("--profile-device=01"), 2, ""},
-		{"inode", with("--profile-inode=0"), 2, ""},
-		{"rootless", with("--profile-root="), 2, ""},
+		{"profile", with("--profile=p1"), 2, ""},
+		{"second-state", with("--state-directory=/state"), 2, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			read := servePipe(t, payload, false)
@@ -1094,28 +1088,21 @@ func TestApplicationRunLeavesDescriptorThreeUnread(t *testing.T) {
 	}
 }
 
-// A real private profile shows what each launch flag selects: the store's owner
-// and Computer, whether it is created or only opened, the host lifetime, the
-// startup mode and the mutation storage.
+// A real state directory shows what each launch flag and its profile select:
+// the store's owner and Computer, the host lifetime and the startup mode.
 func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("serve composes computer adapters that are macOS only")
 	}
 	for _, sequence := range serveSequences {
 		t.Run(sequence.name, func(t *testing.T) {
-			root := serveProfile(t)
-			var stat syscall.Stat_t
-			if err := syscall.Lstat(root, &stat); err != nil {
-				t.Fatal(err)
-			}
+			state := serveDirectory(t)
 			for _, step := range sequence.steps {
 				var before map[string]string
 				if sequence.keeps && step.code != 0 {
-					before = profileFiles(t, root)
+					before = profileFiles(t, state)
 				}
-				args := append([]string{"serve", "--profile=p1", "--profile-root=" + root,
-					fmt.Sprintf("--profile-device=%d", uint64(stat.Dev)), fmt.Sprintf("--profile-inode=%d", uint64(stat.Ino)),
-					"--home=" + root}, strings.Fields(step.args)...)
+				args := append([]string{"serve", "--state-directory=" + state, "--home=" + state}, strings.Fields(step.args)...)
 				in, out := &applicationInput{}, &applicationOutput{}
 				var diagnostics bytes.Buffer
 				code := boot.Run(args, in, out, &diagnostics)
@@ -1123,7 +1110,7 @@ func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 					t.Errorf("%s (%s): serve = %d, %q, %q; want %d, %q", step.name, step.args, code, out.String(), diagnostics.String(), step.code, step.diagnostics)
 				}
 				if before != nil {
-					if after := profileFiles(t, root); !maps.Equal(before, after) {
+					if after := profileFiles(t, state); !maps.Equal(before, after) {
 						t.Errorf("%s (%s): the refused start changed the profile: %q, now %q", step.name, step.args, before, after)
 					}
 				}
@@ -1143,8 +1130,7 @@ const (
 	serveStoreRefused   = "farol backend: COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\n"
 	serveJournalRefused = "farol backend: CHAT_JOURNAL_REFUSED\n"
 	serveHandoffRefused = "farol backend: CHAT_HANDOFF_REFUSED\n"
-	serveCreate         = "--owner=owner --computer=computer --store-mode=create "
-	serveOpen           = "--owner=owner --computer=computer --store-mode=open "
+	serveOwned          = "--owner=owner --computer=computer"
 )
 
 var serveSequences = []struct {
@@ -1154,27 +1140,18 @@ var serveSequences = []struct {
 	steps []serveStep
 }{
 	{"binding and store mode", true, []serveStep{
-		{"open before any store", serveOpen, 1, serveStoreRefused},
-		{"first create", serveCreate, 0, ""},
+		{"first start", serveOwned, 0, ""},
 		// The access store opens; the strict journal owner does not reopen.
-		{"reopen", serveOpen, 1, serveJournalRefused},
-		// The store is still what a create would publish, so the access store
-		// takes it and the journal owner refuses as above.
-		{"create over an untouched store", serveCreate, 1, serveJournalRefused},
-		{"create over another owner's store", "--owner=other --computer=computer --store-mode=create", 1, serveStoreRefused},
-		{"open by another owner", "--owner=other --computer=computer --store-mode=open", 1, serveStoreRefused},
-		{"open by another computer", "--owner=owner --computer=other --store-mode=open", 1, serveStoreRefused},
+		{"reopen", serveOwned, 1, serveJournalRefused},
+		{"reopen for the recorded computer", "--owner=owner", 1, serveJournalRefused},
+		{"open by another owner", "--owner=other --computer=computer", 1, serveStoreRefused},
+		{"open by another computer", "--owner=owner --computer=other", 1, "farol backend: native_profile_storage_invalid\n"},
 	}},
 	{"host lifetime", false, []serveStep{
-		{"first create", serveCreate + "--host-lifetime=host-1 --child-launch=child-1", 0, ""},
-		{"successor without a drain", serveOpen + "--host-lifetime=host-2 --child-launch=child-2", 1, serveHandoffRefused},
-		{"successor with a drain confirmed", serveOpen + "--host-lifetime=host-3 --child-launch=child-3 --previous-host-drain-confirmed", 1, serveHandoffRefused},
-		{"fresh session", serveOpen + "--host-lifetime=host-4 --child-launch=child-4 --startup-mode=fresh", 0, ""},
-	}},
-	// The fixture has no mutation storage directory. The start makes its stores
-	// before it refuses.
-	{"mutation storage", false, []serveStep{
-		{"create with mutations", serveCreate + "--host-lifetime=host-1 --child-launch=child-1 --settings-mutations", 1, "farol backend: COMPUTER_MUTATION_STORE_UNAVAILABLE\n"},
+		{"first start", serveOwned + " --host-lifetime=host-1 --child-launch=child-1", 0, ""},
+		{"successor without a drain", serveOwned + " --host-lifetime=host-2 --child-launch=child-2", 1, serveHandoffRefused},
+		{"successor with a drain confirmed", serveOwned + " --host-lifetime=host-3 --child-launch=child-3 --previous-host-drain-confirmed", 1, serveHandoffRefused},
+		{"fresh session", serveOwned + " --host-lifetime=host-4 --child-launch=child-4 --startup-mode=fresh", 0, ""},
 	}},
 }
 
@@ -1214,10 +1191,10 @@ func profileFiles(t *testing.T, root string) map[string]string {
 	return files
 }
 
-// serveProfile creates a private profile root under the repository's
+// serveDirectory creates a private state directory under the repository's
 // _output/tmp, which the native profile policy accepts, unlike a world-writable
 // system temp ancestor.
-func serveProfile(t *testing.T) string {
+func serveDirectory(t *testing.T) string {
 	t.Helper()
 	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
 	if err != nil {
@@ -1235,16 +1212,11 @@ func serveProfile(t *testing.T) string {
 			t.Error(err)
 		}
 	})
-	root, err := filepath.EvalSymlinks(created)
+	state, err := filepath.EvalSymlinks(created)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, child := range []string{"computer", "chat", "task"} {
-		if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return root
+	return state
 }
 
 // These inherited pipes and the directory are disposable; the effect is a mock.

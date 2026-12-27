@@ -37,7 +37,7 @@ describe("private Shell launch projection", () => {
   });
   it("rejects malformed host bindings", () => {
     const inputs = [
-      { ...host(), profileId: "other\n" },
+      { ...host(), childLaunchId: "other\n" },
       { ...host(), hostLifetimeId: "" },
       { ...host(), childLaunchId: "child/alias" },
       ...[

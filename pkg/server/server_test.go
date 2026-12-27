@@ -1190,3 +1190,30 @@ func TestNewRefusesAGuardedMethodWithoutHandler(t *testing.T) {
 		t.Fatal("server accepted a guarded method with no handler")
 	}
 }
+
+// A peer that cannot know the profile yet is answered the identity of the one
+// the backend opened, and speaks of that one from then on.
+func TestHandshakeAdmitsAnUnstatedProfile(t *testing.T) {
+	s := server(t)
+	body := strings.Replace(helloBody, `"test"`, `"`+Unstated+`"`, 1)
+	r := s.dispatch(context.Background(), request(seq(1), "core.handshake", body, nil))
+	if r.Result == nil || r.Result.Context.ProfileId != "test" || !strings.Contains(string(r.Result.Data), `"profileId":"test"`) {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestRefuseAnswersTheFirstRequestOnly(t *testing.T) {
+	var in, out bytes.Buffer
+	ipc.WriteFrame(&in, request(seq(1), "core.handshake", helloBody, nil))
+	ipc.WriteFrame(&in, request(seq(2), "core.status", `{}`, nil))
+	if err := Refuse(&in, &out, "PROFILE_PATH_REFUSED"); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := ipc.ReadFrame(&out)
+	if err != nil || string(reply) != `{"jsonrpc":"2.0","id":"`+seq(1)+`","error":{"code":-32001,"message":"PROFILE_PATH_REFUSED"}}` || out.Len() != 0 || in.Len() == 0 {
+		t.Fatal(string(reply), err)
+	}
+	if err := Refuse(&bytes.Buffer{}, &out, "PROFILE_PATH_REFUSED"); err == nil {
+		t.Fatal("answered a peer that sent nothing")
+	}
+}

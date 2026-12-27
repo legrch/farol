@@ -21,8 +21,8 @@ var ErrLaunch = errors.New("shell: launch metadata refused")
 
 // Launch is what the host already fixed about this child.
 type Launch struct {
-	BuildID, ProfileID, HostLifetimeID, ChildLaunchID, Home string
-	SettingsMutations                                       bool
+	BuildID, HostLifetimeID, ChildLaunchID, Home string
+	SettingsMutations                            bool
 }
 
 // Private inherited-host payload. Field spelling deliberately follows the Go
@@ -30,8 +30,8 @@ type Launch struct {
 // The verified packaged host must supply independently accepted support and
 // attest its dependency closure. This channel binds a launch; it is not an issuer.
 type launchPayload struct {
-	Schema, BuildID, ProfileID, HostLifetimeID, ChildLaunchID string
-	Support                                                   nativeprocess.RootScopedPlatformSupport
+	Schema, BuildID, HostLifetimeID, ChildLaunchID string
+	Support                                        nativeprocess.RootScopedPlatformSupport
 }
 
 // DecodeLaunch turns the payload of one launch into shell Config. It performs no
@@ -46,7 +46,7 @@ func DecodeLaunch(raw []byte, launch Launch, valid func(string) bool) (*Config, 
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF || payload.Schema != "farol-shell-launch/2" ||
-		payload.BuildID != launch.BuildID || payload.ProfileID != launch.ProfileID || payload.HostLifetimeID != launch.HostLifetimeID || payload.ChildLaunchID != launch.ChildLaunchID ||
+		payload.BuildID != launch.BuildID || payload.HostLifetimeID != launch.HostLifetimeID || payload.ChildLaunchID != launch.ChildLaunchID ||
 		payload.Support.ProtectedBundle == nil {
 		return nil, ErrLaunch
 	}

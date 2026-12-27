@@ -82,7 +82,6 @@
     }
   },
   "host": {
-    "profileId": "fixture-profile",
     "hostLifetimeId": "fixture-host",
     "childLaunchId": "fixture-child",
     "appRoot": {
@@ -94,7 +93,6 @@
   "payload": {
     "Schema": "farol-shell-launch/2",
     "BuildID": "development",
-    "ProfileID": "fixture-profile",
     "HostLifetimeID": "fixture-host",
     "ChildLaunchID": "fixture-child",
     "Support": {

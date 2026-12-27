@@ -23,7 +23,7 @@ func launchFixture(t *testing.T) (json.RawMessage, Launch) {
 	if json.Unmarshal(data, &fixture) != nil {
 		t.Fatal("invalid shared synthetic fixture")
 	}
-	return fixture.Payload, Launch{BuildID: "development", ProfileID: "fixture-profile", Home: "/Users/fixture",
+	return fixture.Payload, Launch{BuildID: "development", Home: "/Users/fixture",
 		HostLifetimeID: "fixture-host", ChildLaunchID: "fixture-child", SettingsMutations: true}
 }
 
@@ -67,7 +67,6 @@ func TestLaunchRefusesCrossedLifetimeAndMalformedValues(t *testing.T) {
 	raw, launch := launchFixture(t)
 	for _, pair := range [][2]string{
 		{`"BuildID": "development"`, `"BuildID": "other"`},
-		{`"ProfileID": "fixture-profile"`, `"ProfileID": "other"`},
 		{`"HostLifetimeID": "fixture-host"`, `"HostLifetimeID": "other"`},
 		{`"ChildLaunchID": "fixture-child"`, `"ChildLaunchID": "other"`},
 		{`"Schema": "farol-shell-launch/2"`, `"Schema": "farol-shell-launch/1"`},
@@ -97,7 +96,6 @@ func TestLaunchRefusesCrossedLifetimeAndMalformedValues(t *testing.T) {
 		func(v *Launch) { v.SettingsMutations = false },
 		func(v *Launch) { v.HostLifetimeID = "" },
 		func(v *Launch) { v.ChildLaunchID = "other" },
-		func(v *Launch) { v.ProfileID = "other" },
 	} {
 		other := launch
 		change(&other)
