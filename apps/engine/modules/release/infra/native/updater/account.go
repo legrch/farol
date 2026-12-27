@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 // Account is the owner of this process in the account database.
@@ -21,6 +22,9 @@ type Account struct{}
 var _ client.HelperAccount = Account{}
 
 func (Account) Home(ctx context.Context) (string, error) {
+	if trace.On {
+		return trace.Home(), nil
+	}
 	return homeOf(ctx, os.Getuid(), os.Geteuid(), user.LookupId)
 }
 

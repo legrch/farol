@@ -7,13 +7,15 @@ import (
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/pkg/trace"
 	"io"
 	"os"
 )
 
 var errChannelUnavailable = errors.New("desktop_lifetime_channel_unavailable")
 
-// Channel is never available: no launcher keeps a helper on this platform.
+// Channel is never available: no launcher keeps a helper on this platform. In
+// the update suite nothing ends a helper with its app, so there it always is.
 type Channel struct{}
 
 var _ client.HelperLifetime = (*Channel)(nil)
@@ -28,9 +30,12 @@ func NewChannel(send, receive *os.File) *Channel {
 	return &Channel{}
 }
 
-func (*Channel) Available() bool { return false }
+func (*Channel) Available() bool { return trace.On }
 
 func (*Channel) Retain(context.Context, release.HelperRequest, release.HelperSelfIdentity) error {
+	if trace.On {
+		return nil
+	}
 	return errChannelUnavailable
 }
 

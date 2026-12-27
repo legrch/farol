@@ -73,7 +73,7 @@ const MUST = [
   /^serve1 write ready\.json 4$/u, // before the PID is durable
   /^serve1 rename ready\.json 4$/u, // original PID
   /^serve1 rename ready\.json 5$/u, // process start
-  /^app1 spawned run-live-release-helper/u,
+  /^serve1 spawned run-live-release-helper/u,
   /^serve1 mkdir operation 1$/u,
   /^serve1 binding-link-after/u,
   /^run-live-release-helper journal-rename-after 5$/u,

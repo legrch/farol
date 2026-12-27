@@ -13,5 +13,8 @@ const On = false
 // Step marks a durable step. A desk build may end the process there.
 func Step(string) {}
 
+// Home is the owner's home folder on a desk build's machine.
+func Home() string { return "" }
+
 // Opened records what a desk build would have asked /usr/bin/open for.
 func Opened([]string) error { return nil }

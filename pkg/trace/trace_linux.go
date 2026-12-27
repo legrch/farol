@@ -109,6 +109,9 @@ func Answer(address string) ([]byte, bool, error) {
 	return data, err == nil, err
 }
 
+// Home is the owner's home folder on the machine.
+func Home() string { return filepath.Join(root(), "home") }
+
 // Opened records what would have been asked of /usr/bin/open: the suite starts
 // the app as LaunchServices would.
 func Opened(arguments []string) error {

@@ -16,6 +16,7 @@ import (
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/channel"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 const liveMode = "run-live-release-helper"
@@ -48,7 +49,7 @@ var _ client.LiveProcess = (*LiveProcess)(nil)
 // NewLiveProcess admits one attempt with the image that is selected then.
 func NewLiveProcess(image *verification.Image) *LiveProcess {
 	s := &liveProcessState{ownedProcessState: newOwnedState()}
-	if image != nil && runtime.GOOS == "darwin" {
+	if image != nil && (runtime.GOOS == "darwin" || trace.On) {
 		s.open = func(ctx context.Context, running release.Build) (liveImage, error) {
 			captured, err := image.Helper(ctx, running)
 			if err != nil {
@@ -107,10 +108,12 @@ func (p *LiveProcess) Exchange(ctx context.Context, request []byte, running rele
 			if err := bound(ctx, until, time.Now); err != nil {
 				return err
 			}
+			trace.Step("spawn " + liveMode)
 			if refused = cmd.Start(); refused != nil {
 				return refused
 			}
 			s.launched = true
+			trace.Step("spawned " + liveMode)
 			return nil
 		})
 		if s.launched {

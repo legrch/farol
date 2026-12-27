@@ -3,7 +3,7 @@
 // is told what the window would show and sends what the window would send.
 import os from "node:os";
 import path from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, openSync, readFileSync } from "node:fs";
 
 import { composeAuthority } from "../../../apps/desktop/boot/authority";
 import { createBase } from "../../../apps/desktop/boot/base";
@@ -42,6 +42,7 @@ async function run() {
   const none = () => undefined;
   const nothing = async () => undefined;
   const no = () => false;
+  const lifetime = [openSync(os.devNull, "r+"), openSync(os.devNull, "r+")];
   const inputs = {
     directory: __dirname,
     declarations: {
@@ -52,8 +53,9 @@ async function run() {
     parts: {
       announceDrainedQuit: no,
       updateIdleCheckMs: 3_600_000,
-      // The launcher that holds a helper beside a quitting app is macOS's.
-      desktopLifetimePipes: () => [7, 8],
+      // The launcher that holds a helper beside a quitting app is macOS's: the
+      // engine is given two files that nobody reads.
+      desktopLifetimePipes: () => lifetime,
     },
     environment: {
       buildIdentity: build,
