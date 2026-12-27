@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -85,6 +86,11 @@ func (at *start) target() release.Build {
 // acquiring the claim also catches a worker scheduled only after that transfer.
 func (s *Service) enter(ctx context.Context, root string) (func(), error) {
 	owner, err := s.Folders.Claim(root)
+	return s.own(ctx, owner, err)
+}
+
+// own keeps a claim for the command that made it.
+func (s *Service) own(ctx context.Context, owner repo.DeliveryOwner, err error) (func(), error) {
 	if err != nil {
 		return nil, delivery.Uncertain(settled.Unavailable)
 	}
@@ -111,7 +117,9 @@ func (s *Service) priorRoot() *lease.Place {
 // last one the record that a restart began with stays, and the next start decides
 // the same again. What cannot be proven stays as it is, and nothing is tried anew.
 func (s *Service) Settle(ctx context.Context, command SettleCommand) (*SettleResult, error) {
-	leave, err := s.enter(ctx, command.Root)
+	// Only a start puts back what an ended process was retiring.
+	owner, err := s.Folders.Recover(ctx, command.Root, s.priorRoot())
+	leave, err := s.own(ctx, owner, err)
 	if err != nil {
 		return nil, err
 	}

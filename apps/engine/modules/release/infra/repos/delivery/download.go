@@ -228,6 +228,15 @@ func localArchive(ready []byte, pending *codec.DownloadIntent, directory string)
 		downloaddomain.Archive{Size: manifest.Size, SHA256: manifest.Archive}, true
 }
 
+// replaceable is the download of a ready record that a new offer may replace.
+func replaceable(ready []byte, root string) (string, bool) {
+	kept, err := codec.DecodeRetained(ready)
+	if err != nil || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") {
+		return "", false
+	}
+	return kept.DownloadID, true
+}
+
 const exchangeFile = ".ready-exchange"
 
 var localTemporary = regexp.MustCompile(`^(ready|download-pending)\.json\.[a-f0-9]{24}$`)
@@ -317,8 +326,8 @@ func (r *Repo) publishLocal(ctx context.Context, root string, parent *os.File, t
 		err = r.system.exclusive(at, temporary, target)
 	} else {
 		before, _, readErr := Read(at, readyFile)
-		kept, parseErr := codec.DecodeRetained(before)
-		if readErr != nil || parseErr != nil || digestOf(before) != previous || kept.Operation != nil || kept.Preparation != nil || kept.Helper != nil || (kept.ArchiveReleased != nil && *kept.ArchiveReleased) || kept.DownloadID == "" || filepath.Dir(kept.Handle) != filepath.Join(root, delivery.FolderPrefix+kept.DownloadID, "github-updates") || !current() {
+		_, admitted := replaceable(before, root)
+		if readErr != nil || !admitted || digestOf(before) != previous || !current() {
 			return errChanged
 		}
 		// Keep ready continuously bound. The fixed exchange name fences

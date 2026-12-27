@@ -1111,6 +1111,42 @@ removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.
 
+**A retirement or an exchange that was cut off.** A record is retired by moving it to
+a private name, checking it there and only then removing it. The private name says
+which record it was: `.retiring-record-download-pending-<id>`,
+`.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
+where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
+`.retiring-interrupted` for the intent of an interrupted download, and
+`.ready-exchange` while one offer replaces another. Every command refuses with
+`UPDATE_RECOVERY_UNAVAILABLE` while any of these names is there. The claim of the
+profile is an exclusive lock, so a name found under a new claim was left by a process
+that ended. Only the startup settlement of the engine then recovers it, before its
+fence check. It never assumes that the step completed. It restores the state before
+the step, and the ordinary settlement decides again:
+
+| What is there                                         | What the start does first                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| a private name                                        | moves the record back to the name it came from              |
+| `.retiring-interrupted` with a download intent        | moves it back to `download-pending.json`                    |
+| `.ready-exchange` new, `ready.json` the earlier offer | retires the exchange file; the earlier offer stays as it is |
+| `.ready-exchange` earlier, `ready.json` the new offer | retires the exchange file; the new offer stays as it is     |
+
+The two states of an exchange are told apart by the download ID of the pending
+`verifying` intent and by both offers. A move never replaces a file, and the folder is
+synced after it. If the recovery is cut off as well, the next start continues it.
+
+Everything else stays fenced and untouched: more than one of these names, a name
+without a known origin (older builds wrote `.retiring-record-<id>`), an occupied
+origin, a file that is not a private regular file of this user with one link, and an
+exchange in any other state. The route without an engine and the supervised
+controller recover none of these names.
+
+An earlier offer beside the intent of another download is still not settled: after an
+exchange that was cut off before the swap, or a supervised retirement cut off beside an
+earlier offer, both records are kept and the start reports
+`UPDATE_STAGING_OUTCOME_UNKNOWN`, as for any replacement that ended before its
+publication.
+
 **Installs that are already fenced.** The fix runs inside the new build, so an
 install that is already fenced by an older build cannot receive it through the
 updater: it still needs the operator repair tool (see Closed Preview repair),

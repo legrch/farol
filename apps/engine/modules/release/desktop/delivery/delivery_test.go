@@ -114,8 +114,11 @@ func (machine) Offered(string) bool                        { return false }
 func (machine) Fence(string, string) error                 { return nil }
 func (machine) NoRoom(error) bool                          { return false }
 func (m machine) Claim(string) (repo.DeliveryOwner, error) { return m, nil }
-func (machine) Current(*lease.Place) bool                  { return true }
-func (machine) Release()                                   {}
+func (m machine) Recover(context.Context, string, *lease.Place) (repo.DeliveryOwner, error) {
+	return m, nil
+}
+func (machine) Current(*lease.Place) bool { return true }
+func (machine) Release()                  {}
 
 func (machine) Make(string, string) (delivery.Identity, error)   { return delivery.Identity{}, nil }
 func (machine) Look(string, string) (*repo.DeliveryFound, error) { return nil, nil }

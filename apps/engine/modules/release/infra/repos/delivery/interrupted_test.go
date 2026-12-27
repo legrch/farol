@@ -87,7 +87,12 @@ func TestRetireInterrupted(t *testing.T) {
 			}
 			if !r.absent(root, retiringInterrupted) {
 				fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
-				if got, _ := fresh.start(t, New()); got != "UPDATE_RECOVERY_UNAVAILABLE" {
+				want := "UPDATE_RECOVERY_UNAVAILABLE"
+				if scenario == "receipt swapped" {
+					// The intent is back, and its producer still lives.
+					want = "UPDATE_STAGING_OUTCOME_UNKNOWN"
+				}
+				if got, _ := fresh.start(t, New()); got != want {
 					t.Fatal(got)
 				}
 			}
@@ -97,7 +102,7 @@ func TestRetireInterrupted(t *testing.T) {
 					t.Fatal("replacement lost")
 				}
 			case "receipt swapped":
-				if content(t, root, interruptedFile) != "foreign" || content(t, root, retiringInterrupted) != pending {
+				if content(t, root, interruptedFile) != "foreign" || content(t, root, intentFile) != pending || !r.absent(root, retiringInterrupted) {
 					t.Fatal("evidence lost")
 				}
 			case "new pending":

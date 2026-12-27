@@ -22,7 +22,8 @@ const retiringInterrupted = ".retiring-interrupted"
 var interruptedDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // RetireInterrupted removes only the pending intent acknowledged by the exact
-// interrupted-download receipt. An interrupted retirement stays fenced.
+// interrupted-download receipt. A retirement that is cut off stays fenced until a
+// start puts the intent back.
 func (r *Repo) RetireInterrupted(ctx context.Context, parent *os.File, pending, receipt string) error {
 	account, err := user.Current()
 	if err != nil || !filepath.IsAbs(account.HomeDir) {

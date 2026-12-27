@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -60,7 +62,12 @@ type DeliveryOwner interface {
 // DeliveryFolders keeps the folders of downloads in the update root.
 type DeliveryFolders interface {
 	// Claim excludes startup recovery and preparation without waiting.
+	// It refuses while a record may be half retired or half exchanged.
 	Claim(root string) (DeliveryOwner, error)
+	// Recover is the claim of a start. It first puts back a record whose
+	// retirement an ended process did not finish. Nothing changes once ctx has
+	// ended or if root is not the folder where the caller started; nil is any.
+	Recover(ctx context.Context, root string, started *lease.Place) (DeliveryOwner, error)
 	// Make makes the folder and says which one it is.
 	Make(root, name string) (delivery.Identity, error)
 	// Look is nil without an error only when nothing has the name.

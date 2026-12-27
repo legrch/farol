@@ -13,7 +13,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -208,7 +207,8 @@ func (r *Repo) drop(directory *os.File, name string) error {
 }
 
 // retireWitness never unlinks a protocol name. The owner holds the profile
-// claim throughout. Move to a fresh private name, check the displaced bytes
+// claim throughout. Move to a fresh private name that says where the record
+// came from, for Recover to put it back after a crash, check the displaced bytes
 // and the pinned inode, and require proof that this inode lost its only link.
 // A replacement at the protocol name is left intact and prevents success.
 func (r *Repo) retireWitness(parent *os.File, name, digest string, current func() bool) error {
@@ -222,7 +222,10 @@ func (r *Repo) retireWitness(parent *os.File, name, digest string, current func(
 	if unix.Fstat(fd, &before) != nil || before.Mode&unix.S_IFMT != unix.S_IFREG || before.Nlink != 1 || !current() {
 		return errChanged
 	}
-	private := retirementPrefix + r.ID()
+	private := r.retirementName(name)
+	if private == "" {
+		return errChanged
+	}
 	if err = r.system.exclusive(at, name, private); err != nil {
 		return errChanged
 	}
@@ -242,22 +245,4 @@ func (r *Repo) retireWitness(parent *os.File, name, digest string, current func(
 		return errChanged
 	}
 	return nil
-}
-
-const retirementPrefix = ".retiring-record-"
-
-// An incomplete move is never inferred to be a completed retirement.
-// Claim supplies its own freshly opened directory description.
-func noRetirement(directory *os.File) bool {
-	for {
-		names, err := directory.Readdirnames(64)
-		for _, name := range names {
-			if strings.HasPrefix(name, retirementPrefix) {
-				return false
-			}
-		}
-		if err != nil {
-			return errors.Is(err, io.EOF)
-		}
-	}
 }

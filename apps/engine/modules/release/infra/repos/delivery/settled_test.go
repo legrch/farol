@@ -264,6 +264,8 @@ type settleMachine struct {
 	row     settleRow
 	folder  settleFolder
 	runs    string
+	// producer is one more process that ended.
+	producer int64
 	client.PackageExtraction
 }
 
@@ -347,7 +349,7 @@ func (m *settleMachine) Self(context.Context) (delivery.Producer, error) {
 }
 
 func (m *settleMachine) Ended(_ context.Context, pid, _ int64) bool {
-	return pid == producerPID && m.row.Producer == ""
+	return (pid == producerPID || m.producer != 0 && pid == m.producer) && m.row.Producer == ""
 }
 
 func (m *settleMachine) Gone(_ context.Context, pid int64) bool {
@@ -511,8 +513,9 @@ func TestAStartOfTheTable(t *testing.T) {
 
 // killed is a disk that takes so many changes and then no more, as if the process
 // had ended there. The error of the last one says nothing about it.
-func killed(changes int, taken *int) *Repo {
-	r := New()
+func killed(changes int, taken *int) *Repo { return killing(New(), changes, taken) }
+
+func killing(r *Repo, changes int, taken *int) *Repo {
 	whole := r.system
 	allowed := func() bool { *taken++; return *taken <= changes }
 	r.system.create = func(at int, name string) (*os.File, error) {
@@ -526,6 +529,18 @@ func killed(changes int, taken *int) *Repo {
 			return unix.EIO
 		}
 		return whole.rename(from, name, to, other)
+	}
+	r.system.exclusive = func(at int, name, other string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.exclusive(at, name, other)
+	}
+	r.system.exchange = func(at int, name, other string) error {
+		if !allowed() {
+			return unix.EIO
+		}
+		return whole.exchange(at, name, other)
 	}
 	r.system.sync = func(file *os.File) error {
 		if !allowed() {
@@ -1182,6 +1197,11 @@ type delayedClaim struct {
 func (d delayedClaim) Claim(root string) (repo.DeliveryOwner, error) {
 	d.before()
 	return d.DeliveryFolders.Claim(root)
+}
+
+func (d delayedClaim) Recover(ctx context.Context, root string, started *lease.Place) (repo.DeliveryOwner, error) {
+	d.before()
+	return d.DeliveryFolders.Recover(ctx, root, started)
 }
 
 func TestAStoppedWorkerCannotCatchUpAfterRecovery(t *testing.T) {

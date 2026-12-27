@@ -430,18 +430,28 @@ func TestPublishLocalRecords(t *testing.T) {
 					t.Fatal("unfenced fresh owner")
 				}
 				fresh := settleMachine{folder: settleFolder{root: root}, runs: "source"}
-				if got, _ := fresh.start(t, New()); got != "UPDATE_RECOVERY_UNAVAILABLE" || digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
+				// Neither offer of this fixture can be admitted, so the start ends behind
+				// the exchange: the earlier one has no folder, the new one no manifest.
+				answer := "UPDATE_RECOVERY_UNAVAILABLE"
+				if scenario == "interrupted after exchange" {
+					answer = "UPDATE_RETAINED_MANIFEST_INVALID"
+				}
+				if got, _ := fresh.start(t, New()); got != answer || digestOf([]byte(content(t, root, intentFile))) != pending || content(t, filepath.Dir(handle), filepath.Base(handle)) != "archive" {
 					t.Fatalf("fresh recovery crossed exchange fence: %s", got)
 				}
-				visible, displaced := record, previous
-				if scenario == "swap prior" {
-					displaced = digestOf([]byte("foreign"))
-				}
+				visible := record
 				if scenario == "interrupted before exchange" {
-					visible, displaced = previous, record
+					visible = previous
 				}
-				if digestOf([]byte(content(t, root, readyFile))) != visible || digestOf([]byte(content(t, root, exchangeFile))) != displaced {
+				if digestOf([]byte(content(t, root, readyFile))) != visible {
 					t.Fatal("lost offer")
+				}
+				if scenario != "swap prior" {
+					if !r.absent(root, exchangeFile) {
+						t.Fatal("the exchange was not ended")
+					}
+				} else if content(t, root, exchangeFile) != "foreign" {
+					t.Fatal("lost foreign evidence")
 				}
 			case "foreign ready":
 				if err == nil || content(t, root, readyFile) != "foreign" {
