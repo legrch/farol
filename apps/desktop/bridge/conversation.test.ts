@@ -431,10 +431,7 @@ describe("normal read conversation mechanical client", () => {
     );
     await expect(f.client.progress(handle.handleId, "0")).rejects.toBe(refusal);
     f.chat.result.mockImplementation(async () => ({
-      ...terminal(
-        handle,
-        f.states.get(handle.handleId)!.deliveryAcknowledged,
-      ),
+      ...terminal(handle, f.states.get(handle.handleId)!.deliveryAcknowledged),
       phase: "cancelled",
       outcome: "cancelled",
       code: "NOT_DISPATCHED",
