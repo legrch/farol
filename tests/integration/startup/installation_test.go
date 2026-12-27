@@ -36,12 +36,13 @@ const transportID = "0123456789abcdef0123456789abcdef"
 var transportSource = release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
 
 // Exercise the command and real borrowed descriptors in a fresh process.
-// Apply is synthetic except for the real composition refusing an unrelated
-// temporary root. No installed profile or helper runs.
+// Apply is synthetic except for real refusals at an unrelated root and a
+// held profile lock. No installed profile or helper runs.
 func TestInstallationTransport(t *testing.T) {
 	if len(os.Args) >= 4 && os.Args[2] == "--" && os.Args[3] == "installation-child" {
 		runInstallationChild(os.Args[4:])
 	}
+	t.Run("occupied lifetime", func(t *testing.T) { installationAtClaim(t, true) })
 	for _, tc := range []struct {
 		name   string
 		exit   int
@@ -257,6 +258,42 @@ func runInstallationChild(args []string) {
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "unrelated site" {
 		command = updatercommand.NewInstallation(container.ReleaseClosedInstallation(buildID))
 	}
+	if os.Getenv("FAROL_INSTALLATION_CASE") == "occupied lifetime" {
+		deps := updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(_ context.Context, b profile.Binding, in updaterdomain.Installation, _ updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
+			record("bind")
+			return deliverysvc.Installation{WithOwner: func(ctx context.Context, _ release.Build, _ string, _ []byte, _ func(context.Context, deliverysvc.LocalUpdate) error) error {
+				record("claim")
+				home, err := os.Getwd()
+				if err != nil {
+					os.Exit(27)
+				}
+				err = container.ReleaseInitiator(in.ProfileMarkerSHA256).Local(ctx, home, "legacy", b, func(context.Context, *native.LocalOwners) error {
+					os.Exit(28)
+					return nil
+				})
+				if !errors.Is(err, unix.EWOULDBLOCK) || ctx.Err() != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(29)
+				}
+				record("busy")
+				return err
+			}}, nil
+		})
+		code := updatercommand.NewInstallation(deps).Run(args, os.Stdin, os.Stdout, os.Stderr)
+		// The parent unlocks after refusal, then signals EOF. Another
+		// wrapper must remain spent even with the lifetime now available.
+		var ack [1]byte
+		if n, err := unix.Write(8, []byte{1}); n != 1 || err != nil {
+			os.Exit(30)
+		}
+		if n, err := unix.Read(0, ack[:]); n != 0 || err != nil {
+			os.Exit(31)
+		}
+		if updatercommand.NewInstallation(deps).Run(args, os.Stdin, os.Stdout, os.Stderr) != 79 {
+			os.Exit(32)
+		}
+		os.Exit(code)
+	}
 	code := command.Run(args, os.Stdin, os.Stdout, os.Stderr)
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "wrong application kind" {
 		for fd := 3; fd <= 7; fd++ {
@@ -305,6 +342,11 @@ func installationFrame(t *testing.T, root, marker string, m selection.Manifest, 
 // unchanged marker reaching the nonblocking claim from an earlier refusal.
 // No app, profile or archive outside the disposable home is selected.
 func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
+	installationAtClaim(t, false)
+}
+
+func installationAtClaim(t *testing.T, transport bool) {
+	t.Helper()
 	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
 		t.Setenv("TMPDIR", dir)
 	}
@@ -316,11 +358,23 @@ func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
 	}
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	must(err)
+	// Sticky shared temporary ancestors cannot pass the production walk.
+	// Use a disposable directory under the checkout on such hosts.
 	for dir := home; ; dir = filepath.Dir(dir) {
 		var st unix.Stat_t
 		must(unix.Lstat(dir, &st))
 		if st.Mode&07022 != 0 || st.Uid != 0 && int(st.Uid) != os.Geteuid() {
-			t.Skip("host temporary directory ancestry does not permit the physical profile walk")
+			if !transport {
+				t.Skip("host temporary directory ancestry does not permit the physical profile walk")
+			}
+			tmp, err := os.MkdirTemp(".", ".installation-")
+			must(err)
+			t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+			path, err := filepath.Abs(tmp)
+			must(err)
+			home, err = filepath.EvalSymlinks(path)
+			must(err)
+			break
 		}
 		if dir == "/" {
 			break
@@ -371,6 +425,22 @@ func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
 	must(err)
 	files := native.PackageFiles{Home: home, Location: "legacy", Binding: binding, Application: app, Metadata: artifact,
 		Private: open(request.PrivateDirectory), Recovery: open(request.RecoveryParent), RecoveryID: request.RecoveryID, Selection: request.Selection}
+	if transport {
+		checkOccupiedTransport(t, files, raw, m.BuildID, lock)
+		current, err := os.ReadFile(marker)
+		must(err)
+		if !bytes.Equal(current, data) {
+			t.Fatal("profile marker changed")
+		}
+		for _, path := range []string{files.Recovery.Name(), files.Private.Name(), filepath.Join(home, "Applications/Farol.app"), filepath.Join(filepath.Dir(state), "installed-updates")} {
+			entries, err := os.ReadDir(path)
+			must(err)
+			if len(entries) != 0 {
+				t.Fatalf("unexpected installation effects in %s", path)
+			}
+		}
+		return
+	}
 	check := func(wantClaim bool) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -400,4 +470,57 @@ func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
 	must(os.WriteFile(marker+".new", data, 0600))
 	must(os.Rename(marker+".new", marker))
 	check(false)
+}
+
+func checkOccupiedTransport(t *testing.T, files native.PackageFiles, raw []byte, buildID string, lock *os.File) {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	exe, err := os.Executable()
+	must(err)
+	b := files.Binding
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestInstallationTransport$", "--", "installation-child",
+		"--profile", b.ProfileID, "--profile-root", b.Root, "--profile-device", fmt.Sprint(b.Device),
+		"--profile-inode", fmt.Sprint(b.Inode), "--expected-build", buildID)
+	cmd.Dir = files.Home
+	cmd.Env = append(os.Environ(), "FAROL_INSTALLATION_CASE=occupied lifetime")
+	frame, writer, err := os.Pipe()
+	must(err)
+	defer frame.Close()
+	defer writer.Close()
+	ready, signal, err := os.Pipe()
+	must(err)
+	defer ready.Close()
+	defer signal.Close()
+	resume, err := cmd.StdinPipe()
+	must(err)
+	defer resume.Close()
+	cmd.ExtraFiles = []*os.File{frame, files.Application, files.Metadata, files.Private, files.Recovery, signal}
+	var out, diagnostics bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &diagnostics
+	must(cmd.Start())
+	_ = signal.Close()
+	_ = frame.Close()
+	_, writeErr := writer.Write(raw)
+	_ = writer.Close()
+	var ack [1]byte
+	n, readErr := ready.Read(ack[:])
+	unlockErr := unix.Flock(int(lock.Fd()), unix.LOCK_UN)
+	_ = resume.Close()
+	err = cmd.Wait()
+	if ctx.Err() != nil || writeErr != nil || n != 1 || ack[0] != 1 || readErr != nil || unlockErr != nil ||
+		cmd.ProcessState.ExitCode() != 79 || out.Len() != 0 || diagnostics.Len() != 0 {
+		t.Fatalf("busy exit=%v write=%v signal=%v read=%v unlock=%v stdout=%q stderr=%q", err, writeErr, ack, readErr, unlockErr, out.String(), diagnostics.String())
+	}
+	events, err := os.ReadFile(filepath.Join(files.Home, "entries"))
+	must(err)
+	if string(events) != "bind\nclaim\nbusy\n" {
+		t.Fatalf("unexpected claims: %q", events)
+	}
 }
