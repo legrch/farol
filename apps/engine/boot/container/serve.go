@@ -390,7 +390,8 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
-		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
+		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods),
+		envelope.When(r.connection != nil, r.codexRoute.Methods))...)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

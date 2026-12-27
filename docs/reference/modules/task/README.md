@@ -600,8 +600,9 @@ The tunnel client is not searched for: it is the one bundled with the app.
 ## Codex route approval
 
 `app/services/route` approves the one saved route by which coding tasks reach the
-owner's Codex, and forgets it. It is composed by nothing yet: the desktop command
-`host.configure-codex-tasks` still has its own copy of these checks.
+owner's Codex, and forgets it. `desktop/route` serves it to the engine's callers as
+`task.codex.route.approve` and `task.codex.route.revoke`. Both are effects: a
+repeated operation ID answers `unknown` and runs nothing. No window calls them yet.
 
 `Approve` takes a folder, a project or a thread (with an optional turn) and a
 sandbox. It reads the settings, runs the saved Codex again through
@@ -616,7 +617,7 @@ saves it over exactly the revision that was read. A lost answer is `Unknown` wit
 given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,
 and is done where there is none.
 
-The Codex home is given by the composition. `CODEX_TASK_ROUTE_REFUSED` carries the
+The Codex home is `.codex` in the home folder that the engine was launched with. `CODEX_TASK_ROUTE_REFUSED` carries the
 check that refused in its detail.
 
 ## Verification and integration
