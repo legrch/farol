@@ -431,6 +431,8 @@ type mutation struct {
 	entry          repo.JournalEntry
 	// undoes: the entry takes the place of this mutation's own pending intent.
 	undoes bool
+	// frames is the turn's buffer with its terminal frame, published by undoes.
+	frames *stream.Buffer
 }
 
 // stage derives a private candidate under Gate and withdraws ALL positive views
@@ -585,7 +587,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 			}
 			if m.undoes {
 				// Nothing will start it, as if its queueing had been refused.
-				m.handle.unqueued = Unavailable
+				m.handle.unqueued, m.handle.prompt, m.handle.frames = Unavailable, "", m.frames
 			}
 			// A withdrawn promotion publishes its handle as the cancelled turn it is.
 			if m.promotion != nil {

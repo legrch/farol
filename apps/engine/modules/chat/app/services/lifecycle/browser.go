@@ -116,7 +116,9 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 
 // withdrawPrepare ends the turn of a preparation that no browser was given. The
 // pending intent had no effect and nobody saw its lease, so one durable write puts
-// the turn's cancellation in its place, over the queue as it was before.
+// the turn's cancellation in its place, over the queue as it was before. The
+// frame that ends the turn is built ahead of that write, so that commit publishes
+// it together with the terminal state.
 func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn.Queue) (*PrepareNextResult, error) {
 	h := m.handle
 	s.deps.Gate.Lock()
@@ -126,27 +128,21 @@ func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn
 	}
 	candidate := before.Clone()
 	after, err := candidate.Cancel(identity(h.fixed), h.fixed.OperationID)
+	frames := h.frames
+	if err == nil && h.conversation != nil {
+		frames = h.frames.Clone()
+		err = failureFrames(h, after.Result.Code, frames)
+	}
 	if err != nil {
 		s.unknown = true
 		s.deps.Gate.Unlock()
 		return nil, Unsettled
 	}
-	m.candidate, m.undoes, h.closed = candidate, true, true
+	m.candidate, m.frames, m.undoes, h.closed = candidate, frames, true, true
 	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: m.entry.Before, After: after, Closed: true}
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
-	}
-	s.deps.Gate.Lock()
-	defer s.deps.Gate.Unlock()
-	h.prompt = ""
-	if h.conversation != nil {
-		frames := h.frames.Clone()
-		if err := failureFrames(h, m.entry.After.Result.Code, frames); err != nil {
-			s.unknown = true
-			return nil, Unsettled
-		}
-		h.frames = frames
 	}
 	return &PrepareNextResult{Withdrawn: h.fixed}, Unavailable
 }

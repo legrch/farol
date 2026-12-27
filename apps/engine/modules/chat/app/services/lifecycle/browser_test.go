@@ -3,10 +3,14 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -316,4 +320,87 @@ func TestAReadThatWasNotHandedOutChangesNothing(t *testing.T) {
 	}
 	b.unsent = ""
 	observeOK(t, c)
+}
+
+// handingGate lets another goroutine read after every release by the writer.
+type handingGate struct {
+	domainowner.Gate
+	reading  atomic.Bool
+	ask, had chan struct{}
+}
+
+func (g *handingGate) Unlock() {
+	g.Gate.Unlock()
+	if !g.reading.Load() {
+		g.ask <- struct{}{}
+		<-g.had
+	}
+}
+
+// Whoever reads while a preparation is withdrawn is told Busy, or has the end of
+// the turn together with its frame.
+func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
+	s, b, _, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	c, err := createOn(s, ctx, input("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.unsent = "prepare"
+	g := &handingGate{Gate: s.deps.Gate, ask: make(chan struct{}), had: make(chan struct{})}
+	s.deps.Gate = g
+	busy, ended := 0, 0
+	read := func() {
+		g.reading.Store(true)
+		defer g.reading.Store(false)
+		var state capability.ConversationState
+		stateErr := c.WithConversation(ctx, func(v capability.ConversationState) error { state = v; return nil })
+		result, resultErr := c.Result(ctx)
+		frames, framesErr := c.Events(ctx, 0)
+		if stateErr == Busy && resultErr == Busy && framesErr == Busy {
+			busy++
+			return
+		}
+		ended++
+		if stateErr != nil || resultErr != nil || framesErr != nil || !state.HasResult || result.Code != "NOT_DISPATCHED" {
+			t.Error("neither busy nor ended", state, stateErr, resultErr, framesErr)
+		} else if len(frames) == 0 || frames[len(frames)-1].Kind != stream.Terminal {
+			t.Error("the turn has ended without its frame", frames)
+		}
+	}
+	reader := make(chan struct{})
+	go func() {
+		defer close(reader)
+		for range g.ask {
+			read()
+			g.had <- struct{}{}
+		}
+	}()
+	_, err = s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100})
+	close(g.ask)
+	<-reader
+	if err != Unavailable || busy == 0 || ended == 0 || c.handle.prompt != "" {
+		t.Fatal(err, busy, ended)
+	}
+}
+
+// Without its frame the end of the turn is neither written nor shown.
+func TestAnUnsentTurnWithoutAFrameStaysUnknown(t *testing.T) {
+	s, b, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	c, err := createOn(s, ctx, input("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A buffer that has its terminal frame takes no other.
+	if err := failureFrames(c.handle, "FIXTURE", c.handle.frames); err != nil {
+		t.Fatal(err)
+	}
+	b.unsent = "prepare"
+	if out, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); out != nil || err != Unsettled || !s.unknown {
+		t.Fatal(out, err, s.unknown)
+	}
+	if last := j.writes[len(j.writes)-1].Entry; last.Kind != "reserve" || queueView(t, s, c).HasResult {
+		t.Fatal("an end without its frame", last)
+	}
 }
