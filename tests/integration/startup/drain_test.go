@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func releaseDrainFixture(t *testing.T) (string, string) {
@@ -265,4 +266,59 @@ func TestReleaseDrainRefusesStaleMutationLoan(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A closed update tells an exclusion that it left behind from one that it never
+// had by this classification alone.
+func TestReleaseDrainSaysWhenItsExclusionIsUnaccounted(t *testing.T) {
+	plant := func(t *testing.T, marker string) {
+		if err := os.WriteFile(filepath.Join(marker, "foreign"), nil, 0600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Run("not removed", func(t *testing.T) {
+		state, marker := releaseDrainFixture(t)
+		drain, err := container.ReleaseDrain(t.Context(), state, func() error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		plant(t, marker)
+		if err := drain.Close(); !failure.Marked(err) {
+			t.Fatal("reported as given up", err)
+		}
+	})
+	t.Run("published and not verified", func(t *testing.T) {
+		state, marker := releaseDrainFixture(t)
+		drain, err := container.ReleaseDrain(t.Context(), state, func() error {
+			if _, err := os.Lstat(marker); err != nil {
+				return nil
+			}
+			plant(t, marker)
+			return errors.New("the profile changed")
+		})
+		if drain != nil || !failure.Marked(err) {
+			t.Fatal("reported as refused", err)
+		}
+	})
+	t.Run("undone", func(t *testing.T) {
+		state, marker := releaseDrainFixture(t)
+		drain, err := container.ReleaseDrain(t.Context(), state, func() error {
+			if _, err := os.Lstat(marker); err != nil {
+				return nil
+			}
+			return errors.New("the profile changed")
+		})
+		if _, left := os.Lstat(marker); drain != nil || err == nil || failure.Marked(err) || !errors.Is(left, fs.ErrNotExist) {
+			t.Fatal(err, left)
+		}
+	})
+	t.Run("held by another", func(t *testing.T) {
+		state, marker := releaseDrainFixture(t)
+		if err := os.Mkdir(marker, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if drain, err := container.ReleaseDrain(t.Context(), state, func() error { return nil }); drain != nil || err == nil || failure.Marked(err) {
+			t.Fatal(err)
+		}
+	})
 }

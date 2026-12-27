@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
@@ -38,6 +39,7 @@ type homeFixture struct {
 	s                                 initiatorState
 	claim                             *lifetimeFixture
 	claims, signals                   int
+	session                           *updater.ClosedCommand
 }
 
 func newHome(t *testing.T) *homeFixture {
@@ -101,7 +103,7 @@ func (f *homeFixture) mutation() string {
 }
 
 func (f *homeFixture) local(ctx context.Context, prepare prepare, run func(context.Context, *LocalOwners) error) error {
-	return f.s.local(ctx, slotted{home: f.home, location: "legacy", source: bundleBuild}, prepare, run)
+	return f.s.local(ctx, slotted{home: f.home, location: "legacy", source: bundleBuild, session: f.session}, prepare, run)
 }
 
 // tree is every file of the home with its content.
@@ -467,6 +469,50 @@ func TestReplacementUnderTheClaimsIsNotVacant(t *testing.T) {
 		t.Fatal(err, entered)
 	}
 }
+
+// An exclusion that may stand without an owner makes the command unknown. One
+// that another holds, or that was completely undone, is a refusal.
+func TestDrainThatNobodyCanAccountFor(t *testing.T) {
+	doubtful := failure.New(failure.Unknown, "EXECUTION_FENCE_UNCONFIRMED")
+	held := failure.New(failure.Refused, "EXECUTION_FENCE_MUTATION_HELD")
+	for _, tc := range []struct {
+		name         string
+		take, close  error
+		unknown, run bool
+		code         delivery.Code
+	}{
+		{name: "held by another", take: held, code: delivery.WorkPending},
+		{name: "undone", take: errors.Join(held, os.ErrPermission), code: delivery.WorkPending},
+		{name: "published and not verified", take: errors.Join(held, doubtful), unknown: true},
+		{name: "not removed", close: errors.Join(held, doubtful), unknown: true, run: true},
+		{name: "removed after a failed check", close: held, run: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newHome(t)
+			f.session = updater.RequestClosedUpdate()
+			f.s.drain = func(context.Context, string, func() error) (ComputerDrain, error) {
+				if tc.take != nil {
+					return nil, tc.take
+				}
+				return &unclosedDrain{preservationDrain{path: f.mutation()}, tc.close}, nil
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			ran := false
+			err := f.local(ctx, quitOnce(time.Second), func(context.Context, *LocalOwners) error { ran = true; return nil })
+			if err == nil || codeOf(err) != tc.code || f.session.Unsettled() != tc.unknown || ran != tc.run {
+				t.Fatal(err, codeOf(err), f.session.Unsettled(), ran)
+			}
+		})
+	}
+}
+
+type unclosedDrain struct {
+	preservationDrain
+	err error
+}
+
+func (d *unclosedDrain) Close() error { return errors.Join(d.preservationDrain.Close(), d.err) }
 
 func TestTwoCommandsAtOnce(t *testing.T) {
 	f := newHome(t)

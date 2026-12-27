@@ -15,11 +15,13 @@ type ClosedCommand struct{ *closedState }
 type closedState struct {
 	step      closedStep
 	unsettled bool
-	quit      QuitRequest
-	closed    Closure
-	admitted  Closure
-	operation release.Operation
-	helper    release.HelperSelfIdentity
+	// unaccounted stays: no later step proves what became of an exclusion.
+	unaccounted bool
+	quit        QuitRequest
+	closed      Closure
+	admitted    Closure
+	operation   release.Operation
+	helper      release.HelperSelfIdentity
 }
 
 type closedStep uint8
@@ -92,7 +94,17 @@ func (c *ClosedCommand) ClaimIfVacant() bool { return c.take(claiming, preflight
 
 // Unsettled is whether the command may have changed something that it cannot
 // account for. A failure is a refusal only while this is false.
-func (c *ClosedCommand) Unsettled() bool { return c != nil && c.closedState != nil && c.unsettled }
+func (c *ClosedCommand) Unsettled() bool {
+	return c != nil && c.closedState != nil && (c.unsettled || c.unaccounted)
+}
+
+// Unaccount records that an exclusion may have been left behind, or was not
+// certainly taken away. The command is unknown from here on, whatever follows.
+func (c *ClosedCommand) Unaccount() {
+	if c != nil && c.closedState != nil {
+		c.unaccounted = true
+	}
+}
 
 // BeginInspection spends the local route before calling any physical reader.
 func (c *ClosedCommand) BeginInspection() bool {

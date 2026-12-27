@@ -75,6 +75,20 @@ func siteClosure(receipt string) updater.Closure {
 	return updater.Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "at", LastQuitSHA256: receipt, StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "previous"}, ProcessGone: true, Drained: true, MarkerAbsent: true}
 }
 
+// An exclusion that was left behind is no refusal, whatever the reason was.
+func TestInstallationWithAnUnaccountedExclusionIsUnknown(t *testing.T) {
+	for _, reason := range []error{nil, delivery.Refuse(delivery.WorkPending)} {
+		_, err := Installation{Now: time.Now, WithOwner: func(_ context.Context, session *updater.ClosedCommand, _ func(context.Context, client.ClosedSite) (time.Time, error), _ func(context.Context, LocalUpdate) error) error {
+			session.Unaccount()
+			return errors.Join(errors.New("left behind"), reason)
+		}}.Run(t.Context(), ApplyCommand{Session: updater.RequestClosedUpdate(), Source: before, Path: "/archive", Manifest: []byte(readyManifest)})
+		var failure *delivery.Failure
+		if !errors.As(err, &failure) || !failure.Unknown {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestInstallationPreparesInOneOrder(t *testing.T) {
 	closed := []string{"pending", "desktop", "report prepared", "selected", "pending"}
 	live := append(slices.Clone(closed), "report quitting", "confirm", "exit")

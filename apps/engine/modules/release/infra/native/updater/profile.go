@@ -9,11 +9,13 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
@@ -69,6 +71,8 @@ type slotted struct {
 	// selected package again.
 	admits func(selection.Running) bool
 	files  func(context.Context) error
+	// session hears of an exclusion that nobody can account for.
+	session *updater.ClosedCommand
 }
 
 // prepare gets the site under the promotion lease and returns until when the
@@ -148,7 +152,14 @@ func (s *initiatorState) local(ctx context.Context, at slotted, prepare prepare,
 			o.local.state, o.local.update = parents.State, parents.Update
 			o.local.readers = readers
 			o.local.observation = newObservation(offline, until)
+			o.local.session = at.session
 			if err := s.exclude(active, o, support+"/farol-state"); err != nil {
+				if failure.Marked(err) {
+					// Not a refusal: the exclusion may stand, and nobody holds it.
+					at.session.Unaccount()
+					entered = true
+					return fail(true, err)
+				}
 				return coded(delivery.WorkPending, err)
 			}
 			entered = true
@@ -181,6 +192,7 @@ type localOwnership struct {
 	preservationStarted            bool
 	observation                    *observation
 	enclosed                       func()
+	session                        *updater.ClosedCommand
 	child                          release.HelperSelfIdentity
 	checkProfile                   func(context.Context) error
 	promotion                      *lock.Lease
@@ -388,7 +400,11 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	}
 	defer func() {
 		if o.local.drain != nil {
-			result = join(true, result, o.local.drain.Close())
+			err := o.local.drain.Close()
+			if failure.Marked(err) {
+				o.local.session.Unaccount()
+			}
+			result = join(true, result, err)
 		}
 	}()
 	defer func() {

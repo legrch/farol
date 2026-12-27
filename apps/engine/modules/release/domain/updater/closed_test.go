@@ -75,6 +75,26 @@ func TestClosedCommandGoesOneWayAndIsSpentOnce(t *testing.T) {
 	}
 }
 
+// Neither a confirmed Quit nor a helper that refused clears it.
+func TestUnaccountedExclusionStaysUnknown(t *testing.T) {
+	c := RequestClosedUpdate()
+	copy := *c
+	if !c.BeginPreflight() || c.Unsettled() {
+		t.Fatal("unknown before anything")
+	}
+	copy.Unaccount()
+	if !c.RequestQuit(asked) || !c.ConfirmQuit(proven) || !c.Unsettled() {
+		t.Fatal("a confirmed Quit cleared the exclusion")
+	}
+	c.AbandonLocal()
+	if !c.Unsettled() {
+		t.Fatal("the end of the command cleared the exclusion")
+	}
+	for _, none := range []*ClosedCommand{nil, {}} {
+		none.Unaccount()
+	}
+}
+
 func TestQuitNeedsThePreflightAndTheLease(t *testing.T) {
 	for name, change := range map[string]func(*QuitRequest){
 		"no lease":     func(r *QuitRequest) { r.PromotionHeld = false },

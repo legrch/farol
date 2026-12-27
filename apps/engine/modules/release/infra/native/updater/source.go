@@ -190,7 +190,7 @@ func (i *Initiator) WithPackage(ctx context.Context, session *updater.ClosedComm
 	if err != nil {
 		return roomless(delivery.ResourcesInvalid, err)
 	}
-	at := slotted{home: p.Home, location: location, source: p.Source, files: s.again, admits: func(running selection.Running) bool {
+	at := slotted{home: p.Home, location: location, source: p.Source, session: session, files: s.again, admits: func(running selection.Running) bool {
 		return running.Channel == m.Channel && running.Installed.Precedes(m)
 	}}
 	return i.state.local(ctx, at, prepare, func(active context.Context, o *LocalOwners) error {
