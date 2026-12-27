@@ -320,6 +320,20 @@ func TestLocalOfflineObservationsUseHeldScope(t *testing.T) {
 		if _, err := o.OfflineOwnership(ctx, o.local.root, "other"); err == nil {
 			t.Fatal("other slot")
 		}
+		if _, err := o.SavedWork(ctx, o.local.root); err == nil {
+			t.Fatal("missing readers")
+		}
+		o.local.readers = handoff.WorkReaders{
+			Settings: func([]byte) (*int64, error) { t.Fatal("unexpected settings"); return nil, nil },
+			Tasks:    func([]byte) (bool, error) { t.Fatal("unexpected tasks"); return false, nil },
+			Journal:  func([]byte, string, bool) (bool, error) { t.Fatal("unexpected journal"); return false, nil },
+		}
+		if _, err := o.SavedWork(ctx, "other"); err == nil {
+			t.Fatal("another profile's work")
+		}
+		if expiry, err := o.SavedWork(ctx, o.local.root); err != nil || expiry != nil {
+			t.Fatal("empty held profile", expiry, err)
+		}
 		held, err := o.OfflineOwnership(ctx, o.local.root, o.local.slotPath)
 		if err != nil || !held.ProfileHeld || !held.PromotionHeld || !held.SlotHeld || held.Engine != updater.EngineAbsent || held.PreviousWriterGone || held.PreviousHelperGone {
 			t.Fatal("ownership", held, err)
@@ -330,6 +344,9 @@ func TestLocalOfflineObservationsUseHeldScope(t *testing.T) {
 		f.changed = true
 		if _, err := o.OfflineOwnership(ctx, o.local.root, o.local.slotPath); err == nil {
 			t.Fatal("changed profile")
+		}
+		if _, err := o.SavedWork(ctx, o.local.root); err == nil {
+			t.Fatal("checked work after losing ownership")
 		}
 		if _, _, err := o.LegacyTasks(ctx); err == nil {
 			t.Fatal("read after losing ownership")

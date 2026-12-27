@@ -13,6 +13,8 @@ import (
 	"time"
 
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
@@ -38,6 +40,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
+	handoffnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
@@ -48,6 +51,7 @@ import (
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -71,7 +75,16 @@ func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea)
 func ReleaseInitiator() *updaternative.Initiator {
 	return updaternative.NewInitiator(func(ctx context.Context, computer string) (updaternative.ProfileClaim, error) {
 		return accessrepo.ClaimExisting(ctx, computer)
-	}, recoverynative.RefusePending)
+	}, recoverynative.RefusePending, ReleaseWorkReaders())
+}
+
+// ReleaseWorkReaders composes only the pure decoders of the saved records.
+func ReleaseWorkReaders() handoffnative.WorkReaders {
+	return handoffnative.WorkReaders{
+		Settings: settingssvc.InspectOffline,
+		Tasks:    registryrepo.InspectOffline,
+		Journal:  operationrepo.InspectOffline,
+	}
 }
 
 // ReleaseOwnedHelper accepts only a transferred installation slot.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/pkg/profile"
@@ -201,7 +202,7 @@ func TestInitiatorRejectsCrossedProfileAndConsumesRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	calls := 0
-	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil })
+	i := NewInitiator(func(context.Context, string) (ProfileClaim, error) { calls++; return nil, nil }, func(profile.Binding) error { calls++; return nil }, handoff.WorkReaders{})
 	copy := *i
 	b := profile.Binding{ProfileID: "test", Root: "/unrelated/go-core", Device: 1, Inode: 2}
 	run := func(context.Context, *LocalOwners) error { calls++; return nil }

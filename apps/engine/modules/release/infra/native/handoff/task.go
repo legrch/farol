@@ -29,10 +29,10 @@ type legacyScan struct {
 	stream hash.Hash
 }
 
-func (s *legacyScan) see(name string, fp fingerprint) {
-	_ = binary.Write(s.stream, binary.BigEndian, uint32(len(name)))
-	_, _ = s.stream.Write([]byte(name))
-	_ = binary.Write(s.stream, binary.BigEndian, fp)
+func fingerprintName(stream hash.Hash, name string, fp fingerprint) {
+	_ = binary.Write(stream, binary.BigEndian, uint32(len(name)))
+	_, _ = stream.Write([]byte(name))
+	_ = binary.Write(stream, binary.BigEndian, fp)
 }
 
 // LegacyTasks observes metadata only. The caller retains exclusive custody of
@@ -90,7 +90,7 @@ func observeLegacy(ctx context.Context, state int) (legacyObservation, error) {
 	}
 	scan := legacyScan{stream: sha256.New()}
 	scan.newest = math.MinInt64
-	scan.see("", root)
+	fingerprintName(scan.stream, "", root)
 	if err = scan.walk(ctx, state, []string{"secure-mcp-connector", "computer-authority", "codex-task-journal"}); err != nil {
 		return legacyObservation{}, err
 	}
@@ -116,7 +116,7 @@ func (s *legacyScan) walk(ctx context.Context, parent int, parts []string) error
 	if err != nil {
 		return err
 	}
-	s.see(part, fp)
+	fingerprintName(s.stream, part, fp)
 	if !exists {
 		_, now, err := named(ctx, parent, part, ErrStateChanged)
 		if err != nil {
@@ -186,7 +186,7 @@ func (s *legacyScan) entries(ctx context.Context, dir int, tasks bool) error {
 		if !exists {
 			return ErrStateChanged
 		}
-		s.see(name, fp)
+		fingerprintName(s.stream, name, fp)
 		if tasks {
 			if legacyPreference.MatchString(name) {
 				continue
@@ -206,7 +206,7 @@ func (s *legacyScan) entries(ctx context.Context, dir int, tasks bool) error {
 		}
 	}
 	// Empty names cannot be directory entries. Delimit each level explicitly.
-	s.see("", fingerprint{})
+	fingerprintName(s.stream, "", fingerprint{})
 	return canceled(ctx)
 }
 

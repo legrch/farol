@@ -25,6 +25,25 @@ func (o *LocalOwners) OfflineOwnership(ctx context.Context, root, slot string) (
 	return updater.ClosedOwnership{ProfileHeld: true, PromotionHeld: true, SlotHeld: true, Engine: updater.EngineAbsent}, nil
 }
 
+// SavedWork checks the strict outer command and backup admission against
+// this exact held state. A separate Computer fence is still required.
+func (o *LocalOwners) SavedWork(ctx context.Context, root string) (*int64, error) {
+	if o == nil || o.local == nil || root == "" || root != o.local.root {
+		return nil, fail(false)
+	}
+	if err := o.Check(ctx); err != nil {
+		return nil, err
+	}
+	expiry, err := o.local.readers.Inspect(ctx, o.local.state)
+	if err != nil {
+		return nil, err
+	}
+	if err = o.Check(ctx); err != nil {
+		return nil, err
+	}
+	return expiry, nil
+}
+
 // LegacyTasks never opens a profile chosen by the caller. The route and
 // both leases must still match after the original journal has been read.
 func (o *LocalOwners) LegacyTasks(ctx context.Context) (int, int64, error) {

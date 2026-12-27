@@ -24,13 +24,14 @@ type ProfileClaim interface {
 type Initiator struct{ state *initiatorState }
 
 type initiatorState struct {
+	readers       handoff.WorkReaders
 	claim         func(context.Context, string) (ProfileClaim, error)
 	refusePending func(profile.Binding) error
 	spent         atomic.Bool
 }
 
-func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error) *Initiator {
-	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending}}
+func NewInitiator(claim func(context.Context, string) (ProfileClaim, error), refusePending func(profile.Binding) error, readers handoff.WorkReaders) *Initiator {
+	return &Initiator{state: &initiatorState{claim: claim, refusePending: refusePending, readers: readers}}
 }
 
 // Local is only for the explicit local route after observed engine absence.
@@ -85,6 +86,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 				o.local.slotPath = "/Applications/Farol.app"
 			}
 			o.local.state = parents.State
+			o.local.readers = s.readers
 			o.local.observation = newObservation(offline, until)
 			entered = true
 			return run(active, o)
@@ -99,6 +101,7 @@ func (i *Initiator) Local(ctx context.Context, home, location string, binding pr
 type LocalOwners struct{ local *localOwnership }
 
 type localOwnership struct {
+	readers                        handoff.WorkReaders
 	state                          *os.File
 	root, slotPath                 string
 	origin                         context.Context
