@@ -35,10 +35,18 @@ type applyHost struct {
 	*offlineHost
 	beforeSaved               func() error
 	recoveryID, profileDigest string
+	inventoryChanged          bool
 }
 
 func (h applyHost) RecoveryID() string    { return h.recoveryID }
 func (h applyHost) ProfileDigest() string { return h.profileDigest }
+
+func (h applyHost) CheckInventory(context.Context) error {
+	if h.inventoryChanged {
+		return errDisk
+	}
+	return nil
+}
 
 func (h applyHost) LocalSource(_ context.Context, expected release.Build) (string, string, string, selection.Running, error) {
 	if expected != before {
@@ -205,10 +213,10 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
-			if fault == "missing measurement" || fault == "different measurement" {
+			if fault == "missing measurement" || fault == "different measurement" || fault == "backup changed" {
 				h.bad = fault
 			}
 			r := &applyRecords{handoffRecords: &handoffRecords{settling: &h.update, valid: true}, host: h}
@@ -227,6 +235,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			savedChecks := 0
 			host := &applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest}
 			switch fault {
+			case "inventory before import":
+				host.inventoryChanged = true
 			case "missing recovery":
 				host.recoveryID = ""
 			case "invalid recovery":
@@ -288,8 +298,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				var failure *d.Failure
 				calls, checks := 1, 1
 				switch fault {
-				case "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest":
-					if h.saves != 1 || slices.Contains(h.steps, "local") || r.ready != nil {
+				case "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed":
+					if h.saves != 1 || h.verified != 1 || slices.Contains(h.steps, "local") || r.ready != nil {
 						t.Fatal("invalid recovery evidence reached import", h.steps)
 					}
 					calls, checks = 0, 0
@@ -356,6 +366,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 type bridgeHost struct {
 	applyHost
 	source release.Build
+	fault  string
+	events []string
 }
 
 func (h bridgeHost) LocalSource(_ context.Context, expected release.Build) (string, string, string, selection.Running, error) {
@@ -369,8 +381,36 @@ func (h bridgeHost) LocalSource(_ context.Context, expected release.Build) (stri
 func (h bridgeHost) closure() updater.Closure {
 	return updater.Closure{Receipt: release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "at", LastQuitSHA256: sixtyFour, StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}, Desktop: release.HelperSelfIdentity{PID: 45, ProcessStart: "previous"}, ProcessGone: true, Drained: true, MarkerAbsent: true}
 }
-func (h bridgeHost) Observe(context.Context, release.HelperSelfIdentity) (updater.Closure, error) {
+func (h *bridgeHost) Verify(ctx context.Context) error {
+	if slices.Contains(h.events, "ack") {
+		h.events = append(h.events, "verify")
+	}
+	return h.applyHost.Verify(ctx)
+}
+func (h *bridgeHost) VerifySaved(ctx context.Context) error {
+	h.events = append(h.events, "verify saved")
+	return h.applyHost.VerifySaved(ctx)
+}
+func (h *bridgeHost) Observe(_ context.Context, child release.HelperSelfIdentity) (updater.Closure, error) {
+	if len(h.events) == 0 && child == (release.HelperSelfIdentity{}) {
+		h.events = append(h.events, "current")
+	}
+	if child.PID > 1 && slices.Contains(h.events, "ack") {
+		// Change the contents at the second observation, keeping the wrapper
+		// ID and the recorded profile digest intact.
+		if h.events[len(h.events)-1] == "observe" {
+			exited := slices.Contains(h.events, "wait")
+			if (h.fault == "inventory at ack" && !exited) || (h.fault == "inventory after exit" && exited) {
+				h.inventoryChanged = true
+			}
+		}
+		h.events = append(h.events, "observe")
+	}
 	return h.closure(), nil
+}
+func (h *bridgeHost) CheckInventory(ctx context.Context) error {
+	h.events = append(h.events, "inventory")
+	return h.applyHost.CheckInventory(ctx)
 }
 func (h bridgeHost) ObserveOffline(_ context.Context, child release.HelperSelfIdentity) (updater.Closure, error) {
 	if !h.held || child != (release.HelperSelfIdentity{}) {
@@ -472,9 +512,11 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 	case "stale ready":
 		x.records.record.Digest = strings.Repeat("f", 64)
 	}
+	x.host.events = append(x.host.events, "ack")
 	frame, err := confirm(ctx, x.child, ack)
 	x.confirmCalled, x.confirmFailed = true, err != nil
 	if len(frame) > 0 {
+		x.host.events = append(x.host.events, "continue")
 		x.continuations++
 	}
 	if err != nil {
@@ -486,6 +528,7 @@ func (x *bridgeExchange) Exchange(ctx context.Context, input []byte, lease relea
 	return nil
 }
 func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfIdentity) (client.ClosedExit, error) {
+	x.host.events = append(x.host.events, "wait")
 	x.waits++
 	x.slot.installed = true
 	x.records.journal = &release.Journal{Operation: x.records.operation, Phase: "verified"}
@@ -494,7 +537,7 @@ func (x *bridgeExchange) WaitClosed(_ context.Context, child release.HelperSelfI
 }
 
 func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
-	for _, fault := range []string{"none", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
+	for _, fault := range []string{"none", "inventory at ack", "inventory after exit", "wrong ack", "missing ack", "stale ready", "stale pair", "cleanup", "duplicate callback", "canceled after exit"} {
 		t.Run(fault, func(t *testing.T) {
 			source := release.Build{Digest: strings.Repeat("d", 64), Version: before.Version, BuildID: strings.Repeat("e", 64)}
 			op := release.Operation{ID: name, Source: source, Target: after}
@@ -513,7 +556,7 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			s.Image = applyImage{&localImage{h.machine, manifest}}
 			slot := &bridgeSlot{source: source}
 			s.Slot = slot
-			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source}
+			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source, fault: fault}
 			o.Owner, o.Backup = host, host
 			parser := inputapp.NewRequests(inputnative.JSONDecoder{})
 			binder := protocolapp.Binder{Parser: parser, Codec: protocolnative.JSONCodec{}}
@@ -556,11 +599,20 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			} else {
 				var failure *d.Failure
 				wantContinuation := 0
-				if fault == "cleanup" || fault == "duplicate callback" || fault == "canceled after exit" {
+				if fault == "inventory after exit" || fault == "cleanup" || fault == "duplicate callback" || fault == "canceled after exit" {
 					wantContinuation = 1
 				}
 				if !errors.As(err, &failure) || !failure.Unknown || got != nil || exchange.confirmFailed != (wantContinuation == 0) || exchange.continuations != wantContinuation || exchange.waits != wantContinuation {
 					t.Fatalf("fault admitted: %+v, %v; exchange %+v", got, err, exchange)
+				}
+			}
+			if fault == "none" || fault == "inventory at ack" || fault == "inventory after exit" {
+				want := []string{"current", "inventory", "ack", "verify", "observe", "observe", "inventory"}
+				if fault != "inventory at ack" {
+					want = append(want, "continue", "wait", "verify saved", "observe", "observe", "inventory")
+				}
+				if !slices.Equal(host.events, want) || host.recoveryID != savedRecoveryID || host.profileDigest != savedProfileDigest {
+					t.Fatalf("inventory observations: %v, want %v", host.events, want)
 				}
 			}
 			if exchange.calls != 1 || len(records.helpers) != 2 || records.helpers[0] != (release.Helper{PID: 47}) || records.helpers[1] != (release.Helper{PID: 47, ProcessStart: "helper"}) || len(records.writes) != 4 || !slices.Equal(records.writes, []string{strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)}) {

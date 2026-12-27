@@ -104,6 +104,11 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	if !current() {
 		return nil, unknown
 	}
+	// Settlement verified the bytes before its final source observations.
+	// Recheck both saved trees after those observations, before import.
+	if err := backup.CheckInventory(ctx); err != nil || !samePair() || ctx.Err() != nil {
+		return nil, errors.Join(unknown, err)
+	}
 	offer, err := s.Import(ctx, ImportCommand{Start: start, Path: cmd.Path, Manifest: raw})
 	if err != nil {
 		return nil, err
@@ -252,6 +257,9 @@ func (o *localObserver) Installed(ctx context.Context, op release.Operation, rec
 	if err != nil || !proof.Confirms(o.proof) || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
 		return updater.Closure{}, errors.Join(unknown, err)
 	}
+	if err := o.backup.CheckInventory(ctx); err != nil || !o.samePair() || ctx.Err() != nil {
+		return updater.Closure{}, errors.Join(unknown, err)
+	}
 	o.verified = child
 	return proof, nil
 }
@@ -268,6 +276,11 @@ func (o *localObserver) Inspect(ctx context.Context, r release.HelperRequest, re
 	proof, err := o.Handoff.Inspect(ctx, r, record, child, ack)
 	if err != nil || !o.target.Retains(ctx) || !o.samePair() || ctx.Err() != nil {
 		return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
+	}
+	if ack {
+		if err := o.backup.CheckInventory(ctx); err != nil || !o.samePair() || ctx.Err() != nil {
+			return updater.Closure{}, errors.Join(delivery.Uncertain(settled.PreparationUnknown), err)
+		}
 	}
 	return proof, nil
 }

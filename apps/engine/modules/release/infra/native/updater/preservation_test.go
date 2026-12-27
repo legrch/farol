@@ -43,7 +43,7 @@ func TestLocalPreservation(t *testing.T) {
 	const identity = `{"schema":1,"product":"Farol","version":"1.2.3-owner.beta.4","bundleId":"io.github.legrch.farol","updateChannel":"github-owner-beta","buildVersion":"76","builtAt":"2026-12-26T00:00:00.000Z","sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sourceTreeDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sourceDirty":false,"buildId":"7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}`
 	const plist = `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.legrch.farol</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>CFBundleVersion</key><string>76</string></dict></plist>`
 	source := release.Build{Digest: "bf004085721e5e795ddba9e5599455eff829efd3a1bd66a12e6c624d8986e341", Version: "1.2.3-owner.beta.4", BuildID: "7c0883909e01e4b12ba97946faf02c05df50478d61dff189988992771d39d276"}
-	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved", "wrong id", "wrong parent", "changed parent", "changed wrapper"} {
+	for _, mode := range []string{"success", "replay", "copy", "other source", "other root", "other slot", "other closure", "lost operation", "observe", "exchange", "settings changed", "premature saved", "wrong id", "wrong parent", "changed parent", "changed wrapper", "late import", "late ack", "late terminal"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -170,6 +170,63 @@ func TestLocalPreservation(t *testing.T) {
 							t.Fatal(err)
 						}
 						// Even a successful callback cannot attest a replaced wrapper.
+						return nil
+					case "late import", "late ack", "late terminal":
+						// A real saved pair, with the helper and live closure simulated.
+						// Change an existing file during the observation following the
+						// content check. Neither the wrapper nor the cached digest moves.
+						var child release.HelperSelfIdentity
+						if mode != "late import" {
+							child = release.HelperSelfIdentity{PID: 45, ProcessStart: "synthetic-child"}
+							until := time.Now().Add(time.Minute)
+							presence := client.ProcessObservation{Presence: client.ProcessPresent, Start: child.ProcessStart}
+							if mode == "late terminal" {
+								presence = client.ProcessObservation{Presence: client.ProcessAbsent}
+							}
+							o.local.observation.helper = watched{until: until, open: func(int) (client.UpdaterProbe, error) {
+								return &closureProbe{until: until, result: presence}, nil
+							}}
+							o.local.child, o.local.spent, o.local.exchanging, o.local.transferred = child, true, mode == "late ack", mode == "late terminal"
+							defer func() {
+								o.local.child, o.local.spent, o.local.exchanging, o.local.transferred = release.HelperSelfIdentity{}, false, false, false
+							}()
+							verify := b.Verify
+							if mode == "late terminal" {
+								verify = b.VerifySaved
+							}
+							if err := verify(ctx); err != nil {
+								t.Fatal(err)
+							}
+						}
+						if err := b.CheckInventory(ctx); err != nil {
+							t.Fatal(err)
+						}
+						initial := b.ProfileDigest()
+						location := b.Root()
+						file := filepath.Join(location, "profile", "farol-state", "config.json")
+						observed := false
+						o.local.observation.closure = func(context.Context, handoff.ProcessObserver) (du.Closure, error) {
+							if observed {
+								t.Fatal("reentered closure")
+							}
+							observed = true
+							if err := os.WriteFile(file, []byte("{\"enabled\":false}"), 0600); err != nil {
+								t.Fatal(err)
+							}
+							return proof, nil
+						}
+						if got, err := b.Observe(ctx, child); err != nil || got != proof || !observed {
+							t.Fatal("missing observation", err)
+						}
+						if b.RecoveryID() == "" || b.ProfileDigest() != initial {
+							t.Fatal("fixture changed the wrapper or cached digest")
+						}
+						if err := b.CheckInventory(ctx); err == nil || b.RecoveryID() != "" || b.Owners() != nil || b.Root() != location {
+							t.Fatal("late nested write left the backup usable or lost the locator")
+						}
+						if bytes, err := os.ReadFile(file); err != nil || string(bytes) != "{\"enabled\":false}" {
+							t.Fatal("unconfirmed copy changed", err)
+						}
 						return nil
 					case "observe":
 						got, err := b.Observe(ctx, release.HelperSelfIdentity{})

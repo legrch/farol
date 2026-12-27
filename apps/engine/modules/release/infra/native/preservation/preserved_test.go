@@ -4,12 +4,99 @@ package preservation
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
+
+func TestCheckInventory(t *testing.T) {
+	for _, scenario := range []string{"unchanged", "profile", "application", "receipt", "extra", "symlink", "canceled", "closed parent"} {
+		t.Run(scenario, func(t *testing.T) {
+			req, _ := captureFixture(t)
+			pair, err := Capture(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			alias := *pair
+			if err := pair.VerifySaved(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			pair.state.request.Observe = func(context.Context) (updater.Closure, error) {
+				t.Fatal("inventory triggered a live observation")
+				return updater.Closure{}, nil
+			}
+			root := pair.Root()
+			before, err := os.Lstat(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			state := filepath.Join(root, profileName, "farol-state")
+			var path string
+			switch scenario {
+			case "unchanged":
+				if err := req.Application.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := pair.CheckInventory(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := alias.CheckInventory(ctx); err != nil {
+					t.Fatal(err)
+				}
+				return
+			case "application":
+				path = filepath.Join(root, appName, "Contents", "run")
+			case "profile":
+				path = filepath.Join(state, "config.json")
+			case "receipt":
+				path = filepath.Join(root, receiptName)
+				if err := os.Chmod(path, 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "extra":
+				path = filepath.Join(state, "unrelated")
+			case "symlink":
+				path = filepath.Join(req.Parent.Name(), "unrelated")
+				if err := os.Symlink(path, filepath.Join(state, "link")); err != nil {
+					t.Fatal(err)
+				}
+			case "canceled":
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
+			case "closed parent":
+				if err := req.Parent.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if path != "" {
+				if err := os.WriteFile(path, []byte("unrelated"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			after, err := os.Lstat(root)
+			if err != nil || !os.SameFile(before, after) {
+				t.Fatal("fixture replaced wrapper")
+			}
+			if err := pair.CheckInventory(ctx); err == nil || (scenario == "canceled" && !errors.Is(err, context.Canceled)) {
+				t.Fatalf("unexpected inventory result: %v", err)
+			}
+			if !alias.state.refused.Load() || alias.CheckInventory(t.Context()) == nil {
+				t.Fatal("alias survived inventory rejection")
+			}
+			if path != "" {
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != "unrelated" {
+					t.Fatal("changed unknown data")
+				}
+			}
+		})
+	}
+}
 
 func TestHoldsRoot(t *testing.T) {
 	for _, scenario := range []string{"reopened parent", "wrong leaf", "closed parent", "replaced parent", "changed mode", "copy", "symlink", "busy"} {

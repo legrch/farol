@@ -15,7 +15,8 @@ import { createBuildIdentity } from "../../../../tooling/build-identity-contract
 const [binary, root] = process.argv.slice(2);
 const scenario = process.env.FIXTURE_REPLY;
 const lost = scenario === "lost" || scenario === "launch-lost";
-const partial = scenario === "launch-partial";
+const afterApp = scenario === "launch-after-app";
+const partial = scenario === "launch-partial" || afterApp;
 const build = createBuildIdentity({
   version: "0.1.1-owner.beta.1",
   buildVersion: "2",
@@ -341,7 +342,13 @@ async function runLauncher() {
           ...options,
           env: {
             ...options.env,
-            FIXTURE_REPLY: partial ? "partial" : lost ? "lost" : "success",
+            FIXTURE_REPLY: afterApp
+              ? "after-app"
+              : partial
+                ? "partial"
+                : lost
+                  ? "lost"
+                  : "success",
           },
         });
         child.once("close", (code, signal) => {
@@ -371,7 +378,13 @@ async function runLauncher() {
       attempt.result,
       /^Error: UPDATE_CLOSED_RESULT_UNKNOWN$/u,
     );
-    if (partial) assert.deepEqual(await fs.readdir(locator), []);
+    if (afterApp) {
+      assert.deepEqual(await fs.readdir(locator), ["Farol.app"]);
+      assert.equal(
+        await fs.readFile(path.join(locator, "Farol.app/Contents/run"), "utf8"),
+        "run",
+      );
+    } else if (partial) assert.deepEqual(await fs.readdir(locator), []);
     else await readReceipt(locator);
     assert.deepEqual(attempt.recovery(), {
       status: "unconfirmed",

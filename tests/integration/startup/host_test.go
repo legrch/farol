@@ -65,13 +65,13 @@ func TestClosedHostTransport(t *testing.T) {
 					if !domain.ID(pkg.RecoveryID) || pkg.RecoveryID != i.RecoveryID || pkg.Application.Name() != filepath.Join(b.Root, "test package", "Farol.app") || pkg.Artifact != filepath.Join(b.Root, "test package", "artifact.json") || pkg.Approved.Artifact != i.Target.Digest {
 						return os.ErrInvalid
 					}
-					digest = captureHostPair(t, ctx, b.Root, pkg, i.Source, scenario == "partial")
+					digest = captureHostPair(t, ctx, b.Root, pkg, i.Source, scenario)
 					return nil
 				})
 				if err != nil {
 					return nil, err
 				}
-				if scenario == "lost" || scenario == "partial" {
+				if scenario == "lost" || scenario == "partial" || scenario == "after-app" {
 					// No reply may promote an incomplete or unobserved capture.
 					return nil, os.ErrDeadlineExceeded
 				}
@@ -84,7 +84,7 @@ func TestClosedHostTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial"} {
+	for _, scenario := range []string{"success", "lost", "launch", "launch-lost", "launch-partial", "launch-after-app"} {
 		t.Run(scenario, func(t *testing.T) { runClosedHost(t, binary, scenario) })
 	}
 }
@@ -111,7 +111,7 @@ func runClosedHost(t *testing.T, binary, scenario string) {
 	}
 }
 
-func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.LocalPackage, source release.Build, interrupt bool) string {
+func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.LocalPackage, source release.Build, scenario string) string {
 	t.Helper()
 	app := filepath.Join(root, "Applications", "Farol.app")
 	user := filepath.Join(root, "io.github.legrch.farol")
@@ -157,12 +157,19 @@ func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.
 		MarkerAbsent: true, Drained: true, ProcessGone: true,
 	}
 	want := filepath.Join(pkg.Recovery.Name(), "farol-closed-pair-"+pkg.RecoveryID)
+	stopAt := ""
+	switch scenario {
+	case "partial":
+		stopAt = want
+	case "after-app":
+		stopAt = filepath.Join(want, "Farol.app", "Contents", "run")
+	}
 	pair, err := preservation.CaptureFor(ctx, preservation.Request{
 		Applications: open(filepath.Dir(app)), Application: open(app), Profile: open(user),
 		Parent: pkg.Recovery, Mutation: open(marker), Source: source, Proof: proof,
 		Observe: func(context.Context) (domain.Closure, error) {
-			if interrupt {
-				if _, err := os.Lstat(want); err == nil {
+			if stopAt != "" {
+				if _, err := os.Lstat(stopAt); err == nil {
 					return domain.Closure{}, os.ErrDeadlineExceeded
 				} else if !os.IsNotExist(err) {
 					t.Fatal(err)
@@ -171,7 +178,7 @@ func captureHostPair(t *testing.T, ctx context.Context, root string, pkg native.
 			return proof, nil
 		},
 	}, pkg.RecoveryID)
-	if interrupt {
+	if stopAt != "" {
 		var partial *preservation.Partial
 		if pair != nil || !errors.As(err, &partial) || partial.Root != want || !errors.Is(err, os.ErrDeadlineExceeded) {
 			t.Fatalf("partial pair: %v", err)

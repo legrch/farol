@@ -57,14 +57,28 @@ func (p *Pair) SettingsSHA256() string {
 // Verify permits subsequent staging in the live profile. The original roots,
 // closed predecessor, immutable pair and receipt still have to match.
 func (p *Pair) Verify(ctx context.Context) error {
-	return p.verify(ctx, false)
+	return p.verify(ctx, verifyOriginal)
 }
 
 // VerifySaved checks the preserved pair after the source may have moved.
 // It does not authorize or confirm installation.
 func (p *Pair) VerifySaved(ctx context.Context) error {
-	return p.verify(ctx, true)
+	return p.verify(ctx, verifySaved)
 }
+
+// CheckInventory compares the saved metadata and exact receipt after a full
+// verification. It neither observes live state nor hashes the trees again.
+func (p *Pair) CheckInventory(ctx context.Context) error {
+	return p.verify(ctx, inventoryOnly)
+}
+
+type verificationMode uint8
+
+const (
+	verifyOriginal verificationMode = iota
+	verifySaved
+	inventoryOnly
+)
 
 // HoldsRoot observes the captured wrapper's identity under its borrowed parent.
 // The contents still require VerifySaved.
@@ -78,8 +92,15 @@ func (p *Pair) HoldsRoot(parent *os.File, name string) bool {
 		return false
 	}
 	defer s.busy.Store(false)
-	if parent == nil || parent != s.request.Parent || name != filepath.Base(s.root) || parent.Name() != filepath.Dir(s.root) {
+	if !s.holdsRoot(parent, name) {
 		s.refused.Store(true)
+		return false
+	}
+	return !s.refused.Load()
+}
+
+func (s *savedPair) holdsRoot(parent *os.File, name string) bool {
+	if parent == nil || parent != s.request.Parent || name != filepath.Base(s.root) || parent.Name() != filepath.Dir(s.root) {
 		return false
 	}
 	expected := s.pins[parent.Name()]
@@ -89,13 +110,12 @@ func (p *Pair) HoldsRoot(parent *os.File, name string) bool {
 	if err != nil || !capacityParent(held, expected) ||
 		unix.Lstat(parent.Name(), &named) != nil || !capacityParent(named, expected) ||
 		unix.Fstatat(fd, name, &wrapper, unix.AT_SYMLINK_NOFOLLOW) != nil || !stableInventory(wrapper, s.identity) {
-		s.refused.Store(true)
 		return false
 	}
-	return !s.refused.Load()
+	return true
 }
 
-func (p *Pair) verify(ctx context.Context, savedOnly bool) error {
+func (p *Pair) verify(ctx context.Context, mode verificationMode) error {
 	if p == nil || p.state == nil {
 		return errInventory
 	}
@@ -105,11 +125,59 @@ func (p *Pair) verify(ctx context.Context, savedOnly bool) error {
 		return errInventory
 	}
 	defer s.busy.Store(false)
-	if err := s.verify(ctx, nil, savedOnly); err != nil || s.refused.Load() {
+	var err error
+	if mode == inventoryOnly {
+		err = s.checkInventory(ctx)
+	} else {
+		err = s.verify(ctx, nil, mode == verifySaved)
+	}
+	if err != nil || s.refused.Load() {
 		s.refused.Store(true)
 		return errors.Join(errInventory, err)
 	}
 	return nil
+}
+
+func (s *savedPair) checkInventory(ctx context.Context) (err error) {
+	parent, name := s.request.Parent, filepath.Base(s.root)
+	if ctx == nil || !s.holdsRoot(parent, name) {
+		return errInventory
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	wrapper, err := openDirectory(parent, name, s.root)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, wrapper.Close()) }()
+	if err = s.checkReceipt(ctx, wrapper); err != nil {
+		return err
+	}
+	if err = checkWrapperNames(wrapper); err != nil {
+		return err
+	}
+	if err = s.compareSaved(ctx, wrapper); err != nil {
+		return err
+	}
+	if !s.holdsRoot(parent, name) {
+		return errInventory
+	}
+	return s.checkReceipt(ctx, wrapper)
+}
+
+func (s *savedPair) checkReceipt(ctx context.Context, wrapper *os.File) error {
+	fd, name := int(s.request.Parent.Fd()), filepath.Base(s.root)
+	held, ok := descriptor.Named(fd, name, int(wrapper.Fd()))
+	if !ok || !stableInventory(held, s.identity) {
+		return errInventory
+	}
+	frame := inventoryFrame{file: wrapper, parent: fd, name: name, stat: s.identity, stable: true}
+	sum, err := readFile(ctx, []inventoryFrame{frame}, entry{path: receiptName, stat: s.record}, make([]byte, 4096), nil)
+	if err != nil || sum != s.sum {
+		return errors.Join(errInventory, err)
+	}
+	return ctx.Err()
 }
 
 func (s *savedPair) verify(ctx context.Context, original []sourceTree, savedOnly bool) (err error) {
@@ -126,25 +194,13 @@ func (s *savedPair) verify(ctx context.Context, original []sourceTree, savedOnly
 		if err := s.pins.checkMode(ctx, r, savedOnly); err != nil {
 			return err
 		}
-		held, ok := descriptor.Named(int(r.Parent.Fd()), filepath.Base(s.root), int(wrapper.Fd()))
-		if !ok || !stableInventory(held, s.identity) {
-			return errInventory
-		}
-		frame := inventoryFrame{file: wrapper, parent: int(r.Parent.Fd()), name: filepath.Base(s.root), stat: s.identity, stable: true}
-		sum, err := readFile(ctx, []inventoryFrame{frame}, entry{path: receiptName, stat: s.record}, make([]byte, 4096), nil)
-		if err != nil || sum != s.sum {
-			return errors.Join(errInventory, err)
-		}
-		return nil
+		return s.checkReceipt(ctx, wrapper)
 	}
 	if err = check(); err != nil {
 		return err
 	}
-	// Do not seal extra entries that appeared before the wrapper's final stat.
-	names, err := wrapper.Readdirnames(4)
-	slices.Sort(names)
-	if err != nil || !slices.Equal(names, []string{appName, receiptName, profileName}) {
-		return errInventory
+	if err = checkWrapperNames(wrapper); err != nil {
+		return err
 	}
 	saved := []savedTree{s.app, s.profile}
 	for i, part := range saved {
@@ -169,14 +225,32 @@ func (s *savedPair) verify(ctx context.Context, original []sourceTree, savedOnly
 	}
 	// The observation callback may have taken time. Compare all names again
 	// after it, including earlier siblings in both saved trees.
-	var liveBudget, savedBudget budget
+	var liveBudget budget
 	for _, src := range original {
 		list, err := inventory(ctx, src.root, src.path, &liveBudget)
 		if err != nil || !sameInventory(src.entries, list) {
 			return errors.Join(errInventory, err)
 		}
 	}
-	for _, part := range saved {
+	if err = s.compareSaved(ctx, wrapper); err != nil {
+		return err
+	}
+	return check()
+}
+
+// Do not seal extra entries that appeared before the wrapper's final stat.
+func checkWrapperNames(wrapper *os.File) error {
+	names, err := wrapper.Readdirnames(4)
+	slices.Sort(names)
+	if err != nil || !slices.Equal(names, []string{appName, receiptName, profileName}) {
+		return errInventory
+	}
+	return nil
+}
+
+func (s *savedPair) compareSaved(ctx context.Context, wrapper *os.File) error {
+	var savedBudget budget
+	for _, part := range []savedTree{s.app, s.profile} {
 		path := filepath.Join(s.root, part.name)
 		f, err := openDirectory(wrapper, part.name, path)
 		if err != nil {
@@ -188,7 +262,7 @@ func (s *savedPair) verify(ctx context.Context, original []sourceTree, savedOnly
 			return errors.Join(errInventory, err)
 		}
 	}
-	return check()
+	return nil
 }
 
 func (s *savedPair) verifyTree(ctx context.Context, wrapper *os.File, part savedTree, path string) (err error) {

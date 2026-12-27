@@ -259,6 +259,26 @@ func (b *Backup) verify(ctx context.Context, installed bool) error {
 	return nil
 }
 
+// CheckInventory follows slow slot and closure observations. It uses only
+// the saved trees and does not reenter either gate held during ACK.
+func (b *Backup) CheckInventory(ctx context.Context) error {
+	if b == nil || b.state == nil || b.state.pair == nil {
+		return fail(true)
+	}
+	s := b.state
+	active, finish, err := s.bound(ctx)
+	s.failed = true
+	if err != nil {
+		return err
+	}
+	defer finish()
+	if err := s.pair.CheckInventory(active); err != nil || active.Err() != nil {
+		return fail(true, err, active.Err())
+	}
+	s.failed = false
+	return nil
+}
+
 // RecoveryID names the original capture only during its live callback.
 // Verify and VerifySaved separately check the saved directory and its contents.
 func (b *Backup) RecoveryID() string {

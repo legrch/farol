@@ -69,6 +69,7 @@ type LocalBackup interface {
 	OfflinePreservation
 	Observe(context.Context, release.HelperSelfIdentity) (updater.Closure, error)
 	VerifySaved(context.Context) error
+	CheckInventory(context.Context) error
 	RecoveryID() string
 	ProfileDigest() string
 }
