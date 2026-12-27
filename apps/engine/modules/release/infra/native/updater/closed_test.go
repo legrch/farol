@@ -3,6 +3,9 @@ package updater
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,12 +13,15 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
+	"golang.org/x/sys/unix"
 )
 
 // Synthetic process observations, not native liveness evidence.
 type closureProbe struct {
 	result           client.ProcessObservation
 	observed, joined int
+	joining, release chan struct{}
 	until            time.Time
 	err, cleanup     error
 }
@@ -28,7 +34,14 @@ func (p *closureProbe) Observe(_ context.Context, until time.Time) (client.Proce
 	return p.result, p.err
 }
 
-func (p *closureProbe) Join() error  { p.joined++; return p.cleanup }
+func (p *closureProbe) Join() error {
+	p.joined++
+	if p.joining != nil {
+		close(p.joining)
+		<-p.release
+	}
+	return p.cleanup
+}
 func (p *closureProbe) Absent() bool { panic("not evidence") }
 
 func TestObserveOfflineBindsTransferredChild(t *testing.T) {
@@ -101,6 +114,7 @@ func TestObserveOfflineBindsTransferredChild(t *testing.T) {
 				}
 				got, err = copy.ObserveOffline(ctx, child)
 			}
+			_ = v.finish()
 			if probe.observed != probe.joined || opens > 1 {
 				t.Fatal("lost original probe", opens, probe)
 			}
@@ -148,5 +162,122 @@ func TestObserveOfflineFailureStopsLocalOwner(t *testing.T) {
 	})
 	if err == nil || !entered || f.closed != 1 {
 		t.Fatal(err, entered, f.closed)
+	}
+}
+
+// A synthetic probe stalls in cleanup, with real profile-side lease and slot
+// descriptions. Cancellation must close the original pipes before cleanup ends.
+func TestObserveOfflineCancellationWhileJoining(t *testing.T) {
+	for _, phase := range []string{"before launch", "before request"} {
+		t.Run(phase, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			until, _ := ctx.Deadline()
+			p, _ := localFixture(t)
+			probe := &closureProbe{until: until, joining: make(chan struct{}), release: make(chan struct{}), result: client.ProcessObservation{Presence: client.ProcessAbsent}}
+			unblock := sync.OnceFunc(func() { close(probe.release) })
+			defer unblock()
+			claim := &lifetimeFixture{}
+			i := initiatorState{claim: func(context.Context, string) (ProfileClaim, error) { return claim, nil }}
+			done := make(chan error, 1)
+			returned := make(chan error, 1)
+			var starts int
+			var pipes []*os.File
+			go func() {
+				done <- i.hold(ctx, p, "computer", func(context.Context) error { return nil }, func(ctx context.Context, o *LocalOwners) error {
+					id, err := o.LeaseIdentity(ctx)
+					if err != nil {
+						return err
+					}
+					v := &observation{desktop: watched{until: until, open: func(int) (client.UpdaterProbe, error) { return probe, nil }}}
+					v.closure = func(active context.Context, observer handoff.ProcessObserver) (updater.Closure, error) {
+						_, err := observer.Observe(active, 42, "previous")
+						return updater.Closure{}, err
+					}
+					o.local.observation = v
+					x := localExchange{owners: o, start: func(_ context.Context, _ release.Build, files []*os.File) (release.HelperSelfIdentity, error) {
+						starts++
+						for _, idx := range []int{0, 3} {
+							fd, err := unix.FcntlInt(files[idx].Fd(), unix.F_DUPFD_CLOEXEC, 3)
+							if err != nil {
+								return release.HelperSelfIdentity{}, err
+							}
+							file := os.NewFile(uintptr(fd), "reader")
+							pipes = append(pipes, file)
+							t.Cleanup(func() { _ = file.Close() })
+						}
+						return release.HelperSelfIdentity{PID: 45, ProcessStart: "child"}, nil
+					}}
+					inspect := func(active context.Context) error {
+						if phase != "before launch" {
+							return nil
+						}
+						_, err := o.ObserveOffline(active, release.HelperSelfIdentity{})
+						return err
+					}
+					before := func(active context.Context, child release.HelperSelfIdentity) error {
+						v.helper = watched{until: until, open: func(int) (client.UpdaterProbe, error) {
+							return &closureProbe{until: until, result: client.ProcessObservation{Presence: client.ProcessPresent, Start: child.ProcessStart}}, nil
+						}}
+						_, err := o.ObserveOffline(active, child)
+						return err
+					}
+					send := func() error {
+						return x.Exchange(ctx, []byte("request"), id, release.Build{}, inspect, before, func(context.Context, release.HelperSelfIdentity, []byte) ([]byte, error) {
+							return []byte("continue"), nil
+						})
+					}
+					err = send()
+					if send() == nil {
+						t.Error("replayed")
+					}
+					returned <- err
+					return err
+				})
+			}()
+			select {
+			case <-probe.joining:
+			case err := <-done:
+				t.Fatal("never joined", err)
+			case <-ctx.Done():
+				t.Fatal("missing probe")
+			}
+			cancel()
+			select {
+			case err := <-returned:
+				if err == nil {
+					t.Fatal("accepted after cancellation")
+				}
+			case <-time.After(time.Second):
+				unblock()
+				<-done
+				t.Fatal("blocked exchange on probe cleanup")
+			}
+			if phase == "before launch" && starts != 0 || phase == "before request" && (starts != 1 || len(pipes) != 2) {
+				t.Fatal("unexpected starts", starts)
+			}
+			for _, r := range pipes {
+				if b, err := io.ReadAll(r); err != nil || len(b) != 0 {
+					t.Fatal("pipe not closed empty", err)
+				}
+			}
+			if other, err := lock.AcquireSlot(t.Context(), lock.Directory{File: p.Applications, Identity: lock.Identity(p.ApplicationsIdentity)}, until); err == nil {
+				_ = other.Close()
+				t.Fatal("slot released before join")
+			}
+			if other, err := lock.AcquirePromotion(t.Context(), lock.Directory{File: p.State, Identity: lock.Identity(p.StateIdentity)}, until); err == nil {
+				_ = other.Close()
+				t.Fatal("promotion released before join")
+			}
+			select {
+			case <-done:
+				t.Fatal("released owners during join")
+			default:
+			}
+			unblock()
+			if err := <-done; err == nil || claim.closed != 1 || probe.joined != 1 || probe.observed != 1 {
+				t.Fatal("cleanup did not preserve refusal", err, claim.closed, probe)
+			}
+		})
 	}
 }

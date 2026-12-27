@@ -183,6 +183,9 @@ func (s *initiatorState) hold(ctx context.Context, p route.Parents, computer str
 	if err = o.Check(ctx); err != nil {
 		return err
 	}
+	// Unblock request/ACK/continuation first. Cleanup retains these owners
+	// until the original process observations have actually returned.
+	defer func() { result = join(true, result, o.local.observation.finish()) }()
 	entered = true
 	result = run(ctx, o)
 	if !o.local.spent {

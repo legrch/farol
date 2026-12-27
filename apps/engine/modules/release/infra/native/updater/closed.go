@@ -21,11 +21,12 @@ type observation struct {
 }
 
 type watched struct {
-	open  func(int) (client.UpdaterProbe, error)
-	until time.Time
-	probe client.UpdaterProbe
-	pid   int
-	start string
+	open    func(int) (client.UpdaterProbe, error)
+	until   time.Time
+	probe   client.UpdaterProbe
+	pending chan error
+	pid     int
+	start   string
 }
 
 func newObservation(offline *handoff.Offline, until time.Time) *observation {
@@ -33,10 +34,28 @@ func newObservation(offline *handoff.Offline, until time.Time) *observation {
 	return &observation{closure: offline.Closure, desktop: watched{open: open, until: until}, helper: watched{open: open, until: until}}
 }
 
-// sample joins the original observation even if it timed out. A late cleanup
-// never turns the failure into a positive observation.
+// finish runs in the local owner's teardown after the exchange has closed
+// its pipes, but before releasing the borrowed route or any remaining lock.
+func (w *watched) finish() error {
+	if w.pending == nil {
+		return nil
+	}
+	err := <-w.pending
+	w.pending = nil
+	return err
+}
+
+func (v *observation) finish() error {
+	if v == nil {
+		return nil
+	}
+	return join(true, v.desktop.finish(), v.helper.finish())
+}
+
+// sample never waits for a stalled Join past the exchange's deadline. A
+// failed observation leaves custody with finish and cannot become a success.
 func (w *watched) sample(ctx context.Context, pid int, start string) (client.ProcessObservation, error) {
-	if pid < 2 || pid > 2147483647 || start == "" || w.open == nil || bound(ctx, w.until, time.Now) != nil {
+	if w.pending != nil || pid < 2 || pid > 2147483647 || start == "" || w.open == nil || bound(ctx, w.until, time.Now) != nil {
 		return client.ProcessObservation{}, fail(false)
 	}
 	if w.probe == nil {
@@ -50,10 +69,24 @@ func (w *watched) sample(ctx context.Context, pid int, start string) (client.Pro
 		return client.ProcessObservation{}, fail(false)
 	}
 	result, err := w.probe.Observe(ctx, w.until)
-	if err = join(false, err, w.probe.Join(), bound(ctx, w.until, time.Now)); err != nil {
+	pending := make(chan error, 1)
+	w.pending = pending
+	go func(p client.UpdaterProbe) { pending <- p.Join() }(w.probe)
+	if err != nil {
 		return client.ProcessObservation{}, err
 	}
-	return result, nil
+	active, cancel := context.WithDeadline(ctx, w.until)
+	defer cancel()
+	select {
+	case <-active.Done():
+		return client.ProcessObservation{}, fail(false, active.Err())
+	case err = <-pending:
+		w.pending = nil
+		if err = join(false, err, bound(ctx, w.until, time.Now)); err != nil {
+			return client.ProcessObservation{}, err
+		}
+		return result, nil
+	}
 }
 
 func (w *watched) Observe(ctx context.Context, pid int, start string) (handoff.ProcessState, error) {
