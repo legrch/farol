@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -145,7 +146,13 @@ func TestImportLosesTargetDuringPublication(t *testing.T) {
 			m, s, start := localImportMachine()
 			m.fails["lost after "+step] = errDisk
 			got, err := s.Import(t.Context(), ImportCommand{Start: start, Path: "/archive", Manifest: []byte(readyManifest)})
-			if got != nil || err == nil || m.ready == nil || (m.pending == nil) != (step == "settle") || !slices.Contains(m.steps, step) {
+			want := delivery.StagingUnknown
+			if step == "offer" {
+				want = delivery.ReadyUnknown
+			}
+			var failure *delivery.Failure
+			if got != nil || !errors.As(err, &failure) || !failure.Unknown || failure.Code != want ||
+				m.ready == nil || (m.pending == nil) != (step == "settle") || !slices.Contains(m.steps, step) {
 				t.Fatal(got, err, m.steps, m.ready, m.pending)
 			}
 		})
