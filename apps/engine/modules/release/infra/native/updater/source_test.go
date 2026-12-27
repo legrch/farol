@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 )
 
@@ -59,7 +60,7 @@ func selectedFixture(t *testing.T) *selected {
 			return errors.Join(errors.New("changed"), err)
 		}
 		return nil
-	}}
+	}, room: preservation.Room}
 }
 
 func TestSelectedPackageIsLookedAtAgain(t *testing.T) {
@@ -83,6 +84,15 @@ func TestSelectedPackageIsLookedAtAgain(t *testing.T) {
 		{"another installation", func(p *selected) error { return os.Mkdir(p.shared, 0700) }, delivery.SlotAmbiguous},
 		{"installation moved", func(p *selected) error { return os.Rename(p.slot, p.shared) }, delivery.SourceChanged},
 		{"folder above the recovery parent opened to others", func(p *selected) error { return os.Chmod(p.Home, 0775) }, delivery.RecoveryParentUnsafe},
+		{"no room for the backup", func(p *selected) error {
+			p.room = func(_ context.Context, application, profile string, parent *os.File) error {
+				if application != p.slot || profile != p.support || parent != p.retired {
+					return errors.New("another pair")
+				}
+				return unix.ENOSPC
+			}
+			return nil
+		}, delivery.NoRoom},
 		{"archive in the application", func(p *selected) error {
 			p.ArchivePath = p.AppPath + "/inside.zip"
 			return os.WriteFile(p.ArchivePath, []byte("test"), 0600)
@@ -205,6 +215,17 @@ func TestLocalPackageFailureConsumesTheInitiator(t *testing.T) {
 			},
 			func(context.Context, *verification.Target, *Backup) error { t.Fatal("unexpected effect"); return nil }); err == nil || !i.state.spent.Load() {
 			t.Fatal("invalid entry reusable")
+		}
+	}
+}
+
+func TestFailedCaptureNamesAFullDisk(t *testing.T) {
+	for _, tc := range []struct {
+		cause error
+		code  delivery.Code
+	}{{nil, ""}, {unix.EIO, ""}, {errors.Join(errors.New("copy"), unix.ENOSPC), delivery.NoRoom}, {unix.EDQUOT, delivery.NoRoom}} {
+		if err := unsaved(tc.cause); err == nil || codeOf(err) != tc.code || tc.cause != nil && !errors.Is(err, tc.cause) {
+			t.Fatal(tc.cause, err)
 		}
 	}
 }

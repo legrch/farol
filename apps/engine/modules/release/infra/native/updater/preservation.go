@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/preservation"
@@ -153,7 +154,7 @@ func (b *Backup) Preserve(ctx context.Context, root, slot string, source release
 		Applications: l.applications, Application: s.app, Profile: s.profile, Parent: s.parent, Mutation: s.mutation, Source: source, Proof: proof, Observe: confirm,
 	}, s.recoveryID)
 	if err != nil || s.pair == nil {
-		return errors.Join(fail(true), err)
+		return unsaved(err)
 	}
 	last, err := o.Source(active, source)
 	if err != nil || last != first || active.Err() != nil {
@@ -303,4 +304,12 @@ func (b *Backup) ProfileDigest() string {
 		return ""
 	}
 	return b.state.pair.ProfileDigest()
+}
+
+// unsaved is a capture that failed. It stays uncertain, and a full disk is named.
+func unsaved(err error) error {
+	if full(err) {
+		return errors.Join(delivery.Refuse(delivery.NoRoom), fail(true), err)
+	}
+	return errors.Join(fail(true), err)
 }

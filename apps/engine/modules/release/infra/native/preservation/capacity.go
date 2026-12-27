@@ -3,6 +3,7 @@
 package preservation
 
 import (
+	"context"
 	"errors"
 	"math"
 	"os"
@@ -45,6 +46,35 @@ func capacityParent(actual, expected unix.Stat_t) bool {
 	return actual.Dev == expected.Dev && actual.Ino == expected.Ino && actual.Mode == expected.Mode &&
 		actual.Uid == expected.Uid && actual.Gid == expected.Gid && actual.Uid == uint32(os.Geteuid()) &&
 		actual.Mode&unix.S_IFMT == unix.S_IFDIR && actual.Mode&07777 == 0700
+}
+
+// Room refuses with ENOSPC when parent has no room for a pair of these two
+// folders. It only reads and asks early: a profile in use still changes and may
+// hold what a capture refuses, so whatever cannot be read counts for nothing here.
+// The capture of the closed profile decides.
+func Room(ctx context.Context, application, profile string, parent *os.File) error {
+	return room(ctx, application, profile, parent, unix.Fstatfs)
+}
+
+func room(ctx context.Context, application, profile string, parent *os.File, statfs func(int, *unix.Statfs_t) error) error {
+	var limits budget
+	for _, path := range []string{application, profile} {
+		fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			continue
+		}
+		root := os.NewFile(uintptr(fd), path)
+		_, _ = inventory(ctx, root, path, &limits)
+		_ = root.Close()
+	}
+	var space unix.Statfs_t
+	if parent == nil || statfs(int(parent.Fd()), &space) != nil {
+		return ctx.Err()
+	}
+	if capacityEnough(uint64(space.Bsize), uint64(space.Bavail), limits) != nil {
+		return errors.Join(errInventory, unix.ENOSPC)
+	}
+	return ctx.Err()
 }
 
 func preflightSpace(parent *os.File, expected unix.Stat_t, b budget) error {

@@ -362,8 +362,6 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 	}
 }
 
-// The helper alone cannot qualify a target for closed updates. Source dispatch
-// detects registration only and never proves protocol compatibility or authorization.
 // The closed update is a command of the engine, and without a valid request it
 // changes nothing. No request here is valid: it would act for this account.
 func TestClosedUpdateRegistrationBoundary(t *testing.T) {

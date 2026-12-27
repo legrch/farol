@@ -66,6 +66,7 @@ type selected struct {
 	app, private, retired *os.File
 	target                *verification.Target
 	check                 func(context.Context, string, download.Archive) error
+	room                  func(ctx context.Context, application, profile string, parent *os.File) error
 }
 
 // open pins the two directories of the caller and makes the private one.
@@ -106,11 +107,13 @@ func (p *selected) open() error {
 
 // roomless is NoRoom for a full disk, and otherwise the given word.
 func roomless(code delivery.Code, err error) error {
-	if errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EDQUOT) {
+	if full(err) {
 		code = delivery.NoRoom
 	}
 	return coded(code, err)
 }
+
+func full(err error) bool { return errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EDQUOT) }
 
 // alone refuses once another installation stands beside the selected one, or in
 // its stead.
@@ -140,6 +143,10 @@ func (p *selected) again(ctx context.Context) error {
 	}
 	if err := preservation.CheckParent(p.retired); err != nil {
 		return coded(delivery.RecoveryParentUnsafe, err)
+	}
+	// Farol must not be closed for a backup that has no room.
+	if err := p.room(ctx, p.slot, p.support, p.retired); err != nil {
+		return roomless(delivery.ResourcesInvalid, err)
 	}
 	if err := p.check(ctx, p.ArchivePath, download.Archive{Size: p.manifest.ArchiveSize, SHA256: p.manifest.ArchiveSha256}); err != nil {
 		return coded(delivery.ArchiveChanged, err)
@@ -207,7 +214,7 @@ func (i *Initiator) WithPackage(ctx context.Context, session *updater.ClosedComm
 	if err != nil {
 		return err
 	}
-	s := &selected{LocalPackage: p, support: p.Home + "/Library/Application Support/io.github.legrch.farol", location: location, slot: slotOf(p.Home, location), shared: sharedSlot, manifest: m, check: check}
+	s := &selected{LocalPackage: p, support: p.Home + "/Library/Application Support/io.github.legrch.farol", location: location, slot: slotOf(p.Home, location), shared: sharedSlot, manifest: m, check: check, room: preservation.Room}
 	return s.lend(session, func() error { return i.state.replace(ctx, session, s, prepare, run) })
 }
 

@@ -864,6 +864,11 @@ proves. A Computer drain that was not certainly taken or given up is `unknown`
 too, whatever follows. A code never carries an error text, a path or file content. If stdout is
 closed or not read, the update goes on and the exit code is 3. The private copy is
 removed once the command has returned an outcome that is known. The saved pair always stays.
+After `UPDATE_HELPER_REFUSED` the prepared update stays too, and another closed update
+is refused with `UPDATE_EXISTING_OPERATION_REQUIRES_REVIEW` until an ordinary start of
+Farol has settled it. A recovery folder without room for the pair is refused as
+`UPDATE_DISK_FULL` before the Quit. If the room is gone only later, the outcome is
+`unknown` with that code.
 
 ### The JavaScript entry
 
