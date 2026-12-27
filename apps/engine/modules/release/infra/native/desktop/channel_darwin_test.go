@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,9 @@ import (
 // lifetime-frame.json holds what bindingFrame of
 // src/modules/release/infra/native/lifetime.ts wrote for the launch below.
 //
+// fionread is FIONREAD of <sys/filio.h>, which x/sys/unix does not name here.
+const fionread = 0x4004667f
+
 //go:embed testdata/lifetime-frame.json
 var desktopFrame []byte
 
@@ -198,7 +202,7 @@ func TestChannelStopsWithItsCaller(t *testing.T) {
 }
 
 // The pipe has room for a part of the frame only, so the write takes several
-// steps, and other callers push in all the while.
+// steps, and other callers push in while it is half done.
 func TestChannelWritesOneWholeFrameAtATime(t *testing.T) {
 	e := newEnds(t)
 	raw, err := e.channel.send.SyscallConn()
@@ -214,26 +218,65 @@ func TestChannelWritesOneWholeFrameAtATime(t *testing.T) {
 			}
 			filled += n
 		}
-	}); err != nil || filled < 512 {
-		t.Fatal(filled, err)
+	}); err != nil {
+		t.Fatal(err)
 	}
-	result := make(chan error, 1)
-	go func() { result <- e.retain(t, 10*time.Second) }()
-	for e.channel.busy.TryLock() {
-		e.channel.busy.Unlock()
-		time.Sleep(time.Millisecond)
+	// macOS reports room to a writer from PIPE_BUF free bytes on, and writes a
+	// part only of what is larger than that.
+	const room = 512
+	request, helper, _ := capturedLaunch()
+	sample, err := bindingFrame(request, helper, time.Now())
+	if err != nil || len(sample) <= 600 || filled <= room {
+		t.Fatal(len(sample), filled, err)
 	}
-	// Free less than one frame, wait until it is used, then free the rest.
-	reader := bufio.NewReaderSize(e.frames, 1)
+	// Not through Fd, which would take the deadlines of this end away.
+	reading, err := e.frames.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := func() (n int) {
+		var failed error
+		if err := reading.Control(func(fd uintptr) { n, failed = unix.IoctlGetInt(int(fd), fionread) }); err != nil || failed != nil {
+			t.Fatal(err, failed)
+		}
+		return n
+	}
+	// take consumes exactly n bytes: a buffered reader would free more room.
 	take := func(n int) []byte {
+		t.Helper()
 		data := make([]byte, n)
-		for i := range data {
-			if data[i], err = reader.ReadByte(); err != nil {
-				t.Error(err)
-				break
-			}
+		_ = e.frames.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if got, err := io.ReadFull(e.frames, data); err != nil {
+			t.Fatalf("%d of %d bytes: %v", got, n, err)
 		}
 		return data
+	}
+	result := make(chan error, 1)
+	until := time.Now().Add(5 * time.Second)
+	await := func(what string, done func() bool) {
+		t.Helper()
+		for !done() {
+			if time.Now().After(until) {
+				t.Fatal("never " + what)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	go func() { result <- e.retain(t, 10*time.Second) }()
+	await("busy", func() bool {
+		if !e.channel.busy.TryLock() {
+			return true
+		}
+		e.channel.busy.Unlock()
+		return false
+	})
+	take(room)
+	await("full again", func() bool { return queued() == filled })
+	// A prefix of the frame is in the pipe and the rest is pending.
+	select {
+	case err := <-result:
+		t.Fatal("finished with a part of the frame", err)
+	case <-time.After(20 * time.Millisecond):
 	}
 	refused := 0
 	push := func() {
@@ -244,16 +287,8 @@ func TestChannelWritesOneWholeFrameAtATime(t *testing.T) {
 			t.Error("available while it is busy")
 		}
 	}
-	request, helper, _ := capturedLaunch()
-	sample, _ := bindingFrame(request, helper, time.Now())
-	take(filled - 100)
 	push()
-	select {
-	case err := <-result:
-		t.Fatal("finished without an echo", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	take(100)
+	take(filled - room)
 	push()
 	line := take(len(sample))
 	push()
@@ -267,8 +302,8 @@ func TestChannelWritesOneWholeFrameAtATime(t *testing.T) {
 		t.Fatal(err, refused)
 	}
 	_ = e.frames.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
-	if _, err := reader.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatal("a second frame", err)
+	if n, err := e.frames.Read(make([]byte, 1)); n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("a second frame", n, err)
 	}
 }
 
