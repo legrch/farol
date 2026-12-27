@@ -799,24 +799,31 @@ Farol is, `/Applications` or `~/Applications`. Farol in both places is refused.
 **Order.** Up to the Quit only the promotion lease and the private copy are made.
 
 1. The package, the artifact file, the archive and the recovery parent (existing,
-   0700, owned by the user) are checked and may not overlap each other, the profile
+   0700, owned by the user, below no folder that others can write to) are checked
+   and may not overlap each other, the profile
    or the slot. The target is copied into a new private directory below the
    temporary one and verified there.
 2. The profile and the installed source are measured. The source must be
    `expectedSource` and older than the target.
 3. The promotion lease is taken and held to the end.
-4. A pending update, exchange, repair or cleanup, and saved work that needs a
-   running owner, refuse.
+4. A pending update, exchange, repair or cleanup, a replacement by maintenance
+   (`installed-replacement.pending`, which is neither read nor removed), and saved
+   work that needs a running owner, refuse.
 5. `prepared` is reported with the recovery ID and location. The archive, the
-   records and the source are checked again.
+   records, the source, the recovery parent and that there is only one installation
+   are checked again.
 6. If `running.json` names a live desktop, its process is measured and confirmed
-   and gets **one SIGTERM**. It has 120 seconds to exit and to leave a new, drained
+   and gets **one SIGTERM**. The marker must be of this boot of the machine, and
+   the kernel must name an executable inside the selected Farol.app; both are asked
+   again just before the signal. It has 120 seconds to exit and to leave a new, drained
    quit receipt. A marker whose process is gone or is another one refuses. Without
    a marker nothing is signalled.
 7. The profile's lifetime lock is claimed, again and again only until the end of
    those 120 seconds, because an engine ends just after its desktop. An engine that
-   runs without a desktop therefore refuses. The slot, the Computer drain and the
-   delivery claim follow, and the checks of step 4 are repeated under them.
+   runs without a desktop therefore refuses. A claim won
+   after that end is given back. A Farol that was closed already gets one claim.
+   The slot, the Computer drain and the delivery claim follow, and the checks of
+   step 4 and the search for a second installation are repeated under them.
 8. The closed app and profile are preserved, the archive is imported, and the
    original helper is dispatched, joined and compared with the slot, as below.
 
@@ -824,9 +831,20 @@ Every other lock is asked for once. The command holds the profile, the
 promotion lease, the slot and the delivery claim until the helper has ended and
 the final checks are over, so no desktop can start in between. If the command
 itself dies, the helper goes on under its inherited duplicates of the profile
-claim, the Computer drain, the lease and the slot. A command that dies before the
-dispatch leaves no claim: before the Quit nothing has changed, and later the next
-command finds a closed Farol and what the previous one saved or recorded.
+claim, the Computer drain, the lease and the slot.
+
+A command that dies before the dispatch leaves no lock. Before the Quit nothing has
+changed, and before the Computer drain the next command finds a closed Farol. The
+drain is a directory, `execution-fence-mutation.lock`, and outlives its command:
+from then on every closed update is refused with `PROMOTION_DRAIN_REQUIRED`, and
+the saved pair stays. Only an ordinary start of Farol reclaims it. Start Farol
+once; after that another closed update can proceed. An installation whose outcome
+is unknown is never repeated by itself.
+
+From the run marker on, the desktop remembers a SIGTERM that comes before its Quit
+is ready, and quits in the ordinary way as soon as it is. An installed Farol from
+before this change can still end during its startup without a quit receipt: that
+outcome is `unknown`.
 
 **Outcome.** Progress goes to stdout as `farol.closed-update-progress/1` lines
 (`prepared`, `quitting`, `installing`), then exactly one
@@ -841,9 +859,10 @@ command finds a closed Farol and what the previous one saved or recorded.
 
 A desktop that does not exit or whose closure is not proven is `unknown`. So is
 every failure from the first write on, except a refusal that the helper itself
-proves. A code never carries an error text, a path or file content. If stdout is
+proves. A Computer drain that was not certainly taken or given up is `unknown`
+too, whatever follows. A code never carries an error text, a path or file content. If stdout is
 closed or not read, the update goes on and the exit code is 3. The private copy is
-removed unless the outcome is unknown. The saved pair always stays.
+removed once the command has returned an outcome that is known. The saved pair always stays.
 
 ### The JavaScript entry
 
