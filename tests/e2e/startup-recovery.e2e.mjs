@@ -750,7 +750,9 @@ async function crashNormalHost() {
     if (application && !original.faultRequested) {
       original.cleanupRequested = true;
       try {
-        await application.evaluate(({ app }) => app.quit());
+        await application.evaluate(
+          ({ app }) => void setImmediate(() => app.quit()),
+        );
         original.cleanupExit = await bounded(
           ended,
           "ORIGINAL_HOST_CLEANUP_UNKNOWN",
@@ -864,7 +866,10 @@ async function runFreshLaunch(application, page, child, launch, before) {
   await save();
   const crash = forceQuit && launch.ordinal === 1;
   if (crash) assert.equal(child.kill("SIGKILL"), true);
-  else await application.evaluate(({ app }) => app.quit());
+  else
+    await application.evaluate(
+      ({ app }) => void setImmediate(() => app.quit()),
+    );
   const [code, signal] = await bounded(exit, "CURRENT_FRESH_TERMINAL_UNKNOWN");
   launch.exitCode = code;
   launch.signal = signal;
@@ -1055,7 +1060,7 @@ try {
     // an uncertain renderer Quit or launch another process after failure.
     launch.closeRequested = true;
     try {
-      await app.evaluate(({ app }) => app.quit());
+      await app.evaluate(({ app }) => void setImmediate(() => app.quit()));
       launch.cleanupExit = await bounded(exit, "RECOVERY_CLEANUP_UNKNOWN");
     } catch (cleanupError) {
       launch.cleanupError = String(cleanupError);
