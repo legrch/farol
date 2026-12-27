@@ -33,6 +33,12 @@ import (
 
 const transportID = "0123456789abcdef0123456789abcdef"
 
+const (
+	occupiedLocal   = "occupied lifetime"
+	occupiedPackage = "occupied package lifetime"
+	occupiedCrossed = "occupied crossed metadata"
+)
+
 var transportSource = release.Build{Version: "0.1.0-owner.beta.1", BuildID: strings.Repeat("1", 64), Digest: strings.Repeat("2", 64)}
 
 // Exercise the command and real borrowed descriptors in a fresh process.
@@ -42,7 +48,12 @@ func TestInstallationTransport(t *testing.T) {
 	if len(os.Args) >= 4 && os.Args[2] == "--" && os.Args[3] == "installation-child" {
 		runInstallationChild(os.Args[4:])
 	}
-	t.Run("occupied lifetime", func(t *testing.T) { installationAtClaim(t, true) })
+	t.Run(occupiedLocal, func(t *testing.T) { installationAtClaim(t, occupiedLocal) })
+	if runtime.GOOS == "darwin" {
+		for _, name := range []string{occupiedPackage, occupiedCrossed} {
+			t.Run(name, func(t *testing.T) { installationAtClaim(t, name) })
+		}
+	}
 	for _, tc := range []struct {
 		name   string
 		exit   int
@@ -258,19 +269,40 @@ func runInstallationChild(args []string) {
 	if os.Getenv("FAROL_INSTALLATION_CASE") == "unrelated site" {
 		command = updatercommand.NewInstallation(container.ReleaseClosedInstallation(buildID))
 	}
-	if os.Getenv("FAROL_INSTALLATION_CASE") == "occupied lifetime" {
-		deps := updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(_ context.Context, b profile.Binding, in updaterdomain.Installation, _ updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
+	switch scenario := os.Getenv("FAROL_INSTALLATION_CASE"); scenario {
+	case occupiedLocal, occupiedPackage, occupiedCrossed:
+		deps := updatercommand.VacantInstallation(buildID, inputnative.DecodeClosedUpdate, func(_ context.Context, b profile.Binding, in updaterdomain.Installation, files updatercommand.InstallationFiles) (deliverysvc.Installation, error) {
 			record("bind")
-			return deliverysvc.Installation{WithOwner: func(ctx context.Context, _ release.Build, _ string, _ []byte, _ func(context.Context, deliverysvc.LocalUpdate) error) error {
+			return deliverysvc.Installation{WithOwner: func(ctx context.Context, source release.Build, archive string, manifest []byte, _ func(context.Context, deliverysvc.LocalUpdate) error) error {
 				record("claim")
 				home, err := os.Getwd()
 				if err != nil {
 					os.Exit(27)
 				}
-				err = container.ReleaseInitiator(in.ProfileMarkerSHA256).Local(ctx, home, "legacy", b, func(context.Context, *native.LocalOwners) error {
-					os.Exit(28)
-					return nil
-				})
+				if scenario == occupiedLocal {
+					err = container.ReleaseInitiator(in.ProfileMarkerSHA256).Local(ctx, home, "legacy", b, func(context.Context, *native.LocalOwners) error {
+						os.Exit(28)
+						return nil
+					})
+				} else {
+					loan := native.NewPackageLoan(native.PackageFiles{
+						Home: home, Location: "legacy", Binding: b, Selection: in.Selection, RecoveryID: in.RecoveryID,
+						Application: files.Application, Metadata: files.Metadata, Private: files.Private, Recovery: files.Recovery,
+					})
+					service := container.ReleaseInstallation(buildID, in, loan)
+					err = service.WithOwner(ctx, source, archive, manifest, func(context.Context, deliverysvc.LocalUpdate) error {
+						os.Exit(28)
+						return nil
+					})
+				}
+				if scenario == occupiedCrossed {
+					var refusal *updaterdomain.Failure
+					if !errors.As(err, &refusal) || refusal.Uncertain() || errors.Is(err, unix.EWOULDBLOCK) || ctx.Err() != nil {
+						os.Exit(33)
+					}
+					record("refused")
+					return err
+				}
 				if !errors.Is(err, unix.EWOULDBLOCK) || ctx.Err() != nil {
 					fmt.Fprintln(os.Stderr, err)
 					os.Exit(29)
@@ -342,7 +374,7 @@ func installationFrame(t *testing.T, root, marker string, m selection.Manifest, 
 // unchanged marker reaching the nonblocking claim from an earlier refusal.
 // No app, profile or archive outside the disposable home is selected.
 func TestReleaseInstallationMarkerAtClaim(t *testing.T) {
-	installationAtClaim(t, false)
+	installationAtClaim(t, "")
 }
 
 // A shared sticky ancestor fails the physical profile walk. On such hosts
@@ -405,7 +437,7 @@ func tryInstallationHome(t *testing.T, parent string, create bool) (string, erro
 	}
 }
 
-func installationAtClaim(t *testing.T, transport bool) {
+func installationAtClaim(t *testing.T, scenario string) {
 	t.Helper()
 	if dir := os.Getenv("RUNNER_TEMP"); filepath.IsAbs(dir) {
 		t.Setenv("TMPDIR", dir)
@@ -416,7 +448,7 @@ func installationAtClaim(t *testing.T, transport bool) {
 			t.Fatal(err)
 		}
 	}
-	home := installationHome(t, transport)
+	home := installationHome(t, scenario != "")
 	state := filepath.Join(home, "Library/Application Support/io.github.legrch.farol/farol-state")
 	root := filepath.Join(state, "go-core")
 	for _, name := range []string{
@@ -462,8 +494,14 @@ func installationAtClaim(t *testing.T, transport bool) {
 	must(err)
 	files := native.PackageFiles{Home: home, Location: "legacy", Binding: binding, Application: app, Metadata: artifact,
 		Private: open(request.PrivateDirectory), Recovery: open(request.RecoveryParent), RecoveryID: request.RecoveryID, Selection: request.Selection}
-	if transport {
-		checkOccupiedTransport(t, files, raw, m.BuildID, lock)
+	if scenario != "" {
+		if scenario == occupiedCrossed {
+			// Identical bytes on a different inode must fail before the claim.
+			other := filepath.Join(home, "other.json")
+			must(os.WriteFile(other, metadata, 0600))
+			files.Metadata = open(other)
+		}
+		checkOccupiedTransport(t, files, raw, m.BuildID, lock, scenario)
 		current, err := os.ReadFile(marker)
 		must(err)
 		if !bytes.Equal(current, data) {
@@ -509,7 +547,7 @@ func installationAtClaim(t *testing.T, transport bool) {
 	check(false)
 }
 
-func checkOccupiedTransport(t *testing.T, files native.PackageFiles, raw []byte, buildID string, lock *os.File) {
+func checkOccupiedTransport(t *testing.T, files native.PackageFiles, raw []byte, buildID string, lock *os.File, scenario string) {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -526,7 +564,7 @@ func checkOccupiedTransport(t *testing.T, files native.PackageFiles, raw []byte,
 		"--profile", b.ProfileID, "--profile-root", b.Root, "--profile-device", fmt.Sprint(b.Device),
 		"--profile-inode", fmt.Sprint(b.Inode), "--expected-build", buildID)
 	cmd.Dir = files.Home
-	cmd.Env = append(os.Environ(), "FAROL_INSTALLATION_CASE=occupied lifetime")
+	cmd.Env = append(os.Environ(), "FAROL_INSTALLATION_CASE="+scenario)
 	frame, writer, err := os.Pipe()
 	must(err)
 	defer frame.Close()
@@ -557,7 +595,11 @@ func checkOccupiedTransport(t *testing.T, files native.PackageFiles, raw []byte,
 	}
 	events, err := os.ReadFile(filepath.Join(files.Home, "entries"))
 	must(err)
-	if string(events) != "bind\nclaim\nbusy\n" {
+	want := "bind\nclaim\nbusy\n"
+	if scenario == occupiedCrossed {
+		want = "bind\nclaim\nrefused\n"
+	}
+	if string(events) != want {
 		t.Fatalf("unexpected claims: %q", events)
 	}
 }
