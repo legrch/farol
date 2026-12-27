@@ -4033,8 +4033,9 @@ describe("installed updater composition (disposable filesystem and mocked native
       .fn()
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, code: "UPDATE_BROWSER_DRAFT" });
+    const giveBack = vi.fn(async () => {});
     const controller = (await overCore(go.core, {
-      acquireAdmission: async () => ({ ok: true, release, recheck }),
+      acquireAdmission: async () => ({ ok: true, release: giveBack, recheck }),
     }))!;
     await controller.initialize();
     await controller.restart();
@@ -4043,6 +4044,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       recoveryRequired: true,
       code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
     });
+    expect(giveBack).not.toHaveBeenCalled();
     const bytes = await fs.readFile(ready, "utf8");
     const { preparation } = JSON.parse(bytes);
     const calls = go.works.length;
@@ -4059,6 +4061,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       deadlineAt: Date.now() + 10_000,
     });
     expect(go.works).toHaveLength(calls);
+    expect(giveBack).not.toHaveBeenCalled();
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.copyApp).not.toHaveBeenCalled();
     expect(go.works.filter(({ kind }) => kind === "prepare")).toHaveLength(1);

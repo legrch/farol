@@ -327,7 +327,9 @@ export async function runOwnerPreviewSmoke(repositoryRoot, generation) {
       const beforeQuit = Date.now();
       const exit = once(owned, "exit");
       quitRequested = true;
-      void current.evaluate(({ app }) => app.quit()).catch(() => {});
+      void current
+        .evaluate(({ app }) => void setImmediate(() => app.quit()))
+        .catch(() => {});
       const [code, signal] = await deadline(exit, "normal-quit");
       currentLaunch.terminal = { code, signal };
       await checkpoint();
@@ -409,7 +411,9 @@ export async function runOwnerPreviewSmoke(repositoryRoot, generation) {
     ) {
       const exit = once(owned, "exit");
       quitRequested = true;
-      void current.evaluate(({ app }) => app.quit()).catch(() => {});
+      void current
+        .evaluate(({ app }) => void setImmediate(() => app.quit()))
+        .catch(() => {});
       try {
         const [code, signal] = await deadline(exit, "failed-attempt-quit");
         if (currentLaunch) currentLaunch.terminal = { code, signal };

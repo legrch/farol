@@ -944,7 +944,7 @@ async function quit(run) {
   run.quit = { requested };
   await save();
   run.quitRequest = run.application
-    .evaluate(({ app }) => app.quit())
+    .evaluate(({ app }) => void setImmediate(() => app.quit()))
     .catch(() => undefined);
   run.quit.terminal = await bounded(
     run.ended,

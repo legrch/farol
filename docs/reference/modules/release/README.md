@@ -169,7 +169,12 @@ also tells the startup guard, before there is an engine, whether to wait for a h
 and whether a restart that names none can only be ended by the engine.
 
 The records and folders keep their form, so an older Farol reads what this one
-left and the other way round. The producer in `download-pending.json` is the
+left and the other way round. One record is an exception: while a restart is being
+prepared or is under way, `ready.json` has `stagedIdentity`, and an older Farol
+refuses that record as a whole. It keeps running, but offers no update until a Farol
+that knows the field has settled the record. That can happen after a manual downgrade,
+and after a supervised update of an older installation whose controller died, or
+whose helper never started, before the installation was replaced. The producer in `download-pending.json` is the
 engine. It has ended only when `ps` knows no such process: another engine at work,
 even a second one over the same profile, keeps its download.
 
