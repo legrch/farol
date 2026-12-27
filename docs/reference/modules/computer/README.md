@@ -16,6 +16,33 @@
 - [Process infrastructure](infra/process.md)
 - [Mutation repository](infra/repos/mutation.md)
 
+## Starting the engine
+
+`farol serve --state-directory <path> --owner <id> --home <path>` starts an
+engine without a desktop. The engine prepares, names and opens the native profile
+at `<path>/go-core` itself; the rule is `pkg/profile`
+([`open.go`](../../../../pkg/profile/open.go)). The state directory is an
+existing directory of mode 0700, owned by the user and reached without a link.
+
+- `--computer <id>` names the Computer; without it the one the profile records is
+  taken, else a new one.
+- A profile is created while no engine has served it. Once it has its Access
+  Store it is only opened, and a lost store is never made again.
+- A version 1 profile stays readable and gets no mutation storage.
+- Settings are writable and the Shell is admitted only where `--host-lifetime`
+  and `--child-launch` also name the host.
+- `--startup-mode fresh` and `--previous-host-drain-confirmed` say how to follow
+  an earlier engine of the same profile.
+- A profile the engine cannot open is answered to the handshake with its code:
+  `native_profile_storage_invalid`, `FAROL_PROFILE_NEWER_THAN_BUILD`,
+  `PROFILE_PATH_REFUSED`, or the errno name of a disk that takes no write.
+  A caller that does not know the profile ID greets with `unstated` and reads it
+  from the answer.
+
+`farol serve --profile <id>` without a state directory serves no native profile.
+One-shot commands over a profile (recovery, slot and helper commands) still name
+it with `--profile`, `--profile-root`, `--profile-device` and `--profile-inode`.
+
 The application names what a digest or a size means and its adapter encodes the
 bytes: `desktop/connector` digests the connection check's scope and the
 verification proof, `infra/filesystem` binds a read diagnostic and measures a

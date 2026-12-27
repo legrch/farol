@@ -64,9 +64,9 @@ it("does not mistake the legacy root journal for a current fresh namespace", asy
   expect(await freshChatNamespaces(f.root)).toEqual([f.name]);
 });
 it.each([
-  "--startup-mode recovery --settings-mutations",
+  "--startup-mode recovery --state-directory /state",
   "--startup-mode fresh",
-  "--startup-mode fresh --settings-mutations --previous-host-drain-confirmed",
+  "--startup-mode fresh --state-directory /state --previous-host-drain-confirmed",
 ])("refuses wrong or incomplete launch selection %s", (command) => {
   expect(() =>
     assertFreshReady(
@@ -80,7 +80,7 @@ it.each([
   ).toThrow();
 });
 it("does not accept globally limited startup or ready labels alone", () => {
-  const command = "serve --startup-mode fresh --settings-mutations";
+  const command = "serve --state-directory /state --startup-mode fresh";
   expect(() =>
     assertFreshReady(
       {

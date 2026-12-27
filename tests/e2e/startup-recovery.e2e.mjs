@@ -158,7 +158,7 @@ const physical = (info) =>
   ].map(String);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-// Fixed paths from seedRecoveryProfile -> openNativeProfileStorage and the
+// Fixed paths from seedRecoveryProfile -> the engine's profile and the
 // Computer access disk's stateName. No caller-supplied path or old namespace.
 const computerSnapshot = path.join(
   stateRoot,
