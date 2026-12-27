@@ -9,13 +9,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
+
+const savedWorkID = "12345678-1234-4234-8234-123456789abc"
+const savedWorkRecord = `{"schema":1,"operationId":"%s","kind":"readonly","phase":"result_retained","createdAt":"2026-12-26T17:00:00.000Z","updatedAt":"2026-12-26T17:01:00.000Z","result":{"state":"%s","code":null,"deltaCount":0,"observedCharacters":0,"attachmentCount":0,"totalBytes":0,"stagingCleanup":null}}`
 
 // The outer command and backup must block even a result which can be
 // retained during the installed updater's inner, already-drained check.
 func TestReleaseSavedWorkUsesTheOwnersDecoders(t *testing.T) {
-	const id = "12345678-1234-4234-8234-123456789abc"
-	const record = `{"schema":1,"operationId":"%s","kind":"readonly","phase":"result_retained","createdAt":"2026-12-26T17:00:00.000Z","updatedAt":"2026-12-26T17:01:00.000Z","result":{"state":"%s","code":null,"deltaCount":0,"observedCharacters":0,"attachmentCount":0,"totalBytes":0,"stagingCleanup":null}}`
 	root := t.TempDir()
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
@@ -26,10 +28,10 @@ func TestReleaseSavedWorkUsesTheOwnersDecoders(t *testing.T) {
 	}
 	defer state.Close()
 	readers := container.ReleaseWorkReaders()
-	path := filepath.Join(root, "deep-test-"+id+".json")
+	path := filepath.Join(root, "deep-test-"+savedWorkID+".json")
 	for _, status := range []string{"completed", "failed_before_submit", "not_authenticated", "outcome_unknown", "send_requested"} {
 		t.Run(status, func(t *testing.T) {
-			raw := fmt.Sprintf(record, id, status)
+			raw := fmt.Sprintf(savedWorkRecord, savedWorkID, status)
 			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -43,6 +45,67 @@ func TestReleaseSavedWorkUsesTheOwnersDecoders(t *testing.T) {
 			}
 			if got, err := os.ReadFile(path); err != nil || string(got) != raw {
 				t.Fatal("history changed", err)
+			}
+		})
+	}
+}
+
+// Both reads are well formed and produce the same expiry. A valid change
+// after the first settings read must still prevent admission.
+func TestReleaseSavedWorkComparesBytesAcrossValidProjections(t *testing.T) {
+	doc, err := document.Default(savedWorkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route, err := document.Decode([]byte(`{"transport":"codex-shared-proxy/v1","socketPath":"/opt/task.sock","expectedCodexHome":"/opt/home",
+	"workspaceId":"12345678-1234-4234-8234-123456789abc","projectId":"00000000-0000-4000-8000-000000000001",
+	"projectRoot":"/a","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/a/.git",
+	"execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex","computerGeneration":1,
+	"hostGeneration":1,"approvedAt":"2026-10-04T09:00:00.000Z","expiresAt":1791104400000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	routed := doc.With("nativeHosts.taskRoute", route)
+	for _, change := range []string{"config", "history"} {
+		t.Run(change, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Chmod(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			state, err := os.Open(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer state.Close()
+			config := filepath.Join(root, "config.json")
+			history := filepath.Join(root, "deep-test-"+savedWorkID+".json")
+			write := func(path string, data []byte) {
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(config, document.File(routed))
+			write(history, []byte(fmt.Sprintf(savedWorkRecord, savedWorkID, "completed")))
+			readers := container.ReleaseWorkReaders()
+			read := readers.Settings
+			count := 0
+			readers.Settings = func(raw []byte) (*int64, error) {
+				expiry, err := read(raw)
+				if err != nil || expiry == nil || *expiry != 1791104400000 {
+					t.Fatal("invalid fixture", expiry, err)
+				}
+				count++
+				if count == 1 {
+					if change == "config" {
+						write(config, document.File(routed.With("revision", 2.0)))
+					} else {
+						write(history, []byte(fmt.Sprintf(savedWorkRecord, savedWorkID, "not_authenticated")))
+					}
+				}
+				return expiry, nil
+			}
+			if expiry, err := readers.InspectAfterDrain(t.Context(), state); err == nil || expiry != nil || count != 2 {
+				t.Fatal("mixed observations", expiry, err, count)
 			}
 		})
 	}

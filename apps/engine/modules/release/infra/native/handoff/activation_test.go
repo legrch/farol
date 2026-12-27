@@ -212,3 +212,46 @@ func TestSavedWorkCancelled(t *testing.T) {
 		t.Fatal("cancelled inspection succeeded")
 	}
 }
+
+func TestSavedWorkCancellationKeepsBorrowedState(t *testing.T) {
+	for _, when := range []string{"history", "between", "final settings"} {
+		t.Run(when, func(t *testing.T) {
+			dir, state := savedState(t)
+			savedWrite(t, dir, "config.json", "settings")
+			savedWrite(t, dir, savedDeep, "clear")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			r := savedReaders()
+			settings, journal := r.Settings, r.Journal
+			reads := 0
+			r.Settings = func(data []byte) (*int64, error) {
+				reads++
+				if when == "final settings" && reads == 2 {
+					cancel()
+				}
+				return settings(data)
+			}
+			r.Journal = func(raw []byte, attempt string, allow bool) (bool, error) {
+				if when == "history" {
+					cancel()
+				}
+				return journal(raw, attempt, allow)
+			}
+			expiry, err := r.inspect(ctx, state, false, func() {
+				if when == "between" {
+					cancel()
+				}
+			})
+			if ctx.Err() == nil || err == nil || expiry != nil {
+				t.Fatal("canceled inspection returned authority", expiry, err)
+			}
+			if _, err := state.Stat(); err != nil {
+				t.Fatal("borrowed descriptor lost", err)
+			}
+			got, err := savedReaders().Inspect(t.Context(), state)
+			if err != nil || got == nil || *got != 42 {
+				t.Fatal(got, err)
+			}
+		})
+	}
+}
