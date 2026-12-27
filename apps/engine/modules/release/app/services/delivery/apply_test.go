@@ -37,6 +37,7 @@ type applyHost struct {
 	onInventory               func()
 	recoveryID, profileDigest string
 	inventoryChanged          bool
+	repair                    bool
 }
 
 func (h applyHost) RecoveryID() string    { return h.recoveryID }
@@ -53,7 +54,7 @@ func (h applyHost) CheckInventory(context.Context) error {
 }
 
 func (h applyHost) CheckVacant(ctx context.Context, r, slot string) error {
-	if !h.held || ctx.Err() != nil || r != root || slot != userSlot || h.pending != nil {
+	if !h.held || ctx.Err() != nil || r != root || slot != userSlot || h.pending != nil || h.repair {
 		return errDisk
 	}
 	return nil
@@ -104,7 +105,16 @@ func (applyImage) Image() d.Image { return d.Image{Slot: userSlot} }
 
 type applyRecords struct {
 	*handoffRecords
-	host *offlineHost
+	host     *offlineHost
+	onMarker func()
+}
+
+func (r *applyRecords) Marker(root string) (*settled.Marker, error) {
+	marker, err := r.handoffRecords.Marker(root)
+	if r.onMarker != nil {
+		r.onMarker()
+	}
+	return marker, err
 }
 
 func (r *applyRecords) Allocate(_ context.Context, _ string, op release.Operation, _ bool, current func() bool) (*d.Identity, error) {
@@ -224,7 +234,7 @@ func (f *applyTransfer) Complete(ctx context.Context, session *updater.ClosedCom
 }
 
 func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
-	for _, fault := range []string{"none", "prior intent", "intent during backup", "intent before import", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
+	for _, fault := range []string{"none", "repair during marker", "prior intent", "intent during backup", "intent before import", "inventory before import", "missing recovery", "invalid recovery", "other recovery", "missing digest", "invalid digest", "backup changed", "changed recovery", "changed digest", "slot", "journal", "record", "receipt", "backup", "missing observation", "other helper", "lost response", "encode", "empty", "oversize", "canceled", "invalid request", "changed request", "mutated request", "missing measurement", "different measurement"} {
 		t.Run(fault, func(t *testing.T) {
 			o, h, _, session := offlineFixture(t)
 			if fault == "missing measurement" || fault == "different measurement" || fault == "backup changed" {
@@ -248,6 +258,12 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			prior := abandoned().pending
 			conflict := func() { h.pending = prior }
 			switch fault {
+			case "repair during marker":
+				r.onMarker = func() {
+					if h.saves == 1 && h.cleaned == 0 && h.held {
+						host.repair = true
+					}
+				}
 			case "prior intent":
 				conflict()
 			case "intent during backup":
@@ -317,6 +333,11 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 				var failure *d.Failure
 				calls, checks := 1, 1
 				switch fault {
+				case "repair during marker":
+					if !host.repair || h.saves != 1 || h.cleaned != 0 || h.claims == 0 || h.held || h.releases != h.claims || len(h.steps) != 0 || len(h.update.steps) != 0 || r.ready != nil {
+						t.Fatal("repair appeared during marker read", host.repair, h.saves, h.cleaned, h.claims, h.releases, h.steps, h.update.steps)
+					}
+					calls, checks = 0, 0
 				case "prior intent", "intent during backup", "intent before import":
 					saves, cleanups := 1, 0
 					if fault == "prior intent" {
