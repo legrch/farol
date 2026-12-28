@@ -1,6 +1,6 @@
-// Package turn is the Chat desktop adapter of live conversation turns: it parses,
-// calls the application service that owns them and maps its answers. It keeps no
-// turn itself.
+// Package turn is the in-process door of Task and dispatch to the live
+// conversation turns: it calls the application service that owns them. It keeps
+// no turn itself. The desktop's calls of those turns are served by rpc/turn.
 package turn
 
 import (
@@ -40,7 +40,7 @@ func New(c Config) (*Ingress, error) {
 	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, turns: c.Turns, shared: conversation.NewTurns(c.Facade, c.Turns)}, nil
 }
 
-// Peer is the desktop context every reply of this ingress carries. Peer, Owner
+// Peer is the desktop context of the turns this ingress reaches. Peer, Owner
 // and Facade of an absent ingress are zero, which no composition accepts.
 func (s *Ingress) Peer() wire.Context {
 	if s == nil {
@@ -65,18 +65,4 @@ func (s *Ingress) Facade() *conversation.Facade {
 		return nil
 	}
 	return s.facade
-}
-
-// Methods is the conversation method set.
-func (s *Ingress) Methods() map[string]envelope.Method {
-	return map[string]envelope.Method{
-		"chat.conversation.start":      {Handle: s.serveStart},
-		"chat.conversation.create":     {Handle: s.serveCreate},
-		"chat.conversation.observe":    {Concurrent: true, Handle: s.serveObserve},
-		"chat.conversation.state":      {Handle: s.serveState},
-		"chat.conversation.result":     {Handle: s.serveResult},
-		"chat.conversation.events":     {Handle: s.serveEvents},
-		"chat.conversation.result.ack": {Handle: s.serveResultAck},
-		"chat.conversation.frame.ack":  {Handle: s.serveFrameAck},
-	}
 }

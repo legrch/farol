@@ -11,6 +11,7 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/archive"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/check"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
@@ -18,6 +19,7 @@ import (
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	retirementrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/retirement"
 	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
+	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,6 +36,7 @@ type ChatServices struct {
 	Sender     *dispatchapp.Service
 	Tasks      *taskapp.Service
 	Retirement *handoffapp.Retirement
+	Turns      *turnapp.Service
 }
 
 // Chat is the calls of services.
@@ -48,6 +51,7 @@ func Chat(services ChatServices) invocation.Group {
 			dispatchrpc.New(services.Sender).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
+			turnrpc.New(services.Turns).Register(server)
 		},
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,
@@ -69,6 +73,14 @@ func Chat(services ChatServices) invocation.Group {
 			chatv1connect.TaskServiceCancelProcedure,
 			chatv1connect.RetirementServicePrepareProcedure,
 			chatv1connect.RetirementServiceAcknowledgeProcedure,
+			chatv1connect.TurnServiceStartProcedure,
+			chatv1connect.TurnServiceCreateProcedure,
+			chatv1connect.TurnServiceObserveProcedure,
+			chatv1connect.TurnServiceStateProcedure,
+			chatv1connect.TurnServiceResultProcedure,
+			chatv1connect.TurnServiceEventsProcedure,
+			chatv1connect.TurnServiceAcknowledgeResultProcedure,
+			chatv1connect.TurnServiceAcknowledgeFrameProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
@@ -79,6 +91,7 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Sender != nil, func() map[string]envelope.Method { return dispatchrpc.Methods(opened) }),
 				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) }),
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
+				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 			}
 		},
 	}

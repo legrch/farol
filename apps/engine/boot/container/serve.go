@@ -381,7 +381,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
-		}), r.browser.Methods(), r.conversations.Methods(),
+		}), r.browser.Methods(),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),

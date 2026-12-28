@@ -114,6 +114,9 @@ export class ChatHistoryBridge {
       !result.acknowledged
     )
       throw new BridgeError("unknown", "chat_history_result_unsettled");
+    // Only a turn that was never sent may have no evidence to name.
+    if (result.evidence.evidenceId === "")
+      throw new BridgeError("unknown", "chat_history_response_invalid");
     return result;
   }
 

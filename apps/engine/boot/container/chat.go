@@ -175,10 +175,11 @@ func (a *chatArea) openHistory() error {
 	})
 }
 
-// ChatIngress is the desktop surface of one Chat owner: the conversation
-// adapter over the one service of its live turns, and the one sender of them.
+// ChatIngress is one Chat owner's live turns as composition reaches them: the
+// one service of them, the in-process door to it and the one sender of them.
 type ChatIngress struct {
 	*turndesktop.Ingress
+	Turns  *turn.Service
 	Sender *dispatch.Service
 }
 
@@ -204,7 +205,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations, Sender: sender}, nil
+	return &ChatIngress{Ingress: conversations, Turns: turns, Sender: sender}, nil
 }
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared

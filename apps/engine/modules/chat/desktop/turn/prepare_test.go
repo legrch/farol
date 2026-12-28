@@ -10,7 +10,7 @@ import (
 )
 
 func TestChatPrepareWithoutARetainedHandleStaysUnknown(t *testing.T) {
-	f := newChatStartFixture(t)
+	f := newChatFixture(t)
 	if _, err := f.ingress.facade.Create(context.Background(), published(conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1})); err != nil {
 		t.Fatal(err)
 	}

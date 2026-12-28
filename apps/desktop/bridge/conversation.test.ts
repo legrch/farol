@@ -139,6 +139,13 @@ it("represents absent provider IDs without widening populated result-ID bounds",
     complete: false,
   };
   expect(validate("ChatResult", result)).toBe(true);
+  // A turn that ended before its check has no evidence to name.
+  expect(
+    validate("ChatResult", {
+      ...result,
+      evidence: { ...result.evidence, evidenceId: "" },
+    }),
+  ).toBe(true);
   for (const field of ["conversationId", "userTurnId", "replyId"] as const) {
     for (const value of ["", "a".repeat(256), "é".repeat(128)])
       expect(validate("ChatResult", { ...result, [field]: value })).toBe(true);

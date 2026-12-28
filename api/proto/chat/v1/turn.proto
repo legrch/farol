@@ -1,0 +1,276 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The live conversation turns of one backend. Their one owner holds them for
+// this backend lifetime only: no call here retries, restores an admission or
+// reconstructs a turn.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+//
+// State, Result and Events are reads: one that met a busy owner is refused, so
+// the caller may ask again. Every other call names its operation.
+service TurnService {
+  // Admits the first turn of a conversation for the account observation that the
+  // owner confirmed. A refusal admitted nothing. It sends nothing.
+  rpc Start(TurnStart) returns (TurnStarted) {
+    option (farol.method.v1.outer_name) = "chat.conversation.start";
+  }
+  // Admits one turn, a new conversation or a follow-up. After a failure the turn
+  // may exist.
+  rpc Create(TurnCreate) returns (TurnHandle) {
+    option (farol.method.v1.outer_name) = "chat.conversation.create";
+  }
+  // Reads the page of one turn once. It may wait for the page.
+  rpc Observe(TurnObserve) returns (TurnObserved) {
+    option (farol.method.v1.outer_name) = "chat.conversation.observe";
+  }
+  // Reads where the turn stands. It grants and acknowledges nothing.
+  rpc State(TurnKey) returns (TurnState) {
+    option (farol.method.v1.outer_name) = "chat.conversation.state";
+  }
+  // Reads the result of a turn that has ended.
+  rpc Result(TurnKey) returns (TurnResult) {
+    option (farol.method.v1.outer_name) = "chat.conversation.result";
+  }
+  // Reads the frames that follow a sequence.
+  rpc Events(TurnEventsRequest) returns (TurnFrames) {
+    option (farol.method.v1.outer_name) = "chat.conversation.events";
+  }
+  // Says that the result was delivered.
+  rpc AcknowledgeResult(TurnResultAck) returns (TurnResultAcknowledged) {
+    option (farol.method.v1.outer_name) = "chat.conversation.result.ack";
+  }
+  // Says that the one frame of a sequence was taken, and none before it.
+  rpc AcknowledgeFrame(TurnFrameAck) returns (TurnFrameAcknowledged) {
+    option (farol.method.v1.outer_name) = "chat.conversation.frame.ack";
+  }
+}
+
+message TurnStart {
+  string session_id = 1;
+  string prompt = 2;
+  TurnModelPolicy policy = 3;
+  repeated TurnModelProfile profiles = 4;
+  TurnModelRequest requested = 5;
+  // Must be the principal of the observation.
+  string confirmed_principal_key = 6;
+  TurnAccountObservation observation = 7;
+}
+
+message TurnStarted {
+  TurnHandle handle = 1;
+  // What the start captured.
+  TurnSelection selection = 2;
+  TurnResolution resolution = 3;
+  TurnControls required = 4;
+}
+
+message TurnCreate {
+  string session_id = 1;
+  TurnSelection selection = 2;
+  TurnResolution resolution = 3;
+  string prompt = 4;
+  // The handle that this turn follows. Without one it begins a conversation.
+  optional string previous_handle = 5;
+  TurnControls required = 6;
+}
+
+// The configured models. A name that appears twice in a list is refused.
+message TurnModelPolicy {
+  string default_harness = 1;
+  repeated TurnHarness harnesses = 2;
+}
+
+message TurnHarness {
+  string name = 1;
+  string default_model = 2;
+  repeated TurnModel models = 3;
+}
+
+message TurnModel {
+  string alias = 1;
+  string model = 2;
+  optional string default_effort = 3;
+}
+
+message TurnModelProfile {
+  string id = 1;
+  string executor = 2;
+  string runtime_model = 3;
+  string model_id = 4;
+  string default_effort = 5;
+  string mode = 6;
+  repeated TurnEffort efforts = 7;
+  TurnControls required = 8;
+}
+
+message TurnEffort {
+  string requested = 1;
+  string resolved = 2;
+}
+
+message TurnModelRequest {
+  optional string harness = 1;
+  optional string model = 2;
+  optional string effort = 3;
+  optional string mode = 4;
+}
+
+message TurnAccountObservation {
+  string state = 1;
+  string source = 2;
+  string principal_key = 3;
+  uint64 observed_at_millis = 4;
+  uint64 expires_at_millis = 5;
+}
+
+message TurnSelection {
+  string provider = 1;
+  string alias = 2;
+  string account_id = 3;
+  string model_id = 4;
+  string effort = 5;
+  string mode = 6;
+  string connector_id = 7;
+  string connector_grant_id = 8;
+  bool tools_enabled = 9;
+}
+
+message TurnResolution {
+  string requested_alias = 1;
+  string requested_executor = 2;
+  string requested_effort = 3;
+  string requested_mode = 4;
+  string config_sha256 = 5 [json_name = "configSHA256"];
+  string translation_id = 6;
+  TurnSelection resolved = 7;
+}
+
+message TurnControls {
+  bool model = 1;
+  bool effort = 2;
+  bool mode = 3;
+  bool connector = 4;
+}
+
+message TurnBinding {
+  string profile_id = 1;
+  string backend_generation = 2;
+  string owner_id = 3;
+  string session_id = 4;
+  string task_id = 5;
+  uint64 task_epoch = 6;
+  string participant_id = 7;
+  string turn_id = 8;
+  string operation_id = 9;
+  uint64 turn_generation = 10;
+}
+
+message TurnHandle {
+  string handle_id = 1;
+  TurnBinding binding = 2;
+}
+
+message TurnObserve {
+  string handle_id = 1;
+  uint64 deadline_millis = 2;
+}
+
+message TurnObserved {}
+
+message TurnKey {
+  string handle_id = 1;
+}
+
+message TurnState {
+  TurnHandle handle = 1;
+  string conversation_id = 2;
+  string phase = 3;
+  bool has_result = 4;
+  bool delivery_acknowledged = 5;
+  bool lifecycle_settled = 6;
+  bool released = 7;
+  bool follow_ready = 8;
+}
+
+message TurnResult {
+  TurnHandle handle = 1;
+  string conversation_id = 2;
+  string user_turn_id = 3;
+  string reply_id = 4;
+  string result_id = 5;
+  TurnEvidence evidence = 6;
+  string phase = 7;
+  string outcome = 8;
+  string code = 9;
+  string text = 10;
+  bool complete = 11;
+  bool acknowledged = 12;
+}
+
+message TurnEvidence {
+  TurnSelection requested = 1;
+  TurnResolution resolution = 2;
+  string resolution_source = 3;
+  // Absent when its source is unknown.
+  TurnSelection admitted = 4;
+  string admission_source = 5;
+  // Absent when its source is unknown.
+  TurnFacts observed = 6;
+  string observation_source = 7;
+  string evidence_id = 8;
+  string pinned_source = 9;
+}
+
+message TurnFacts {
+  TurnFact model = 1;
+  TurnFact effort = 2;
+  TurnFact mode = 3;
+  TurnFact connector = 4;
+  uint64 observed_at_millis = 5;
+}
+
+message TurnFact {
+  string source = 1;
+  string value = 2;
+  string literal = 3;
+}
+
+message TurnEventsRequest {
+  string handle_id = 1;
+  uint64 after_sequence = 2;
+}
+
+message TurnFrames {
+  repeated TurnFrame frames = 1;
+}
+
+message TurnFrame {
+  uint64 sequence = 1;
+  // The type that the data carry.
+  string kind = 2;
+  // The exact bytes of one JSON value.
+  bytes data = 3;
+}
+
+message TurnResultAck {
+  string handle_id = 1;
+  string result_id = 2;
+}
+
+message TurnResultAcknowledged {}
+
+message TurnFrameAck {
+  string handle_id = 1;
+  uint64 sequence = 2;
+}
+
+message TurnFrameAcknowledged {
+  string status = 1;
+}

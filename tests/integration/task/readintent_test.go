@@ -366,7 +366,7 @@ func readChatStateFixture(t *testing.T, s *container.ChatIngress, h wire.ChatHan
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), envelope.Request{RequestID: "state-read", Body: raw})
+	out, err := chatMethods(t, s)["chat.conversation.state"].Handle(context.Background(), envelope.Request{RequestID: "state-read", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
 	}
@@ -441,7 +441,7 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	method, ok := f.ingress.Methods()["chat.conversation.state"]
+	method, ok := chatMethods(t, f.ingress)["chat.conversation.state"]
 	if !ok || method.Handle == nil || method.Concurrent || method.AfterReply != nil {
 		t.Fatal("expected a serialized state read without a delivery callback")
 	}
@@ -465,8 +465,8 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	out, err := method.Handle(ctx, envelope.Request{RequestID: "cancelled", Body: []byte(valid)})
-	if out != nil || !errors.Is(err, chatlifecycle.Cancelled) {
-		t.Fatal("expected cancellation from the live owner without a state payload", out, err)
+	if out != nil || !errors.Is(err, context.Canceled) {
+		t.Fatal("expected a cancelled read without a state payload", out, err)
 	}
 	if after := readChatStateFixture(t, f.ingress, *h); after != before || len(f.journal.entries) != writes || f.physical.sends != 0 {
 		t.Fatal("invalid or cancelled state request mutated the conversation")

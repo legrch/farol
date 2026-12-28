@@ -441,11 +441,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 // boot does.
 func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
 	t.Helper()
-	sending, err := invocation.Open(bind.Chat(bind.ChatServices{Sender: ingress.Sender}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	methods, err := envelope.Merge(ingress.Methods(), sending)
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Turns, Sender: ingress.Sender}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,8 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	return &AcknowledgeResult{}, nil
 }
 
-// AcknowledgeFrameCommand says that the frames up to Sequence were taken.
+// AcknowledgeFrameCommand says that the one frame of Sequence was taken, and
+// none before it.
 type AcknowledgeFrameCommand struct {
 	Handle   string
 	Sequence uint64
