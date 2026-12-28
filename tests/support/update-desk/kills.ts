@@ -199,6 +199,8 @@ async function owner(
 ) {
   const wrong: string[] = [];
   const said: string[] = [];
+  // Why a Restart was not taken at once: a confirmed one follows it.
+  const held: string[] = [];
   const sentinel = path.join(mac.profile, "farol-state/owner-note");
   fs.writeFileSync(sentinel, "the owner's\n", { mode: 0o600 });
   if (kill) fs.writeFileSync(mac.at("kill"), kill.place);
@@ -330,11 +332,14 @@ async function owner(
         await Promise.race([app.exited, delay(10_000)]);
       } else if (restarts++ < 3) {
         await press(app, { kind: "restart" });
-        if (!app.ended && app.view()?.phase === "ready")
+        const after = app.ended ? null : app.view();
+        if (after?.phase === "ready") {
+          held.push(String(after.blockedBy));
           await press(app, {
             kind: "restart-confirmed",
             version: releases.new.version,
           });
+        }
       } else {
         wrong.push(`still ready after three Restarts: ${view.blockedBy}`);
         break;
@@ -417,7 +422,7 @@ async function owner(
   const fetched = mac.requests().filter((url) => url.endsWith(".zip")).length;
   if (fetched > downloads)
     wrong.push(`${fetched} downloads, ${downloads} asked for`);
-  return { wrong, said };
+  return { wrong, said, held };
 }
 
 // Together shorter than the group's own limit (tooling/test-scope-plan.mjs), so
@@ -510,15 +515,16 @@ export function updateKills(kind: "alone" | "together"): void {
       async () => {
         const mac = createMachine(built);
         try {
-          const { wrong, said } = await owner(mac);
+          const { wrong, said, held } = await owner(mac);
           found = places(mac.trace());
           console.log(found.join("\n"));
           // The launch checks by itself; the owner may come before its answer.
           const pressed = said
             .map((command) => JSON.parse(command).kind)
             .filter((kind) => kind !== "check");
-          expect({ wrong, pressed }).toEqual({
+          expect({ wrong, held, pressed }).toEqual({
             wrong: [],
+            held: [],
             pressed: ["download", "restart"],
           });
           for (const step of MUST)
