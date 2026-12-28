@@ -8,12 +8,17 @@ Exchange interface in `apps/engine/modules/chat/app/ports/client`:
     Exchange(context.Context, bridge.Command) (bridge.Reply, error)
 
 Command and Reply are sealed interfaces with exactly six value variants;
-`domain/bridge` is the complete field contract. The Chat desktop adapter
-`apps/engine/modules/chat/desktop/browser` implements the interface: it maps fields
-explicitly to/from canonical generated DTOs behind a type switch, keeps at most
-eight live one-shot calls and serves `chat.browser.next` and
-`chat.browser.reply`. Do not JSON-marshal these in-process types into a second
-protocol. No arbitrary invoke/eval/URL/cookies exist. Root only constructs both.
+`domain/bridge` is the complete field contract. `apps/engine/modules/chat/infra/exchange`
+implements the interface: it keeps at most eight live one-shot calls and holds no
+JSON. The typed adapter `apps/engine/modules/chat/rpc/browser` maps fields explicitly
+to/from canonical generated DTOs behind a type switch; boot gives that codec to the
+exchange, which refuses what cannot be encoded before it is queued. The same adapter
+serves `chat.browser.next` and `chat.browser.reply`
+([contract](../../../../../api/proto/chat/v1/browser.proto)) over the port
+`client.Mailbox`. A reply that cannot be read, or that answers another command than
+its call names, still spends the delivered command its operation ID names. Do not
+JSON-marshal these in-process types into a second protocol. No arbitrary
+invoke/eval/URL/cookies exist. Root only constructs both.
 
 Construct with New(lifetimeContext, Scope{ProfileID,BackendGeneration}, exchange,
 clock). The lifetime is the exact existing backend; Clock supplies UTC epoch

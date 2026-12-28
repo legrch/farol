@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The commands to the page that the desktop drives. The desktop asks for each one
+// and brings its reply back. A command is handed out at most once and takes one
+// reply: nothing here repeats either.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+service BrowserService {
+  // Waits for one command. A command that was handed out may have run, whatever
+  // becomes of this answer.
+  rpc Next(BrowserNext) returns (BrowserNextResult) {
+    option (farol.method.v1.outer_name) = "chat.browser.next";
+  }
+  // Brings the reply to one command, which names the operation of the call. A
+  // reply that cannot be read spends its command as well.
+  rpc Reply(BrowserReply) returns (BrowserReplied) {
+    option (farol.method.v1.outer_name) = "chat.browser.reply";
+  }
+}
+
+// The name of the request is that of the wire: it takes the places of the lane.
+message BrowserNext {
+  // The latest instant to answer at, in milliseconds of the wall clock.
+  uint64 deadline_millis = 1;
+}
+
+message BrowserNextResult {
+  // Left out when none came in time.
+  BrowserCommand command = 1;
+}
+
+message BrowserCommand {
+  string command_id = 1;
+  // prepare, verify-send, send, observe, cancel or dispose.
+  string kind = 2;
+  // One JSON object in the shape of the kind.
+  bytes body = 3;
+}
+
+message BrowserReply {
+  string command_id = 1;
+  // The kind of the command.
+  string kind = 2;
+  // One JSON object in the shape of the kind.
+  bytes body = 3;
+}
+
+message BrowserReplied {}

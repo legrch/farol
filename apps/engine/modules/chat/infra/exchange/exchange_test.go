@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -26,7 +26,7 @@ type browserReplyResult struct {
 // configured is the exchange of one backend with the codec it has in the engine, so
 // these cases run over the bytes of the page.
 func configured() Config {
-	return Config{ProfileID: "profile", BackendGeneration: "backend", Encode: browserdesktop.Encode, Decode: browserdesktop.Decode, NewID: envelope.NewID}
+	return Config{ProfileID: "profile", BackendGeneration: "backend", Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID}
 }
 
 func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCommand) {

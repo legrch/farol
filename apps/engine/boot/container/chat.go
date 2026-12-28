@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -39,6 +38,7 @@ import (
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/intent"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/browser"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/contracts/intent"
@@ -118,7 +118,7 @@ func (a *chatArea) exchange() (*exchange.Exchange, error) {
 // drives, in the bytes of the desktop's calls.
 func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exchange, error) {
 	return exchange.New(lifetime, exchange.Config{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Encode: browserdesktop.Encode, Decode: browserdesktop.Decode, NewID: envelope.NewID})
+		Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID})
 }
 
 // physical is Chat's browser over that exchange.

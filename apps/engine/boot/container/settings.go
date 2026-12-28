@@ -374,7 +374,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Chat(bind.ChatServices{
 			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Turns, Reads: r.reads,
+			Turns: r.conversations.Turns, Reads: r.reads, Browser: r.browser,
 		}),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),

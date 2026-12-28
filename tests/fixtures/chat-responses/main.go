@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -180,14 +179,13 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Turns, Sender: ingress.Sender}))
+	services := bind.ChatServices{Turns: ingress.Turns, Sender: ingress.Sender}
+	if scenario == "reciprocal" {
+		services.Browser = exchange
+	}
+	methods, err := invocation.Open(bind.Chat(services))
 	if err != nil {
 		return nil, nil, err
-	}
-	if scenario == "reciprocal" {
-		for name, method := range browserdesktop.Methods(exchange) {
-			methods[name] = method
-		}
 	}
 	for name, method := range methods {
 		original := method.Handle

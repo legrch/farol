@@ -3,16 +3,21 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 type browserReplyResult struct {
@@ -32,6 +37,18 @@ func exchangeFixture(t *testing.T) (*exchange.Exchange, bridge.SendCommand) {
 	binding := bridge.Binding{ProviderState: "bound", Lease: bridge.Lease{Identity: bridge.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 4, SlotGeneration: 9007199254740995}, ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}
 	command := bridge.SendCommand{Binding: binding, Verification: bridge.Verification{Binding: binding, Pinned: bridge.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: bridge.RequiredControls{Model: true}, Observed: bridge.SelectionFacts{Model: bridge.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: bridge.ControlFact{Source: "unknown"}, Mode: bridge.ControlFact{Source: "unknown"}, Connector: bridge.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 	return b, command
+}
+
+// served are the methods over page, opened as boot does.
+func served(t *testing.T, page client.Mailbox) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(page).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.BrowserServiceNextProcedure, chatv1connect.BrowserServiceReplyProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened, page)
 }
 
 func beginBrowserCall(b *exchange.Exchange, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
@@ -65,9 +82,9 @@ func nextBrowserCall(t *testing.T, b *exchange.Exchange) *client.Handout {
 func TestBrowserExchangeMethods(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, command := exchangeFixture(t)
-		methods := Methods(b)
+		methods := served(t, b)
 		next, reply := methods["chat.browser.next"], methods["chat.browser.reply"]
-		if len(methods) != 2 || !next.Concurrent || reply.Concurrent || next.AfterReply != nil || reply.AfterReply != nil {
+		if len(methods) != 2 || !next.Concurrent || reply.Concurrent || next.AfterReply != nil || reply.AfterReply != nil || next.PeerGone == nil || reply.PeerGone != nil {
 			t.Fatal("method table changed")
 		}
 		if next.Lane != (envelope.Lane{Name: "browser", Body: "BrowserNext"}) || reply.Lane != (envelope.Lane{}) {
@@ -115,86 +132,15 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		cancel()
 		invalid(reply, live, "", string(encoded))
 		invalid(reply, live, "other", string(encoded))
-		invalid(reply, canceled, id, string(encoded))
+		// A call that left before it began reached nobody, so the reply still counts.
+		if out, err := reply.Handle(canceled, envelope.Request{OperationID: id, Body: encoded}); out != nil || !errors.Is(err, context.Canceled) {
+			t.Fatal("a reply of a call that ended", out, err)
+		}
+		invalid(reply, canceled, id, `{}`)
 		call(reply, live, id, string(encoded), "ok", "", `{}`)
 		if result := awaitBrowserCall(t, done); result.err != nil {
 			t.Fatal(result.err)
 		}
 		call(reply, live, id, string(encoded), "refused", "browser_reply_refused", "")
 	})
-}
-
-// A reply that names a delivered command but cannot be read as its answer
-// spends that command, so a "corrected" reply cannot turn the send into known.
-func TestBrowserUnreadableReplyConsumesTheCommandItNames(t *testing.T) {
-	for _, variant := range []string{"empty", "extra-field", "duplicate-key", "crossed-command", "broken-json"} {
-		t.Run(variant, func(t *testing.T) {
-			b, command := exchangeFixture(t)
-			reply := Methods(b)["chat.browser.reply"]
-			done := beginBrowserCall(b, context.Background(), command)
-			polled := nextBrowserCall(t, b)
-			var send wire.BrowserSend
-			if json.Unmarshal(polled.Body, &send) != nil {
-				t.Fatal("bad command")
-			}
-			raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-			id := polled.ID
-			encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "send", Body: raw})
-			corrected := string(encoded)
-			unusable := map[string]string{
-				"empty":           `{}`,
-				"extra-field":     strings.TrimSuffix(corrected, "}") + `,"extra":true}`,
-				"duplicate-key":   strings.TrimSuffix(corrected, "}") + `,"kind":"send"}`,
-				"crossed-command": strings.Replace(corrected, id, "00000000-0000-4000-8000-000000000009", 1),
-				"broken-json":     `{`,
-			}[variant]
-			for _, want := range []string{unusable, corrected} {
-				out, err := reply.Handle(context.Background(), envelope.Request{OperationID: id, Body: json.RawMessage(want)})
-				if err != nil || out.Status != "refused" || out.Code != "browser_reply_refused" {
-					t.Fatalf("outcome = %+v %v for %s", out, err, want)
-				}
-			}
-			if out := awaitBrowserCall(t, done); out.err == nil || out.reply != nil {
-				t.Fatal("send became known", out)
-			}
-		})
-	}
-}
-
-// Only the operation ID of a delivered command spends anything.
-func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
-	b, command := exchangeFixture(t)
-	reply := Methods(b)["chat.browser.reply"]
-	done := beginBrowserCall(b, context.Background(), command)
-	for len(b.State().Waiting) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	queued := b.State().Waiting[0].ID
-	invalid := func(operation, body string) {
-		t.Helper()
-		out, err := reply.Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
-		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-			t.Fatalf("outcome = %+v %v", out, err)
-		}
-	}
-	// Not yet delivered: nothing can be answering it.
-	invalid(queued, `{}`)
-	polled := nextBrowserCall(t, b)
-	var send wire.BrowserSend
-	if json.Unmarshal(polled.Body, &send) != nil {
-		t.Fatal("bad command")
-	}
-	raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-	encoded, _ := json.Marshal(wire.BrowserReply{CommandId: polled.ID, Kind: "send", Body: raw})
-	for _, operation := range []string{"", "other", "00000000-0000-4000-8000-000000000009"} {
-		invalid(operation, `{}`)
-		invalid(operation, string(encoded))
-	}
-	out, err := reply.Handle(context.Background(), envelope.Request{OperationID: polled.ID, Body: encoded})
-	if err != nil || out.Status != "ok" {
-		t.Fatal("unrelated reply spent the command", out, err)
-	}
-	if result := awaitBrowserCall(t, done); result.err != nil {
-		t.Fatal(result.err)
-	}
 }

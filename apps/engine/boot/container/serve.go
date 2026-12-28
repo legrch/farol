@@ -17,7 +17,6 @@ import (
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -384,7 +383,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	merged, err := envelope.Merge(typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		r.ingress.Methods(), r.handoff.OwnerMethods(),
-		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }), browserdesktop.Methods(r.browser),
+		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
