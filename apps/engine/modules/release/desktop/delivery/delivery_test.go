@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	installdomain "github.com/legrch/farol/apps/engine/modules/release/domain/install"
@@ -22,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -157,17 +160,26 @@ func newWorld() *world {
 // desktop is the other end of the pipe.
 type desktop struct {
 	*Adapter
-	t    *testing.T
-	sent int
+	t *testing.T
+	// begun counts the works that began.
+	sent, begun int
 }
 
 func (w *world) desktop(t *testing.T) *desktop {
 	t.Helper()
-	m := machine{}
-	return &desktop{t: t, Adapter: New(owner.New(owner.Dependencies{
+	m, d := machine{}, &desktop{t: t}
+	d.Adapter = New(work.New(work.Dependencies{Gate: new(sync.Mutex), Timers: clock.System{},
+		NewID: func() (string, error) { d.begun++; return "w" + strconv.Itoa(d.begun), nil }}), owner.New(owner.Dependencies{
 		Search: w, Fresh: m, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
-	}), sweep.New(images{w: w}))}
+	}), sweep.New(images{w: w}))
+	return d
+}
+
+// close ends the core.
+func (d *desktop) close() error {
+	_, err := d.works.Close(d.t.Context(), work.CloseCommand{})
+	return err
 }
 
 func (d *desktop) call(method string, body any) *envelope.Outcome {
@@ -263,14 +275,14 @@ func TestShutdownStopsTheWorkAndJoinsIt(t *testing.T) {
 			return download.Refuse(selection.Interrupted, download.ReasonCancelled)
 		}
 		d := w.desktop(t)
-		if err := d.Shutdown(); err != nil {
+		if err := d.close(); err != nil {
 			t.Fatal("nothing to stop:", err)
 		}
 		d = w.desktop(t)
 		d.found()
 		d.start("download", chosen)
 		synctest.Wait()
-		if err := d.Shutdown(); err != nil || !ended {
+		if err := d.close(); err != nil || !ended {
 			t.Error(err, ended)
 		}
 		if out := d.call("begin", map[string]any{"kind": "find", "root": root, "body": installed}); out.Status != "refused" {
@@ -289,7 +301,7 @@ func TestShutdownStopsASweepBesideTheWork(t *testing.T) {
 		d.found()
 		id := d.start("sweep", sweeping)
 		synctest.Wait()
-		if err := d.Shutdown(); err != nil || !ended {
+		if err := d.close(); err != nil || !ended {
 			t.Error(err, ended)
 		}
 		failed(t, d.next(id), delivery.StagingUnknown, true)
@@ -305,7 +317,7 @@ func TestShutdownDoesNotWaitForever(t *testing.T) {
 		d.found()
 		d.start("download", chosen)
 		synctest.Wait()
-		if err := d.Shutdown(); !errors.Is(err, errStillWorking) {
+		if err := d.close(); !errors.Is(err, work.ErrStillWorking) {
 			t.Error(err)
 		}
 		close(release)

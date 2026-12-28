@@ -36,6 +36,7 @@ import (
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/verify"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
+	worksvc "github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
 	"github.com/legrch/farol/apps/engine/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
@@ -68,7 +69,7 @@ import (
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
 	updateAdapter  assembly.Once[*updatedesktop.Adapter]
-	bringing       assembly.Once[*deliverydesktop.Adapter]
+	bringing       assembly.Once[*deliverysvc.Service]
 	// helpers is the launcher's side of a helper's life; only serve has one.
 	helpers *desktoplauncher.Channel
 }
@@ -236,12 +237,11 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 	})
 }
 
-// delivery is the owner of an update from its release to the offer to restart, and
-// the one that removes the images of earlier versions.
+// delivery is the owner of an update from its release to the offer to restart.
 // Its extractions are cleaned only when the desktop asks, by this one core: serve
 // holds the claim of the profile.
-func (a *releaseArea) delivery() *deliverydesktop.Adapter {
-	return a.bringing.Get(func() *deliverydesktop.Adapter {
+func (a *releaseArea) delivery() *deliverysvc.Service {
+	return a.bringing.Get(func() *deliverysvc.Service {
 		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
 		service := composeDelivery(image, hostclient.New())
 		service.Live = deliverysvc.Live{
@@ -249,7 +249,7 @@ func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
 			Encode:    inputnative.EncodeLive, Account: updaternative.Account{}, Lifetime: a.helpers, Clock: updaternative.Clock{},
 		}
-		return deliverydesktop.New(service, sweepsvc.New(sweepnative.New()))
+		return service
 	})
 }
 
@@ -328,15 +328,18 @@ func composeDelivery(image interface {
 	})
 }
 
-// installedUpdates is what serve keeps of updates: the updater, and the owner of
-// what it brings in.
+// installedUpdates is what serve keeps of updates: the updater, and what runs the
+// work of the owner of what it brings in and of the one that removes the images of
+// earlier versions.
 type installedUpdates struct {
 	updater  *updatedesktop.Adapter
+	work     *worksvc.Service
 	delivery *deliverydesktop.Adapter
 }
 
 func (a *releaseArea) installed() *installedUpdates {
-	return &installedUpdates{updater: a.updates(), delivery: a.delivery()}
+	works := worksvc.New(worksvc.Dependencies{Gate: updaternative.Gates{}.Gate(), Timers: updaternative.Clock{}, NewID: envelope.NewID})
+	return &installedUpdates{updater: a.updates(), work: works, delivery: deliverydesktop.New(works, a.delivery(), sweepsvc.New(sweepnative.New()))}
 }
 
 func (u *installedUpdates) methods() map[string]envelope.Method {
@@ -349,7 +352,9 @@ func (u *installedUpdates) methods() map[string]envelope.Method {
 // stops what was being brought in: no child of it outlives the core but an
 // installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
-	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
+	ended := u.updater.Shutdown()
+	_, err := u.work.Close(context.Background(), worksvc.CloseCommand{})
+	return errors.Join(ended, err)
 }
 
 func (a *releaseArea) closedHelper() updatercommand.Dependencies {

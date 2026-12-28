@@ -2,10 +2,18 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func TestWaitTellsWhatMoved(t *testing.T) {
@@ -27,15 +35,15 @@ func TestWaitTellsWhatMoved(t *testing.T) {
 			state, stage, received string
 			by                     time.Duration
 		}{
-			{"running", transferring, "1", 0},
-			{"running", transferring, "2", 1250 * time.Millisecond},
-			{"running", verifying, "2", 2 * time.Second},
+			{"running", "transferring", "1", 0},
+			{"running", "transferring", "2", 1250 * time.Millisecond},
+			{"running", "verifying", "2", 2 * time.Second},
 			// Nothing moves: each wait ends at its own deadline.
-			{"running", verifying, "2", 12 * time.Second},
-			{"running", verifying, "2", 22 * time.Second},
+			{"running", "verifying", "2", 12 * time.Second},
+			{"running", "verifying", "2", 22 * time.Second},
 		} {
 			got := d.next(id)
-			if at := time.Since(began); got.State != want.state || text(got.Stage) != want.stage || text(got.ReceivedBytes) != want.received || at > want.by+progressEvery {
+			if at := time.Since(began); got.State != want.state || text(got.Stage) != want.stage || text(got.ReceivedBytes) != want.received || at > want.by+250*time.Millisecond {
 				t.Errorf("%s %s %s after %s, want %+v", got.State, text(got.Stage), text(got.ReceivedBytes), at, want)
 			}
 		}
@@ -65,5 +73,51 @@ func TestWaitIsForTheLastWorkAndABoundedTime(t *testing.T) {
 	d.do("settle", starting)
 	if out := d.call("wait", map[string]any{"work": first, "deadlineMillis": in(time.Second)}); out.Code != "update_delivery_other_work" {
 		t.Errorf("%+v", out)
+	}
+}
+
+func TestAStateIsOneOfTheWire(t *testing.T) {
+	for want, at := range map[string]*work.WaitResult{
+		`{"state":"running"}`: {State: work.Running},
+		`{"state":"running","stage":"transferring","receivedBytes":"0"}`: {State: work.Running, Stage: work.Transferring},
+		`{"state":"done","result":{}}`:                                   {State: work.Done, Result: &owner.DiscardResult{}},
+		`{"state":"failed","code":"UPDATE_DISK_FULL","unknown":false}`:   {State: work.Failed, Failure: delivery.Refuse(delivery.NoRoom)},
+		`{"state":"failed","stage":"transferring","receivedBytes":"7","code":"UPDATE_DISK_FULL","reason":"why","unknown":true,"retryAt":"1700"}`: {
+			State: work.Failed, Stage: work.Transferring, Received: 7, Failure: &delivery.Failure{Code: delivery.NoRoom, Reason: "why", RetryAt: 1700, Unknown: true},
+		},
+	} {
+		got, err := json.Marshal(stateOf(at))
+		if err != nil || string(got) != want || wire.Validate("ReleaseDeliveryState", got) != nil {
+			t.Errorf("%s, %v, want %s", got, err, want)
+		}
+	}
+}
+
+func TestEveryResultIsWrittenInItsShape(t *testing.T) {
+	id := digest[:32]
+	for shape, results := range map[string][]any{
+		"ReleaseDeliveryFound":    {&owner.FindResult{}, &owner.FindResult{Candidate: &selection.Candidate{Manifest: manifest}}},
+		"ReleaseDeliveryStaged":   {&owner.DownloadResult{Handle: "/h", ID: id}},
+		"ReleaseDeliveryRetained": {&owner.RetainResult{Record: digest}, &owner.PrepareResult{Record: digest}, &owner.UnprepareResult{Record: digest}},
+		"ReleaseDeliveryLaunched": {&owner.LaunchResult{Outcome: "accepted"}, &owner.LaunchResult{Outcome: "blocked", Code: "C", Reason: "r", Record: digest}},
+		"ReleaseDeliverySettled":  {&owner.SettleResult{Outcome: owner.Idle}},
+		"ReleaseDeliverySwept":    {&sweep.NextResult{More: true, Kept: []string{"k"}}},
+		"Empty":                   {&owner.VerifyResult{App: "/a"}, &owner.DiscardResult{}, &owner.ReclaimResult{}},
+	} {
+		for _, result := range results {
+			if got, err := written(result); err != nil || wire.Validate(shape, got) != nil {
+				t.Errorf("%T: %s %v", result, got, err)
+			}
+		}
+	}
+}
+
+// What was done and cannot be told is no refusal: the start after it judges the disk.
+func TestAResultThatCannotBeWrittenIsUnknown(t *testing.T) {
+	for name, result := range map[string]any{"none": nil, "another": struct{}{}, "broken": &owner.SettleResult{Outcome: owner.Offered, Manifest: []byte("{")}} {
+		got, err := json.Marshal(stateOf(&work.WaitResult{State: work.Done, Result: result}))
+		if want := `{"state":"failed","code":"` + string(delivery.StagingUnknown) + `","unknown":true}`; err != nil || string(got) != want {
+			t.Errorf("%s: %s %v", name, got, err)
+		}
 	}
 }
