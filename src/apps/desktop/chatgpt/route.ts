@@ -12,7 +12,6 @@ import {
   installManualAppGateScript,
   signInBannerRemovalScript,
   stampTurnScript,
-  taskProbeScript,
 } from "./scripts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -23,14 +22,11 @@ import {
   type ChatGptPageObservation,
 } from "./policy";
 import type { StagedChatGptAttachment } from "./staging";
-import { beginTurn, type TurnRoute } from "./begin";
-import { prepareTurn } from "./prepare";
-import { sendTurn } from "./send";
+import type { TurnRoute } from "./begin";
+import { runTurn } from "./run";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { ChatGptTaskObserver } from "./observer";
 import {
-  TurnSeen,
-  refusedCall,
   type ChatGptConnectorCheckResult,
   type ChatGptReadonlyTaskResult,
   type ChatGptSubmissionResult,
@@ -41,9 +37,7 @@ import type {
   ChatGptRouteSurfaceFactory,
 } from "./surface";
 import { type BrowserUpdateAdmission } from "./idle";
-import { ChatGptPublicTurn } from "./turn";
 
-import { taskProbeSchema } from "../../../../apps/desktop/chat/probe";
 import { createActivityWatch } from "../../../../apps/desktop/chat/activity";
 import {
   createUpdateAdmission,
@@ -58,22 +52,6 @@ import {
   resolveChatGptWindowPresentation,
   type ChatGptWindowPresentation,
 } from "../../../../apps/desktop/chat/policy";
-import {
-  DEFAULT_TASK_POLL_MS,
-  appendAnswerItem,
-  assistantCorrelation,
-  conversationCreatedBySubmission,
-  isValidAppTargetName,
-  nextStablePolls,
-  pageLostAcrossAwait,
-  pinnedConversationAfter,
-  submittedProbeFailureCode,
-  taskCallRefusal,
-  taskInProgressRefusal,
-  textGrowth,
-  textTurnCompleted,
-  userCorrelation,
-} from "../../../../apps/desktop/chat/task";
 import {
   hardenRouteContents,
   hardenRouteSession,
@@ -100,15 +78,10 @@ import {
   type SignInObservation,
   type SignInRead,
 } from "../../../../apps/desktop/chat/signin";
-import {
-  boundedProbe,
-  type BoundedProbe,
-} from "../../../../apps/desktop/chat/bounded";
-import { atDeadline, raceDeadline } from "../../../pkg/deadline/deadline";
+import { raceDeadline } from "../../../pkg/deadline/deadline";
 import {
   createReadinessObserver,
   createTaskScriptRunner,
-  type TaskScriptDispatchGate,
   type ChatGptSignInStatusObservation,
 } from "../../../../apps/desktop/chat/observe";
 import {
@@ -1455,382 +1428,19 @@ export class ChatGptRoute {
     appTarget?: Readonly<{ name: string }>,
   ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
     const local = { cancelled: false };
-    const result = await this.runReadonlyTurn(
+    const result = await runTurn(this.turnRoute, {
       prompt,
       attachments,
       observer,
       profile,
       appTarget,
       local,
-    );
+    });
     // A turn a local Cancel ended before it was sent reports the cancellation,
     // whichever step noticed it and however that step classifies its failure.
     return local.cancelled && result.state === "failed_before_submit"
       ? { ...result, code: "CHATGPT_TASK_CANCELLED" }
       : result;
-  }
-
-  private async runReadonlyTurn(
-    prompt: string,
-    attachments: readonly StagedChatGptAttachment[],
-    observer: ChatGptTaskObserver,
-    profile: "ordinary" | "temporary-instant" | "connector-instant",
-    appTarget: Readonly<{ name: string }> | undefined,
-    local: { cancelled: boolean },
-  ): Promise<ChatGptConnectorCheckResult | ChatGptSubmissionResult> {
-    // Capture this operation's explicit target before any navigation. Never
-    // mutate the route's default/manual-message binding for a one-shot check.
-    const requiredAppName = appTarget?.name ?? this.options.requiredAppName;
-    const callRefusal = taskCallRefusal({
-      profile,
-      hasAppTarget: Boolean(appTarget),
-      attachmentCount: attachments.length,
-      connectionCheck: Boolean(observer.connectionCheck),
-      manualDeepTest: Boolean(observer.manualDeepTest),
-      manualSubmissionOnly: Boolean(observer.manualSubmissionOnly),
-      hasConnectorReceipt: Boolean(observer.readConnectorReceipt),
-    });
-    if (callRefusal !== null) {
-      return refusedCall(callRefusal);
-    }
-    if (
-      requiredAppName !== undefined &&
-      !isValidAppTargetName(requiredAppName)
-    ) {
-      return new TurnSeen().refused("CHATGPT_APP_TARGET_INVALID");
-    }
-    // Refuse before changing task/sign-in state, including when no browser is
-    // open. An update's final idle proof remains reserved until its release.
-    const inProgressRefusal = taskInProgressRefusal({
-      updateAdmission: Boolean(this.updateAdmission),
-      taskInFlight: this.taskInFlight,
-    });
-    if (inProgressRefusal !== null) {
-      return new TurnSeen().refused(inProgressRefusal);
-    }
-    const turn = beginTurn(
-      this.turnRoute,
-      { prompt, attachments, observer, profile, appTarget, local },
-      requiredAppName,
-    );
-    const { seen, active: activeTurn, deadline, timing } = turn;
-    const observationGeneration = turn.generation;
-    const execute = (
-      contents: WebContents,
-      script: string,
-      _gesture: boolean,
-      allowNavigationAfter?: boolean | "response",
-      gate?: TaskScriptDispatchGate,
-    ) => turn.execute(contents, script, allowNavigationAfter, gate);
-    const semanticOutput =
-      this.options.publicOutputProfile === "message-anchors-v1";
-    let publicTurn: ChatGptPublicTurn | null = null;
-    let sequence = 0;
-    try {
-      const ready = await prepareTurn(turn);
-      if ("refused" in ready) return ready.refused;
-      const { target, task: preparedTask } = ready;
-      const { candidate, url: dispatchIdentityUrl } = target;
-      const sent = await sendTurn(turn, ready);
-      if (sent !== "submitted") return sent;
-      if (observer.manualSubmissionOnly) {
-        return seen.sendRequested();
-      }
-
-      let accepted = false;
-      let stablePolls = 0;
-      // The conversation this submission belongs to, once the page shows
-      // one. A submission made from the home page is allowed exactly one
-      // transition, to the conversation it creates; after that, another
-      // conversation -- or the home page again -- is a page this submission
-      // does not own, however much its messages resemble the prompt.
-      let pinnedConversationUrl = canonicalChatGptConversationUrl(
-        dispatchIdentityUrl,
-        this.options.e2eOrigin,
-      );
-      const pollMs = this.options.taskPollMs ?? DEFAULT_TASK_POLL_MS;
-      const probePending = Symbol("probe pending");
-      let connectorProbe: Promise<BoundedProbe<unknown>> | null = null;
-      while (monotonicNow() < deadline) {
-        if (observationGeneration !== this.taskObservationGeneration)
-          throw new Error("CHATGPT_TASK_CANCELLED");
-        const active = this.routeWindow;
-        if (!active || active !== candidate || active.isDestroyed()) {
-          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-        }
-        let currentUrl = active.webContents.getURL();
-        if (!allowedChatGptPageUrl(currentUrl, this.options.e2eOrigin)) {
-          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-        }
-        const conversationUrl = canonicalChatGptConversationUrl(
-          currentUrl,
-          this.options.e2eOrigin,
-        );
-        const pinning = pinnedConversationAfter(
-          pinnedConversationUrl,
-          conversationUrl,
-        );
-        if (pinning.lost) {
-          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-        }
-        pinnedConversationUrl = pinning.pinned;
-        if (
-          (profile === "temporary-instant" ||
-            profile === "connector-instant") &&
-          appTarget !== undefined &&
-          observer.readConnectorReceipt
-        ) {
-          let invalidation: ReturnType<typeof setInterval> | undefined;
-          const receiptWait = new AbortController();
-          const receipt = await Promise.race([
-            raceDeadline(
-              observer.readConnectorReceipt(),
-              deadline,
-              monotonicClock,
-              () => null,
-              receiptWait.signal,
-            ),
-            new Promise<"invalidated">((resolve) => {
-              invalidation = setInterval(() => {
-                if (
-                  observationGeneration !== this.taskObservationGeneration ||
-                  this.routeWindow !== active ||
-                  active.isDestroyed()
-                )
-                  resolve("invalidated");
-              }, 25);
-            }),
-          ]).finally(() => {
-            if (invalidation !== undefined) clearInterval(invalidation);
-            receiptWait.abort();
-          });
-          if (receipt === null || monotonicNow() >= deadline) break;
-          if (
-            receipt === "invalidated" ||
-            observationGeneration !== this.taskObservationGeneration ||
-            this.routeWindow !== active ||
-            active.isDestroyed()
-          ) {
-            return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-          }
-          const afterReceiptUrl = active.webContents.getURL();
-          const createdConversation = canonicalChatGptConversationUrl(
-            afterReceiptUrl,
-            this.options.e2eOrigin,
-          );
-          const createdByReceipt = conversationCreatedBySubmission(
-            pinnedConversationUrl,
-            createdConversation,
-            allowedChatGptPageUrl(afterReceiptUrl, this.options.e2eOrigin),
-          );
-          if (
-            pageLostAcrossAwait(currentUrl, afterReceiptUrl, createdByReceipt)
-          ) {
-            return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-          }
-          if (createdByReceipt) {
-            pinnedConversationUrl = createdConversation;
-          }
-          currentUrl = afterReceiptUrl;
-          if (receipt === true) {
-            timing("receipt_confirmed");
-            return seen.receiptConfirmed();
-          }
-        }
-        // A probe that stalls, or fails at or after the observation deadline,
-        // is a timeout whatever the page script did: the submission's outcome
-        // stays unknown and Send is never replayed. A failure before the
-        // deadline keeps its own classification.
-        const readProbe = () =>
-          boundedProbe(
-            monotonicClock,
-            () =>
-              execute(
-                active.webContents,
-                taskProbeScript(
-                  prompt,
-                  preparedTask.baselineMessageIds,
-                  {
-                    semantic: semanticOutput,
-                    userId: seen.userId,
-                    assistantId: seen.assistantId,
-                  },
-                  requiredAppName,
-                ),
-                true,
-                "response",
-              ),
-            deadline,
-          );
-        let probed: BoundedProbe<unknown>;
-        if (appTarget !== undefined && observer.readConnectorReceipt) {
-          // A stuck, read-only page probe must not hide a subsequently arrived
-          // connector receipt. Keep only one outstanding probe and never retry
-          // the effectful Send.
-          connectorProbe ??= readProbe();
-          let cancelPollWait: (() => void) | undefined;
-          const raced = await Promise.race([
-            connectorProbe,
-            new Promise<typeof probePending>((resolve) => {
-              cancelPollWait = atDeadline(
-                Math.min(deadline, monotonicNow() + pollMs),
-                monotonicClock,
-                () => resolve(probePending),
-              );
-            }),
-          ]).finally(() => {
-            cancelPollWait?.();
-          });
-          if (raced === probePending) continue;
-          connectorProbe = null;
-          probed = raced;
-        } else {
-          probed = await readProbe();
-        }
-        // The loop's closing return reports the timeout as unknown.
-        if (probed.status === "timeout") break;
-        const probe = taskProbeSchema.safeParse(probed.value);
-        const afterProbeUrl = active.webContents.getURL();
-        const createdConversation = canonicalChatGptConversationUrl(
-          afterProbeUrl,
-          this.options.e2eOrigin,
-        );
-        const createdBySubmission = conversationCreatedBySubmission(
-          pinnedConversationUrl,
-          createdConversation,
-          allowedChatGptPageUrl(afterProbeUrl, this.options.e2eOrigin),
-        );
-        if (
-          pageLostAcrossAwait(currentUrl, afterProbeUrl, createdBySubmission)
-        ) {
-          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
-        }
-        if (createdBySubmission) {
-          pinnedConversationUrl = createdConversation;
-        }
-        if (!probe.success) {
-          return seen.unknown("CHATGPT_TASK_ERROR");
-        }
-        const probeFailure = submittedProbeFailureCode(probe.data);
-        if (probeFailure !== null) {
-          return seen.unknown(probeFailure);
-        }
-        const userStep = userCorrelation(probe.data.turnUserId, seen.userId);
-        if (userStep.kind === "adopt") {
-          seen.userId = userStep.id;
-          await observer.onCorrelation?.({
-            turnUserId: seen.userId,
-            turnAssistantId: seen.assistantId,
-          });
-        } else if (userStep.kind === "changed") {
-          return seen.unknown("CHATGPT_TASK_OUTPUT_CHANGED");
-        }
-        const assistantStep = assistantCorrelation(
-          probe.data.turnUserId,
-          probe.data.turnAssistantId,
-          seen.userId,
-          seen.assistantId,
-        );
-        if (assistantStep.kind === "adopt") {
-          seen.assistantId = assistantStep.id;
-          await observer.onCorrelation?.({
-            turnUserId: assistantStep.userId,
-            turnAssistantId: seen.assistantId,
-          });
-        } else if (assistantStep.kind === "changed") {
-          return seen.unknown("CHATGPT_TASK_OUTPUT_CHANGED");
-        }
-        accepted ||= seen.userId !== null;
-        const correlated =
-          seen.userId !== null &&
-          seen.assistantId !== null &&
-          probe.data.turnUserId === seen.userId &&
-          probe.data.turnAssistantId === seen.assistantId;
-        if (observationGeneration !== this.taskObservationGeneration)
-          throw new Error("CHATGPT_TASK_CANCELLED");
-        if (semanticOutput && correlated) {
-          publicTurn ??= new ChatGptPublicTurn(seen.userId!, seen.assistantId!);
-          const next = publicTurn.observe(
-            probe.data.publicFrame,
-            performance.now(),
-          );
-          for (const item of next.items) {
-            if (observationGeneration !== this.taskObservationGeneration)
-              throw new Error("CHATGPT_TASK_CANCELLED");
-            await observer.onVisibleItem?.(item);
-            seen.deltaCount += 1;
-            if (item.channel === "answer") {
-              seen.observedText = appendAnswerItem(
-                seen.observedText,
-                item.text,
-              );
-              seen.observedCharacters = seen.observedText.length;
-            }
-          }
-          if (seen.observedText !== next.answer)
-            throw new Error("CHATGPT_TASK_OUTPUT_CHANGED");
-          if (observationGeneration !== this.taskObservationGeneration)
-            throw new Error("CHATGPT_TASK_CANCELLED");
-          if (next.completed) return seen.completed(createdConversation);
-          await this.pollDelay(pollMs);
-          continue;
-        }
-        const growth = correlated
-          ? textGrowth(seen.observedText, probe.data.assistantText)
-          : "unchanged";
-        if (growth === "regressed") {
-          stablePolls = 0;
-          await this.pollDelay(pollMs);
-          continue;
-        }
-        if (growth === "diverged") {
-          return seen.unknownWithoutTurn("CHATGPT_TASK_OUTPUT_CHANGED");
-        }
-        if (growth === "grew") {
-          const delta = probe.data.assistantText.slice(
-            seen.observedText.length,
-          );
-          seen.observedText = probe.data.assistantText;
-          seen.observedCharacters = seen.observedText.length;
-          seen.deltaCount += 1;
-          sequence += 1;
-          await observer.onTextDelta?.({
-            sequence,
-            delta,
-            text: seen.observedText,
-            observedCharacters: seen.observedCharacters,
-          });
-        }
-        stablePolls = nextStablePolls({
-          grew: growth === "grew",
-          correlated,
-          observedCharacters: seen.observedCharacters,
-          busy: probe.data.busy,
-          sendVisible: probe.data.sendVisible,
-          stablePolls,
-        });
-        if (
-          textTurnCompleted({
-            accepted,
-            correlated,
-            observedCharacters: seen.observedCharacters,
-            sendVisible: probe.data.sendVisible,
-            stablePolls,
-          })
-        ) {
-          return seen.completed(createdConversation);
-        }
-        await this.pollDelay(pollMs);
-      }
-      return seen.unknown("CHATGPT_TASK_TIMEOUT");
-    } catch (error) {
-      return seen.thrown(error);
-    } finally {
-      timing("finished");
-      // The epoch is not touched: it names this turn for good, so nothing
-      // that ends or follows it can look like the absence of a turn.
-      this.turnRoute.leave(activeTurn, local);
-    }
   }
 
   // The route as a turn sees it. Every member reads or writes the route at the
@@ -1927,10 +1537,6 @@ export class ChatGptRoute {
     } catch {
       // The same: no mark.
     }
-  }
-
-  private pollDelay(ms: number): Promise<void> {
-    return (this.options.taskPollDelay ?? delay)(ms);
   }
 
   currentConversationUrl(): string | null {
