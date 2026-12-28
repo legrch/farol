@@ -769,11 +769,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/dispatch/service.go",
-      "detail": "StartResult publishes capability.ToolWork: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/execution/service.go",
       "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
     },
@@ -791,16 +786,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/intent/selection.go",
       "detail": "ResolveCommand publishes peer.IntentCatalogue: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/intent/service.go",
-      "detail": "AttachCommand publishes peer.IntentChat: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/intent/service.go",
-      "detail": "ShareCommand publishes peer.IntentChat: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -874,11 +859,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/run/run.go",
-      "detail": "StartCommand publishes client.Diagnostics: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
       "detail": "SelectExecutionCommand publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
     },
@@ -944,18 +924,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/settings/service.go",
-      "detail": "AttachCommand publishes peer.DocumentAuthority: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/tunnel/owner.go",
       "detail": "OwnerResult publishes client.Tunnel: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/tunnel/service.go",
-      "detail": "JudgedCommand publishes capability.TunnelJudge: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

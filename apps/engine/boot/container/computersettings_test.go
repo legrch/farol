@@ -249,8 +249,8 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	served := SettingsDocuments(ingress.held, ingress.root, ingress.taskCurrentSource)
-	if out := settingssvc.Attach(writer, served); out.Status != settingssvc.Done {
-		t.Fatal(out)
+	if !settingssvc.Attach(writer, served) {
+		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())
 	// answer is one publication asked over the wire, window what the window is
@@ -370,8 +370,8 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	served := SettingsDocuments(ingress.held, ingress.root, ingress.taskCurrentSource)
-	if out := settingssvc.Attach(writer, served); out.Status != settingssvc.Done {
-		t.Fatal(out)
+	if !settingssvc.Attach(writer, served) {
+		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {

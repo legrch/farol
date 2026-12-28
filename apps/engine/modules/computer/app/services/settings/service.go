@@ -39,13 +39,12 @@ const (
 	codeWriteFailed = "SETTINGS_WRITE_FAILED"
 	// What a saved write which only takes away says where the withdrawal before
 	// it failed: the engine serves nothing, or cannot say even that.
-	codeHeld          = "SETTINGS_SAVED_ACCESS_HELD"
-	codeServed        = "SETTINGS_SAVED_ACCESS_UNPROVEN"
-	codeReadFailed    = "SETTINGS_READ_FAILED"
-	codeUncertain     = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
-	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
-	codeLeaseLost     = "WORKSPACE_MUTATION_PROMOTION_PENDING"
-	codeAlreadyServed = "COMPUTER_AUTHORITY_ALREADY_BOUND"
+	codeHeld       = "SETTINGS_SAVED_ACCESS_HELD"
+	codeServed     = "SETTINGS_SAVED_ACCESS_UNPROVEN"
+	codeReadFailed = "SETTINGS_READ_FAILED"
+	codeUncertain  = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	codeNotPending = "WORKSPACE_MUTATION_NOT_PENDING"
+	codeLeaseLost  = "WORKSPACE_MUTATION_PROMOTION_PENDING"
 	// What the owner took away is neither saved, or not known as saved, nor
 	// marked: this engine withholds it, and the next start of Farol may not.
 	codeNotSavedHeldHere    = "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART"
@@ -231,18 +230,19 @@ func New(deps Dependencies) *Service {
 		leases: map[string]peer.DocumentLease{}}
 }
 
-// Attach binds the serving authority, once, before any change is admitted.
-func Attach(s *Service, authority peer.DocumentAuthority) Outcome {
+// Attach binds the serving authority, once, before any change is admitted. It is
+// false where there is one already, or none to bind.
+func Attach(s *Service, authority peer.DocumentAuthority) bool {
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.authority != nil || authority == nil {
-		return s.refused(codeAlreadyServed)
+		return false
 	}
 	// mark reads it, also outside a turn.
 	s.mu.lock()
 	s.authority = authority
 	s.mu.unlock()
-	return s.done()
+	return true
 }
 
 // SnapshotQuery asks for the document.
