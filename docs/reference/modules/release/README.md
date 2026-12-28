@@ -117,10 +117,10 @@ names have ended. One that holds nothing, not even a lease, goes at once. A leas
 that announces a child without naming it stays, whatever its age. Everything that stays is reported with its cause, and a cleanup that did
 not see everything says so.
 
-No route uses the desktop's own verifier any more; only tests do. Go replays a
+The desktop has no verifier of its own. Go replays a
 [table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
 the text of a lease, what a cleanup does with each folder, and which packages are
-taken. The desktop replays the leases and the packages. No real package and no real content verifier runs in it.
+taken. No real package and no real content verifier runs in it.
 
 ## The update from its release to the offer
 
@@ -575,7 +575,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. No route of the app or of a tool builds the class any more; it leaves with the tests that do.                                                                                                                                                                                                                                                                      |
 | `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the settlement of a start moved to `services/delivery`. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                          |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption.                                                                                                                                                                                                                                                 |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption and reads kept manifests. It leaves with adoption.                                                                                                                                                                                                                                                                   |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions.

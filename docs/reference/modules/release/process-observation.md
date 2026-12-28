@@ -1,13 +1,13 @@
 # Predecessor process observation preparation
 
-The desktop selects the Go apply/recovery helpers (`run-closed-release-helper`
-and `run-live-release-helper`); there is no Python fallback. The Go process
-observer and wait service are called by those entries through the Release updater
+The engine starts the Go helpers (`run-live-release-helper` and, for a closed
+release, `run-owned-release-helper`); there is no Python fallback. The Go process
+observer and wait service are called by the helper entries through the Release updater
 (`apps/engine/modules/release/app/services/updater`). The retained Python
 [`process_start` and `wait_exit`](../../../../resources/native/update_helper.py)
-are the behavioural reference and are no longer dispatched. The TypeScript
-[`installed-update-helper` adapter](../../../../src/modules/release/infra/native/helper.ts)
-captures the process-start token and supervises the helper protocol. This page
+are the behavioural reference and are no longer dispatched. The desktop's
+[`captureInstalledProcessStart`](../../../../src/modules/release/infra/native/helper.ts)
+captures the process-start token that it gives the engine. This page
 records the source contract and the remaining gates; it does not claim Python
 retirement or installed acceptance.
 

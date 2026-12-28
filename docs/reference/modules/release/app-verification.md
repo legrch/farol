@@ -1,7 +1,8 @@
 # Installed-helper verification preparation
 
-The desktop selects the Go apply and recovery helper entries
-(`run-closed-release-helper`, `run-live-release-helper`) with no Python fallback;
+The engine starts the Go helper entries (`run-live-release-helper`,
+`run-owned-release-helper`) with no Python fallback; only tests start
+`run-closed-release-helper`;
 `resources/native/update_helper.py` stays in the tree as the behavioural
 reference and in the package under the
 [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). The Go components below

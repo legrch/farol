@@ -1,14 +1,13 @@
 # Go installed slot-binding publication
 
-Go-aware desktop builds select the existing bundled `farol-backend` for immutable
-`farol.installed-operation-slot/1` publication. The owning Release application
+The engine publishes the immutable `farol.installed-operation-slot/1` binding of an
+ordinary update itself. The command `publish-installed-slot-binding` below remains
+for tests and the owner-beta update tool; nothing in the product starts it. The owning Release application
 service is `apps/engine/modules/release/app/services/slot`; its physical adapter is
 `apps/engine/modules/release/infra/native/slot`. No second update journal, updater
 controller, profile owner or installation authority is created.
 
-The selected source route is `main.initializeInstalledUpdater` → the existing
-installed update runtime → `publishInstalledOperationBinding` →
-`farol-backend publish-installed-slot-binding --build-id <compiled identity>` →
+The route of the command is `farol-backend publish-installed-slot-binding --build-id <compiled identity>` →
 the Go Release service and publisher. The one-shot command adapter is
 `apps/engine/modules/release/inbound/cli/slot`; boot registers it with the compiled build
 identity and the native publisher factory, and it runs before ordinary
@@ -26,7 +25,7 @@ The same core executable verifier checks native format, platform,
 size, digest and physical path before launch and after the original child closes.
 The image owner must retain immutability through that lifetime.
 
-The original operation directory remains held by the host. Its inherited fd4
+The caller of the command keeps the original operation directory open. Its inherited fd4
 copy belongs to the child; the Go native publisher borrows it without closing or
 seeking it. Bounded canonical bytes arrive through fd3 with a fixed deadline.
 Only the child-owned copies close. The existing host rechecks named operation

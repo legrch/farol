@@ -174,7 +174,7 @@ func Measured(output []byte, m selection.Manifest) bool {
 	return a["product"] == m.Product && a["bundleId"] == m.BundleID && a["version"] == m.Version &&
 		a["buildVersion"] == m.BuildVersion && a["buildId"] == m.BuildID && a["sourceCommit"] == m.SourceCommit &&
 		a["sourceTreeDigest"] == m.SourceTreeDigest && a["artifactSha256"] == m.ArtifactSha256 &&
-		a["signing"] == m.Signing && a["notarized"] == m.Notarized
+		a["updateChannel"] == Channel(m.Channel) && a["signing"] == m.Signing && a["notarized"] == m.Notarized
 }
 
 // read is the JSON object in data, or nil, which has no member.

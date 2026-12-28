@@ -9,18 +9,11 @@ export type TransportFailure = PortFailure &
       | "http_status"
       | "network"
       | "cancelled"
-      | "timeout"
       | "invalid_json"
       | "content_length"
       | "content_encoding"
       | "stream"
-      | "limit"
-      | "private_state"
-      | "stage_cleanup"
-      | "invalid_handle"
-      | "stage_capacity"
-      | "disk_full"
-      | "verification";
+      | "limit";
   }>;
 export type TransportResult<T> =
   Readonly<{ ok: true; value: T }> | TransportFailure;
@@ -38,12 +31,6 @@ export function fail(
     certainty,
     ...(retryAt === undefined ? {} : { retryAt }),
   };
-}
-
-/** A write found no room: the disk or the user's quota is used up. */
-export function diskFull(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code;
-  return code === "ENOSPC" || code === "EDQUOT";
 }
 
 export function header(

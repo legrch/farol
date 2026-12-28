@@ -192,8 +192,8 @@ type table struct {
 	}
 }
 
-// cases is the table that the desktop's own extraction replays too, in
-// tests/unit/release-extraction-cases.test.ts.
+// cases is the table of extractions. tests/unit/native-archive-pin.test.mjs
+// holds the packaged extractor to the pin that it names.
 func cases(t *testing.T) table {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(repository, "tests/fixtures/release-extraction-cases.json"))

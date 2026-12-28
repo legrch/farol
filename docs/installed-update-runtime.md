@@ -378,7 +378,7 @@ failure is logged and does not change the independently verified OTA outcome.
 3. With no record, or a valid record that describes another published build
    (superseded, for example by a newer release dragged over the old copy), startup
    builds the transport with `createGithubUpdateTransport` (plain Node https, which
-   works before Electron is ready; its package verifier is never used) and runs the
+   works before Electron is ready) and runs the
    same lookup and manifest match as above, failing with
    `UPDATE_ADOPTION_NETWORK_FAILURE`, `UPDATE_ADOPTION_RELEASE_NOT_FOUND`,
    `UPDATE_ADOPTION_RELEASE_MISMATCH` or another `UPDATE_ADOPTION_<CODE>`.

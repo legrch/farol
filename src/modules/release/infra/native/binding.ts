@@ -1,15 +1,12 @@
 import { sha } from "./request";
-import type {
-  AcceptedInstalledBuild,
-  InstalledAppLocation,
-  InstalledUpdateRequest,
-} from "./request";
+import type { AcceptedInstalledBuild, InstalledAppLocation } from "./request";
 
 export const INSTALLED_SLOT_BINDING_FILE = "slot-binding.json";
-export type InstalledBoundOperation = Pick<
-  InstalledUpdateRequest,
-  "operationId" | "source" | "target"
->;
+type InstalledBoundOperation = Readonly<{
+  operationId: string;
+  source: AcceptedInstalledBuild;
+  target: AcceptedInstalledBuild;
+}>;
 
 /** Identical ASCII canonical bytes in desktop and the attested native helper. */
 export function installedSlotBindingBytes(

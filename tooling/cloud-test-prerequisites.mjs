@@ -18,7 +18,6 @@ export const cloudDeferredFiles = Object.freeze(
       "replace-installed-preview.test.mjs",
       "installed-update-helper.test.mjs",
       "installed-update-helper-closed.test.mjs",
-      "installed-update-helper-readiness.test.mjs",
       "package-platform.test.mjs",
       "runtime-contract.test.mjs",
     ].map((name) => ({

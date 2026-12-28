@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   installedFarolSlot,
   installedSlotBindingBytes,
-  startInstalledUpdateHelper,
-  type InstalledUpdateRequest,
 } from "../../src/modules/release/infra/native/helper";
 
 afterEach(() => vi.restoreAllMocks());
@@ -53,43 +51,6 @@ describe("trusted installed slot selection (pure fixtures)", () => {
       vi.unstubAllEnvs();
     }
   });
-  it.each([null, "/Applications/Farol.app", "SHARED", "", {}, undefined])(
-    "refuses malformed explicit helper selection %s before any helper read/spawn",
-    async (installLocation) => {
-      const source = {
-        version: "0.2.4",
-        digest: "1".repeat(64),
-        buildId: "2".repeat(64),
-      };
-      const target = {
-        version: "0.2.5",
-        digest: "3".repeat(64),
-        buildId: "4".repeat(64),
-      };
-      const request = {
-        installLocation,
-        action: "apply",
-        operationId: "a".repeat(32),
-        source,
-        target,
-        drain: {
-          status: "reconciled",
-          acceptedSource: source.buildId,
-          acceptedTarget: target.buildId,
-        },
-        pid: 123,
-        processStart: "fixture",
-        waitSeconds: 1,
-        relaunch: false,
-      } as unknown as InstalledUpdateRequest;
-      await expect(
-        startInstalledUpdateHelper(
-          { kind: "refused", reason: "helper_go_core_required" },
-          request,
-        ),
-      ).rejects.toThrow("INSTALLED_UPDATE_INPUT_INVALID");
-    },
-  );
 });
 
 it("binds the exact slot, operation ID and both build identities in canonical ASCII bytes", () => {
