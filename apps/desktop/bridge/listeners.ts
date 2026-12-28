@@ -60,7 +60,7 @@ export class Listeners {
 
   tellLost(): void {
     this.lost = true;
-    for (const listener of this.loss) hear(listener);
+    for (const listener of present(this.loss)) hear(listener);
   }
 
   onEnded(listener: (end: ClientEnd) => void): () => void {
@@ -75,13 +75,20 @@ export class Listeners {
   tellEnded(told: ClientEnd): void {
     const end = Object.freeze({ ...told });
     this.end = end;
-    for (const listener of this.ends) hear(() => listener(end));
+    for (const listener of present(this.ends)) hear(() => listener(end));
   }
 
   /** Whether an exit was told that was seen. */
   get ended(): boolean {
     return this.end !== undefined && this.end.terminal !== "unobserved";
   }
+}
+
+// The listeners of this moment. One that is added while they are told hears at
+// once from its own call, and one that is taken off is told no more.
+function* present<T>(listeners: ReadonlySet<T>): Generator<T> {
+  for (const listener of [...listeners])
+    if (listeners.has(listener)) yield listener;
 }
 
 function hear(tell: () => void): void {

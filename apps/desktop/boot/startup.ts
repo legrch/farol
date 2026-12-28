@@ -114,7 +114,7 @@ export async function startDesktop(
   presentLaunch({
     platform: process.platform,
     setDockIcon: () => {
-      app.dock?.setIcon(done.desktopBrandImage());
+      app.dock?.setIcon(done.brandImage());
     },
     showStartupSplash: done.showStartupSplash,
   });

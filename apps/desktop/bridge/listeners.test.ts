@@ -3,6 +3,7 @@ import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "./client.ts";
+import { Listeners } from "./listeners.ts";
 import { Decoder, frame } from "./frame.ts";
 import type { Json, Request } from "./wire.ts";
 
@@ -234,5 +235,38 @@ describe("the end of the child", () => {
     await expect(f.client.close()).rejects.toMatchObject({
       code: "backend_cleanup_unconfirmed",
     });
+  });
+});
+
+describe("a listener that comes or goes while others are told", () => {
+  const end = { phase: "active", terminal: "unobserved" } as const;
+
+  it("hears a loss and an end once when it is added from inside one", () => {
+    const listeners = new Listeners();
+    const lost = vi.fn();
+    const ended = vi.fn();
+    listeners.onLost(() => void listeners.onLost(lost));
+    listeners.onEnded(() => void listeners.onEnded(ended));
+    listeners.tellLost();
+    listeners.tellEnded(end);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith(end);
+  });
+
+  it("is told no more once an earlier one took it off", () => {
+    const listeners = new Listeners();
+    const lost = vi.fn();
+    const ended = vi.fn();
+    let offLost = () => {};
+    let offEnded = () => {};
+    listeners.onLost(() => offLost());
+    listeners.onEnded(() => offEnded());
+    offLost = listeners.onLost(lost);
+    offEnded = listeners.onEnded(ended);
+    listeners.tellLost();
+    listeners.tellEnded(end);
+    expect(lost).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
   });
 });

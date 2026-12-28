@@ -666,7 +666,7 @@ function fixture(
       log.push("splash");
     },
     closeStartupSplash: () => void log.push("splash-closed"),
-    desktopBrandImage: options.icon ?? (() => ({})),
+    brandImage: options.icon ?? (() => ({})),
     operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
     openedOperationsStore: () => undefined,
     connectorHost: connector,
