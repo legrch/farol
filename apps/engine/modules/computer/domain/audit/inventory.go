@@ -171,7 +171,6 @@ approved
 authenticated
 available
 backend_requested_clean_exit
-checked
 closed_predecessor_ready
 completed
 confirmed

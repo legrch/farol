@@ -1733,7 +1733,7 @@
     "TaskCodexProbeResponse": {
       "type": "object",
       "fields": {
-        "status": { "type": "text", "values": ["checked", "refused"] },
+        "status": { "type": "text", "values": ["completed", "refused"] },
         "host": { "type": "TaskCodexHost", "optional": true },
         "code": {
           "type": "text",

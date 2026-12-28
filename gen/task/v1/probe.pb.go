@@ -130,9 +130,9 @@ func (x *CodexExpected) GetSha256() string {
 
 type CodexProbeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// checked or refused.
+	// completed or refused.
 	Status string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	// Only for checked.
+	// Only for completed.
 	Host *CodexHost `protobuf:"bytes,2,opt,name=host,proto3,oneof" json:"host,omitempty"`
 	// Only for refused: a closed code.
 	Code *string `protobuf:"bytes,3,opt,name=code,proto3,oneof" json:"code,omitempty"`

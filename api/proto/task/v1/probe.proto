@@ -30,9 +30,9 @@ message CodexExpected {
 }
 
 message CodexProbeResponse {
-  // checked or refused.
+  // completed or refused.
   string status = 1;
-  // Only for checked.
+  // Only for completed.
   optional CodexHost host = 2;
   // Only for refused: a closed code.
   optional string code = 3;

@@ -54,7 +54,7 @@ const input = { executablePath: "/link" };
 
 describe("the Codex check over the core", () => {
   it("asks once with the name and what a search read", async () => {
-    const { codex, request } = bridge({ status: "checked", host });
+    const { codex, request } = bridge({ status: "completed", host });
     const expectedDiscovery = { canonicalPath: "/real", sha256: sha };
     await expect(codex.probe({ ...input, expectedDiscovery })).resolves.toEqual(
       {
@@ -103,21 +103,21 @@ describe("the Codex check over the core", () => {
   });
 
   it.each<[string, unknown, Record<string, unknown>]>([
-    ["another request", { status: "checked", host }, { requestId: "other" }],
+    ["another request", { status: "completed", host }, { requestId: "other" }],
     [
       "another backend",
-      { status: "checked", host },
+      { status: "completed", host },
       { context: { ...context, backendGeneration: "x" } },
     ],
     ["an engine that found nothing out", undefined, { status: "unavailable" }],
-    ["no host", { status: "checked" }, {}],
+    ["no host", { status: "completed" }, {}],
     ["no code", { status: "refused" }, {}],
     ["an open code", { status: "refused", code: "OTHER" }, {}],
-    ["more than it says", { status: "checked", host, extra: 1 }, {}],
+    ["more than it says", { status: "completed", host, extra: 1 }, {}],
     [
       "a proof without its contract",
       {
-        status: "checked",
+        status: "completed",
         host: {
           ...host,
           taskSource: {
@@ -157,7 +157,7 @@ describe("the Codex check over the core", () => {
     await expect(engineCodexCheck(() => null)(input)).rejects.toThrow(
       "CODEX_HOST_PROBE_FAILED",
     );
-    const { codex } = bridge({ status: "checked", host });
+    const { codex } = bridge({ status: "completed", host });
     await expect(
       engineCodexCheck(() => ({ codexProbe: codex }))(input),
     ).resolves.toMatchObject({ version: "1.2.3" });

@@ -43,7 +43,7 @@ func spelled(t *testing.T, probed codex.Probed, want string) {
 }
 
 const (
-	head = `{"status":"checked","host":{"executablePath":"/codex","executableSha256":"a","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"b",
+	head = `{"status":"completed","host":{"executablePath":"/codex","executableSha256":"a","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"b",
 "capabilities":{"dynamicTools":true,"correlatedToolCalls":true,"descendantObservation":true,"collabObservation":true,"compaction":true},`
 	bound = `"executablePath":"/codex","executableSha256":"a","baseSchemaSha256":"b"`
 )

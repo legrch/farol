@@ -17,7 +17,7 @@ func TestProbeKeepsAFailureOfTheOwner(t *testing.T) {
 	}
 	checks := &answering{result: &app.CheckResult{Probed: found()}}
 	got, err = New(checks).Probe(context.Background(), &taskv1.CodexProbe{ExecutablePath: "/codex"})
-	if err != nil || got.Status != "checked" || got.Host.ExecutablePath != "/codex" || got.Code != nil {
+	if err != nil || got.Status != "completed" || got.Host.ExecutablePath != "/codex" || got.Code != nil {
 		t.Fatal(got, err)
 	}
 }

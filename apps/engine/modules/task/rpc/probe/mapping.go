@@ -29,7 +29,7 @@ func checked(found codex.Probed) (*taskv1.CodexProbeResponse, error) {
 		lacking := true
 		host.TaskControls.MessageLacking = &lacking
 	}
-	return &taskv1.CodexProbeResponse{Status: "checked", Host: host}, nil
+	return &taskv1.CodexProbeResponse{Status: "completed", Host: host}, nil
 }
 
 const (
