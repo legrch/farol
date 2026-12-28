@@ -1,61 +1,43 @@
 import { useRef, useState } from "react";
-import {
-  sameHistoryContext,
-  type ChatHistoryQuery,
-  type ChatHistoryReply,
-} from "../../pkg/ipc/history";
-import type { RendererFacade, WindowSnapshot } from "./contract";
+import type { ChatHistoryContext } from "../../../../../src/pkg/ipc/history";
+import type { HistoryPage } from "./list";
+import { current, nextOffset, previousOffset, type Held } from "./model";
+import type { HistoryAnswer, HistoryKey } from "./read";
+
+/** The two operations, already bound to the session that reads. */
+export type HistoryReads = Readonly<{
+  list(offset: number): Promise<HistoryPage>;
+  read(offset: number, key: HistoryKey): Promise<HistoryAnswer>;
+}>;
 
 /** Explicit local reads only. Unmounting never ACKs, resumes or creates work. */
 export function ChatHistory({
-  snapshot,
-  facade,
+  api,
+  context,
+  epoch,
 }: {
-  snapshot: WindowSnapshot;
-  facade: RendererFacade;
+  api: HistoryReads;
+  /** null where saved answers are unavailable. */
+  context: ChatHistoryContext | null;
+  epoch: number;
 }) {
-  const [page, setPage] = useState<
-    (ChatHistoryReply & { epoch: number }) | null
-  >(null);
-  const [answer, setAnswer] = useState<
-    (ChatHistoryReply & { epoch: number }) | null
-  >(null);
+  const [page, setPage] = useState<Held<HistoryPage> | null>(null);
+  const [answer, setAnswer] = useState<Held<HistoryAnswer> | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const busy = useRef(false);
-  const available =
-    snapshot.status === "current" && snapshot.chatHistoryContext !== null;
-  const visiblePage =
-    available &&
-    page?.value.kind === "page" &&
-    page.epoch === snapshot.chatHistoryEpoch &&
-    sameHistoryContext(page.context, snapshot.chatHistoryContext)
-      ? page.value
-      : null;
-  const visibleAnswer =
-    visiblePage &&
-    answer?.value.kind === "result" &&
-    answer.epoch === snapshot.chatHistoryEpoch &&
-    sameHistoryContext(answer.context, snapshot.chatHistoryContext)
-      ? answer.value
-      : null;
-  async function read(query: ChatHistoryQuery) {
+  const available = context !== null;
+  const visiblePage = current(page, context, epoch);
+  const visibleAnswer = visiblePage && current(answer, context, epoch);
+  const previous = visiblePage && previousOffset(visiblePage);
+  const next = visiblePage && nextOffset(visiblePage);
+  async function perform(ask: () => Promise<void>) {
     if (busy.current || !available) return;
     busy.current = true;
     setPending(true);
     setError("");
-    if (query.kind === "list") {
-      setPage(null);
-      setAnswer(null);
-    } else setAnswer(null);
     try {
-      const reply =
-        query.kind === "list"
-          ? await facade.listChatHistory(query.offset)
-          : await facade.readChatHistory(query.offset, query.key);
-      const current = { ...reply, epoch: snapshot.chatHistoryEpoch };
-      if (reply.value.kind === "page") setPage(current);
-      else setAnswer(current);
+      await ask();
     } catch {
       setPage(null);
       setAnswer(null);
@@ -67,6 +49,17 @@ export function ChatHistory({
       setPending(false);
     }
   }
+  const turn = (offset: number) =>
+    void perform(async () => {
+      setPage(null);
+      setAnswer(null);
+      setPage({ ...(await api.list(offset)), epoch });
+    });
+  const open = (offset: number, key: HistoryKey) =>
+    void perform(async () => {
+      setAnswer(null);
+      setAnswer({ ...(await api.read(offset, key)), epoch });
+    });
   return (
     <section className="settings-group" aria-label="Saved Chat answers">
       <div className="section-heading">
@@ -74,7 +67,7 @@ export function ChatHistory({
         <button
           type="button"
           disabled={!available || pending}
-          onClick={() => void read({ kind: "list", offset: 0 })}
+          onClick={() => turn(0)}
         >
           Load saved answers
         </button>
@@ -112,13 +105,7 @@ export function ChatHistory({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() =>
-                        void read({
-                          kind: "result",
-                          offset: visiblePage.offset,
-                          key: e.key,
-                        })
-                      }
+                      onClick={() => open(visiblePage.offset, e.key)}
                     >
                       Read turn {e.turnGeneration}
                     </button>
@@ -129,26 +116,15 @@ export function ChatHistory({
               <div className="control-row">
                 <button
                   type="button"
-                  disabled={pending || visiblePage.offset === 0}
-                  onClick={() =>
-                    void read({
-                      kind: "list",
-                      offset: Math.max(0, visiblePage.offset - 32),
-                    })
-                  }
+                  disabled={pending || previous === null}
+                  onClick={() => turn(previous!)}
                 >
                   Previous answers
                 </button>
                 <button
                   type="button"
-                  disabled={
-                    pending ||
-                    visiblePage.offset + visiblePage.entries.length >=
-                      visiblePage.total
-                  }
-                  onClick={() =>
-                    void read({ kind: "list", offset: visiblePage.offset + 32 })
-                  }
+                  disabled={pending || next === null}
+                  onClick={() => turn(next!)}
                 >
                   Next answers
                 </button>

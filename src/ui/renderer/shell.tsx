@@ -25,8 +25,8 @@ import { DeepTestPrompt } from "./deep";
 import { Setup } from "./setup";
 import { ChatDirect } from "./direct";
 import { ChatReadonly } from "./readonly";
-import { ChatHistory } from "./history";
 import { RetiredReplies } from "../../../apps/desktop/renderer/chat/archive/retired";
+import { SavedAnswers } from "../../../apps/desktop/renderer/chat/history/saved";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
@@ -736,7 +736,7 @@ export function Shell() {
               )}
             <ChatDirect snapshot={state} facade={facade} />
             <ChatReadonly snapshot={state} facade={facade} />
-            <ChatHistory snapshot={state} facade={facade} />
+            <SavedAnswers snapshot={state} facade={facade} />
             <RetiredReplies snapshot={state} facade={facade} />
           </PanelBoundary>
         </Overlay>
