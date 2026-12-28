@@ -320,3 +320,106 @@ it("reports a factory exception and answers initialize with -32603 instead of lo
     await wire.close();
   }
 });
+
+// A workspace write that answers `status`, and the reply a client gets for it.
+function writes(options: Partial<GoComputerMcpOptions> = {}) {
+  let status: "unknown" | "refused" = "refused";
+  let refusalReason: "workspace_read_only" | undefined;
+  const write = async (
+    _input: unknown,
+    operationId: string,
+    call: { requestId: string; context: Context },
+  ) => ({
+    status,
+    operationId,
+    requestId: call.requestId,
+    context: call.context,
+    code: "AUTHORITY_CAPABILITY_DENIED",
+    retry: "never" as const,
+    ...(refusalReason ? { refusalReason } : {}),
+  });
+  const wire = connection(() =>
+    createGoComputerMcpServer(
+      new ComputerBridge({ request: vi.fn() }),
+      execution,
+      context,
+      {
+        ...options,
+        mutations: { write, edit: write, read: vi.fn() },
+      },
+    ),
+  );
+  let id = 1;
+  return {
+    wire,
+    ready: async () => {
+      await wire.request(id++, "initialize", initialize);
+      wire.notify("notifications/initialized");
+    },
+    send: async (
+      operationId: string,
+      answers: typeof status,
+      reason?: typeof refusalReason,
+    ) => {
+      status = answers;
+      refusalReason = reason;
+      const reply = await wire.request(id++, "tools/call", {
+        name: "computer_workspace_write",
+        arguments: {
+          operationId,
+          workspaceId: "workspace",
+          relativePath: "note.md",
+          content: "text",
+          expectedSha256: null,
+        },
+      });
+      if (!("result" in reply)) throw Error("write_failed");
+      return (reply.result as { structuredContent: { message: string } })
+        .structuredContent.message;
+    },
+  };
+}
+
+it("remembers 1024 effects and takes an evicted operation ID for new", async () => {
+  const { wire, ready, send } = writes();
+  try {
+    await ready();
+    await send("first", "unknown");
+    await send("second", "unknown");
+    // With these two, one more than are remembered.
+    for (let n = 0; n < 1023; n++) await send(`other-${n}`, "unknown");
+    expect(await send("second", "refused")).toContain("An earlier call");
+    expect(await send("first", "refused")).not.toContain("earlier");
+  } finally {
+    await wire.close();
+  }
+});
+
+it.each([
+  ["a control character", () => "br\u0007ain"],
+  ["more than 120 characters", () => "n".repeat(121)],
+  [
+    "a failing owner",
+    (): string => {
+      throw new Error("labels");
+    },
+  ],
+])(
+  "names a Read only workspace by its ID for %s in the name, and answers when the names cannot be asked",
+  async (_case, workspaceLabel) => {
+    const { wire, ready, send } = writes({
+      workspaceLabel,
+      refreshWorkspaceLabels: async () => {
+        throw new Error("refresh");
+      },
+    });
+    try {
+      await ready();
+      expect(await send("one", "refused", "workspace_read_only")).toContain(
+        "Workspace workspace is Read only.",
+      );
+    } finally {
+      await wire.close();
+    }
+  },
+);
