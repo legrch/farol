@@ -1,4 +1,4 @@
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract";
 
 // Synthetic configuration only. Never proof of a live account/tunnel/model.
 export const fixtureBuildId = "a".repeat(64);

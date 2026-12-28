@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { BridgeError } from "../bridge/errors";
 import type { ReadConversationProjection } from "../bridge/chat/conversation";
 import { projectReadConversation } from "../chat/projection";

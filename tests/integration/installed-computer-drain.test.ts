@@ -7,8 +7,8 @@ import {
   drainInstalledComputerWork,
   type ComputerUpdateDrainPorts,
 } from "../../apps/desktop/update/drain";
-import { CODEX_TASK_LIFETIME_MS } from "../../src/modules/chat/infra/repo/journal";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import { CODEX_TASK_LIFETIME_MS } from "../../apps/desktop/update/issued";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 import {
   LifetimeFailure,
   LifetimeUnanswered,

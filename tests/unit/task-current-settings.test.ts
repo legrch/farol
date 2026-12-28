@@ -7,11 +7,11 @@ import {
 } from "../fixtures/task-current-source-oracle.ts";
 import { validate } from "../../apps/desktop/bridge/wire.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
-import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract.ts";
+import { TaskExecutionSettingsSchema } from "../../apps/desktop/bridge/task/settings.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 
 // CPU value mapping only. These saved witnesses are synthetic; no filesystem,
 // provider, account, catalogue, permission, publication or native qualification.

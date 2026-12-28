@@ -6,7 +6,7 @@ import { WindowController } from "../../apps/desktop/renderer/window/controller"
 import { restartedLineMs } from "../../apps/desktop/renderer/shell/engine";
 import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
-import type { EngineState } from "../../src/pkg/ipc/runtime";
+import type { EngineState } from "../../apps/desktop/ipc/shell/runtime";
 import { bootstrap, deferred, fixture, task } from "./fixture";
 
 // Scripted renderer evidence only: main's statement of the engine is a field of

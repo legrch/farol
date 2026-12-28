@@ -1,6 +1,6 @@
 // Sign-in in the commands that reach ChatGPT: the attempt one starts, the page it
 // opens and the verification of the document that was seen signed in.
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import type { Destination } from "../../contract/destination";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";

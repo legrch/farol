@@ -1,9 +1,9 @@
 // Shared synthetic f892 source/projection vectors. No provider/native authority.
-import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract.ts";
+import { TaskExecutionSettingsSchema } from "../../apps/desktop/bridge/task/settings.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 
 const now = Date.parse("2026-10-04T10:00:00.000Z");
 const approvedAt = "2026-10-04T09:50:00.000Z";

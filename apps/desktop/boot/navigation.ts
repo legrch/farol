@@ -1,4 +1,4 @@
-import { compactBrowserSelected } from "../../../src/pkg/product-settings/browser";
+import { compactBrowserSelected } from "../ipc/configuration/browser";
 import {
   surfaceNavigation,
   type SurfaceNavigationPorts,

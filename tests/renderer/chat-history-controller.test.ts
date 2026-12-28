@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import { ChatHistoryReplySchema } from "../../src/pkg/ipc/history";
+import { ChatHistoryReplySchema } from "../../apps/desktop/ipc/chat/history";
 import { bootstrap, fixture, deferred } from "./fixture";
 const context = { profileId: "profile", backendGeneration: "current" };
 const entry = {

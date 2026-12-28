@@ -8,7 +8,7 @@ import {
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
   type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type {
   CustodyCalls,
   CustodyReply,
@@ -24,7 +24,7 @@ import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
 } from "../bridge/task/policy";
-import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
+import type { TaskSelectionRequest } from "../bridge/task/settings";
 import type {
   MutationResult,
   ProductSettingsStoreOptions,

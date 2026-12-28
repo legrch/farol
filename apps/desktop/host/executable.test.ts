@@ -9,7 +9,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductConfigurationResultSchema } from "../../../src/pkg/product-settings/contract";
+import { ProductConfigurationResultSchema } from "../ipc/configuration/contract";
 import { TUNNEL_CLIENT } from "../connector/client";
 import { createExecutableHost, type ExecutableHostPorts } from "./executable";
 

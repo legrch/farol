@@ -15,8 +15,8 @@ import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult } from "../contract/facade";
 import type { PreloadApi } from "../contract/preload";
 import type { WindowSnapshot } from "../contract/snapshot";
-import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import type { ChatHistoryContext } from "../../ipc/chat/history";
+import { engineDown } from "../../ipc/shell/runtime";
 import { BootstrapProjectionSchema } from "./snapshot";
 
 /*

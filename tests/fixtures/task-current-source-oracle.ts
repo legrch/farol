@@ -4,7 +4,7 @@ import { resolveOwnerTaskModel } from "./owner-task-model.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 import {
   validate,
   type TaskCodexSource,

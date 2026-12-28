@@ -5,7 +5,7 @@ import {
 } from "./contract";
 import { connectorRuntimeUncertain } from "./uncertainty";
 import { connectorWorkspaceSelection } from "./choice";
-import { selectedConnectorApp } from "./connector-app-selection";
+import { selectedConnectorApp } from "./selected";
 
 /** Select an explicit new check only; never settle or clear its predecessor. */
 export function separateAppVerificationScopeCurrent(

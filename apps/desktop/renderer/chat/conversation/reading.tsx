@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import { conversationDraftKey, type ConversationDraftStore } from "./draft";
 import { followable, full, observable, offered } from "./model";
 import { CurrentTurn, PreviousTurns } from "./turn";

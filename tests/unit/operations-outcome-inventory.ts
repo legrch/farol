@@ -6,8 +6,6 @@ import { parse } from "@babel/parser";
 // result types. This is a conservative superset of the observed result surface;
 // new source files below these owners are discovered without editing this list.
 const roots = [
-  "src/pkg/product-settings",
-  "src/modules/chat/contract",
   "src/modules/release",
   "apps/engine/modules/computer",
   "apps/engine/modules/chat",
@@ -94,7 +92,9 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         !/(?:_test\.go|\.test\.ts)$/u.test(file) &&
         // The rules that read an answer are not a producer of codes: the errno
         // words they compare are the desktop's, as apps/desktop/operations is.
-        file !== "apps/engine/modules/computer/domain/audit/outcome.go"
+        file !== "apps/engine/modules/computer/domain/audit/outcome.go" &&
+        // Its failures end in the drain, which answers with a code of its own.
+        file !== "apps/desktop/update/issued.ts"
       )
         sources.add(file);
     }

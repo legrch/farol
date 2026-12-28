@@ -3,7 +3,7 @@ import type { BrowserWindow, OpenDialogOptions } from "electron";
 import {
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 
 // The owner-workspace commands the Settings configuration factories reach
 // through ports: the file the owner picks, and the mapping of every read and

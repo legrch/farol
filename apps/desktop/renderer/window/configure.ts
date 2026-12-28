@@ -4,7 +4,7 @@
 import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../../ipc/configuration/contract";
 import { configurationEvidenceRevision } from "../command/revision";
 import { type ConfigurationRequestOrder } from "./order";
 import {

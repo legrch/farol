@@ -14,7 +14,7 @@ import {
 } from "../host/peer";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";

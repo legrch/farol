@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { channels } from "../../src/pkg/ipc/channels";
+import { channels } from "./ipc/channels";
 import { updatesChannels } from "./ipc/release/updates";
 
 if (process.argv.includes("--farol-updates")) {

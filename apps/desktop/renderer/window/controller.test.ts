@@ -17,8 +17,8 @@ import {
 import { signInPresentation } from "../chat/session/presentation";
 import { setupChecklist } from "../pages/setup/checklist";
 import { commandAllowed } from "../command/allowed";
-import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
-import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
+import { ProductConfigurationCommandSchema } from "../../ipc/configuration/contract";
+import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 
 /** Whatever the window keeps of a command, by the name it is kept under. */
 function keptOfCommands() {

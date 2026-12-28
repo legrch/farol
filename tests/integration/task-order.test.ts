@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ProductTaskCommandSchema,
   type ProductTask,
-} from "../../src/modules/chat/contract/product-task";
+} from "../../apps/desktop/ipc/task/task";
 import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { orderAnswer, orderRows, orderTable, TABLE } from "../support/order";
 import { orderSteps } from "../support/tasks";

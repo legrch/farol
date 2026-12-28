@@ -5,7 +5,7 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { ReadAccountCommands } from "../chat/commands";
 import type { LostChat } from "../chat/lost";

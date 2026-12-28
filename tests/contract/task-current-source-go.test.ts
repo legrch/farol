@@ -15,7 +15,7 @@ import { taskSettingsFacts } from "../fixtures/task-settings-projection.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 
 const now = Date.parse("2026-10-04T10:00:00.000Z");
 const thread = "10000000-0000-4000-8000-000000000004";
@@ -77,7 +77,7 @@ async function parity(s: ProductSettings, clock = now, available?: boolean) {
   return source;
 }
 
-it("preserves the exact baseline producer with only two relative imports and the origin comment adjusted", () => {
+it("preserves the exact baseline producer with only its relative imports and the origin comment adjusted", () => {
   const preserved = readFileSync(
     new URL("../fixtures/task-current-source-oracle.ts", import.meta.url),
     "utf8",
@@ -89,6 +89,10 @@ it("preserves the exact baseline producer with only two relative imports and the
     .replace(
       'import {\n  validate,\n  type TaskCodexSource,\n} from "../../apps/desktop/bridge/wire.ts";',
       'import { validate, type TaskCodexSource } from "./bridge/wire.ts";',
+    )
+    .replace(
+      '"../../apps/desktop/ipc/configuration/contract.ts"',
+      '"../../src/pkg/product-settings/contract.ts"',
     )
     .replace(
       '"./owner-task-model.ts"',

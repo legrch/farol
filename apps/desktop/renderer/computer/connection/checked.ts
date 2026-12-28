@@ -1,7 +1,7 @@
 // When the connection and the ChatGPT app were last checked, as they are said.
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { connectorWorkspaceSelection } from "../../../../../src/pkg/product-settings/choice";
-import { selectedConnectorApp } from "../../../../../src/pkg/product-settings/connector-app-selection";
+import { connectorWorkspaceSelection } from "../../../ipc/configuration/choice";
+import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 
 /** The time of the last local check, or that there is none to tell. */
 export function checkedTime(snapshot: WindowSnapshot) {

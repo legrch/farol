@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 
 /** Tells the renderer to read the settings again, if a window is there. */
 export function configurationNotice(

@@ -1,7 +1,7 @@
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { pendingStarts } from "./cancel";
 import { anyStopUnconfirmed, STOP_UNCONFIRMED } from "../../command/stop";
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import { earlierClientSentence } from "./earlier";
 import type { UnresolvedAction } from "../../command/row";
 

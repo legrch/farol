@@ -1,6 +1,6 @@
 // One thing the owner asked for, and what became of it.
-import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
-import type { ProductConfigurationEvidence } from "../../../../src/pkg/product-settings/contract";
+import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
+import type { ProductConfigurationEvidence } from "../../ipc/configuration/contract";
 
 export type Intent = Readonly<{
   id: string;

@@ -2,24 +2,24 @@
 import type {
   ProductConfigurationSnapshot,
   ProductConfigurationEvidence,
-} from "../../../../src/pkg/product-settings/contract";
-import type { ProductTasksState } from "../../../../src/modules/chat/contract/product-task";
+} from "../../ipc/configuration/contract";
+import type { ProductTasksState } from "../../ipc/task/task";
 import type { ActivityEntry } from "../computer/activity/entry";
-import type { EngineState, PageNotice } from "../../../../src/pkg/ipc/runtime";
+import type { EngineState, PageNotice } from "../../ipc/shell/runtime";
 import type {
   ConnectionStatusView,
   ConnectionRuntime,
 } from "../../ipc/computer/status";
-import type { CredentialRecovery } from "../../../../src/pkg/product-settings/uncertainty";
+import type { CredentialRecovery } from "../../ipc/configuration/uncertainty";
 import type { SignInObservation } from "../chat/session/seen";
 import type { Destination } from "./destination";
 import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed";
 import type { Intent } from "./intent";
-import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
+import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { ReadConversationState } from "../chat/conversation/state";
-import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
+import type { ChatHistoryContext } from "../../ipc/chat/history";
 import type { Sheet } from "../navigation/destinations";
-import type { WindowState } from "../../../../src/pkg/ipc/shell";
+import type { WindowState } from "../../ipc/shell/state";
 
 export type Appearance = Readonly<{
   theme: "light" | "graphite" | "system";

@@ -99,9 +99,7 @@ describe("IPC table wiring in main", () => {
     expect(factory).toContain(
       'import { isTrustedIpcSender } from "../window/sender";',
     );
-    expect(factory).toContain(
-      'import { channels } from "../../../src/pkg/ipc/channels";',
-    );
+    expect(factory).toContain('import { channels } from "../ipc/channels";');
   });
 
   it("keeps only a thin wrapper that installs once at the same call site", async () => {

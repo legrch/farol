@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ReadConversationPromptSchema } from "../../../../../src/pkg/product-settings/conversation";
+import { ReadConversationPromptSchema } from "../../../ipc/configuration/conversation";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Outcome } from "../conversation/model";

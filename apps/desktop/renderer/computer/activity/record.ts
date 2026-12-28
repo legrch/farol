@@ -1,5 +1,5 @@
 // The events of the runtime as activity, where the host keeps no log of them.
-import { ClientEventSchema } from "../../../../../src/modules/chat/contract/events";
+import { ClientEventSchema } from "../../../ipc/task/events";
 import type { ActivityEntry } from "./entry";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";

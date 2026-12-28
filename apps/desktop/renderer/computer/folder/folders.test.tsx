@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
 import { GuidedWorkspaceAccess } from "./access";

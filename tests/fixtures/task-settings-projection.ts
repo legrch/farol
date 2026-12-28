@@ -3,7 +3,7 @@
 // the facts the Go current source is asked over, and grants no authority.
 import { parseJSON } from "../../apps/desktop/bridge/frame.ts";
 import type { Json } from "../../apps/desktop/bridge/wire.ts";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract.ts";
+import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 
 // Lossless mapping of parsed/defaulted settings. Go selects matching
 // workspaces, policy identity, negative evidence, ordering and equality.

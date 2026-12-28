@@ -11,7 +11,7 @@ import {
   answer,
 } from "../../../../../tests/renderer/adopt-fixture";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import { cancelTask, readAccountReceipt, readPreviewReceipt } from "./adopt";
 
 type Evidence<K extends string> = Extract<

@@ -3,7 +3,7 @@ import { confirmSeparateAppVerificationAttempt } from "./attempt";
 import { connectorVerificationProof } from "./proof";
 import { appVerificationBegun } from "../../../tests/support/app-verification";
 import type { ComputerCustodyBegin } from "../bridge/wire";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,

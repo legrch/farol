@@ -1,5 +1,5 @@
-import { channels } from "../../../src/pkg/ipc/channels";
-import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import { channels } from "../ipc/channels";
+import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 import type {
   ConnectionBridge,
   ConnectionSeen,

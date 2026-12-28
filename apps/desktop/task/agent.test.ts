@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAgentRecords } from "./agent";
-import type {
-  ProductTask,
-  ProductTaskAgent,
-} from "../../../src/modules/chat/contract/product-task";
+import type { ProductTask, ProductTaskAgent } from "../ipc/task/task";
 
 const running: ProductTaskAgent = {
   phase: "running",

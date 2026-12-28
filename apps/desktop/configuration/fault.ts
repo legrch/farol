@@ -16,7 +16,7 @@
 // a failure carries no operation to observe, and dropping another command's
 // reply would be a different scenario with a different recovery.
 
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 export type ConfigurationReplyDecision = "deliver" | "drop";
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 import rows from "../fixtures/computer-approval-cases.json";
 import { ownerSettingsComputerApproval } from "../support/approval";
 

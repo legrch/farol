@@ -9,7 +9,7 @@ import {
   snapshot,
 } from "../../../../../tests/renderer/adopt-fixture";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import { directChatPreviewReceipt } from "./adopt";
 
 type Evidence<K extends string> = Extract<

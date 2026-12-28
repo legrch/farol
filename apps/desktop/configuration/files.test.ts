@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationResultSchema,
   type ApprovedProductWorkspace,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { createWorkspaceCommands, type WorkspaceCommandPorts } from "./files";
 
 // The owner-workspace commands over real temporary directories and a fixture

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { PendingWorkspaceEditDeliverySchema } from "../../src/pkg/product-settings/contract";
+import { PendingWorkspaceEditDeliverySchema } from "../../apps/desktop/ipc/configuration/contract";
 
 // The saved record of an undelivered edit, as the window reads it. Its
 // delivery is Go's and is tested there.

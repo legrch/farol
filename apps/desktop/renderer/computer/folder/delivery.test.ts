@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ProductConfigurationResultSchema } from "../../../../../src/pkg/product-settings/result";
+import { ProductConfigurationResultSchema } from "../../../ipc/configuration/result";
 import type { ConfigurationOutcome } from "../../command/outcome";
 import {
   workspaceEditRefusalMessage,

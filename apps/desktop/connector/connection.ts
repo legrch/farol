@@ -3,7 +3,7 @@ import { BridgeError } from "../bridge/errors.ts";
 import type { ConnectionCheckBridge } from "../bridge/computer/check.ts";
 import type { ComputerCheckPrepareRequest } from "../bridge/wire.ts";
 import type { ChatGptTaskObserver } from "../chatgpt/observer.ts";
-import type { ConnectionCheckSteps } from "../../../src/pkg/product-settings/evidence.ts";
+import type { ConnectionCheckSteps } from "../ipc/configuration/evidence.ts";
 
 export type ExplicitConnectionCheck = Readonly<{
   kind: "connector.test-connection";

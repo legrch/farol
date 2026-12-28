@@ -50,7 +50,7 @@ import { scriptedConnection } from "../support/connection";
 import { openAdmission, openFacts } from "../support/desktop-admission";
 import { createLostChat } from "../../apps/desktop/chat/lost";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
-import { engineDown } from "../../src/pkg/ipc/runtime";
+import { engineDown } from "../../apps/desktop/ipc/shell/runtime";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in

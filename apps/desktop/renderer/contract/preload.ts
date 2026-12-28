@@ -1,11 +1,8 @@
 // What the preload script gives the window.
 import type { UpdatesProjection } from "../../ipc/release/updates";
-import type {
-  EngineAction,
-  PageNoticeRequest,
-} from "../../../../src/pkg/ipc/runtime";
-import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
-import type { ProductTaskCommand } from "../../../../src/modules/chat/contract/product-task";
+import type { EngineAction, PageNoticeRequest } from "../../ipc/shell/runtime";
+import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
+import type { ProductTaskCommand } from "../../ipc/task/task";
 import type { InstalledUpdateCommand } from "../../../../src/modules/release/contract/installed";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */

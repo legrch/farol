@@ -7,7 +7,7 @@ import {
   selectTemporaryPersonalizationScript,
   temporaryInstantProfileProbe,
 } from "../chatgpt/scripts";
-import type { ConnectionCheckSteps } from "../../../src/pkg/product-settings/evidence";
+import type { ConnectionCheckSteps } from "../ipc/configuration/evidence";
 import type { InstantProfilePorts } from "./instant";
 import {
   instantPowerSliderSchema,

@@ -1,8 +1,8 @@
 // The owner of a mounted page's commands. What it keeps lives as long as the
 // page; what the window keeps of the commands is in feedback.ts.
 import { useEffect, useRef, useState } from "react";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
+import { engineDown } from "../../ipc/shell/runtime";
+import type { ProductSettings } from "../../ipc/configuration/contract";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { feedbackPage, useSettingsFeedback } from "./feedback";

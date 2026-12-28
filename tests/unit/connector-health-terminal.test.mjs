@@ -7,7 +7,7 @@ import {
   fixtureBuildId,
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
-import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract.ts";
+import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 
 // Call the actual imported handler and supervisor with scripted mechanics.
 // These partial JS ports exercise health only; no native child, tunnel,

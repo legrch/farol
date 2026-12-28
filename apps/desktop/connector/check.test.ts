@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ProductSettings,
   SeparateAppVerificationScope,
-} from "../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
+} from "../ipc/configuration/contract";
+import { separateAppVerificationScopeCurrent } from "../ipc/configuration/verification";
 import { currentConnectorAttachment } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import {

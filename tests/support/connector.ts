@@ -5,7 +5,7 @@ import { defaultSettings } from "../../apps/desktop/configuration/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 
 export type Connector = ProductSettings["connectors"]["secureMcp"];
 export type Connect = ProductSettings["setup"]["connect"];

@@ -8,7 +8,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { prepareConnectorCheckDocument } from "../browser/readiness";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";

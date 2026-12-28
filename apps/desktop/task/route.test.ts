@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptRouteOptions } from "../chatgpt/options";
-import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
+import type { ProductTask } from "../ipc/task/task";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 

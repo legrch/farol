@@ -2,7 +2,7 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { DesktopAdmission } from "../host/admission";
 
 // The way of one Settings request into its command: a desktop that quits or

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CODEX_TASK_LIFETIME_MS, issuedCodexTasks } from "./journal";
+import { CODEX_TASK_LIFETIME_MS, issuedCodexTasks } from "./issued";
 
 // Disposable folders only. What an update does with the answer is tested in
 // tests/integration/installed-computer-drain.test.ts.

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   TaskExecutionSettingsSchema,
   taskPolicyIdentity,
-} from "../../../src/pkg/owner-config/contract.ts";
+} from "../bridge/task/settings.ts";
 import { BridgeError } from "../bridge/errors.ts";
 import {
   validate,

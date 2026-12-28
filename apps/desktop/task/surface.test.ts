@@ -6,8 +6,8 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTask,
   type ProductTaskCommandResult,
-} from "../../../src/modules/chat/contract/product-task";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
+} from "../ipc/task/task";
+import type { TaskSurfaceStatus } from "../ipc/shell/surface";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 

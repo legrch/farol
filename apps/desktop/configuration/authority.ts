@@ -2,7 +2,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { AuthorityReply } from "../bridge/computer/authority";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";

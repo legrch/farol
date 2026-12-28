@@ -1,6 +1,6 @@
 import { workspaceEditRefusalMessage } from "./delivery";
 import { SETTINGS_UNUSABLE } from "../settings/refusals";
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import type { Intent } from "../../contract/intent";
 import { intention } from "../../command/intents";
 import { Group } from "../../kit/group";

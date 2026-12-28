@@ -1,8 +1,5 @@
-import { agentOwesResult } from "../../../src/modules/chat/contract/agent";
-import type {
-  ProductTask,
-  ProductTaskAgent,
-} from "../../../src/modules/chat/contract/product-task";
+import { agentOwesResult } from "../ipc/task/agent";
+import type { ProductTask, ProductTaskAgent } from "../ipc/task/task";
 import { tasksOf, type TaskOwner } from "./owner";
 
 // What a task that an earlier version gave a Codex Agent still means. Nothing

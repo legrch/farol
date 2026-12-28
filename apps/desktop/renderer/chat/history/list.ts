@@ -4,7 +4,7 @@ import {
   type ChatHistoryContext,
   type ChatHistoryReply,
   type ChatHistorySend,
-} from "../../../../../src/pkg/ipc/history";
+} from "../../../ipc/chat/history";
 import { immutable } from "../../kit/freeze";
 import { ask } from "../../kit/ask";
 import type { ReadSession } from "../../kit/session";

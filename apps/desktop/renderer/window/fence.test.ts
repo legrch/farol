@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initial } from "./snapshot";
-import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
+import type { ChatHistoryContext } from "../../ipc/chat/history";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 

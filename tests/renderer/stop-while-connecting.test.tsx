@@ -1,6 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { deferred } from "./fixture";
 import { change, mount, readySettings } from "./setup-fixture";
 

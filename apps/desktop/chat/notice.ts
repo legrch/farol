@@ -1,10 +1,10 @@
 import type { BrowserWindow } from "electron";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import {
   PAGE_NOTICE_ARM_MS,
   PageNoticeRequestSchema,
   type PageNotice,
-} from "../../../src/pkg/ipc/runtime";
+} from "../ipc/shell/runtime";
 
 // What the window says about the embedded page, and the one step it offers.
 // A refused address is kept here only: the window is told the site's name, and

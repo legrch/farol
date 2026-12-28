@@ -4,7 +4,7 @@ import type { Intent } from "../contract/intent";
 import { fencesNothing } from "./export";
 import { conflicts, intentDependency, type Dependency } from "./depends";
 import { setupCompletionChecks } from "../checkpoint/completion";
-import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
+import { connectorRuntimeUncertain } from "../../ipc/configuration/uncertainty";
 import { attemptOutgrown, recoverable } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { keepsOwnAttempt } from "../computer/check/attempt";

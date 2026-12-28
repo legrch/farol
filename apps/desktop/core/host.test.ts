@@ -27,7 +27,7 @@ import { defaultSettings } from "../configuration/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import shellFixture from "../../../tests/fixtures/shell-launch.json";
 
 // Source-only composition tests: artifact bytes, provisioning, launch and RPC

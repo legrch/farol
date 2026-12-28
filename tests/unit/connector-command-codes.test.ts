@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { connectorSetupCodes } from "../../src/pkg/product-settings/connector-setup-receipt";
-import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/result";
+import { connectorSetupCodes } from "../../apps/desktop/ipc/configuration/receipt";
+import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/result";
 
 // The window reads a code of Go only where its own list names it: one that is
 // missing is told as a plain failed start, or as a save with no known end.

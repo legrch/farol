@@ -4,8 +4,8 @@ import {
   connectorSetupCodes,
   connectorSetupStepResult,
   readConnectorSetupReceipt,
-} from "../../src/pkg/product-settings/connector-setup-receipt";
-import { expected, ok, originalAttempt } from "../support/setup";
+} from "./receipt";
+import { expected, ok, originalAttempt } from "../../../../tests/support/setup";
 
 // Pure receipt parsing tests. No Electron, credential store, native start,
 // profile or actual connector is invoked. Integration and live proof are separate.

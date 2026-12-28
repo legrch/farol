@@ -11,7 +11,7 @@ import { z } from "zod";
 //
 // Plain module by design: no class, no parameter properties, no enum, no
 // relative import, so Node's unflagged type stripping can load it from the
-// `.mjs` CLI exactly as `product-settings/contract.ts` is loaded today.
+// `.mjs` CLI exactly as `ipc/configuration/contract.ts` is loaded today.
 
 export const QUIT_RECEIPT_FILE_NAME = "last-quit.json";
 

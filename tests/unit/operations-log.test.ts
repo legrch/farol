@@ -16,7 +16,7 @@ import {
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
   type ProductConfigurationCommand,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import {
   unknownWorkspace,
   type OperationWorkspaceLabels,
@@ -480,7 +480,7 @@ it("extracts target-only metadata from a sealed workspace receipt", () => {
       text: "PRIVATE-CANARY",
       stdout: "PRIVATE-CANARY",
     },
-  } as unknown as import("../../src/pkg/product-settings/contract").ProductConfigurationResult;
+  } as unknown as import("../../apps/desktop/ipc/configuration/contract").ProductConfigurationResult;
   expect(configurationResultTarget(result)).toEqual({
     workspace: "w",
     relativePath: "README.md",

@@ -1,17 +1,17 @@
 // What the check's page derives from the snapshot, the settings and what this
 // window has asked for, without drawing.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { connectorWorkspaceSelection } from "../../../../../src/pkg/product-settings/choice";
+import { engineDown } from "../../../ipc/shell/runtime";
+import { connectorWorkspaceSelection } from "../../../ipc/configuration/choice";
 import {
   connectorAppTested,
   selectedConnectorApp,
-} from "../../../../../src/pkg/product-settings/connector-app-selection";
+} from "../../../ipc/configuration/selected";
 import {
   SecureMcpAppSelectionSchema,
   SeparateAppVerificationScopeSchema,
   type ProductSettings,
-} from "../../../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
+} from "../../../ipc/configuration/contract";
+import { separateAppVerificationScopeCurrent } from "../../../ipc/configuration/verification";
 import { pendingStarts } from "../connection/cancel";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

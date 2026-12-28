@@ -1,4 +1,4 @@
-import type { TaskExecutionSettings } from "../../src/pkg/owner-config/contract";
+import type { TaskExecutionSettings } from "../../apps/desktop/bridge/task/settings";
 import { resolveOwnerTaskModel } from "./owner-task-model";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task/policy";
 

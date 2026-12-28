@@ -1,7 +1,7 @@
 import type {
   ProductConfigurationCommand,
   ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";

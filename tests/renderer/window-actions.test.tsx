@@ -12,7 +12,7 @@ import { SelfTestResponseSchema } from "../../apps/desktop/ipc/computer/selftest
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,
-} from "../../src/modules/chat/contract/product-task";
+} from "../../apps/desktop/ipc/task/task";
 import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
 import { taskFailure } from "../../apps/desktop/renderer/task/work/send";
 import { taskActionFeedback } from "../../apps/desktop/renderer/task/work/task";

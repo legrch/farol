@@ -1,4 +1,4 @@
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 
 const LIFETIME_MS = 12 * 60 * 60 * 1_000;
 

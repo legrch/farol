@@ -1,7 +1,7 @@
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   ConfigurationChatgptPorts,

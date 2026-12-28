@@ -13,12 +13,12 @@ import type { connectorVerificationProof } from "./proof";
 import { unrecordedEffect } from "./unrecorded";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
-import { channels } from "../../../src/pkg/ipc/channels";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
+import { channels } from "../ipc/channels";
+import { connectorWorkspaceSelection } from "../ipc/configuration/choice";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { prepareConnectorCheckDocument } from "../browser/readiness";
 import type { CustodyCalls } from "../bridge/computer/settings";
 import type {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import {
   configurationOperation,
   configurationResultTarget,

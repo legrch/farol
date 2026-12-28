@@ -7,7 +7,7 @@ import {
 } from "./launch";
 import { createConnectorStops } from "./stops";
 import { settings } from "../../../tests/renderer/fixture";
-import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 
 // The desktop's two words to Go about a launch and an answered command, over a
 // scripted connection. No core or process.

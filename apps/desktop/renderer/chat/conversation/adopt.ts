@@ -1,10 +1,10 @@
 // What a reply about the conversation leaves in the window: its next state, or
 // an unknown outcome where it does not answer what was asked.
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { configurationEvidenceRevision } from "../../command/revision";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { unknown } from "../../kit/intent";

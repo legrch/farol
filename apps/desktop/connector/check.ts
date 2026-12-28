@@ -4,13 +4,13 @@ import { currentConnectorAttachment } from "./wait";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
-import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
+import { selectedConnectorApp } from "../ipc/configuration/selected";
+import { connectorWorkspaceSelection } from "../ipc/configuration/choice";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
   type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import {
   ConnectionCheckRefusal,
   type ConnectionCheckCode,

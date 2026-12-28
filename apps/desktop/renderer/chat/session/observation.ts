@@ -2,7 +2,7 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { commandAllowed } from "../../command/allowed";
 import { refusalAnswered } from "../../computer/check/attempt";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";

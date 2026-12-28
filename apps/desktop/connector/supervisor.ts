@@ -1,8 +1,8 @@
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import { ConnectionStatusTracker } from "./status";
 import type { ConnectorHealthCheck, SecureMcpConnectorRuntime } from "./remote";
 import { observeOperation } from "../operations/observe";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
+import { connectorRuntimeUncertain } from "../ipc/configuration/uncertainty";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,

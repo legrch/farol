@@ -7,7 +7,7 @@ import {
   snapshot,
   answeredResult,
 } from "../../../../../tests/renderer/adopt-fixture";
-import type { ConnectorSetupReceipt } from "../../../../../src/pkg/product-settings/connector-setup-receipt";
+import type { ConnectorSetupReceipt } from "../../../ipc/configuration/receipt";
 import type { Command } from "../../kit/steps";
 import { connectorSetupRefusal, setupUnconfirmed, stop } from "./adopt";
 

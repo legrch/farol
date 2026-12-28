@@ -2,7 +2,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
   ApprovedProductWorkspace,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type {

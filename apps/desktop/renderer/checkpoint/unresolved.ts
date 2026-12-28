@@ -1,6 +1,6 @@
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { UnresolvedAction } from "../command/row";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 
 /** The saved Setup checks without an outcome. */
 export function setupRows(snapshot: WindowSnapshot): UnresolvedAction[] {

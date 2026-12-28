@@ -3,7 +3,7 @@ import { ConnectorSetupReplies } from "../connector/setup";
 import { ReadAccountCommands } from "../chat/commands";
 import { createConfigurationObserved } from "./observed";
 import type { ConfigurationObservedPorts } from "./observed";
-import { ProductConfigurationResultSchema } from "../../../src/pkg/product-settings/contract";
+import { ProductConfigurationResultSchema } from "../ipc/configuration/contract";
 
 function successResult() {
   return ProductConfigurationResultSchema.parse({

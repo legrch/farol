@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 import type { ChatTaskFacts } from "../bridge/wire.ts";
 
 // What only the desktop knows when it asks Go about a prepared task: its build

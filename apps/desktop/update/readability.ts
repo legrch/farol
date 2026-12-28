@@ -1,4 +1,4 @@
-import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../ipc/configuration/contract";
 
 const originalVersion = "0.2.0-owner.beta.3";
 const originalSourceCommit = "24cc7c32f12f2633156efef40c91ea0817109a4c";

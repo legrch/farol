@@ -8320,7 +8320,7 @@ ux34SettingsWidthsSegment: {
     // computer name and a 160-char tunnel id, both with no space or hyphen
     // to break at — so "no horizontal overflow" is a claim about the owner's
     // own data and not about a short fixture. Both maxima are the schema's:
-    // product-settings/contract.ts name .max(80), tunnelId .max(160).
+    // ipc/configuration/contract.ts name .max(80), tunnelId .max(160).
     const unbreakableName = "W".repeat(80);
     const unbreakableTunnel = `tunnel_${"0".repeat(153)}`;
     assert.equal(unbreakableName.length, 80);

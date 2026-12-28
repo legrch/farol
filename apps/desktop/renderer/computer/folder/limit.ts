@@ -1,4 +1,4 @@
-import type { ApprovedProductWorkspace } from "../../../../../src/pkg/product-settings/contract";
+import type { ApprovedProductWorkspace } from "../../../ipc/configuration/contract";
 
 // What one publication holds. Go refuses the add that would pass the first and
 // the change that would pass the second; a profile saved before may hold more.

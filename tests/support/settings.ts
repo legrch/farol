@@ -31,7 +31,7 @@ import {
 import type {
   WorkspaceGitMetadata,
   WorkspaceRootIdentity,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 
 export type SettingsCore = Readonly<{
   client: Client;

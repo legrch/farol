@@ -2,7 +2,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type {
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,

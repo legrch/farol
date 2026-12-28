@@ -1,9 +1,9 @@
 // The window as its views know it. A method forwards to the owner of what it
 // asks; none decides anything.
-import type { ProductTaskCommand } from "../../../../src/modules/chat/contract/product-task";
-import type { EngineAction } from "../../../../src/pkg/ipc/runtime";
-import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
-import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
+import type { ProductTaskCommand } from "../../ipc/task/task";
+import type { EngineAction } from "../../ipc/shell/runtime";
+import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
+import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { Appearance, WindowSnapshot } from "../contract/snapshot";
 import type { Destination } from "../contract/destination";
 import type { Intent } from "../contract/intent";

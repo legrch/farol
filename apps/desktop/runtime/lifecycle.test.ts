@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
+import type { ProductTask } from "../ipc/task/task";
 import { judge, remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import { createTaskLifecycle, type TaskLifecyclePorts } from "./lifecycle";
 

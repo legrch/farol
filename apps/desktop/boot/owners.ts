@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
 import { SecureMcpConnectorRuntime } from "../connector/remote";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
 import { createCoreBrowser } from "../core/browser";

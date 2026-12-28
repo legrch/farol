@@ -2,7 +2,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 
 type Refusal = Extract<ProductConfigurationResult, { ok: false }>;
 

@@ -1,9 +1,6 @@
 import path from "node:path";
-import {
-  CODEX_TASK_LIFETIME_MS,
-  issuedCodexTasks,
-} from "../../../src/modules/chat/infra/repo/journal";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import { CODEX_TASK_LIFETIME_MS, issuedCodexTasks } from "./issued";
+import type { ProductSettings } from "../ipc/configuration/contract";
 import { LifetimeFailure } from "../bridge/computer/lifetime";
 
 export type ComputerUpdateDrainResult =

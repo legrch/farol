@@ -1,7 +1,4 @@
-import type {
-  ProductTask,
-  ProductTasksState,
-} from "../../../src/modules/chat/contract/product-task";
+import type { ProductTask, ProductTasksState } from "../ipc/task/task";
 import { withinQuitDeadline } from "../quit/drain";
 import type {
   RegistryAnswer,

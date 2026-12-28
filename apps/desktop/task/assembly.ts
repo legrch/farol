@@ -4,9 +4,9 @@ import { TaskMutationGate } from "./gate";
 import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
-} from "../../../src/modules/chat/contract/product-task";
-import { channels } from "../../../src/pkg/ipc/channels";
-import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
+} from "../ipc/task/task";
+import { channels } from "../ipc/channels";
+import type { ShellOverlay, SurfaceSection } from "../ipc/shell/state";
 import type { DesktopGoCore } from "../core/host";
 import { observeOperation } from "../operations/observe";
 import { createProductTasksState } from "../shell/demo";

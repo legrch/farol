@@ -26,7 +26,7 @@ import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/errors";
 import type { ReadConversationClient } from "../bridge/chat/conversation";

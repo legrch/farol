@@ -11,7 +11,7 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
   ProductConfigurationResultSchema,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 
 import { deriveSurfaceLayout } from "../../apps/desktop/window/layout.ts";
 import { surfaceLayout } from "../../apps/desktop/shell/navigation.ts";

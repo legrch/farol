@@ -2,7 +2,7 @@ import {
   ProductTasksStateSchema,
   type ProductTask,
   type ProductTasksState,
-} from "../../../src/modules/chat/contract/product-task";
+} from "../ipc/task/task";
 
 // The demo shell's task list: the expected tasks, all labelled as the synthetic
 // local fixture. Outside demo mode the live registry's snapshot answers instead.

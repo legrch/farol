@@ -3,7 +3,7 @@ import { onboardingHelpUrl, openOnboardingHelp } from "./help";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { fixtureWorkspaceId } from "../../../tests/fixtures/guided-onboarding";
 
 describe("fixed onboarding help destinations", () => {

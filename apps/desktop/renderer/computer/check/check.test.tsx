@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import type { RendererFacade } from "../../contract/facade";
 import { AddToChatGPT } from "./check";
 import type { Actions, PageProps } from "../../command/actions";

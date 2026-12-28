@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../../ipc/configuration/contract";
 import { codexNotice } from "./codex";
 
 const settings = (code: string, unavailable: string | null = null) =>

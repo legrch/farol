@@ -8,8 +8,8 @@ import {
   snapshot,
   workspaceId,
 } from "../../../../tests/renderer/adopt-fixture";
-import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
-import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
+import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
+import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { ConfigurationRequestOrder } from "./order";
 import type { Intent } from "../contract/intent";
 import type { Answered, Begin } from "../kit/steps";

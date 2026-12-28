@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../../ipc/configuration/contract";
 import { answeredByRead } from "./saved";
 
 // Every command: whether a read of the saved settings answers a write of it

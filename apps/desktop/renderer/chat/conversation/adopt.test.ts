@@ -12,7 +12,7 @@ import {
   answer,
 } from "../../../../../tests/renderer/adopt-fixture";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import { converse, readConversationAdoption } from "./adopt";
 
 describe("read conversation adoption", () => {

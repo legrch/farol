@@ -8,7 +8,7 @@ import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
-} from "../../../tests/fixtures/guided-onboarding";
+} from "../../../../tests/fixtures/guided-onboarding";
 
 // Synthetic settings admission only, never a provider or current Go receipt.
 function pending() {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { snapshot } from "../../../../../tests/renderer/adopt-fixture";
 import type { Destination } from "../../contract/destination";
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import {
   onSetupSignIn,
   openSurface,

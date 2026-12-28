@@ -1,6 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { runManualConnectionPrompt } from "../../apps/desktop/renderer/computer/check/ping";
 import { pingRefusalText } from "../../apps/desktop/renderer/computer/check/words";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";

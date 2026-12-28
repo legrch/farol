@@ -7,7 +7,7 @@ import {
   ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,
   type ProductTask,
-} from "../../../src/modules/chat/contract/product-task";
+} from "../ipc/task/task";
 import { ChatGptRoute } from "../chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {

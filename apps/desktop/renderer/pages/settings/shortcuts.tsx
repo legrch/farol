@@ -3,7 +3,7 @@ import {
   defaultNavigationShortcuts,
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../../../src/pkg/ipc/shortcuts";
+} from "../../../ipc/shell/shortcuts";
 import { Group } from "../../kit/group";
 import { type PageProps } from "../../command/actions";
 

@@ -8,7 +8,7 @@ import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import {
   createConfigurationHost,
   type ConfigurationHostPorts,

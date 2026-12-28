@@ -1,6 +1,6 @@
 // What the commands of a folder prepare and adopt: the check a later read may
 // confirm, and the one Apply, observation and delivery of a guarded edit.
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import { workspaceEditToAcknowledge } from "./delivery";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

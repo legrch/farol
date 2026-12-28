@@ -11,7 +11,7 @@ import {
   type ConnectionTone,
 } from "../ipc/computer/tone";
 import { onboardingFacts } from "../ipc/computer/onboarding";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../ipc/configuration/contract";
 import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status

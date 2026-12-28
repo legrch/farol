@@ -10,7 +10,7 @@ import {
   type TaskExecutionSettings,
   type TaskModelResolution,
   type TaskSelectionRequest,
-} from "../../src/pkg/owner-config/contract";
+} from "../../apps/desktop/bridge/task/settings";
 
 // This registry describes implemented transports, never permitted model names.
 export const IMPLEMENTED_TASK_HARNESSES = Object.freeze(["codex"]);

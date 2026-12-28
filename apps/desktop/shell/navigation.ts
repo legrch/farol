@@ -1,4 +1,4 @@
-import { shellGeometry } from "../../../src/pkg/shell-layout/geometry";
+import { shellGeometry } from "../ipc/shell/geometry";
 import { randomUUID } from "node:crypto";
 import type {
   BrowserWindow,
@@ -7,12 +7,12 @@ import type {
   WebContentsView,
 } from "electron";
 import { deriveSurfaceLayout } from "../window/layout";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import {
   sectionForShortcut,
   sidebarShortcutMatches,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/shortcuts";
+} from "../ipc/shell/shortcuts";
 import {
   ShellLayoutSchema,
   type ShellAction,
@@ -20,7 +20,7 @@ import {
   type ShellOverlay,
   type SidebarMode,
   type SurfaceSection,
-} from "../../../src/pkg/ipc/shell";
+} from "../ipc/shell/state";
 import type { NativeViewVisibility } from "../window/visibility";
 
 // Surface navigation of the one main window: what the shell shows (section,

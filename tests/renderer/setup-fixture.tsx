@@ -11,7 +11,7 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
   type ProductConfigurationCommand,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type {
   SetupStep,

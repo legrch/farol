@@ -1,5 +1,5 @@
 // Which step owns what nobody confirmed.
-import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
+import { connectorRuntimeUncertain } from "../../ipc/configuration/uncertainty";
 import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { onlyFileMark } from "../computer/folder/mark";

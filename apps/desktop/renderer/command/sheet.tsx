@@ -6,7 +6,7 @@ import { Command } from "./button";
 import { type Actions, type SettingsProps } from "./actions";
 import { WorkspaceEditResults } from "../computer/folder/results";
 import { unresolvedActions } from "./unresolved";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 
 /** The sheet over any page: it sends what it offers by itself. */
 export function UnresolvedSheet({ snapshot, facade }: SettingsProps) {

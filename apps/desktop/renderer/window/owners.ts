@@ -1,7 +1,7 @@
 // The owners of the window, each made here once and given what it may ask of the
 // others. An owner made later is only asked once the window runs.
-import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
-import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
+import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
+import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { ConfigurationRequestOrder } from "./order";
 import { ConnectionStatusClock } from "../computer/connection/clock";
 import type { Appearance } from "../contract/snapshot";

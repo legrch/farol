@@ -6,7 +6,7 @@ import { actionFeedback } from "../../apps/desktop/renderer/command/words";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
-import type { EngineState } from "../../src/pkg/ipc/runtime";
+import type { EngineState } from "../../apps/desktop/ipc/shell/runtime";
 import { bootstrap, fixture, task } from "./fixture";
 import { readySettings } from "./setup-fixture";
 

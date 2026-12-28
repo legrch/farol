@@ -15,7 +15,7 @@ import {
 
 import * as hostContracts from "./contract";
 import * as schemaReader from "../hostschema/read";
-import { CodexTaskSourceSchema } from "../../../src/pkg/product-settings/codex";
+import { CodexTaskSourceSchema } from "../ipc/configuration/codex";
 
 const roots: string[] = [];
 

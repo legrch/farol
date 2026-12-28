@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ClientEventSchema } from "../../../../../src/modules/chat/contract/events";
+import type { ClientEventSchema } from "../../../ipc/task/events";
 import type { ActivityEntry } from "./entry";
 import { displayCode } from "../../kit/intent";
 

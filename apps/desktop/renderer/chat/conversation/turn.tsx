@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import type { ReadConversationTurn } from "./state";
 
 /** Text shown as it came: its line breaks and nothing of it as markup. */

@@ -17,7 +17,7 @@ import (
 var _ client.TaskModelPolicyDecoder = infra.JSONDecoder{}
 var _ client.TaskModelPolicyDigester = infra.SHA256Digester{}
 
-// Static fixtures derive from owner-config/contract.ts and the independent Chat
+// Static fixtures derive from apps/desktop/bridge/task/settings.ts and the independent Chat
 // golden vector. They prove local policy compatibility, not live execution.
 const policy = `{"defaultHarness":"browser","harnesses":{"future":{"defaultModel":"small","models":{"small":{"model":"fixture/future"}}},"browser":{"defaultModel":"small","models":{"wide":{"model":"fixture/wide","defaultEffort":"high"},"small":{"model":"fixture/small","defaultEffort":"medium"},"plain":{"model":"fixture/no-effort"}}}}}`
 const reordered = ` { "harnesses": { "browser": { "models": { "plain": {"model":"fixture/no-effort"}, "small":{"defaultEffort":"medium","model":"fixture/small"},"wide":{"defaultEffort":"high","model":"fixture/wide"}}, "defaultModel":"small"}, "future":{"models":{"small":{"model":"fixture/future"}},"defaultModel":"small"}}, "defaultHarness":"browser"} `

@@ -5,7 +5,7 @@ import type { ProductConfigurationService } from "./product";
 import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { AuthorityCommands } from "./authority";
 import type { createFolderCommands } from "./folder";
 

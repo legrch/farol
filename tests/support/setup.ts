@@ -1,7 +1,7 @@
 import type {
   ConnectorSetupIdentity,
   ConnectorSetupReceipt,
-} from "../../src/pkg/product-settings/connector-setup-receipt";
+} from "../../apps/desktop/ipc/configuration/receipt";
 
 export const identity: ConnectorSetupIdentity = {
   operationId: "465a9d2b-2080-4324-8d68-190efb462e01",

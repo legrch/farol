@@ -29,7 +29,7 @@ import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import type {
   ProductConfigurationResult,
   ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import { fakeApp, running, type Running } from "./desk-electron";
 import { createEngineLink } from "./engine-link";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import { startupRouteOptions, type StartupRoutePorts } from "./route";
 
 function fixture(overrides: Partial<StartupRoutePorts> = {}) {

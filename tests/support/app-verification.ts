@@ -3,9 +3,9 @@ import type {
   ComputerCustodyBegun,
   ComputerCustodySeparateScope,
 } from "../../apps/desktop/bridge/wire";
-import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import { selectedConnectorApp } from "../../apps/desktop/ipc/configuration/selected";
+import { connectorWorkspaceSelection } from "../../apps/desktop/ipc/configuration/choice";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 
 type Said = Readonly<{
   status: "done" | "refused";

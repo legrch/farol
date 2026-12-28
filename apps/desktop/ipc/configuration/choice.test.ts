@@ -3,7 +3,7 @@ import { connectorWorkspaceSelection } from "./choice";
 import {
   fixtureWorkspaceId,
   guidedSettingsFixture,
-} from "../../../tests/fixtures/guided-onboarding";
+} from "../../../../tests/fixtures/guided-onboarding";
 
 describe("connector workspace selection", () => {
   it("distinguishes an intentional empty catalogue from unverified folders", () => {

@@ -3,7 +3,7 @@ import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
   type ProductConfigurationResult,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { openAdmission } from "./desktop-admission";
 

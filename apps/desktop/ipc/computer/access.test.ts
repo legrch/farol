@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProductSettingsSchema } from "../../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../configuration/contract";
 import { allFoldersChecked, folderAccessChecked } from "./access";
 import {
   fixtureBuildId,

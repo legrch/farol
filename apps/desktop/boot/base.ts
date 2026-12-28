@@ -1,5 +1,5 @@
 import { createPageNotice } from "../chat/notice";
-import { embeddedBrowserSelected } from "../../../src/pkg/product-settings/browser";
+import { embeddedBrowserSelected } from "../ipc/configuration/browser";
 import { chatGptAdmissionReady } from "../chat/outcome";
 import type {
   readCompiledDeclarations,

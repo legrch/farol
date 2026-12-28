@@ -10,7 +10,7 @@ import { codexRefusal } from "../operations/codex";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { TUNNEL_CLIENT } from "../connector/client";
 
 // Which Codex and which tunnel-client binary Farol will trust and run: the

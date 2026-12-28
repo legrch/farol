@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConnectorSetupReplies } from "./setup";
 import { settings } from "../../../tests/renderer/fixture";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 const identity = {
   operationId: "465a9d2b-2080-4324-8d68-190efb462e01",

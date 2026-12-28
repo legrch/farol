@@ -10,7 +10,7 @@ import type {
 } from "../configuration/chatgpt";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { RuntimeReady } from "../runtime/start";
-import type { EngineState } from "../../../src/pkg/ipc/runtime";
+import type { EngineState } from "../ipc/shell/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
 import { CHATGPT_HOME } from "../chatgpt/policy";
 import type { ProductConfigurationService } from "../configuration/product";
@@ -18,12 +18,12 @@ import { shellGeometry } from "../window/layout";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/shortcuts";
+} from "../ipc/shell/shortcuts";
 import type {
   ShellOverlay,
   SidebarMode,
   SurfaceSection,
-} from "../../../src/pkg/ipc/shell";
+} from "../ipc/shell/state";
 import { NativeViewVisibility } from "../window/visibility";
 import type { PreviewedEdit } from "../configuration/folder";
 import type { DesktopGoCore } from "../core/host";

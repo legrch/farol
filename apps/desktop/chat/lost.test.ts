@@ -6,7 +6,7 @@ import {
   createConfigurationObserved,
   type ConfigurationObservedPorts,
 } from "../configuration/observed";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { chatHostCells, chatTaskCells } from "../host/state";
 import { assembleChatTasks, type ChatAssemblyPorts } from "./assembly";
 import { createLostChat } from "./lost";

@@ -28,7 +28,7 @@ import {
   type ProductTaskContext,
   type ProductTaskLifecycle,
   type ProductTasksState,
-} from "../../src/modules/chat/contract/product-task";
+} from "../../apps/desktop/ipc/task/task";
 
 // A fake of the Go task registry for tests of the desktop side: the same
 // answers, refusals, revision steps and commit-after-save as

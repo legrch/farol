@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { ProductSettingsStoreOptions } from "./input";
 
 // The one reading of `config.json` this process still makes: what is needed

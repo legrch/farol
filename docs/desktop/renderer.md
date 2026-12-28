@@ -93,7 +93,7 @@ commands no single press reaches.
 The production build entry is `apps/desktop/renderer/window/entry.tsx`, with one
 React root, one controller and exclusive ownership of its descendants. The old `shell.ts`
 entry and its HTML/CSS were removed from the source tree. The shared geometry in
-`src/pkg/shell-layout/geometry.ts` supplies a 58px toolbar, a 62px desktop icon
+`apps/desktop/ipc/shell/geometry.ts` supplies a 58px toolbar, a 62px desktop icon
 rail and a 232px default contextual sidebar (resizable from 152px to 288px).
 At widths of 850px or less, the rail is 58px and the contextual sidebar uses
 an overlay when opened. React, native browser bounds and native sidebar actions share

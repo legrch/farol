@@ -3,10 +3,10 @@ import {
   setupStepStale,
   type RouteReadinessState,
 } from "./readiness";
-import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../configuration/contract";
 import { allFoldersChecked } from "./access";
-import { selectedConnectorApp } from "../../../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../../../src/pkg/product-settings/choice";
+import { selectedConnectorApp } from "../configuration/selected";
+import { connectorWorkspaceSelection } from "../configuration/choice";
 
 // A projection of the existing configuration, never another settings store.
 // In particular, neither visiting a step nor saving a key is verification.

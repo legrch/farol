@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { agentOwesResult } from "../../../../src/modules/chat/contract/agent.ts";
+import { agentOwesResult } from "../../ipc/task/agent.ts";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -8,7 +8,7 @@ import {
   type ProductTaskAgent,
   type ProductTaskContext,
   type ProductTasksState,
-} from "../../../../src/modules/chat/contract/product-task.ts";
+} from "../../ipc/task/task.ts";
 import { conversationAddressSchema } from "../../task/record.ts";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
