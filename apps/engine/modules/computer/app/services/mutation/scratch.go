@@ -3,14 +3,16 @@ package mutation
 import (
 	"context"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // CreateScratch shares the original owner's deadline, admission and publication
 // gates. The only caller choice is an existing approved root. UUID fixes the
-// unique leaf; no task/grant, arbitrary mkdir, deletion or recovery is created.
-func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string) (*OwnerResult, error) {
-	if s == nil || s.engine == nil || !state.Identifier(workspaceID, 120) || !state.ScratchLeaf(state.ScratchPath(s.selected.OperationID)) {
+// unique leaf, which only stage creates; no task/grant, arbitrary mkdir, deletion
+// or recovery is created.
+func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string, stage store.StagedMutableWorkspace) (*OwnerResult, error) {
+	if s == nil || s.engine == nil || stage == nil || !state.Identifier(workspaceID, 120) || !state.ScratchLeaf(state.ScratchPath(s.selected.OperationID)) {
 		return nil, invalid()
 	}
 	path := state.ScratchPath(s.selected.OperationID)
@@ -24,7 +26,7 @@ func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string) (*
 		return nil, invalid()
 	}
 	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: workspaceID, ComputerGeneration: s.selected.ComputerGeneration, RelativePath: path, RequestDigest: digest, Scratch: op.Binding}
-	out, err := s.engine.executeBound(ctx, binding, op)
+	out, err := s.engine.executeBound(ctx, binding, op, stage)
 	if err != nil {
 		return nil, err
 	}

@@ -48,7 +48,7 @@ func TestScratchResultRetainsDirectoryIdentityAndNeverReexecutes(t *testing.T) {
 	for _, interrupted := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "unknown"}[interrupted], func(t *testing.T) {
 			f := newOwnerFixture(t)
-			f.service.engine.native = &stagedTestNative{testNative: f.native}
+			stage := &stagedTestNative{testNative: f.native}
 			id := "00000000-0000-4000-8000-000000000001"
 			scratch := state.ScratchBinding{RunID: id, Root: "/work", Leaf: state.ScratchPath(id), RootIdentity: state.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
 			identity := f.selected.identity()
@@ -62,7 +62,7 @@ func TestScratchResultRetainsDirectoryIdentityAndNeverReexecutes(t *testing.T) {
 				}
 				return receipt, nil
 			}
-			got, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+			got, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,12 +73,12 @@ func TestScratchResultRetainsDirectoryIdentityAndNeverReexecutes(t *testing.T) {
 			} else if got.Phase != string(state.Completed) || got.Receipt == nil || got.Receipt.Directory != directory {
 				t.Fatalf("completion receipt: %#v", got)
 			}
-			again, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+			again, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 			if err != nil || again.Phase != got.Phase || f.native.calls != 1 || f.store.saves != 1 {
 				t.Fatalf("reexecuted: %#v %v calls=%d saves=%d", again, err, f.native.calls, f.store.saves)
 			}
 			restarted := f.restart(t)
-			again, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+			again, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 			if err != nil || again.Phase != got.Phase || f.native.calls != 1 || f.store.saves != 1 {
 				t.Fatalf("reexecuted after restart: %#v %v calls=%d saves=%d", again, err, f.native.calls, f.store.saves)
 			}
@@ -88,7 +88,7 @@ func TestScratchResultRetainsDirectoryIdentityAndNeverReexecutes(t *testing.T) {
 
 func TestScratchInvalidDirectoryEvidenceDoesNotBecomeRefusal(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.service.engine.native = &stagedTestNative{testNative: f.native}
+	stage := &stagedTestNative{testNative: f.native}
 	id := "00000000-0000-4000-8000-000000000001"
 	scratch := state.ScratchBinding{RunID: id, Root: "/work", Leaf: state.ScratchPath(id), RootIdentity: state.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
 	identity := f.selected.identity()
@@ -97,7 +97,7 @@ func TestScratchInvalidDirectoryEvidenceDoesNotBecomeRefusal(t *testing.T) {
 	f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		return &storeport.MutationReceipt{Directory: state.DirectoryIdentity{Device: "invalid", Inode: "44"}}, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 	}
-	got, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	got, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err != nil || got.Phase != string(state.OutcomeUnknown) || got.Failure == nil || got.Failure.Directory != (state.DirectoryIdentity{}) {
 		t.Fatalf("malformed evidence became a refusal: %#v %v", got, err)
 	}
@@ -117,7 +117,6 @@ func (s *blockingScratchStore) Save(ctx context.Context, record *state.State) er
 func TestScratchStageHeldThroughOriginalTerminalSave(t *testing.T) {
 	f := newOwnerFixture(t)
 	stage := &stagedTestNative{testNative: f.native, released: make(chan struct{})}
-	f.service.engine.native = stage
 	store := &blockingScratchStore{testStore: f.store, entered: make(chan struct{}), continueSave: make(chan struct{})}
 	f.service.engine.repository = store
 	id := "00000000-0000-4000-8000-000000000001"
@@ -130,7 +129,7 @@ func TestScratchStageHeldThroughOriginalTerminalSave(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+		_, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 		done <- err
 	}()
 	<-store.entered
@@ -156,18 +155,17 @@ func TestScratchStageHeldThroughOriginalTerminalSave(t *testing.T) {
 func TestScratchStageUnavailablePreservesPreparedWithoutEffect(t *testing.T) {
 	f := newOwnerFixture(t)
 	stage := &stagedTestNative{testNative: f.native, unavailable: true}
-	f.service.engine.native = stage
 	id := "00000000-0000-4000-8000-000000000001"
 	scratch := state.ScratchBinding{RunID: id, Root: "/work", Leaf: state.ScratchPath(id), RootIdentity: state.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
 	identity := f.selected.identity()
 	identity.OperationID = id
 	binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
-	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err == nil || out != nil || f.store.record.Phase() != state.Prepared || f.native.calls != 0 || f.store.saves != 0 {
 		t.Fatal("unavailable stage changed original attempt")
 	}
 	restarted := f.restart(t)
-	out, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	out, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err != nil || out == nil || out.Phase != string(state.OutcomeUnknown) || f.native.calls != 0 || f.store.saves != 0 {
 		t.Fatal("reopen replayed unavailable stage")
 	}
@@ -175,7 +173,7 @@ func TestScratchStageUnavailablePreservesPreparedWithoutEffect(t *testing.T) {
 
 func TestScratchLostTerminalSaveDoesNotReplay(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.service.engine.native = &stagedTestNative{testNative: f.native}
+	stage := &stagedTestNative{testNative: f.native}
 	f.store.saveErr = errors.New("terminal acknowledgement unavailable")
 	id := "00000000-0000-4000-8000-000000000001"
 	scratch := state.ScratchBinding{RunID: id, Root: "/work", Leaf: state.ScratchPath(id), RootIdentity: state.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
@@ -185,12 +183,12 @@ func TestScratchLostTerminalSaveDoesNotReplay(t *testing.T) {
 	f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		return &storeport.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: state.DirectoryIdentity{Device: "7", Inode: "44"}}, nil
 	}
-	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err != nil || out == nil || out.Phase != string(state.Completed) || out.Publication != "memory_only" || f.store.record.Phase() != state.Prepared {
 		t.Fatal("lost acknowledgement misclassified")
 	}
 	restarted := f.restart(t)
-	out, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	out, err = restarted.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err != nil || out == nil || out.Phase != string(state.OutcomeUnknown) || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatal("lost acknowledgement replayed")
 	}
@@ -199,13 +197,12 @@ func TestScratchLostTerminalSaveDoesNotReplay(t *testing.T) {
 func TestScratchPartialBeginReleasesGateWithoutDispatch(t *testing.T) {
 	f := newOwnerFixture(t)
 	stage := &stagedTestNative{testNative: f.native, partial: true, released: make(chan struct{})}
-	f.service.engine.native = stage
 	id := "00000000-0000-4000-8000-000000000001"
 	scratch := state.ScratchBinding{RunID: id, Root: "/work", Leaf: state.ScratchPath(id), RootIdentity: state.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: state.EmptyScratchInventory}
 	identity := f.selected.identity()
 	identity.OperationID = id
 	binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
-	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
+	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch}, stage)
 	if err == nil || out != nil || f.native.calls != 0 || f.store.saves != 0 {
 		t.Fatal("partial begin dispatched effect")
 	}
@@ -235,7 +232,7 @@ func TestOwnerScratchCreatesOnceAndObservesOriginalAfterRestart(t *testing.T) {
 				}
 				return r, nil
 			}
-			first, err := service.CreateScratch(context.Background(), "work")
+			first, err := service.CreateScratch(context.Background(), "work", stage)
 			if err != nil || first == nil || !first.Scratch.Valid() || first.Scratch.RunID != f.selected.OperationID {
 				t.Fatalf("create: %#v %v", first, err)
 			}
@@ -246,7 +243,7 @@ func TestOwnerScratchCreatesOnceAndObservesOriginalAfterRestart(t *testing.T) {
 			if first.Phase != want || f.native.calls != 1 || f.store.saves != 1 {
 				t.Fatalf("unexpected original: %#v", first)
 			}
-			again, err := service.CreateScratch(context.Background(), "work")
+			again, err := service.CreateScratch(context.Background(), "work", stage)
 			if err != nil || again.Phase != want || f.native.calls != 1 || f.store.saves != 1 {
 				t.Fatalf("repeated: %#v %v", again, err)
 			}
@@ -262,5 +259,20 @@ func TestOwnerScratchCreatesOnceAndObservesOriginalAfterRestart(t *testing.T) {
 				t.Fatal("unknown identity lost")
 			}
 		})
+	}
+}
+
+// A scratch directory is created only through a stage. Without one the creation
+// is refused before any record or effect.
+func TestScratchWithoutAStageIsRefused(t *testing.T) {
+	f := newOwnerFixture(t)
+	f.selected.OperationID = "00000000-0000-4000-8000-000000000001"
+	service, err := NewForOwnerExecution(context.Background(), f.selected, f.source, f.store, f.native, ownerDigest{}, &sync.Mutex{}, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := service.CreateScratch(context.Background(), "work", nil)
+	if out != nil || err == nil || f.store.record != nil || f.native.calls != 0 || f.store.saves != 0 {
+		t.Fatalf("created without a stage: %#v %v", out, err)
 	}
 }

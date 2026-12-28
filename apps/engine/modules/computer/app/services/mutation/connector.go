@@ -145,7 +145,7 @@ func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*Co
 	}
 	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: r.WorkspaceID,
 		ComputerGeneration: s.selected.ComputerGeneration, RelativePath: op.Path(), Connector: s.selected.Origin, RequestDigest: digest}
-	out, err := s.engine.executeBound(ctx, binding, op)
+	out, err := s.engine.executeBound(ctx, binding, op, nil)
 	if err != nil {
 		return nil, err
 	}

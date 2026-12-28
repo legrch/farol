@@ -14,6 +14,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // All owners, qualification stages and native responses in this file are
@@ -44,6 +45,7 @@ func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect fun
 }
 
 type workspaceFixture struct {
+	files.Unasked
 	t          *testing.T
 	access     *snapshotFixture
 	owner      control

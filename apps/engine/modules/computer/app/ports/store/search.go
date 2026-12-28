@@ -1,15 +1,5 @@
 package store
 
-import (
-	"context"
-)
-
-// Search is an optional consumer capability. It does not widen Workspace or
-// acquire authority; composition supplies it through the same workspace adapter.
-type Search interface {
-	Search(context.Context, SearchRequest) (*SearchResponse, error)
-}
-
 type SearchRequest struct {
 	Workspace             Descriptor
 	RelativePath, Pattern string

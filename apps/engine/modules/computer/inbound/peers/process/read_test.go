@@ -43,6 +43,9 @@ type observationPrepared struct {
 	spawns int
 }
 
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*observationPrepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
+
 func (p *observationPrepared) Seal() processsvc.Seal { return p.seal }
 func (p *observationPrepared) Spawn(ctx context.Context, r processsvc.SpawnRequest) (processsvc.Child, error) {
 	p.spawns++

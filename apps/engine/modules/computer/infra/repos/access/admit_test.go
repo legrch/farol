@@ -49,7 +49,7 @@ func (n *discoveryNative) Read(ctx context.Context, r storeport.ReadRequest) (*s
 }
 func (n *discoveryNative) Inspect(ctx context.Context, r storeport.ListRequest) (*storeport.DirectoryBinding, error) {
 	n.inspections = append(n.inspections, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out, err := n.Workspace.(storeport.DirectoryInspector).Inspect(ctx, r)
+	out, err := n.Workspace.(storeport.Workspace).Inspect(ctx, r)
 	if n.hook != nil {
 		n.hook("inspect", r.RelativePath)
 	}

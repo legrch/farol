@@ -17,6 +17,7 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -27,6 +28,7 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 type computerWorkspaceFixture struct {
+	files.Unasked
 	calls int
 	after func()
 }

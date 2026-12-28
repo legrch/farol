@@ -784,6 +784,7 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 		"computer":   func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).computerID = "" },
 		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.Repository = nil },
 		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.Native = nil },
+		"scratch":    func(_ **ComputerIngress, d *computerMutationDependencies) { d.Scratch = nil },
 		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.Digester = nil },
 	} {
 		root, deps := identified(), complete

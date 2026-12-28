@@ -102,7 +102,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	}
 	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: r.WorkspaceID,
 		ComputerGeneration: s.selected.ComputerGeneration, RelativePath: op.Path(), RequestDigest: digest}
-	out, err := s.engine.executeBound(ctx, binding, op)
+	out, err := s.engine.executeBound(ctx, binding, op, nil)
 	if err != nil {
 		return nil, err
 	}

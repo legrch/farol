@@ -62,10 +62,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(rootStat.Dev), 10), Inode: strconv.FormatUint(rootStat.Ino, 10)}
-	native, ok := runtime.mutations.dependencies.Native.(computerstore.ScratchBoundMutableWorkspace)
-	if !ok {
-		t.Fatal("scratch native unavailable")
-	}
+	native := runtime.mutations.dependencies.Scratch
 	path := created.Scratch.Leaf + "/check.txt"
 	receipt, err := native.MutateScratch(context.Background(), computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: ws, Root: workspace, ApprovedRoot: root}, Operation: state.Write{RelativePath: path, Content: selfTestFileBefore}, ScratchDirectoryHold: runState(run).ScratchCustody, HoldScratchFile: true, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error { return fn() }}, cleanup.Binding())
 	if err != nil || receipt == nil || receipt.ScratchFileHold == nil {
@@ -103,9 +100,6 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 	witness, err := state.NewScratchFileInventory(creation, loaded, receipt.ScratchFile)
 	if err != nil || witness == nil {
 		t.Fatal("file witness", err)
-	}
-	if _, ok := runtime.mutations.dependencies.Native.(computerstore.ScratchFileCleanupWorkspace); !ok {
-		t.Fatalf("missing file cleanup port: %T", runtime.mutations.dependencies.Native)
 	}
 	if _, ok := runtime.mutations.dependencies.Repository.(computerrepo.ScratchFileCleanupRepository); !ok {
 		t.Fatalf("missing file cleanup repository: %T", runtime.mutations.dependencies.Repository)

@@ -297,7 +297,7 @@ func (o *writeOwner) Edits() *editsvc.Edits {
 func (o *writeOwner) Scratch() selftestsvc.Scratch {
 	o = o.own()
 	id, engines := o.Engines()
-	return selftestsvc.Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Native, Engines: engines,
+	return selftestsvc.Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Scratch, Engines: engines,
 		Identity: selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}}
 }
 

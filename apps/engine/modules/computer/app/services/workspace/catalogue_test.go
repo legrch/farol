@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Policy-only selected lease double. Native state and real Task/Chat are not
@@ -24,6 +25,7 @@ type selectedAccess struct {
 func (a selectedAccess) Binding() peer.TaskBinding { return a.binding }
 
 type discoveryNative struct {
+	files.Unasked
 	reads []string
 	lists []string
 	read  func(store.ReadRequest) (*store.ReadResponse, error)

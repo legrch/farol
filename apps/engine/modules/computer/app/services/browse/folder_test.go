@@ -58,7 +58,7 @@ func (p published) Lease(context.Context, connector.Publication) (capability.Cur
 }
 
 // unused stands only for a workspace being there: the reader is the double.
-type unused struct{ store.Workspace }
+type unused struct{ store.Folders }
 
 func composed(publication capability.FolderPublication, b browser) Folders {
 	return Folders{Publication: publication, Native: unused{}, Clock: func() port.Clock { return nil },

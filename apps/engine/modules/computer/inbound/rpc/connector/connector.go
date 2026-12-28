@@ -58,7 +58,7 @@ type Dependencies struct {
 	Publications *publication.Service
 	Claims       func(string) error
 	Identify     func() client.ConnectorIdentity
-	Native       func() store.Workspace
+	Native       func() store.Files
 	// Status is the Access Store's current approval generation.
 	Status func(context.Context) (uint64, bool, error)
 	// Authority takes the Settings authority of one publication.

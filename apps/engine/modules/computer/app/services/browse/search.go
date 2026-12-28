@@ -30,7 +30,7 @@ type SearchResult struct {
 
 // Search uses the same current owner publication and fixed Settings lease as
 // List. It grants no Task/Turn authority and invokes only the selected native
-// Search capability, with no interpreter or alternate producer fallback.
+// Search, with no interpreter or alternate producer fallback.
 func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, unavailable()
@@ -84,13 +84,9 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	native, ok := s.native.(store.Search)
-	if !ok {
-		return nil, malformed()
-	}
 	nativeRequest := store.SearchRequest{Workspace: descriptor, RelativePath: query.RelativePath, Pattern: query.Pattern}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	checked, err := native.Search(ctx, nativeRequest)
+	checked, err := s.native.Search(ctx, nativeRequest)
 	if err != nil {
 		return nil, searchNativeFailure(err)
 	}

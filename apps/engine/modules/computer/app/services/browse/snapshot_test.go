@@ -14,10 +14,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Pure fixtures only: no filesystem, journal, participant or native-host proof.
 type snapshotNative struct {
+	files.Unasked
 	calls     int
 	inCurrent *bool
 	read      func(context.Context, store.ReadRequest) (*store.ReadResponse, error)

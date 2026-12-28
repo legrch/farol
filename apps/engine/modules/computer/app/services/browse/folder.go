@@ -30,7 +30,7 @@ type reader interface {
 // the asked generation.
 type Folders struct {
 	Publication capability.FolderPublication
-	Native      store.Workspace
+	Native      store.Folders
 	Clock       func() port.Clock
 	// reading reads under a lease; nil is the browsing Service.
 	reading func(capability.CurrentOwnerApproval) reader

@@ -38,14 +38,9 @@ func (m *Mutable) RemoveEmptyScratch(ctx context.Context, in store.ScratchCleanu
 	if err != nil {
 		return err
 	}
-	closer, ok := walk.fs.(interface{ closeChecked(int) error })
-	if !ok {
-		walk.close()
-		return refusal("WORKSPACE_PATH_REFUSED")
-	}
 	defer func() {
 		for i := len(walk.pins) - 1; i >= 0; i-- {
-			err = errors.Join(err, closer.closeChecked(walk.pins[i].fd))
+			err = errors.Join(err, walk.fs.closeChecked(walk.pins[i].fd))
 		}
 	}()
 	if err = checkMutation(ctx, request, walk); err != nil {

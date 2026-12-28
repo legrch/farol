@@ -17,6 +17,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/tests/support/files"
 	"golang.org/x/sys/unix"
 )
 
@@ -25,6 +26,7 @@ type clock struct{ at time.Time }
 func (c clock) Now() time.Time { return c.at }
 
 type revokeAfterRead struct {
+	files.Unasked
 	native *filesystem.Workspace
 	revoke func()
 }

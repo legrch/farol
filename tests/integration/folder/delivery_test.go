@@ -128,7 +128,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			return err
 		},
 		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Scratch: writer, Digester: filesystem.Digester{}}}, claim, claims)
 	must(t, err)
 
 	withdrawn, err := root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: "withdraw"})

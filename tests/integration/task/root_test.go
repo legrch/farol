@@ -55,7 +55,7 @@ type ComputerIngress struct {
 	typed      workspacerpc.Typed
 
 	store               accessrepo.Held
-	native              computerstore.Workspace
+	native              computerstore.Files
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
@@ -82,7 +82,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 // shared is this root as its owners share it.
 func (s *ComputerIngress) shared() rootinfra.Root {
 	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
 		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 

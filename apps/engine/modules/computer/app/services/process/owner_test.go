@@ -71,6 +71,9 @@ type ownedLaunchDouble struct {
 	after func()
 }
 
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
+
 func (p *ownedLaunchDouble) Seal() Seal { return p.seal }
 func (p *ownedLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
 	if err := r.Check(ctx); err != nil {

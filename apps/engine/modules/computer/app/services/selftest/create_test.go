@@ -15,13 +15,13 @@ import (
 // engineDouble is an owner engine of the functions it is given.
 type engineDouble struct {
 	capability.SelfTestEngine
-	create  func(context.Context, string) (*client.SelfTestScratch, error)
+	create  func(context.Context, string, store.StagedMutableWorkspace) (*client.SelfTestScratch, error)
 	observe func(context.Context, string, string) (*client.SelfTestScratch, error)
 	remove  func(context.Context, string, store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error)
 }
 
-func (e *engineDouble) Create(ctx context.Context, workspace string) (*client.SelfTestScratch, error) {
-	return e.create(ctx, workspace)
+func (e *engineDouble) Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*client.SelfTestScratch, error) {
+	return e.create(ctx, workspace, stage)
 }
 func (e *engineDouble) Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error) {
 	return e.observe(ctx, workspace, path)
@@ -52,9 +52,8 @@ func (e *scratchEngineDouble) authorize(context.Context) (capability.SelfTestEng
 		if e.buildErr != nil {
 			return nil, e.buildErr
 		}
-		staged := native.(store.StagedMutableWorkspace)
 		return &engineDouble{
-			create: func(ctx context.Context, workspace string) (*client.SelfTestScratch, error) {
+			create: func(ctx context.Context, workspace string, staged store.StagedMutableWorkspace) (*client.SelfTestScratch, error) {
 				e.creates++
 				m, err := staged.BeginStage(ctx, scratchRequest(original, workspace))
 				if err != nil {

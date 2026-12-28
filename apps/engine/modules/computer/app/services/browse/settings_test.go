@@ -27,7 +27,7 @@ func (p *settingsProbe) settings() *Settings {
 		return list(ctx, r)
 	}
 	return NewSettings(SettingsDependencies{
-		Native: func() store.Workspace {
+		Native: func() store.Folders {
 			if p.native.calls < 0 {
 				return nil
 			}
