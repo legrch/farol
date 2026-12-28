@@ -17,7 +17,6 @@ const roots = [
   "pkg/server",
   "pkg/socket",
   "apps/desktop",
-  "src/apps/desktop",
 ];
 const fields = new Set([
   "status",
