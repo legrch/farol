@@ -25,6 +25,8 @@ service CheckService {
     option (farol.method.v1.outer_name) = "computer.check.prepare";
   }
   // Records one step of a prepared attempt. Only dispatch can authorize a Send.
+  // From then on the engine ends the attempt by itself, whether anybody asks or
+  // not: verified by the connector's receipt, unknown where none came in time.
   rpc Advance(CheckAdvanceRequest) returns (CheckAdvanceResponse) {
     option (farol.method.v1.outer_name) = "computer.check.advance";
   }
@@ -84,8 +86,6 @@ message CheckAdvanceResponse {
   string operation_id = 1;
   string phase = 2;
   bool send_authorized = 3;
-  optional string receipt_digest = 4;
-  optional string attachment = 5;
 }
 
 message CheckObserveRequest {
@@ -99,5 +99,10 @@ message CheckObserveResponse {
   optional string check_id = 4;
   optional string receipt_digest = 5;
   string delivery = 6;
-  bool receipt_available = 7;
+  // Whether the engine still waits for the receipt or records what it proved.
+  // The phase is not the answer before that ended.
+  bool settling = 7;
+  // What became of the record of a verified attachment, for the attempt that
+  // this engine ended last.
+  optional string attachment = 8;
 }

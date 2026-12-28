@@ -73,6 +73,8 @@ type CheckServiceClient interface {
 	// Gives the exact prompt of a claimed attempt. It arms nothing.
 	Prepare(context.Context, *v1.CheckPrepareRequest) (*v1.CheckPrepareResponse, error)
 	// Records one step of a prepared attempt. Only dispatch can authorize a Send.
+	// From then on the engine ends the attempt by itself, whether anybody asks or
+	// not: verified by the connector's receipt, unknown where none came in time.
 	Advance(context.Context, *v1.CheckAdvanceRequest) (*v1.CheckAdvanceResponse, error)
 	// Reads one attempt. It changes nothing and takes no operation ID.
 	Observe(context.Context, *v1.CheckObserveRequest) (*v1.CheckObserveResponse, error)
@@ -92,6 +94,8 @@ type CheckServiceHandler interface {
 	// Gives the exact prompt of a claimed attempt. It arms nothing.
 	Prepare(context.Context, *v1.CheckPrepareRequest) (*v1.CheckPrepareResponse, error)
 	// Records one step of a prepared attempt. Only dispatch can authorize a Send.
+	// From then on the engine ends the attempt by itself, whether anybody asks or
+	// not: verified by the connector's receipt, unknown where none came in time.
 	Advance(context.Context, *v1.CheckAdvanceRequest) (*v1.CheckAdvanceResponse, error)
 	// Reads one attempt. It changes nothing and takes no operation ID.
 	Observe(context.Context, *v1.CheckObserveRequest) (*v1.CheckObserveResponse, error)
