@@ -182,7 +182,7 @@ describe("the update package the driver keeps", () => {
     expect(wire.ports.discover).toHaveBeenCalledTimes(2);
   });
 
-  it("stops the progress of a download Go refuses to hear of, not the download", async () => {
+  it("drops the progress that waits behind a refused one, not the download or a later report", async () => {
     let report!: (value: unknown) => void;
     let finish!: (value: unknown) => void;
     const wire = pipe({
@@ -200,6 +200,14 @@ describe("the update package the driver keeps", () => {
     );
     await settle();
     expect(wire.sent("progress")).toHaveLength(1);
+    report({ stage: "transferring", receivedBytes: 3, totalBytes: 10 });
+    const later = await wire.take("progress");
+    expect(later.body).toMatchObject({ receivedBytes: "3" });
+    later.reply(
+      outcome({ status: "refused", code: "update_effect_not_outstanding" }),
+    );
+    await settle();
+    expect(wire.sent("progress")).toHaveLength(2);
     finish({ ok: true, update: ready });
     expect(await wire.answered("1")).toStrictEqual({
       result: "staged",
