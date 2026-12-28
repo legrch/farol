@@ -62,7 +62,8 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return nil, rules.ErrUnconfirmed
 	}
 	if held.kept {
-		// The owner gave it up, and only the taking back failed.
+		// It was given up, by the owner or because it was over, and only the
+		// taking back of its intent failed.
 		return nil, rules.ErrReview
 	}
 	over, drop, err := s.judge(ctx, cmd)
