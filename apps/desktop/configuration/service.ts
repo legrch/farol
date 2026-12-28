@@ -1,5 +1,5 @@
 import { BridgeError } from "../bridge/errors";
-import { recordedComputerId } from "../bridge/storage";
+import { recordedComputerId } from "../bridge/release/storage";
 import type { SettingsDocumentChange } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import { ProductConfigurationService, ProductSettingsStore } from "./product";

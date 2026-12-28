@@ -7,7 +7,7 @@ import {
   BridgeError,
   RequestNotSentError,
 } from "../../apps/desktop/bridge/errors.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {
   validate,

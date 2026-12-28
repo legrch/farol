@@ -6,7 +6,7 @@ import {
   type Held,
   type HoldKind,
   type NotHeld,
-} from "../bridge/authority";
+} from "../bridge/computer/authority";
 import type {
   ComputerAuthorityAdd,
   ComputerAuthorityVerify,

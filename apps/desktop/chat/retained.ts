@@ -1,7 +1,7 @@
 import type {
   RetainedAnswer,
   RetainedConversationBridge,
-} from "../bridge/retained.ts";
+} from "../bridge/chat/retained.ts";
 import type { ChatSaved, ChatTaskFinish } from "../bridge/wire.ts";
 import { withinQuitDeadline } from "../quit/drain";
 

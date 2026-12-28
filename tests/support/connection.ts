@@ -1,4 +1,4 @@
-import { ConnectionBridge } from "../../apps/desktop/bridge/connection";
+import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type {
   ComputerConnectorObserved,

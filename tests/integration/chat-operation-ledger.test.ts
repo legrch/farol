@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import type { LedgerAnswer } from "../../apps/desktop/bridge/operation";
+import type { LedgerAnswer } from "../../apps/desktop/bridge/chat/operation";
 import {
   createOperationLedger,
   type LedgerBridge,

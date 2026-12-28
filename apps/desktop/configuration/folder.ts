@@ -8,7 +8,7 @@ import type {
   CallLoss,
   OwnerAnswer,
   SettingsDocuments,
-} from "../bridge/settings";
+} from "../bridge/computer/settings";
 import type {
   ComputerAuthorityChanged,
   FolderListAnswer,

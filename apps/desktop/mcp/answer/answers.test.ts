@@ -43,7 +43,7 @@ const files = [
       .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
       .map((name) => `${folder}/${name}`),
   ),
-  ...["errors", "frame", "verification"].map(
+  ...["computer/verification", "errors", "frame"].map(
     (name) => `apps/desktop/bridge/${name}.ts`,
   ),
   ...[

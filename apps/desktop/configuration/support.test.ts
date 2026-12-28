@@ -9,7 +9,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { ExportUnsentError } from "../bridge/evidence";
+import { ExportUnsentError } from "../bridge/computer/evidence";
 import {
   createConfigurationSupport,
   type ConfigurationSupportPorts,

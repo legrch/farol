@@ -71,7 +71,7 @@ Go is the one owner of the live tasks (the ChatGPT tabs, `domain/registry`), of
 read-only update check in `update/obligations.ts`. `update/lease.ts` still does
 the desktop's share of the promotion lease.
 
-`apps/desktop/bridge/registry.ts` is the client of those methods. It sends each
+`apps/desktop/bridge/task/registry.ts` is the client of those methods. It sends each
 command once and answers done, refused, unavailable or unknown; after an unknown
 it reads once and offers what it saw, without calling that durable. It holds the
 state in the product's shape and the registry's order, never takes an older

@@ -15,8 +15,8 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
-import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
-import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
+import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser.ts";
+import { parseCoreArtifactDeclaration } from "../../apps/desktop/resources/attested.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch.ts";
 import {

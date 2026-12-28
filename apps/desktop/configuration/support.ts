@@ -9,7 +9,7 @@ import { onboardingHelpUrl } from "./help";
 import type { ProductConfigurationService } from "./product";
 import type { SupportHostFacts } from "./facts";
 import type { SetupCompletionContext } from "../ipc/computer/completion";
-import { ExportUnsentError } from "../bridge/evidence";
+import { ExportUnsentError } from "../bridge/computer/evidence";
 import type {
   SupportExportRequest,
   SupportExportResponse,

@@ -1,5 +1,5 @@
 import { shell } from "electron";
-import { parseCoreArtifactDeclaration } from "../bridge/attested";
+import { parseCoreArtifactDeclaration } from "../resources/attested";
 import { assembleConfiguration } from "../configuration/assembly";
 import { supportHostFacts } from "../configuration/facts";
 import type { AuthorityStep } from "./authority";

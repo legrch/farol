@@ -10,7 +10,7 @@ import type {
   ComputerConnectorHealthRequest,
   Request,
 } from "../../apps/desktop/bridge/wire.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
 
 const healthBody = {
   binding: {

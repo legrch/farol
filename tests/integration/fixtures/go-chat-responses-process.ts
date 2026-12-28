@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { Client } from "../../../apps/desktop/bridge/client.ts";
-import { ChatBridge } from "../../../apps/desktop/bridge/chat.ts";
+import { ChatBridge } from "../../../apps/desktop/bridge/chat/chat.ts";
 import {
   protocolMajor,
   type BrowserSelection,

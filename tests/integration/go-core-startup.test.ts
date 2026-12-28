@@ -9,7 +9,7 @@ import {
 } from "../../apps/desktop/core/host";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
-import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
+import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import {

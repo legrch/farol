@@ -13,7 +13,7 @@ import {
 import { ComputerBridge } from "./computer.ts";
 import { ConnectorProcessBridge, connectorProcessMethods } from "./process.ts";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
-import { ConnectorVerificationBridge } from "../../bridge/verification.ts";
+import { ConnectorVerificationBridge } from "../../bridge/computer/verification.ts";
 import { Decoder, frame, parseJSON } from "../../bridge/frame.ts";
 import {
   maxFrameBytes,

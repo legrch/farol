@@ -1,6 +1,9 @@
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
-import type { ConnectionBridge, ConnectionSeen } from "../bridge/connection";
+import type {
+  ConnectionBridge,
+  ConnectionSeen,
+} from "../bridge/computer/connection";
 import type { ComputerConnectorRestart } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import type { StartupStage } from "../host/single";

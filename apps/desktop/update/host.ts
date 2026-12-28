@@ -1,7 +1,7 @@
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { ConnectionBridge } from "../bridge/connection";
+import type { ConnectionBridge } from "../bridge/computer/connection";
 import type { TaskMutationGate } from "../task/gate";
 import type { DesktopAuthority } from "../host/authority";
 import { BridgeError } from "../bridge/errors";

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { GoComputerAuthority } from "./authority";
 import type { Client } from "../bridge/client";
-import type { LedgerAnswer } from "../bridge/operation";
+import type { LedgerAnswer } from "../bridge/chat/operation";
 import type {
   ComputerAuthorityPublication,
   Json,

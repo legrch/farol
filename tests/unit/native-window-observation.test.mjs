@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import {
   createE2EWindowObserver,
   E2E_WINDOW_LIFETIME_PREFIX,
-} from "../../apps/desktop/bridge/e2e-window-observer.ts";
+} from "../../apps/desktop/window/observer.ts";
 import {
   assertWindowSnapshot,
   parseWindowFrame,

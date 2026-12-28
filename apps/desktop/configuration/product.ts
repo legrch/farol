@@ -14,7 +14,7 @@ import type {
   CustodyReply,
   SettingsDocuments,
   SettingsReply,
-} from "../bridge/settings";
+} from "../bridge/computer/settings";
 import type {
   SettingsDocumentChange,
   SettingsDocumentState,
@@ -23,7 +23,7 @@ import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
-} from "../bridge/policy";
+} from "../bridge/task/policy";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import type {
   MutationResult,

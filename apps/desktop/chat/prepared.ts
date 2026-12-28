@@ -1,5 +1,5 @@
-import type { LedgerAnswer } from "../bridge/operation.ts";
-import type { PreparedTaskBridge } from "../bridge/prepared.ts";
+import type { LedgerAnswer } from "../bridge/chat/operation.ts";
+import type { PreparedTaskBridge } from "../bridge/chat/prepared.ts";
 import type { ChatTaskCurrent, ChatTaskVerdict } from "../bridge/wire.ts";
 import type { Cleanups } from "../host/cleanups";
 import { ledgerFailure } from "./ledger";

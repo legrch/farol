@@ -10,7 +10,7 @@ import {
   connectionCheckDigest,
   type ExplicitConnectionCheck,
 } from "../../apps/desktop/connector/connection.ts";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness.ts";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness.ts";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,

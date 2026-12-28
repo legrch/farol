@@ -11,7 +11,7 @@ import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
 } from "../../../src/apps/desktop/chatgpt/route";
-import type { NativeViewVisibility } from "../bridge/visibility";
+import type { NativeViewVisibility } from "./visibility";
 import { demoPage } from "./demo";
 export type TaskSurfaceState = {
   readonly window: BrowserWindow | null;

@@ -23,8 +23,8 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
 } from "./connector";
-import { ConnectorHostBridge } from "../bridge/connector-host";
-import { ConnectionBridge } from "../bridge/connection";
+import { ConnectorHostBridge } from "../bridge/computer/connector";
+import { ConnectionBridge } from "../bridge/computer/connection";
 import { createConnectorCommands } from "../connector/command";
 import { commandAllowed } from "../renderer/command/allowed";
 import type { WindowSnapshot } from "../renderer/contract/snapshot";

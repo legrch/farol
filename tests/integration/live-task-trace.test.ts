@@ -14,7 +14,7 @@ import {
 } from "vitest";
 import type { Client } from "../../apps/desktop/bridge/client";
 import { spawnCore } from "../../apps/desktop/bridge/spawn";
-import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
+import { TaskRegistryBridge } from "../../apps/desktop/bridge/task/registry";
 
 // The order of effects of the task state, as the assembled owners run it: what
 // reaches the live-task file, the cross-process lease, the window and a task's

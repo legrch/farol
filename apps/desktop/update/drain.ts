@@ -4,7 +4,7 @@ import {
   issuedCodexTasks,
 } from "../../../src/modules/chat/infra/repo/journal";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
-import { LifetimeFailure } from "../bridge/lifetime";
+import { LifetimeFailure } from "../bridge/computer/lifetime";
 
 export type ComputerUpdateDrainResult =
   Readonly<{ ok: true }> | Readonly<{ ok: false; code: string }>;

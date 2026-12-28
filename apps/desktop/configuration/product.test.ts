@@ -12,7 +12,7 @@ import type {
   CustodyCalls,
   CustodyReply,
   SettingsReply,
-} from "../bridge/settings";
+} from "../bridge/computer/settings";
 import type { SettingsDocumentState } from "../bridge/wire";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";

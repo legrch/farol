@@ -8,7 +8,7 @@ import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import {
   TaskRegistryBridge,
   type RegistryAnswer,
-} from "../../apps/desktop/bridge/registry.ts";
+} from "../../apps/desktop/bridge/task/registry.ts";
 
 import {
   createRemoteTaskOwner,

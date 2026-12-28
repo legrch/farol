@@ -1,4 +1,4 @@
-import type { HandedOff } from "../bridge/authority";
+import type { HandedOff } from "../bridge/computer/authority";
 import type { DesktopFactsOwner, Entry } from "./facts";
 
 export type DesktopWork =

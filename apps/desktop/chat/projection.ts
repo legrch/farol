@@ -1,5 +1,5 @@
 import { ReadConversationViewSchema } from "../../../src/pkg/product-settings/conversation.ts";
-import type { ReadConversationProjection } from "../bridge/conversation.ts";
+import type { ReadConversationProjection } from "../bridge/chat/conversation.ts";
 import { BridgeError } from "../bridge/errors.ts";
 
 export function projectReadConversation(

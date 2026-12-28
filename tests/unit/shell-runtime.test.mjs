@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
-import { attestShellRuntime } from "../../apps/desktop/bridge/shell-runtime.ts";
+import { attestShellRuntime } from "../../apps/desktop/resources/runtime.ts";
 
 const roots = [];
 afterEach(async () => {
@@ -50,10 +50,7 @@ describe("Shell nested runtime qualification", () => {
     const result = await build({
       entryPoints: [
         fileURLToPath(
-          new URL(
-            "../../apps/desktop/bridge/shell-runtime.ts",
-            import.meta.url,
-          ),
+          new URL("../../apps/desktop/resources/runtime.ts", import.meta.url),
         ),
       ],
       bundle: true,
@@ -142,7 +139,7 @@ describe("Shell nested runtime qualification", () => {
       }),
     );
     vi.resetModules();
-    const native = await import("../../apps/desktop/bridge/shell-runtime.ts");
+    const native = await import("../../apps/desktop/resources/runtime.ts");
     await expect(
       native.attestShellRuntime(
         f.app,
@@ -171,7 +168,7 @@ describe("Shell nested runtime qualification", () => {
       }),
     );
     vi.resetModules();
-    const native = await import("../../apps/desktop/bridge/shell-runtime.ts");
+    const native = await import("../../apps/desktop/resources/runtime.ts");
     await expect(
       native.attestShellRuntime(
         f.app,

@@ -3,7 +3,7 @@ import type {
   LedgerAnswer,
   OperationAttempt,
   OperationRecord,
-} from "../../apps/desktop/bridge/operation";
+} from "../../apps/desktop/bridge/chat/operation";
 import type { LedgerBridge } from "../../apps/desktop/chat/ledger";
 
 // Test-only. A scripted Go ledger: each call answers done unless the test gives

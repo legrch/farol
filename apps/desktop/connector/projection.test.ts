@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../tests/fixtures/connection-link-cases.json";
-import type { ConnectionSeen } from "../bridge/connection";
+import type { ConnectionSeen } from "../bridge/computer/connection";
 import {
   connectionChecking,
   connectionRuntime,

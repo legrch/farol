@@ -8,7 +8,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { exportSupport } from "../../apps/desktop/bridge/evidence";
+import { exportSupport } from "../../apps/desktop/bridge/computer/evidence";
 import {
   createConfigurationDispatch,
   type ConfigurationDispatchPorts,

@@ -11,7 +11,7 @@ import { afterAll, beforeAll } from "vitest";
 import type {
   OwnerAnswer,
   SettingsReply,
-} from "../../apps/desktop/bridge/settings";
+} from "../../apps/desktop/bridge/computer/settings";
 import {
   askFolder,
   type FolderName,

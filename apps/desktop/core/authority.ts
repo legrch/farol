@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "../bridge/client";
 import { BridgeError } from "../bridge/errors";
-import type { LedgerAnswer } from "../bridge/operation";
+import type { LedgerAnswer } from "../bridge/chat/operation";
 import {
   validate,
   validUnicode,

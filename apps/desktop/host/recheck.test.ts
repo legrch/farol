@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SettingsDocuments } from "../bridge/settings";
+import type { SettingsDocuments } from "../bridge/computer/settings";
 import type { probeCodexHost } from "../provider/probe";
 import {
   openAdmission,

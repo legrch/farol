@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatReadonly } from "./page";
 import { WindowController } from "../../window/controller";
 import { projectReadConversation } from "../../../chat/projection";
-import type { ReadConversationProjection } from "../../../bridge/conversation";
+import type { ReadConversationProjection } from "../../../bridge/chat/conversation";
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
 import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
 import {

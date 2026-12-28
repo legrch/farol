@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { confirmSeparateAppVerificationAttempt } from "../../apps/desktop/connector/attempt";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof";
 import {

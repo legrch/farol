@@ -8,7 +8,7 @@ import {
   CORE_RESOURCE_ENTRIES,
   declareCoreResources,
 } from "../../tooling/core-resources.mjs";
-import { verifyCoreResources } from "../../apps/desktop/bridge/core-resources.ts";
+import { verifyCoreResources } from "../../apps/desktop/resources/core.ts";
 
 const roots = [];
 afterEach(async () => {

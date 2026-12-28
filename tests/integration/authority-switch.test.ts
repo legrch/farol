@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { DesktopFactsBridge } from "../../apps/desktop/bridge/facts";
+import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
 import { createAuthorityCommands } from "../../apps/desktop/configuration/authority";
 import {
   ProductConfigurationService,

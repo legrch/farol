@@ -10,7 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { parseCoreArtifactDeclaration } from "../bridge/attested";
+import { parseCoreArtifactDeclaration } from "../resources/attested";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { DesktopEnvironment } from "./settings";
 

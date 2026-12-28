@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { BridgeError } from "../bridge/errors.ts";
-import type { ConnectionCheckBridge } from "../bridge/check.ts";
+import type { ConnectionCheckBridge } from "../bridge/computer/check.ts";
 import type { ComputerCheckPrepareRequest } from "../bridge/wire.ts";
 import type { ChatGptTaskObserver } from "../../../src/apps/desktop/chatgpt/route.ts";
 import type { ConnectionCheckSteps } from "../../../src/pkg/product-settings/evidence.ts";

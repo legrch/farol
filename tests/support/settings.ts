@@ -12,9 +12,9 @@ import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import {
   changeAuthority,
   type AuthorityReply,
-} from "../../apps/desktop/bridge/authority";
-import { recordedComputerId } from "../../apps/desktop/bridge/storage";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
+} from "../../apps/desktop/bridge/computer/authority";
+import { recordedComputerId } from "../../apps/desktop/bridge/release/storage";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
 import type {
   ComputerAuthorityChange,
   SettingsDocumentState,

@@ -2,11 +2,11 @@ import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { unlessAbandoned } from "../bridge/abandon.ts";
-import { AttestedCore } from "../bridge/attested.ts";
+import { AttestedCore } from "../resources/attested.ts";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
-} from "../bridge/artifact.ts";
+} from "../resources/artifact.ts";
 import type { Client } from "../bridge/client.ts";
 import { exitSeenMillis } from "../bridge/ending.ts";
 import { BridgeError } from "../bridge/errors.ts";
@@ -17,28 +17,28 @@ import {
 } from "../bridge/launch.ts";
 import type { BackendLifecycleObservation } from "../bridge/lifecycle.ts";
 import type { ClientEnd } from "../bridge/listeners.ts";
-import { SelfTestManager } from "../bridge/manager.ts";
-import { SelfTestObserver } from "../bridge/observer.ts";
-import type { SelfTestSelection } from "../bridge/diagnostic.ts";
-import { ConnectorHostBridge } from "../bridge/connector-host.ts";
-import { BrowserPump, type BrowserDriver } from "../bridge/browser.ts";
-import { ChatBridge } from "../bridge/chat.ts";
-import { ChatHistoryBridge } from "../bridge/history.ts";
+import { SelfTestManager } from "../bridge/selftest/manager.ts";
+import { SelfTestObserver } from "../bridge/selftest/observer.ts";
+import type { SelfTestSelection } from "../bridge/selftest/diagnostic.ts";
+import { ConnectorHostBridge } from "../bridge/computer/connector.ts";
+import { BrowserPump, type BrowserDriver } from "../bridge/chat/browser.ts";
+import { ChatBridge } from "../bridge/chat/chat.ts";
+import { ChatHistoryBridge } from "../bridge/chat/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
-import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
-import { TaskModelPolicyBridge } from "../bridge/policy.ts";
-import { CodexDiscoveryBridge } from "../bridge/discovery.ts";
-import { TaskRegistryBridge } from "../bridge/registry.ts";
-import { UpdateChannel } from "../bridge/channel.ts";
-import { OperationLedgerBridge } from "../bridge/operation.ts";
-import { PreparedTaskBridge } from "../bridge/prepared.ts";
-import { RetainedConversationBridge } from "../bridge/retained.ts";
+import { ReadonlyTaskBridge } from "../bridge/chat/readonly.ts";
+import { TaskModelPolicyBridge } from "../bridge/task/policy.ts";
+import { CodexDiscoveryBridge } from "../bridge/task/discovery.ts";
+import { TaskRegistryBridge } from "../bridge/task/registry.ts";
+import { UpdateChannel } from "../bridge/release/channel.ts";
+import { OperationLedgerBridge } from "../bridge/chat/operation.ts";
+import { PreparedTaskBridge } from "../bridge/chat/prepared.ts";
+import { RetainedConversationBridge } from "../bridge/chat/retained.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import { SettingsDocuments } from "../bridge/settings.ts";
-import { TunnelBridge } from "../bridge/tunnel.ts";
-import { ConnectionBridge } from "../bridge/connection.ts";
-import { LifetimeBridge } from "../bridge/lifetime.ts";
-import { DesktopFactsBridge } from "../bridge/facts.ts";
+import { SettingsDocuments } from "../bridge/computer/settings.ts";
+import { TunnelBridge } from "../bridge/computer/tunnel.ts";
+import { ConnectionBridge } from "../bridge/computer/connection.ts";
+import { LifetimeBridge } from "../bridge/computer/lifetime.ts";
+import { DesktopFactsBridge } from "../bridge/computer/facts.ts";
 import {
   type SupportExportRequest,
   type ChatReadonlyPrepare,
@@ -53,14 +53,14 @@ import {
 import {
   CORE_QUALIFICATION_BUDGET_MS,
   verifyCoreResources,
-} from "../bridge/core-resources.ts";
-import { bindShellSupportDeclaration } from "../bridge/support.ts";
-import { attestShellRuntime } from "../bridge/shell-runtime.ts";
-import type { QualificationObserver } from "../bridge/metrics.ts";
-import { encodeShellLaunch } from "../bridge/shell.ts";
+} from "../resources/core.ts";
+import { bindShellSupportDeclaration } from "../resources/support.ts";
+import { attestShellRuntime } from "../resources/runtime.ts";
+import type { QualificationObserver } from "../resources/metrics.ts";
+import { encodeShellLaunch } from "../bridge/computer/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
-import { ConnectionCheckBridge } from "../bridge/check.ts";
-import { exportSupport } from "../bridge/evidence.ts";
+import { ConnectionCheckBridge } from "../bridge/computer/check.ts";
+import { exportSupport } from "../bridge/computer/evidence.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
   confirmFreshDrained,

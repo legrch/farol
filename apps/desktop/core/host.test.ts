@@ -16,12 +16,12 @@ import {
 import {
   AttestedCore,
   type CoreArtifactDeclaration,
-} from "../bridge/attested.ts";
-import type { BrowserDriver } from "../bridge/browser.ts";
+} from "../resources/attested.ts";
+import type { BrowserDriver } from "../bridge/chat/browser.ts";
 import { nativeArguments } from "../bridge/launch.ts";
 import type { Client } from "../bridge/client.ts";
 import { BridgeError } from "../bridge/errors.ts";
-import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
+import { CORE_QUALIFICATION_BUDGET_MS } from "../resources/core.ts";
 import type { Json, Outcome } from "../bridge/wire.ts";
 import { defaultSettings } from "../configuration/rules";
 import {
@@ -71,11 +71,11 @@ vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawn: ports.spawn,
 }));
-vi.mock("../bridge/core-resources.ts", async (original) => ({
-  ...(await original<typeof import("../bridge/core-resources.ts")>()),
+vi.mock("../resources/core.ts", async (original) => ({
+  ...(await original<typeof import("../resources/core.ts")>()),
   verifyCoreResources: ports.resources,
 }));
-vi.mock("../bridge/shell-runtime.ts", () => ({
+vi.mock("../resources/runtime.ts", () => ({
   attestShellRuntime: ports.runtime,
 }));
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RetainedAnswer } from "../bridge/retained.ts";
+import type { RetainedAnswer } from "../bridge/chat/retained.ts";
 import type { ChatTaskFinish } from "../bridge/wire.ts";
 import { createRetainedConversation, type RetainedBridge } from "./retained.ts";
 

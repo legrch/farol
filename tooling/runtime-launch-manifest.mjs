@@ -268,7 +268,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.terminal-go",
-      "apps/desktop/bridge/recorder.ts",
+      "apps/desktop/bridge/chat/recorder.ts",
       "recordTerminal",
       "spawn",
       "executable",
@@ -277,7 +277,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.support-export-go",
-      "apps/desktop/bridge/evidence.ts",
+      "apps/desktop/bridge/computer/evidence.ts",
       "writeSupport",
       "spawn",
       "executable",
@@ -489,7 +489,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     {
       id: "user.git-hooks-python",
       classification: "optional-user-hook-runtime",
-      owner: "apps/desktop/bridge/support.ts",
+      owner: "apps/desktop/resources/support.ts",
       detail:
         "Optional user repository hooks may use CLT Python; not an app helper and not counted as eliminated.",
     },

@@ -11,7 +11,7 @@ import { readAccountFailure } from "../chat/commands";
 import { taskFacts } from "../chat/facts";
 import { readonlyReason, taskFailure, taskReason } from "../chat/prepared";
 import { projectReadConversation } from "../chat/projection";
-import type { ReadStart } from "../bridge/conversation";
+import type { ReadStart } from "../bridge/chat/conversation";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

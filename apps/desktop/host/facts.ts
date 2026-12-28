@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { DesktopFactsBridge, EntryKind } from "../bridge/facts";
+import type { DesktopFactsBridge, EntryKind } from "../bridge/computer/facts";
 import type {
   ComputerDesktopFactsRequest,
   ComputerDesktopResources,

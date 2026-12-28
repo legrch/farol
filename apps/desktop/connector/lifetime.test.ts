@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RequestNotSentError } from "../bridge/errors";
-import { LifetimeBridge } from "../bridge/lifetime";
+import { LifetimeBridge } from "../bridge/computer/lifetime";
 import { ComputerLifetime } from "./lifetime";
 
 function core() {

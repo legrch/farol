@@ -10,7 +10,7 @@ import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { ledgerBridge } from "../support/ledger";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { preparedBridge } from "../support/prepared";
-import { ReadConversationClient } from "../../apps/desktop/bridge/conversation";
+import { ReadConversationClient } from "../../apps/desktop/bridge/chat/conversation";
 import type { GoReadonlyConversation } from "../../apps/desktop/configuration/ports";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import { createCleanups } from "../../apps/desktop/host/cleanups";

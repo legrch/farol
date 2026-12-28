@@ -595,7 +595,7 @@ async function attest(selected) {
       "apps/desktop/renderer/window/configure.ts",
       "apps/desktop/renderer/computer/connection/clock.ts",
       "apps/desktop/chat/verification.ts",
-      "apps/desktop/bridge/readonly.ts",
+      "apps/desktop/bridge/chat/readonly.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -614,7 +614,7 @@ async function attest(selected) {
       "apps/desktop/configuration/folder.ts",
       "apps/desktop/core/host.ts",
       "apps/desktop/core/authority.ts",
-      "apps/desktop/bridge/settings.ts",
+      "apps/desktop/bridge/computer/settings.ts",
       "apps/desktop/configuration/product.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -705,7 +705,7 @@ async function attest(selected) {
       "apps/desktop/physical/chatgpt.ts",
       "src/apps/desktop/chatgpt/page.ts",
       "apps/desktop/chat/projection.ts",
-      "apps/desktop/bridge/conversation.ts",
+      "apps/desktop/bridge/chat/conversation.ts",
       ...(selected.chatTyped
         ? [
             // Type-only renderer/contract/ is erased, not a runtime input.
@@ -722,7 +722,7 @@ async function attest(selected) {
             "apps/desktop/chat/confirmation.ts",
             "apps/desktop/chat/observation.ts",
             "apps/desktop/chat/account.ts",
-            "apps/desktop/bridge/chat.ts",
+            "apps/desktop/bridge/chat/chat.ts",
           ]
         : []),
       ...(selected.chatHistoryReopen
@@ -734,7 +734,7 @@ async function attest(selected) {
             "apps/desktop/renderer/chat/history/read.ts",
             "src/pkg/ipc/history.ts",
             "apps/desktop/chat/history.ts",
-            "apps/desktop/bridge/history.ts",
+            "apps/desktop/bridge/chat/history.ts",
             "apps/desktop/core/host.ts",
             "apps/desktop/preload.ts",
           ]

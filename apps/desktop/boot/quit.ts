@@ -1,5 +1,5 @@
 import { app, session } from "electron";
-import { e2eDrainedExitObservation } from "../bridge/bootstrap";
+import { e2eDrainedExitObservation } from "../window/bootstrap";
 import type { ComputerConnectorRestart } from "../bridge/wire";
 import { startConnectorResume } from "../connector/launch";
 import { assembleQuit } from "../host/quit";

@@ -9,7 +9,7 @@ import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
 import { changesComputerAuthority, type AuthorityCommands } from "./authority";
 import type { OperationsStore } from "../operations/store";
-import { ReadConversationClient } from "../bridge/conversation";
+import { ReadConversationClient } from "../bridge/chat/conversation";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";

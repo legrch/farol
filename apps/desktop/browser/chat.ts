@@ -20,7 +20,7 @@ import {
   qualify,
   type QualifiedControlTranslation,
 } from "./control.ts";
-import type { BrowserDriver } from "../bridge/browser.ts";
+import type { BrowserDriver } from "../bridge/chat/browser.ts";
 import {
   validate,
   type BrowserLease,

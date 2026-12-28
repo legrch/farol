@@ -24,8 +24,8 @@ import type { Client } from "../../apps/desktop/bridge/client.ts";
 import type { ClientEnd } from "../../apps/desktop/bridge/listeners.ts";
 import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import { Decoder } from "../../apps/desktop/bridge/frame.ts";
-import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
+import { TaskRegistryBridge } from "../../apps/desktop/bridge/task/registry.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
 import type { Request } from "../../apps/desktop/bridge/wire.ts";
 import type { EngineState } from "../../src/pkg/ipc/runtime.ts";
 import {

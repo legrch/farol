@@ -9,7 +9,7 @@ import {
   declareShellSupport,
   SHELL_PLATFORM,
 } from "../../tooling/shell-support.mjs";
-import { parseShellSupportDeclaration } from "../../apps/desktop/bridge/support.ts";
+import { parseShellSupportDeclaration } from "../../apps/desktop/resources/support.ts";
 
 // Producer/consumer and source-input checks only. The copied source is not
 // compiled or executed; no native support, release or permission is issued.

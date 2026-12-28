@@ -2,7 +2,7 @@ import type {
   LedgerAnswer,
   OperationLedgerBridge,
   OperationRecord,
-} from "../bridge/operation.ts";
+} from "../bridge/chat/operation.ts";
 import { withinQuitDeadline } from "../quit/drain";
 
 // The ledger of one-shot ChatGPT operations is Go's: it decides them and writes

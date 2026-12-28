@@ -178,7 +178,7 @@ export const stores = {
     release: [`${desktop}/bridge/profile-storage.ts`],
     // The engine writes the profile; the desktop reads it.
     current: [
-      `${desktop}/bridge/storage.ts`,
+      `${desktop}/bridge/release/storage.ts`,
       "pkg/profile/open.go",
       "pkg/profile/marker.go",
       "pkg/profile/prepare.go",

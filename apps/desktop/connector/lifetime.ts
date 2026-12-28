@@ -1,4 +1,7 @@
-import { LifetimeFailure, type LifetimeBridge } from "../bridge/lifetime";
+import {
+  LifetimeFailure,
+  type LifetimeBridge,
+} from "../bridge/computer/lifetime";
 
 // A release the core never took is sent again, this often and this far apart.
 const releaseAttempts = 8;
