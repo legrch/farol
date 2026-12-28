@@ -7,15 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
-	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
-	nativeinput "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
-	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
-	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"reflect"
@@ -23,6 +14,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	nativeinput "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
+	"golang.org/x/sys/unix"
 )
 
 func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
@@ -75,7 +76,7 @@ func TestSlotBindingRealInputPublicationAndExpectedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := publisher.Publish(ctx, data)
-	if err != nil || result.Decision != store.SlotBindingConfirmed {
+	if err != nil || result.Decision != install.SlotBindingConfirmed {
 		t.Fatal("existing publisher", result, err)
 	}
 	var st unix.Stat_t

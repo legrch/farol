@@ -3,18 +3,9 @@ package client
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-// SelectedThread is one provider observation of the sealed selection.
-type SelectedThread struct {
-	Binding                                task.Binding
-	Reference                              task.Reference
-	Lifecycle                              task.Lifecycle
-	Text, Source, Snapshot, ResultEvidence string
-	Retained                               bool
-}
-
 type SelectedReader interface {
-	ReadSelected(ctx context.Context, includeResult bool) (*SelectedThread, error)
+	ReadSelected(ctx context.Context, includeResult bool) (*codex.SelectedThread, error)
 }

@@ -1,6 +1,6 @@
-// Package codex holds Task's rules about a local Codex executable: which files
-// may be looked at, what identifies one and which one is offered. A file that
-// cannot be proven is refused; nothing here runs one.
+// Package codex holds Task's facts and rules about the local Codex: which files
+// may be looked at, what identifies one, which one is offered and what is
+// observed of it. A file that cannot be proven is refused; nothing here runs one.
 package codex
 
 // MaximumBytes is the largest file that is read to be offered.

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -30,12 +29,12 @@ func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Evidence of nothing names its lists, never null.
-	tasks.looked.Evidence = &clientport.TurnEvidence{}
+	tasks.looked.Evidence = &task.TurnEvidence{}
 	if got := ask(); got != told+`true,"evidence":{"reportedCommands":[],"commandCount":0,"reportedPaths":[],"unnamedPathCount":0,"fileChangeCount":0,"failedFileChangeCount":0,"otherCount":0,"gaps":[]}}` {
 		t.Fatal(got)
 	}
-	tasks.looked.Evidence, tasks.looked.EvidenceState = &clientport.TurnEvidence{CommandCount: 2, ReportedPaths: []string{"src/\xffa.go"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 4,
-		ReportedCommands: []clientport.ReportedCommand{{HasExitCode: true}, {}}, Gaps: []clientport.EvidenceGap{clientport.GapHistory}}, handoffsvc.EvidenceRead
+	tasks.looked.Evidence, tasks.looked.EvidenceState = &task.TurnEvidence{CommandCount: 2, ReportedPaths: []string{"src/\xffa.go"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 4,
+		ReportedCommands: []task.ReportedCommand{{HasExitCode: true}, {}}, Gaps: []task.EvidenceGap{task.GapHistory}}, handoffsvc.EvidenceRead
 	if got := ask(); got != told+`true,"evidence":{"reportedCommands":[{"reportedExitCode":0},{}],"commandCount":2,"reportedPaths":[{"path":"src/�a.go"}],"unnamedPathCount":3,"fileChangeCount":2,`+
 		`"failedFileChangeCount":1,"otherCount":4,"gaps":[{"kind":"history_completeness"}]},"evidenceState":"read"}` {
 		t.Fatal(got)
@@ -49,10 +48,10 @@ func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
 }
 
 func TestTheFullestEvidenceFits(t *testing.T) {
-	full := &clientport.TurnEvidence{CommandCount: 70, ReportedPaths: []string{strings.Repeat("d/", 511) + "f", "src/a.go"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 1,
-		Gaps: []clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory, clientport.GapExitCodes, clientport.GapOtherItems, clientport.GapTruncated}}
+	full := &task.TurnEvidence{CommandCount: 70, ReportedPaths: []string{strings.Repeat("d/", 511) + "f", "src/a.go"}, UnnamedPathCount: 3, FileChangeCount: 2, FailedFileChangeCount: 1, OtherCount: 1,
+		Gaps: []task.EvidenceGap{task.GapChangedPaths, task.GapCommandLines, task.GapHistory, task.GapExitCodes, task.GapOtherItems, task.GapTruncated}}
 	for range 64 {
-		full.ReportedCommands = append(full.ReportedCommands, clientport.ReportedCommand{ReportedExitCode: 255, HasExitCode: true})
+		full.ReportedCommands = append(full.ReportedCommands, task.ReportedCommand{ReportedExitCode: 255, HasExitCode: true})
 	}
 	tasks := &scripted{looked: &handoffsvc.StatusResult{Row: handoffsvc.Row{TaskID: id24, Lifecycle: task.Completed}, Evidence: full, EvidenceState: handoffsvc.EvidenceRead}}
 	out := call(t, methods(tasks), "task.handoff.status", "", map[string]string{"taskId": id24}, nil)

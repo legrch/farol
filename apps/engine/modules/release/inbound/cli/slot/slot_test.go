@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
-	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
+	"golang.org/x/sys/unix"
 )
 
 // These tests carry over the behavior of the former boot implementation,
@@ -232,14 +233,14 @@ func TestInstalledSlotBindingRejectsCrossedBuildBeforeFDUse(t *testing.T) {
 }
 
 type answer struct {
-	result   store.SlotBindingResult
+	result   install.SlotBindingResult
 	err      error
 	bytes    []byte
 	deadline time.Time
 	publish  func()
 }
 
-func (a *answer) Publish(ctx context.Context, data []byte) (store.SlotBindingResult, error) {
+func (a *answer) Publish(ctx context.Context, data []byte) (install.SlotBindingResult, error) {
 	a.bytes = data
 	a.deadline, _ = ctx.Deadline()
 	if a.publish != nil {
@@ -269,17 +270,17 @@ func held(t *testing.T) int {
 func TestPublishMapsThePublicationDecision(t *testing.T) {
 	build := strings.Repeat("a", 64)
 	for name, c := range map[string]struct {
-		result store.SlotBindingResult
+		result install.SlotBindingResult
 		err    error
 		open   error
 		code   int
 	}{
-		"confirmed":    {result: store.SlotBindingResult{Decision: store.SlotBindingConfirmed, Code: "SLOT_BINDING_OK"}},
-		"other-code":   {result: store.SlotBindingResult{Decision: store.SlotBindingConfirmed, Code: "other"}, code: 70},
-		"refused":      {result: store.SlotBindingResult{Decision: store.SlotBindingRefused, Code: "slot_binding_mismatch"}, code: 70},
-		"unknown":      {result: store.SlotBindingResult{Decision: store.SlotBindingUnknown}, code: 75},
+		"confirmed":    {result: install.SlotBindingResult{Decision: install.SlotBindingConfirmed, Code: "SLOT_BINDING_OK"}},
+		"other-code":   {result: install.SlotBindingResult{Decision: install.SlotBindingConfirmed, Code: "other"}, code: 70},
+		"refused":      {result: install.SlotBindingResult{Decision: install.SlotBindingRefused, Code: "slot_binding_mismatch"}, code: 70},
+		"unknown":      {result: install.SlotBindingResult{Decision: install.SlotBindingUnknown}, code: 75},
 		"unclassified": {code: 75},
-		"error":        {result: store.SlotBindingResult{Decision: store.SlotBindingRefused}, err: errors.New("native"), code: 75},
+		"error":        {result: install.SlotBindingResult{Decision: install.SlotBindingRefused}, err: errors.New("native"), code: 75},
 		"unopened":     {open: errors.New("directory"), code: 70},
 	} {
 		t.Run(name, func(t *testing.T) {

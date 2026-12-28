@@ -4,13 +4,13 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type ReadQuery struct{ IncludeResult bool }
-type ReadResult struct{ Thread client.SelectedThread }
+type ReadResult struct{ Thread codex.SelectedThread }
 
 // Read opens the selection on first use and observes it through the original
 // reader. A nil Service is an unselected read.

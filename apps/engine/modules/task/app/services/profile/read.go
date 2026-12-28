@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,7 +24,7 @@ type slot struct {
 // ClaimCommand selects one published read. Origin is that of the source; only
 // this lifetime's own is claimed.
 type ClaimCommand struct {
-	Origin clientport.ProfileOrigin
+	Origin codex.ProfileOrigin
 	Source clientport.ProfileSource
 }
 

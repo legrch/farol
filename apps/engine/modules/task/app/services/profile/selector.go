@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -144,7 +145,7 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 // is that of the publication: composition reads it from the publication, never
 // from a request, and only this lifetime's own is selected over.
 type PublishedCommand struct {
-	Origin     client.ProfileOrigin
+	Origin     codex.ProfileOrigin
 	Source     client.ProfilePublication
 	Delivery   peer.Delivery
 	ChatHandle string

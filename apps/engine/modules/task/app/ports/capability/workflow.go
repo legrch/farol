@@ -36,36 +36,14 @@ type WorkflowOutputs interface {
 // per-plan admission, so it receives engines through a WorkflowEngines factory
 // and never imports the service that implements them.
 type WorkflowEngine interface {
-	Tick(context.Context, wf.Plan, wf.Budget, WorkflowMode) (WorkflowReport, error)
-	Cancel(context.Context, wf.Plan) (WorkflowReport, error)
-	Deliver(context.Context, wf.Plan) (WorkflowReport, error)
+	Tick(context.Context, wf.Plan, wf.Budget, wf.Mode) (wf.Report, error)
+	Cancel(context.Context, wf.Plan) (wf.Report, error)
+	Deliver(context.Context, wf.Plan) (wf.Report, error)
 }
 
 // WorkflowEngines builds an engine over the consumer-selected Task, composer
 // and admission ports.
 type WorkflowEngines func(WorkflowTasks, WorkflowComposer, WorkflowAdmission) (WorkflowEngine, error)
-
-type WorkflowReference struct{ SessionID, ThreadID, TurnID, InvocationID string }
-
-type WorkflowReceiptState string
-
-const (
-	WorkflowKnown   WorkflowReceiptState = "known"
-	WorkflowUnknown WorkflowReceiptState = "outcome_unknown"
-	WorkflowRefused WorkflowReceiptState = "refused"
-)
-
-// WorkflowRecord comes from the original Task operation, not a latest-task guess.
-// Found=false is allowed only after a known successful missing-operation query.
-type WorkflowRecord struct {
-	Found                       bool
-	TaskID, OperationID, Action string
-	State                       WorkflowReceiptState
-	Outcome                     wf.State
-	Reference                   WorkflowReference
-	Output                      string
-	CancelRequested             bool
-}
 
 type WorkflowSelection struct{ Provider, ProjectID, WorkspaceID, ModelAlias, Effort string }
 
@@ -80,17 +58,12 @@ type WorkflowLaunch struct {
 // a read-then-mutate comparison alone cannot guard a concurrent continuation.
 type WorkflowTarget struct {
 	TaskID, OperationID, ExpectedDispatchID string
-	Reference                               WorkflowReference
-}
-
-type WorkflowFollowup struct {
-	TaskID, OperationID, ExpectedDispatchID, Message string
-	Resume                                           bool
+	Reference                               task.Reference
 }
 
 type WorkflowResult struct {
 	TaskID, DispatchID string
-	Reference          WorkflowReference
+	Reference          task.Reference
 	Outcome            wf.State
 	Output             string
 	Retained           bool
@@ -101,54 +74,13 @@ type WorkflowResult struct {
 // Read never calls a provider. Observe may observe only the exact known running
 // operation through Task. Mutations retain Task's intention-before-effect fence.
 type WorkflowTasks interface {
-	Read(context.Context, string, string) (WorkflowRecord, error)
+	Read(context.Context, string, string) (wf.Record, error)
 	Resolve(context.Context, WorkflowSelection) (map[wf.Capability]bool, error)
-	Create(context.Context, WorkflowLaunch) (WorkflowRecord, error)
+	Create(context.Context, WorkflowLaunch) (wf.Record, error)
 	Observe(context.Context, string) (WorkflowResult, error)
-	Cancel(context.Context, WorkflowTarget) (WorkflowRecord, error)
-	Deliver(context.Context, WorkflowTarget) (WorkflowRecord, error)
-	Followup(context.Context, WorkflowFollowup) (WorkflowRecord, error)
-}
-
-type WorkflowMode uint8
-
-const (
-	// WorkflowReconnect is observation only. Missing children stay unknown, not eligible.
-	WorkflowReconnect WorkflowMode = iota
-	// WorkflowAdmitNew requires the caller's immutable plan and explicit runtime admission.
-	WorkflowAdmitNew
-)
-
-type WorkflowDeliveryState string
-
-const (
-	WorkflowDeliveryPending      WorkflowDeliveryState = "pending"
-	WorkflowDeliveryAcknowledged WorkflowDeliveryState = "acknowledged"
-	WorkflowDeliveryUnknown      WorkflowDeliveryState = "outcome_unknown"
-	WorkflowDeliveryRefused      WorkflowDeliveryState = "refused"
-)
-
-type WorkflowCancellationState string
-
-const (
-	WorkflowCancellationPending      WorkflowCancellationState = "not_requested"
-	WorkflowCancellationAcknowledged WorkflowCancellationState = "requested"
-	WorkflowCancellationUnknown      WorkflowCancellationState = "outcome_unknown"
-	WorkflowCancellationRefused      WorkflowCancellationState = "refused"
-)
-
-type WorkflowProgress struct {
-	StepID, TaskID, OperationID string
-	State                       wf.State
-	Accepted, CancelRequested   bool
-	Delivery                    WorkflowDeliveryState
-	Cancellation                WorkflowCancellationState
-}
-
-type WorkflowReport struct {
-	WorkflowID string
-	Steps      []WorkflowProgress
-	Started    []string
+	Cancel(context.Context, WorkflowTarget) (wf.Record, error)
+	Deliver(context.Context, WorkflowTarget) (wf.Record, error)
+	Followup(context.Context, wf.Followup) (wf.Record, error)
 }
 
 // WorkflowControls reads the control facades a lifetime retains as opaque values.
@@ -174,10 +106,10 @@ type WorkflowParents interface {
 
 // WorkflowRunner runs one finite round per call over retained plans.
 type WorkflowRunner interface {
-	Activate(context.Context, wf.Plan, wf.Budget) (WorkflowReport, error)
-	Reconnect(context.Context, string, wf.Budget) (WorkflowReport, error)
-	Cancel(context.Context, string) (WorkflowReport, error)
-	Deliver(context.Context, string) (WorkflowReport, error)
+	Activate(context.Context, wf.Plan, wf.Budget) (wf.Report, error)
+	Reconnect(context.Context, string, wf.Budget) (wf.Report, error)
+	Cancel(context.Context, string) (wf.Report, error)
+	Deliver(context.Context, string) (wf.Report, error)
 }
 
 // WorkflowRunners builds the runner of one captured workflow over the store it

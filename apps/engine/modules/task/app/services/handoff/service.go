@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -22,7 +23,7 @@ var ErrRevision = errors.New("TASK_REVISION_CHANGED")
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
-	Origin    clientport.ProfileOrigin
+	Origin    codexdomain.ProfileOrigin
 	Journal   repo.ProfileJournal
 	Lifetime  capability.HandoffLifetime
 	Grants    capability.HandoffGrants
@@ -34,7 +35,7 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil

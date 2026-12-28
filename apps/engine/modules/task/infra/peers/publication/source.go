@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
@@ -28,7 +28,7 @@ var _ capability.TaskPublicationSources = Sources{}
 
 // Source maps the owner's answer value for value. A failure and an answer that
 // contradicts itself are refusals, never an absent source.
-func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64) (*peer.TaskPublicationSource, *peer.TaskPublicationRead, error) {
+func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64) (*publication.Source, *publication.Read, error) {
 	if s.Owner == nil {
 		return nil, nil, task.ErrUnavailable
 	}
@@ -41,15 +41,15 @@ func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64) (
 	case result.Status != available || result.Source == nil:
 		return nil, nil, task.ErrUnavailable
 	}
-	var read *peer.TaskPublicationRead
+	var read *publication.Read
 	if result.Read != nil {
-		read = &peer.TaskPublicationRead{ThreadID: result.Read.ThreadID, TurnID: result.Read.TurnID}
+		read = &publication.Read{ThreadID: result.Read.ThreadID, TurnID: result.Read.TurnID}
 	}
 	return published(result.Source), read, nil
 }
 
-func published(x *sourcect.CodexSource) *peer.TaskPublicationSource {
-	out := &peer.TaskPublicationSource{
+func published(x *sourcect.CodexSource) *publication.Source {
+	out := &publication.Source{
 		ProjectID: x.ProjectID, WorkspaceID: x.WorkspaceID, Project: task.Root(x.Project), Writer: task.Root(x.Writer),
 		ModelAlias: x.ModelAlias, Model: x.Model, ConfigDigest: x.ConfigDigest,
 		ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256, SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome,
@@ -64,7 +64,7 @@ func published(x *sourcect.CodexSource) *peer.TaskPublicationSource {
 		out.Effort = *x.Effort
 	}
 	if x.Followup != nil {
-		followup := peer.TaskPublicationFollowup(*x.Followup)
+		followup := publication.Followup(*x.Followup)
 		out.Followup = &followup
 	}
 	return out

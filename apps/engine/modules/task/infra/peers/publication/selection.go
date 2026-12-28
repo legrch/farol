@@ -6,7 +6,7 @@ import (
 
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -19,7 +19,7 @@ import (
 // publication revisions are not its identity.
 type Selection struct {
 	Codex *codexclient.AuthoritySnapshot
-	Read  *peer.TaskPublicationRead
+	Read  *publication.Read
 }
 
 // Selected is the selection held in what a publication carries, empty without
@@ -44,25 +44,25 @@ func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval appr
 	return &Selection{Codex: codexclient.Published(joined), Read: read}, nil
 }
 
-func said(facts *sourcect.Facts) *peer.TaskPublicationFacts {
+func said(facts *sourcect.Facts) *publication.Facts {
 	if facts == nil {
 		return nil
 	}
-	return &peer.TaskPublicationFacts{Snapshot: facts.Settings, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
+	return &publication.Facts{Snapshot: facts.Settings, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
 }
 
-func controls(in *sourcect.Controls) *peer.TaskPublicationControls {
+func controls(in *sourcect.Controls) *publication.Controls {
 	if in == nil {
 		return nil
 	}
-	return &peer.TaskPublicationControls{ExecutableSHA256: in.ExecutableSHA256, Message: control(in.Message), Interrupt: control(in.Interrupt), MessageLacking: in.MessageLacking}
+	return &publication.Controls{ExecutableSHA256: in.ExecutableSHA256, Message: control(in.Message), Interrupt: control(in.Interrupt), MessageLacking: in.MessageLacking}
 }
 
-func control(in *sourcect.Control) *peer.TaskPublicationControl {
+func control(in *sourcect.Control) *publication.Control {
 	if in == nil {
 		return nil
 	}
-	out := peer.TaskPublicationControl(*in)
+	out := publication.Control(*in)
 	return &out
 }
 

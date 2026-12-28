@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 )
 
@@ -13,11 +12,11 @@ import (
 type FollowCommand struct {
 	Plan    wf.Plan
 	StepID  string
-	Request capability.WorkflowFollowup
+	Request wf.Followup
 }
 
 // FollowResult is the original Task evidence of the continuation operation.
-type FollowResult struct{ Record capability.WorkflowRecord }
+type FollowResult struct{ Record wf.Record }
 
 // Follow is explicit caller-selected continuation, never automatic crash resume.
 // The caller must retain this operation ID and obtain a fresh upstream selected
@@ -59,15 +58,15 @@ func (s *Service) Follow(ctx context.Context, req FollowCommand) (*FollowResult,
 		return &FollowResult{Record: prior}, wf.ErrWorkflowState
 	}
 	old, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
-	if err != nil || !validRecord(old, step.TaskID, step.OperationID, "create") || !old.Found || old.State != capability.WorkflowKnown || (old.Outcome != wf.Completed && old.Outcome != wf.Failed && old.Outcome != wf.Cancelled) {
+	if err != nil || !validRecord(old, step.TaskID, step.OperationID, "create") || !old.Found || old.State != wf.ReceiptKnown || (old.Outcome != wf.Completed && old.Outcome != wf.Failed && old.Outcome != wf.Cancelled) {
 		return nil, wf.ErrWorkflowState
 	}
 	delivered, err := s.tasks.Read(ctx, step.TaskID, step.DeliveryOperationID)
-	if err != nil || !validRecord(delivered, step.TaskID, step.DeliveryOperationID, "deliver") || !delivered.Found || delivered.State != capability.WorkflowKnown || delivered.Reference != old.Reference {
+	if err != nil || !validRecord(delivered, step.TaskID, step.DeliveryOperationID, "deliver") || !delivered.Found || delivered.State != wf.ReceiptKnown || delivered.Reference != old.Reference {
 		return nil, wf.ErrWorkflowState
 	}
 	called := false
-	var result capability.WorkflowRecord
+	var result wf.Record
 	err = s.admission.Do(ctx, p.Parent, step.TaskID, func() error {
 		if called {
 			return wf.ErrWorkflowState
@@ -92,7 +91,7 @@ type ReadFollowupQuery struct {
 }
 
 // ReadFollowupResult is the original Task evidence of that operation.
-type ReadFollowupResult struct{ Record capability.WorkflowRecord }
+type ReadFollowupResult struct{ Record wf.Record }
 
 // ReadFollowup returns only original evidence, without accepting a new message,
 // dispatching, restoring admission or silently validating changed content.

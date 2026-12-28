@@ -188,7 +188,7 @@ type ActivateCommand struct {
 	Budget wf.Budget
 }
 
-type ActivateResult struct{ Report capability.WorkflowReport }
+type ActivateResult struct{ Report wf.Report }
 
 // Activate runs one round over a plan of captured Tasks. A withdrawal during the
 // round is reported instead of the round's own answer.
@@ -212,7 +212,7 @@ type ReconnectCommand struct {
 	Budget     wf.Budget
 }
 
-type ReconnectResult struct{ Report capability.WorkflowReport }
+type ReconnectResult struct{ Report wf.Report }
 
 // Reconnect is observation only; stored plans and captured positive receipts
 // cannot restore a Task/Chat admission or issue another callback after restart.
@@ -229,7 +229,7 @@ func (w *Workflow) Reconnect(ctx context.Context, c ReconnectCommand) (*Reconnec
 
 type CancelCommand struct{ WorkflowID string }
 
-type CancelResult struct{ Report capability.WorkflowReport }
+type CancelResult struct{ Report wf.Report }
 
 func (w *Workflow) Cancel(ctx context.Context, c CancelCommand) (*CancelResult, error) {
 	if err := w.stored(ctx, c.WorkflowID); err != nil {
@@ -244,7 +244,7 @@ func (w *Workflow) Cancel(ctx context.Context, c CancelCommand) (*CancelResult, 
 
 type DeliverCommand struct{ WorkflowID string }
 
-type DeliverResult struct{ Report capability.WorkflowReport }
+type DeliverResult struct{ Report wf.Report }
 
 func (w *Workflow) Deliver(ctx context.Context, c DeliverCommand) (*DeliverResult, error) {
 	if err := w.stored(ctx, c.WorkflowID); err != nil {

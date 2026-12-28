@@ -5,11 +5,10 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *codexClient) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+func (c *codexClient) Evidence(_ context.Context, _ task.Binding, at task.Reference) (task.TurnEvidence, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asked = append(c.asked, at)
@@ -17,7 +16,7 @@ func (c *codexClient) Evidence(_ context.Context, _ task.Binding, at task.Refere
 		c.reading()
 	}
 	if c.reported == nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	return *c.reported, nil
 }
@@ -27,7 +26,7 @@ func (c *codexClient) Evidence(_ context.Context, _ task.Binding, at task.Refere
 func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.reported = &clientport.TurnEvidence{CommandCount: 2}
+	e.codex.reported = &task.TurnEvidence{CommandCount: 2}
 	asking := StatusQuery{Caller: allowed, TaskID: id, IncludeEvidence: true}
 	asked := func() *StatusResult {
 		t.Helper()
@@ -57,7 +56,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 		t.Fatal("an unread turn", s)
 	}
 	// What was read is told only under a grant that still holds.
-	e.codex.reported = &clientport.TurnEvidence{CommandCount: 2}
+	e.codex.reported = &task.TurnEvidence{CommandCount: 2}
 	e.codex.reading = func() { e.recheck = task.ErrIdentity }
 	if out, err := e.Status(context.Background(), asking); err == nil {
 		t.Fatal("told after the grant was withdrawn", out)

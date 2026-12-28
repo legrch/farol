@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
@@ -532,7 +533,7 @@ func TestSelectedPortCarriesEveryPublishedValue(t *testing.T) {
 			}
 			return published, nil
 		})).ReadSelected(context.Background(), include)
-		want := &client.SelectedThread{
+		want := &codex.SelectedThread{
 			Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
 				Project:    task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
 				Writer:     task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},

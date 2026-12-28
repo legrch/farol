@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
@@ -15,7 +16,7 @@ import (
 // These bounded boundary tests complement the real Task composition tests.
 // They prove no native provider, persistence or runtime admission behavior.
 type scripted struct {
-	records             map[string]capability.WorkflowRecord
+	records             map[string]wf.Record
 	missing             bool
 	resolves            map[string]bool
 	effects             []string
@@ -23,31 +24,31 @@ type scripted struct {
 	readErr, observeErr error
 }
 
-func (f *scripted) Read(_ context.Context, _, op string) (capability.WorkflowRecord, error) {
+func (f *scripted) Read(_ context.Context, _, op string) (wf.Record, error) {
 	if f.readErr != nil {
-		return capability.WorkflowRecord{}, f.readErr
+		return wf.Record{}, f.readErr
 	}
 	return f.records[op], nil
 }
 func (f *scripted) Resolve(_ context.Context, s capability.WorkflowSelection) (map[wf.Capability]bool, error) {
 	return map[wf.Capability]bool{wf.CapabilityCreate: f.resolves[s.ProjectID]}, nil
 }
-func (f *scripted) Create(_ context.Context, r capability.WorkflowLaunch) (capability.WorkflowRecord, error) {
+func (f *scripted) Create(_ context.Context, r capability.WorkflowLaunch) (wf.Record, error) {
 	f.effects = append(f.effects, r.OperationID)
-	out := capability.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: "create", State: capability.WorkflowKnown, Outcome: wf.Running, Reference: capability.WorkflowReference{ThreadID: r.TaskID, TurnID: r.OperationID}}
+	out := wf.Record{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: "create", State: wf.ReceiptKnown, Outcome: wf.Running, Reference: task.Reference{ThreadID: r.TaskID, TurnID: r.OperationID}}
 	f.records[r.OperationID] = out
 	return out, nil
 }
 func (f *scripted) Observe(context.Context, string) (capability.WorkflowResult, error) {
 	return f.observed, f.observeErr
 }
-func (f *scripted) Cancel(context.Context, capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (f *scripted) Cancel(context.Context, capability.WorkflowTarget) (wf.Record, error) {
 	panic("unexpected cancellation")
 }
-func (f *scripted) Deliver(context.Context, capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (f *scripted) Deliver(context.Context, capability.WorkflowTarget) (wf.Record, error) {
 	panic("unexpected delivery")
 }
-func (f *scripted) Followup(context.Context, capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
+func (f *scripted) Followup(context.Context, wf.Followup) (wf.Record, error) {
 	panic("unexpected followup")
 }
 
@@ -89,21 +90,21 @@ func serviceFor(t *testing.T, f *scripted, g guard) *Service {
 	return s
 }
 func TestUnavailableSelectedProviderCannotStarveLaterIndependentStep(t *testing.T) {
-	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"b": true}}
-	out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), smallPlan(), budget(1), capability.WorkflowAdmitNew)
+	f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"b": true}}
+	out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), smallPlan(), budget(1), wf.AdmitNew)
 	if err != nil || !reflect.DeepEqual(f.effects, []string{"create-b"}) || out.Steps[0].State != wf.Unavailable || out.Steps[1].State != wf.Running {
 		t.Fatalf("out=%+v effects=%v err=%v", out, f.effects, err)
 	}
 }
 func TestObservationOnlyMissingChildAndZeroOrClosedBudgetNeverDispatch(t *testing.T) {
-	for _, mode := range []capability.WorkflowMode{capability.WorkflowReconnect, capability.WorkflowAdmitNew} {
+	for _, mode := range []wf.Mode{wf.Reconnect, wf.AdmitNew} {
 		for _, b := range []wf.Budget{budget(0), {Slots: 2, ParentClosed: true, Available: budget(2).Available}, {Slots: 2, Paused: true, Available: budget(2).Available}} {
-			f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
+			f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}}
 			out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), smallPlan(), b, mode)
 			if err != nil || len(f.effects) != 0 {
 				t.Fatalf("out=%+v effects=%v err=%v", out, f.effects, err)
 			}
-			if mode == capability.WorkflowReconnect && out.Steps[0].State != wf.Unknown {
+			if mode == wf.Reconnect && out.Steps[0].State != wf.Unknown {
 				t.Fatal("missing restored child became ready")
 			}
 		}
@@ -111,8 +112,8 @@ func TestObservationOnlyMissingChildAndZeroOrClosedBudgetNeverDispatch(t *testin
 }
 func TestAdmissionRefusalOrRepeatedCallbackCannotProduceExtraEffects(t *testing.T) {
 	for _, g := range []guard{{deny: true}, {twice: true}} {
-		f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
-		out, err := tickOf(serviceFor(t, f, g), context.Background(), smallPlan(), budget(1), capability.WorkflowAdmitNew)
+		f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}}
+		out, err := tickOf(serviceFor(t, f, g), context.Background(), smallPlan(), budget(1), wf.AdmitNew)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,53 +126,53 @@ func TestAdmissionRefusalOrRepeatedCallbackCannotProduceExtraEffects(t *testing.
 	}
 }
 func TestUncertainForeignAndMalformedRecordsDoNotDispatchOrFeedSuccessors(t *testing.T) {
-	for _, r := range []capability.WorkflowRecord{
-		{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowUnknown},
-		{Found: true, TaskID: "other", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Output: "value", Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}},
-		{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Output: "value"},
+	for _, r := range []wf.Record{
+		{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: wf.ReceiptUnknown},
+		{Found: true, TaskID: "other", OperationID: "create-a", Action: "create", State: wf.ReceiptKnown, Outcome: wf.Completed, Output: "value", Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}},
+		{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: wf.ReceiptKnown, Outcome: wf.Completed, Output: "value"},
 	} {
-		f := &scripted{records: map[string]capability.WorkflowRecord{"create-a": r}, resolves: map[string]bool{"a": true, "b": true}}
+		f := &scripted{records: map[string]wf.Record{"create-a": r}, resolves: map[string]bool{"a": true, "b": true}}
 		p := smallPlan()
 		p.Steps[1].Dependencies = []string{"a"}
-		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(2), capability.WorkflowAdmitNew)
+		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(2), wf.AdmitNew)
 		if err != nil || len(f.effects) != 0 || out.Steps[0].State != wf.Unknown || out.Steps[0].Accepted {
 			t.Fatalf("out=%+v effects=%v err=%v", out, f.effects, err)
 		}
 	}
 }
 func TestResultMustMatchExactDispatchAndRetainedOperation(t *testing.T) {
-	r := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Running, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}}
+	r := wf.Record{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: wf.ReceiptKnown, Outcome: wf.Running, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}}
 	for _, response := range []capability.WorkflowResult{
 		{TaskID: "task-a", DispatchID: "old-epoch", Outcome: wf.Completed, Reference: r.Reference, Output: "value", Retained: true},
-		{TaskID: "task-a", DispatchID: "create-a", Outcome: wf.Completed, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "old-turn"}, Output: "value", Retained: true},
+		{TaskID: "task-a", DispatchID: "create-a", Outcome: wf.Completed, Reference: task.Reference{ThreadID: "thread", TurnID: "old-turn"}, Output: "value", Retained: true},
 		{TaskID: "task-a", DispatchID: "create-a", Outcome: wf.Completed, Reference: r.Reference, Output: "value", Retained: true},
 	} {
-		f := &scripted{records: map[string]capability.WorkflowRecord{"create-a": r}, resolves: map[string]bool{"b": true}, observed: response}
+		f := &scripted{records: map[string]wf.Record{"create-a": r}, resolves: map[string]bool{"b": true}, observed: response}
 		p := smallPlan()
 		p.Steps[1].Dependencies = []string{"a"}
-		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(2), capability.WorkflowAdmitNew)
+		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(2), wf.AdmitNew)
 		if err != nil || len(f.effects) != 0 || out.Steps[0].State != wf.Unknown {
 			t.Fatalf("wrong result accepted %+v %v", out, err)
 		}
 	}
 }
 func TestBoundaryReadFailuresRemainUnknownAndContextCancellationStopsEffects(t *testing.T) {
-	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}, readErr: errors.New("private diagnostics")}
-	out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), smallPlan(), budget(12), capability.WorkflowAdmitNew)
-	if err != nil || len(f.effects) != 0 || out.Steps[0].State != wf.Unknown || out.Steps[0].Delivery != capability.WorkflowDeliveryUnknown {
+	f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}, readErr: errors.New("private diagnostics")}
+	out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), smallPlan(), budget(12), wf.AdmitNew)
+	if err != nil || len(f.effects) != 0 || out.Steps[0].State != wf.Unknown || out.Steps[0].Delivery != wf.DeliveryUnknown {
 		t.Fatalf("read failure %+v %v", out, err)
 	}
 	c, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := tickOf(serviceFor(t, f, guard{}), c, smallPlan(), budget(12), capability.WorkflowAdmitNew); !errors.Is(err, context.Canceled) {
+	if _, err := tickOf(serviceFor(t, f, guard{}), c, smallPlan(), budget(12), wf.AdmitNew); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
-func tickOf(s *Service, ctx context.Context, p wf.Plan, b wf.Budget, mode capability.WorkflowMode) (capability.WorkflowReport, error) {
+func tickOf(s *Service, ctx context.Context, p wf.Plan, b wf.Budget, mode wf.Mode) (wf.Report, error) {
 	out, err := s.Tick(ctx, TickCommand{Plan: p, Budget: b, Mode: mode})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
@@ -181,7 +182,7 @@ type mutateAtRead struct {
 	change func()
 }
 
-func (f *mutateAtRead) Read(ctx context.Context, taskID, op string) (capability.WorkflowRecord, error) {
+func (f *mutateAtRead) Read(ctx context.Context, taskID, op string) (wf.Record, error) {
 	if f.change != nil {
 		change := f.change
 		f.change = nil
@@ -202,7 +203,7 @@ func (mutateComposer) Compose(ctx context.Context, step wf.Step, deps map[string
 func TestCaptureCallerPlanAndBudgetBeforeFirstPortCall(t *testing.T) {
 	p := smallPlan()
 	b := budget(2)
-	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
+	f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}}
 	ports := &mutateAtRead{scripted: f, change: func() {
 		p.Steps[1].ID = "changed"
 		p.Steps[1].OperationID = "changed-create"
@@ -213,7 +214,7 @@ func TestCaptureCallerPlanAndBudgetBeforeFirstPortCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickOf(s, context.Background(), p, b, capability.WorkflowAdmitNew)
+	out, err := tickOf(s, context.Background(), p, b, wf.AdmitNew)
 	if err != nil || !reflect.DeepEqual(f.effects, []string{"create-a", "create-b"}) || out.Steps[1].StepID != "b" || out.Steps[1].OperationID != "create-b" {
 		t.Fatalf("caller mutation crossed captured boundary: report=%+v effects=%v err=%v", out, f.effects, err)
 	}
@@ -222,19 +223,19 @@ func TestCaptureCallerPlanAndBudgetBeforeFirstPortCall(t *testing.T) {
 func TestComposerCannotMutateCapturedRequiredCapabilities(t *testing.T) {
 	p := smallPlan()
 	p.Steps[0].Required = []wf.Capability{wf.CapabilityCreate}
-	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
+	f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}}
 	s, err := New(f, mutateComposer{}, guard{}, documents{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickOf(s, context.Background(), p, budget(1), capability.WorkflowAdmitNew)
+	out, err := tickOf(s, context.Background(), p, budget(1), wf.AdmitNew)
 	if err != nil || !reflect.DeepEqual(f.effects, []string{"create-a"}) || p.Steps[0].Required[0] != wf.CapabilityCreate {
 		t.Fatalf("composer mutation altered policy/caller: report=%+v effects=%v required=%v err=%v", out, f.effects, p.Steps[0].Required, err)
 	}
 }
 
 func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
-	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
+	f := &scripted{records: map[string]wf.Record{}, resolves: map[string]bool{"a": true, "b": true}}
 	if _, err := New(nil, inputs{}, guard{}, documents{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil tasks: %v", err)
 	}
@@ -254,7 +255,7 @@ func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := engine.Tick(context.Background(), smallPlan(), budget(1), capability.WorkflowAdmitNew)
+	report, err := engine.Tick(context.Background(), smallPlan(), budget(1), wf.AdmitNew)
 	if err != nil || report.WorkflowID != "plan" || len(report.Started) != 1 || len(f.effects) != 1 {
 		t.Fatalf("engine tick: %+v, %v, effects=%v", report, err, f.effects)
 	}
@@ -265,13 +266,13 @@ func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
 		t.Fatalf("engine deliver: %+v, %v", report, err)
 	}
 	// A refused plan yields the zero report with the original classified error.
-	if report, err = engine.Tick(context.Background(), wf.Plan{}, budget(1), capability.WorkflowAdmitNew); !errors.Is(err, wf.ErrWorkflowInvalid) || report.WorkflowID != "" {
+	if report, err = engine.Tick(context.Background(), wf.Plan{}, budget(1), wf.AdmitNew); !errors.Is(err, wf.ErrWorkflowInvalid) || report.WorkflowID != "" {
 		t.Fatalf("engine invalid plan: %+v, %v", report, err)
 	}
 	// Cancellation after the round keeps the report beside the context error.
 	c, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err = engine.Tick(c, smallPlan(), budget(1), capability.WorkflowAdmitNew); !errors.Is(err, context.Canceled) {
+	if _, err = engine.Tick(c, smallPlan(), budget(1), wf.AdmitNew); !errors.Is(err, context.Canceled) {
 		t.Fatalf("engine cancelled: %v", err)
 	}
 }
@@ -287,11 +288,11 @@ func TestCompletedJSONOutputIsAcceptedOnlyAsOneDocument(t *testing.T) {
 		{``, wf.InvalidOutput}, {`{`, wf.InvalidOutput}, {`{} {}`, wf.InvalidOutput}, {`plain`, wf.InvalidOutput},
 		{"\"\xff\"", wf.InvalidOutput},
 	} {
-		record := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Output: tc.output, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}}
-		f := &scripted{records: map[string]capability.WorkflowRecord{"create-a": record}, resolves: map[string]bool{}}
+		record := wf.Record{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: wf.ReceiptKnown, Outcome: wf.Completed, Output: tc.output, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}}
+		f := &scripted{records: map[string]wf.Record{"create-a": record}, resolves: map[string]bool{}}
 		p := smallPlan()
 		p.Steps[0].Output.Kind = wf.OutputJSON
-		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(0), capability.WorkflowReconnect)
+		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(0), wf.Reconnect)
 		if err != nil || out.Steps[0].State != tc.want || out.Steps[0].Accepted != (tc.want == wf.Completed) {
 			t.Errorf("%q: %+v %v", tc.output, out.Steps[0], err)
 		}

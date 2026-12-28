@@ -11,6 +11,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
@@ -88,12 +89,12 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 // grants stop. Whoever adds one changes this test on purpose.
 func TestPublishedCompositionOffersNoStop(t *testing.T) {
 	x := authoritySnapshot().Selection
-	published := Published(&peer.TaskPublication{Binding: x.Binding, ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256,
+	published := Published(&publication.Publication{Binding: x.Binding, ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256,
 		SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome, Protocol: x.Protocol, SchemaSHA256: x.SchemaSHA256,
 		Sandbox: x.Sandbox, ApprovalPolicy: x.ApprovalPolicy, GrantedAt: x.GrantedAt, ExpiresAt: x.ExpiresAt,
 		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1, Access: "write",
 		VerifiedWorkspaceID: x.Binding.WorkspaceID, VerifiedComputerGeneration: 1,
-		Followup: &peer.TaskPublicationFollowup{Kind: FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: authorityFollowup(x).Witness.SchemaSHA256}})
+		Followup: &publication.Followup{Kind: FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: authorityFollowup(x).Witness.SchemaSHA256}})
 	snapshot := published.WithRoute(x.Binding.HostID, x.ScratchRoot).WithScratchIdentity(7, 4)
 	if err := snapshot.check(); err != nil {
 		t.Fatal("publication is not one a lifetime accepts", err)

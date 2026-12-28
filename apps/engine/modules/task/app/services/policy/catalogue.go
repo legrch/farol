@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 const MaxCatalogueBytes = 1 << 20
@@ -27,7 +28,7 @@ type DescribeQuery struct {
 
 type DescribeResult struct {
 	Harness     string
-	Catalogue   client.TaskRuntimeCatalogue
+	Catalogue   codex.RuntimeCatalogue
 	ConfigError *string
 	Configured  []ConfiguredModel
 }
@@ -97,7 +98,7 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	}
 	out.ConfigError = nil
 	// The first runtime observation wins, including hidden entries.
-	actual := make(map[string]client.TaskRuntimeModel, len(out.Catalogue.Models))
+	actual := make(map[string]codex.RuntimeModel, len(out.Catalogue.Models))
 	for _, model := range out.Catalogue.Models {
 		if _, exists := actual[model.Model]; !exists {
 			actual[model.Model] = model
@@ -126,7 +127,7 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	return out, nil
 }
 
-func validCatalogue(c client.TaskRuntimeCatalogue) bool {
+func validCatalogue(c codex.RuntimeCatalogue) bool {
 	switch c.Status {
 	case "unavailable":
 		return catalogueText(c.Code, 1, 120) && c.Source == "" && c.Scope == "" && c.ObservedAt == 0 && len(c.Models) == 0
@@ -171,10 +172,10 @@ func cloneString(s *string) *string {
 	value := strings.Clone(*s)
 	return &value
 }
-func cloneCatalogue(c client.TaskRuntimeCatalogue) client.TaskRuntimeCatalogue {
-	out := client.TaskRuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]client.TaskRuntimeModel, 0, len(c.Models))}
+func cloneCatalogue(c codex.RuntimeCatalogue) codex.RuntimeCatalogue {
+	out := codex.RuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]codex.RuntimeModel, 0, len(c.Models))}
 	for _, m := range c.Models {
-		model := client.TaskRuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
+		model := codex.RuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
 		for _, effort := range m.SupportedEfforts {
 			model.SupportedEfforts = append(model.SupportedEfforts, strings.Clone(effort))
 		}

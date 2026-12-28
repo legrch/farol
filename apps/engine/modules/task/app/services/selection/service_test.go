@@ -12,12 +12,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type readerFunc func(context.Context, bool) (*client.SelectedThread, error)
+type readerFunc func(context.Context, bool) (*codex.SelectedThread, error)
 
-func (f readerFunc) ReadSelected(ctx context.Context, include bool) (*client.SelectedThread, error) {
+func (f readerFunc) ReadSelected(ctx context.Context, include bool) (*codex.SelectedThread, error) {
 	return f(ctx, include)
 }
 
@@ -97,8 +98,8 @@ type fixture struct {
 	unblock   sync.Once
 }
 
-func observed(_ context.Context, include bool) (*client.SelectedThread, error) {
-	thread := &client.SelectedThread{Lifecycle: task.Completed, Source: "stored"}
+func observed(_ context.Context, include bool) (*codex.SelectedThread, error) {
+	thread := &codex.SelectedThread{Lifecycle: task.Completed, Source: "stored"}
 	if include {
 		thread.Text = "retained"
 	}

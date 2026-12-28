@@ -43,13 +43,13 @@ import (
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/inbound/peers/image"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -258,7 +258,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			}
 			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
 			return handoffsvc.Dependencies{
-				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+				Origin:  codex.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
 				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})

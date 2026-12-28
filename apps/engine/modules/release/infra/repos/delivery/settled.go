@@ -17,11 +17,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
@@ -239,7 +239,7 @@ func (r *Repo) Allocate(ctx context.Context, root string, op release.Operation, 
 		return nil, errChanged
 	}
 	result, err := publisher.Publish(ctx, data)
-	if err != nil || result.Decision != store.SlotBindingConfirmed || !same() {
+	if err != nil || result.Decision != install.SlotBindingConfirmed || !same() {
 		return nil, errChanged
 	}
 	return &created.Identity, nil

@@ -16,13 +16,13 @@ import (
 
 func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, capability.WorkflowAdmitNew)
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
+	f.tick(1, wf.AdmitNew)
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
 	if _, err := followOf(f.workflow, testContext, f.plan, "a", request); !errors.Is(err, wf.ErrWorkflowState) {
 		t.Fatalf("running followup permitted: %v", err)
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, capability.WorkflowReconnect)
+	f.tick(1, wf.Reconnect)
 	if _, err := followOf(f.workflow, testContext, f.plan, "a", request); !errors.Is(err, wf.ErrWorkflowState) {
 		t.Fatalf("undelivered original followup permitted: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *te
 	}
 	f.selectFollowup("task-a", "continue-a", 2)
 	r, err := followOf(f.workflow, testContext, f.plan, "a", request)
-	if err != nil || r.State != capability.WorkflowKnown || r.Action != "continue" || r.OperationID != "continue-a" {
+	if err != nil || r.State != wf.ReceiptKnown || r.Action != "continue" || r.OperationID != "continue-a" {
 		t.Fatalf("explicit followup: %+v %v", r, err)
 	}
 	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Intent.Expected != (task.Reference{ThreadID: "provider-task-a", TurnID: "create-a"}) || f.provider.dispatches[1].Intent.Admission.TaskEpoch != 2 {
@@ -66,17 +66,17 @@ func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *te
 
 func TestCompositionUnknownFollowupReadsOriginalAndNeverRepeatsEffect(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, capability.WorkflowReconnect)
+	f.tick(1, wf.Reconnect)
 	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
 		t.Fatal(err)
 	}
 	f.selectFollowup("task-a", "continue-a", 2)
 	f.provider.lostDispatchACK["task-a"] = true
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "explicit continuation"}
 	r, err := followOf(f.workflow, testContext, f.plan, "a", request)
-	if err != nil || r.State != capability.WorkflowUnknown {
+	if err != nil || r.State != wf.ReceiptUnknown {
 		t.Fatalf("unknown followup: %+v %v", r, err)
 	}
 	// Rebuild the workflow service; selected Task routes remain the original
@@ -88,11 +88,11 @@ func TestCompositionUnknownFollowupReadsOriginalAndNeverRepeatsEffect(t *testing
 	for _, message := range []string{request.Message, "changed message"} {
 		request.Message = message
 		prior, err := followOf(f.workflow, testContext, f.plan, "a", request)
-		if !errors.Is(err, wf.ErrWorkflowState) || prior.State != capability.WorkflowUnknown {
+		if !errors.Is(err, wf.ErrWorkflowState) || prior.State != wf.ReceiptUnknown {
 			t.Fatalf("unknown effect repeated or changed: %+v %v", prior, err)
 		}
 		retained, err := readFollowupOf(f.workflow, testContext, f.plan, "a", "continue-a", false)
-		if err != nil || retained.State != capability.WorkflowUnknown {
+		if err != nil || retained.State != wf.ReceiptUnknown {
 			t.Fatalf("unknown retained query: %+v %v", retained, err)
 		}
 	}
@@ -103,14 +103,14 @@ func TestCompositionUnknownFollowupReadsOriginalAndNeverRepeatsEffect(t *testing
 
 func TestCompositionOldDeliveryTargetRefusesCompletedExternalFollowup(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, capability.WorkflowReconnect)
+	f.tick(1, wf.Reconnect)
 	// A different authorized caller can change the Task outside this workflow.
 	// It uses the actual same Owner with a new selected epoch, without delivering
 	// the workflow's original result. This is why adapter exact guards are needed.
 	f.selectFollowup("task-a", "external-followup", 2)
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "external-followup", ExpectedDispatchID: "create-a", Message: "external continuation"}
+	request := wf.Followup{TaskID: "task-a", OperationID: "external-followup", ExpectedDispatchID: "create-a", Message: "external continuation"}
 	if _, err := f.tasks.Followup(testContext, request); err != nil {
 		t.Fatal(err)
 	}
@@ -136,39 +136,39 @@ func TestCompositionOldDeliveryTargetRefusesCompletedExternalFollowup(t *testing
 
 func TestCompositionFailedResultDeliveryAllowsExplicitSupportedFollowup(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Failed, "")
-	report := f.tick(1, capability.WorkflowReconnect)
+	report := f.tick(1, wf.Reconnect)
 	if progress(t, report, "a").Accepted {
 		t.Fatal("failed output accepted for dependency")
 	}
 	delivered, err := deliverOf(f.workflow, testContext, f.plan)
-	if err != nil || progress(t, delivered, "a").Delivery != capability.WorkflowDeliveryAcknowledged {
+	if err != nil || progress(t, delivered, "a").Delivery != wf.DeliveryAcknowledged {
 		t.Fatalf("failure delivery: %+v %v", delivered, err)
 	}
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-failed-a", ExpectedDispatchID: "create-a", Message: "synthetic recovery"}
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-failed-a", ExpectedDispatchID: "create-a", Message: "synthetic recovery"}
 	f.selectFollowup("task-a", request.OperationID, 2)
 	r, err := followOf(f.workflow, testContext, f.plan, "a", request)
-	if err != nil || r.State != capability.WorkflowKnown || r.Outcome != wf.Running || len(f.provider.dispatches) != 2 {
+	if err != nil || r.State != wf.ReceiptKnown || r.Outcome != wf.Running || len(f.provider.dispatches) != 2 {
 		t.Fatalf("known failed follow-up: %+v %v", r, err)
 	}
 }
 
 func TestCompositionExplicitClaudeResumePreservesSessionAndNewInvocation(t *testing.T) {
 	f := newCompositionFor(t, fixturePlan("a"), task.Claude)
-	f.tick(1, capability.WorkflowAdmitNew)
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "resume-a", ExpectedDispatchID: "create-a", Message: "synthetic resume", Resume: true}
+	f.tick(1, wf.AdmitNew)
+	request := wf.Followup{TaskID: "task-a", OperationID: "resume-a", ExpectedDispatchID: "create-a", Message: "synthetic resume", Resume: true}
 	if _, err := followOf(f.workflow, testContext, f.plan, "a", request); err == nil {
 		t.Fatal("active Claude invocation resumed")
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, capability.WorkflowReconnect)
+	f.tick(1, wf.Reconnect)
 	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
 		t.Fatal(err)
 	}
 	f.selectFollowup("task-a", request.OperationID, 2)
 	r, err := followOf(f.workflow, testContext, f.plan, "a", request)
-	if err != nil || r.State != capability.WorkflowKnown || r.Reference.SessionID != "provider-task-a" || r.Reference.InvocationID != "resume-a" || r.Reference.ThreadID != "" || r.Reference.TurnID != "" {
+	if err != nil || r.State != wf.ReceiptKnown || r.Reference.SessionID != "provider-task-a" || r.Reference.InvocationID != "resume-a" || r.Reference.ThreadID != "" || r.Reference.TurnID != "" {
 		t.Fatalf("wrong resumed identity: %+v %v", r, err)
 	}
 	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Intent.Action != task.Resume || f.provider.dispatches[1].Intent.Expected.InvocationID != "create-a" {
@@ -182,7 +182,7 @@ func TestCompositionExplicitClaudeResumePreservesSessionAndNewInvocation(t *test
 
 func TestFollowOperationsReturnNoResultForInvalidPlanStepOrOperation(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	request := capability.WorkflowFollowup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "again"}
+	request := wf.Followup{TaskID: "task-a", OperationID: "continue-a", ExpectedDispatchID: "create-a", Message: "again"}
 	if out, err := f.workflow.Follow(testContext, app.FollowCommand{StepID: "a", Request: request}); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatalf("Follow invalid plan: %+v, %v", out, err)
 	}

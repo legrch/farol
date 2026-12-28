@@ -3,30 +3,31 @@ package slot
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 )
 
 type publisher struct {
 	calls    int
-	decision store.SlotBindingDecision
+	decision install.SlotBindingDecision
 	err      error
 }
 
-func (p *publisher) Publish(_ context.Context, b []byte) (store.SlotBindingResult, error) {
+func (p *publisher) Publish(_ context.Context, b []byte) (install.SlotBindingResult, error) {
 	p.calls++
 	b[0] = 'x'
-	return store.SlotBindingResult{Decision: p.decision}, p.err
+	return install.SlotBindingResult{Decision: p.decision}, p.err
 }
 func TestServiceBoundary(t *testing.T) {
 	for _, kind := range []string{"nil", "oversized", "cancelled", "confirmed", "refused", "unknown", "invalid", "error"} {
 		t.Run(kind, func(t *testing.T) {
-			p := &publisher{decision: store.SlotBindingConfirmed}
+			p := &publisher{decision: install.SlotBindingConfirmed}
 			s := New(p)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			data := []byte("fixture")
-			want := store.SlotBindingRefused
+			want := install.SlotBindingRefused
 			calls := 0
 			switch kind {
 			case "nil":
@@ -36,22 +37,22 @@ func TestServiceBoundary(t *testing.T) {
 			case "cancelled":
 				cancel()
 			case "confirmed":
-				want = store.SlotBindingConfirmed
+				want = install.SlotBindingConfirmed
 				calls = 1
 			case "refused":
-				p.decision = store.SlotBindingRefused
+				p.decision = install.SlotBindingRefused
 				calls = 1
 			case "unknown":
-				p.decision = store.SlotBindingUnknown
-				want = store.SlotBindingUnknown
+				p.decision = install.SlotBindingUnknown
+				want = install.SlotBindingUnknown
 				calls = 1
 			case "invalid":
 				p.decision = 0
-				want = store.SlotBindingUnknown
+				want = install.SlotBindingUnknown
 				calls = 1
 			case "error":
 				p.err = errors.New("lost response")
-				want = store.SlotBindingUnknown
+				want = install.SlotBindingUnknown
 				calls = 1
 			}
 			original := append([]byte(nil), data...)

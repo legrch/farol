@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
@@ -123,12 +124,12 @@ func SelectedPort(reader thread.Reader) clientport.SelectedReader {
 	return selectedPort{reader}
 }
 
-func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*clientport.SelectedThread, error) {
+func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*codex.SelectedThread, error) {
 	out, err := p.reader.Read(ctx, thread.Request{IncludeResult: includeResult})
 	if err != nil || out == nil {
 		return nil, err
 	}
-	return &clientport.SelectedThread{
+	return &codex.SelectedThread{
 		Binding: selectedBinding(out.Selection.Binding), Reference: selectedReference(out.Selection.Reference),
 		Lifecycle: task.Lifecycle(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot,
 		Retained: out.Retained, ResultEvidence: out.ResultEvidence,

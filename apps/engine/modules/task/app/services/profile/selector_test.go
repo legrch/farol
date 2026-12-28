@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -400,7 +401,7 @@ func (p *publishedFixture) Follow(ctx context.Context, available func(context.Co
 }
 
 // ownOrigin names the profile, backend and owner of the fixture's lifetime.
-var ownOrigin = client.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
+var ownOrigin = codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
 
 func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T) {
 	f := newSelectorFixture(t)
@@ -420,7 +421,7 @@ func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T)
 	// A command built for another lifetime is not this one's, whoever built it.
 	foreign := command
 	source.follows = 0
-	for _, origin := range []client.ProfileOrigin{
+	for _, origin := range []codex.ProfileOrigin{
 		{},
 		{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"},
 		{ProfileID: "profile", BackendGeneration: "restarted", OwnerID: "owner"},

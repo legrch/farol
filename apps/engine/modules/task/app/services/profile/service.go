@@ -11,6 +11,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -83,8 +84,8 @@ func New(d Dependencies) *Service {
 }
 
 // own reports that a publication of this origin belongs to this lifetime.
-func (s *Service) own(origin clientport.ProfileOrigin) bool {
-	return origin != (clientport.ProfileOrigin{}) && origin == clientport.ProfileOrigin{ProfileID: s.d.ProfileID, BackendGeneration: s.d.BackendGeneration, OwnerID: s.d.OwnerID}
+func (s *Service) own(origin codex.ProfileOrigin) bool {
+	return origin != (codex.ProfileOrigin{}) && origin == codex.ProfileOrigin{ProfileID: s.d.ProfileID, BackendGeneration: s.d.BackendGeneration, OwnerID: s.d.OwnerID}
 }
 
 type AvailableQuery struct{}

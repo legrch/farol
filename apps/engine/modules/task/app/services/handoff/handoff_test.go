@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -69,7 +70,7 @@ type codex struct {
 	began func()
 	// reported is what an ended turn says it did, nil when it cannot be read, and
 	// asked has the turns that were asked for it. reading runs during such a read.
-	reported *clientport.TurnEvidence
+	reported *task.TurnEvidence
 	asked    []task.Reference
 	reading  func()
 }
@@ -391,7 +392,7 @@ func build(route repo.SelectedJournal, over clientport.ProfileClient, authority 
 func grant() capability.HandoffGrant {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
 	return capability.HandoffGrant{
-		Origin:    clientport.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
+		Origin:    codexdomain.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 		Selection: selection{binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}},
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Unix(2000, 0), See: true, Control: true,
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},

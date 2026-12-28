@@ -1,24 +1,8 @@
 package client
 
-// TaskRuntimeCatalogue is an observation, never policy or execution authority.
-// Status is ready or unavailable; only fields belonging to that state are set.
-type TaskRuntimeCatalogue struct {
-	Status     string
-	Source     string
-	Scope      string
-	ObservedAt int64
-	Models     []TaskRuntimeModel
-	Code       string
-}
-
-type TaskRuntimeModel struct {
-	ID               string
-	Model            string
-	DisplayName      string
-	Hidden           bool
-	SupportedEfforts []string
-	DefaultEffort    *string
-}
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+)
 
 // TaskModelCatalogueDecoder rejects unknown/duplicate keys, malformed Unicode,
 // null/missing required fields and trailing values. Catalogue input is limited
@@ -28,6 +12,6 @@ type TaskRuntimeModel struct {
 // concurrency safe, retain no input, and return caller-owned values. Trusted
 // composition supplies non-panicking adapters, never typed nils.
 type TaskModelCatalogueDecoder interface {
-	DecodeCatalogue([]byte) (TaskRuntimeCatalogue, error)
+	DecodeCatalogue([]byte) (codex.RuntimeCatalogue, error)
 	ModelOrder(configJSON []byte, harness string) ([]string, error)
 }

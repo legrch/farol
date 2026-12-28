@@ -83,7 +83,7 @@ Provider terminal evidence and parent delivery acknowledgement remain separate.
 
 `Evidence` reads what the same stored items show of the work of one exact ended
 turn, under the checks of Observe; a running turn is refused. The result is the
-port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
+domain's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
 items, the names of changed files, counts of command, file change, failed file
 change and other items, and a list of gaps. [The handoff status](../../handoff.md)
 is its one caller; it is composed only where a launch carries the see right, and

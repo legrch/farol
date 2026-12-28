@@ -249,15 +249,15 @@ func TestRuntimeRealTaskActivationReconnectAndIndependentParentDelivery(t *testi
 	}
 	f.provider.terminal = true
 	r, err = f.runtime.Reconnect(runtimeCtx, p.ID, runtimeBudget(1))
-	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != capability.WorkflowDeliveryPending || f.delivery.calls != 0 {
+	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != wf.DeliveryPending || f.delivery.calls != 0 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != wf.DeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != wf.DeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal("parent ACK replayed", r, err)
 	}
 }
@@ -342,7 +342,7 @@ func TestRuntimeCapacityAcrossIndependentCallsAndOrdinaryTaskFacade(t *testing.T
 		defer wg.Done()
 		<-start
 		out, e := f.tasks.Create(runtimeCtx, capability.WorkflowLaunch{TaskID: "ordinary", OperationID: "ordinary-create", Message: "controlled instruction", Selection: f.composer.selected, Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}})
-		if e == nil && out.State == capability.WorkflowKnown {
+		if e == nil && out.State == wf.ReceiptKnown {
 			mu.Lock()
 			started++
 			mu.Unlock()
@@ -367,11 +367,11 @@ func TestRuntimeUnsupportedCancelAndLostParentACKDoNotUpgradeUnknown(t *testing.
 	f.provider.terminal = true
 	f.delivery.unknown = true
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != wf.DeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != wf.DeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal("unknown delivery replayed", r, err)
 	}
 }
@@ -571,8 +571,8 @@ func TestTasksContinueUsesFreshSameOwnerScopeAndOriginalExactDispatch(t *testing
 	}
 	f.routes.selected["child"] = facade
 	f.provider.terminal = false
-	out, err := f.tasks.Followup(runtimeCtx, capability.WorkflowFollowup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
-	if err != nil || out.State != capability.WorkflowKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
+	out, err := f.tasks.Followup(runtimeCtx, wf.Followup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
+	if err != nil || out.State != wf.ReceiptKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
 		t.Fatal(out, err)
 	}
 	original, err := f.tasks.Read(runtimeCtx, "child", "child-create")
@@ -592,7 +592,7 @@ func TestRuntimeControlledCancellationACKKeepsOriginalCapacityOccupied(t *testin
 		t.Fatal(err)
 	}
 	r, err := f.runtime.Cancel(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != capability.WorkflowCancellationAcknowledged || f.provider.count() != 2 {
+	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != wf.CancellationAcknowledged || f.provider.count() != 2 {
 		t.Fatal("cancel ACK was treated as terminal", r, err)
 	}
 	r, err = f.runtime.Activate(runtimeCtx, runtimePlan("other-workflow", "other"), runtimeBudget(1))

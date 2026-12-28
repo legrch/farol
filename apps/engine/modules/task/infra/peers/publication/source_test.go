@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
@@ -45,20 +45,20 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
 		t.Fatal("owner was not asked with the given facts", asked, err)
 	}
-	want := &peer.TaskPublicationSource{
+	want := &publication.Source{
 		ProjectID: "project-id", WorkspaceID: "workspace-id",
 		Project:    task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project-git"},
 		Writer:     task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/writer-git"},
 		ModelAlias: "alias", Model: "model", Effort: "effort", ConfigDigest: "config",
 		ExecutablePath: "/executable", ExecutableSHA256: "executable-sha", Protocol: "protocol",
 		BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-		Followup:   &peer.TaskPublicationFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
+		Followup:   &publication.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
 		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
 		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
 		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
 		Access: "access", ProjectBoundCreateStatus: true,
 	}
-	if !reflect.DeepEqual(source, want) || read == nil || *read != (peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}) {
+	if !reflect.DeepEqual(source, want) || read == nil || *read != (publication.Read{ThreadID: "thread", TurnID: "turn"}) {
 		t.Fatalf("source = %+v read = %+v", source, read)
 	}
 	*response.Source.Effort, response.Source.Followup.Kind, response.Read.ThreadID = "changed", "changed", "changed"

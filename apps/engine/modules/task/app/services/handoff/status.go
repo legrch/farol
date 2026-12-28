@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -31,7 +30,7 @@ type StatusResult struct {
 	Capabilities    task.Capabilities
 	MayNeedApproval bool
 	Observed        bool
-	Evidence        *clientport.TurnEvidence
+	Evidence        *task.TurnEvidence
 	EvidenceState   EvidenceState
 }
 

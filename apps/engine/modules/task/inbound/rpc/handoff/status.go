@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -31,7 +31,7 @@ func status(r *handoffsvc.StatusResult) *taskv1.HandoffStatus {
 
 // evidence is what Codex reported of an ended turn, nil when none was read. An
 // exit code is given only where one was stored.
-func evidence(e *clientport.TurnEvidence) *taskv1.HandoffEvidence {
+func evidence(e *task.TurnEvidence) *taskv1.HandoffEvidence {
 	if e == nil {
 		return nil
 	}
