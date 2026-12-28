@@ -13,12 +13,12 @@ import (
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/pkg/profile"
 
+	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -283,7 +283,7 @@ func (c folderConnector) Running() bool {
 // before anything is saved.
 func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
 	published := publication.Folders{Root: r.ingress.root}
-	edits, err := deliverysvc.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
+	edits, err := computerdelivery.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
 	if err != nil {
 		return err

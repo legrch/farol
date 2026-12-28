@@ -25,7 +25,7 @@ var (
 
 const MaxAttempts = 4096
 
-// Permit is an opaque live-service capability. Copies and restored Pending
+// Permit is an opaque live-owner capability. Copies and restored Pending
 // values cannot mint execution. Its captured edit is never returned or persisted.
 type Permit struct {
 	pending  Pending
@@ -48,8 +48,8 @@ const (
 )
 
 // Receipt binds the original pending, exact offered result and retention.
-// Pointer identity is authority; ID is a bounded service-local correlation
-// projection ONLY. Root must correlate it within this live service lifetime.
+// Pointer identity is authority; ID is a bounded owner-local correlation
+// projection ONLY. Root must correlate it within this live owner lifetime.
 // A copied Receipt or an ID from the wire cannot authorize ACK.
 type Receipt struct {
 	id                      uint64
@@ -99,7 +99,8 @@ type attempt struct {
 	over      bool
 }
 
-type Service struct {
+// owner holds the attempts of one lifetime.
+type owner struct {
 	identity                  Identity
 	store                     Store
 	outcomes                  editor
@@ -110,20 +111,20 @@ type Service struct {
 	nextReceipt               uint64
 }
 
-// New injects all identity, storage, outcome, clock and serialization sources.
+// newOwner injects all identity, storage, outcome, clock and serialization sources.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func New(identity Identity, store Store, outcomes editor, clock port.Clock, gate Gate) (*Service, error) {
+func newOwner(identity Identity, store Store, outcomes editor, clock port.Clock, gate Gate) (*owner, error) {
 	if !validIdentity(identity) || store == nil || outcomes == nil || clock == nil || gate == nil {
 		return nil, ErrInvalid
 	}
-	return &Service{identity: identity, store: store, outcomes: outcomes, clock: clock, gate: gate, attempts: make(map[string]*attempt)}, nil
+	return &owner{identity: identity, store: store, outcomes: outcomes, clock: clock, gate: gate, attempts: make(map[string]*attempt)}, nil
 }
 
 // begin binds the original preview selection, refuses a changed current
 // generation or existing pending, and saves before issuing one live permit.
 // A failed publication never yields a permit; no subsequent Load can repair an
-// uncertain save in this service. Operation IDs cannot be reused in a lifetime.
-func (s *Service) begin(ctx context.Context, selected Selection, request EditInput) (*Permit, error) {
+// uncertain save in this owner. Operation IDs cannot be reused in a lifetime.
+func (s *owner) begin(ctx context.Context, selected Selection, request EditInput) (*Permit, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.writable(ctx); err != nil {
@@ -176,7 +177,7 @@ func (s *Service) begin(ctx context.Context, selected Selection, request EditInp
 // execute consumes the permit before Load or any outcome call, even on refusal.
 // It performs no native admission/journal work itself: one injected invocation
 // dispatches the captured original edit through the existing owner engine.
-func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error) {
+func (s *owner) execute(ctx context.Context, permit *Permit) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if permit == nil {
@@ -224,7 +225,7 @@ func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error)
 // observe never mints a permit or dispatches. Original generation is retained
 // across restart/current generation changes. A retained result is immutable.
 // Known durable ACK replays from memory without loading or saving again.
-func (s *Service) observe(ctx context.Context, pending Pending) (*Outcome, error) {
+func (s *owner) observe(ctx context.Context, pending Pending) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	a, err := s.reconcile(ctx, pending)
@@ -236,7 +237,7 @@ func (s *Service) observe(ctx context.Context, pending Pending) (*Outcome, error
 
 // offer exposes a delivery receipt, not an ACK or execution permission.
 // Prepared is observable but cannot be offered for terminal UI delivery.
-func (s *Service) offer(ctx context.Context, pending Pending) (*Receipt, error) {
+func (s *owner) offer(ctx context.Context, pending Pending) (*Receipt, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	a, err := s.reconcile(ctx, pending)
@@ -269,7 +270,7 @@ func (s *Service) offer(ctx context.Context, pending Pending) (*Receipt, error) 
 // retirement stay fenced until the folder's next check. Unknown clear publication
 // fences forever.
 // A proven NotWritten receipt retains that refusal; it is not silently retried.
-func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
+func (s *owner) ack(ctx context.Context, receipt *Receipt) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if receipt == nil {
@@ -312,7 +313,7 @@ func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 // delivery only; unresolved/restored/memory-only effects forbid clean retirement
 // until the folder of each was checked after it or is no longer approved.
 // This never retires the actual engine/journal; root must check that owner too.
-func (s *Service) freeze(ctx context.Context) error {
+func (s *owner) freeze(ctx context.Context) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	s.retired = true
@@ -346,7 +347,7 @@ func (s *Service) freeze(ctx context.Context) error {
 // nothing that was offered. The owner of the edits keeps a record of its own for
 // each and judges it after this: only a read that finds the durable end of the
 // edit settles that, so an answer without one, or none, leaves it as it was.
-func (s *Service) reread(ctx context.Context) {
+func (s *owner) reread(ctx context.Context) {
 	for _, a := range s.attempts {
 		if a.uncertain {
 			_, _ = s.outcomes.Observe(ctx, s.selection(a.binding), Observation{WorkspaceID: a.binding.WorkspaceID, RelativePath: a.binding.RelativePath})
@@ -358,7 +359,7 @@ func (s *Service) reread(ctx context.Context) {
 // remembered for itself: the check of one says nothing about another, and what a
 // later change makes of a check does not undo that it passed. A load that names no
 // folders at all says nothing about them.
-func (s *Service) note(snapshot Snapshot) {
+func (s *owner) note(snapshot Snapshot) {
 	if snapshot.Folders == nil {
 		return
 	}
@@ -376,7 +377,7 @@ func (s *Service) note(snapshot Snapshot) {
 // takes the recorded invalidation, only a later check can name a folder as
 // checked, and what a new edit then replaces is read anew. The check has to be
 // of the folder asked about: that of another says nothing about it.
-func (s *Service) fenced(snapshot Snapshot, folder string) error {
+func (s *owner) fenced(snapshot Snapshot, folder string) error {
 	for _, a := range s.attempts {
 		if !a.uncertain {
 			continue
@@ -388,7 +389,7 @@ func (s *Service) fenced(snapshot Snapshot, folder string) error {
 	return nil
 }
 
-func (s *Service) reconcile(ctx context.Context, pending Pending) (*attempt, error) {
+func (s *owner) reconcile(ctx context.Context, pending Pending) (*attempt, error) {
 	if err := live(ctx); err != nil {
 		return nil, err
 	}
@@ -435,7 +436,7 @@ func (s *Service) reconcile(ctx context.Context, pending Pending) (*attempt, err
 	}
 	return a, nil
 }
-func (s *Service) retain(a *attempt, out *Outcome) {
+func (s *owner) retain(a *attempt, out *Outcome) {
 	a.result = cloneResult(out)
 	a.settled = out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 	if !a.settled && out.Phase != "prepared" {
@@ -445,7 +446,7 @@ func (s *Service) retain(a *attempt, out *Outcome) {
 
 // Invalidation belongs to this policy; the existing writer performs only the
 // requested mechanical projection. A refusal produces no delivery receipt.
-func (s *Service) invalidate(ctx context.Context, pending Pending) error {
+func (s *owner) invalidate(ctx context.Context, pending Pending) error {
 	if s.retired {
 		return ErrEffectUnsettled
 	}
@@ -473,7 +474,7 @@ func live(ctx context.Context) error {
 	}
 	return ctx.Err()
 }
-func (s *Service) writable(ctx context.Context) error {
+func (s *owner) writable(ctx context.Context) error {
 	if s.publicationFence {
 		return ErrFenced
 	}
@@ -482,7 +483,7 @@ func (s *Service) writable(ctx context.Context) error {
 	}
 	return live(ctx)
 }
-func (s *Service) owns(p Pending) bool { return p.ProfileID == s.identity.ProfileID }
+func (s *owner) owns(p Pending) bool { return p.ProfileID == s.identity.ProfileID }
 func validIdentity(i Identity) bool {
 	return uuidV4(i.ProfileID) && state.Identifier(i.OwnerID, 80) && uuidV4(i.ComputerID) && i.Generation > 0 && i.Generation <= state.MaxSafeInteger
 }
@@ -515,7 +516,7 @@ func validPending(p Pending) bool {
 	submitted, err := time.ParseInLocation(time.RFC3339Nano, p.SubmittedAt, time.UTC)
 	return p.Backend == "go-owner-v2" && uuidV4(p.OperationID) && uuidV4(p.ProfileID) && p.ComputerGeneration > 0 && p.ComputerGeneration <= state.MaxSafeInteger && uuidV4(p.WorkspaceID) && state.RelativePath(p.RelativePath) && state.SHA256(p.BeforeSHA256) && err == nil && strings.HasSuffix(p.SubmittedAt, "Z") && submitted.UnixMilli() > 0 && uint64(submitted.UnixMilli()) <= state.MaxSafeInteger
 }
-func (s *Service) load(ctx context.Context) (Snapshot, error) {
+func (s *owner) load(ctx context.Context) (Snapshot, error) {
 	snapshot, err := s.store.Load(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -529,7 +530,7 @@ func (s *Service) load(ctx context.Context) (Snapshot, error) {
 	s.note(snapshot)
 	return cloneSnapshot(snapshot), nil
 }
-func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, invalidate bool) error {
+func (s *owner) save(ctx context.Context, expected Snapshot, next *Pending, invalidate bool) error {
 	if err := live(ctx); err != nil {
 		return err
 	}
@@ -552,13 +553,13 @@ func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, in
 	}
 	return nil
 }
-func (s *Service) selection(p Pending) Selection {
+func (s *owner) selection(p Pending) Selection {
 	return Selection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
 }
 func unknownResult(p Pending) *Outcome {
 	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
 }
-func (s *Service) validResult(p Pending, r *Outcome) bool {
+func (s *owner) validResult(p Pending, r *Outcome) bool {
 	if r == nil || r.OperationID != p.OperationID || r.WorkspaceID != p.WorkspaceID || r.ComputerGeneration != p.ComputerGeneration || r.Publication != "durable" && r.Publication != "memory_only" {
 		return false
 	}

@@ -20,7 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"

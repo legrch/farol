@@ -52,7 +52,7 @@ type editor interface {
 	Observe(context.Context, Selection, Observation) (*Outcome, error)
 }
 
-// Gate serializes this service. Ports execute under it and must not reenter.
+// Gate serializes one owner. Ports execute under it and must not reenter.
 type Gate interface {
 	Lock()
 	Unlock()

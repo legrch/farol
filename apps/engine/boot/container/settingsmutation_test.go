@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -77,7 +77,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
 	return mutations.owned().Delivery(store)
 }
 

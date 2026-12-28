@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browse "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -250,12 +250,12 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour)
-	dispatched := delivery.Folders{Delivery: &delivery.Delivery{}, Publication: p.Folders}
+	dispatched := delivery.Folders{Delivery: &delivery.Capability{}, Publication: p.Folders}
 	edit := capability.FolderEdit{OperationID: edited, Generation: 6, WorkspaceID: folderA}
 	if _, err := dispatched.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal("refused before anything was saved", err)
 	}
-	absent := delivery.Folders{Delivery: &delivery.Delivery{}, Publication: publicationsvc.Folders{}}
+	absent := delivery.Folders{Delivery: &delivery.Capability{}, Publication: publicationsvc.Folders{}}
 	if _, err := absent.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal(err)
 	}

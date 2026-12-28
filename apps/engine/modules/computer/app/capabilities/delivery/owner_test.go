@@ -103,12 +103,12 @@ func fixtureID(label string) string {
 	bytes[8] = bytes[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", bytes[:4], bytes[4:6], bytes[6:8], bytes[8:10], bytes[10:16])
 }
-func setup(t *testing.T) (*Service, *memoryStore, *outcomePort) {
+func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 	t.Helper()
 	identity := Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
 	store := &memoryStore{snapshot: Snapshot{Revision: 10, Current: identity, Folders: approved()}, unrelated: "preserved"}
 	outcomes := &outcomePort{}
-	service, err := New(identity, store, outcomes, fixedClock{}, &sync.Mutex{})
+	service, err := newOwner(identity, store, outcomes, fixedClock{}, &sync.Mutex{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,10 +117,10 @@ func setup(t *testing.T) (*Service, *memoryStore, *outcomePort) {
 func request() EditInput {
 	return EditInput{WorkspaceID: fixtureID("workspace"), Operation: Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []TextEdit{{OldText: "before", NewText: "after"}}}}
 }
-func selected(s *Service, id string) Selection {
+func selected(s *owner, id string) Selection {
 	return Selection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
 }
-func begin(t *testing.T, s *Service, id string) *Permit {
+func begin(t *testing.T, s *owner, id string) *Permit {
 	t.Helper()
 	p, err := s.begin(context.Background(), selected(s, id), request())
 	if err != nil {
@@ -132,7 +132,7 @@ func completed(p Pending) *Outcome {
 	hash := p.BeforeSHA256
 	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
 }
-func offered(t *testing.T, s *Service, o *outcomePort, p *Permit) *Receipt {
+func offered(t *testing.T, s *owner, o *outcomePort, p *Permit) *Receipt {
 	t.Helper()
 	o.out = completed(p.Binding())
 	if _, err := s.execute(context.Background(), p); err != nil {
@@ -338,7 +338,7 @@ func TestBeginPublicationAmbiguityNeverPermitsExecution(t *testing.T) {
 func TestRestoredPendingObserverOnlyAndOriginalGeneration(t *testing.T) {
 	original, store, o := setup(t)
 	p := begin(t, original, "op")
-	restored, err := New(original.identity, store, o, fixedClock{}, &sync.Mutex{})
+	restored, err := newOwner(original.identity, store, o, fixedClock{}, &sync.Mutex{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
 }
 
 // lost is an edit of unknown outcome in a folder, acknowledged by the window.
-func lost(t *testing.T, s *Service, o *outcomePort, id, folder string) {
+func lost(t *testing.T, s *owner, o *outcomePort, id, folder string) {
 	t.Helper()
 	edit := request()
 	edit.WorkspaceID = folder
@@ -768,7 +768,7 @@ func TestAnUnreadFolderCheckKeepsRetirementFenced(t *testing.T) {
 func TestRestoredMissingRecordUnknownNotAdmissionProof(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	restored, err := New(s.identity, store, o, fixedClock{}, &sync.Mutex{})
+	restored, err := newOwner(s.identity, store, o, fixedClock{}, &sync.Mutex{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -784,7 +784,7 @@ func TestRestoredMissingRecordUnknownNotAdmissionProof(t *testing.T) {
 func TestPreparedObserveCannotOfferPrematureACK(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	restored, err := New(s.identity, store, o, fixedClock{}, &sync.Mutex{})
+	restored, err := newOwner(s.identity, store, o, fixedClock{}, &sync.Mutex{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1172,7 +1172,7 @@ func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 func TestMalformedRestoredOutcomeRequiresInvalidationBeforeWarning(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	restored, err := New(s.identity, store, o, fixedClock{}, &sync.Mutex{})
+	restored, err := newOwner(s.identity, store, o, fixedClock{}, &sync.Mutex{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1305,7 +1305,7 @@ func TestPersistedAndCurrentUUIDContractRefusesInsteadOfEmptyProjection(t *testi
 		t.Run(field, func(t *testing.T) {
 			s, store, o := setup(t)
 			p := begin(t, s, "op")
-			observer, constructErr := New(s.identity, store, o, fixedClock{}, &sync.Mutex{})
+			observer, constructErr := newOwner(s.identity, store, o, fixedClock{}, &sync.Mutex{})
 			if constructErr != nil {
 				t.Fatal(constructErr)
 			}

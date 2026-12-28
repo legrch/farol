@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -162,7 +162,7 @@ func edits(t *testing.T) (delivery.Folders, *pended) {
 	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
 	made := 0
-	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{
+	owner, err := delivery.New(delivery.DeliveryDependencies{
 		Identity: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer},
 		Gate:     &sync.Mutex{}, ServiceGate: &sync.Mutex{}, Store: port, Outcomes: port, Clock: clock{},
 		NewID: func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
@@ -427,9 +427,9 @@ type composing struct {
 	err   error
 }
 
-func (c *composing) Delivery(s repo.DeliveryStore) (*delivery.Delivery, error) {
+func (c *composing) Delivery(s repo.DeliveryStore) (*delivery.Capability, error) {
 	c.given = s
-	return &delivery.Delivery{}, c.err
+	return &delivery.Capability{}, c.err
 }
 
 func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {

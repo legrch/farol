@@ -10,12 +10,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
+	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -284,9 +284,9 @@ func (o *writeOwner) own() *writeOwner { return cmp.Or(o, &writeOwner{}) }
 
 // Edits is the owner of the edits over this owner's ledger, approval and engine.
 // A nil owner has one that refuses.
-func (o *writeOwner) Edits() *deliverysvc.Edits {
+func (o *writeOwner) Edits() *computerdelivery.Edits {
 	o = o.own()
-	return deliverysvc.NewEdits(deliverysvc.EditDependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
+	return computerdelivery.NewEdits(computerdelivery.EditDependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() computerclient.MutationDigester { return o.Writes.Digester },
 		Engine: func() computercapability.SettingsEngine { return o.Settings() }})
 }
@@ -342,11 +342,11 @@ func (o *writeOwner) JoinCollectors() error {
 // Delivery composes pending edit delivery over this sole mutation owner, which
 // the runtime exposes instead of the raw edit methods. A nil owner and one
 // without its root hold no clock, and are refused.
-func (o *writeOwner) Delivery(store deliverysvc.Store) (*deliverysvc.Delivery, error) {
+func (o *writeOwner) Delivery(store computerdelivery.Store) (*computerdelivery.Capability, error) {
 	o = o.own()
 	id, clock := o.Held()
-	return deliverysvc.NewDelivery(deliverysvc.DeliveryDependencies{
-		Identity: deliverysvc.Identity{ProfileID: id.ProfileID, OwnerID: id.OwnerID, ComputerID: id.ComputerID},
+	return computerdelivery.New(computerdelivery.DeliveryDependencies{
+		Identity: computerdelivery.Identity{ProfileID: id.ProfileID, OwnerID: id.OwnerID, ComputerID: id.ComputerID},
 		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
 		Store: store, Outcomes: o.Edits(), Clock: clock, NewID: envelope.NewID})
 }

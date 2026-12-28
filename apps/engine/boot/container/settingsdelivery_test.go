@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -55,7 +55,7 @@ func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Chang
 // deliveryRoot is the composed delivery owner over its mutation owner. The
 // folder commands reach it in process: it has no wire route of its own.
 type deliveryRoot struct {
-	owner     *delivery.Delivery
+	owner     *delivery.Capability
 	mutations *SettingsMutationIngress
 }
 

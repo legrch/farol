@@ -24,9 +24,9 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -75,7 +75,7 @@ type owners struct {
 	ingress                  *ComputerIngress
 	connector                *connectorrpc.Connector
 	mutations                *writeOwner
-	settingsDelivery         *delivery.Delivery
+	settingsDelivery         *delivery.Capability
 	settings                 *settingssvc.Service
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
 	custody                  *custodyapp.Service

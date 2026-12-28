@@ -14,7 +14,7 @@ import (
 // Folders is the one guarded edit of the folder commands through the delivery
 // owner. An edit is dispatched under the approval published at its generation.
 type Folders struct {
-	Delivery    *Delivery
+	Delivery    *Capability
 	Publication capability.FolderPublication
 }
 
@@ -23,7 +23,7 @@ var _ capability.FolderEdits = Folders{}
 // Mutations is the sole mutation owner of a launch, which composes the delivery
 // of its edits over a store.
 type Mutations interface {
-	Delivery(repo.DeliveryStore) (*Delivery, error)
+	Delivery(repo.DeliveryStore) (*Capability, error)
 }
 
 // NewFolders composes the edit of the folder commands: the mutation owner's
