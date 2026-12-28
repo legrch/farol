@@ -11,6 +11,7 @@ import {
   activitySearchText,
   activitySelection,
   activityTitle,
+  eventState,
 } from "./model";
 
 const done: ActivityEntry = {
@@ -179,4 +180,19 @@ it("finds a row by the name it is shown under", () => {
       label: "Interrupted command: outcome unknown",
     }),
   ).toContain("interrupted command");
+});
+
+it.each([
+  ["completed", "Done"],
+  ["done", "Done"],
+  ["outcome_unknown", "Result unconfirmed"],
+  ["running", "Working"],
+  ["pending", "Pending"],
+  ["refused", "Refused"],
+  ["failed", "Failed"],
+  ["cancelled", "Interrupted"],
+  ["observed", "Recorded"],
+  [null, "Recorded"],
+])("calls the state %s %s", (phase, word) => {
+  expect(eventState(phase)).toBe(word);
 });

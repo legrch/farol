@@ -65,3 +65,10 @@ export function pingCause(snapshot: WindowSnapshot): string | null {
     ? "Farol could not read the current settings."
     : null;
 }
+
+/** What a refused Full check action is called, by what was asked of it. */
+export const deepTestNames: Readonly<Record<string, string>> = {
+  run: "The Full check",
+  status: "Reading the Full check results",
+  ack: "Confirming the Full check result",
+};

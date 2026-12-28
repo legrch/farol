@@ -1,7 +1,8 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Settings } from "../../src/ui/renderer/settings";
+import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
+import { UnresolvedSheet } from "../../apps/desktop/renderer/unresolved";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import {
@@ -57,20 +58,14 @@ async function window_(first: object = bootstrap()) {
   const c = new WindowController(f.api);
   await c.start();
   c.navigate({ area: "settings", page: "general" });
-  const hosts = [false, true].map((unresolvedSheet) => {
+  const hosts = [Settings, UnresolvedSheet].map((Surface) => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     cleanup.push(async () => act(async () => root.unmount()));
     function View() {
       const snapshot = useSyncExternalStore(c.subscribe, c.getSnapshot);
-      return (
-        <Settings
-          snapshot={snapshot}
-          facade={c}
-          unresolvedSheet={unresolvedSheet}
-        />
-      );
+      return <Surface snapshot={snapshot} facade={c} />;
     }
     return { host, root, View };
   });

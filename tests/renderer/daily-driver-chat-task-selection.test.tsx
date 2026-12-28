@@ -1,7 +1,7 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { Shell } from "../../src/ui/renderer/shell";
+import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { bootstrap, fixture, task } from "./fixture";

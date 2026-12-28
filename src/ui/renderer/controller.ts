@@ -14,10 +14,10 @@ import {
 } from "../../pkg/ipc/shortcuts";
 import type { WorkspaceReadbackBinding } from "../workspace";
 import { workspaceEditToAcknowledge } from "../delivery";
-import { ConversationDraftStore } from "./conversation-draft";
+import { ConversationDraftStore } from "../../../apps/desktop/renderer/chat/conversation/draft";
 import { z } from "zod";
 import { type ChatHistoryContext } from "../../pkg/ipc/history";
-import { adoptReadConversation } from "./read-conversation-state";
+import { adoptReadConversation } from "../../../apps/desktop/renderer/chat/conversation/state";
 import {
   appendActivity,
   eventEntry,

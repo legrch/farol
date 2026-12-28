@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { fakeOperationsLog } from "../support/operations-log";
-import { Shell } from "../../src/ui/renderer/shell";
+import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";

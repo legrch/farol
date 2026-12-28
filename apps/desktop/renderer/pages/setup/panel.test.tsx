@@ -1,0 +1,42 @@
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { SetupPanel } from "./panel";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+describe("SetupPanel", () => {
+  it("says why the step cannot go on where the settings were never read", () => {
+    const snapshot = {
+      intents: {},
+      configuration: null,
+      destination: { area: "setup", setupStep: "folders" },
+    } as unknown as WindowSnapshot;
+    const facade = {
+      getSnapshot: () => snapshot,
+      refresh: vi.fn(async () => undefined),
+    } as unknown as RendererFacade;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(SetupPanel, {
+          snapshot,
+          facade,
+          setupStep: "folders",
+        }),
+      ),
+    );
+    expect(
+      host.querySelector(".settings-page > #setup-gate-cause")?.textContent,
+    ).toContain("Settings are unavailable.");
+    expect(host.querySelector("h2")).toBeNull();
+    act(() => host.querySelector("button")!.click());
+    expect(facade.refresh).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+  });
+});

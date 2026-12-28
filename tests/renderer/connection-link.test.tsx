@@ -7,7 +7,7 @@ import { connectionRuntime } from "../../apps/desktop/connector/projection";
 import { connectionPresentation } from "../../apps/desktop/renderer/computer/connection/model";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";
-import { Home } from "../../src/ui/renderer/home";
+import { Home } from "../../apps/desktop/renderer/pages/home/home";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
 import { mount, readySettings } from "./setup-fixture";

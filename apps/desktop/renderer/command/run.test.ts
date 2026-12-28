@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import type {
+  Intent,
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
+import { deferred } from "../../../../tests/renderer/fixture";
+import type { Receipts } from "./permitted";
+import { runClassified } from "./run";
+
+const command = { kind: "support.export" } as const;
+const id = "settings:support.export:";
+
+function window_(configure: () => Promise<Intent>) {
+  const snapshot = {
+    status: "current",
+    runtime: "ready",
+    buildId: "b1",
+    destination: { area: "settings", page: "general" },
+    intents: {},
+    activity: [],
+    update: { phase: "idle" },
+    configuration: null,
+  } as unknown as WindowSnapshot;
+  const feedback = {
+    intents: {},
+    pages: {},
+    unretained: false,
+    changed: vi.fn(),
+  } as unknown as Receipts;
+  const facade = {
+    getSnapshot: () => snapshot,
+    configure: vi.fn(configure),
+  } as unknown as RendererFacade;
+  const composing = { value: false };
+  const port = {
+    facade,
+    feedback,
+    pageOf: () => "general" as const,
+    composing: () => composing.value,
+  };
+  return { port, feedback, facade, composing };
+}
+const applied: Intent = { id, state: "applied", code: null };
+
+describe("runClassified", () => {
+  it("keeps the receipt as pending before the call", async () => {
+    const answer = deferred<Intent>();
+    const w = window_(() => answer.promise);
+    const outcome = runClassified(w.port, command);
+    expect(w.facade.configure).toHaveBeenCalledExactlyOnceWith(command, id);
+    expect(w.feedback.intents[id]?.state).toBe("pending");
+    expect(w.feedback.pages.general?.text).toBe("Saving or checking…");
+    answer.resolve(applied);
+    expect(await outcome).toEqual({ state: "attempted", result: applied });
+    expect(w.feedback.intents[id]).toBe(applied);
+  });
+  it("sends nothing while a field composes or the page refuses", async () => {
+    const w = window_(async () => applied);
+    w.composing.value = true;
+    expect(await runClassified(w.port, command)).toEqual({ state: "not-sent" });
+    expect(w.feedback.pages.general?.text).toContain("Action not sent.");
+    w.composing.value = false;
+    expect(await runClassified(w.port, command, () => false)).toEqual({
+      state: "not-sent",
+    });
+    expect(w.feedback.pages.general?.text).toContain("changed after this page");
+    expect(w.facade.configure).not.toHaveBeenCalled();
+  });
+  it("leaves a newer request its message and keeps the late receipt", async () => {
+    const answer = deferred<Intent>();
+    const w = window_(() => answer.promise);
+    const first = runClassified(w.port, command);
+    await runClassified(w.port, command, () => false);
+    const newer = w.feedback.pages.general;
+    answer.resolve(applied);
+    await first;
+    expect(w.feedback.pages.general).toBe(newer);
+    expect(w.feedback.intents[id]).toBe(applied);
+  });
+  it("fences nothing for an export whose call threw", async () => {
+    const w = window_(async () => {
+      throw new Error("lost");
+    });
+    expect(await runClassified(w.port, command)).toEqual({
+      state: "attempted",
+      result: null,
+    });
+    expect(w.feedback.unretained).toBe(false);
+    expect(w.feedback.intents[id]?.state).toBe("unknown");
+  });
+});

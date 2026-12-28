@@ -277,18 +277,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/conversation-draft.ts",
-      "detail": "File name is not one lowercase word: conversation-draft"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/design-icons.ts",
       "detail": "File name is not one lowercase word: design-icons"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/read-conversation-state.ts",
-      "detail": "File name is not one lowercase word: read-conversation-state"
     },
     {
       "code": "TS_FILE_WORD",
@@ -697,11 +687,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/conversation-draft.ts",
-      "detail": "File with behavior has no co-located test: conversation-draft.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/design-icons.ts",
       "detail": "File with behavior has no co-located test: design-icons.test.ts"
     },
@@ -709,21 +694,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/entry.tsx",
       "detail": "File with behavior has no co-located test: entry.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/home.tsx",
-      "detail": "File with behavior has no co-located test: home.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/read-conversation-state.ts",
-      "detail": "File with behavior has no co-located test: read-conversation-state.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/shell.tsx",
-      "detail": "File with behavior has no co-located test: shell.test.tsx"
     },
     {
       "code": "TS_TEST_MISSING",

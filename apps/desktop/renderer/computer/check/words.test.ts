@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import { busyPingRefusal, pingCause, pingText } from "./words";
+import { busyPingRefusal, pingCause, pingText, deepTestNames } from "./words";
 
 const ready = {
   status: "current",
@@ -28,5 +28,13 @@ describe("what a Ping says", () => {
     [{ configuration: null }, "Farol could not read the current settings."],
   ])("gives what holds it back in %j", (change, cause) => {
     expect(pingCause({ ...ready, ...change } as WindowSnapshot)).toBe(cause);
+  });
+});
+
+it("calls each Full check action by what was asked", () => {
+  expect(deepTestNames).toEqual({
+    run: "The Full check",
+    status: "Reading the Full check results",
+    ack: "Confirming the Full check result",
   });
 });

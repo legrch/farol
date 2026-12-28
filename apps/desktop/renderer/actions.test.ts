@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { initial } from "./snapshot";
-import { earlierClientRowCause, unresolvedActions } from "./actions";
+import {
+  actionNames,
+  earlierClientRowCause,
+  stepOf,
+  unresolvedActions,
+} from "./actions";
 import { settings } from "../../../tests/renderer/fixture";
 
 const DEFAULT =
@@ -187,4 +192,18 @@ describe("an earlier connection's client", () => {
       earlierClientRowCause({ ...rows, engine: "stopped" }, newer),
     ).toBeNull();
   });
+});
+
+it.each([
+  ["connector.verify-app", "attachment"],
+  ["connector.select-chatgpt-app", "attachment"],
+  ["computer.rename", "folders"],
+  ["connector.stop", "connection"],
+  ["chatgpt.verify", "signin"],
+  ["chatgpt.open-sign-in", "signin"],
+  ["chatgpt.open-browser", undefined],
+  ["support.export", undefined],
+])("sends the action %s to the Setup step that holds it", (kind, step) => {
+  expect(actionNames[kind]).toBeTruthy();
+  expect(stepOf(kind)).toBe(step);
 });

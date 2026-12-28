@@ -3,9 +3,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { restartedLineMs } from "../../src/ui/renderer/notice";
+import { restartedLineMs } from "../../apps/desktop/renderer/shell/engine";
 import { Services } from "../../src/ui/renderer/services";
-import { Shell } from "../../src/ui/renderer/shell";
+import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
 import { bootstrap, deferred, fixture, task } from "./fixture";
 

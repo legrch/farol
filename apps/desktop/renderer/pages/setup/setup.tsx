@@ -5,11 +5,11 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { Settings } from "../../../../../src/ui/renderer/settings";
 import { retainedSetupIntents, useSetupIntents } from "../../feedback";
 import { advance } from "./advance";
 import { SetupFooter } from "./footer";
 import { setupPage } from "./model";
+import { SetupPanel } from "./panel";
 import { SetupOverview } from "./overview";
 import { SetupProgress } from "./progress";
 import type { SetupSection } from "./sections";
@@ -74,7 +74,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
       )}
       {/* Preserve connection drafts and unresolved receipts across step navigation. */}
       <div className="setup-panel" hidden={step === "overview"}>
-        <Settings
+        <SetupPanel
           snapshot={snapshot}
           facade={facade}
           setupStep={step === "overview" ? "connection" : step}
