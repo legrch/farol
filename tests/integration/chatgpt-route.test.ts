@@ -8,6 +8,7 @@ import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/sta
 import { channels } from "../../src/pkg/ipc/channels";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 
 const electronMock = vi.hoisted(() => ({
   fromPartition: vi.fn(),
@@ -5987,8 +5988,10 @@ describe("ChatGPT embedded task surface", () => {
       expect(candidate.isCurrentSignInStatus(sample)).toBe(true);
       // Seed only a settled sample; the production renderer subscription above
       // performs its invalidation. Bootstrap, UI and native IPC are not tested.
-      Reflect.set(renderer, "state", {
-        ...renderer.getSnapshot(),
+      const store = Reflect.get(renderer, "store") as {
+        patch: (change: Partial<WindowSnapshot>) => void;
+      };
+      store.patch({
         signInObservation: {
           ...sample,
           observationId: "fixture-sign-in",

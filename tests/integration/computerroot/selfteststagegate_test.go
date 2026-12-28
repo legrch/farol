@@ -11,6 +11,7 @@ import (
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
@@ -105,7 +106,7 @@ func TestStageGateNeverClaimsAdmissionWithoutEvidence(t *testing.T) {
 func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
 	ledger := withLedger(&SettingsMutationIngress{}, nil)
 	ledger.staging().SetStagePending(true)
-	var failure *mutationct.Failure
+	var failure *authority.Failure
 	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Retry != "never" {
 		t.Fatal("stage retirement was promoted to settled", err)
 	}
@@ -161,11 +162,14 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			scenario.hold(t, s)
 			code := func(err error) string {
 				var failure *mutationct.Failure
+				var retired *authority.Failure
 				switch {
 				case err == nil:
 					return "ok"
 				case errors.As(err, &failure):
 					return failure.Code
+				case errors.As(err, &retired):
+					return retired.Code
 				default:
 					return "other " + err.Error()
 				}

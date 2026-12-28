@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // The actual delivery app, desktop mapping, root composition and existing owner
@@ -69,7 +69,7 @@ func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.Compu
 		edits[i] = delivery.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
 	}
 	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
-		Publication: connectordesktop.PublicationFromWire(in.Publication),
+		Publication: mapping.PublicationFromWire(in.Publication),
 		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 	if err != nil {
 		return delivery.Offer{}, err
@@ -190,7 +190,7 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.value.Current.Generation = 4
-	m, err := settingsMutationIngress(s.mutations.computer, *s.mutations.dependencies)
+	m, err := settingsMutations(s.mutations.computer, *s.mutations.dependencies)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,12 +278,14 @@ func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSetting
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	s, store, _, _, _ := deliveryFixture(t)
+	rootless := withLedger(&SettingsMutationIngress{}, nil)
+	*rootless.held = mutationsvc.Root{}
 	for name, attempt := range map[string]struct {
 		mutations *SettingsMutationIngress
 		store     delivery.Store
 	}{
 		"mutations": {nil, store},
-		"computer":  {&SettingsMutationIngress{Owner: &settingsdesktop.Owner{}}, store},
+		"computer":  {rootless, store},
 		"store":     {s.mutations, nil},
 	} {
 		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || !errors.Is(err, delivery.ErrInvalid) {
@@ -315,7 +317,7 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 		if _, err := s.apply(context.Background(), deliveryOperation, in); err != nil {
 			t.Fatal(err)
 		}
-		m, err := settingsMutationIngress(s.mutations.computer, *s.mutations.dependencies)
+		m, err := settingsMutations(s.mutations.computer, *s.mutations.dependencies)
 		if err != nil {
 			t.Fatal(err)
 		}

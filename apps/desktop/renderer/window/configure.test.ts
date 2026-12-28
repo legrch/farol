@@ -22,7 +22,7 @@ const kinds = createKinds({
   presentBrowser,
   snapshot: () => snapshot(),
   patch: () => {},
-  signin: { startAttempt() {}, startVerification: () => null },
+  signin: { capture: () => null },
 } as unknown as KindPorts);
 
 function owner() {

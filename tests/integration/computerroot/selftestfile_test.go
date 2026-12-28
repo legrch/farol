@@ -65,7 +65,7 @@ func TestSelfTestFileUsesRetainedCustodyThroughWriteAndEdit(t *testing.T) {
 	if err != nil || edit == nil || edit.Phase != "completed" || edit.Publication != "durable" || old.closed != 1 || runState(run).FixtureCustody == nil || runState(run).FixtureOperation != "self-edit" || runState(run).FixtureFileIdentity.Inode != "21" || runState(run).FixtureFileHash != selfTestFileHash(selfTestFileAfter) {
 		t.Fatal("edit", edit, err)
 	}
-	observation, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "self-edit", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: state.ScratchPath(run.Operation()) + "/check.txt"})
+	observation, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "self-edit", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: state.ScratchPath(run.Operation()) + "/check.txt"})
 	if err != nil || observation == nil || observation.Receipt == nil || observation.Receipt.AfterSHA256 != selfTestFileHash(selfTestFileAfter) {
 		t.Fatal("observation", observation, err)
 	}

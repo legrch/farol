@@ -418,13 +418,26 @@ function nameReports(file, zone, tokens, report) {
       file,
       `Catch-all production file name: ${stem}`,
     );
-  else if (!words.has(stem))
+  else if (!words.has(stem) && !namesOwnFunction(tokens, stem))
     report(
       "GO_FILE_WORD",
       file,
       `File name outside the admitted vocabulary: ${stem}`,
     );
 }
+
+// ADR-0002 refuses these stems by name, so no method can admit one.
+const refusedStems = new Set(
+  `value controller adapter shape group links native events errors
+  darwin linux unix other`.split(/\s+/u),
+);
+
+// A file may also carry the name of an exported method or function it declares.
+const namesOwnFunction = (tokens, stem) =>
+  !refusedStems.has(stem) &&
+  declarations(tokens).functions.some(
+    ({ name }) => exported(name) && name.toLowerCase() === stem,
+  );
 
 const portRank = { repo: 0, store: 1, peer: 2, client: 2, capability: 3 };
 const portKinds = new Set(Object.keys(portRank));

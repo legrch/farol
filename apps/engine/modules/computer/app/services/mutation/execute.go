@@ -30,6 +30,9 @@ type ExecuteResult struct {
 	Receipt                                  *Receipt
 	Failure                                  *Failure
 }
+
+// Failure is a recorded failure. It says nothing of another try: none is ever
+// allowed.
 type Failure struct {
 	Code, Source string
 	Directory    state.DirectoryIdentity

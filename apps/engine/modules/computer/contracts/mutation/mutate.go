@@ -17,7 +17,7 @@ func ConnectorFailure(err error) error {
 	}
 	var marked *app.Boundary
 	if errors.As(err, &marked) {
-		return ownerBoundary(marked.Err)
+		return boundary(marked.Err)
 	}
 	return err
 }

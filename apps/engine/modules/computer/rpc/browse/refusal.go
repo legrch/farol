@@ -6,7 +6,6 @@ import (
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -24,7 +23,8 @@ func refusal(err error) (*envelope.Outcome, error) {
 	}
 	var unread *service.Unread
 	if errors.As(err, &unread) {
-		return refused(browsect.Refusal(unread.Cause).Code)
+		code, _, _ := service.Disclosed(unread.Cause)
+		return refused(code)
 	}
 	out, unclassified := envelope.Result(nil, err)
 	var unclaimed *publicationsvc.Refusal

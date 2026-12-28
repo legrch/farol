@@ -36,7 +36,7 @@ export type Kinds = Readonly<{
 export type KindPorts = Omit<SurfacePorts, "signin"> &
   Readonly<{
     signin: SurfacePorts["signin"] &
-      Pick<SignIn, "startVerification" | "settleVerification">;
+      Pick<SignIn, "capture" | "startVerification" | "settleVerification">;
     presentBrowser: () => Promise<Intent>;
     edits: EditRegistry;
     checks: Map<string, WorkspaceReadbackBinding>;

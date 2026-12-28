@@ -28,11 +28,11 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -1143,7 +1143,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication),
+	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication),
 		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
 	if err != nil {
 		return nil, err

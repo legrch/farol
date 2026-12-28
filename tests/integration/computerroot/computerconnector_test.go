@@ -43,6 +43,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // computerConnector is these composition tests' view of the module connector
@@ -53,7 +54,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateMutations, root.lateShell,
+	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateWriter, root.lateShell,
 		func() *delegation.HostRead { return nil }, func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
@@ -67,7 +68,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	command := session.OpenCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
@@ -150,7 +151,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 
 // mutations is the root's mutation owner as the connector reads it now.
 func (s *computerConnector) mutations() *SettingsMutationIngress {
-	return viewMutations(s.root.mutations)
+	return s.root.mutations
 }
 
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
@@ -423,7 +424,7 @@ func (e *connectorEndpointFixture) current(t *testing.T) *wire.ComputerConnector
 // opened is the kept wire Open result in its domain form.
 func (e *connectorEndpointFixture) opened(t *testing.T) connectordomain.Opened {
 	t.Helper()
-	return connectordesktop.OpenedFromWire(*e.current(t))
+	return mapping.OpenedFromWire(*e.current(t))
 }
 
 func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (string, string, error) {

@@ -7,6 +7,7 @@ import (
 
 	server "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // fill gives every string of value its own text, so that a field that is
@@ -34,8 +35,11 @@ func TestTheMappingIsTheServersOwn(t *testing.T) {
 	without := full
 	without.CodexRead, without.LaunchFile, without.LaunchSha256 = nil, nil, nil
 	for _, value := range []wire.ComputerConnectorOpened{full, without} {
-		if !reflect.DeepEqual(openedFromWire(value), server.OpenedFromWire(value)) {
+		if !reflect.DeepEqual(openedFromWire(value), mapping.OpenedFromWire(value)) {
 			t.Fatal("opened differs")
+		}
+		if !reflect.DeepEqual(server.OpenedToWire(openedFromWire(value)), value) {
+			t.Fatal("the server says another opened connector")
 		}
 		domain := openedFromWire(value)
 		if bindingToWire(domain.Endpoint.Binding) != value.Endpoint.Binding {

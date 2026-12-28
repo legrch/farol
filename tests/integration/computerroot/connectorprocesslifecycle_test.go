@@ -228,7 +228,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 		map[string]*settingsMutationOperation{
 			"process-operation": {Process: processsvc.Fixture{CollectionDone: originalDone}.Attempt()},
 		},
-	).Owner}}
+	)}}
 	collectionDone := processCollectionDone(s, "process-operation")
 	if collectionDone != originalDone {
 		t.Fatal("waiter did not select the original collection notification")

@@ -5,10 +5,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -37,7 +37,8 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 
 // selfTest is the self-test over one slot of this connector.
 func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestsvc.Connector {
-	return ConnectorSelfTest(s.root.held, s.root.root, s.Connector, func() *settingsdesktop.Owner { return s.root.mutations }, func() computercapability.ShellSelection { return s.root.processes })(slot)
+	return ConnectorSelfTest(s.root.held, s.root.root, s.Connector, func() selftestsvc.Scratch { return s.root.mutations.Scratch() },
+		func() bool { return s.root.mutations.Joined(mutationsvc.RootOf(s.root.root)) }, func() computercapability.ShellSelection { return s.root.processes })(slot)
 }
 
 // selfTestShell is one shell check beside the connector it was selected on.

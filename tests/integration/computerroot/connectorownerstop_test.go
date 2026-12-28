@@ -11,6 +11,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real owner/boot composition with injected endpoint, clock and journals only.
@@ -103,7 +104,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 		})
 	}
 	s, _, in, query, _ := stopOwnerFixture(t)
-	origin := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(query.Binding), Publication: connectordesktop.PublicationFromWire(in.Publication),
+	origin := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(query.Binding), Publication: mapping.PublicationFromWire(in.Publication),
 		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
 	foreign := origin
 	foreign.OwnerID = "foreign"

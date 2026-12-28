@@ -13,17 +13,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -121,14 +122,13 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	t.Cleanup(func() { _ = records.Close() })
 	native, writer := filesystem.New(house), filesystem.NewMutable(house)
 	source := publicationsvc.Source{Root: root, Approvals: true, Native: native}
-	mutations, err := settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: &struct{ int }{}, Identity: identity,
+	mutations, err := container.WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
 			_, err := root.Refresh(ctx, publicationsvc.RefreshCommand{Attached: true})
 			return err
 		},
 		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Claim: claim, Claims: claims,
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}})
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
 	must(t, err)
 
 	withdrawn, err := root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: "withdraw"})

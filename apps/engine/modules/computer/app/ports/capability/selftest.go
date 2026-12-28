@@ -44,6 +44,14 @@ type SelfTestRun struct {
 	Owns func() bool
 }
 
+// SelfTestParent is the diagnostic parent of the self-test as the ledger asks it
+// before it judges its own retirement.
+type SelfTestParent interface {
+	// CloseParent closes the parent's admission for good. Only idle without an
+	// error confirms that no parent is live or of an unknown end.
+	CloseParent(context.Context) (idle bool, err error)
+}
+
 // SelfTestEngine is the ordinary owner engine of one scratch operation: its one
 // creation, the observation of its own record, and the one removal of the
 // empty scratch or of the scratch with its one file. An answer can stand beside

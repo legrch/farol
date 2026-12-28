@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real V4 coordinator and connector policy, with an in-memory journal and a
@@ -22,7 +22,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				s.mutations().dependencies.Repository = store
 				withStaging(s.mutations(), false, nil, nil)
 				const id = "00000000-0000-4000-8000-000000000001"
-				execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+				execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(in.Publication))
 				if err != nil {
 					t.Fatal(err)
 				}

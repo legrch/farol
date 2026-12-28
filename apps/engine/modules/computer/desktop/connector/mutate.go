@@ -36,8 +36,16 @@ type Writer struct {
 }
 
 // WriterOf is a mutation owner as the composing root reads it: its records,
-// whether it serves that root, and its write owners.
-func WriterOf(records Records, joined bool, writes capability.MutationOwners) Writer {
+// whether it serves that root, and its write owners. The zero records stay
+// absent, so that every operation refuses them.
+func WriterOf[R interface {
+	comparable
+	Records
+}](records R, joined bool, writes capability.MutationOwners) Writer {
+	var none R
+	if records == none {
+		return Writer{}
+	}
 	return Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
 }
 

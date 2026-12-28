@@ -22,7 +22,7 @@ const elsewhere = new Map([
   ["app/services/authority/acquire.go", "the desktop's hold for an update"],
   ["app/services/custody/begin.go", "whether the ChatGPT app's check goes on"],
   ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
-  ["app/services/custody/proof.go", "the proof of the ChatGPT app"],
+  ["app/services/custody/attach.go", "the proof of the ChatGPT app"],
   ["app/services/connection/health.go", "the health check, a client's choice"],
   ["domain/connector/check.go", "the connection check"],
   ["domain/connector/close.go", "why a recovery starts nothing"],
