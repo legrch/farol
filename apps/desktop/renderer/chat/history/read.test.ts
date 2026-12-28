@@ -54,6 +54,19 @@ describe("read of a saved answer", () => {
     );
   });
 
+  it("judges the answer by the key it asked with", async () => {
+    const f = fixture();
+    const chosen = { ...key };
+    const asked = read(f.session, f.send, 0, chosen);
+    chosen.operationId = "other";
+    expect((await asked).value.entry.key).toEqual(key);
+    const crossed = fixture(withKey({ ...key, operationId: "other" }));
+    const own = { ...key };
+    const refused = read(crossed.session, crossed.send, 0, own);
+    own.operationId = "other";
+    await expect(refused).rejects.toThrow("CHAT_HISTORY_CROSSED");
+  });
+
   it.each([
     [
       "another context",

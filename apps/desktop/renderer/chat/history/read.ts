@@ -24,6 +24,8 @@ export async function read(
   offset: number,
   key: HistoryKey,
 ): Promise<HistoryAnswer> {
+  // The answer is judged by what was asked, whatever becomes of the caller's key.
+  const { operationId, backendGeneration } = key;
   const { context, value } = await ask(
     session,
     send,
@@ -33,8 +35,8 @@ export async function read(
   );
   if (
     value.kind !== "result" ||
-    value.entry.key.operationId !== key.operationId ||
-    value.entry.key.backendGeneration !== key.backendGeneration
+    value.entry.key.operationId !== operationId ||
+    value.entry.key.backendGeneration !== backendGeneration
   )
     throw new Error(refusals.crossed);
   return immutable({ context, value });
