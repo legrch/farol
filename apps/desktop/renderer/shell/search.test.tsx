@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+} from "../../../../src/ui/renderer/contract";
 import { Search } from "./search";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

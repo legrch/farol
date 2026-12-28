@@ -591,6 +591,8 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
         'import type { Step } from "../../computer/folder/step";\nexport type Gate = Step;\n',
       "apps/desktop/renderer/window.ts":
         'export type { Gate } from "./pages/setup/gate";\n',
+      "apps/desktop/renderer/shell/stage.ts":
+        'export type { Gate } from "../pages/setup/gate";\n',
       [enforcementFile]: enforcement(),
     });
     expect(allows.status, JSON.stringify(allows.report)).toBe(0);

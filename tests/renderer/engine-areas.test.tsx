@@ -5,7 +5,7 @@ import { stopRowCause } from "../../apps/desktop/renderer/actions";
 import { actionFeedback } from "../../apps/desktop/renderer/intents";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { Services } from "../../src/ui/renderer/services";
-import { Shell } from "../../src/ui/renderer/shell";
+import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
 import { bootstrap, fixture, task } from "./fixture";
 import { readySettings } from "./setup-fixture";

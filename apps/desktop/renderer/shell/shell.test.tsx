@@ -1,18 +1,24 @@
-import { readySettings } from "./setup-fixture";
+import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { StrictMode, act, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { isCompactShell } from "../../src/pkg/shell-layout/geometry";
-import { Shell } from "../../src/ui/renderer/shell";
-import type { WindowSnapshot } from "../../src/ui/renderer/contract";
-import { Services } from "../../src/ui/renderer/services";
+import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
+import { Shell } from "./shell";
+import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import { Services } from "../../../../src/ui/renderer/services";
 import {
   automaticUpdateEnabled,
   confirmedRestartAllowed,
-} from "../../apps/desktop/renderer/release/update/model";
-import { WindowController } from "../../src/ui/renderer/controller";
-import { bootstrap, fixture, task, settings, deferred } from "./fixture";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+} from "../release/update/model";
+import { WindowController } from "../../../../src/ui/renderer/controller";
+import {
+  bootstrap,
+  fixture,
+  task,
+  settings,
+  deferred,
+} from "../../../../tests/renderer/fixture";
+import { ProductSettingsSchema } from "../../../../src/pkg/product-settings/contract";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
