@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 
@@ -37,7 +36,7 @@ type connectorProcessPublisherDouble struct {
 
 // Explicit guarded capture is a test-only interleaving driver. Production uses
 // the started child's lifecycle collector; external Read never publishes.
-func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorrpc.Slot, operation string) (string, error) {
+func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSlot, operation string) (string, error) {
 	current, err := s.processObservation(ctx, slot)
 	if err != nil {
 		return "", err

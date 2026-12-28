@@ -202,7 +202,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
 		t.Fatal(err)
 	}
-	served := owners{conversations: f.ingress, ingress: computer, browser: exchange}
+	served := owners{conversations: f.ingress, ingress: computer, browser: exchange, connector: &Connector{}}
 	directory := t.TempDir()
 	if err := served.openOperations(func(open func(string) error) error { return open(directory) }, "test"); err != nil {
 		t.Fatal(err)

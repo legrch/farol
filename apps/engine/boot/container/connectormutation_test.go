@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/files"
@@ -47,7 +47,7 @@ func connectorWriteFixture() mutationct.ConnectorRequest {
 
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods and the self-test steps do.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
+func (s *computerConnector) mutate(ctx context.Context, slot *session.Slot[*ConnectorParts], operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	var command mutationsvc.ConnectorCommand
 	mutationct.FillConnectorCommand(&command, request)
 	return mutationct.ConnectorMutate(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,

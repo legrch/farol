@@ -225,7 +225,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 		return f.source.publication.f.profile, nil
 	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
-	f.run = &nativeRuntime{owners: owners{codexRead: NewCodexRead(context.Background(), f.directory, f.opening)}}
+	f.run = &nativeRuntime{owners: owners{codexRead: NewCodexRead(context.Background(), f.directory, f.opening), connector: &Connector{}}}
 	t.Cleanup(func() { _ = f.close() })
 	return f
 }
@@ -280,7 +280,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	if !(NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
 		t.Fatal("explicit codex slot rejected")
 	}
-	r := &nativeRuntime{}
+	r := &nativeRuntime{owners: owners{connector: &Connector{}}}
 	out, err := r.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
@@ -292,7 +292,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 // the handoff beside it: no method of either is served, no check of Codex is
 // asked for, nothing measured travels, and its end has nothing to end.
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
-	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{})}}
+	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{}), connector: &Connector{}}}
 	tasks := &taskArea{lifetime: context.Background(), owned: &r.owners}
 	NativeLaunch{}.CodexRead.Compose(func(read tasklaunch.Read) {
 		t.Error("a launch without a selection composed one", read)

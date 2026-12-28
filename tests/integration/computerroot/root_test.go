@@ -12,6 +12,7 @@ package computerroot_test
 import (
 	"cmp"
 	"context"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"maps"
 	"strconv"
 	"sync"
@@ -106,10 +107,14 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	return err
 }
 
-// lateWriter, lateScratch and lateJoined ask the mutation owner the root has when
-// they are called.
-func (s *ComputerIngress) lateWriter() connectorrpc.Writer {
-	return s.mutations.owned().Writer(mutationsvc.RootOf(s.root))
+// lateEdits, lateCommands, lateScratch and lateJoined ask the mutation owner the
+// root has when they are called.
+func (s *ComputerIngress) lateEdits() mutationsvc.Writer {
+	return s.mutations.owned().EditWriter(mutationsvc.RootOf(s.root))
+}
+
+func (s *ComputerIngress) lateCommands() processsvc.Writer {
+	return s.mutations.owned().CommandWriter()
 }
 
 func (s *ComputerIngress) lateScratch() selftestsvc.Scratch { return s.mutations.owned().Scratch() }
@@ -120,11 +125,11 @@ func (s *ComputerIngress) lateJoined() bool {
 
 func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
 
-func (s *ComputerIngress) selfTestOver(connector *connectorrpc.Connector) func(*connectorrpc.Slot) selftestsvc.Connector {
+func (s *ComputerIngress) selfTestOver(connector *container.Connector) func(*connectorSlot) selftestsvc.Connector {
 	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateScratch, s.lateJoined, s.lateShell)
 }
 
-func (s *ComputerIngress) selfTest(connector *connectorrpc.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+func (s *ComputerIngress) selfTest(connector *container.Connector) func(context.Context) (*selftestsvc.Slot, error) {
 	return selftestsvc.Selection(session.SelfTests(connector.Service), s.selfTestOver(connector))
 }
 

@@ -83,7 +83,7 @@ func freshSessionMethods(t *testing.T, r *nativeRuntime) map[string]envelope.Met
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
-	runtime := &nativeRuntime{owners: owners{fresh: &fresh.Session{}, historicalProcessUnknown: true}}
+	runtime := &nativeRuntime{owners: owners{fresh: &fresh.Session{}, historicalProcessUnknown: true, connector: &Connector{}}}
 	runtime.session = (&chatArea{owned: &runtime.owners, drain: runtime.drainSession}).session()
 	methods := freshSessionMethods(t, runtime)
 	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]

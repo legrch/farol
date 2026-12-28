@@ -9,7 +9,6 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 )
 
 // Real connector/execution/read policy with injected journal, clock and endpoint.
@@ -148,7 +147,7 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 
 // mutationObservation admits one READ lease on the live slot, as the
 // self-test observations wire it.
-func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorrpc.Slot) (*mutationsvc.Observation, error) {
+func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
 	out, err := mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Observation(ctx, mutationsvc.ObservationQuery{})
 	if err != nil {
 		return nil, err

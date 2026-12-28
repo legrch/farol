@@ -70,7 +70,7 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &nativeRuntime{lifetime: desktoplifetime.NewLifetime(context.Background()), owners: owners{profile: q, stageOwner: owner, mutationStore: journal}}
+	runtime := &nativeRuntime{lifetime: desktoplifetime.NewLifetime(context.Background()), owners: owners{profile: q, stageOwner: owner, mutationStore: journal, connector: &Connector{}}}
 	lifetime := runtime.lifetime.Context()
 	stageOperation := "00000000-0000-4000-8000-000000000002"
 	ledger := withStagingLedger(true, owner, lifetime, map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})

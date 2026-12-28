@@ -2,13 +2,13 @@ package container
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -36,7 +36,7 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 }
 
 // selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectorrpc.Slot) selftestsvc.Connector {
+func (s *computerConnector) selfTest(slot *session.Slot[*ConnectorParts]) selftestsvc.Connector {
 	return ConnectorSelfTest(s.root.held, s.root.root, s.Connector, func() selftestsvc.Scratch { return s.root.mutations.Scratch() },
 		func() bool { return s.root.mutations.Joined(mutationsvc.RootOf(s.root.root)) }, func() computercapability.ShellSelection { return s.root.processes })(slot)
 }
@@ -48,7 +48,7 @@ type selfTestShell struct {
 	*selftestsvc.ShellCheck
 }
 
-func newSelfTestShell(owner *computerConnector, slot *connectorrpc.Slot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
+func newSelfTestShell(owner *computerConnector, slot *session.Slot[*ConnectorParts], workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
 	check, err := owner.selfTest(slot).NewShell(workspace, operation, call, cancelOperation, kind)
 	if err != nil {
 		return nil, err

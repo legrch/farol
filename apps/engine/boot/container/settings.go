@@ -162,7 +162,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
-		Proofs: sessionsvc.Proofs{Sessions: r.connector.Sessions(), WithTimeout: context.WithTimeout}, BuildID: r.buildID, Now: time.Now, Timers: systemclock.System{}, Slot: r.slot,
+		Proofs: sessionsvc.Proofs{Sessions: r.connector.Service, WithTimeout: context.WithTimeout}, BuildID: r.buildID, Now: time.Now, Timers: systemclock.System{}, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
 	return nil
 }
@@ -341,9 +341,9 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
 		bind.Authority(r.reserving.Authority, state, claim),
 		bind.Connection(r.connection, state, r.handedOff(), claim),
-		bind.Connector(r.connector.Sessions()),
+		bind.Connector(r.connector.Service),
 		bind.Delivery(r.delivery),
-		bind.SelfTest(r.connector != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
+		bind.SelfTest(r.connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
 			return r.ingress.selfTest(r.connector)
 		})),
 		bind.Update(r.updater),

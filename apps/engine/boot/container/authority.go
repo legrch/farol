@@ -92,7 +92,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessionsvc.Starts{Sessions: r.connector.Sessions(), Home: r.connector.Edits(), Publication: publication.Borrow(r.ingress.root).Acknowledged,
+	session := &sessionsvc.Starts{Sessions: r.connector.Service, Home: r.connector.Edits(), Publication: publication.Borrow(r.ingress.root).Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.slot, &r.starting
@@ -300,12 +300,19 @@ func (o *writeOwner) Scratch() selftestsvc.Scratch {
 		Identity: selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}}
 }
 
-// Writer is this owner as a connector of root writes through it now: its
-// ledger, whether it serves that root and its write owners. A nil owner has
-// none of them.
-func (o *writeOwner) Writer(root mutationsvc.RootID) connectorrpc.Writer {
+// EditWriter is this owner as the edits of a connector of root write through it
+// now: its ledger, whether it serves that root and its write owners. A nil owner
+// has none of them.
+func (o *writeOwner) EditWriter(root mutationsvc.RootID) mutationsvc.Writer {
 	o = o.own()
-	return connectorrpc.Writer{Edits: mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes), Commands: processsvc.WriterOf(o.Records, o.Writes.Repository)}
+	return mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes)
+}
+
+// CommandWriter is this owner as the commands of a connector write through it
+// now. A nil owner has none.
+func (o *writeOwner) CommandWriter() processsvc.Writer {
+	o = o.own()
+	return processsvc.WriterOf(o.Records, o.Writes.Repository)
 }
 
 // Joined reports that this owner serves exactly root.

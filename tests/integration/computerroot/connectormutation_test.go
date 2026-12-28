@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -26,8 +26,8 @@ type connectorMutationUnsettled = mutationsvc.Unsettled
 
 type connectorMutationObservation = mutationsvc.Observation
 
-func connectorMutationWireResult(slot *connectorrpc.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
-	result, err := mutationrpc.MutationResult((*connectorrpc.Connector)(nil).SlotPort(slot), call, operation, workspace, path, input, out)
+func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
+	result, err := mutationrpc.MutationResult(session.PortOf(slot, nil), call, operation, workspace, path, input, out)
 	if err != nil {
 		return nil, err
 	}
@@ -370,13 +370,13 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods and the self-test steps do.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
+func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	var command mutationsvc.ConnectorCommand
 	mutationct.FillConnectorCommand(&command, request)
 	return mutationct.ConnectorMutate(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
 		Request: command}))
 }
 
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorrpc.Slot, operation string, request mutationsvc.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
 	return mutationct.ConnectorObserve(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: mutationsvc.ConnectorObservation(request)}))
 }
