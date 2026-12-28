@@ -128,7 +128,7 @@ func (e Folders) Observe(ctx context.Context, held capability.FolderPending) (*c
 	return shown(result.Offer), nil
 }
 
-// Acknowledge clears the pending edit of an shown outcome.
+// Acknowledge clears the pending edit of a shown outcome.
 func (e Folders) Acknowledge(ctx context.Context, receipt capability.FolderReceipt) error {
 	if err := e.Ready(ctx); err != nil {
 		return err
