@@ -77,7 +77,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	parent, id := "", s.Identity()
+	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
 		parent = *in.OriginalStopParent
 	}
@@ -85,7 +85,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Edits().Ledger(),
 		Acknowledge: func(recovery string) (string, error) {
 			receipt.Recovery, closed.Recovery = recovery, &recovery
 			return connectorinfra.Digest{}.CloseDigest(receipt)
@@ -173,7 +173,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 // HoldPublication serializes publication IO with this root's host admission
 // paths.
 func (s *computerConnector) HoldPublication(fn func() error) error {
-	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
+	return publication.Session[*connectordesktop.Parts]{Publications: s.root.root}.HoldPublication(fn)
 }
 
 // mutations is the root's mutation owner as the connector reads it now.

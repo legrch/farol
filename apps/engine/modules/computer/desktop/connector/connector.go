@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"maps"
+	"sync"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -10,17 +11,36 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
+
+// Writer is the root's mutation owner as it is now, as its edits and its
+// commands use it. The zero value is a composition without one.
+type Writer struct {
+	Edits    mutationsvc.Writer
+	Commands processsvc.Writer
+}
+
+// OperationLog is the root's operations log as this connector offers it: on the
+// host pipe, and to the process attached to a slot under that slot's path
+// authority. The connector only carries the methods.
+type OperationLog interface {
+	Host() map[string]envelope.Method
+	Socket(authorize envelope.Method) map[string]envelope.Method
+	Close()
+	Stopped(confirmed bool)
+}
 
 // Dependencies are the parts of one root a connector is composed over. A
 // function is read when it is called, never at construction, so the identity,
@@ -90,10 +110,20 @@ type Dependencies struct {
 // lifetime over one root. The session service is the only writer of the slot.
 type Connector struct {
 	Dependencies
+	publications
+	owners
+	checks
 	// Service is the session of the one slot.
 	Service    *session.Service[*Parts]
 	auditSlots chan struct{}
 }
+
+// What the services answer the session for the slot of this root.
+type (
+	publications = publication.Session[*Parts]
+	owners       = connectorsvc.Session[*Parts]
+	checks       = workspacesvc.Session[*Parts]
+)
 
 // New composes the connector and its one session. A nil OriginalStop or
 // Restriction refuses the Close that needs it.
@@ -103,11 +133,14 @@ func New(ctx context.Context, d Dependencies) (*Connector, error) {
 		return nil, workspacect.StoreUnavailable()
 	}
 	d.Lifetime, d.Cancel = context.WithCancel(ctx)
-	c := &Connector{Dependencies: d, auditSlots: make(chan struct{}, 2)}
+	c := &Connector{Dependencies: d, auditSlots: make(chan struct{}, 2),
+		publications: publications{Publications: d.Publications, Authority: d.Authority, Slot: func(p *Parts) *publication.Renewals { return &p.Renewals }},
+		owners:       owners{Owner: func(p *Parts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable},
+		checks:       checks{Route: func(p *Parts) (store.Workspace, port.Clock) { return p.Route.Workspace, p.Route.Clock }, Refusal: workspacect.Refusal}}
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,
-		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: d.IDs, Codec: d.Codec, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
+		Settings: c, Gate: c, Home: c.Edits(), IDs: d.IDs, Codec: d.Codec, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
 	if err != nil {
 		d.Cancel()
 		return nil, workspacect.StoreUnavailable()
@@ -134,41 +167,40 @@ func (c *Connector) WithSnapshot(ctx context.Context, participantID string, insp
 	return c.Journal.WithSnapshot(ctx, participantID, inspect)
 }
 
-// SettingsCurrent refuses a publication without current Settings authority.
-func (c *Connector) SettingsCurrent(ctx context.Context, publication domain.Publication) error {
-	_, err := c.Authority(ctx, publication)
-	return err
-}
-
-// WithApproval inspects the approval behind the current Settings publication
-// under its hold.
-func (c *Connector) WithApproval(ctx context.Context, publication domain.Publication, inspect func(*authority.Approval) error) error {
-	current, err := c.Authority(ctx, publication)
-	if err != nil {
-		return err
+// writer is the root's mutation owner as it is now, none without a connector.
+func (c *Connector) writer() Writer {
+	if c == nil || c.Writer == nil {
+		return Writer{}
 	}
-	return current.WithCurrent(ctx, inspect)
+	return c.Writer()
 }
 
-// Identity is the root identity as it is now.
-func (c *Connector) Identity() client.ConnectorIdentity { return c.Identify() }
-
-// Ledger is the composed mutation ledger of this root.
-func (c *Connector) Ledger() repo.ConnectorLedger {
-	w := c.writer()
-	if w.Records == nil || !w.Joined {
-		return nil
+// Edits is the owner of the edits over this root. Without a connector it
+// refuses every one.
+func (c *Connector) Edits() mutationsvc.Session {
+	edits := mutationsvc.Session{Writer: func() mutationsvc.Writer { return c.writer().Edits }, Lock: func() mutationsvc.Gate { return &sync.Mutex{} },
+		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable}
+	if c != nil {
+		edits.Identify, edits.Shell, edits.Clock = c.Identify, c.Dependencies.Shell, func() port.Clock { return c.Clock }
 	}
-	return w.Records
+	return edits
 }
 
-// Composition: the shared mutation owner preserves approved write access.
-// Shell requires an independently selected producer for the supported native
-// build. A ledger of another root refuses every Open.
-func (c *Connector) Composition() client.ConnectorComposition {
-	w := c.writer()
-	return client.ConnectorComposition{Write: w.Records != nil, Shell: c.Shell() != nil && w.Records != nil,
-		Foreign: w.Records != nil && !w.Joined}
+// Commands is the owner of the commands over this root. Without a connector it
+// has none.
+func (c *Connector) Commands() processsvc.Root {
+	commands := processsvc.Root{Writer: func() processsvc.Writer { return c.writer().Commands }, Timers: systemclock.System{},
+		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: processRetirement, WithTimeout: context.WithTimeout}
+	if c != nil {
+		commands.Identity, commands.Claim, commands.Observe, commands.Clock = c.Identify, c.Claims, c.Observe, func() port.Clock { return c.Clock }
+		commands.Lifetime, commands.Filter, commands.Codec, commands.Slots = c.Lifetime, c.AuditFilter, c.AuditCodec, c.auditSlots
+	}
+	return commands
+}
+
+// processRetirement is the refusal a failed process drain leaves on the ledger.
+func processRetirement() error {
+	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
 }
 
 // ApprovalGeneration is the Access Store's current approval generation.

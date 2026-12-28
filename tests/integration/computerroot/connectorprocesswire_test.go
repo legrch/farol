@@ -486,7 +486,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	done := processCollectionDone(s, "wire-process")
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.DrainProcesses(context.Background()) != nil {
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.Commands().DrainProcesses(context.Background()) != nil {
 		t.Fatal("original exit and cleanup did not close the operation exactly once")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-publication", processWireCancel(t, s)); out.Status != "refused" || child.cancels != 1 || publisher.publishes != 1 {
@@ -727,7 +727,7 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			if journal.reserves != reserves || n.spawns != spawns || n.reads != 0 || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.reserves, n.spawns, n.reads)
 			}
-			if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("unknown outcome retired")
 			}
 		})

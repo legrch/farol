@@ -111,7 +111,7 @@ One-shot commands over a profile (recovery, slot and helper commands) still name
 it with `--profile`, `--profile-root`, `--profile-device` and `--profile-inode`.
 
 The application names what a digest or a size means and its adapter encodes the
-bytes: `desktop/connector` digests the connection check's scope,
+bytes: `infra/connector` digests the connection check's scope,
 `infra/connector` the verification proof, the receipts a slot discloses and the
 receipt of a close, `infra/filesystem` binds a read diagnostic and measures a
 mutation request. The one exception is the audit entry limit of

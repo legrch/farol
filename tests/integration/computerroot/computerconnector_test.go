@@ -86,7 +86,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	parent, id := "", s.Identity()
+	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
 		parent = *in.OriginalStopParent
 	}
@@ -94,7 +94,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Edits().Ledger(),
 		Acknowledge: func(recovery string) (string, error) {
 			receipt.Recovery, closed.Recovery = recovery, &recovery
 			return connectorinfra.Digest{}.CloseDigest(receipt)
@@ -1917,7 +1917,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "connector.(*Connector).RefreshApproval(") && strings.Contains(g, "session.(*Service[...]).Open(") {
+			strings.Contains(g, "publication.Session[...].RefreshApproval(") && strings.Contains(g, "session.(*Service[...]).Open(") {
 			return true
 		}
 	}
@@ -1998,8 +1998,8 @@ func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *tes
 // clears a newer one, and a nil slot changes nothing.
 func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
 	root, _, _, _ := settingsFixture(t)
-	s := &computerConnector{Connector: &connectordesktop.Connector{Dependencies: connectordesktop.Dependencies{Publications: root.root}}}
-	older, newer := &connectordesktop.Parts{Built: &publication.Renewal{}}, &connectordesktop.Parts{Built: &publication.Renewal{}}
+	s := publication.Session[*connectordesktop.Parts]{Publications: root.root, Slot: func(p *connectordesktop.Parts) *publication.Renewals { return &p.Renewals }}
+	older, newer := &connectordesktop.Parts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}, &connectordesktop.Parts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}
 	s.AttachRenewal(older)
 	if root.attachedRenewal() != older.Built || older.Renewal != older.Built {
 		t.Fatal("attach")

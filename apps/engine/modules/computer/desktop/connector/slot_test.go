@@ -56,7 +56,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts, guard := c.Guard(repo.ConnectorHost{}, domain.Publication{}, 1)
-	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Publications) {
+	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Dependencies.Publications) {
 		t.Fatal("guard of another root")
 	}
 	parts.Methods = map[string]envelope.Method{"one": {}}

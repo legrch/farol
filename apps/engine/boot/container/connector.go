@@ -21,6 +21,7 @@ import (
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -120,7 +121,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
 		Typed: typed, Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: processinfra.AuditCodec{}, Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
+		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: processinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
 		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
@@ -188,7 +189,9 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID,
-		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
+		CommandsEnded: func(ctx context.Context, within time.Duration) bool {
+			return r.connector.Commands().CommandsEnded(ctx, within)
+		},
 	})
 	r.judge = tunnelJudge{r.connection}
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)

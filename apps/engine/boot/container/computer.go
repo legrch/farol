@@ -29,11 +29,11 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -144,7 +144,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.owned.log = a.stores.operationsLog(a.lifetime, connectordesktop.Ends(connector.ProcessEnd))
+		a.owned.log = a.stores.operationsLog(a.lifetime, connector.Commands())
 		a.owned.support = a.owned.supportOver(a.owned.log.Log)
 		connector.Log, err = bind.OperationsLog(a.owned.log)
 		return connector, err
@@ -357,16 +357,16 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 	shell func() computercapability.ShellSelection) func(*connectordesktop.Slot) selftestsvc.Connector {
 	return func(slot *connectordesktop.Slot) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
-		confirm := func(ctx context.Context, current connectordomain.Execution) error {
-			return connector.CheckMutationSlot(ctx, slot, current)
-		}
+		confirm := connector.Confirm(slot)
 		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
 			Scratch:  scratch,
 			Joined:   joined,
 			Identity: selftestsvc.IdentityOf(held.Identity),
-			Files:    mutationsvc.SelfTestSlot{Connector: connector.MutationConnector, Slot: port},
-			Commands: processsvc.SelfTest{Connector: connector.ProcessConnector, Slot: port, Confirm: confirm,
-				Launch: func() computercapability.ShellSelection { return connectordesktop.SelectShell(shell()) }},
+			Files:    mutationsvc.SelfTestSlot{Connector: connector.Edits().Connector, Slot: port},
+			Commands: processsvc.SelfTest{Connector: connector.Commands().Connector, Slot: port, Confirm: confirm,
+				Launch: func() computercapability.ShellSelection {
+					return processsvc.SelectShell(shell(), processct.ServiceFailure)
+				}},
 			Checks: func() computercapability.SelfTestChecks {
 				native, route := connectordesktop.SlotRoute(slot)
 				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(route)}
