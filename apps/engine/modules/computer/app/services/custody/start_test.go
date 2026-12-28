@@ -1,4 +1,4 @@
-package start
+package custody_test
 
 import (
 	"context"
@@ -19,7 +19,7 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := Keys{Custody: custody.New(custody.Dependencies{Keys: file})}
+	keys := custody.Keys{Custody: custody.New(custody.Dependencies{Keys: file})}
 	if reference, stored, err := keys.Reference(ctx); err != nil || stored || reference != "" {
 		t.Fatal(reference, stored, err)
 	}

@@ -414,7 +414,7 @@ either.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
 - `Reference` names the key file to the tunnel client, never the key. The
-  tunnel's configuration asks it (`desktop/start`), so the desktop names no key
+  tunnel's configuration asks it (`Keys`), so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
@@ -526,8 +526,8 @@ a lost transport, the supervision that decides one and
 `app/ports/capability/start.go`; `app/services/settings` answers the record port
 as `Starts`. `app/services/start` itself answers what the key's owner and the
 resume ask of it (`Process`, `Resumes`). `app/services/authority` answers the
-reservation port as `Reservation`, and `desktop/start` the key port over
-`app/services/custody`, which the tunnel's configuration already asks.
+reservation port as `Reservation`, and `app/services/custody` the key port as
+`Keys`, which the tunnel's configuration already asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and what the session says

@@ -10,6 +10,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
+	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -25,7 +26,6 @@ import (
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -100,7 +100,7 @@ func (a *authorityArea) compose() {
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: startdesktop.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
 		Log: auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
 		Held: func() bool {
