@@ -5,23 +5,22 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// errRequest is a request that the wire admits and this adapter does not.
-var errRequest = errors.New("chat_turn_request_invalid")
-
 // refusal maps a failure of the owner. A start that is known to have admitted
-// nothing is refused, and a handle that names no turn makes the request invalid.
+// nothing is refused, and a handle that names no turn, or a look without
+// time for it, makes the request invalid.
 // Every other error stays unknown.
 func refusal(err error) (*envelope.Outcome, error) {
 	var refused *turnsvc.Refusal
 	switch {
 	case errors.As(err, &refused):
 		return &envelope.Outcome{Status: "refused", Code: refused.Code}, nil
-	case errors.Is(err, errRequest), errors.Is(err, turnsvc.ErrHandleRefused):
+	case errors.Is(err, dispatch.ErrNoTime), errors.Is(err, turnsvc.ErrHandleRefused):
 		return envelope.InvalidRequest()
 	}
 	return nil, err

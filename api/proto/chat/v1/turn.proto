@@ -181,7 +181,7 @@ message TurnHandle {
 
 message TurnObserve {
   string handle_id = 1;
-  // Bounds the read of the page. A Send has its own bounds.
+  // Bounds the read of the page, and refuses only that. A Send has its own bounds.
   uint64 deadline_millis = 2;
 }
 

@@ -251,14 +251,26 @@ func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
 	if cancelled, err := queued.Cancel("result"); err != nil || !cancelled.Snapshot().Unsent() {
 		t.Fatal(cancelled, err)
 	}
-	for outcome, unsent := range map[Outcome]bool{Completed: false, Refused: false, UnknownOutcome: false, Failed: true} {
+	for code, unsent := range map[string]bool{NotSent: true, "CODE": false} {
+		asked, b := prepared(t)
+		asked, err := asked.Dispatch(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ended, err := asked.Finish(b, Result{ID: "result", Outcome: Failed, Code: code})
+		if err != nil || ended.Snapshot().Unsent() != unsent {
+			t.Fatal(code, err)
+		}
+	}
+	// What the provider accepted was sent, whatever the result says.
+	for _, outcome := range []Outcome{Completed, Refused, UnknownOutcome, Failed} {
 		sent, b := running(t)
 		sent, err := sent.Delta(b, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ended, err := sent.Finish(b, Result{ID: "result", Outcome: outcome, Code: "CODE"})
-		if err != nil || ended.Snapshot().Unsent() != unsent {
+		ended, err := sent.Finish(b, Result{ID: "result", Outcome: outcome, Code: NotSent})
+		if err != nil || ended.Snapshot().Unsent() {
 			t.Fatal(outcome, err)
 		}
 	}

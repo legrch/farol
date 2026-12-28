@@ -70,12 +70,16 @@ func TestChatIngressRefusesADeadlineTheBrowserExchangeCannotHonor(t *testing.T) 
 	computer, _, _, _ := f.computer(t)
 	peer := chatComputerWireConnect(t, f, computer)
 	handle := taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
+	// The deadline bounds only a look, so the turn is sent first.
+	if sent := progressed(t, peer, "send", handle.HandleId); sent.Result == nil || sent.Result.Status != "ok" || f.physical.sends != 1 {
+		t.Fatal("the turn was not sent", sent, f.physical.sends)
+	}
 	far := strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10)
 	response := peer.call("chat.conversation.observe", "far", chatComputerWireJSON(t, wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}))
 	if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "invalid_ingress_request" {
 		t.Fatal("admitted an out-of-range deadline", response)
 	}
-	if f.count("reserve") != 0 || f.physical.prepares != 0 || f.physical.sends != 0 {
-		t.Fatal("refused deadline reached reservation or the browser")
+	if f.physical.sends != 1 || f.physical.observes != 0 {
+		t.Fatal("a refused deadline reached the browser")
 	}
 }

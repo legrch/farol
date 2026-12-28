@@ -50,14 +50,14 @@ func (c *Conversations) Follow(ctx context.Context, previous capability.LiveConv
 
 // PrepareNext names the turn that the reserved page belongs to. Only the refusal
 // of the preparation itself precedes the reservation, its journal write and the
-// page, so only there is a full house known.
+// page, so only there are a full house and a held journal known.
 func (c *Conversations) PrepareNext(ctx context.Context, deadline uint64) (*turn.TurnBinding, error) {
 	prepared, err := c.owner.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: deadline})
 	if err != nil {
 		if prepared != nil {
 			return &prepared.Withdrawn, known(err, Unavailable, client.ErrNotHandedOut)
 		}
-		return nil, known(err, turn.Capacity, capability.ErrFull)
+		return nil, busy(known(err, turn.Capacity, capability.ErrFull))
 	}
 	named, err := c.owner.PreparedOwner(ctx, PreparedOwnerQuery{Binding: prepared.Binding})
 	if err != nil {
@@ -76,7 +76,7 @@ var _ capability.LiveConversation = Live{}
 func (c *Conversation) Live() Live { return Live{c} }
 
 func (l Live) Send(ctx context.Context, deadline uint64) error {
-	return known(l.Conversation.Send(ctx, deadline), Unavailable, client.ErrNotHandedOut)
+	return known(busy(l.Conversation.Send(ctx, deadline)), Unavailable, client.ErrNotHandedOut)
 }
 
 func (l Live) Observe(ctx context.Context, deadline uint64) error {

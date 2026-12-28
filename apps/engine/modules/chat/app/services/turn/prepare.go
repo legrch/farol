@@ -14,8 +14,8 @@ var errPreparedOwnerUnknown = errors.New("chat_prepared_owner_unknown")
 type NextCommand struct{ DeadlineMillis uint64 }
 
 // NextResult names the turn that got the page. With client.ErrNotHandedOut it
-// names the turn that has ended. Full: every page is in use and the queued turns
-// stay queued.
+// names the turn that has ended. Full: every page is in use, or work in flight held
+// the question off, and the queued turns stay queued.
 type NextResult struct {
 	Handle string
 	Full   bool
@@ -25,7 +25,7 @@ type NextResult struct {
 // client.ErrNotHandedOut leaves the preparation unknown.
 func (s *Service) Next(ctx context.Context, cmd NextCommand) (*NextResult, error) {
 	binding, err := s.parts.Conversations.PrepareNext(ctx, cmd.DeadlineMillis)
-	if errors.Is(err, capability.ErrFull) {
+	if errors.Is(err, capability.ErrFull) || errors.Is(err, capability.ErrBusy) {
 		return &NextResult{Full: true}, nil
 	}
 	ended := errors.Is(err, client.ErrNotHandedOut)

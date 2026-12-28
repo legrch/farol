@@ -15,12 +15,12 @@ var observing = invocation.Call[wire.ChatAction, *chatv1.TurnObserved]{
 }
 
 // Observe takes the next step of one turn: its Send, or one look at its page. A
-// deadline that the browser exchange
-// cannot honor is refused before the owner is asked.
+// deadline that the browser exchange cannot honor refuses only the look: a request
+// that came late still sends its queued turn.
 func (s *Server) Observe(ctx context.Context, in *chatv1.TurnObserve) (*chatv1.TurnObserved, error) {
 	deadline := in.GetDeadlineMillis()
 	if _, err := exchange.Deadline(deadline); err != nil {
-		return nil, errRequest
+		deadline = 0
 	}
 	if _, err := s.steps.Observe(ctx, dispatch.ObserveCommand{Handle: in.GetHandleId(), DeadlineMillis: deadline}); err != nil {
 		return nil, err

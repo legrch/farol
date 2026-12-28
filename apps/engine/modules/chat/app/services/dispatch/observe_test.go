@@ -40,6 +40,26 @@ func TestTheFirstProgressSendsAndEveryLaterOneLooks(t *testing.T) {
 	}
 }
 
+// A request that came too late for a look still sends the turn.
+func TestWithoutTimeForALookATurnIsStillSent(t *testing.T) {
+	turns := &page{next: "turn"}
+	service := sender(t, turns)
+	late := ObserveCommand{Handle: "turn"}
+	if _, err := service.Observe(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := service.Observe(ctx, late); out != nil || err != ErrNoTime {
+		t.Fatal(out, err)
+	}
+	progress(t, service, ctx, "turn")
+	turns.heard(t, "next", "send turn", "look turn")
+	// Where nothing is to be asked, no time is needed.
+	turns.at.Released = true
+	if _, err := service.Observe(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestATurnThatAnotherOperationSentIsOnlyLookedAt(t *testing.T) {
 	turns := &page{next: "turn"}
 	service := sender(t, turns)
@@ -178,6 +198,20 @@ func TestATurnWithItsResultIsLookedAtUntilItIsReleased(t *testing.T) {
 	turns.heard(t, "next", "send turn", "look turn")
 }
 
+// Nothing was written or asked, so it is no attempt: the turn keeps its page.
+func TestASendThatWasHeldOffIsTakenByALaterProgress(t *testing.T) {
+	turns := &page{next: "turn", sendErr: client.ErrHeldOff}
+	service := sender(t, turns)
+	progress(t, service, ctx, "turn")
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	turns.sendErr = nil
+	progress(t, service, ctx, "turn")
+	progress(t, service, ctx, "turn")
+	turns.heard(t, "next", "send turn", "send turn", "send turn", "look turn")
+}
+
 func TestAProgressPassesOnWhatItCouldNotRead(t *testing.T) {
 	lost := errors.New("lost")
 	turns := &page{next: "turn", standErr: lost}
@@ -222,6 +256,12 @@ func TestACallerThatLeavesStopsNoStepAndBeginsNone(t *testing.T) {
 	if kept.ended != nil || gone.Err() == nil {
 		t.Fatal(kept.ended)
 	}
+	// It leaves while the engine reads where the sent turn stands.
+	gone, leave = context.WithCancel(ctx)
+	turns.standing = leave
+	progress(t, service, gone, "turn")
+	turns.standing = nil
+	turns.heard(t, "next", "send turn")
 	progress(t, service, ctx, "turn")
 	turns.heard(t, "next", "send turn", "look turn")
 }

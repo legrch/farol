@@ -111,9 +111,6 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	e := newFixture(t).start(t)
 	p := &page{e: e}
 	first := p.follows("create-first", nil)
-	if got := e.call("chat.conversation.observe", wire.ChatAction{HandleId: first.HandleId, DeadlineMillis: "0"}, "observe-expired"); got.Status != "refused" {
-		t.Fatalf("an observation past its deadline: %s", got.Status)
-	}
 	sent := func(outcome wire.Outcome) {
 		t.Helper()
 		if outcome.Status != "ok" {
@@ -122,6 +119,9 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	}
 	outcome, prepared := p.dispatches(first, "send-first", "submitted")
 	sent(outcome)
+	if got := e.call("chat.conversation.observe", wire.ChatAction{HandleId: first.HandleId, DeadlineMillis: "0"}, "observe-expired"); got.Status != "refused" {
+		t.Fatalf("an observation past its deadline: %s", got.Status)
+	}
 	p.observe(first.HandleId, "accepted")
 	p.observe(first.HandleId, "answer-delta")
 	frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{HandleId: first.HandleId, AfterSequence: "0"}, ""))

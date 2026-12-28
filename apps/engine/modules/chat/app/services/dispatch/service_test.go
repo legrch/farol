@@ -20,6 +20,7 @@ type page struct {
 	sendErr   error
 	asking    func() // during Next
 	during    func()
+	standing  func() // during Stand
 	// at is where every turn stands, and seeErr what a look at its page answers.
 	at       client.TurnStanding
 	standErr error
@@ -29,6 +30,9 @@ type page struct {
 func (p *page) Stand(ctx context.Context, _ string) (client.TurnStanding, error) {
 	if ctx.Err() != nil {
 		return client.TurnStanding{}, ctx.Err()
+	}
+	if p.standing != nil {
+		p.standing()
 	}
 	return p.at, p.standErr
 }

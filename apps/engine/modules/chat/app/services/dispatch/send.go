@@ -74,7 +74,14 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 	}
 	delete(s.reserved, wanted)
 	s.begin(wanted)
-	return true, s.parts.Turns.Send(step, wanted, s.deadline())
+	err := s.parts.Turns.Send(step, wanted, s.deadline())
+	if errors.Is(err, client.ErrHeldOff) {
+		// Nothing was written or asked. The turn has its page and waits on.
+		s.undo(wanted)
+		s.reserved[wanted] = true
+		return false, nil
+	}
+	return true, err
 }
 
 // attempt is what came of an earlier Send.
@@ -117,6 +124,14 @@ func (s *Service) begin(handle string) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	s.attempts[handle], s.sending = nil, handle
+}
+
+// undo takes back begin for a Send that did not begin.
+func (s *Service) undo(handle string) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	delete(s.attempts, handle)
+	s.sending = ""
 }
 
 func (s *Service) record(handle string, err error) {

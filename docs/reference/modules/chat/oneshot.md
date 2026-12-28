@@ -90,10 +90,12 @@ decides what one step of it is:
 
 - a Send of the turn that failed unknown: unknown again, and the page is asked nothing;
 - the turn is released, unknown or ended unsent, or another step of it is under way:
-  nothing;
+  nothing. Neither is a step that another write held off ahead of its own first write
+  a failure: the next one takes it;
 - no Send of it was attempted, by the sender's own record: the Send, and the step ends
   there;
-- otherwise: one look at the page, within the deadline the desktop gives. A turn that
+- otherwise: one look at the page, within the deadline the desktop gives. One that
+  passed on the way refuses the look and never a Send. A turn that
   has its answer is still looked at until its page is released.
 
 However often it is asked, a turn is sent once.

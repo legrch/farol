@@ -255,7 +255,7 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 		}
 		if e.After.HasResult {
 			r := e.After.Result
-			if (r.Outcome != turn.Failed || r.Code != "SEND_NOT_SENT") && (r.Outcome != turn.UnknownOutcome || r.Code != "SEND_OUTCOME_UNKNOWN") {
+			if (r.Outcome != turn.Failed || r.Code != turn.NotSent) && (r.Outcome != turn.UnknownOutcome || r.Code != "SEND_OUTCOME_UNKNOWN") {
 				return turn.Snapshot{}, Invalid
 			}
 			return q.Finish(b, r)

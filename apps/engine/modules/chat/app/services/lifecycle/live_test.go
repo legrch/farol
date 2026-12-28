@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -176,6 +177,82 @@ func TestWhatNoBrowserWasGivenIsNamed(t *testing.T) {
 	}
 	b.unsent = "send"
 	classedAs(t, live.Send(ctx, 100), Unavailable, client.ErrNotHandedOut)
+}
+
+// Another turn's write holds the preparation and the Send off ahead of any write
+// or page step of their own, so each goes on once it is over.
+func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
+	s, b, j, _ := conversationOwner(t)
+	c, ctx := NewConversations(s), context.Background()
+	live, err := c.Create(ctx, input("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	heldOff := func(step func() error) {
+		t.Helper()
+		before := j.count()
+		w := newOtherWriter(t, s, j)
+		w.start()
+		classedAs(t, step(), Busy, capability.ErrBusy)
+		w.finish()
+		j.hook = nil
+		if j.count() != before+1 {
+			t.Fatal("the held step wrote", j.count()-before)
+		}
+	}
+	heldOff(func() error {
+		binding, err := c.PrepareNext(ctx, 100)
+		if binding != nil || len(b.prepares) != 0 {
+			t.Fatal(binding, len(b.prepares))
+		}
+		return err
+	})
+	if binding, err := c.PrepareNext(ctx, 100); err != nil || *binding != route("1") {
+		t.Fatal(binding, err)
+	}
+	if _, err := cancelOn(s, ctx, s.handles[route("other").OperationID], "other-ended"); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture's other writer admits only once, so this write is a bare one.
+	s.deps.Gate.Lock()
+	s.pending = &mutation{}
+	s.deps.Gate.Unlock()
+	held := live.Send(ctx, 100)
+	s.deps.Gate.Lock()
+	s.pending = nil
+	s.deps.Gate.Unlock()
+	classedAs(t, held, Busy, capability.ErrBusy)
+	if len(b.sent) != 0 {
+		t.Fatal("the held Send reached the page")
+	}
+	if err := live.Send(ctx, 100); err != nil || len(b.sent) != 1 {
+		t.Fatal(err, len(b.sent))
+	}
+}
+
+// Of two observations that both saw an unreleased turn, the later one finds it
+// over. That is no failure, and no page is asked.
+func TestATurnThatIsOverHasNothingMoreToShow(t *testing.T) {
+	s, c, b, _ := sentConversation(t)
+	live, ctx := c.Live(), context.Background()
+	for range 3 {
+		observeOK(t, c)
+	}
+	result, err := live.Result(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := live.Acknowledge(ctx, result.ResultID); err != nil {
+		t.Fatal(err)
+	}
+	observeOK(t, c)
+	if c.handle.releasedRevision == 0 {
+		t.Fatal("the turn was not released")
+	}
+	b.observeHook = func(browser.ObserveRequest) { t.Error("the page was asked") }
+	if err := live.Observe(ctx, 100); err != nil || s.unknown {
+		t.Fatal(err, s.unknown)
+	}
 }
 
 func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {

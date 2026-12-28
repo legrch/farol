@@ -56,26 +56,35 @@ func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 	}
 }
 
-// A deadline the browser exchange cannot honor is refused before the handle or
-// the facade is asked for anything.
-func TestObserveRefusesAnUnusableDeadline(t *testing.T) {
-	f, h := wired(t)
-	writes, prepares := len(f.journal.entries), f.physical.prepares
-	late := envelope.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
-	for _, deadline := range []string{"1", late} {
-		// Also for a handle that names no turn: the service is not asked.
-		for _, handle := range []string{h.HandleId, "unowned"} {
-			out, err := f.call(t, "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: handle, DeadlineMillis: deadline})
-			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+// A deadline that the browser exchange cannot honor leaves no time for a look, and
+// says nothing of a Send, which has its own.
+func TestAnUnusableDeadlineRefusesOnlyTheLook(t *testing.T) {
+	far := envelope.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
+	for _, deadline := range []string{"1", far} {
+		f, h := wired(t)
+		ask := func(handle string) *envelope.Outcome {
+			out, err := f.call(t, "chat.conversation.observe", "late", wire.ChatAction{HandleId: handle, DeadlineMillis: deadline})
+			if err != nil || out == nil {
 				t.Fatal(deadline, out, err)
 			}
+			return out
 		}
-		if _, err := f.asked(context.Background(), "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: "unowned", DeadlineMillis: deadline}); err != errRequest {
-			t.Fatal("the service was asked", err)
+		if out := ask(h.HandleId); out.Status != "ok" || f.physical.sends != 1 {
+			t.Fatal(deadline, out, f.physical.sends)
 		}
-	}
-	if len(f.journal.entries) != writes || f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
-		t.Fatal("an unusable deadline had effects")
+		for _, handle := range []string{h.HandleId, "unowned"} {
+			if out := ask(handle); out.Status != "refused" || out.Code != "invalid_ingress_request" {
+				t.Fatal(deadline, handle, out)
+			}
+		}
+		if f.physical.sends != 1 || f.physical.observes != 0 {
+			t.Fatal("an unusable deadline asked the page", f.physical.sends, f.physical.observes)
+		}
+		// The turn goes on.
+		step(t, f, "in-time", h)
+		if f.physical.observes != 1 {
+			t.Fatal(f.physical.observes)
+		}
 	}
 }
 

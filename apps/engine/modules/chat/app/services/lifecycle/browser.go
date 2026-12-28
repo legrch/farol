@@ -271,7 +271,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 		case client.Submitted:
 			outcome = ""
 		case client.NotSent:
-			outcome, code = turn.Failed, "SEND_NOT_SENT"
+			outcome, code = turn.Failed, turn.NotSent
 		case client.SendUnknown:
 		}
 	}

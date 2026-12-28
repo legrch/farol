@@ -73,7 +73,7 @@ const inputContract = {
   computerScenario:
     "Same DesktopGoCore/profile/settings: chat.readonly.prepare -> real Go admission/services -> disposable approved file read, its size -> note-derived same-CID follow-up -> excluded-path refusal -> withdraw/save/publish narrowed settings -> formerly allowed file refused on fresh intent",
   faultScenario:
-    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> a later progress asks the page nothing -> unchanged independent ledger through exact child terminal",
+    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> a later progress sends nothing -> unchanged independent ledger through exact child terminal",
   limits: [
     "Production-constructor composition, not normal main/UI acceptance",
     "Controlled provider/site/profile/selection, not live ChatGPT qualification",
@@ -635,8 +635,10 @@ async function nativeScenario({
         kind: "observe",
         handleId: first.handleId,
       });
-      // The turn is unknown, so Go asks its page nothing more. The
-      // independent POST ledger proves no physical duplicate.
+      // The page took the click, so the Send itself is known and a later progress
+      // may look at the page. The independent POST ledger proves no physical
+      // duplicate. That an unknown Send asks the page nothing more is proven in
+      // tests/engine.
       assert.deepEqual(
         duplicate,
         row.sendOutcome,

@@ -36,8 +36,8 @@ func (s *Server) Register(server *connect.Server) {
 }
 
 // Methods are the desktop methods of the opened ones. Only the observation runs
-// beside the other calls, also where it sends: it waits for the page, whose answers arrive on the
-// pipe.
+// beside the other calls, also where it sends: it waits for the page, whose answers
+// arrive on the pipe.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"chat.conversation.start":      starting.Effect(refusal),

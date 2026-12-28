@@ -26,6 +26,11 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 	if err := steps.Send(ctx, admitted.Handle, 10); err != nil || live.sent != 1 {
 		t.Fatal(err, live.sent)
 	}
+	live.err = capability.ErrBusy
+	if err := steps.Send(ctx, admitted.Handle, 10); err != client.ErrHeldOff {
+		t.Fatal(err)
+	}
+	live.err = nil
 	r.chats.prepareErr = client.ErrNotHandedOut
 	if handle, full, err := steps.Next(ctx, 10); handle != admitted.Handle || full || !errors.Is(err, client.ErrNotHandedOut) {
 		t.Fatal("an unsent step did not name its turn", handle, full, err)

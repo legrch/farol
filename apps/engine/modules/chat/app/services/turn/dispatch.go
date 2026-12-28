@@ -26,6 +26,9 @@ func (d Dispatched) Next(ctx context.Context, deadline uint64) (handle string, f
 // Send sends the message of the turn retained under handle.
 func (d Dispatched) Send(ctx context.Context, handle string, deadline uint64) error {
 	_, err := d.Turns.Send(ctx, SendCommand{Handle: handle, DeadlineMillis: deadline})
+	if errors.Is(err, capability.ErrBusy) {
+		return client.ErrHeldOff
+	}
 	return err
 }
 
