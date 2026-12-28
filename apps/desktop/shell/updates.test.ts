@@ -631,11 +631,9 @@ describe("Updates panel native fixture (no Electron process or installed updater
       expect(preventDefault).toHaveBeenCalledOnce();
     }
     expect(
-      vi
-        .mocked(f.window.webContents.setWindowOpenHandler)
-        .mock.calls[0]?.[0]({
-          url: "https://example.invalid/",
-        } as HandlerDetails),
+      vi.mocked(f.window.webContents.setWindowOpenHandler).mock.calls[0]?.[0]({
+        url: "https://example.invalid/",
+      } as HandlerDetails),
     ).toEqual({ action: "deny" });
     const preventDefault = vi.fn();
     f.window.webContents.emit(
