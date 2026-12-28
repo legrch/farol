@@ -19,7 +19,7 @@ import { z } from "zod";
 import {
   RetiredReplyQuerySchema,
   RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/replies";
+} from "../../../apps/desktop/ipc/chat/replies";
 import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,

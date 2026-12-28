@@ -3,7 +3,7 @@ import {
   RecoveryArchiveEntrySchema,
   RecoveryReadRequestSchema,
   RecoveryReadResultSchema,
-} from "./contract";
+} from "./archive";
 
 const digest = "a".repeat(64);
 const entry = {

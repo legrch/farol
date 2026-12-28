@@ -293,6 +293,41 @@ describe("the blocking import rules around the new layout", () => {
     );
   });
 
+  it("lets both sides read the process boundary, which reads neither", () => {
+    const boundary = "apps/desktop/ipc/chat/replies.ts";
+    const sides = {
+      "apps/desktop/ipc/chat/archive.ts": "export type Entry = string;\n",
+      "src/pkg/ipc/history.ts": "export type Context = string;\n",
+      "apps/desktop/chat/retired.ts":
+        'export type { Reply } from "../ipc/chat/replies";\n',
+      "apps/desktop/renderer/chat/list.ts":
+        'export type { Reply } from "../../ipc/chat/replies";\n',
+    };
+    const imports = [
+      'import { z } from "zod";',
+      'export type { Entry } from "./archive";',
+      'export type { Context } from "../../../../src/pkg/ipc/history";',
+      "export const Reply = z.string();",
+      "export type Reply = string;",
+    ];
+    const kept = check({ ...sides, [boundary]: `${imports.join("\n")}\n` });
+    expect(kept.status, JSON.stringify(kept.report)).toBe(0);
+    for (const specifier of [
+      "electron",
+      "react",
+      "../../chat/retired",
+      "../../renderer/chat/list",
+    ])
+      denied(
+        check({
+          ...sides,
+          [boundary]: `export type { Reply } from "${specifier}";\n`,
+        }),
+        "ARCH_BOUNDARY_IMPORT",
+        boundary,
+      );
+  });
+
   it("cannot migrate away an existing blocking rule", () => {
     const file = "src/modules/chat/domain/turn/turn.ts";
     denied(

@@ -437,11 +437,6 @@
     },
     {
       "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/chat/retired.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/replies.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
       "file": "apps/desktop/configuration/ports.ts",
       "detail": "Imports the renderer: src/ui/setup-completion.ts"
     },

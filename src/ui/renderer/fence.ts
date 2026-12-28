@@ -8,7 +8,7 @@ import {
 import type {
   RetiredReplyQuerySchema,
   RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/replies";
+} from "../../../apps/desktop/ipc/chat/replies";
 import type { WindowSnapshot } from "./contract";
 
 type RetiredQuery = z.infer<typeof RetiredReplyQuerySchema>;

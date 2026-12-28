@@ -5,7 +5,7 @@ import {
   type RecoveryArchiveEntry,
   type RecoveryReadResult,
   type StartupRecoveryAPI,
-} from "./contract";
+} from "../../ipc/chat/archive";
 
 type Reply = Extract<
   Extract<RecoveryReadResult, { status: "ok" }>["data"],

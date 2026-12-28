@@ -72,6 +72,9 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to neither tree.
 const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
+// Plain schemas and types: they may lean on nothing a process owns.
+const boundaryTree = /^apps\/desktop\/ipc\//u;
+const boundaryTargets = /^(?:apps\/desktop\/ipc|src\/pkg\/ipc)\//u;
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;
@@ -307,6 +310,8 @@ export function checkArchitecture(root, options = {}) {
       parts.length > 3
     )
       return { kind: "ui" };
+    // What crosses the process boundary, read by both sides of it.
+    if (boundaryTree.test(relative(file))) return { kind: "boundary" };
     if (parts[0] === "apps" && parts[1] === "desktop" && parts.length > 2)
       return { kind: "application", application: "desktop" };
     if (parts[0] !== "src") return { kind: "outside" };
@@ -680,6 +685,17 @@ export function checkArchitecture(root, options = {}) {
         continue;
       }
       const target = resolveLocal(file, specifier);
+      if (
+        sourceClass.kind === "boundary" &&
+        (target === null
+          ? !pureExternalModules.has(specifier)
+          : !boundaryTargets.test(relative(target)))
+      )
+        violations.push({
+          code: "ARCH_BOUNDARY_IMPORT",
+          file: relative(file),
+          detail: specifier,
+        });
       if (target === null) {
         if (sourceClass.kind === "boot") {
           violations.push({

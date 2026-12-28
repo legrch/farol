@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/history";
-import {
-  RecoveryReadRequestSchema,
-  RecoveryReadResultSchema,
-} from "./recovery/contract";
+import { ChatHistoryContextSchema } from "../../../../src/pkg/ipc/history";
+import { RecoveryReadRequestSchema, RecoveryReadResultSchema } from "./archive";
 
 // Reuse the stored-copy projection, with no folder or normal execution query.
 export const RetiredReplyQuerySchema = RecoveryReadRequestSchema.refine(
