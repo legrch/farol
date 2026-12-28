@@ -28,11 +28,11 @@ const (
 	DigestUnavailable  Code = "CHAT_MODEL_DIGEST_UNAVAILABLE"
 )
 
-// Resolve performs no host IO, crypto, clock read or provider effect. The
+// resolve performs no host IO, crypto, clock read or provider effect. The
 // digester is called once, only after selection validation, with exact canonical
 // taskPolicyIdentity bytes. Inputs must not be concurrently mutated during the
 // call. The returned value retains no input maps, slices or pointers.
-func Resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
+func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
 	if !validPolicy(policy) {
 		return nil, ConfigInvalid
 	}

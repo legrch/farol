@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -564,7 +564,7 @@ func (u unansweredStart) Open(scope domainaccount.Scope, clock client.AccountClo
 // Nothing was admitted, so the desktop must not be told the outcome is unknown.
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
-		ports := unansweredStart{ModelResolver: selection.Resolver{Digests: intent.SHA256{}}, step: step}
+		ports := unansweredStart{ModelResolver: selection.New(intent.SHA256{}), step: step}
 		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || f.claimed() != 1 || f.effects() != [4]int{} {

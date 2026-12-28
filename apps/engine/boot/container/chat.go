@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -20,7 +21,6 @@ import (
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -208,7 +208,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	turns, err := turn.New(turn.Dependencies{
 		Conversations: chatlifecycle.NewConversations(chat),
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
-		Resolver: selection.Resolver{Digests: intent.SHA256{}},
+		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consent.New(model.Browser{}),
 		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(),
@@ -230,7 +230,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 func readOnlyTask(state func(func(string) error) error, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
 	err = state(func(string) error {
 		owned, err = chatread.New(chatread.Dependencies{
-			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.Sender},
+			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.New(intent.SHA256{}), Sender: turnSender{chat.Sender},
 			Intents: readintents.New(intentct.New(computer.intents), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		})

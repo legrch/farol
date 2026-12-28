@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
@@ -57,7 +57,7 @@ func profiles() []domainselection.BrowserProfile {
 func resolve(t *testing.T, p domainselection.TaskPolicy, request domainselection.ModelRequest, rows []domainselection.BrowserProfile) (*domainselection.Capture, *digester) {
 	t.Helper()
 	d := &digester{}
-	c, err := selection.Resolve(d, p, request, rows, "fixture-account")
+	c, err := selection.New(d).Resolve(p, request, rows, "fixture-account")
 	if err != nil || c == nil {
 		t.Fatalf("Resolve = %v, %v", c, err)
 	}
@@ -273,13 +273,13 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 			if account == "" {
 				account = "fixture-account"
 			}
-			got, err := selection.Resolve(d, p, tc.request, rows, account)
+			got, err := selection.New(d).Resolve(p, tc.request, rows, account)
 			if got != nil || err != tc.want || d.calls != 0 {
 				t.Fatalf("Resolve = %+v, %v, calls=%d; want nil, %v, 0", got, err, d.calls, tc.want)
 			}
 		})
 	}
-	got, err := selection.Resolve(&digester{}, policy(), domainselection.ModelRequest{}, profiles(), "")
+	got, err := selection.New(&digester{}).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "")
 	if got != nil || err != selection.RequestInvalid {
 		t.Fatal("empty account accepted")
 	}
@@ -326,7 +326,7 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p, d := policy(), &digester{}
 			tc.edit(&p)
-			got, err := selection.Resolve(d, p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			got, err := selection.New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
 			if got != nil || err != selection.ConfigInvalid || d.calls != 0 {
 				t.Fatalf("invalid config accepted: %v, %v, %d", got, err, d.calls)
 			}
@@ -336,17 +336,17 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		t.Run("name:"+fmt.Sprintf("%q", name), func(t *testing.T) {
 			p, d := policy(), &digester{}
 			p.Harnesses[name] = p.Harnesses["future"]
-			got, err := selection.Resolve(d, p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			got, err := selection.New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
 			if got != nil || err != selection.ConfigInvalid || d.calls != 0 {
 				t.Fatal("bad harness name accepted")
 			}
 			p = policy()
 			p.Harnesses["future"].Models[name] = domainselection.TaskModel{Model: "valid"}
-			got, err = selection.Resolve(d, p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			got, err = selection.New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
 			if got != nil || err != selection.ConfigInvalid || d.calls != 0 {
 				t.Fatal("bad alias accepted")
 			}
-			got, err = selection.Resolve(d, policy(), domainselection.ModelRequest{Harness: pointer(name)}, profiles(), "fixture-account")
+			got, err = selection.New(d).Resolve(policy(), domainselection.ModelRequest{Harness: pointer(name)}, profiles(), "fixture-account")
 			if got != nil || err != selection.RequestInvalid || d.calls != 0 {
 				t.Fatal("bad requested harness accepted")
 			}
@@ -386,12 +386,12 @@ func TestDigestContractFailureIsClassifiedAndOneShot(t *testing.T) {
 		{value: pointer("")}, {value: pointer(strings.Repeat("A", 64))},
 		{value: pointer(strings.Repeat("a", 63))}, {value: pointer(strings.Repeat("g", 64))},
 	} {
-		got, err := selection.Resolve(d, policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
+		got, err := selection.New(d).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
 		if got != nil || err != selection.DigestUnavailable || d.calls != 1 {
 			t.Fatalf("digest failure: %v, %v, %d", got, err, d.calls)
 		}
 	}
-	got, err := selection.Resolve(nil, policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
+	got, err := selection.New(nil).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
 	if got != nil || err != selection.DigestUnavailable {
 		t.Fatal("nil digest port accepted")
 	}
