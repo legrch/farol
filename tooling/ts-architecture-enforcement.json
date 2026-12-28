@@ -172,11 +172,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/navigation-destinations.ts",
-      "detail": "File name is not one lowercase word: navigation-destinations"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/renderer/operation-outcomes.ts",
       "detail": "File name is not one lowercase word: operation-outcomes"
     },
@@ -574,11 +569,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/renderer/native-refusal.ts",
       "detail": "File with behavior has no co-located test: native-refusal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/navigation-destinations.ts",
-      "detail": "File with behavior has no co-located test: navigation-destinations.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

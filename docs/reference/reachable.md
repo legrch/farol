@@ -35,7 +35,7 @@ The workspace rename, `computer.update-exclusions`, `general.update`, the guarde
 edit of a file, `model.rollback` and `host.*` are abilities with no control in this
 window; keeping or removing them is the owner's decision.
 
-Sheet names live in `apps/desktop/renderer/navigation-destinations.ts`. A sheet
+Sheet names live in `apps/desktop/renderer/navigation/destinations.ts`. A sheet
 nothing opens is listed there as closed, and
 `tests/unit/desktop-sheet-openers.test.ts` holds every other one to having an
 opener. Whether to bring the two closed sheets back or

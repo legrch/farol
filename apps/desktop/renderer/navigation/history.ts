@@ -1,6 +1,6 @@
-import type { ShellAction } from "../../../src/pkg/ipc/shell";
-import type { Destination } from "../../../src/ui/renderer/contract";
-import { home } from "./snapshot";
+import type { ShellAction } from "../../../../src/pkg/ipc/shell";
+import type { Destination } from "../../../../src/ui/renderer/contract";
+import { home } from "../snapshot";
 
 /** The most destinations one window remembers; the oldest entry falls off. */
 export const historyLimit = 100;
@@ -154,4 +154,24 @@ export function sectionDestination(
     page: "general",
     taskId: action.taskId,
   };
+}
+
+type LaunchPage = "activity" | "browser" | "computer" | "home" | "settings";
+
+/** Where a dismissed-setup window lands on launch. */
+export function launchDestination(launch: LaunchPage): Partial<Destination> {
+  return launch === "home"
+    ? { area: "home" }
+    : launch === "browser"
+      ? { area: "chatgpt" }
+      : launch === "computer"
+        ? { area: "setup", setupStep: "folders" }
+        : launch === "settings"
+          ? { area: "settings", page: "general" }
+          : { area: "activity" };
+}
+
+/** Incomplete setup always starts at Welcome. */
+export function welcomeDestination(current: Destination): Destination {
+  return { ...current, area: "setup", page: "general", setupStep: "overview" };
 }

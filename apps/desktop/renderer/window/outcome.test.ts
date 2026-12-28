@@ -6,9 +6,6 @@ import type {
 } from "../../../../src/ui/renderer/contract";
 import {
   followsSelectedTask,
-  ownOpenUnsettled,
-  presentBrowserEarly,
-  presentBrowserReply,
   rearmsSetupCompletion,
   shortcutsReply,
   taskFailure,
@@ -49,17 +46,6 @@ describe("outcome classification", () => {
       code: null,
     });
   });
-  it("a browser presentation reply is unknown when malformed", () => {
-    const bad = { success: false } as Parameters<typeof presentBrowserReply>[1];
-    expect(presentBrowserReply("k", bad).code).toBe(
-      "CONFIGURATION_OUTCOME_UNKNOWN",
-    );
-    const refused = {
-      success: true,
-      data: { ok: false, error: "WHY" },
-    } as unknown as Parameters<typeof presentBrowserReply>[1];
-    expect(presentBrowserReply("k", refused)).toEqual(intent("refused", "WHY"));
-  });
 });
 
 describe("setup completion rearming", () => {
@@ -82,40 +68,6 @@ const ready = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   status: "current",
   runtime: "ready",
   ...patch,
-});
-
-describe("browser presentation", () => {
-  it("refuses outside the browser area", () => {
-    expect(presentBrowserEarly(ready(), "k")?.state).toBe("refused");
-  });
-  it("is already applied once the document is loaded or a task owns it", () => {
-    const chat = { ...initial.destination, area: "chatgpt" as const };
-    expect(
-      presentBrowserEarly(ready({ destination: chat, route: "loaded" }), "k")
-        ?.state,
-    ).toBe("applied");
-    expect(
-      presentBrowserEarly(ready({ destination: { ...chat, taskId: "t" } }), "k")
-        ?.state,
-    ).toBe("applied");
-  });
-  it("keeps an unsettled own open and otherwise proceeds to transport", () => {
-    const chat = { ...initial.destination, area: "chatgpt" as const };
-    const open = ready({
-      destination: chat,
-      intents: { "settings:chatgpt.open-browser:": intent("unknown", null) },
-    });
-    expect(ownOpenUnsettled(open)).toBe(true);
-    expect(presentBrowserEarly(open, "k")?.code).toBe(
-      "CHATGPT_PRESENTATION_UNAVAILABLE",
-    );
-    const applied = ready({
-      destination: chat,
-      intents: { "settings:chatgpt.open-sign-in:": intent("applied", null) },
-    });
-    expect(ownOpenUnsettled(applied)).toBe(false);
-    expect(presentBrowserEarly(applied, "k")).toBeNull();
-  });
 });
 
 describe("followsSelectedTask", () => {

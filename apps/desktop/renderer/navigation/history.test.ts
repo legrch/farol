@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { Destination } from "../../../src/ui/renderer/contract";
+import type { Destination } from "../../../../src/ui/renderer/contract";
 import {
   canGoBack,
   canGoForward,
   currentDestination,
   historyLimit,
   initialHistory,
+  launchDestination,
   reduceHistory,
   resolveDestination,
   sectionDestination,
+  welcomeDestination,
   type History,
   type SectionNavigationAction,
 } from "./history";
-import { home } from "./snapshot";
+import { home } from "../snapshot";
 
 const at = (area: Destination["area"], taskId = ""): Destination => ({
   area,
@@ -375,5 +377,28 @@ describe("sectionDestination", () => {
   });
   it("passes a blank task through to clear the selection", () => {
     expect(sectionDestination(action("home", "")).taskId).toBe("");
+  });
+});
+
+describe("launch and welcome destinations", () => {
+  it("maps every launch preference", () => {
+    expect(launchDestination("home")).toEqual({ area: "home" });
+    expect(launchDestination("browser")).toEqual({ area: "chatgpt" });
+    expect(launchDestination("computer")).toEqual({
+      area: "setup",
+      setupStep: "folders",
+    });
+    expect(launchDestination("settings")).toEqual({
+      area: "settings",
+      page: "general",
+    });
+    expect(launchDestination("activity")).toEqual({ area: "activity" });
+  });
+  it("starts incomplete setup at the overview", () => {
+    expect(welcomeDestination(at("home"))).toMatchObject({
+      area: "setup",
+      page: "general",
+      setupStep: "overview",
+    });
   });
 });

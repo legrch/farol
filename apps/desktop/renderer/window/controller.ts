@@ -1,3 +1,13 @@
+import { bootstrapPatch, startupStatus } from "./boot";
+import { createBrowser, type Browser } from "../navigation/browser";
+import { launchDestination, welcomeDestination } from "../navigation/history";
+import { createHost, type Host } from "../navigation/host";
+import {
+  closedOverStoppedEngine,
+  createLayout,
+  type Layout,
+} from "../navigation/layout";
+import { createVisits, movesLayout, type Visits } from "../navigation/visits";
 import {
   answeredByRead,
   outcomeUnconfirmed,
@@ -19,7 +29,6 @@ import {
   setupCompletionKey,
   setupCompletionProof,
 } from "../../../../src/ui/renderer/completion";
-import type { Change } from "../kit/change";
 import { displayCode } from "../kit/intent";
 import { createStore } from "./store";
 import { createDispatch } from "./dispatch";
@@ -39,28 +48,11 @@ import {
 import { pendingStarts } from "../computer/connection/cancel";
 import {
   followsSelectedTask,
-  presentBrowserEarly,
-  presentBrowserReply,
   rearmsSetupCompletion,
   shortcutsReply,
   taskFailure,
   taskReceiptUnknown,
 } from "./outcome";
-import {
-  bootstrapPatch,
-  browserPresentationDue,
-  closedOverlayPatch,
-  launchDestination,
-  layoutArguments,
-  navigatePatch,
-  selectionAfter,
-  startupStatus,
-  travelPatch,
-  welcomeDestination,
-  withoutGoneTask,
-} from "../../../../src/ui/renderer/projection";
-import { validNavigation, sheets } from "../navigation-destinations";
-import { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
 import {
   ProductTaskCommandSchema,
   ProductTaskCommandResultSchema,
@@ -68,18 +60,8 @@ import {
 } from "../../../../src/modules/chat/contract/product-task";
 import { InstalledUpdateViewSchema } from "../../../../src/modules/release/contract/installed";
 import { ClientEventSchema } from "../../../../src/modules/chat/contract/events";
-import {
-  ShellActionSchema,
-  ShellLayoutSchema,
-  WindowStateSchema,
-} from "../../../../src/pkg/ipc/shell";
-import {
-  BrowserRouteStatusSchema,
-  BrowserHistoryStateSchema,
-  BrowserHistoryReplySchema,
-  type EngineAction,
-  PageNoticeSchema,
-} from "../../../../src/pkg/ipc/runtime";
+import { WindowStateSchema } from "../../../../src/pkg/ipc/shell";
+import { type EngineAction } from "../../../../src/pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../../../src/pkg/ipc/surface";
 import {
   ConfigurationRequestOrder,
@@ -129,14 +111,6 @@ import {
   workspaceEditPreviewUnconfirmed,
   workspaceReadbackFor,
 } from "../configure";
-import {
-  currentDestination,
-  initialHistory,
-  reduceHistory,
-  resolveDestination,
-  sectionDestination,
-  type SectionNavigationAction,
-} from "../history";
 
 export class WindowController implements RendererFacade {
   readonly conversationDraft = new ConversationDraftStore();
@@ -155,22 +129,13 @@ export class WindowController implements RendererFacade {
   });
   private readonly store = createStore(initial, {
     consequences: [
-      (state, change) => this.leaveGoneChat(state, change),
+      (state, change) => this.visits.leaveGoneChat(state, change),
       withoutForeignRecovery,
-      // The message of an engine that keeps stopping must not lie behind a sheet.
-      (state, change) =>
-        change.engine === "stopped" && state.engine !== "stopped"
-          ? { ...change, ...closedOverlayPatch(state) }
-          : change,
+      closedOverStoppedEngine,
       (state, change) => this.signin.endReads(state, change),
     ],
     published: (change) => {
-      // Only a chat that is gone moves the window in a change of the tasks.
-      if (
-        change.status !== undefined ||
-        (change.tasks !== undefined && change.destination !== undefined)
-      )
-        this.presentation();
+      if (movesLayout(change)) this.layout.present();
     },
   });
   readonly getSnapshot = this.store.snapshot;
@@ -190,6 +155,10 @@ export class WindowController implements RendererFacade {
       scheduleReads: () => this.signin.scheduleReads(),
     },
   });
+  private readonly layout: Layout;
+  private readonly browser: Browser;
+  private readonly visits: Visits;
+  private readonly host: Host;
   private get state(): WindowSnapshot {
     return this.store.snapshot();
   }
@@ -199,11 +168,7 @@ export class WindowController implements RendererFacade {
   private disposers: (() => void)[] = [];
   private startPromise: Promise<void> | null = null;
   private booting = true;
-  /** The menu asked for the sidebar: the saved default does not hide it. */
-  private sidebarAsked = false;
   private readonly configOrder = new ConfigurationRequestOrder();
-  private browserRouteRevision = 0;
-  private browserHistoryRevision = 0;
   private updateRevision = 0;
   private readonly updates: UpdateIntents;
   private readonly signin: SignIn;
@@ -213,18 +178,6 @@ export class WindowController implements RendererFacade {
   private eventOrdinal = 0;
   private readonly automaticSetupCompletions = new Set<string>();
   private readonly refusedAutomaticSetupProofs = new Map<string, string>();
-  private authWindowGeneration = -1;
-  private visits = initialHistory;
-  private navigationRevision = 0;
-  private taskSelectionRevision = 0;
-  private readonly seenActions = new Set<string>();
-  private sectionNavigationSequence = 0;
-  private presentationRevision = 0;
-  private presentationDeferred = false;
-  private pendingSectionNavigation: {
-    action: SectionNavigationAction;
-    presentationRevision: number;
-  } | null = null;
   private readonly workspaceReadbackCommands = new Map<
     string,
     WorkspaceReadbackBinding
@@ -239,6 +192,11 @@ export class WindowController implements RendererFacade {
     ) => void = () => {},
     private readonly compactViewport: () => boolean = () => false,
   ) {
+    this.layout = createLayout({
+      ...this.store,
+      api: this.api,
+      compact: this.compactViewport,
+    });
     this.updates = createUpdateIntents({
       api: this.api,
       snapshot: () => this.state,
@@ -256,7 +214,7 @@ export class WindowController implements RendererFacade {
         clear: (handle) => clearTimeout(handle),
         now: () => performance.now(),
       },
-      navigationRevision: () => this.navigationRevision,
+      navigationRevision: () => this.visits.revision(),
       lifecycle: { disposed: () => this.disposed, booting: () => this.booting },
       effects: {
         returnToSetup: () => this.returnToSetup(),
@@ -269,7 +227,7 @@ export class WindowController implements RendererFacade {
       patch: (value) => this.patch(value),
       counters: {
         order: this.configOrder,
-        browserRoute: () => this.browserRouteRevision,
+        browserRoute: () => this.browser.routeRevision(),
         stale: this.session.staleRevision,
       },
       disposed: () => this.disposed,
@@ -288,15 +246,33 @@ export class WindowController implements RendererFacade {
         },
       },
     });
-  }
-  // main has left a chat that is gone, and so does the window: the shown
-  // history entry takes the new chat, so no entry is added.
-  private leaveGoneChat(state: WindowSnapshot, change: Change): Change {
-    const taskId = change.tasks ? selectionAfter(state, change.tasks) : null;
-    if (taskId === null) return change;
-    const destination = { ...state.destination, taskId };
-    this.visits = reduceHistory(this.visits, { kind: "replace", destination });
-    return { ...change, destination };
+    this.browser = createBrowser({
+      ...this.store,
+      api: this.api,
+      booting: () => this.booting,
+      send: this.dispatcher.send,
+      configure: (command, intention) => this.configure(command, intention),
+      navigationRevision: () => this.visits.revision(),
+      signin: this.signin,
+    });
+    this.visits = createVisits({
+      ...this.store,
+      tasksKnown: this.readback.tasksInitialized,
+      layout: this.layout,
+      browser: this.browser,
+      signin: this.signin,
+    });
+    this.host = createHost({
+      ...this.store,
+      api: this.api,
+      booting: () => this.booting,
+      tasksKnown: this.readback.tasksInitialized,
+      visits: this.visits,
+      layout: this.layout,
+      signin: this.signin,
+      updatesOpened: () => this.updates.requestCheckOnOpen(this.booting),
+      refresh: () => void this.refresh(),
+    });
   }
   /** Called exactly once by the window entrypoint, outside React. */
   start(): Promise<void> {
@@ -320,57 +296,29 @@ export class WindowController implements RendererFacade {
       this.api.onConnectionStatus?.((value) => this.connection.adopt(value)) ??
         (() => undefined),
       this.api.onInstalledUpdateState((value) => this.adoptUpdate(value)),
-      this.api.onBrowserHistoryState?.((value) => {
-        const parsed = BrowserHistoryStateSchema.safeParse(value);
-        if (
-          parsed.success &&
-          parsed.data.taskId === this.state.destination.taskId
-        ) {
-          this.browserHistoryRevision++;
-          this.patch({ browserHistory: parsed.data });
-        }
-      }) ?? (() => {}),
-      this.api.onBrowserRouteState((value) => {
-        const parsed = BrowserRouteStatusSchema.safeParse(value);
-        if (
-          !parsed.success ||
-          parsed.data.state !== "loaded" ||
-          this.state.route !== "loaded"
-        )
-          this.signin.resetReads();
-        this.signin.invalidate();
-        if (parsed.success) {
-          this.browserRouteRevision++;
-          this.patch({ route: parsed.data.state });
-          // Page load retires the old sample. Read the newly loaded document
-          // while this step is open; the event itself is never sign-in proof.
-          if (parsed.data.state === "loaded") {
-            this.signin.observe();
-            this.signin.scheduleReads();
-          }
-        }
-      }),
+      this.api.onBrowserHistoryState?.((value) =>
+        this.browser.adoptHistory(value),
+      ) ?? (() => {}),
+      this.api.onBrowserRouteState((value) => this.browser.adoptRoute(value)),
       this.api.onTaskSurfaceState((value) => {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
         if (parsed.success && parsed.data.state === "failed")
           this.session.stale();
       }),
-      this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
+      this.api.onPageNotice?.((value) => this.browser.adoptNotice(value)) ??
         (() => {}),
-      this.api.onLayout((value) => this.hostLayout(value)),
-      this.api.onShellAction((value) => this.shellAction(value)),
+      // Host projections are mirrors, never owner navigation or overlay commands.
+      this.api.onLayout(() => {}),
+      this.api.onShellAction((value) => this.host.act(value)),
       this.api.onWindowState((value) => {
         const parsed = WindowStateSchema.safeParse(value);
         if (parsed.success) this.patch({ window: parsed.data });
       }),
     ];
-    const browserRouteAtStart = this.browserRouteRevision;
-    const browserHistoryAtStart = this.browserHistoryRevision;
+    const browserRouteAtStart = this.browser.routeRevision();
+    const browserHistoryAtStart = this.browser.historyRevision();
     const windowAtStart = this.state.window;
-    void this.api
-      .pageNotice?.({ action: "read" })
-      .then((value) => this.adoptPageNotice(value))
-      .catch(() => {});
+    this.browser.readNotice();
     const order = this.configOrder.begin();
     if (this.api.operations) {
       const readOperations = activityList(
@@ -409,9 +357,9 @@ export class WindowController implements RendererFacade {
             data,
             state: this.state,
             browserHistoryMoved:
-              this.browserHistoryRevision !== browserHistoryAtStart,
+              this.browser.historyRevision() !== browserHistoryAtStart,
             browserRouteMoved:
-              this.browserRouteRevision !== browserRouteAtStart,
+              this.browser.routeRevision() !== browserRouteAtStart,
             windowAtStart,
           }),
         );
@@ -427,16 +375,9 @@ export class WindowController implements RendererFacade {
         )
           return;
         if (!this.readback.adoptBufferedTasks()) return;
-        const pending = this.pendingSectionNavigation;
-        const pendingTaskSelection =
-          pending &&
-          pending.presentationRevision === this.presentationRevision &&
-          this.state.tasks.tasks.some(
-            (task) => task.taskId === pending.action.taskId,
-          );
         if (
-          this.taskSelectionRevision === 0 &&
-          !pendingTaskSelection &&
+          !this.visits.taskChosen() &&
+          !this.host.waitingSectionSelects() &&
           this.state.update.phase !== "applying" &&
           data.selectedTaskId !== "" &&
           this.state.tasks.tasks.some(
@@ -445,12 +386,7 @@ export class WindowController implements RendererFacade {
         ) {
           // Before any explicit task choice, blank history cursors are startup
           // placeholders. Restore them in place without adding navigation.
-          this.visits = reduceHistory(this.visits, {
-            kind: "adopt-task",
-            taskId: data.selectedTaskId,
-          });
-          const destination = currentDestination(this.visits);
-          this.patch({ destination });
+          this.visits.restoreTask(data.selectedTaskId);
         }
         const ids = new Set(
           this.state.tasks.tasks.map((task) => `${task.taskId}:${task.turnId}`),
@@ -462,29 +398,18 @@ export class WindowController implements RendererFacade {
           status: startupStatus(this.state, this.overflow),
         });
         if (
-          this.presentationRevision === 0 &&
+          this.layout.revision() === 0 &&
           this.state.configuration?.status === "ready"
         ) {
           const settings = this.state.configuration.settings;
-          this.patch({
-            sidebar: this.sidebarAsked
-              ? "full"
-              : settings.general.sidebarDefault,
-          });
-          if (
-            !this.pendingSectionNavigation &&
-            settings.setup.journey.dismissed
-          ) {
-            this.navigate(launchDestination(settings.general.openAtLaunch));
-          } else if (!this.pendingSectionNavigation) {
+          this.layout.startSidebar(settings.general.sidebarDefault);
+          if (!this.host.sectionWaits()) {
+            if (settings.setup.journey.dismissed)
+              this.navigate(launchDestination(settings.general.openAtLaunch));
             // Incomplete setup always starts at Welcome. Replace the startup
             // placeholder so Back cannot reveal Home as a previous destination.
-            const destination = welcomeDestination(this.state.destination);
-            this.visits = reduceHistory(this.visits, {
-              kind: "replace",
-              destination,
-            });
-            this.patch({ destination });
+            else
+              this.visits.replace(welcomeDestination(this.state.destination));
           }
         }
       } catch {
@@ -492,14 +417,7 @@ export class WindowController implements RendererFacade {
       } finally {
         this.booting = false;
         this.readback.discardBuffered();
-        const pending = this.pendingSectionNavigation;
-        this.pendingSectionNavigation = null;
-        if (
-          !pending ||
-          pending.presentationRevision !== this.presentationRevision ||
-          !this.applySectionNavigation(pending.action)
-        )
-          this.presentation();
+        this.host.settleSection();
       }
       if (this.disposed) return;
       if (this.state.route === "loaded") this.signin.observe();
@@ -535,15 +453,10 @@ export class WindowController implements RendererFacade {
     this.signin.dispose();
     this.store.leave({ signInObservation: null });
     this.conversationDraft.dispose();
-    this.pendingSectionNavigation = null;
+    this.host.forgetSection();
     for (const dispose of this.disposers) dispose();
     this.disposers = [];
     this.store.forgetListeners();
-  }
-  private adoptPageNotice(value: unknown): void {
-    const parsed = PageNoticeSchema.nullable().safeParse(value);
-    if (parsed.success && !this.disposed)
-      this.patch({ pageNotice: parsed.data });
   }
   private record(value: unknown): void {
     if (this.api.operations) return;
@@ -572,8 +485,7 @@ export class WindowController implements RendererFacade {
       if (parsed.data.phase === "failed" || parsed.data.phase === "unavailable")
         parsed.data.code = displayCode(parsed.data.code);
       this.patch({ update: parsed.data });
-      if (parsed.data.phase !== "applying" && this.presentationDeferred)
-        this.presentation();
+      if (parsed.data.phase !== "applying") this.layout.presentHeld();
     } else if (this.state.update.phase !== "applying")
       this.patch({
         update: { phase: "unavailable", code: "UPDATE_STATE_INVALID" },
@@ -589,7 +501,7 @@ export class WindowController implements RendererFacade {
     await this.api.engine?.(action)?.catch(() => undefined);
   }
   answerPageNotice(action: "open" | "again" | "dismiss", id: number): void {
-    void this.api.pageNotice?.({ action, id }).catch(() => {});
+    this.browser.answerNotice(action, id);
   }
   refreshSignInStatus(): void {
     if (
@@ -670,7 +582,7 @@ export class WindowController implements RendererFacade {
     // must not change the original operation or its receipt correlation.
     const admission = admitConfiguration(value, intention);
     if (admission.route === "refuse") return Promise.resolve(admission.intent);
-    if (admission.route === "present-browser") return this.presentBrowser();
+    if (admission.route === "present-browser") return this.browser.present();
     const command = admission.command;
     const requestedDestination = this.state.destination;
     if (startsSignInAttempt(command, requestedDestination)) {
@@ -733,11 +645,11 @@ export class WindowController implements RendererFacade {
           // Commit renderer navigation before transport can reveal a native
           // surface. Host observations and late replies never own navigation.
           if (this.state.destination === requestedDestination) {
-            const revision = this.navigationRevision;
+            const revision = this.visits.revision();
             this.navigate({ area: "chatgpt", taskId: "" });
             if (
               startsSignInAttempt(command, requestedDestination) &&
-              this.navigationRevision === revision + 1 &&
+              this.visits.revision() === revision + 1 &&
               this.state.destination.area === "chatgpt" &&
               this.state.destination.taskId === "" &&
               this.state.setupSignInReturn
@@ -967,7 +879,7 @@ export class WindowController implements RendererFacade {
       });
     // Bind validation, fingerprint and transport to the same owned values.
     const command = parsed.data;
-    const nav = this.navigationRevision;
+    const nav = this.visits.revision();
     return this.dispatcher.send(intention, command, async () => {
       const build = this.state.buildId;
       const staleRevision = this.session.staleRevision();
@@ -992,7 +904,7 @@ export class WindowController implements RendererFacade {
           sameContext: sameContext(),
           state: this.state,
           selected,
-          navigationUnchanged: nav === this.navigationRevision,
+          navigationUnchanged: nav === this.visits.revision(),
         })
       )
         this.navigate({ area: "chatgpt", taskId: selected.taskId });
@@ -1046,79 +958,10 @@ export class WindowController implements RendererFacade {
     });
   }
   navigate(destination: Partial<Destination>): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    if (!validNavigation(destination)) return;
-    if (destination.taskId !== undefined) this.taskSelectionRevision++;
-    this.presentationRevision++;
-    const wasSignIn = this.signin.onEntry();
-    const next = resolveDestination(this.state.destination, destination);
-    if (JSON.stringify(next) === JSON.stringify(this.state.destination)) {
-      if (this.state.overlay === "search" || this.state.sidebar === "overlay") {
-        this.patch(closedOverlayPatch(this.state));
-        this.presentation();
-      }
-      this.presentBrowserOnNavigation();
-      return;
-    }
-    this.visits = reduceHistory(this.visits, {
-      kind: "push",
-      destination: next,
-    });
-    this.navigationRevision++;
-    this.patch(navigatePatch(this.state, next, this.visits));
-    this.presentation();
-    this.presentBrowserOnNavigation();
-    this.signin.reobserveAfterNavigation(wasSignIn);
+    this.visits.navigate(destination);
   }
   travel(direction: -1 | 1): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    if (this.state.destination.area === "chatgpt" && this.api.browserHistory) {
-      const revision = this.navigationRevision;
-      const historyRevision = this.browserHistoryRevision;
-      const destination = this.state.destination;
-      void this.api
-        .browserHistory({ taskId: destination.taskId, direction })
-        .then((value) => {
-          if (
-            this.disposed ||
-            revision !== this.navigationRevision ||
-            this.state.destination !== destination
-          )
-            return;
-          const result = BrowserHistoryReplySchema.safeParse(value);
-          if (!result.success) return;
-          if (
-            result.data.taskId === destination.taskId &&
-            this.browserHistoryRevision === historyRevision
-          )
-            this.patch({ browserHistory: result.data });
-          if (!result.data.handled) this.travelSection(direction);
-        })
-        .catch(() => {
-          // An uncertain native navigation never triggers a second navigation.
-        });
-      return;
-    }
-    this.travelSection(direction);
-  }
-  private travelSection(direction: -1 | 1): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    const wasSignIn = this.signin.onEntry();
-    let traveled = reduceHistory(this.visits, { kind: "travel", direction });
-    if (traveled === this.visits) return;
-    // An earlier entry may name a chat that is gone since.
-    if (this.readback.tasksInitialized())
-      traveled = withoutGoneTask(traveled, this.state.tasks);
-    this.presentationRevision++;
-    const destination = currentDestination(traveled);
-    if (destination.taskId !== this.state.destination.taskId)
-      this.taskSelectionRevision++;
-    this.visits = traveled;
-    this.navigationRevision++;
-    this.patch(travelPatch(this.state, traveled));
-    this.presentation();
-    this.presentBrowserOnNavigation();
-    this.signin.reobserveAfterNavigation(wasSignIn);
+    this.visits.travel(direction);
   }
   private completeConfirmedSetup(): void {
     const state = this.state;
@@ -1144,76 +987,17 @@ export class WindowController implements RendererFacade {
       this.completeConfirmedSetup();
     });
   }
-  private presentBrowser(): Promise<Intent> {
-    const intention = "settings:chatgpt.present-browser:";
-    return this.dispatcher.send(
-      intention,
-      { kind: "chatgpt.present-browser" },
-      async () => {
-        const early = presentBrowserEarly(this.state, intention);
-        if (early) return early;
-        return presentBrowserReply(
-          intention,
-          ProductConfigurationResultSchema.safeParse(
-            await this.api.configure({ kind: "chatgpt.present-browser" }),
-          ),
-        );
-      },
-      { presentation: true },
-    );
-  }
-  private presentBrowserOnNavigation(): void {
-    if (!browserPresentationDue(this.state, this.disposed, this.booting))
-      return;
-    // Loading is not absence: only the host may decide whether open() needs
-    // to create a surface, join an open, or retain the existing document.
-    void this.configure(
-      { kind: "chatgpt.present-browser" },
-      "settings:chatgpt.present-browser:",
-    );
-  }
   toggleSidebar(_compact: boolean): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    this.presentationRevision++;
-    this.patch({
-      sidebar: this.state.sidebar === "full" ? "rail" : "full",
-    });
-    this.presentation();
-  }
-  private showSidebar(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    this.sidebarAsked = true;
-    this.patch({ sidebar: "full" });
-    this.presentation();
-  }
-  private sheetsHeld(): boolean {
-    return (
-      this.state.update.phase === "applying" && this.state.engine !== "stopped"
-    );
+    this.layout.toggleSidebar();
   }
   overlay(kind: WindowSnapshot["overlay"]): void {
-    if (kind !== "none" && !sheets.includes(kind)) return;
-    // Applying admission owns presentation until a newer update result settles.
-    // Host layout rejects these changes too; keep both owners on the same view.
-    // Only closing over a stopped engine passes, as it does there.
-    const held =
-      kind === "none"
-        ? this.sheetsHeld()
-        : this.state.update.phase === "applying";
-    if (this.disposed || held) return;
-    this.presentationRevision++;
-    this.patch({ overlay: kind });
-    this.presentation();
+    this.layout.overlay(kind);
   }
   openUpdates(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
-    this.api.openUpdates();
+    this.host.openUpdates();
   }
   dismissOverlay(): void {
-    if (this.disposed || this.sheetsHeld()) return;
-    this.presentationRevision++;
-    this.patch(closedOverlayPatch(this.state));
-    this.presentation();
+    this.layout.dismissOverlay();
   }
   appearance(value: Appearance): void {
     if (this.disposed) return;
@@ -1235,91 +1019,6 @@ export class WindowController implements RendererFacade {
     );
   }
   presentation(): void {
-    if (this.disposed) return;
-    const state = this.state;
-    // An update being applied holds the window still, but the page must not
-    // stay over the message of an engine that keeps stopping.
-    if (state.update.phase === "applying" && state.engine !== "stopped") {
-      this.presentationDeferred = true;
-      return;
-    }
-    this.presentationDeferred = false;
-    this.api.layout(...layoutArguments(state, this.compactViewport()));
-  }
-  private hostLayout(value: unknown): void {
-    if (!ShellLayoutSchema.safeParse(value).success) return;
-    // Host projections are mirrors, never owner navigation or overlay commands.
-  }
-  private applySectionNavigation(action: SectionNavigationAction): boolean {
-    if (
-      this.disposed ||
-      this.state.status !== "current" ||
-      !this.readback.tasksInitialized() ||
-      this.state.update.phase === "applying"
-    )
-      return false;
-    const tasks = this.state.tasks.tasks;
-    if (
-      action.taskId !== "" &&
-      !tasks.some((task) => task.taskId === action.taskId)
-    )
-      return false;
-    const previous = this.state.destination;
-    this.patch(closedOverlayPatch(this.state));
-    this.navigate(sectionDestination(action));
-    // The same destination still needs one host acknowledgement after closing
-    // an overlay; navigate does not add history or publish in that case.
-    if (this.state.destination === previous) {
-      this.navigationRevision++;
-      this.presentation();
-    }
-    return true;
-  }
-  private shellAction(value: unknown): void {
-    const parsed = ShellActionSchema.safeParse(value);
-    if (!parsed.success || this.seenActions.has(parsed.data.eventId)) return;
-    if (this.seenActions.size >= 256)
-      this.seenActions.delete(this.seenActions.values().next().value!);
-    this.seenActions.add(parsed.data.eventId);
-    const action = parsed.data;
-    if (action.action === "navigate-section") {
-      if (action.sequence <= this.sectionNavigationSequence) return;
-      this.sectionNavigationSequence = action.sequence;
-      if (this.booting)
-        this.pendingSectionNavigation = {
-          action,
-          presentationRevision: this.presentationRevision,
-        };
-      else this.applySectionNavigation(action);
-    } else if (
-      action.action === "history-back" ||
-      action.action === "history-forward"
-    ) {
-      if (!this.booting && this.state.overlay === "none")
-        this.travel(action.action === "history-back" ? -1 : 1);
-    } else if (action.action === "toggle-sidebar")
-      this.toggleSidebar(this.compactViewport());
-    else if (action.action === "show-sidebar") this.showSidebar();
-    else if (action.action === "open-quick-switcher") this.overlay("search");
-    else if (action.action === "close-overlay") this.dismissOverlay();
-    else if (action.action === "open-updates") {
-      this.openUpdates();
-      this.updates.requestCheckOnOpen(this.booting);
-    } else {
-      if (
-        action.source === "auth-window-closed" &&
-        (action.action === "sign-in-returned" ||
-          action.action === "open-settings") &&
-        action.authWindowGeneration !== null
-      ) {
-        if (action.authWindowGeneration <= this.authWindowGeneration) return;
-        this.authWindowGeneration = action.authWindowGeneration;
-        this.signin.invalidate();
-        this.signin.observe();
-      }
-      if (action.source === "settings-command")
-        this.navigate({ area: "settings", page: "general" });
-      void this.refresh();
-    }
+    this.layout.present();
   }
 }

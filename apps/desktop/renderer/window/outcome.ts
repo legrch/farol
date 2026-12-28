@@ -1,4 +1,3 @@
-import type { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
 import type {
   Intent,
   WindowSnapshot,
@@ -58,28 +57,6 @@ export function rearmsSetupCompletion(result: Intent): boolean {
   );
 }
 
-/** The intent for a parsed (or malformed) browser presentation reply. */
-export function presentBrowserReply(
-  intention: string,
-  parsed: z.ZodSafeParseResult<
-    z.infer<typeof ProductConfigurationResultSchema>
-  >,
-): Intent {
-  if (!parsed.success)
-    return {
-      id: intention,
-      state: "unknown",
-      code: "CONFIGURATION_OUTCOME_UNKNOWN",
-    };
-  // Transport compatibility only: do not adopt settings, readiness or
-  // authority from a browser presentation acknowledgement.
-  return {
-    id: intention,
-    state: parsed.data.ok ? "applied" : "refused",
-    code: parsed.data.ok ? null : parsed.data.error,
-  };
-}
-
 /** A shortcut reply that does not match the closed shape is unknown. */
 export function shortcutsReply(
   reply: z.ZodSafeParseResult<{ ok: boolean }>,
@@ -93,36 +70,4 @@ export function shortcutsReply(
   if (!reply.data.ok)
     return { id: "shortcuts", state: "refused", code: "SHORTCUTS_REFUSED" };
   return { id: "shortcuts", state: "applied", code: null };
-}
-
-/** The refusal for a browser presentation that cannot proceed, if any. */
-export function presentBrowserEarly(
-  state: WindowSnapshot,
-  intention: string,
-): Intent | null {
-  if (state.destination.area !== "chatgpt")
-    return {
-      id: intention,
-      state: "refused",
-      code: "CHATGPT_PRESENTATION_UNAVAILABLE",
-    };
-  if (state.route === "loaded" || state.destination.taskId !== "")
-    return { id: intention, state: "applied", code: null };
-  // Own unresolved/failed opens retain their evidence and latch. An old
-  // applied sign-in intent is no reason to hide the retained document.
-  if (ownOpenUnsettled(state))
-    return {
-      id: intention,
-      state: "refused",
-      code: "CHATGPT_PRESENTATION_UNAVAILABLE",
-    };
-  return null;
-}
-
-/** An own browser or sign-in open that has not cleanly applied. */
-export function ownOpenUnsettled(state: WindowSnapshot): boolean {
-  return ["chatgpt.open-browser", "chatgpt.open-sign-in"].some((kind) => {
-    const intent = state.intents[`settings:${kind}:`];
-    return intent && intent.state !== "applied";
-  });
 }
