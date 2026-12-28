@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/folder.proto";
+import "computer/v1/settings.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The change of the Computer's authority, and the holds that exclude one. Every
+// answer is done, refused (the change is not applied, or nothing is held) or
+// unknown; that of a change or a hold carries the settings as they then stand.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// A change lasts as long as a stop, and neither of the others may wait behind it.
+service AuthorityService {
+  // Admits one command of the owner, stops the connector where the change needs
+  // it and makes the change.
+  rpc ChangeAuthority(AuthorityChange) returns (AuthorityChanged) {
+    option (farol.method.v1.outer_name) = "computer.authority.change";
+  }
+  // Takes the reservation for an update or the connector's slot for a check. The
+  // hold ends with the connection that took it.
+  rpc HoldAuthority(AuthorityHold) returns (AuthorityHeld) {
+    option (farol.method.v1.outer_name) = "computer.authority.hold";
+  }
+  // Gives a hold back. One that this connection does not have is no error.
+  rpc ReleaseAuthority(AuthorityRelease) returns (AuthorityReleased) {
+    option (farol.method.v1.outer_name) = "computer.authority.release";
+  }
+}
+
+// One command of the owner with the one change it makes: a change of the settings,
+// an approval of a folder or a verification of one.
+message AuthorityChange {
+  // The command as the desktop parsed it, as JSON text: the digests of a stop are
+  // taken over it.
+  string command = 1;
+  SettingsDocumentChange change = 2;
+  AuthorityAdd add = 3;
+  AuthorityVerify verify = 4;
+}
+
+// Approves the pending pick, or what was picked just now.
+message AuthorityAdd {
+  optional string selection_id = 1;
+  FolderPicked picked = 2;
+  optional string access = 3;
+}
+
+message AuthorityVerify {
+  string workspace_id = 1;
+  optional string check_id = 2;
+  // Narrows the verification to exactly that document.
+  optional uint64 expected_revision = 3;
+  optional string runtime = 4;
+}
+
+message AuthorityChanged {
+  string status = 1;
+  optional string code = 2;
+  // A drain confirmed the connector stopped, whatever became of the change.
+  bool stopped = 3;
+  // A drain wrote the stopped settings, whatever became of the change.
+  bool recorded = 4;
+  SettingsState state = 5;
+  optional string held_by = 6;
+  // The command of the change that holds the authority.
+  optional string running = 7;
+  optional string workspace_id = 8;
+  optional bool writable_by_others = 9;
+  optional string drift = 10;
+}
+
+message AuthorityHold {
+  // An update or a check.
+  string kind = 1;
+}
+
+message AuthorityHeld {
+  string status = 1;
+  optional string code = 2;
+  optional string id = 3;
+  optional string held_by = 4;
+  optional string running = 5;
+  // Of an update: whether a task handed off to Codex is unfinished.
+  optional string handed_off = 6;
+  SettingsState state = 7;
+}
+
+message AuthorityRelease {
+  string id = 1;
+}
+
+message AuthorityReleased {
+  string status = 1;
+}

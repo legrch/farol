@@ -23,7 +23,6 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
@@ -175,7 +174,6 @@ type connectionOwners struct {
 	connection *connectionsvc.Service
 	// judge is connection as the tunnel's owner asks it, nil without one.
 	judge      computercapability.TunnelJudge
-	authority  authoritydesktop.Calls
 	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
 	log auditdesktop.Log
@@ -222,7 +220,6 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
 	})
 	r.judge = tunnelJudge{r.connection}
-	r.authority = area.calls()
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 }
 

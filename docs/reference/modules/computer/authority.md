@@ -6,7 +6,8 @@
 connector where the change needs it, records each durable step, writes the
 stopped settings and applies the change. The desktop asks it over
 `computer.authority.change`, `hold` and `release` and does none of this itself:
-see [what the desktop does](#what-the-desktop-does).
+see [what the desktop does](#what-the-desktop-does). `rpc/authority` serves the
+calls over `api/proto/computer/v1/authority.proto`.
 
 - `Change` takes the parsed command and the function that applies it. It answers
   done, refused (the change is not applied and nothing of the change itself was

@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
@@ -20,7 +19,6 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
@@ -33,7 +31,6 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -162,11 +159,6 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 	return folderrpc.Admissions{Facts: a.admissions,
 		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
-}
-
-// calls is the desktop route of a change and of the holds that exclude one.
-func (a *authorityArea) calls() authoritydesktop.Calls {
-	return authoritydesktop.Calls{Authority: a.authority, State: bind.SettingsDocument(settingsrpc.New(a.settings).Shown), Claim: a.runtime.settingsClaim}
 }
 
 // codexRoutes approves the one route to the Codex of this account over the

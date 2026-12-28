@@ -27,7 +27,6 @@ import (
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	authorityroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
@@ -194,7 +193,7 @@ type composed struct {
 	browser   folderroute.Browse
 	slot      *admission.Slot
 	window    map[string]envelope.Method
-	change    authorityroute.Calls
+	change    map[string]envelope.Method
 	resume    *resumesvc.Service
 }
 
@@ -300,7 +299,8 @@ func compose(t *testing.T) *composed {
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)
-	c.change = authorityroute.Calls{Authority: c.authority, State: bind.SettingsDocument(settingsrpc.New(c.owner).Shown), Claim: claim}
+	c.change, err = invocation.Open(bind.Authority(c.authority, settingsrpc.New(c.owner).Shown, claim))
+	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: resumeroute.Records{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
@@ -390,7 +390,7 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 			must(t, err)
-			outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
+			outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
 			must(t, err)
 			var changed wire.ComputerAuthorityChanged
 			must(t, json.Unmarshal(outcome.Data, &changed))
@@ -486,7 +486,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 	must(t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
+	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))
@@ -522,7 +522,7 @@ func (c *composed) refused(operation string) {
 		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 	must(c.t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
 		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
@@ -603,7 +603,7 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.remove-workspace","workspaceId":"` + composedFolder + `"}`,
 		"change": map[string]any{"kind": "remove", "now": "2026-12-24T09:00:00.000Z", "input": `{"workspaceId":"` + composedFolder + `"}`}})
 	must(t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "remove", Body: body})
+	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "remove", Body: body})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))

@@ -38,12 +38,14 @@ type ledger struct {
 	// connection stops.
 	operation string
 	ending    <-chan struct{}
-	answer    func() (*chatv1.OperationRecord, error)
+	// connection is that of the last call.
+	connection context.Context
+	answer     func() (*chatv1.OperationRecord, error)
 }
 
 func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
 	l.calls++
-	l.operation, l.ending = Operation(ctx), Ending(ctx)
+	l.operation, l.ending, l.connection = Operation(ctx), Ending(ctx), Connection(ctx)
 	if l.answer != nil {
 		return l.answer()
 	}
@@ -414,6 +416,37 @@ func TestAMethodThatSettlesKnowsTheEndOfItsConnection(t *testing.T) {
 	}
 	if Ending(t.Context()) != nil {
 		t.Fatal("an end outside a call")
+	}
+}
+
+// A method that is served so is given its connection, whatever becomes of its call.
+func TestAConnectedMethodOutlivesItsCall(t *testing.T) {
+	service := &ledger{}
+	method := opened(t, service, func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			call, end := context.WithCancel(ctx)
+			defer end()
+			return next(call, spec, stream)
+		}
+	})
+	connection, leave := context.WithCancel(t.Context())
+	defer leave()
+	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	connected := acknowledge.Effect(passed).Beside().Connected()(method)
+	for range 2 {
+		service.connection = nil
+		if out, err := connected.Handle(connection, request); err != nil || out.Status != "ok" || service.connection == nil {
+			t.Fatal(out, err, service.connection)
+		}
+		if service.connection.Done() != connection.Done() || service.connection.Err() != nil {
+			t.Fatal("another connection, or one that ended with its call")
+		}
+	}
+	if leave(); service.connection.Err() == nil || !connected.Concurrent {
+		t.Fatal("the connection outlived its peer")
+	}
+	if out, err := acknowledge.Effect(passed)(method).Handle(t.Context(), request); err != nil || out.Status != "ok" || service.connection != nil {
+		t.Fatal(out, err, service.connection)
 	}
 }
 

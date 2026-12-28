@@ -61,6 +61,16 @@ func Ending(ctx context.Context) <-chan struct{} {
 	return ending
 }
 
+type connectionKey struct{}
+
+// Connection is the context of the connection that the call of ctx came over: every
+// call of one connection has the same one, it ends with the connection, and ctx may
+// end before it. It is nil for a method that is not served with Connected.
+func Connection(ctx context.Context) context.Context {
+	connection, _ := ctx.Value(connectionKey{}).(context.Context)
+	return connection
+}
+
 // Call is one method as the wire of the desktop knows it. Body is its request
 // there and Out its answer in the contract. Serving a method whose messages do
 // not have the members of Request and Response, or that answers another message,
@@ -295,6 +305,19 @@ func (s Served) Settles() Served {
 		served.Settles = true
 		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			return handle(context.WithValue(ctx, endingKey{}, request.Ending), request)
+		}
+		return served
+	}
+}
+
+// Connected serves a method that leaves something behind for its connection, which it
+// finds as Connection of its context.
+func (s Served) Connected() Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		handle := served.Handle
+		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			return handle(context.WithValue(ctx, connectionKey{}, ctx), request)
 		}
 		return served
 	}
