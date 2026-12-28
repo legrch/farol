@@ -218,11 +218,11 @@ func own(h repo.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 	return a, e, a != nil && e.Edit != nil && a.st.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
 }
 
-// fenced reports run current, idle, live and not cleaning up, with no stage
-// held and the ledger admitting. The caller holds L.
 // current reports run as this state's current run. The caller holds L.
 func (s *state) current(run *Run) bool { return run != nil && s.run == run && run.state == s }
 
+// fenced reports run current, idle, live and not cleaning up, with no stage
+// held and the ledger admitting. The caller holds L.
 func (s *state) fenced(h repo.LedgerHeld[*Attempt], run *Run) bool {
 	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
 }
