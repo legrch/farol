@@ -756,7 +756,8 @@ while that run of the app lasts.
 `app/services/connection` is what the desktop calls of this owner and of the
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
-`computer.resume.signal`. `bridge/connection.ts` asks each once, under its own
+`computer.resume.signal`. `rpc/connection` serves them over
+`api/proto/computer/v1/connection.proto`. `bridge/connection.ts` asks each once, under its own
 operation ID; a lost answer is unknown, the state is read again and nothing is
 sent twice. A read that expires ends alone and does not end the core's pipe. It
 follows `observe`, whose answers carry the newest state and the recoveries not
