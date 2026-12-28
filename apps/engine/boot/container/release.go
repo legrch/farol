@@ -258,9 +258,10 @@ func (a *releaseArea) delivery() *deliverysvc.Service {
 // ReleaseOffline wires only the borrowed owners and the independently
 // selected private tools. There is no browser, network client or sweep.
 func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.Offline {
-	owners := backup.Owners()
+	owners, service := backup.Owners(), composeDelivery(target, hostclient.Offline{})
+	service.Approved = target
 	return deliverysvc.Offline{
-		Service: composeDelivery(target, hostclient.Offline{}),
+		Service: service,
 		Owner:   owners, Work: owners.SavedWork, Backup: backup,
 	}
 }

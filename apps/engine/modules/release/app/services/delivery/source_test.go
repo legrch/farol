@@ -128,6 +128,7 @@ type localImage struct {
 	expected selection.Manifest
 }
 
+func (h *localImage) Image() delivery.Image { return delivery.Image{Slot: userSlot} }
 func (h *localImage) Approves(ctx context.Context, image delivery.Image, m selection.Manifest) bool {
 	return ctx.Err() == nil && image == (delivery.Image{Slot: userSlot}) && m == h.expected
 }
@@ -163,10 +164,10 @@ func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
 	for _, change := range []string{"desktop", "archive", "image", "during"} {
 		t.Run(change, func(t *testing.T) {
 			m, s, start := localImportMachine()
-			target := s.Image.(*localImage)
+			target := s.Approved.(*localImage)
 			switch change {
 			case "desktop":
-				s.Image = m
+				s.Approved = nil
 			case "archive":
 				target.expected.ArchiveSha256 = strings.Repeat("b", 64)
 			case "image":
@@ -189,7 +190,8 @@ func localImportMachine() (*machine, *Service, SettleCommand) {
 	h := localImportHost{m}
 	s.Local, s.Fresh = h, h
 	manifest, _ := selection.ReadPublished([]byte(readyManifest), s.Pin)
-	s.Image = &localImage{m, manifest}
+	approved := &localImage{m, manifest}
+	s.Image, s.Approved = approved, approved
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 

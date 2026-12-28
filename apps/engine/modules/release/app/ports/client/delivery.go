@@ -33,10 +33,11 @@ type DeliverySlot interface {
 // DeliveryImage holds the image whose tools judge the next package.
 type DeliveryImage interface{ Select(delivery.Image) }
 
-// ImportImage also holds the independent approval for this exact archive.
+// LocalImage also holds the independent approval for one exact archive.
 // The running desktop image cannot authorize local import.
-type ImportImage interface {
+type LocalImage interface {
 	DeliveryImage
+	Image() delivery.Image
 	Approves(context.Context, delivery.Image, selection.Manifest) bool
 	Retains(context.Context) bool
 }
@@ -98,9 +99,4 @@ type LocalBackup interface {
 	CheckInventory(context.Context) error
 	RecoveryID() string
 	ProfileDigest() string
-}
-
-type LocalImage interface {
-	ImportImage
-	Image() delivery.Image
 }

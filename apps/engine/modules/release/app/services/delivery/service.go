@@ -36,9 +36,12 @@ type Dependencies struct {
 	Folders   repo.DeliveryFolders
 	Processes client.DeliveryProcesses
 	Image     client.DeliveryImage
-	Slot      client.DeliverySlot
-	Clock     client.UpdateClock
-	ID        func() string
+	// Approved is that same image where it is the separately approved package of
+	// a local update. Without it, as on serve, nothing local is imported.
+	Approved client.LocalImage
+	Slot     client.DeliverySlot
+	Clock    client.UpdateClock
+	ID       func() string
 	// Pin is the publisher of this build.
 	Pin signature.Pin
 	// Live is what Launch needs beside that. Without it nothing is launched.

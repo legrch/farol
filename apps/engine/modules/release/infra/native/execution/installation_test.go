@@ -40,7 +40,7 @@ func installationFixture(t *testing.T) (*compositionFixture, *rejectionFixture) 
 	return f, rejection
 }
 func installScope(f *compositionFixture, ctx context.Context, fn func(client.HelperInstallationRuntime) error) error {
-	return withInstallation(ctx, f.config, func(ctx context.Context) error { return ctx.Err() }, fn)
+	return withAdmittedInstallation(ctx, f.config, func(ctx context.Context) error { return ctx.Err() }, func(native AdmittedInstallation) error { return fn(native) })
 }
 
 func TestPrepareCreatesOnlyOriginalAbsentJournalAndAllowsFollowingPhase(t *testing.T) {

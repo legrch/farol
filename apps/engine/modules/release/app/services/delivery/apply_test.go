@@ -250,7 +250,8 @@ func TestLocalUpdateAppliesOneAdmittedSession(t *testing.T) {
 			if !valid {
 				t.Fatal("invalid fixture manifest")
 			}
-			s.Image = applyImage{&localImage{h.machine, manifest}}
+			approved := applyImage{&localImage{h.machine, manifest}}
+			s.Image, s.Approved = approved, approved
 			slot := &handoffSlot{source: true, target: true}
 			s.Slot = slot
 			var captured release.HelperRequest
@@ -641,7 +642,8 @@ func TestLocalUpdateBridgesRealClosedProtocol(t *testing.T) {
 			if !ok {
 				t.Fatal("invalid manifest")
 			}
-			s.Image = applyImage{&localImage{h.machine, manifest}}
+			approved := applyImage{&localImage{h.machine, manifest}}
+			s.Image, s.Approved = approved, approved
 			slot := &bridgeSlot{source: source}
 			s.Slot = slot
 			host := &bridgeHost{applyHost: applyHost{offlineHost: h, recoveryID: savedRecoveryID, profileDigest: savedProfileDigest, beforeSaved: func() error { return nil }}, source: source, fault: fault}
