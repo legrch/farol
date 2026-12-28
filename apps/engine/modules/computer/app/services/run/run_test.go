@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"reflect"
@@ -117,7 +118,7 @@ func code(err error) string {
 func start(t *testing.T, engine *scripted) (*Session, *fake.Timers) {
 	t.Helper()
 	timers := &fake.Timers{}
-	started, err := New(Dependencies{Engines: engine, Timers: timers}).Start(context.Background(), StartCommand{})
+	started, err := For(New(Dependencies{Engines: engine, Timers: timers}), nil).Start(context.Background(), StartCommand{})
 	if err != nil || started == nil || started.ProfileID != "p" || started.BuildID != "b" {
 		t.Fatal(started, err)
 	}
@@ -129,6 +130,29 @@ func start(t *testing.T, engine *scripted) (*Session, *fake.Timers) {
 }
 
 var whole = []string{"greet", "flush", "drain", "close"}
+
+// launches records what the host says about the engine it asks for.
+type launches struct {
+	*scripted
+	said []client.EngineLaunch
+}
+
+func (l *launches) Start(launch client.EngineLaunch) (client.Engine, error) {
+	l.said = append(l.said, launch)
+	return l.scripted, nil
+}
+
+func TestTheLaunchCarriesTheBoundDiagnostics(t *testing.T) {
+	engine, diagnostics := &launches{scripted: newScripted()}, &bytes.Buffer{}
+	service := New(Dependencies{Engines: engine, Timers: &fake.Timers{}})
+	if _, err := For(service, diagnostics).Start(context.Background(), StartCommand{StateDirectory: "/state", Home: "/home"}); err != nil {
+		t.Fatal(err)
+	}
+	want := client.EngineLaunch{StateDirectory: "/state", Home: "/home", Diagnostics: diagnostics}
+	if len(engine.said) != 1 || engine.said[0] != want {
+		t.Fatal(engine.said)
+	}
+}
 
 func TestAnOrderlyEndAsksEachOnceInOrder(t *testing.T) {
 	engine := newScripted()
@@ -218,7 +242,7 @@ func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
 	} {
 		engine := newScripted()
 		service, timers := connecting(engine)
-		started, err := service.Start(context.Background(), StartCommand{Home: "/home", Connect: true, Tunnel: given})
+		started, err := For(service, nil).Start(context.Background(), StartCommand{Home: "/home", Connect: true, Tunnel: given})
 		if err != nil || !slices.Equal(engine.said(), connected) || len(timers.Durations()) != 0 {
 			t.Fatal(err, engine.said(), timers.Durations())
 		}
@@ -261,7 +285,7 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 			engine := newScripted()
 			c.edit(engine)
 			service, _ := connecting(engine)
-			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			started, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true})
 			if started != nil || code(err) != c.want || !slices.Equal(engine.said(), c.steps) {
 				t.Fatal(started, err, engine.said())
 			}
@@ -269,7 +293,7 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 	}
 	engine := newScripted()
 	service, _ := connecting(engine)
-	if _, err := service.Start(context.Background(), StartCommand{Connect: true, Tunnel: "/unsafe"}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
+	if _, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true, Tunnel: "/unsafe"}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
 		t.Fatal(err, engine.said())
 	}
 }
@@ -296,7 +320,7 @@ func TestAnEngineThatDiesDuringTheConnectorsStart(t *testing.T) {
 				engine.leaves, steps = false, append(steps, "kill")
 				fire(t, timers, 0)
 			}
-			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			started, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true})
 			if started != nil || code(err) != want || !slices.Equal(engine.said(), steps) {
 				t.Error(step, want, started, err, engine.said())
 			}
@@ -311,7 +335,7 @@ func TestASignalAfterARefusedStartKeepsItsCode(t *testing.T) {
 	engine.connect = func(context.Context) error { return failure.New(failure.Refused, "CONNECTOR_START_FAILED") }
 	engine.disconnect = func(context.Context) error { ask(); return nil }
 	service, _ := connecting(engine)
-	started, err := service.Start(ctx, StartCommand{Connect: true})
+	started, err := For(service, nil).Start(ctx, StartCommand{Connect: true})
 	if started != nil || code(err) != "CONNECTOR_START_FAILED" || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 		t.Fatal(started, err, engine.said())
 	}
@@ -325,7 +349,7 @@ func TestASignalDuringTheConnectorsStartStopsIt(t *testing.T) {
 		engine.connect = func(ctx context.Context) error { ask(); return hang(ctx) }
 		engine.disconnect = func(context.Context) error { return stop }
 		service, _ := connecting(engine)
-		started, err := service.Start(ctx, StartCommand{Connect: true})
+		started, err := For(service, nil).Start(ctx, StartCommand{Connect: true})
 		if started != nil || code(err) != want || (err == nil) != (want == "") || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 			t.Fatal(started, err, engine.said())
 		}
@@ -348,7 +372,7 @@ func TestAConnectorThatIsNotConfirmedStopped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			engine := newScripted()
 			service, timers := connecting(engine)
-			started, err := service.Start(context.Background(), StartCommand{Connect: true})
+			started, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -391,7 +415,7 @@ func TestAStartThatIsRefusedGivesTheEnginesCode(t *testing.T) {
 		engine := newScripted()
 		engine.greet = func(context.Context) error { return c.greet }
 		engine.exit = client.EngineExit{Code: 1, Refusal: c.left}
-		started, err := New(Dependencies{Engines: engine, Timers: &fake.Timers{}}).Start(context.Background(), StartCommand{})
+		started, err := For(New(Dependencies{Engines: engine, Timers: &fake.Timers{}}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != c.want || !slices.Equal(engine.said(), []string{"greet", "close"}) {
 			t.Error(name, err, engine.said())
 		}
@@ -411,7 +435,7 @@ func TestARefusedStartThatDoesNotLeaveIsUnconfirmed(t *testing.T) {
 		}
 		timers := &fake.Timers{}
 		fire(t, timers, fired...)
-		started, err := New(Dependencies{Engines: entry, Timers: timers}).Start(context.Background(), StartCommand{})
+		started, err := For(New(Dependencies{Engines: entry, Timers: timers}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != CodeUnconfirmed || len(timers.Durations()) != 2 {
 			t.Error(name, started, err, timers.Durations())
 		}
@@ -446,7 +470,7 @@ func TestAStartThatIsGivenUp(t *testing.T) {
 		if !c.leaves {
 			fire(t, timers, 0)
 		}
-		started, err := New(Dependencies{Engines: engine, Timers: timers}).Start(ctx, StartCommand{})
+		started, err := For(New(Dependencies{Engines: engine, Timers: timers}), nil).Start(ctx, StartCommand{})
 		if started != nil || code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), c.steps) {
 			t.Error(name, started, err, engine.said())
 		}
@@ -457,7 +481,7 @@ func TestAStartGivenUpBeforeItBeganStartsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	engine := newScripted()
-	if started, err := New(Dependencies{Engines: engine}).Start(ctx, StartCommand{}); started != nil || err != nil || engine.said() != nil {
+	if started, err := For(New(Dependencies{Engines: engine}), nil).Start(ctx, StartCommand{}); started != nil || err != nil || engine.said() != nil {
 		t.Fatal(started, err, engine.said())
 	}
 }
@@ -469,7 +493,7 @@ func (absent) Start(client.EngineLaunch) (client.Engine, error) {
 }
 
 func TestAnEngineThatCannotBeStarted(t *testing.T) {
-	if _, err := New(Dependencies{Engines: absent{}}).Start(context.Background(), StartCommand{}); code(err) != CodeNotStarted || err.Error() != CodeNotStarted {
+	if _, err := For(New(Dependencies{Engines: absent{}}), nil).Start(context.Background(), StartCommand{}); code(err) != CodeNotStarted || err.Error() != CodeNotStarted {
 		t.Fatal(err)
 	}
 }

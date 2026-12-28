@@ -56,8 +56,8 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	if held, _ := s.Snapshot(ctx, SnapshotQuery{}); held.Served.Kind != settings.ServedNone {
 		t.Fatalf("served before an authority: %+v", held.Served)
 	}
-	if out, err := s.Attach(ctx, AttachCommand{Authority: w}); err != nil || out.Status != Done {
-		t.Fatal(out, err)
+	if out := Attach(s, w); out.Status != Done {
+		t.Fatal(out)
 	}
 	first, err := s.Publish(ctx, PublishCommand{})
 	if err != nil || first.Served.Publication == nil || first.Served.Publication.Fence != "1" {

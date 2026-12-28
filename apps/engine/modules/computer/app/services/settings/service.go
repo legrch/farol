@@ -231,24 +231,18 @@ func New(deps Dependencies) *Service {
 		leases: map[string]peer.DocumentLease{}}
 }
 
-// AttachCommand hands over the one serving authority.
-type AttachCommand struct{ Authority peer.DocumentAuthority }
-
-// AttachResult is its answer.
-type AttachResult struct{ Outcome }
-
 // Attach binds the serving authority, once, before any change is admitted.
-func (s *Service) Attach(_ context.Context, command AttachCommand) (*AttachResult, error) {
+func Attach(s *Service, authority peer.DocumentAuthority) Outcome {
 	s.turn.lock()
 	defer s.turn.unlock()
-	if s.authority != nil || command.Authority == nil {
-		return &AttachResult{s.refused(codeAlreadyServed)}, nil
+	if s.authority != nil || authority == nil {
+		return s.refused(codeAlreadyServed)
 	}
 	// mark reads it, also outside a turn.
 	s.mu.lock()
-	s.authority = command.Authority
+	s.authority = authority
 	s.mu.unlock()
-	return &AttachResult{s.done()}, nil
+	return s.done()
 }
 
 // SnapshotQuery asks for the document.

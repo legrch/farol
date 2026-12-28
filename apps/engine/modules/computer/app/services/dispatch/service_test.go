@@ -145,12 +145,12 @@ func opening(fails string) (*entry, *fake.Timers, *Service) {
 func started(t *testing.T) (*Session, *entry, *fake.Timers) {
 	t.Helper()
 	e, timers, service := opening("")
-	result, err := service.Start(context.Background(), StartCommand{File: "file"})
+	session, err := Open(context.Background(), service, OpenCommand{File: "file"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.end)
-	return result.Session, e, timers
+	return session, e, timers
 }
 
 // fire waits for the nth timer of a length and lets it pass.
@@ -192,7 +192,7 @@ func TestAFailedStartLeavesNothingBehind(t *testing.T) {
 			if c.fails == "join" {
 				e.join = errStep
 			}
-			if _, err := service.Start(context.Background(), StartCommand{}); !errors.Is(err, errStep) {
+			if _, err := Open(context.Background(), service, OpenCommand{}); !errors.Is(err, errStep) {
 				t.Fatal(err)
 			}
 			if e.closed != c.closed || len(e.left) != c.left || slices.Contains(e.left, true) {

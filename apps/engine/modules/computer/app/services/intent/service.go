@@ -12,7 +12,6 @@
 package intent
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -115,39 +114,27 @@ func New(d Dependencies) (*Service, error) {
 	return &Service{deps: d, approvals: d.Approvals, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
 }
 
-// AttachCommand names the Chat owner that admits previews.
-type AttachCommand struct{ Chat peer.IntentChat }
-
-// AttachResult reports the attachment.
-type AttachResult struct{}
-
 // Attach gives the Service its Chat owner at composition, before it serves.
-func (s *Service) Attach(_ context.Context, cmd AttachCommand) (*AttachResult, error) {
+func Attach(s *Service, chat peer.IntentChat) error {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if cmd.Chat == nil {
-		return nil, s.deps.Unavailable()
+	if chat == nil {
+		return s.deps.Unavailable()
 	}
-	s.chat = cmd.Chat
-	return &AttachResult{}, nil
+	s.chat = chat
+	return nil
 }
-
-// ShareCommand names the Chat owner shared with the rest of Chat.
-type ShareCommand struct{ Chat peer.IntentChat }
-
-// ShareResult reports the installation.
-type ShareResult struct{}
 
 // Share installs the shared Chat owner once, before the first admission:
 // promotion and every later follow-up must reach the facade that admitted.
-func (s *Service) Share(_ context.Context, cmd ShareCommand) (*ShareResult, error) {
+func Share(s *Service, chat peer.IntentChat) error {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if cmd.Chat == nil || len(s.captured) != 0 || s.shared != nil {
-		return nil, s.deps.Unavailable()
+	if chat == nil || len(s.captured) != 0 || s.shared != nil {
+		return s.deps.Unavailable()
 	}
-	s.shared = cmd.Chat
-	return &ShareResult{}, nil
+	s.shared = chat
+	return nil
 }
 
 // lookup selects the preview of one exact receipt. The caller holds Effects, or

@@ -127,9 +127,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// connect: the authority of the approval the writer publishes.
 	served := SettingsDocuments(r.ingress.held, r.ingress.root, r.ingress.taskCurrentSource)
-	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
-		return err
-	}
+	settingssvc.Attach(area.writer, served)
 	r.settings, r.settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
@@ -174,7 +172,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 // whether its client runs. The tunnel's owner asks the connection's.
 func (r *nativeRuntime) Connect(tunnel *tunnelsvc.Service) {
 	r.tunnel = tunnel
-	_, _ = tunnel.Judged(context.Background(), tunnelsvc.JudgedCommand{By: r.judge})
+	tunnelsvc.Judge(tunnel, r.judge)
 }
 
 // tunnelState is what the tunnel's owner holds when it is asked, zero where no

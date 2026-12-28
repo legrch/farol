@@ -113,9 +113,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	}
 	writer := settingssvc.New(settingssvc.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
-	if _, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: alone{}}); err != nil {
-		return nil, err
-	}
+	settingssvc.Attach(writer, alone{})
 	if _, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
 		return nil, err
 	}

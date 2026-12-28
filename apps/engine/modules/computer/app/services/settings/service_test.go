@@ -342,8 +342,8 @@ func started(t *testing.T, w *world) (*Service, *world) {
 	s := New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
-	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
-		t.Fatal(result, err)
+	if result := Attach(s, w); result.Status != Done {
+		t.Fatal(result)
 	}
 	w.asked = nil
 	return s, w
@@ -398,11 +398,7 @@ func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
 		t.Fatal(shown, err)
 	}
 	s, w := open(t, verified(t))
-	result, err := s.Attach(context.Background(), AttachCommand{Authority: w})
-	if err != nil {
-		t.Fatal(err)
-	}
-	outcome(t, result.Outcome, Refused, "COMPUTER_AUTHORITY_ALREADY_BOUND")
+	outcome(t, Attach(s, w), Refused, "COMPUTER_AUTHORITY_ALREADY_BOUND")
 	if shown, err = s.Snapshot(context.Background(), SnapshotQuery{}); err != nil || shown.Document.Text("computer.computerId") != computerID {
 		t.Fatal(err)
 	}

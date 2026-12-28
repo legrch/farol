@@ -72,19 +72,12 @@ type gate chan struct{}
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
 
-// JudgedCommand names who judges what the desktop asks, nil for nobody.
-type JudgedCommand struct{ By capability.TunnelJudge }
-
-// JudgedResult says that the judge is asked from now on.
-type JudgedResult struct{}
-
-// Judged names who judges what the desktop asks. Until then, and where there is
-// none, a choice of a client and a health check are refused.
-func (s *Service) Judged(_ context.Context, command JudgedCommand) (*JudgedResult, error) {
+// Judge names who judges what the desktop asks, nil for nobody. Until then,
+// and where there is none, a choice of a client and a health check are refused.
+func Judge(s *Service, by capability.TunnelJudge) {
 	s.mutex.lock()
 	defer s.mutex.unlock()
-	s.judge = command.By
-	return &JudgedResult{}, nil
+	s.judge = by
 }
 
 func (s *Service) judged() capability.TunnelJudge {

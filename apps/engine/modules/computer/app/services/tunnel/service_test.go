@@ -131,9 +131,7 @@ func serve(t *testing.T) *served {
 
 func (s *served) judgedBy(by capability.TunnelJudge) {
 	s.t.Helper()
-	if _, err := s.Judged(context.Background(), JudgedCommand{By: by}); err != nil {
-		s.t.Fatal(err)
-	}
+	Judge(s.Service, by)
 }
 
 func (s *served) close() error {

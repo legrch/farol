@@ -256,7 +256,7 @@ func (d *desktop) start(ctx context.Context) service.Status {
 		NewID: func() string { return d.newID },
 	})
 	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status
-	answered(d.service.Attach(ctx, service.AttachCommand{Authority: d}))
+	service.Attach(d.service, d)
 	return loaded
 }
 

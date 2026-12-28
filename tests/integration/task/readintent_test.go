@@ -793,7 +793,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	if asked != nil {
 		installed = askedChat{shared, asked}
 	}
-	if _, err := computer.intents.Share(ctx, intentsvc.ShareCommand{Chat: installed}); err != nil {
+	if err := intentsvc.Share(computer.intents, installed); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(ctx, "admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
@@ -1269,7 +1269,7 @@ func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
 	t.Helper()
-	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: container.IntentChat(conversation.New(chat), nil)}); err != nil {
+	if err := intentsvc.Attach(s.intents, container.IntentChat(conversation.New(chat), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

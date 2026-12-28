@@ -217,7 +217,7 @@ func TestAStopIsWatchedForBeforeACallIsServed(t *testing.T) {
 	ready := make(chan struct{})
 	go func() {
 		defer close(ready)
-		if _, err := service.Start(context.Background(), StartCommand{File: "file"}); err != nil {
+		if _, err := Open(context.Background(), service, OpenCommand{File: "file"}); err != nil {
 			t.Error(err)
 		}
 	}()

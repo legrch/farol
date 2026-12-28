@@ -256,11 +256,10 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	if err != nil {
 		return err
 	}
-	_, err = intents.Share(context.Background(), intentsvc.ShareCommand{Chat: IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+	return intentsvc.Share(intents, IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
 		h := chat.Retain(id, binding, live, beforeSend)
 		return h.ID, h.Binding
-	})})
-	return err
+	}))
 }
 
 // Contexts is what one launch keeps of the context of task conversations. It is

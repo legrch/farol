@@ -128,6 +128,19 @@ func TestAConnectorThatDoesNotStartLeavesNoHost(t *testing.T) {
 	}
 }
 
+// The engine's diagnostics are the command's own.
+func TestTheEngineWritesItsDiagnosticsToTheRun(t *testing.T) {
+	e := &engine{}
+	out := &output{wrote: func() {
+		_, _ = e.launches[0].Diagnostics.Write([]byte("from the engine\n"))
+		e.leave()
+	}}
+	_, diagnostics := execute(e, out, "--state-directory=/s", "--home=/h")
+	if diagnostics != "from the engine\nfarol run: RUN_ENGINE_ENDED\n" {
+		t.Fatal(diagnostics)
+	}
+}
+
 func TestTheCommandIsRun(t *testing.T) {
 	if command := New(nil); command.Name != "run" {
 		t.Fatal(command.Name)
@@ -217,12 +230,12 @@ func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
 	defer close(out.released)
 	fail := func(code int, word string) int { t.Log(word); return code }
 	service := func(e *engine) *run.Service { return run.New(run.Dependencies{Engines: e, Timers: clock.System{}}) }
-	if code := host(service(&engine{gone: true}), run.StartCommand{}, context.Background(), out, fail); code != 1 {
+	if code := host(run.For(service(&engine{gone: true}), nil), run.StartCommand{}, context.Background(), out, fail); code != 1 {
 		t.Fatal("an engine that left:", code)
 	}
 	signalled, ask := context.WithCancel(context.Background())
 	e := &engine{greeted: func() { time.AfterFunc(50*time.Millisecond, ask) }}
-	if code := host(service(e), run.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
+	if code := host(run.For(service(e), nil), run.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
 		t.Fatal("a signal:", code, e.closed)
 	}
 }
