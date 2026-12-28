@@ -501,7 +501,7 @@ Where the withdrawal itself fails, the engine stops serving by itself: it
 withdraws the root's fence in memory, with nothing read or written
 (`DocumentAuthority.Hold`). A write that only takes away is then saved all the
 same: the computer keeps its name, the chosen Codex stays or is forgotten, and
-either the document shows what was taken (`domain/settings.Narrows`) or the one
+either the document shows what was taken (`domain/settings.narrows`) or the one
 before it `Covers` it and not the other way, a forgotten Codex included. It is
 saved unpublished, and held back until the owner writes. It answers done with
 `SETTINGS_SAVED_ACCESS_HELD`: the earlier access is no longer served, but Farol

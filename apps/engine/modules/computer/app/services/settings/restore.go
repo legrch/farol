@@ -35,7 +35,7 @@ func (s *Service) owe(ctx context.Context, publisher peer.DocumentPublisher, bef
 
 // keep is owe for a write that is known to have published nothing.
 func (s *Service) keep(ctx context.Context, before, candidate *document.Object) {
-	if takesAway(before, candidate) {
+	if settings.TakesAway(before, candidate) {
 		s.reduce(ctx, before, candidate)
 	}
 	s.mu.lock()
@@ -48,7 +48,7 @@ func (s *Service) keep(ctx context.Context, before, candidate *document.Object) 
 // published before that change is settled. A record that Farol makes itself, such
 // as that of an edit, is no such change. The caller holds the turn.
 func (s *Service) refrain(ctx context.Context, before, candidate *document.Object) {
-	if !byOwner(ctx) || !takesAway(before, candidate) {
+	if !byOwner(ctx) || !settings.TakesAway(before, candidate) {
 		return
 	}
 	s.reduce(ctx, before, candidate)
@@ -88,7 +88,7 @@ func (s *Service) withhold(marked bool) {
 // covered reports that publishing saved gives back nothing that a refused write
 // was to take away. The caller holds the turn.
 func (s *Service) covered(saved *document.Object) bool {
-	return !slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.from(saved) })
+	return !slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.Takes(saved) })
 }
 
 // judge shows whether the document is withheld, which a write and a publication
@@ -180,7 +180,7 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 		// It was decided over a Codex that is not the saved one any more.
 	case err != nil:
 		s.withhold(true)
-	case takesAway(before, candidate):
+	case settings.TakesAway(before, candidate):
 		s.reduce(ctx, before, candidate)
 		s.holdBack()
 	}
