@@ -80,13 +80,14 @@ func (r *Root) Settings() Settings {
 		Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
 }
 
-// Engines are the owner engines of the self-test over this root as it is now.
-// An owner that lost its root has none, so the self-test refuses.
-func (r *Root) Engines() capability.SelfTestScratches {
+// Engines are the identity the root holds now and the owner engines of the
+// self-test under that same identity: it is asked once for both. An owner that
+// lost its root has neither, so the self-test refuses.
+func (r *Root) Engines() (repo.PublicationIdentity, capability.SelfTestScratches) {
 	if r.ID == (RootID{}) {
-		return nil
+		return repo.PublicationIdentity{}, nil
 	}
 	id := r.Identity()
-	return SelfTest{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Renew: r.Renew, Authority: r.Authority,
+	return id, SelfTest{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Renew: r.Renew, Authority: r.Authority,
 		Repository: r.Writes.Repository, Digester: r.Writes.Digester, Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
 }

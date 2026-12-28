@@ -86,10 +86,12 @@ export type SignIn = Readonly<{
   returnAfterConfirmed: () => void;
   /** Request the one verification of a newly authenticated document. */
   confirm: () => void;
+  /** What a sign-in command is asked over. Nothing is changed or published. */
+  capture: () => Asked;
   /** An owner sign-in attempt began: forget the previous document's proof. */
-  startAttempt: () => void;
-  /** A verification was asked for: it is of the observation given back. */
-  startVerification: () => WindowSnapshot["signInObservation"];
+  startAttempt: (asked: Asked) => void;
+  /** A verification began: it is of the observation it was asked over. */
+  startVerification: (asked: Asked) => void;
   /** It was answered: keep the check it proves, and read the page again. */
   settleVerification: (
     result: Intent,
@@ -105,6 +107,16 @@ export type SignIn = Readonly<{
   endReads: Consequence;
   /** Window teardown: no timer may outlive the controller. */
   dispose: () => void;
+}>;
+
+/** Sign-in as a command found it: what the command supersedes, and no more. */
+export type Asked = Readonly<{
+  observed: WindowSnapshot["signInObservation"];
+  check: WindowSnapshot["setupSignInCheck"];
+  /** The automatic check that a new attempt forgets. */
+  stale: string | null;
+  /** The read that was the latest; a later one is not the command's to end. */
+  generation: number;
 }>;
 
 type ReturnAttempt = Readonly<{
@@ -243,6 +255,20 @@ export function createSignIn(ports: SignInPorts): SignIn {
   function invalidate(): void {
     retire();
     ports.patch({ signInObservation: null });
+  }
+
+  // The command's payload is hashed between its asking and this step. A read
+  // that began meanwhile, or a check that was kept, is not the one it was asked
+  // over and stays.
+  function supersede(asked: Asked): void {
+    const latest = counter === asked.generation;
+    const kept = ports.snapshot().setupSignInCheck !== asked.check;
+    if (latest) retire();
+    // Told in one step: a read begun on hearing of it is a later one too.
+    ports.patch({
+      ...(kept ? {} : { setupSignInCheck: null }),
+      ...(latest ? { signInObservation: null } : {}),
+    });
   }
 
   function observe(): void {
@@ -563,21 +589,23 @@ export function createSignIn(ports: SignInPorts): SignIn {
         observe();
       }
     },
-    startAttempt() {
+    capture() {
+      const state = ports.snapshot();
+      return {
+        observed: state.signInObservation,
+        check: state.setupSignInCheck,
+        stale: staleAutomaticSignInCheck(state),
+        generation: counter,
+      };
+    },
+    startAttempt(asked) {
       automaticRequested = true;
-      const stale = staleAutomaticSignInCheck(ports.snapshot());
-      if (stale !== null) automaticChecks.delete(stale);
+      if (asked.stale !== null) automaticChecks.delete(asked.stale);
       // A new owner sign-in attempt cannot inherit the previous document's
       // authenticated observation or its Settings verification correlation.
-      ports.patch({ setupSignInCheck: null });
-      invalidate();
+      supersede(asked);
     },
-    startVerification() {
-      const observed = ports.snapshot().signInObservation;
-      ports.patch({ setupSignInCheck: null });
-      invalidate();
-      return observed;
-    },
+    startVerification: supersede,
     settleVerification(result, observed) {
       const check = signInCheckToRetain(
         result,

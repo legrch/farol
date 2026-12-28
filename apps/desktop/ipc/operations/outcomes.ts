@@ -4,11 +4,11 @@
  * A code describes its own evidence; an explicit unknown or pending state still
  * dominates a known terminal code. Unlisted values are always unknown.
  */
-import { doneCodes } from "./donecodes.ts";
-import { failedCodes } from "./failedcodes.ts";
-import { pendingCodes } from "./pendingcodes.ts";
-import { refusedCodes } from "./refusedcodes.ts";
-import { unknownCodes } from "./unknowncodes.ts";
+import { doneCodes } from "./done.ts";
+import { failedCodes } from "./failed.ts";
+import { pendingCodes } from "./pending.ts";
+import { refusedCodes } from "./refused.ts";
+import { unknownCodes } from "./unknown.ts";
 
 export const operationCodesByOutcome = {
   done: [...doneCodes],

@@ -1,4 +1,4 @@
-import { mappedOperationOutcome } from "../renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../ipc/operations/outcomes";
 
 // What the desktop hands the log owner of an action's answer: only the fields
 // the owner's rules read, and in them only closed words. It decides nothing.

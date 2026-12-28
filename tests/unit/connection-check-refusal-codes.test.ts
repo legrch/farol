@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { connectionCause } from "../../apps/desktop/connector/connection";
-import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 import { readFileSync } from "node:fs";
 import { configurationEffectOutcome } from "../../src/ui/outcome";

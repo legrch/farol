@@ -1,12 +1,7 @@
-import {
-  NativeRefusalReasonSchema,
-  type NativeRefusalReason,
-} from "./native-refusal.ts";
 import { z } from "zod";
-import {
-  operationKinds,
-  recordableOperationCodes,
-} from "./operations-vocabulary.ts";
+import { recordableOperationCodes } from "./codes.ts";
+import { operationKinds } from "./kinds.ts";
+import { NativeRefusalReasonSchema } from "./refusal.ts";
 
 export const operationSources = [
   "ChatGPT",
@@ -22,12 +17,6 @@ export const operationOutcomes = [
   "unknown",
   "pending",
 ] as const;
-const WorkspaceIdentifierSchema = z
-  .string()
-  .min(1)
-  .max(160)
-  .regex(/^[\p{L}\p{M}\p{N} ._()@-]+$/u);
-
 const unrepresentable = "[unrepresentable]";
 // Bound untrusted input before scanning; display limits include the ellipsis.
 function ownerText(
@@ -142,10 +131,6 @@ export const OperationReferenceSchema = z.strictObject({
   binding: z.enum(["requested", "accepted"]),
 });
 export type OperationReference = z.infer<typeof OperationReferenceSchema>;
-export type ExecutionReferences = Readonly<{
-  operationRef: OperationReference | null;
-  subjectRef: OperationReference | null;
-}>;
 const CleanupSchema = z.enum(["pending", "confirmed", "unverified"]);
 // Local-only excerpts arrive from the Go filter; closed states prohibit text
 // on withheld/unavailable values. The display boundary checks bytes and control
@@ -260,120 +245,3 @@ export const OperationEntrySchema = z
     "Read diagnostics require a correlated refused workspace read",
   );
 export type OperationEntry = z.infer<typeof OperationEntrySchema>;
-/** Adapter workspace values are unresolved IDs, never display labels. The
- * recorder resolves them against owner configuration before any sink sees them. */
-export type OperationMetadata = Pick<OperationEntry, "source"> & {
-  kind: string;
-  requestId?: string | undefined;
-  readDiagnostic?: z.infer<typeof WorkspaceReadDiagnosticSchema> | undefined;
-  diagnosticBinding?: string | undefined;
-  target: Omit<
-    OperationEntry["target"],
-    "command" | "handle" | "workspaceIdentity"
-  > & {
-    command?: string | undefined;
-    handle?: string | undefined;
-  };
-};
-export const OperationWorkspaceLabelsSchema = z
-  .array(
-    z.strictObject({
-      workspaceId: WorkspaceIdentifierSchema,
-      label: OperationLabelSchema,
-    }),
-  )
-  .max(128);
-/** What the journal schema refused, as facts only: never values or paths. */
-export const OperationRejectionSchema = z.strictObject({
-  kind: z.string().max(80),
-  issues: z
-    .array(
-      z.strictObject({
-        path: z.string().max(120),
-        code: z.string().max(40),
-      }),
-    )
-    .max(4),
-});
-export type OperationRejection = z.infer<typeof OperationRejectionSchema>;
-export const OperationsDiagnosticsSchema = z.strictObject({
-  unmappedCodes: z.number().int().nonnegative().safe().default(0),
-  writeFailures: z.number().int().nonnegative().safe(),
-  droppedEntries: z.number().int().nonnegative().safe().default(0),
-  unrecordedUncertainEntries: z.number().int().nonnegative().safe().default(0),
-  // Entries the journal schema rejected; not a write failure.
-  rejectedMetadata: z.number().int().nonnegative().safe().default(0),
-  recentRejections: z.array(OperationRejectionSchema).max(5).default([]),
-});
-export const OperationsSnapshotSchema = z.strictObject({
-  ...OperationsDiagnosticsSchema.shape,
-  // Current writer memory only; never recovered from persisted entries.
-  activeLifecycleIds: z.array(z.string().uuid()).max(20000).optional(),
-  // Current host presentation only; never journal evidence or launch authority.
-  connectionChecking: z.boolean().optional(),
-  // A bounded read has not finished; cached rows may be stale.
-  readPending: z.boolean().optional(),
-  // A current segment could not be read completely; historical diagnostics
-  // alone do not imply that the present snapshot is incomplete.
-  readIncomplete: z.boolean().optional(),
-  entries: z.array(OperationEntrySchema).max(20000),
-  corruptLines: z.number().int().nonnegative().safe(),
-});
-export type OperationsSnapshot = z.infer<typeof OperationsSnapshotSchema>;
-
-/** A stretch of the rows held that stands as it was: from where, and how many. */
-type KeptRows = readonly [from: number, count: number];
-/** The rows a delta of the log stands for: in the log's order, the stretches of
- * the rows held that stand and every other row itself. A row is never a list. */
-export function rebuiltRows<T>(
-  before: readonly T[],
-  delta: readonly unknown[],
-): T[] {
-  return delta.flatMap((part) => {
-    if (!Array.isArray(part)) return [part as T];
-    const [from, count] = part as unknown as KeptRows;
-    return before.slice(from, from + count);
-  });
-}
-/** What an action answered or threw, or the terminal frames of a model stream,
- * each as its closed view (operations/answer). The log owner reads from it how
- * the operation ended. */
-export type OperationReport =
-  | Readonly<{ answered: Readonly<{ value: unknown; rejected?: true }> }>
-  | Readonly<{ thrown: true }>
-  | Readonly<{
-      stream: Readonly<{
-        first?: unknown;
-        repeated: boolean;
-        broken: boolean;
-      }>;
-    }>;
-/** How an operation ended: the caller's own statement, or a report. */
-export type OperationStatement = OperationEntry["outcome"] | OperationReport;
-/** Injected at the adapter which owns the operation. Never accepts payloads.
- * Implementations must be total observers: use createTotalOperationsRecorder
- * at the recorder boundary so no method or finish handle throws or rejects. */
-export interface OperationsRecorder {
-  beginExecution?(
-    metadata: OperationMetadata,
-    references: ExecutionReferences,
-  ): (
-    said: OperationStatement,
-    code: string | null,
-    durationMs: number,
-    nativeRefusalReason?: NativeRefusalReason,
-  ) => void;
-  begin?(
-    metadata: OperationMetadata,
-  ): (
-    said: OperationStatement,
-    code: string | null,
-    durationMs: number,
-  ) => void;
-  record(
-    metadata: OperationMetadata,
-    said: OperationStatement,
-    code: string | null,
-    durationMs: number,
-  ): void;
-}

@@ -75,7 +75,17 @@ describe("a command that opens the page", () => {
   function opened(destination: Destination, moves = true) {
     let state = snapshot({ destination });
     let revision = 0;
-    const signin = { startAttempt: vi.fn(), recordReturnAttempt: vi.fn() };
+    const asked = {
+      observed: null,
+      check: null,
+      stale: null,
+      generation: 0,
+    };
+    const signin = {
+      capture: () => asked,
+      startAttempt: vi.fn(),
+      recordReturnAttempt: vi.fn(),
+    };
     const steps = openSurface({
       snapshot: () => state,
       patch: (change) => (state = { ...state, ...change }),
@@ -87,11 +97,12 @@ describe("a command that opens the page", () => {
       navigationRevision: () => revision,
       signin,
     })({ kind: "chatgpt.open-sign-in" }, "i", state);
+    expect(signin.startAttempt).not.toHaveBeenCalled();
     expect(signin.recordReturnAttempt).not.toHaveBeenCalled();
     steps.prepare?.(state);
     return { signin, state: () => state };
   }
-  it("starts the attempt as it is asked for, and goes there as it is sent", () => {
+  it("starts the attempt and goes there as it is sent, not as it is asked for", () => {
     const { signin, state } = opened(setupSignIn);
     expect(signin.startAttempt).toHaveBeenCalledTimes(1);
     expect(state().destination.area).toBe("chatgpt");

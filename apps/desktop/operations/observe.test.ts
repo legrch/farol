@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "./recorder";
 import { observeOperation } from "./observe";
 
 const metadata = { source: "You", kind: "chat.turn", target: {} } as const;

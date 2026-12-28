@@ -113,8 +113,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	}
 }
 
-// What the engine says of a failure is what the edits are told: that none may be
-// retried included.
+// What the engine says of a failure is what the edits are told.
 func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	f := newOwnerFixture(t)
 	f.native.run = func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error) {
@@ -159,19 +158,15 @@ func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
 		t.Fatalf("completed %+v %v", got, err)
 	}
 	asked := state.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
-	for retry, answers := range map[string]bool{"never": true, "safe": false, "": false} {
-		got, err := settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
-			Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: retry}}, nil)
-		if err != nil || got.Answers(asked) != answers || answers && *got.Failure != (state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
-			t.Fatalf("retry %s: %+v %v", retry, got, err)
-		}
+	got, err = settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
+		Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	if err != nil || !got.Answers(asked) || *got.Failure != (state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
+		t.Fatalf("failed %+v %v", got, err)
 	}
-	// A receipt beside a failure is no completion, whatever the failure says.
-	for _, retry := range []string{"never", "safe", ""} {
-		got, err := settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-			Receipt: &receipt, Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: retry}}, nil)
-		if err != nil || got.Answers(asked) {
-			t.Fatalf("a receipt beside a failure, retry %q: %+v %v", retry, got, err)
-		}
+	// A receipt beside a failure is no completion.
+	got, err = settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &receipt, Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	if err != nil || got.Answers(asked) {
+		t.Fatalf("a receipt beside a failure: %+v %v", got, err)
 	}
 }

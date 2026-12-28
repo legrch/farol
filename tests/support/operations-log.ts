@@ -6,7 +6,7 @@ import {
   OperationLabelSchema,
   OperationTargetSchema,
   type OperationEntry,
-} from "../../apps/desktop/renderer/operations-contract";
+} from "../../apps/desktop/ipc/operations/row";
 
 // The operations log as the recording client sees it, held in memory. It keeps
 // entries and answers reads, with deltas and names resolved as the core does;

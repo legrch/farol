@@ -61,16 +61,18 @@ export type SurfacePorts = Readonly<{
   patch: (change: Change) => void;
   navigate: (destination: Partial<Destination>) => void;
   navigationRevision: () => number;
-  signin: Pick<SignIn, "startAttempt" | "recordReturnAttempt">;
+  signin: Pick<SignIn, "capture" | "startAttempt" | "recordReturnAttempt">;
 }>;
 
 export const openSurface =
   (window: SurfacePorts): Begin<SurfaceCommand> =>
   (command, intention, { destination: requested }) => {
-    const attempt = startsSignInAttempt(command, requested);
-    if (attempt) window.signin.startAttempt();
+    const attempt = startsSignInAttempt(command, requested)
+      ? window.signin.capture()
+      : null;
     return {
       prepare() {
+        if (attempt) window.signin.startAttempt(attempt);
         const returnTarget = signInReturnTarget(command, requested);
         if (returnTarget)
           window.patch({
@@ -98,17 +100,24 @@ export const openSurface =
 
 export const verify =
   (
-    signin: Pick<SignIn, "startVerification" | "settleVerification">,
+    signin: Pick<
+      SignIn,
+      "capture" | "startVerification" | "settleVerification"
+    >,
   ): Begin<Command<"chatgpt.verify">> =>
   () => {
-    const observed = signin.startVerification();
+    const asked = signin.capture();
     return {
+      prepare() {
+        signin.startVerification(asked);
+        return null;
+      },
       carries: (evidence) =>
         evidence.kind === "chatgpt.readiness"
           ? { chatGptReadiness: evidence }
           : {},
       settle(_answer, result) {
-        signin.settleVerification(result, observed);
+        signin.settleVerification(result, asked.observed);
         return null;
       },
     };

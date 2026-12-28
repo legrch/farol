@@ -77,6 +77,7 @@ function harness(start: WindowSnapshot = baseState()) {
     replies: [] as ((value: unknown) => void)[],
     holds: [] as ((error: unknown) => void)[],
     answer: null as null | ((request: Observe) => unknown),
+    told: null as null | (() => void),
   };
   const sign = createSignIn({
     api: {
@@ -95,6 +96,7 @@ function harness(start: WindowSnapshot = baseState()) {
       world.patches.push(value);
       sign.supersedeReturnAttempt(value);
       world.state = { ...world.state, ...value };
+      world.told?.();
     },
     configure: async (command, key) => {
       world.configured.push({ command, key });
@@ -180,7 +182,7 @@ describe("observation settle window", () => {
 
   it("settles an exact in-time reply and clears the settle timer", async () => {
     const { world, sign, elapse, reply, lastObservation } = harness();
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     sign.observe();
     elapse(400);
     reply(0, "authenticated");
@@ -485,7 +487,7 @@ describe("automatic verification", () => {
 
   it("requests one verification per authenticated document", () => {
     const { world, sign } = harness();
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     world.state = { ...world.state, signInObservation: authenticated(3) };
     sign.confirm();
     sign.confirm();
@@ -516,7 +518,7 @@ describe("automatic verification", () => {
 
   it("is skipped when this document already has a matching check", () => {
     const { world, sign } = harness();
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     world.state = {
       ...world.state,
       signInObservation: authenticated(1),
@@ -531,7 +533,7 @@ describe("automatic verification", () => {
 
   it("a new attempt forgets an applied verification of the prior document", () => {
     const { world, sign } = harness();
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     world.state = { ...world.state, signInObservation: authenticated(2) };
     sign.confirm();
     expect(world.configured).toHaveLength(1);
@@ -545,12 +547,82 @@ describe("automatic verification", () => {
         "settings:chatgpt.verify:": applied("settings:chatgpt.verify:"),
       },
     };
-    sign.startAttempt();
-    expect(world.patches.at(-2)).toEqual({ setupSignInCheck: null });
-    expect(world.patches.at(-1)).toEqual({ signInObservation: null });
+    sign.startAttempt(sign.capture());
+    expect(world.patches.at(-1)).toEqual({
+      setupSignInCheck: null,
+      signInObservation: null,
+    });
     world.state = { ...world.state, signInObservation: authenticated(2) };
     sign.confirm();
     expect(world.configured).toHaveLength(2);
+  });
+});
+
+describe("a command asked over an observation", () => {
+  const seen = {
+    observationId: "x",
+    buildId,
+    counter: 0,
+    pending: false,
+    state: "authenticated" as const,
+    binding: { documentGeneration: 1, sequence: 1 },
+  };
+  const check = { buildId, binding: seen.binding };
+
+  it("captures it and changes nothing", () => {
+    const { world, sign, lastObservation } = harness(
+      baseState({ signInObservation: seen, setupSignInCheck: check }),
+    );
+    const asked = sign.capture();
+    expect(asked).toMatchObject({ observed: seen, check });
+    expect(world.patches).toHaveLength(0);
+    sign.startVerification(asked);
+    expect(lastObservation()).toBeNull();
+    expect(world.state.setupSignInCheck).toBeNull();
+  });
+
+  it("ends the read it was asked over, also one that settled meanwhile", async () => {
+    const { world, sign, reply, lastObservation } = harness();
+    sign.observe();
+    const asked = sign.capture();
+    reply(0, "authenticated");
+    await flush();
+    expect(lastObservation()?.pending).toBe(false);
+    sign.startVerification(asked);
+    expect(lastObservation()).toBeNull();
+    expect(world.requests).toHaveLength(1);
+  });
+
+  it("leaves a read that began and a check that was kept after it", () => {
+    const { world, sign, lastObservation } = harness(
+      baseState({ signInObservation: seen, setupSignInCheck: check }),
+    );
+    const asked = sign.capture();
+    sign.observe();
+    const later = { ...check };
+    world.state = { ...world.state, setupSignInCheck: later };
+    sign.startAttempt(asked);
+    expect(lastObservation()?.pending).toBe(true);
+    expect(world.state.setupSignInCheck).toBe(later);
+  });
+
+  it("a read begun on hearing that the old one ended is kept and settles", async () => {
+    const { world, sign, reply, lastObservation } = harness(
+      baseState({ signInObservation: seen, setupSignInCheck: check }),
+    );
+    world.told = () => {
+      world.told = null;
+      sign.observe();
+    };
+    sign.startVerification(sign.capture());
+    expect(world.state.setupSignInCheck).toBeNull();
+    expect(lastObservation()?.pending).toBe(true);
+    reply(0, "signed_out");
+    await flush();
+    expect(lastObservation()).toMatchObject({
+      pending: false,
+      state: "signed_out",
+    });
   });
 });
 
@@ -642,7 +714,7 @@ describe("setup return attempts", () => {
       signInObservation: null,
       intents: { [open]: applied(open) },
     };
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     sign.resetReads();
     sign.recordReturnAttempt(signInStep, open);
     expect(vi.getTimerCount()).toBe(1);
@@ -659,7 +731,7 @@ describe("setup return attempts", () => {
         signInObservation: { ...observed, state: "signed_out", binding: null },
       }),
     );
-    sign.startAttempt();
+    sign.startAttempt(sign.capture());
     world.state = {
       ...world.state,
       signInObservation: { ...observed, state: "signed_out", binding: null },
@@ -718,7 +790,7 @@ describe("navigation and reconcile", () => {
     const away = harness(baseState({ destination: browser }));
     expect(away.sign.observationEntry()).toBe(false);
     expect(away.sign.onEntry()).toBe(false);
-    away.sign.startAttempt();
+    away.sign.startAttempt(away.sign.capture());
     expect(away.sign.observationEntry()).toBe(false);
     away.world.state = { ...away.world.state, setupSignInReturn: signInStep };
     expect(away.sign.observationEntry()).toBe(true);

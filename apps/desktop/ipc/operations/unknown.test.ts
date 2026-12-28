@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { mappedOperationOutcome } from "./operation-outcomes";
-import { unknownCodes } from "./unknowncodes";
+import { mappedOperationOutcome } from "./outcomes";
+import { unknownCodes } from "./unknown";
 
 it("lists each unknown code once and keeps it classified as unknown", () => {
   expect(unknownCodes.length).toBeGreaterThan(0);

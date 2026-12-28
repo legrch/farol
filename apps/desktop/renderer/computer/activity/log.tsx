@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { earlierClientRowCause, stopRowCause } from "../../actions";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { operationSources, operationOutcomes } from "../../operations-contract";
+import {
+  operationSources,
+  operationOutcomes,
+} from "../../../ipc/operations/row";
 import {
   activityGaps,
   activityGroups,

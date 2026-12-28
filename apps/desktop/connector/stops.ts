@@ -1,6 +1,6 @@
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ConnectionReply, ConnectionSeen } from "../bridge/connection";
-import { mappedOperationOutcome } from "../renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../ipc/operations/outcomes";
 
 // Whether the owner still waits for the connector to stop. A Go core started in
 // place of a lost one reads only what the lost one recorded, so a Stop, or a

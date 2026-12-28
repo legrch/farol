@@ -7,7 +7,7 @@ import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";
-import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
+import type { OperationEntry } from "../../apps/desktop/ipc/operations/row";
 import { bootstrap, fixture, task } from "./fixture";
 import { readySettings } from "./setup-fixture";
 

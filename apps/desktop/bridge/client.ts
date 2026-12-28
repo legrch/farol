@@ -1,4 +1,4 @@
-import { normalizeNativeRefusalResponse } from "../renderer/native-refusal";
+import { normalizeNativeRefusalResponse } from "./refusal";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";

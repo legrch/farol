@@ -2,7 +2,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { OperationMetadata } from "../renderer/operations-contract";
+import type { OperationMetadata } from "./recorder";
 export function configurationOperation(
   value: ProductConfigurationCommand,
 ): OperationMetadata {

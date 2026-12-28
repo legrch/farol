@@ -133,11 +133,11 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 func cleanupResult(record *state.ScratchCleanupState, publication string) *ScratchCleanupResult {
 	out := &ScratchCleanupResult{Phase: string(record.Phase()), Publication: publication}
 	if f := record.Failure(); f != nil {
-		out.Failure = &Failure{Code: f.Code, Source: f.Source, Retry: "never"}
+		out.Failure = &Failure{Code: f.Code, Source: f.Source}
 	}
 	if record.Phase() == state.Prepared {
 		out.Phase = string(state.OutcomeUnknown)
-		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
 	}
 	return out
 }

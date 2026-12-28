@@ -87,16 +87,11 @@ func (r settingsObserver) Observe(ctx context.Context, q repo.SettingsObservatio
 	return settingsOutcome(r.owner.Observe(ctx, OwnerObservation{WorkspaceID: q.Workspace, RelativePath: q.Path}))
 }
 
-// settingsOutcome is the engine's result as the edits judge it. No edit may be
-// retried, so a result whose failure says it may is none at all, whatever else
-// it holds, and the edits refuse it as one that is not theirs. No result
+// settingsOutcome is the engine's result as the edits judge it. No result
 // without an error is an unknown outcome.
 func settingsOutcome(v *OwnerResult, err error) (*state.Outcome, error) {
 	if err != nil || v == nil {
 		return nil, authority.Fail(Disclosed(err))
-	}
-	if v.Failure != nil && v.Failure.Retry != "never" {
-		return nil, nil
 	}
 	out := &state.Outcome{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
 	if r := v.Receipt; r != nil {

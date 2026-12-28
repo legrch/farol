@@ -289,8 +289,8 @@ func (o *writeOwner) Edits() *editsvc.Edits {
 // the zero value and one without its root has no engines: both refuse.
 func (o *writeOwner) Scratch() selftestsvc.Scratch {
 	o = o.own()
-	id, _ := o.Held()
-	return selftestsvc.Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Native, Engines: o.Engines(),
+	id, engines := o.Engines()
+	return selftestsvc.Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Native, Engines: engines,
 		Identity: selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}}
 }
 
