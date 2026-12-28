@@ -341,6 +341,20 @@ const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
 // program, peers a neighbour.
 const inboundKinds = new Set(["rpc", "cli", "peers"]);
+// What no command reaches: a package of the engine or a kit that no command
+// imports, on any platform Farol is built for, is dead code. An exception names
+// its reason, and one that is no longer needed is refused too. Task delegation
+// needs none: boot imports it although no desktop call opens it yet.
+const engineCommand = `${engineRoot}/cmd/farol`;
+const unreachedPackages = new Map([
+  ["pkg/fake", "values that tests of several modules share"],
+]);
+const buildTargets = [
+  ["darwin", "arm64"],
+  ["darwin", "amd64"],
+  ["linux", "amd64"],
+  ["linux", "arm64"],
+];
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
@@ -385,6 +399,94 @@ function goFileName(base) {
     (parts.length === 2 && toolchainOS.has(first) && toolchainArch.has(second));
   if (!valid) return null;
   return { stem, platform: parts.join("_"), test };
+}
+
+// Whether an ordinary build for one target reads this file: its name and its
+// //go:build line, as go/build decides it. A custom tag is never set there.
+function builtFor(name, source, [os, arch]) {
+  for (const part of name?.platform ? name.platform.split("_") : [])
+    if (part !== os && part !== arch) return false;
+  const header = source.slice(0, source.search(/^package\s/mu));
+  const line = /^\/\/go:build[ \t]+(.+)$/mu.exec(header)?.[1];
+  if (!line) return true;
+  const set = (tag) =>
+    [os, arch, "unix", "cgo", "gc"].includes(tag) || /^go1\.\d+$/u.test(tag);
+  const terms = line.match(/&&|\|\||[!()]|[\w.]+/gu) ?? [];
+  let at = 0;
+  const any = () => {
+    let value = all();
+    while (terms[at] === "||") {
+      at++;
+      const next = all();
+      value = value || next;
+    }
+    return value;
+  };
+  const all = () => {
+    let value = one();
+    while (terms[at] === "&&") {
+      at++;
+      const next = one();
+      value = value && next;
+    }
+    return value;
+  };
+  const one = () => {
+    const term = terms[at++];
+    if (term === "!") return !one();
+    if (term !== "(") return set(term);
+    const value = any();
+    at++;
+    return value;
+  };
+  return any();
+}
+
+// `edges` holds the local imports of one file and the targets that build it.
+function unreachedReports(packages, clauses, edges, add) {
+  // Without the engine's command there is no program to reach a package from.
+  if (!packages.has(engineCommand)) return;
+  const reached = new Set();
+  for (const target of buildTargets) {
+    const imported = new Map();
+    for (const { directory, targets, locals } of edges)
+      if (targets.includes(target))
+        imported.set(directory, [
+          ...(imported.get(directory) ?? []),
+          ...locals,
+        ]);
+    const queue = [...packages].filter(
+      (directory) =>
+        directory.split("/").includes("cmd") &&
+        clauses.get(directory)?.has("main"),
+    );
+    const seen = new Set(queue);
+    for (const directory of queue)
+      for (const local of imported.get(directory) ?? [])
+        if (!seen.has(local)) {
+          seen.add(local);
+          queue.push(local);
+        }
+    for (const directory of seen) reached.add(directory);
+  }
+  for (const directory of packages)
+    if (
+      (inside(directory, engineRoot) || inside(directory, "pkg")) &&
+      !reached.has(directory) &&
+      !unreachedPackages.has(directory)
+    )
+      add(
+        "GO_UNREACHED_PACKAGE",
+        directory,
+        "No command imports this package on darwin or linux: delete it, or name it in unreachedPackages with its reason",
+      );
+  for (const directory of unreachedPackages.keys())
+    if (reached.has(directory))
+      add(
+        "GO_UNREACHED_EXCEPTION",
+        directory,
+        "A command imports this package: remove its exception",
+      );
 }
 
 function nameReports(file, zone, tokens, report) {
@@ -2230,6 +2332,7 @@ export function checkGoArchitecture(root, options = {}) {
   const graph = new Map(
     [...packages].map((directory) => [directory, new Set()]),
   );
+  const edges = [];
   const behavior = new Map();
   const clauses = new Map();
   const sources = [];
@@ -2287,6 +2390,13 @@ export function checkGoArchitecture(root, options = {}) {
       add("GO_PARSE", file, error.message);
       continue;
     }
+    edges.push({
+      directory,
+      targets: buildTargets.filter((target) => builtFor(name, source, target)),
+      locals: dependencies
+        .filter(({ specifier }) => specifier.startsWith(`${modulePath}/`))
+        .map(({ specifier }) => specifier.slice(modulePath.length + 1)),
+    });
     const clause = parsed.tokens.findIndex(
       (token) => token.kind === "identifier" && token.value === "package",
     );
@@ -2470,6 +2580,7 @@ export function checkGoArchitecture(root, options = {}) {
     done.add(node);
   }
   for (const node of graph.keys()) visit(node);
+  unreachedReports(packages, clauses, edges, add);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
   roleReports(sources, report);

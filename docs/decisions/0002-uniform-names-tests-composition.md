@@ -372,6 +372,8 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                                                               |
 | `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                                                          |
 | `GO_ENGINE_ROOT`          | A folder of the engine outside `apps/engine`, or one there beside `boot`, `cmd`, `kernel` and `modules`.                                                   |
+| `GO_UNREACHED_PACKAGE`    | A package of `apps/engine` or `pkg` that no command imports on darwin or linux, unless `unreachedPackages` in the checker names it with a reason.          |
+| `GO_UNREACHED_EXCEPTION`  | An exception for a package that a command does import.                                                                                                     |
 | `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                                                              |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 
