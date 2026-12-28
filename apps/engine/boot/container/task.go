@@ -153,7 +153,7 @@ func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPrep
 // TaskReservation is the durable launch reservation of the selected route.
 func TaskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
 	selected, err := reservationct.New(route)
-	published, err := reservationpeer.New(selected, err, delegation.Refuse)
+	published, err := reservationpeer.New(selected, err, profilesvc.Refuse)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ type TaskProfile struct {
 // It never creates a missing profile child or restores active admissions.
 // Physical storage qualification/exclusive old-writer handoff are separate gates.
 func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
-	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
+	journal, err := taskrepo.OpenChild(bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected, taskrepo.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 	if err != nil {
 		return nil, err
 	}
@@ -193,9 +193,15 @@ func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal *t
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return delegation.Bound(peer, owner, chat) },
+		Bound:   func() bool { return bound(peer, owner, chat) },
 		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
-		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
+		Missing: taskrepo.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+}
+
+// bound reports that peer, owner and chat still name one backend.
+func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
+	return profilesvc.Bound(peer, owner, chat, profilesvc.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskrepo.Missing,
+		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
 // NewTaskProfile serves one lifetime with the Chat and the journal it was built
@@ -213,7 +219,7 @@ func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTu
 }
 
 func (p *TaskProfile) service() *profilesvc.Service {
-	return delegation.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
+	return profilesvc.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
 }
 
 // Available lets the delegation surface refuse a closed profile.
@@ -224,7 +230,7 @@ func (p *TaskProfile) Available(ctx context.Context) error {
 
 // Close retires the Task lifetime; the outer profile owner stays open.
 func (p *TaskProfile) Close(ctx context.Context) error {
-	return delegation.Retire(ctx, p != nil, p.service())
+	return profilesvc.Retire(ctx, p != nil, p.service())
 }
 
 // NewWorkflow captures a workflow over turns this profile already selected. No
@@ -312,14 +318,14 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.measures(read.Handoff.Control, delegation.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.measures(read.Handoff.Control, taskrepo.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 // handedOff looks for an unfinished task of the handoff in the journal, also in a
 // launch that turned none on: an earlier one may have left it. Whether this one
 // did is known once the start composed it, so it is asked with every look.
 func (r *nativeRuntime) handedOff() func() string {
-	return delegation.HandedOff(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
+	return taskrepo.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
 }
 
 func (a *taskArea) codexOf() taskCodex {

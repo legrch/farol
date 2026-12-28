@@ -5,7 +5,6 @@ package delegation
 import (
 	"context"
 	"errors"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,123 +16,7 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/profile"
 )
-
-type profileTestRegistry struct {
-	peer  wire.Context
-	owner string
-}
-
-func (r *profileTestRegistry) Peer() wire.Context { return r.peer }
-func (r *profileTestRegistry) Owner() string      { return r.owner }
-
-var profileTestPeer = wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-
-func TestBoundNeedsOnePeerOwnerAndRegistry(t *testing.T) {
-	registry := &profileTestRegistry{profileTestPeer, "owner"}
-	if !Bound(profileTestPeer, "owner", registry) {
-		t.Fatal("one backend refused")
-	}
-	var typed *profileTestRegistry
-	other := profileTestPeer
-	other.BackendGeneration = "restarted"
-	for name, got := range map[string]bool{
-		"context": Bound(wire.Context{}, "owner", &profileTestRegistry{wire.Context{}, "owner"}),
-		"owner":   Bound(profileTestPeer, "", &profileTestRegistry{profileTestPeer, ""}),
-		"absent":  Bound(profileTestPeer, "owner", nil),
-		"typed":   Bound(profileTestPeer, "owner", typed),
-		"peer":    Bound(other, "owner", registry),
-		"other":   Bound(profileTestPeer, "another", registry),
-	} {
-		if got {
-			t.Fatal("unjoined identity accepted", name)
-		}
-	}
-}
-
-type profileTestChild struct {
-	roots []profile.Root
-	errs  []error
-	reads int
-}
-
-func (c *profileTestChild) TaskRoot() (profile.Root, error) {
-	n := c.reads
-	c.reads++
-	return c.roots[n], c.errs[n]
-}
-
-type profileTestCloser struct {
-	closes int
-	err    error
-}
-
-func (c *profileTestCloser) Close() error { c.closes++; return c.err }
-
-func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
-	root := profile.Root{Path: "/fixture/task", ProfileID: "profile", Device: 1, Inode: 2, OwnerUID: 3}
-	moved := root
-	moved.Inode++
-	broken := errors.New("broken")
-	for name, c := range map[string]struct {
-		bound  bool
-		child  profileTestChild
-		open   error
-		code   string
-		reads  int
-		closes int
-		joined error
-	}{
-		"unbound":    {false, profileTestChild{}, nil, "TASK_RUNTIME_INPUT_INVALID", 0, 0, nil},
-		"unreadable": {true, profileTestChild{roots: []profile.Root{root}, errs: []error{broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
-		"crossed":    {true, profileTestChild{roots: []profile.Root{{ProfileID: "other"}}, errs: []error{nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
-		"unknown":    {true, profileTestChild{roots: []profile.Root{root}, errs: []error{nil}}, task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
-		"moved":      {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
-		"lost":       {true, profileTestChild{roots: []profile.Root{root, root}, errs: []error{nil, broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
-		// A journal that was released leaves a plain refusal behind.
-		"released": {true, profileTestChild{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			journal := &profileTestCloser{err: c.joined}
-			child := c.child
-			got, err := OpenChild(c.bound, "profile", &child, func(seen profile.Root) (*profileTestCloser, error) {
-				if seen != root {
-					t.Fatal("another child opened", seen)
-				}
-				if c.open != nil {
-					return nil, c.open
-				}
-				return journal, nil
-			})
-			var failure *Failure
-			if got != nil || !errors.As(err, &failure) || failure.Code != c.code {
-				t.Fatal(got, err)
-			}
-			if child.reads != c.reads || journal.closes != c.closes || errors.Is(err, broken) != (c.joined != nil) {
-				t.Fatal("changed child kept its journal or lost an error", child.reads, journal.closes, err)
-			}
-			// Only the plain failure answers whether it refused.
-			if _, plain := err.(*Failure); plain == (c.joined != nil) {
-				t.Fatalf("%T %v", err, err)
-			}
-		})
-	}
-	var absent *profileTestChild
-	if _, err := OpenChild(true, "profile", absent, func(profile.Root) (*profileTestCloser, error) {
-		t.Fatal("absent child opened")
-		return nil, nil
-	}); err == nil {
-		t.Fatal("absent child admitted")
-	}
-	journal := &profileTestCloser{}
-	child := &profileTestChild{roots: []profile.Root{root, root}, errs: []error{nil, nil}}
-	got, err := OpenChild(true, "profile", child, func(profile.Root) (*profileTestCloser, error) { return journal, nil })
-	if err != nil || got != journal || journal.closes != 0 {
-		t.Fatal(got, err)
-	}
-}
 
 type profileTestSelection struct{ binding task.Binding }
 
@@ -174,7 +57,7 @@ func profileTestNew(t *testing.T) *profileTestLifetime {
 				return func(task.Parent) (peerport.ProfileParent, error) { return profileTestParent{}, nil }, nil
 			}}, nil
 		},
-		Missing: Missing, Refuse: Refuse, Classify: RuntimeFailure})
+		Missing: Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 	l.turn = capability.ProfileTurn{Scope: task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
 		Selection: profileTestSelection{f.provider.binding}, Authority: f.provider, ChatHandle: "chat", Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	return l
@@ -215,29 +98,6 @@ func TestSelectComposesTheFacadeInsideSelection(t *testing.T) {
 	}
 }
 
-func TestRetireClosesOnlyAPresentLifetime(t *testing.T) {
-	ctx := context.Background()
-	if err := Retire(ctx, false, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := Retire(ctx, true, nil); err != task.ErrUnavailable {
-		t.Fatal(err)
-	}
-	l := profileTestNew(t)
-	if err := Retire(ctx, true, l.Service); err != nil || !slices.Equal(l.retired, []string{"journal"}) {
-		t.Fatal(err, l.retired)
-	}
-}
-
-func TestHeldReadsOnlyAPresentHolder(t *testing.T) {
-	type holder struct{ value *int }
-	value := 1
-	read := func(h *holder) *int { return h.value }
-	if Held(&holder{&value}, read) != &value || Held(nil, read) != nil {
-		t.Fatal("holder was not read, or an absent one was")
-	}
-}
-
 type profileTestStoppable struct{ *runtimeTestObserved }
 
 func (profileTestStoppable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
@@ -252,62 +112,5 @@ func TestChatCodexOffersNoStop(t *testing.T) {
 	}
 	if !Missing(ChatCodex(nil)) || !Missing(ChatCodex((*runtimeTestObserved)(nil))) {
 		t.Fatal("an absent provider was wrapped into a present one")
-	}
-}
-
-// Only a child that can be named is read for a task.
-func TestOwedReadsOnlyTheNamedChild(t *testing.T) {
-	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
-	var asked []profile.Root
-	unfinished := func(r profile.Root) bool { asked = append(asked, r); return true }
-	child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
-	owed := Owed(child, unfinished)
-	if child.reads != 0 {
-		t.Fatal("read before it was asked")
-	}
-	var absent *profileTestChild
-	if !owed() || owed() || Owed(absent, unfinished)() || !slices.Equal(asked, []profile.Root{root}) {
-		t.Fatal(asked)
-	}
-}
-
-func TestHandedOffLooksOnlyAtAChildThatCanBeNamed(t *testing.T) {
-	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
-	for serves, unread := range map[bool]string{false: "none", true: "unknown"} {
-		var asked []profile.Root
-		look := func(r profile.Root) (unfinished, ever, whole bool) { asked = append(asked, r); return true, true, true }
-		child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
-		on := !serves
-		current := func() bool { return on }
-		handedOff := HandedOff(child, look, current)
-		on = serves // Known only once the start composed the handoff.
-		var absent *profileTestChild
-		if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, current)(); first != "some" || gone != unread || none != unread || !slices.Equal(asked, []profile.Root{root}) {
-			t.Fatal(serves, first, gone, none, asked)
-		}
-	}
-}
-
-// A journal that does not show everything holds an update back only where the run
-// serves the handoff, or where a task was handed off before.
-func TestHandedOffIsUnsureOnlyWhereTheHandoffWasUsed(t *testing.T) {
-	for name, tc := range map[string]struct {
-		unfinished, ever, whole bool
-		off, on                 string
-	}{
-		"no task, or no journal":      {whole: true, off: "none", on: "none"},
-		"all at their end":            {ever: true, whole: true, off: "none", on: "none"},
-		"one unfinished":              {unfinished: true, ever: true, whole: true, off: "some", on: "some"},
-		"one unfinished, not settled": {unfinished: true, ever: true, off: "some", on: "some"},
-		"handed off before":           {ever: true, off: "unknown", on: "unknown"},
-		"cannot be read":              {off: "none", on: "unknown"},
-	} {
-		look := func(profile.Root) (unfinished, ever, whole bool) { return tc.unfinished, tc.ever, tc.whole }
-		for serves, want := range map[bool]string{false: tc.off, true: tc.on} {
-			child := &profileTestChild{roots: []profile.Root{{}}, errs: []error{nil}}
-			if got := HandedOff(child, look, func() bool { return serves })(); got != want {
-				t.Error(name, serves, got)
-			}
-		}
 	}
 }

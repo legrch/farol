@@ -21,11 +21,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	hostprofile "github.com/legrch/farol/pkg/profile"
 )
 
@@ -61,7 +61,8 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 
 // taskProfileIdentity is the identity check composition holds its profile to.
 func taskProfileIdentity(peer wire.Context, owner string, chat *container.ChatIngress) bool {
-	return delegation.Bound(peer, owner, chat)
+	return profile.Bound(peer, owner, chat, profile.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskrepo.Missing,
+		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
 // CodexTaskTurn is one trusted Codex turn selection with its concrete values.

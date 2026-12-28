@@ -31,6 +31,7 @@ const goFolders = [
   "apps/engine/modules/task/rpc/selection",
   "apps/engine/modules/task/domain/task",
   "apps/engine/modules/task/app/services/handoff",
+  "apps/engine/modules/task/app/services/profile",
   "apps/engine/modules/task/app/ports/capability",
   "apps/engine/modules/task/contracts/control",
   "apps/engine/modules/task/contracts/thread",

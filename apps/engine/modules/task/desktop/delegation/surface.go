@@ -36,7 +36,7 @@ type Surface[T any] struct {
 // the surface writes that map, under its own lock.
 func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surface[T], error) {
 	if profile == nil || handles == nil || profile.Available(context.Background()) != nil {
-		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	return &Surface[T]{profile: profile, budget: budget.New(time.Now, context.WithDeadline), handles: handles}, nil
 }
@@ -45,11 +45,11 @@ func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surfac
 // address of the selected facade; selection remains lazy and does not dispatch.
 func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle, error) {
 	if s == nil || s.profile == nil || s.profile.Available(ctx) != nil {
-		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	id, err := envelope.NewID()
 	if err != nil {
-		return nil, &Failure{"TASK_RUNTIME_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
 	}
 	// Selection can wait on the parent owner. Do not hold the address map
 	// mutex across that work; the profile bounds its selected routes to 4096.
@@ -58,15 +58,15 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 		return nil, err
 	}
 	if g == nil {
-		return nil, &Failure{"TASK_RUNTIME_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err = s.profile.Available(ctx); err != nil {
-		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	if len(s.handles) >= 4096 || s.handles[id] != nil {
-		return nil, &Failure{"TASK_RUNTIME_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
 	}
 	s.handles[id] = g
 	return &wire.TaskHandle{HandleId: id}, nil
@@ -95,7 +95,7 @@ func (s *Surface[T]) Methods() map[string]envelope.Method {
 				return envelope.InvalidRequest()
 			}
 			if s.profile.Available(ctx) != nil {
-				return wireFailure(refusal(&Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}))
+				return wireFailure(refusal(&Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}))
 			}
 			var in struct {
 				HandleID       string          `json:"handleId"`
@@ -123,7 +123,7 @@ func (s *Surface[T]) Methods() map[string]envelope.Method {
 			g := s.handles[in.HandleID]
 			s.mu.Unlock()
 			if g == nil {
-				return wireFailure(&Failure{"TASK_NOT_FOUND"})
+				return wireFailure(&Failure{Code: "TASK_NOT_FOUND"})
 			}
 			// Retained facade checks its own captured Task scope and authority.
 			// Delegation does not reselect from IDs, journal contents or EOF.

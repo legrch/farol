@@ -51,7 +51,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -261,7 +260,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
 			return handoffsvc.Dependencies{
 				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
-				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
+				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
 }

@@ -19,7 +19,7 @@ import (
 
 func TestTaskWireFailureKeepsUncertaintyAndSanitizes(t *testing.T) {
 	for _, tc := range []struct{ code, status string }{{"TASK_REQUEST_CANCELLED", "unknown"}, {"TASK_OUTCOME_UNKNOWN", "unknown"}, {"TASK_UNAVAILABLE", "unavailable"}, {"TASK_STATE_REFUSED", "refused"}, {"private\ntext", "unknown"}} {
-		got, err := wireFailure(&Failure{tc.code})
+		got, err := wireFailure(&Failure{Code: tc.code})
 		if err != nil || got.Status != tc.status {
 			t.Fatal(got, err)
 		}
@@ -41,19 +41,19 @@ func TestTaskWireFailureClassifiesEveryAdmittedCode(t *testing.T) {
 	unknown := []string{"TASK_OUTCOME_UNKNOWN", "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN", "TASK_RUNTIME_OUTCOME_UNKNOWN", "TASK_RUNTIME_RESERVATION_UNKNOWN", "TASK_NEW_CODE_9", strings.Repeat("A", 128)}
 	for status, codes := range map[string][]string{"refused": refused, "unavailable": unavailable, "unknown": unknown} {
 		for _, code := range codes {
-			got, err := wireFailure(&Failure{code})
+			got, err := wireFailure(&Failure{Code: code})
 			if err != nil || got.Status != status || got.Code != code || got.Data != nil {
 				t.Fatal(code, status, got, err)
 			}
 		}
 	}
 	for _, code := range []string{"", strings.Repeat("A", 129), "task_unavailable", "TASK-UNAVAILABLE", "TASK UNAVAILABLE"} {
-		got, err := wireFailure(&Failure{code})
+		got, err := wireFailure(&Failure{Code: code})
 		if err != nil || got.Status != "unknown" || got.Code != "TASK_OUTCOME_UNKNOWN" {
 			t.Fatal(code, got, err)
 		}
 	}
-	wrapped, err := wireFailure(fmt.Errorf("wrapped: %w", &Failure{"TASK_NOT_FOUND"}))
+	wrapped, err := wireFailure(fmt.Errorf("wrapped: %w", &Failure{Code: "TASK_NOT_FOUND"}))
 	if err != nil || wrapped.Status != "refused" || wrapped.Code != "TASK_NOT_FOUND" {
 		t.Fatal(wrapped, err)
 	}
