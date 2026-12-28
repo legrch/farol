@@ -66,7 +66,6 @@ function setup({
     },
     chatGptWindowPresentationOption: () => ({}),
     initializeLiveTaskState: later("tasks.live", undefined),
-    recoverAgentRecord: later("agent.record", undefined),
     recoverTaskContexts: later("context.recover", undefined),
   };
   const configuration = {
@@ -102,7 +101,7 @@ const records = [
   "proceed",
 ];
 const route = ["route.create", "route.publish"];
-const owners = ["tasks.live", "proceed", "agent.record", "proceed"];
+const owners = ["tasks.live", "proceed"];
 // Go recovers what an earlier version kept, in one step.
 const reconciled = ["context.recover", "proceed"];
 
@@ -203,7 +202,6 @@ describe("startup recovery", () => {
 
   it.each([
     ["tasks.live", "task-state"],
-    ["agent.record", "task-state"],
     ["context.recover", "context"],
   ])("ends at a failed %s under its boundary", async (fail, phase) => {
     const { log, run } = setup({ fail });

@@ -13,17 +13,13 @@ const (
 type Ticket struct{ TaskID, TurnID string }
 
 // StartCancel issues the ticket a Cancel needs before it touches the page. Only
-// work that is running is cancelled. An Agent that owes a result is not the
-// page's to cancel: it has its own path.
+// work that is running is cancelled.
 func (r Registry) StartCancel(id string) (Ticket, error) {
 	i := r.find(id)
 	if i < 0 {
 		return Ticket{}, ErrMissing
 	}
 	task := r.entries[i].task
-	if task.Agent.pending() {
-		return Ticket{}, ErrBusy
-	}
 	if task.Lifecycle != Running {
 		return Ticket{}, ErrIdle
 	}

@@ -22,10 +22,10 @@ func TestOfflineInspect(t *testing.T) {
 		{"completed retained", task, true},
 		{"running", withLifecycle(task, domain.Running), false},
 		{"unknown", withLifecycle(task, domain.Unknown), false},
-		{"agent running", withAgent(task, domain.AgentRunning, domain.DeliveryNone), false},
-		{"agent pending", withAgent(task, domain.AgentCompleted, domain.DeliveryPending), false},
-		{"agent not applicable", withAgent(task, domain.AgentCompleted, domain.DeliveryNone), false},
-		{"agent acknowledged", withAgent(task, domain.AgentCompleted, domain.DeliveryAcknowledged), true},
+		// No version can take the result of an earlier version's Agent, so it
+		// owes nothing, in a file that no open has settled either.
+		{"agent running", withAgent(task, domain.AgentRunning, domain.DeliveryNone), true},
+		{"agent pending", withAgent(task, domain.AgentCompleted, domain.DeliveryPending), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

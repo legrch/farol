@@ -129,7 +129,6 @@ func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { re
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
 func (o *outside) Clear(context.Context) error                              { return nil }
 func (o *outside) Closed() bool                                             { return false }
-func (o *outside) AgentActive() bool                                        { return false }
 func (o *outside) Configuring() bool                                        { return false }
 func (o *outside) Fresh() bool                                              { return false }
 func (o *outside) Fence() *connector.FenceRecovery {

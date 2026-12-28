@@ -133,11 +133,11 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 	switch {
 	case len(found) == 0:
 		out.Outcome, out.Settled, out.Withdrawn = done(), true, true
-	// Quit may have closed admission, and a connector or an Agent may carry the
-	// approval: then the settings are left alone.
+	// Quit may have closed admission, and a connector may carry the approval:
+	// then the settings are left alone.
 	case command.Facts.Closed:
 		out.Outcome = refused(rules.CodeAuthority)
-	case command.Facts.Agent || s.running(command.Facts):
+	case s.running(command.Facts):
 		out.Outcome = refused(rules.CodeConnector)
 	default:
 		kept, cancel := s.kept(ctx)

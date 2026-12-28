@@ -132,10 +132,6 @@ close => close
 close busy=1 => TASK_OPERATION_IN_PROGRESS
 close task=none => TASK_NOT_FOUND
 close task=none busy=1 => TASK_OPERATION_IN_PROGRESS
-close task=running => AGENT_ALREADY_RUNNING
-close task=running busy=1 => AGENT_ALREADY_RUNNING
-close task=undelivered => AGENT_ALREADY_RUNNING
-close task=undelivered busy=1 => AGENT_ALREADY_RUNNING
 close task=delivered => close
 close task=delivered busy=1 => TASK_OPERATION_IN_PROGRESS
 close task=unresolved => close
@@ -174,10 +170,6 @@ cancel => page
 cancel route=0 => TASK_NOT_FOUND
 cancel task=none => TASK_NOT_FOUND
 cancel task=none route=0 => TASK_NOT_FOUND
-cancel task=running => agent
-cancel task=running route=0 => agent
-cancel task=undelivered => agent
-cancel task=undelivered route=0 => agent
 cancel task=delivered => page
 cancel task=delivered route=0 => TASK_NOT_FOUND
 cancel task=unresolved => page

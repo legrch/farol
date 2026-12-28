@@ -23,7 +23,6 @@ export type AuthorityStepPorts = Readonly<{
     DesktopAdmission,
     "quitInProgress" | "installedUpdateAdmission" | "configurationRequests"
   >;
-  codexAgentOperationActive: () => boolean;
   installedUpdates: () => Pick<
     ReturnType<typeof createInstalledUpdateHost>,
     "resources" | "resourcesOrigin"
@@ -55,7 +54,6 @@ export function composeAuthority(
         core: cells.desk.goCore.get(),
         home,
         admission: later.desktopAdmission,
-        agent: later.codexAgentOperationActive,
         app: () => ({
           ...later.installedUpdates().resources(),
           image: later.installedUpdates().resourcesOrigin?.execution,

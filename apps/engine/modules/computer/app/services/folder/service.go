@@ -45,12 +45,8 @@ type Outcome struct {
 	Code   string
 }
 
-// Facts are the desktop's admissions as it measured them for one call. The
-// desktop holds its reservation for the whole call, so an Agent cannot start
-// while the call is under way and Agent is not asked again.
+// Facts are the desktop's admissions as it measured them for one call.
 type Facts struct {
-	// Agent: a native Agent holds the approval.
-	Agent bool
 	// Connecting: the desktop reserved a connector operation.
 	Connecting bool
 	// Closed: a Quit or an installed update has closed admission.

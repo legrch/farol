@@ -195,7 +195,6 @@ function build(mode: "pending" | "attached" = "pending") {
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
       workspaceEdit: () => false,
-      codexAgent: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
       engineDown: () => false,

@@ -47,6 +47,12 @@ type facts struct{ Agent, Connecting, Running, Closed, Editing *bool }
 
 type fault struct{ On, Kind string }
 
+// worked reports a row about a working Agent, which no desktop has. None of
+// them wrote anything or used up a pick, so the rows around them stand.
+func worked(step row) bool {
+	return step.F.Agent != nil || step.During != nil && step.During.Facts.Agent != nil
+}
+
 type during struct {
 	Disk  map[string]*measured
 	Facts facts
@@ -147,7 +153,7 @@ func (d *desktop) apply(f facts) {
 	for _, one := range []struct {
 		from *bool
 		into *bool
-	}{{f.Agent, &d.facts.Agent}, {f.Connecting, &d.facts.Connecting}, {f.Closed, &d.facts.Closed},
+	}{{f.Connecting, &d.facts.Connecting}, {f.Closed, &d.facts.Closed},
 		{f.Editing, &d.facts.Editing}, {f.Running, &d.running}} {
 		if one.from != nil {
 			*one.into = *one.from
@@ -647,10 +653,9 @@ func same(t *testing.T, got, want map[string]any) bool {
 
 // The desktop asked its own facts again after the inspection. Go is given them
 // once, and the desktop holds its reservation for the whole call, so nothing of
-// them can start meanwhile: these two recorded interleavings cannot happen
-// there. Go goes on to record the verification.
+// them can start meanwhile: this recorded interleaving cannot happen there. Go
+// goes on to record the verification.
 var reserved = map[string]bool{
-	"agent starts during the inspection":      true,
 	"connecting starts during the inspection": true,
 }
 
@@ -764,6 +769,9 @@ func TestFolderRows(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			d := open(t, texts[c.Document])
 			for i, step := range c.Steps {
+				if worked(step) {
+					continue
+				}
 				d.step, d.events, d.facts, d.running = step, []string{}, service.Facts{}, false
 				d.step.IDs = slices.Clone(step.IDs)
 				d.save, d.readback, d.unreadable, d.during = false, false, false, step.During

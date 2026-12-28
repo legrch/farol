@@ -62,7 +62,7 @@ type world struct {
 	answers  map[string]string
 	hooks    map[string]func()
 
-	closed, agent, configuring, fresh, running, unresolved bool
+	closed, configuring, fresh, running, unresolved bool
 	// resourcesEnded is the context of the resources read as it ended, as are
 	// probeEnded of the client's probe and doctorEnded of its doctor.
 	resourcesEnded, probeEnded, doctorEnded error
@@ -570,7 +570,6 @@ func (w *world) Reference(context.Context) (string, bool, error) {
 }
 func (w *world) Clear(context.Context) error { return w.port("receipt-clear") }
 func (w *world) Closed() bool                { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
-func (w *world) AgentActive() bool           { return w.agent }
 func (w *world) Configuring() bool           { return w.configuring }
 func (w *world) Fresh() bool                 { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {

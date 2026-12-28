@@ -25,7 +25,6 @@ func TestQuietNeedsNothingRunningOrPending(t *testing.T) {
 		{Work{Editing: true}, false},
 		{Work{Starting: true}, false},
 		{Work{Authority: true}, false},
-		{Work{Agent: true}, false},
 	} {
 		if row.work.Quiet() != row.quiet {
 			t.Errorf("%+v", row.work)

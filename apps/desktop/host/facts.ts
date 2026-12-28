@@ -83,7 +83,6 @@ export function measureFacts(
       installedUpdateAdmission: boolean;
       configurationRequests: number;
     }>;
-    agent: () => boolean;
     app: () => Omit<AppResources, "home">;
   }>,
 ): DesktopFacts | null {
@@ -92,7 +91,6 @@ export function measureFacts(
   return {
     quit: admission.quitInProgress,
     update: admission.installedUpdateAdmission,
-    agent: desktop.agent(),
     configuring: admission.configurationRequests > 0,
     fresh: desktop.core.independentSession,
     resources: resourcesFact({ ...desktop.app(), home: desktop.home }),

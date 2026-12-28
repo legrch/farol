@@ -891,13 +891,13 @@ A start never runs a check inside itself. It asks the tunnel client's doctor and
 publishes a challenge, and no check's owner. The resume gives its two holds back
 before it checks a folder, so that check claims the slot as any other.
 
-| Claimed by                        | Held                          | Refused with                                                        |
-| --------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
-| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING`                                         |
-| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`, or `CODEX_HOST_TASK_IN_PROGRESS` (Agent) |
+| Claimed by                        | Held                          | Refused with                |
+| --------------------------------- | ----------------------------- | --------------------------- |
+| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`  |
+| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`  |
+| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`  |
+| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING` |
+| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`   |
 
 While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
 resume waits, the supervision neither records nor recovers, a change of the key
@@ -930,16 +930,15 @@ locks the owner out. `EndChecks` takes the slot back from each:
 
 - the owner's Stop, a Quit's and an installed update's, unless an unfinished
   original stop refuses it;
-- the removal of a folder, and a change of a folder's access to `read`, unless an
-  Agent or another holder of the authority refuses it.
+- the removal of a folder, and a change of a folder's access to `read`, unless
+  another holder of the authority refuses it.
 
 The ended connection check is settled at once as a superseded one is: `refused
 before send` where it was never armed, `unknown` after that. No later step of it is
 taken, the record of its Send and its confirmation answer unknown, and it is never
 sent again. A command of a check under way ends by itself. Every other change, the
 key's included, a start and a repair are refused while a check holds the slot. A
-resume refused for the slot, or for a change of the authority or an Agent that
-holds it, sent nothing and is asked again after each command and every 30 seconds,
+resume refused for the slot, or for a change of the authority that holds it, sent nothing and is asked again after each command and every 30 seconds,
 until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the

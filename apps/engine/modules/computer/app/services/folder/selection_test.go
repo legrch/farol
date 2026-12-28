@@ -70,14 +70,22 @@ func TestWhatIsNoPick(t *testing.T) {
 		"relative":  {relative, rules.CodeSelection},
 		"identity":  {unmeasured, rules.CodeSelection},
 	} {
-		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: Facts{Agent: true}}))
+		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: Facts{Closed: true}}))
 		if result.Status != Refused || result.Code != one.code {
 			t.Error(name, result.Code)
 		}
 	}
-	agent := Facts{Agent: true}
-	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: agent, Picked: chosen()})).Outcome, Refused, rules.CodeAgent)
-	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: Facts{Closed: true}, Picked: chosen()})).Outcome, Refused, rules.CodeAuthority)
-	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: agent})).Outcome, Refused, rules.CodeAgent)
-	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Facts: agent})).Outcome, Refused, rules.CodeAgent)
+}
+
+// A closed desktop, which one that has told nothing is too, keeps no new pick
+// and drops none.
+func TestAClosedDesktopPicksNothing(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	w.disk[added] = chosen().Identity
+	closed := Facts{Closed: true}
+	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
+	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, Refused, rules.CodeAuthority)
+	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, Refused, rules.CodeAuthority)
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: pending.SelectionID})).Outcome, Done, "")
 }

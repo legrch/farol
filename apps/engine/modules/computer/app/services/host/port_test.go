@@ -27,7 +27,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	told := 0
 	launch := &recovered{}
 	desktop := Desktop{Owner: owner, Notify: func() { told++ }, Recovered: launch}
-	if !desktop.Closed() || !desktop.AgentActive() || !desktop.Configuring() || desktop.Fresh() || desktop.Fence() != nil {
+	if !desktop.Closed() || !desktop.Configuring() || desktop.Fresh() || desktop.Fence() != nil {
 		t.Fatal("not careful before the first push")
 	}
 	if _, err := desktop.Resources(context.Background()); err == nil {
@@ -41,7 +41,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	}
 	pushed(t, owner, 1, Snapshot{Fresh: true,
 		Resources: &Resources{Executable: "/app/run", Directory: "/app/code"}})
-	if desktop.Closed() || desktop.AgentActive() || desktop.Configuring() || !desktop.Fresh() {
+	if desktop.Closed() || desktop.Configuring() || !desktop.Fresh() {
 		t.Fatal("not the pushed facts")
 	}
 	// The fence is no pushed fact: it is what the launch concluded.

@@ -482,3 +482,11 @@ func TestOpenRefusesIdentitiesItCannotCarry(t *testing.T) {
 		}
 	}
 }
+
+// agent is the summary an earlier version stored for a task's Agent.
+func agent(phase registry.AgentPhase) *registry.AgentSummary {
+	return &registry.AgentSummary{
+		Presence: registry.Reported, Phase: phase, WorkspaceID: "workspace",
+		Delivery: registry.DeliveryNone, Enforcement: registry.EnforcementNone,
+	}
+}

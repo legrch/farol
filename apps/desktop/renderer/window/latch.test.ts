@@ -99,7 +99,6 @@ describe("pending latch", () => {
       "TASK_NOT_RUNNING",
       "TASK_NOT_FOUND",
       "TASK_STATE_UNAVAILABLE",
-      "AGENT_ALREADY_RUNNING",
       null,
     ])
       expect(keepsUnconfirmedCancel(earlier, { ...refused, code })).toEqual(

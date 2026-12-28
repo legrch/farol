@@ -1,13 +1,11 @@
 // Package admission is the rules of a change of the Computer's authority: which
-// owner command changes it, what refuses one while an Agent or the connector
-// holds it, and how a change of the folders gets past a running connector. It
-// is data and pure decisions.
+// owner command changes it, what refuses one while the connector holds it, and
+// how a change of the folders gets past a running connector. It is data and
+// pure decisions.
 //
-// A running Agent holds a snapshot of the authority for its whole task, so
-// nothing that changes it, nor a re-verification, which rebinds it, runs until
-// the owner stops the Agent from its task: stop first, then revoke. A running
-// connector carries the same authority into ChatGPT and is stopped for the same
-// reason.
+// A running connector carries the authority into ChatGPT, so nothing that
+// changes it, nor a re-verification, which rebinds it, runs until the connector
+// is stopped: stop first, then revoke.
 package admission
 
 import "slices"
@@ -23,8 +21,6 @@ const (
 
 // Rule is what one command is to the authority.
 type Rule struct {
-	// Agent: refused while an Agent task runs.
-	Agent bool
 	// Connector: refused while the connector runs or starts.
 	Connector bool
 	// Drained: a change of the folders that may stop the connector itself.
@@ -34,8 +30,7 @@ type Rule struct {
 var (
 	free    = Rule{}
 	stopped = Rule{Connector: true}
-	guarded = Rule{Agent: true, Connector: true}
-	drained = Rule{Agent: true, Connector: true, Drained: true}
+	drained = Rule{Connector: true, Drained: true}
 )
 
 // rules is every owner command there is.
@@ -56,8 +51,8 @@ var rules = map[Command]Rule{
 	"host.discover-codex":                   free,
 	"host.select-discovered-codex":          stopped,
 	"host.verify-codex":                     stopped,
-	"host.configure-codex-tasks":            guarded,
-	"host.clear-codex-tasks":                guarded,
+	"host.configure-codex-tasks":            stopped,
+	"host.clear-codex-tasks":                stopped,
 	"host.remove-codex":                     stopped,
 	"connector.select-client":               free,
 	"connector.discover-client":             free,
@@ -91,18 +86,18 @@ var rules = map[Command]Rule{
 	"chatgpt.inspect-readonly-account":      free,
 	"chatgpt.approve-readonly-account":      free,
 	"chatgpt.cancel-readonly-task":          free,
-	"computer.rename":                       guarded,
+	"computer.rename":                       stopped,
 	"computer.choose-workspace":             free,
 	"computer.add-workspace":                drained,
 	"computer.remove-workspace":             drained,
-	"computer.update-exclusions":            guarded,
+	"computer.update-exclusions":            stopped,
 	"computer.update-access":                drained,
-	"computer.update-git-history":           guarded,
+	"computer.update-git-history":           stopped,
 	"computer.update-commands":              drained,
 	"computer.update-file-policy":           drained,
 	"computer.keep-settings":                stopped,
 	"computer.check-folder":                 free,
-	"computer.verify-workspace":             guarded,
+	"computer.verify-workspace":             stopped,
 	"computer.list-workspace":               free,
 	"computer.search-workspace":             free,
 	"computer.run-git-status":               free,
@@ -181,11 +176,10 @@ func Revokes(command Command, access string) bool {
 
 // Changes reports a command that changes what the Computer authorizes: it holds
 // the authority from its admission through its end.
-func (r Rule) Changes() bool { return r.Agent || r.Connector }
+func (r Rule) Changes() bool { return r.Connector }
 
 // Facts is who holds the authority when a command asks for it.
 type Facts struct {
-	AgentActive bool
 	// ConnectorRunning: the connector runs, or a task of it is under way.
 	ConnectorRunning bool
 	// Drainable: no task of the connector is under way, a start included, so a
@@ -194,18 +188,11 @@ type Facts struct {
 }
 
 // The refusals of the admission, as the desktop has always spelled them.
-const (
-	AgentRunning  = "CODEX_HOST_TASK_IN_PROGRESS"
-	ConnectorStop = "CONNECTOR_STOP_REQUIRED"
-)
+const ConnectorStop = "CONNECTOR_STOP_REQUIRED"
 
-// Refusal is why a command is not admitted, empty where it is. The Agent is
-// named first.
+// Refusal is why a command is not admitted, empty where it is.
 func (r Rule) Refusal(facts Facts) string {
-	switch {
-	case facts.AgentActive && r.Agent:
-		return AgentRunning
-	case facts.ConnectorRunning && r.Connector && !(facts.Drainable && r.Drained):
+	if facts.ConnectorRunning && r.Connector && !(facts.Drainable && r.Drained) {
 		return ConnectorStop
 	}
 	return ""

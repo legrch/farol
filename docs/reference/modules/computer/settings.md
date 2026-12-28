@@ -207,7 +207,7 @@ unrecorded. It confirms and never grants: another directory at the path than the
 metadata than saved (changed or gone, with or without history approval), records
 nothing and is a failed check for the owner.
 
-- While something is busy (a connector task, a file write, an Agent, another
+- While something is busy (a connector task, a file write, another
   authority change, a delivered edit not yet taken up, a lost Go core, and with a
   running connector a ChatGPT or Codex host task) it looks again every 30 seconds.
   Waiting costs no attempt.

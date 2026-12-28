@@ -54,7 +54,6 @@ func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
 		facts   Facts
 		running bool
 	}{
-		"agent":      {facts: Facts{Agent: true}},
 		"connecting": {facts: Facts{Connecting: true}},
 		"running":    {running: true},
 	} {

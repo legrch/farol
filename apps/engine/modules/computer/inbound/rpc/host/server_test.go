@@ -64,7 +64,7 @@ func (s *served) ok(method, body, answer string) {
 	}
 }
 
-const quiet = `"quit":false,"update":false,"agent":false,"configuring":false,"fresh":false`
+const quiet = `"quit":false,"update":false,"configuring":false,"fresh":false`
 
 func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	s := serve(t)

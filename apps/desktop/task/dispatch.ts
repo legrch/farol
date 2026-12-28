@@ -45,7 +45,6 @@ export type DispatchAssemblyPorts = Pick<
         "setTitle" | "cancelActiveTask" | "holdSend" | "pageTurnEpoch"
       >
     >;
-    recordAgentUnknown: CommandPorts["recordAgentUnknown"];
     operationsStore: () => Parameters<typeof observeOperation>[0];
   }>;
 
@@ -76,7 +75,6 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       openLiveTaskSurface: ports.openLiveTaskSurface,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       createLiveChatGptRoute: ports.createLiveChatGptRoute,
-      recordAgentUnknown: ports.recordAgentUnknown,
     }));
   }
   let taskCommandsCache: ReturnType<

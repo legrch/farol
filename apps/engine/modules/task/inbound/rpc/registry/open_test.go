@@ -116,7 +116,7 @@ func TestOpenLeavesOwingAgentsAsTheDesktopRecordedThem(t *testing.T) {
 		`{"taskId":"a","sessionId":"s-a","turnId":"u-a","label":"L a","hasComputer":false,"pinned":false,"lifecycle":"idle","agent":{"assignmentBindingSha256":` + binding + `,"phase":"outcome_unknown","workspaceId":"w-a","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
 		`{"taskId":"b","sessionId":"s-b","turnId":"u-b","label":"L b","hasComputer":false,"pinned":false,"lifecycle":"completed","agent":{"phase":"outcome_unknown","workspaceId":"w-b","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
 		`{"taskId":"c","sessionId":"s-c","turnId":"u-c","label":"L c","hasComputer":false,"pinned":false,"lifecycle":"outcome_unknown","agent":{"phase":"outcome_unknown","workspaceId":"w-c","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
-		`{"taskId":"d","sessionId":"s-d","turnId":"u-d","label":"L d","hasComputer":false,"pinned":false,"lifecycle":"idle","agent":{"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true}}]}`
+		`{"taskId":"d","sessionId":"s-d","turnId":"u-d","label":"L d","hasComputer":false,"pinned":false,"lifecycle":"idle","agent":{"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true,"observation":"current"}}]}`
 	if out := h.send("task.registry.read", `{}`); string(out.Data) != answer {
 		t.Fatalf("%s", out.Data)
 	}
@@ -155,7 +155,8 @@ func TestOpenLeavesOwingAgentsAsTheDesktopRecordedThem(t *testing.T) {
         "workspaceId": "w-d",
         "parentDelivery": "acknowledged",
         "workspaceEnforcement": "verified",
-        "resultAvailable": true`),
+        "resultAvailable": true,
+        "observation": "current"`),
 	}, ",\n") + "\n  ],\n  \"updatedAt\": "
 	data, err := os.ReadFile(path)
 	if err != nil || !strings.HasPrefix(string(data), stored) {
@@ -209,7 +210,7 @@ func leftover(t *testing.T) (directory, path string) {
 		task("a", "idle", `"assignmentBindingSha256":"`+strings.Repeat("a", 64)+`","phase":"running","workspaceId":"w-a","parentDelivery":"not_applicable","workspaceEnforcement":"verified","resultAvailable":false,"observation":"current"`),
 		task("b", "completed", `"phase":"completed","workspaceId":"w-b","parentDelivery":"pending","workspaceEnforcement":"verified","resultAvailable":true,"observation":"unavailable"`),
 		task("c", "running", `"phase":"completed","workspaceId":"w-c","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":true`),
-		task("d", "idle", `"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true`),
+		task("d", "idle", `"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true,"observation":"current"`),
 	}, ",") + `]}`
 	directory = private(t)
 	path = filepath.Join(directory, "live-tasks", "live-tasks.json")

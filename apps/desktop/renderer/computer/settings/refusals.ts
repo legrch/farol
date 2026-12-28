@@ -18,8 +18,6 @@ export const NOT_SAVED: Readonly<Record<string, string>> = {
 /** Why a change of the folders or of the connection was not made. */
 export const NOT_CHANGED: Readonly<Record<string, string>> = {
   ...NOT_SAVED,
-  CODEX_HOST_TASK_IN_PROGRESS:
-    "Not changed: an agent task is working with your folders. Try again when it has ended.",
   AUTHORITY_CHANGE_IN_PROGRESS:
     "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
   AUTHORITY_STOP_UNFINISHED:

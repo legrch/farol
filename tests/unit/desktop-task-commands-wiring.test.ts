@@ -134,10 +134,6 @@ describe("task commands wiring in main", () => {
     );
     expect(body).toContain("taskLifecycle: ports.taskLifecycle,");
     expect(passed).toContain("taskLifecycle: thread.taskLifecycle,");
-    expect(body).toContain(" recordAgentUnknown: ports.recordAgentUnknown,");
-    expect(passed).toContain(
-      " recordAgentUnknown: agentRecords.recordAgentUnknown,",
-    );
     expect(body).toContain(
       "parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),",
     );

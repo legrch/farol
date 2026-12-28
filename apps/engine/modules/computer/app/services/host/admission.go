@@ -108,10 +108,10 @@ func (s *Service) once(release func()) func() {
 // or for an installed update.
 type QuietCommand struct {
 	// Update: an installed update asks. It may be the one that closed admission
-	// or that a Quit applies, so a closed desktop does not refuse it, and the
-	// desktop itself answers for an Agent. It holds off what
-	// Work counts too, and waits for it while the desktop is open: once closed,
-	// at Quit or to restore the earlier version, the stop of the connector does.
+	// or that a Quit applies, so a closed desktop does not refuse it. It holds
+	// off what Work counts too, and waits for it while the desktop is open: once
+	// closed, at Quit or to restore the earlier version, the stop of the
+	// connector does.
 	Update bool
 }
 
@@ -120,8 +120,8 @@ type QuietCommand struct {
 type QuietResult struct{ Release func() }
 
 // Quiet takes the desktop's quiet in the one step that entries are taken in: it
-// stands only where no task, edit, Agent or configuration request is under
-// way, and while it stands nothing enters. Pushes are taken all the same, a
+// stands only where no task, edit or configuration request is under way, and
+// while it stands nothing enters. Pushes are taken all the same, a
 // Quit's included.
 func (s *Service) Quiet(_ context.Context, command QuietCommand) (*QuietResult, error) {
 	s.mu.lock()
@@ -130,7 +130,7 @@ func (s *Service) Quiet(_ context.Context, command QuietCommand) (*QuietResult, 
 	if command.Update {
 		held = held || s.work > 0 && !s.closed()
 	} else {
-		held = held || s.closed() || s.held.Agent
+		held = held || s.closed()
 	}
 	if held || !s.pushed {
 		return &QuietResult{}, nil

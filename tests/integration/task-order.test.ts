@@ -25,17 +25,12 @@ type Facts = Readonly<Record<string, string>>;
 
 const WORKSPACE = "00000000-0000-4000-8000-000000000001";
 
+// The summary an earlier version's Agent left, which changes no order.
 function agentOf(task: string): ProductTask["agent"] | undefined {
-  const phase = {
-    running: "running",
-    undelivered: "completed",
-    delivered: "completed",
-    unresolved: "outcome_unknown",
-  }[task] as "running" | "completed" | "outcome_unknown" | undefined;
-  if (!phase) return undefined;
+  if (task !== "delivered" && task !== "unresolved") return undefined;
   return {
     assignmentBindingSha256: "a".repeat(64),
-    phase,
+    phase: task === "delivered" ? "completed" : "outcome_unknown",
     workspaceId: WORKSPACE,
     parentDelivery: task === "delivered" ? "acknowledged" : "not_applicable",
     workspaceEnforcement: "verified",
@@ -173,14 +168,8 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     },
     chatGptTaskAdmissionReady: () => facts.ready === "1",
     createLiveChatGptRoute: () => route,
-    recordAgentUnknown: async () => {
-      reached.push("agent");
-      return done;
-    },
   } as unknown as TaskCommandsPorts<string>;
   const result = await createTaskCommands<string>(ports).run(request);
-  // Cancel of an earlier version's Agent: recorded, and answered as unknown.
-  if (result === "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN") return reached[0]!;
   return result === "done" ? reached[0]! : result;
 }
 

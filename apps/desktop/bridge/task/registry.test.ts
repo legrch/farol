@@ -691,7 +691,7 @@ describe("task registry bridge", () => {
         wire("a", { agent, context: { epoch: "2", phase: "active" } }),
       ),
     );
-    const answer = await o.bridge.observe(o.a, { agent });
+    const answer = await o.bridge.observe(o.a, { activity: "running" });
     if (answer.status !== "done") throw new Error(answer.status);
     const held = o.bridge.state;
     answer.value.label = "Changed by the caller";
@@ -809,7 +809,7 @@ describe("task registry bridge", () => {
     {
       name: "an observation that moves two fields",
       method: "observe",
-      run: (o) => o.bridge.observe(o.a, { agent }),
+      run: (o) => o.bridge.observe(o.a, { activity: "running" }),
       task: wire("a", {
         lifecycle: "running",
         agent,
@@ -999,7 +999,6 @@ describe("task registry bridge", () => {
       await o.bridge.observe(o.a, {
         conversation: `https://chatgpt.com/c/${half}`,
       }),
-      await o.bridge.observe(o.a, { agent: { ...agent, workspaceId: half } }),
     ])
       expect(answer).toEqual({
         status: "refused",
@@ -1041,8 +1040,6 @@ describe("task registry bridge", () => {
   ) => ({ ...agent, phase, parentDelivery });
   const agents = {
     idle: {},
-    running: { agent: summary("running", "not_applicable") },
-    undelivered: { agent: summary("completed", "pending") },
     delivered: { agent: summary("completed", "acknowledged") },
     unresolved: { agent: summary("outcome_unknown", "not_applicable") },
   } as const;
@@ -1118,7 +1115,7 @@ describe("task registry bridge", () => {
     ["close", ["remove", "context", "disk"]],
     ["close", []],
     ["cancel", ["turn"]],
-    ["cancel", ["agent", "page"]],
+    ["cancel", ["agent"]],
     ["cancel", []],
     ["create", ["remove"]],
   ] as const)(
@@ -1152,17 +1149,6 @@ describe("task registry bridge", () => {
     ["a close of a closed desktop", { ...closing, closed: true }, close, {}],
     ["a close over fixtures", { ...closing, demo: true }, close, {}],
     ["a close unwritable", { ...closing, writable: false }, close, {}],
-    ["a close of a running Agent", closing, close, agents.running],
-    ["a close of an undelivered one", closing, close, agents.undelivered],
-    ["an Agent stop of an idle task", cancel, ["agent"], {}],
-    ["an Agent stop of a done one", cancel, ["agent"], agents.delivered],
-    ["a page stop over a running Agent", cancel, ["page"], agents.running],
-    [
-      "a page stop over an undelivered Agent",
-      cancel,
-      ["page"],
-      agents.undelivered,
-    ],
     ["a page stop without a page", { ...cancel, route: false }, ["page"], {}],
     [
       "a create without a page",
@@ -1194,11 +1180,6 @@ describe("task registry bridge", () => {
     const facts = [
       [{ window: "failed" }, { window: "failed" }],
       [{ activity: "running" }, { activity: "running" }],
-      [
-        { agent: { ...agent, assignmentBindingSha256: undefined } },
-        { agent: { summary: agent } },
-      ],
-      [{ agent: null }, { agent: {} }],
       [
         { context: { epoch: 3, phase: "active", source: null, code: null } },
         { context: { summary: { epoch: "3", phase: "active" } } },

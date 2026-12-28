@@ -278,10 +278,10 @@ func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
 		{"task.context.recover", `{}`},
 		{"computer.settings.document.publish", `{}`},
 		{"computer.custody.settle", `{}`},
-		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + client + `}`},
+		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"configuring":false,"fresh":true,` + paths + client + `}`},
 		{"computer.folder.withdraw", `{}`},
 		{"computer.connector.start", `{"kind":"start"}`},
-		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"agent":false,"configuring":false,"fresh":true,` + paths + `}}`},
+		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"configuring":false,"fresh":true,` + paths + `}}`},
 		{"computer.connector.stop", `{"kind":"quit","deadlineMillis":"1700000000123"}`},
 	}
 	if len(asked) != len(want) {

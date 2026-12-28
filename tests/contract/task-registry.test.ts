@@ -98,19 +98,6 @@ describe("desktop task registry client over the Go service", () => {
         done(await bridge.observe(mine, { activity: "outcome_unknown" }))
           .lifecycle,
       ).toBe("outcome_unknown");
-      const agent = {
-        phase: "running",
-        workspaceId: "workspace",
-        parentDelivery: "pending",
-        workspaceEnforcement: "verified",
-        resultAvailable: false,
-      } as const;
-      done(await bridge.observe(mine, { agent }));
-      done(
-        await bridge.observe(mine, {
-          agent: { ...agent, phase: "completed", resultAvailable: true },
-        }),
-      );
       done(
         await bridge.observe(mine, {
           context: { epoch: 2, phase: "active", source: null, code: null },
@@ -344,15 +331,6 @@ async function script(registry: TaskRegistryClient) {
     "conversation",
     owner.observe(mine, { conversation: "https://chatgpt.com/c/mine" }),
   );
-  const agent = {
-    phase: "running",
-    workspaceId: "workspace",
-    parentDelivery: "pending",
-    workspaceEnforcement: "verified",
-    resultAvailable: false,
-  } as const;
-  await step("agent running", owner.observe(mine, { agent }));
-  await step("close agent", owner.close(mine));
   // Go judges a command over the same tasks and changes none of them.
   const asked = { writable: true, task: mine.taskId } as const;
   await step(
@@ -360,7 +338,7 @@ async function script(registry: TaskRegistryClient) {
     registry.steps({ ...asked, command: "close" }),
   );
   await step(
-    "steps of an agent cancel",
+    "steps of a cancel",
     registry.steps({ ...asked, command: "cancel", route: true }),
   );
   await step(
@@ -371,8 +349,6 @@ async function script(registry: TaskRegistryClient) {
     "steps of a gone task",
     registry.steps({ writable: true, task: "gone", command: "pin" }),
   );
-  await step("cancel agent", owner.cancel(mine));
-  await step("agent gone", owner.observe(mine, { agent: null }));
   await step("rename", owner.edit(mine, { label: "  Renamed  " }));
   await step("pin", owner.edit(other, { pinned: true }));
   await step("close", owner.close(other));

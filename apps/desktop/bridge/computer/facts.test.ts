@@ -9,7 +9,6 @@ const snapshot = {
   counter: "1",
   quit: false,
   update: false,
-  agent: false,
   configuring: false,
   fresh: true,
 };

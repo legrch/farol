@@ -4,7 +4,6 @@ import type {
   TaskOwner,
   TaskRef,
 } from "../../apps/desktop/task/owner";
-import type { ProductTaskAgent } from "../../apps/desktop/ipc/task/task";
 
 // What every task owner answers, whoever holds the tasks: the local owner runs
 // it now, and the Go registry's client is to run it over a scripted peer. It
@@ -19,14 +18,6 @@ export type TaskOwnerHarness = Readonly<{
   holdLease: (held: boolean) => void;
   dispose: () => Promise<void>;
 }>;
-
-const agent: ProductTaskAgent = {
-  phase: "running",
-  workspaceId: "workspace",
-  parentDelivery: "not_applicable",
-  workspaceEnforcement: "not_applicable",
-  resultAvailable: false,
-};
 
 function value<T>(answer: RegistryAnswer<T>): T {
   if (answer.status !== "done")
@@ -167,13 +158,9 @@ export function describeTaskOwner(
       expect(held(task.taskId)?.lifecycle).toBe("outcome_unknown");
     });
 
-    it("refuses to cancel an idle task, or one an Agent owes", async () => {
+    it("refuses to cancel an idle task", async () => {
       const task = await mine();
       expect(await owner.cancel(task)).toEqual(refused("TASK_NOT_RUNNING"));
-      value(await owner.observe(task, { agent }));
-      expect(await owner.cancel(task)).toEqual(
-        refused("AGENT_ALREADY_RUNNING"),
-      );
     });
 
     it("follows the activity of a task's page", async () => {
@@ -212,11 +199,8 @@ export function describeTaskOwner(
       } as const;
       value(await owner.observe(task, { conversation }));
       value(await owner.observe(task, { context }));
-      value(await owner.observe(task, { agent }));
       expect(owner.conversationUrl(task.taskId)).toBe(conversation);
-      expect(held(task.taskId)).toMatchObject({ context, agent });
-      value(await owner.observe(task, { agent: null }));
-      expect(held(task.taskId)?.agent ?? null).toBeNull();
+      expect(held(task.taskId)).toMatchObject({ context });
     });
 
     it("drains at the revision it holds, and takes no new command", async () => {

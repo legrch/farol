@@ -72,17 +72,9 @@ describe("actionFeedback", () => {
       intent(
         "settings:computer.remove-workspace:w",
         "refused",
-        "CODEX_HOST_TASK_IN_PROGRESS",
-      ),
-      "Not changed: an agent task is working with your folders. Try again when it has ended.",
-    ],
-    [
-      intent(
-        "settings:computer.update-access:w",
-        "refused",
         "AUTHORITY_CHANGE_IN_PROGRESS",
       ),
-      /another change in Farol is not finished/,
+      "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
     ],
     [
       intent(

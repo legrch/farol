@@ -68,7 +68,7 @@ type AuthorityFolders interface {
 
 // AuthorityFacts is the desktop's admissions as a folder command judges them, and
 // whether another holds the connector's slot.
-type AuthorityFacts struct{ Agent, Connecting, Closed, Editing bool }
+type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 
 // AuthorityAddition approves the pending pick of SelectionID or, without one, what
 // the desktop picked just now.
@@ -214,8 +214,8 @@ type KeyReservation interface {
 }
 
 // Admissions is what the desktop's own admissions say, as this process holds
-// it. Closed and AgentActive answer from memory, without a lock: a drain asks
-// them inside the settings turn. The facts are pushed by computer.desktop.facts,
+// it. Closed answers from memory, without a lock: a drain asks it inside the
+// settings turn. The facts are pushed by computer.desktop.facts,
 // served in the order it was sent. A change runs as long as a stop takes, so the
 // transport serves change, hold and release as Concurrent methods: none waits
 // behind another, and none holds a push back.
@@ -223,7 +223,6 @@ type Admissions interface {
 	// Closed reports a Quit or an installed update. It is set before Quit goes
 	// on.
 	Closed() bool
-	AgentActive() bool
 }
 
 // AuthorityDesktop is the desktop as a command of the computer's owner and the hold

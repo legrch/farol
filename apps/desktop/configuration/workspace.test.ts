@@ -675,7 +675,6 @@ describe("construction", () => {
       folderLink: spy("link", null),
       window: spy("window", null),
       secureMcpConnectorRuntime: spy("connector", null),
-      codexAgentOperationActive: spy("agent", false) as () => boolean,
     } as unknown as WorkspaceHostPorts);
     expect(reads).toEqual([]);
   });

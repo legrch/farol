@@ -83,7 +83,6 @@ func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
 		"a held slot":        func(w *world, _ *Transport, _ *RecoverCommand) { w.claimed = true },
 		"a held reservation": func(w *world, _ *Transport, _ *RecoverCommand) { w.reserved = true },
 		"a Quit":             func(w *world, _ *Transport, _ *RecoverCommand) { w.closed = true },
-		"an agent turn":      func(w *world, _ *Transport, _ *RecoverCommand) { w.agent = true },
 		"a configuration":    func(w *world, _ *Transport, _ *RecoverCommand) { w.configuring = true },
 	} {
 		w, s, original := lost(t)

@@ -41,12 +41,6 @@ func fact(in *taskv1.RegistryObserve) (owner.ObserveCommand, bool) {
 		url := conversation.GetUrl()
 		cmd.Conversation, facts = &url, facts+1
 	}
-	if report := in.GetAgent(); report != nil {
-		cmd.Agent, facts = &registry.AgentSummary{Presence: registry.Cleared}, facts+1
-		if held := report.GetSummary(); held != nil {
-			cmd.Agent = summary(held)
-		}
-	}
 	if report := in.GetContext(); report != nil {
 		cmd.Context, facts = &registry.ContextSummary{Presence: registry.Cleared}, facts+1
 		if held := report.GetSummary(); held != nil {
@@ -54,15 +48,6 @@ func fact(in *taskv1.RegistryObserve) (owner.ObserveCommand, bool) {
 		}
 	}
 	return cmd, facts == 1
-}
-
-func summary(agent *taskv1.RegistryAgent) *registry.AgentSummary {
-	return &registry.AgentSummary{
-		Presence: registry.Reported, Phase: registry.AgentPhase(agent.GetPhase()), WorkspaceID: agent.GetWorkspaceId(),
-		Delivery: registry.Delivery(agent.GetParentDelivery()), Enforcement: registry.Enforcement(agent.GetWorkspaceEnforcement()),
-		ResultAvailable: agent.GetResultAvailable(), Binding: agent.GetAssignmentBindingSha256(),
-		Observation: registry.Observation(agent.GetObservation()),
-	}
 }
 
 func continuity(context *taskv1.RegistryContext) *registry.ContextSummary {

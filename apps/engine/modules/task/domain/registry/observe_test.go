@@ -51,41 +51,20 @@ func TestWindowRecordsAFailedLoadWithoutResolvingAnything(t *testing.T) {
 	refused(t, r, ErrMissing)(r.Window("missing", true))
 }
 
-func TestAgentSummaryIsStoredOnItsTask(t *testing.T) {
-	r := admit(t, Registry{}, 1)
-	agent := summary(AgentRunning, DeliveryNone)
-	agent.Enforcement = EnforcementNone
-	refused(t, r, ErrMissing)(r.SetAgent("missing", agent))
-	r = ok(t)(r.SetAgent("task-1", agent))
-	want := owned(1)
-	want.Agent = agent
-	if task := held(r, "task-1"); task != want || r.Revision() != 2 {
-		t.Fatalf("%d %+v", r.Revision(), task)
-	}
-	if again := ok(t)(r.SetAgent("task-1", agent)); again.Revision() != 2 {
-		t.Fatal(again.Revision())
-	}
-	refused(t, r, ErrValue)(r.SetAgent("task-1", AgentSummary{}))
-	refused(t, r, ErrValue)(r.SetAgent("task-1", AgentSummary{Presence: Cleared, Phase: AgentFailed}))
-}
-
 func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	// Clearing what was never there writes no null.
-	cleared := ok(t)(r.SetAgent("task-1", AgentSummary{Presence: Cleared}))
-	cleared = ok(t)(cleared.SetContext("task-1", ContextSummary{Presence: Cleared}))
+	cleared := ok(t)(r.SetContext("task-1", ContextSummary{Presence: Cleared}))
 	if task := held(cleared, "task-1"); task != owned(1) || cleared.Revision() != 1 {
 		t.Fatalf("%d %+v", cleared.Revision(), task)
 	}
-	r = ok(t)(r.SetAgent("task-1", summary(AgentFailed, DeliveryNone)))
 	r = ok(t)(r.SetContext("task-1", ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}))
-	r = ok(t)(r.SetAgent("task-1", AgentSummary{Presence: Cleared}))
 	r = ok(t)(r.SetContext("task-1", ContextSummary{Presence: Cleared}))
 	task, _ := r.Task("task-1")
-	if task.Agent.Presence != Cleared || task.Context.Presence != Cleared || r.Revision() != 5 {
+	if task.Context.Presence != Cleared || r.Revision() != 3 {
 		t.Fatalf("%d %+v", r.Revision(), task)
 	}
-	if again := ok(t)(r.SetAgent("task-1", AgentSummary{Presence: Cleared})); again.Revision() != 5 {
+	if again := ok(t)(r.SetContext("task-1", ContextSummary{Presence: Cleared})); again.Revision() != 3 {
 		t.Fatal(again.Revision())
 	}
 }

@@ -241,7 +241,6 @@ const commands: [string, boolean, Command][] = [
       h.owner.observe(h.ref, { conversation: "https://chatgpt.com/c/one" }),
   ],
   ["context", false, (h) => h.owner.observe(h.ref, { context: null })],
-  ["agent", false, (h) => h.owner.observe(h.ref, { agent: null })],
   ["edit", false, (h) => h.owner.edit(h.ref, { pinned: true })],
   ["close", false, (h) => h.owner.close(h.ref)],
 ];
@@ -430,7 +429,6 @@ describe("a report that was not stored", () => {
 
   it.each<[string, Command]>([
     ["a Cancel ticket", (h) => h.owner.cancel(h.ref)],
-    ["an Agent summary", (h) => h.owner.observe(h.ref, { agent: null })],
     ["a context summary", (h) => h.owner.observe(h.ref, { context: null })],
   ])("is not paid by %s", async (_name, command) => {
     const h = await working();

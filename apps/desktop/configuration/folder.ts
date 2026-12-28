@@ -63,7 +63,6 @@ export type PreviewedEdit = Readonly<{ operationId: string }>;
 export type FolderLink = Pick<SettingsDocuments, "ask">;
 
 export type FolderCommandPorts = Readonly<{
-  codexAgentOperationActive: () => boolean;
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   configurationFailure: (error: Refused) => ProductConfigurationResult;
   folderLink: () => FolderLink | null;
@@ -343,9 +342,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   ): Promise<ProductConfigurationResult> {
     let chosen: FolderPicked | undefined;
     if (command.selectionId === undefined) {
-      // No picker is opened for an add that would be refused.
-      if (ports.codexAgentOperationActive())
-        return ports.configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
       chosen = picked(await ports.selectedWorkspace());
     }
     const added = await change(command, {

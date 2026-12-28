@@ -266,8 +266,9 @@ The host names the state directory with the launch flag
 `live-tasks/` and `promotion.lease`. It is given once or not at all, and only
 with a profile root. Constructing the service touches nothing. Only
 `task.registry.open` may create a directory: it takes the ownership of the live
-task file and reads it; a stored `running` task becomes `outcome_unknown` and is
-saved before it is answered, and a file that needs no save is confirmed. Open is
+task file and reads it; a stored `running` task becomes `outcome_unknown`, as does the summary of [an
+earlier version's Agent](#a-task-an-earlier-version-gave-a-native-agent) that
+owes a result, and is saved before it is answered, and a file that needs no save is confirmed. Open is
 unavailable without the flag, while another owner has the file, and over a file
 that cannot be read, holds an identity that no frame can carry or cannot be made
 durable. A refused open keeps no ownership and writes nothing, except where its
@@ -322,7 +323,6 @@ the service, which then refuses every change until a restart and still answers
 | `TASK_NOT_FOUND`             | no such task                                               |
 | `TASK_NOT_RUNNING`           | nothing to cancel                                          |
 | `TASK_COMMAND_INVALID`       | a value the domain does not take                           |
-| `AGENT_ALREADY_RUNNING`      | an Agent runs, or its result was not acknowledged          |
 
 The file allows a string with half of a surrogate pair and no frame does. In an
 identity or the conversation address it is refused: a replacement could make two
@@ -332,15 +332,14 @@ U+FFFD in its place.
 
 ### A task an earlier version gave a native Agent
 
-The desktop starts and rejoins no native Agent. A stored `agent` summary is still
-read. One that owes a result, `running` or `completed` with a result that was not
-acknowledged, is recorded `outcome_unknown` when the app starts, and by a Cancel,
-which answers `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN`; the task then closes. Until that
-is saved, close answers `AGENT_ALREADY_RUNNING`, changes of folders, host and
-connection wait, and an update and Quit report the obligation. The assignment and
-input files that version stored are never read. The input file of a task goes once
-its removal is proven, unless it is a link or has more than one; the assignment
-files stay.
+No version runs a native Agent and nothing can take its result. A stored `agent`
+summary is still read and shown. Where one owes a result, `running` or
+`completed` with a result that was not acknowledged, `task.registry.open` records
+it `outcome_unknown` with the running turns: one revision step, saved before the
+open is answered. Its binding and workspace are kept. The assignment and input
+files that version stored are never read. The input file of a task goes once its
+removal is proven, unless it is a link or has more than one; the assignment files
+stay.
 
 ## Identity and effects
 

@@ -52,10 +52,10 @@ type DiscardCommand struct{ Facts Facts }
 // DiscardResult is its answer.
 type DiscardResult struct{ Outcome }
 
-// Discard refuses while an Agent holds the approval, and then nothing changes.
+// Discard refuses over a closed desktop, and then nothing changes.
 func (s *Service) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
-	if command.Facts.Agent {
-		return &DiscardResult{refused(rules.CodeAgent)}, nil
+	if command.Facts.Closed {
+		return &DiscardResult{refused(rules.CodeAuthority)}, nil
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
@@ -82,9 +82,6 @@ func (s *Service) Pick(_ context.Context, command PickCommand) (*PickResult, err
 	}
 	if command.Facts.Closed {
 		return &PickResult{Outcome: refused(rules.CodeAuthority)}, nil
-	}
-	if command.Facts.Agent {
-		return &PickResult{Outcome: refused(rules.CodeAgent)}, nil
 	}
 	id := s.deps.NewID()
 	s.mu.lock()
@@ -124,9 +121,6 @@ func (s *Service) take(id string) *Picked {
 // Add measures the folder again before it approves it.
 func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, error) {
 	refuse := func(code string) (*AddResult, error) { return &AddResult{Outcome: refused(code)}, nil }
-	if command.Facts.Agent {
-		return refuse(rules.CodeAgent)
-	}
 	picked := command.Picked
 	if command.SelectionID != "" {
 		picked = s.take(command.SelectionID)

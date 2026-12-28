@@ -62,8 +62,6 @@ type quiet struct {
 func (quiet) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
 func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
 func (quiet) Closed() bool                   { return false }
-func (quiet) AgentActive() bool              { return false }
-func (quiet) SetAgentActive(bool)            {}
 func (quiet) Running() bool                  { return false }
 func (quiet) Starting() bool                 { return false }
 func (quiet) Unresolved() bool               { return false }
