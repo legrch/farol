@@ -111,23 +111,19 @@ func ReleaseDrain(ctx context.Context, state string, current func() error) (upda
 	if err != nil {
 		return nil, err
 	}
-	claim, err := members.ClaimClosed(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var fence *fencerepo.Drain
-	held, err := lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
+	lent := &releaseExclusion{}
+	lent.Closed, err = lifecyclesvc.HoldClosed(ctx, members, func(claim *lifecyclerepo.Claim, check func() error) (computercap.ExecutionDrain, error) {
 		files, err := fencerepo.ForClosedDrain(root, current, check)
 		if err != nil {
 			return nil, err
 		}
-		fence = files
+		lent.lifetime, lent.fence = claim, files
 		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &releaseExclusion{Closed: held, lifetime: claim, fence: fence}, nil
+	return lent, nil
 }
 
 // Closed owns the claim and releases it after the execution drain. Boot
