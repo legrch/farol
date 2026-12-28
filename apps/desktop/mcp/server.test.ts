@@ -10,10 +10,8 @@ import {
 } from "@modelcontextprotocol/server/stdio";
 import { expect, it, vi } from "vitest";
 import { ComputerBridge } from "./engine/computer.ts";
-import {
-  createGoComputerMcpServer,
-  type GoComputerMcpOptions,
-} from "./server.ts";
+import { createGoComputerMcpServer } from "./server.ts";
+import type { GoComputerMcpOptions } from "./call/options.ts";
 import type {
   ComputerConnectorExecution,
   Context,

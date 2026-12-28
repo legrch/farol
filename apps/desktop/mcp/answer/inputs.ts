@@ -167,3 +167,10 @@ export const annotations = {
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+/** The hints of a tool that has an effect. */
+export const effectAnnotations = {
+  ...annotations,
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+};

@@ -52,8 +52,12 @@ const files = [
     "engine/handoff",
     "engine/process",
     "engine/selected",
-    "server",
   ].map((name) => `apps/desktop/mcp/${name}.ts`),
+  ...["call", "tools"].flatMap((folder) =>
+    readdirSync(new URL(`apps/desktop/mcp/${folder}/`, root))
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => `apps/desktop/mcp/${folder}/${name}`),
+  ),
 ];
 const written =
   /["']((?:AUTHORITY|BACKEND|CAPABILITY|COMPUTER|CONNECTOR|OWNER|PROCESS|SETTINGS|TASK|WORKSPACE)_[A-Z0-9_]*[A-Z0-9]|(?:backend|capability|computer|connector|crossed|duplicate|handler|handshake|invalid|owner|request|reserved|response|selected|uncorrelated|wrong|oversized)_[a-z0-9_]*[a-z0-9]|backpressure)["']/gu;
@@ -353,11 +357,12 @@ it("holds every code that a tool can answer with", () => {
 });
 
 it("holds every tool that is offered", () => {
-  const offered = [
-    ...source("apps/desktop/mcp/server.ts").matchAll(
-      /registerTool\(\s*"([a-z_]+)"/gu,
-    ),
-  ].map((match) => match[1]!);
+  const offered = files
+    .filter((path) => path.startsWith("apps/desktop/mcp/tools/"))
+    .flatMap((path) => [
+      ...source(path).matchAll(/registerTool\(\s*"([a-z_]+)"/gu),
+    ])
+    .map((match) => match[1]!);
   expect(offered.sort()).toEqual([...tools].sort());
 });
 

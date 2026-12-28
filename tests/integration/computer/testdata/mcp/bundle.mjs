@@ -2,7 +2,7 @@
 // mcp_test.go records: `node bundle.mjs <outfile>` from the repository root.
 //
 // Everything of the server's shell is the shipped source: main, entry, lines,
-// member, the call gate of mcp/server.ts, the SDK and the socket client. Only
+// member, the call gate of mcp/call/gate.ts, the SDK and the socket client. Only
 // the tools are replaced, by two synthetic ones that go through the same gate,
 // and what belongs to the tools beside them is left out: the words of an
 // answer and the operations log.
@@ -53,6 +53,12 @@ const tools = `
 }
 `;
 
+// What the two tools name and the server's own source does not import.
+const imports = `
+import { z } from "zod";
+import { annotations, IdentifierSchema } from "./answer/inputs.ts";
+`;
+
 /** Replaces one piece of a source, which must be there once. */
 function replaced(text, from, to) {
   if (text.split(from).length !== 2) throw new Error(`not once: ${from}`);
@@ -65,11 +71,13 @@ const fixtures = {
     bundle.onLoad(
       { filter: /desktop\/mcp\/server\.ts$/ },
       async ({ path: file }) => ({
-        contents: replaced(
-          await readFile(file, "utf8"),
-          "\n  return server;\n}\n",
-          tools,
-        ),
+        contents:
+          imports +
+          replaced(
+            await readFile(file, "utf8"),
+            "\n  return server;\n}\n",
+            tools,
+          ),
         loader: "ts",
       }),
     );

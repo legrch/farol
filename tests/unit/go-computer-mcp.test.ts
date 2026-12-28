@@ -15,11 +15,9 @@ import { type OperationMetadata } from "../../apps/desktop/operations/recorder";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
-import {
-  createGoComputerMcpServer,
-  type GoComputerMcpLifecycle,
-  type GoComputerMcpOptions,
-} from "../../apps/desktop/mcp/server.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/mcp/server.ts";
+import type { GoComputerMcpLifecycle } from "../../apps/desktop/mcp/call/lifecycle.ts";
+import type { GoComputerMcpOptions } from "../../apps/desktop/mcp/call/options.ts";
 import {
   validate,
   type ComputerConnectorExecution,

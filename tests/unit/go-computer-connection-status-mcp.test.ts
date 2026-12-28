@@ -8,10 +8,8 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
-import {
-  createGoComputerMcpServer,
-  type GoComputerMcpOptions,
-} from "../../apps/desktop/mcp/server.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/mcp/server.ts";
+import type { GoComputerMcpOptions } from "../../apps/desktop/mcp/call/options.ts";
 
 // SDK in-memory integration, with a fabricated observation port. No native Go,
 // external MCP tunnel or file/command acceptance is inferred from these tests.
