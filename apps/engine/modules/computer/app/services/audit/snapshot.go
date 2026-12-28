@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -303,7 +302,7 @@ type RetainedQuery struct {
 
 // RetainedResult is the retained log: its settled entries, what nobody could
 // record and whether the read lost anything.
-type RetainedResult struct{ Read repo.AuditRead }
+type RetainedResult struct{ Read audit.Read }
 
 // Retained reads the log once for a reader that names the workspaces itself. It
 // keeps no page and never prunes.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // shellPoll paces a shell check's reads of a running process.
@@ -82,14 +83,14 @@ type ShellFailure = mutation.SelfTestShellFailure
 
 // ShellInput is the read-only foreground command of one check of kind in
 // workspace: a fixed output, a 30 s sleep to cancel, or the Git version.
-func ShellInput(kind ShellKind, workspace string) client.ShellInput {
+func ShellInput(kind ShellKind, workspace string) process.ShellInput {
 	command := "printf 'farol self-test\\n'"
 	if kind == ShellCancel {
 		command = "/bin/sleep 30"
 	} else if kind == ShellGitVersion {
 		command = "git --version"
 	}
-	return client.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
+	return process.ShellInput{WorkspaceID: workspace, RelativeCwd: ".", Command: command, Write: false}
 }
 
 // ShellProcess is the one foreground process of one shell check: Start

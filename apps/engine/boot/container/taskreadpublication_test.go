@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // currentCodexPublication reads both projections of the root's publication in
 // one visit, as Task's peer does.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
+func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
 	return taskPublication(s.published).Current(ctx, hostID, scratch)
 }
 

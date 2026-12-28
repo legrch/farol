@@ -5,11 +5,14 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 // NATIVE TESTS: NOT RUN in the bounded connector writer task. These use the
@@ -17,7 +20,7 @@ import (
 // actual host lifecycle, an MCP client, an installed app or a provider route.
 func connectorInput(f stateFixture) repo.ConnectorLaunch {
 	return repo.ConnectorLaunch{
-		Host:      repo.ConnectorHost{ProfileID: testBinding.ProfileID, BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
+		Host:      connector.Host{ProfileID: testBinding.ProfileID, BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
 		Admission: f.admission, Participant: f.participant, TurnCorrelation: "root-correlation", Approval: f.approval,
 	}
 }

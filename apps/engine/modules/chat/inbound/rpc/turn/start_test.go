@@ -550,7 +550,7 @@ type unansweredStart struct {
 	step string
 }
 
-func (u unansweredStart) Resolve(policy client.ModelPolicy, request client.ModelRequest, profiles []client.BrowserModelProfile, principal string) (*client.ModelSelectionCapture, error) {
+func (u unansweredStart) Resolve(policy domainselection.TaskPolicy, request domainselection.ModelRequest, profiles []domainselection.BrowserProfile, principal string) (*domainselection.Capture, error) {
 	if u.step == "resolve" {
 		return nil, nil
 	}
@@ -778,7 +778,7 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture client.ModelSelectionCapture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture domainselection.Capture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
@@ -878,7 +878,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 // The resolution of a start is of the captured selection, whatever the capture's
 // own resolution says it resolved.
 func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
-	capture := client.ModelSelectionCapture{
+	capture := domainselection.Capture{
 		Selection:  domainselection.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
 		Resolution: domainselection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
 		Required:   domainselection.RequiredControls{Model: true, Mode: true},

@@ -13,7 +13,7 @@ import (
 // CreateConversationAuthorizedCommand is a first turn and the final disclosure
 // guard of its one send.
 type CreateConversationAuthorizedCommand struct {
-	Input         capability.ConversationInput
+	Input         conversation.Input
 	Authorization capability.SendAuthorization
 }
 

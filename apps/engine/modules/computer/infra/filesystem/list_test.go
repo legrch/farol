@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"golang.org/x/sys/unix"
 )
 
@@ -57,7 +58,7 @@ func TestListOmitsDeniedLinksAndUnsupportedTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Both names of the linked file; the denied one is not counted.
-	if !reflect.DeepEqual(out.Entries, []string{"folder/", "visible.md"}) || out.Unshown != (store.Unshown{Links: 1, HardLinks: 2, Special: 1}) {
+	if !reflect.DeepEqual(out.Entries, []string{"folder/", "visible.md"}) || out.Unshown != (folderdomain.Unshown{Links: 1, HardLinks: 2, Special: 1}) {
 		t.Fatalf("bad filtered list %+v", out)
 	}
 }

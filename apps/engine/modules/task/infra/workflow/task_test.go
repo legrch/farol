@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 )
@@ -49,18 +50,18 @@ func TestLifecycleMapsEveryControlState(t *testing.T) {
 func TestRecordMapsReceiptAndRefusesMalformedIdentity(t *testing.T) {
 	receipt := control.Receipt{State: control.Known, Lifecycle: control.Completed, Result: "out", CancelRequested: true, Reference: control.Reference{ThreadID: "thread", TurnID: "turn"}}
 	got, err := record("task-a", "create-a", control.Create, receipt)
-	want := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}, Output: "out", CancelRequested: true}
+	want := wf.Record{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: wf.ReceiptKnown, Outcome: wf.Completed, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}, Output: "out", CancelRequested: true}
 	if err != nil || got != want {
 		t.Fatalf("record = %+v, %v", got, err)
 	}
-	for name, call := range map[string]func() (capability.WorkflowRecord, error){
-		"task":   func() (capability.WorkflowRecord, error) { return record("", "create-a", control.Create, receipt) },
-		"action": func() (capability.WorkflowRecord, error) { return record("task-a", "create-a", "bogus", receipt) },
-		"receipt": func() (capability.WorkflowRecord, error) {
+	for name, call := range map[string]func() (wf.Record, error){
+		"task":   func() (wf.Record, error) { return record("", "create-a", control.Create, receipt) },
+		"action": func() (wf.Record, error) { return record("task-a", "create-a", "bogus", receipt) },
+		"receipt": func() (wf.Record, error) {
 			return record("task-a", "create-a", control.Create, control.Receipt{State: "bogus"})
 		},
 	} {
-		if out, err := call(); !errors.Is(err, wf.ErrWorkflowUnknown) || out != (capability.WorkflowRecord{}) {
+		if out, err := call(); !errors.Is(err, wf.ErrWorkflowUnknown) || out != (wf.Record{}) {
 			t.Fatalf("%s: %+v, %v", name, out, err)
 		}
 	}
@@ -81,7 +82,7 @@ func TestMutationKeepsFailuresAndRefusesForeignIdentity(t *testing.T) {
 		}
 	}
 	ok := &control.MutationResponse{TaskID: "task-a", OperationID: "op-a", Receipt: control.Receipt{State: control.Rejected}}
-	if got, err := mutation(ok, nil, "task-a", "op-a", control.Deliver); err != nil || got.State != capability.WorkflowRefused || got.Action != "deliver" {
+	if got, err := mutation(ok, nil, "task-a", "op-a", control.Deliver); err != nil || got.State != wf.ReceiptRefused || got.Action != "deliver" {
 		t.Fatalf("mutation = %+v, %v", got, err)
 	}
 }

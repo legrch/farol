@@ -51,7 +51,7 @@ func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, er
 }
 
 func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
-	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 }
 
 func (m *memory) Fence()      {}

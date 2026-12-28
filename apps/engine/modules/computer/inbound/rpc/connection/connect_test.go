@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -24,12 +25,12 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t"}`), `{"status":"done","step":"complete",`+shownState+`}`)
 	tunnel := "tunnel"
 	owner.outcome, owner.step = made(), service.KeySaved
-	owner.connect.Recovery = &capability.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
+	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
 			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
 	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
-	owner.connect.Recovery = &capability.KeyRecovery{}
+	owner.connect.Recovery = &connector.KeyRecovery{}
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t"}`),
 		`{"status":"refused","step":"credential-admission",`+shownState+`,"recovery":{"generation":"0","revision":"0"}}`)
 }

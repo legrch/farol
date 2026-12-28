@@ -42,24 +42,24 @@ func Engines(outputs capability.WorkflowOutputs) capability.WorkflowEngines {
 	}
 }
 
-func (e Engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode capability.WorkflowMode) (capability.WorkflowReport, error) {
+func (e Engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode wf.Mode) (wf.Report, error) {
 	out, err := e.service.Tick(ctx, TickCommand{Plan: p, Budget: budget, Mode: mode})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
-func (e Engine) Cancel(ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
+func (e Engine) Cancel(ctx context.Context, p wf.Plan) (wf.Report, error) {
 	out, err := e.service.Cancel(ctx, CancelCommand{Plan: p})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
-func (e Engine) Deliver(ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
+func (e Engine) Deliver(ctx context.Context, p wf.Plan) (wf.Report, error) {
 	out, err := e.service.Deliver(ctx, DeliverCommand{Plan: p})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
@@ -67,18 +67,18 @@ func (e Engine) Deliver(ctx context.Context, p wf.Plan) (capability.WorkflowRepo
 type view struct {
 	outcomes map[string]wf.Outcome
 	outputs  map[string]string
-	records  map[string]capability.WorkflowRecord
+	records  map[string]wf.Record
 }
 
-func validRecord(r capability.WorkflowRecord, taskID, operationID, action string) bool {
+func validRecord(r wf.Record, taskID, operationID, action string) bool {
 	if !r.Found {
-		return r == (capability.WorkflowRecord{})
+		return r == (wf.Record{})
 	}
 	if r.TaskID != taskID || r.OperationID != operationID || r.Action != action ||
-		(r.State != capability.WorkflowKnown && r.State != capability.WorkflowUnknown && r.State != capability.WorkflowRefused) {
+		(r.State != wf.ReceiptKnown && r.State != wf.ReceiptUnknown && r.State != wf.ReceiptRefused) {
 		return false
 	}
-	if r.State != capability.WorkflowKnown {
+	if r.State != wf.ReceiptKnown {
 		return true
 	}
 	codex := wf.ID(r.Reference.ThreadID) && wf.ID(r.Reference.TurnID) && r.Reference.SessionID == "" && r.Reference.InvocationID == ""
@@ -94,12 +94,12 @@ func validRecord(r capability.WorkflowRecord, taskID, operationID, action string
 	}
 	return r.Outcome == wf.Running || r.Outcome == wf.Completed || r.Outcome == wf.Failed || r.Outcome == wf.Cancelled || r.Outcome == wf.NeedsInput
 }
-func (s *Service) outcome(r capability.WorkflowRecord, expectation wf.Output) wf.Outcome {
+func (s *Service) outcome(r wf.Record, expectation wf.Output) wf.Outcome {
 	o := wf.Outcome{State: wf.Unknown, CancelRequested: r.CancelRequested}
-	if r.State == capability.WorkflowUnknown {
+	if r.State == wf.ReceiptUnknown {
 		return o
 	}
-	if r.State == capability.WorkflowRefused {
+	if r.State == wf.ReceiptRefused {
 		o.State = wf.Unavailable
 		return o
 	}
@@ -117,8 +117,8 @@ func (s *Service) outcome(r capability.WorkflowRecord, expectation wf.Output) wf
 	}
 	return o
 }
-func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.WorkflowMode) view {
-	v := view{map[string]wf.Outcome{}, map[string]string{}, map[string]capability.WorkflowRecord{}}
+func (s *Service) read(ctx context.Context, plan wf.Plan, mode wf.Mode) view {
+	v := view{map[string]wf.Outcome{}, map[string]string{}, map[string]wf.Record{}}
 	for _, step := range plan.Steps {
 		r, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
 		if err != nil || !validRecord(r, step.TaskID, step.OperationID, "create") {
@@ -127,14 +127,14 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.Workfl
 		}
 		if !r.Found {
 			state := wf.Waiting
-			if mode == capability.WorkflowReconnect {
+			if mode == wf.Reconnect {
 				state = wf.Unknown
 			}
 			v.outcomes[step.ID] = wf.Outcome{State: state}
 			continue
 		}
 		// Observe only a positively known running dispatch, never an unknown call.
-		if r.State == capability.WorkflowKnown && r.Outcome == wf.Running {
+		if r.State == wf.ReceiptKnown && r.Outcome == wf.Running {
 			observed, err := s.tasks.Observe(ctx, step.TaskID)
 			if err != nil || observed.TaskID != step.TaskID || observed.DispatchID != step.OperationID || observed.Reference != r.Reference {
 				v.outcomes[step.ID] = wf.Outcome{State: wf.Unknown}
@@ -143,7 +143,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.Workfl
 			// Retained original operation, rather than provider ACK, is final evidence.
 			// Task's durable observation updates this operation before a successor runs.
 			latest, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
-			if err != nil || !validRecord(latest, step.TaskID, step.OperationID, "create") || !latest.Found || latest.State != capability.WorkflowKnown || latest.Reference != r.Reference || latest.Outcome != observed.Outcome || latest.Output != observed.Output {
+			if err != nil || !validRecord(latest, step.TaskID, step.OperationID, "create") || !latest.Found || latest.State != wf.ReceiptKnown || latest.Reference != r.Reference || latest.Outcome != observed.Outcome || latest.Output != observed.Output {
 				v.outcomes[step.ID] = wf.Outcome{State: wf.Unknown}
 				continue
 			}
@@ -164,7 +164,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.Workfl
 			o := v.outcomes[step.ID]
 			o.CancelRequested = true
 			v.outcomes[step.ID] = o
-		} else if cancellation.Found && cancellation.State != capability.WorkflowRefused {
+		} else if cancellation.Found && cancellation.State != wf.ReceiptRefused {
 			o := v.outcomes[step.ID]
 			o.CancelRequested = true
 			v.outcomes[step.ID] = o
@@ -172,44 +172,44 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.Workfl
 	}
 	return v
 }
-func (s *Service) report(ctx context.Context, p wf.Plan, v view) capability.WorkflowReport {
-	out := capability.WorkflowReport{WorkflowID: p.ID}
+func (s *Service) report(ctx context.Context, p wf.Plan, v view) wf.Report {
+	out := wf.Report{WorkflowID: p.ID}
 	for _, step := range p.Steps {
 		o := v.outcomes[step.ID]
-		row := capability.WorkflowProgress{StepID: step.ID, TaskID: step.TaskID, OperationID: step.OperationID, State: o.State, Accepted: o.Accepted, CancelRequested: false, Cancellation: capability.WorkflowCancellationPending, Delivery: capability.WorkflowDeliveryPending}
+		row := wf.WorkflowProgress{StepID: step.ID, TaskID: step.TaskID, OperationID: step.OperationID, State: o.State, Accepted: o.Accepted, CancelRequested: false, Cancellation: wf.CancellationPending, Delivery: wf.DeliveryPending}
 		cancel, cancelErr := s.tasks.Read(ctx, step.TaskID, step.CancelOperationID)
 		switch {
 		case cancelErr != nil || !validRecord(cancel, step.TaskID, step.CancelOperationID, "cancel"):
-			row.Cancellation = capability.WorkflowCancellationUnknown
-		case cancel.Found && cancel.State == capability.WorkflowKnown:
+			row.Cancellation = wf.CancellationUnknown
+		case cancel.Found && cancel.State == wf.ReceiptKnown:
 			original, found := v.records[step.ID]
 			if found && cancel.Reference == original.Reference {
-				row.Cancellation = capability.WorkflowCancellationAcknowledged
+				row.Cancellation = wf.CancellationAcknowledged
 				row.CancelRequested = true
 			} else {
-				row.Cancellation = capability.WorkflowCancellationUnknown
+				row.Cancellation = wf.CancellationUnknown
 			}
-		case cancel.Found && cancel.State == capability.WorkflowRefused:
-			row.Cancellation = capability.WorkflowCancellationRefused
+		case cancel.Found && cancel.State == wf.ReceiptRefused:
+			row.Cancellation = wf.CancellationRefused
 		case cancel.Found:
-			row.Cancellation = capability.WorkflowCancellationUnknown
+			row.Cancellation = wf.CancellationUnknown
 		}
 		r, err := s.tasks.Read(ctx, step.TaskID, step.DeliveryOperationID)
 		switch {
 		case err != nil || !validRecord(r, step.TaskID, step.DeliveryOperationID, "deliver"):
-			row.Delivery = capability.WorkflowDeliveryUnknown
-		case r.Found && r.State == capability.WorkflowKnown:
+			row.Delivery = wf.DeliveryUnknown
+		case r.Found && r.State == wf.ReceiptKnown:
 			// A delivery receipt is independent from the child completion receipt.
 			original, found := v.records[step.ID]
 			if found && r.Reference == original.Reference {
-				row.Delivery = capability.WorkflowDeliveryAcknowledged
+				row.Delivery = wf.DeliveryAcknowledged
 			} else {
-				row.Delivery = capability.WorkflowDeliveryUnknown
+				row.Delivery = wf.DeliveryUnknown
 			}
-		case r.Found && r.State == capability.WorkflowRefused:
-			row.Delivery = capability.WorkflowDeliveryRefused
+		case r.Found && r.State == wf.ReceiptRefused:
+			row.Delivery = wf.DeliveryRefused
 		case r.Found:
-			row.Delivery = capability.WorkflowDeliveryUnknown
+			row.Delivery = wf.DeliveryUnknown
 		}
 		out.Steps = append(out.Steps, row)
 	}

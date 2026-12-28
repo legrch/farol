@@ -6,6 +6,7 @@ package conversation
 import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type Mode string
@@ -37,4 +38,47 @@ func (t Target) Valid() bool {
 		return opaque.Valid(t.ConversationID) && opaque.Valid(t.PreviousUserTurnID) && opaque.Valid(t.PreviousReplyID)
 	}
 	return false
+}
+
+// Input is what one turn of a live conversation is admitted with.
+type Input struct {
+	Required   selection.RequiredControls
+	Binding    turn.TurnBinding
+	Selection  selection.Selection
+	Resolution selection.ModelResolution
+	Prompt     string
+}
+
+// Result is the result of an ended turn. Output events and retained content are
+// explicit authorized consumer data, never Activity/default progress or journal
+// fields. No usage/reasoning/token fields exist. Frames are observed/replayed
+// through this SAME Chat executor.
+type Result struct {
+	Binding                                                               turn.TurnBinding
+	ProviderConversationID, ProviderUserTurnID, ProviderReplyID, ResultID string
+	Requested                                                             selection.Selection
+	Observed                                                              selection.Facts
+	Text                                                                  string
+	Phase, Outcome, Code                                                  string
+	Evidence                                                              selection.Evidence
+	Complete, Acknowledged                                                bool
+}
+
+// State is what the owner of a live conversation shows of its current turn.
+type State struct {
+	Binding                turn.TurnBinding
+	ProviderConversationID string
+	Requested              selection.Selection
+	Evidence               selection.Evidence
+	Prepared               bool
+	Phase                  string
+	HasResult              bool
+	// Unsent: the turn ended without its message.
+	Unsent               bool
+	DeliveryAcknowledged bool
+	LifecycleSettled     bool
+	Released             bool
+	// FollowReady observes the latest completed, acknowledged, settled and
+	// released turn. It grants no admission or future Send authority.
+	FollowReady bool
 }

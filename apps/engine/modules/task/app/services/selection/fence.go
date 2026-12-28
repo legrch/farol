@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -43,7 +44,7 @@ func (f *Fence) current(ctx context.Context, lease peer.SelectedLease) error {
 
 // Read asks the sealed reader once, between two checks of the publication and
 // lease. An answer that does not match the seal or itself proves nothing.
-func (f *Fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*client.SelectedThread, error) {
+func (f *Fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*codex.SelectedThread, error) {
 	if err := f.current(ctx, lease); err != nil {
 		return nil, task.ErrUnavailable
 	}

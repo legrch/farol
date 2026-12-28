@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func (f *fake) Reference() (string, error) {
@@ -59,7 +59,7 @@ func TestSettleRecordsWhatTheKeyFileHolds(t *testing.T) {
 		t.Fatal(out.Status, out.Code, f.calls)
 	}
 	f.stored = true
-	f.answers = map[string]capability.RecordStatus{"credential": Unknown}
+	f.answers = map[string]connector.RecordStatus{"credential": Unknown}
 	if out := settled(); out.Status != Unknown {
 		t.Fatal(out.Status, out.Code)
 	}

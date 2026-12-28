@@ -3,8 +3,8 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,7 +22,7 @@ func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.Tas
 	command := service.FinishCommand{ID: in.GetOperationId(), State: operation.State(in.GetState()), Code: in.GetCode(),
 		Deltas: int64(in.GetDeltaCount()), Characters: int64(in.GetObservedCharacters())}
 	if page := in.GetPage(); page != nil {
-		command.Page = &client.Shown{Routed: page.GetRouted(), Address: page.Address}
+		command.Page = &domainconversation.Shown{Routed: page.GetRouted(), Address: page.Address}
 	}
 	answer, err := s.tasks.Finish(ctx, command)
 	if err != nil {

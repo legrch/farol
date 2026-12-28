@@ -29,24 +29,24 @@ type DocumentDependencies struct {
 type Documents struct {
 	DocumentDependencies
 	// served is guarded by Gate.
-	served peer.Served
+	served settings.Served
 }
 
 var _ peer.DocumentAuthority = (*Documents)(nil)
 
 // NewDocuments serves nothing until the first publication.
 func NewDocuments(d DocumentDependencies) *Documents {
-	return &Documents{DocumentDependencies: d, served: peer.Served{Kind: peer.ServedNone}}
+	return &Documents{DocumentDependencies: d, served: settings.Served{Kind: settings.ServedNone}}
 }
 
 // Served is the last acknowledged publication.
-func (d *Documents) Served() peer.Served {
+func (d *Documents) Served() settings.Served {
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	return d.served
 }
 
-func (d *Documents) serve(served peer.Served) {
+func (d *Documents) serve(served settings.Served) {
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	d.served = served
@@ -55,7 +55,7 @@ func (d *Documents) serve(served peer.Served) {
 // Hold stops serving without the protected store: none is shown served, and the
 // root's fence is withdrawn in memory alone.
 func (d *Documents) Hold(ctx context.Context) error {
-	d.serve(peer.Served{Kind: peer.ServedNone})
+	d.serve(settings.Served{Kind: settings.ServedNone})
 	_, err := d.Root.Withdraw(ctx, WithdrawCommand{})
 	return err
 }
@@ -83,7 +83,7 @@ func (d *Documents) Amend(ctx context.Context, saved *document.Object, measured 
 // Withdraw stops serving the current approval under its own operation, once the
 // admission under way has ended or has taken too long.
 func (d *Documents) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
-	d.serve(peer.Served{Kind: peer.ServedNone})
+	d.serve(settings.Served{Kind: settings.ServedNone})
 	operation, err := d.NewID()
 	if err != nil {
 		return nil, err
@@ -125,9 +125,9 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 	if err != nil {
 		return false, err
 	}
-	served := peer.Served{Kind: peer.ServedEmpty, Publication: &out.Publication}
+	served := settings.Served{Kind: settings.ServedEmpty, Publication: &out.Publication}
 	if len(derived.Approval.Workspaces) > 0 {
-		served.Kind = peer.ServedGranted
+		served.Kind = settings.ServedGranted
 	}
 	d.serve(served)
 	return true, nil

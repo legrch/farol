@@ -6,13 +6,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
-	"github.com/legrch/farol/pkg/limit"
-	"github.com/legrch/farol/pkg/trace"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"sync"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/pkg/trace"
+	"golang.org/x/sys/unix"
 )
 
 type fingerprint struct {
@@ -171,17 +173,17 @@ func (p *Publisher) read() ([]byte, error) {
 	}
 	return data, nil
 }
-func result(decision store.SlotBindingDecision, c string) (store.SlotBindingResult, error) {
-	return store.SlotBindingResult{Decision: decision, Code: c}, nil
+func result(decision install.SlotBindingDecision, c string) (install.SlotBindingResult, error) {
+	return install.SlotBindingResult{Decision: decision, Code: c}, nil
 }
 
-func (p *Publisher) Publish(ctx context.Context, data []byte) (store.SlotBindingResult, error) {
+func (p *Publisher) Publish(ctx context.Context, data []byte) (install.SlotBindingResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	refuse := func(c string) (store.SlotBindingResult, error) { return result(store.SlotBindingRefused, c) }
-	unknown := func() (store.SlotBindingResult, error) {
+	refuse := func(c string) (install.SlotBindingResult, error) { return result(install.SlotBindingRefused, c) }
+	unknown := func() (install.SlotBindingResult, error) {
 		p.uncertain = true
-		return result(store.SlotBindingUnknown, "slot_binding_publication_unconfirmed")
+		return result(install.SlotBindingUnknown, "slot_binding_publication_unconfirmed")
 	}
 	if p.uncertain {
 		return unknown()
@@ -211,7 +213,7 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (store.SlotBinding
 		if ctx.Err() != nil {
 			return refuse("slot_binding_cancelled")
 		}
-		return result(store.SlotBindingConfirmed, "SLOT_BINDING_OK")
+		return result(install.SlotBindingConfirmed, "SLOT_BINDING_OK")
 	} else if !errors.Is(err, unix.ENOENT) {
 		return refuse("slot_binding_type")
 	}
@@ -339,5 +341,5 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (store.SlotBinding
 	if p.checkpoint("ack-before") != nil || ctx.Err() != nil {
 		return unknown()
 	}
-	return result(store.SlotBindingConfirmed, "SLOT_BINDING_OK")
+	return result(install.SlotBindingConfirmed, "SLOT_BINDING_OK")
 }

@@ -80,19 +80,19 @@ func (r *Runtime) ready(ctx context.Context, budget wf.Budget) error {
 // Activate explicitly retains the exact immutable plan before one finite round.
 // It never replaces a plan, infers consent from storage, or waits/retries children.
 // A caller chooses only a budget at or below the original Root-selected bound.
-func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (capability.WorkflowReport, error) {
+func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (wf.Report, error) {
 	if err := r.ready(ctx, budget); err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	p, err := r.store.SaveWorkflow(ctx, plan, r.capacity)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
-	report, err := s.Tick(ctx, p.Plan, budget, capability.WorkflowAdmitNew)
+	report, err := s.Tick(ctx, p.Plan, budget, wf.AdmitNew)
 	// A consumed pre-callback reservation can outlive a later parent refusal.
 	// The app's no-callback projection is unavailable; retain the original
 	// persisted uncertainty without manufacturing a Task operation/receipt.
@@ -112,45 +112,45 @@ func (r *Runtime) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) 
 
 // Reconnect reconstructs the ORIGINAL plan for observation only. Neither this
 // read nor retained positive Task state restores live admission after restart.
-func (r *Runtime) Reconnect(ctx context.Context, workflowID string, budget wf.Budget) (capability.WorkflowReport, error) {
+func (r *Runtime) Reconnect(ctx context.Context, workflowID string, budget wf.Budget) (wf.Report, error) {
 	if err := r.ready(ctx, budget); err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
-	return s.Tick(ctx, p.Plan, budget, capability.WorkflowReconnect)
+	return s.Tick(ctx, p.Plan, budget, wf.Reconnect)
 }
-func (r *Runtime) Cancel(ctx context.Context, workflowID string) (capability.WorkflowReport, error) {
+func (r *Runtime) Cancel(ctx context.Context, workflowID string) (wf.Report, error) {
 	if err := r.ready(ctx, wf.Budget{}); err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return s.Cancel(ctx, p.Plan)
 }
-func (r *Runtime) Deliver(ctx context.Context, workflowID string) (capability.WorkflowReport, error) {
+func (r *Runtime) Deliver(ctx context.Context, workflowID string) (wf.Report, error) {
 	if err := r.ready(ctx, wf.Budget{}); err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	p, err := r.store.ReadWorkflow(ctx, workflowID)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	s, err := r.service(*p)
 	if err != nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return s.Deliver(ctx, p.Plan)
 }
@@ -160,7 +160,7 @@ type reservedTasks struct {
 	store *taskrepo.Filesystem
 }
 
-func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (capability.WorkflowRecord, error) {
+func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (wf.Record, error) {
 	out, err := t.Tasks.Read(ctx, taskID, operationID)
 	if err != nil || out.Found {
 		return out, err
@@ -170,14 +170,14 @@ func (t reservedTasks) Read(ctx context.Context, taskID, operationID string) (ca
 		return out, nil
 	}
 	if err != nil {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowUnknown
+		return wf.Record{}, wf.ErrWorkflowUnknown
 	}
 	if reservation == nil || reservation.TaskID != taskID || reservation.OperationID != operationID {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowIdentity
+		return wf.Record{}, wf.ErrWorkflowIdentity
 	}
 	// Original callback was consumed but no Task receipt proves its outcome.
 	// Return uncertainty, never invent a Task operation or another create permit.
-	return capability.WorkflowRecord{}, wf.ErrWorkflowUnknown
+	return wf.Record{}, wf.ErrWorkflowUnknown
 }
 
 type admission struct {

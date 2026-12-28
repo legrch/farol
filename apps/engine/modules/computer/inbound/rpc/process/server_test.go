@@ -9,17 +9,18 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a command and its input.
@@ -27,7 +28,7 @@ const private = "fixture-private-command"
 
 type slotStub struct{}
 
-func (slotStub) Host() repo.ConnectorHost        { return repo.ConnectorHost{} }
+func (slotStub) Host() domain.Host               { return domain.Host{} }
 func (slotStub) Publication() domain.Publication { return domain.Publication{} }
 func (slotStub) Execution() domain.Execution {
 	return domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
@@ -61,7 +62,7 @@ func route(t *testing.T) *routed {
 	}, slotStub{}, func(context.Context, domain.Execution) error {
 		r.checked++
 		return r.fails
-	}, func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	}, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		t.Fatal("a command was prepared")
 		return nil, nil, nil
 	}).Register(server)

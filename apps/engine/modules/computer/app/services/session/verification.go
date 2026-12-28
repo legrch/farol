@@ -133,7 +133,7 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 	if err != nil {
 		return nil, err
 	}
-	observed := capability.ConnectorVerification{Host: slot.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: inspected.CallID, Catalogue: cmd.Catalogue}
+	observed := connector.ConnectorVerification{Host: slot.host, Binding: lease.Binding(), ChallengeDigest: digest, CallID: inspected.CallID, Catalogue: cmd.Catalogue}
 	if !cmd.Catalogue {
 		observed.WorkspaceID = inspected.WorkspaceID
 	}

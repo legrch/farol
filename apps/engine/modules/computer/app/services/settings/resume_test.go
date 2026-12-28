@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -19,7 +18,7 @@ func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {
 	if out.Current(ctx) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
-	if recorded := out.RecordDrained(ctx); recorded.Status != capability.RecordRefused {
+	if recorded := out.RecordDrained(ctx); recorded.Status != connector.RecordRefused {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
@@ -50,12 +49,12 @@ func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {
 	})
 
 	file.refuses = true
-	if recorded := out.RecordDrained(ctx); recorded.Status != capability.RecordRefused || recorded.Code != "SETTINGS_WRITE_FAILED" {
+	if recorded := out.RecordDrained(ctx); recorded.Status != connector.RecordRefused || recorded.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	file.refuses = false
 	recorded := out.RecordDrained(ctx)
-	if recorded.Status != capability.RecordDone {
+	if recorded.Status != connector.RecordDone {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	held := out.Current(ctx)

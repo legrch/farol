@@ -73,9 +73,9 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 	if err != nil {
 		t.Fatal(err)
 	}
-	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: store.PreservedRecoverySelection{
+	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: recovery.PreservedRecoverySelection{
 		OperationID: freshID(t),
-		Current:     store.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Current:     recovery.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
 		Next:        journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: boot.BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
 	}}
 }

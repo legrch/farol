@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // The approval is renewed before the authority of the publication is read.
@@ -57,13 +58,13 @@ func TestSelfTestScratchKeepsTheEngineResult(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	out, err := scratchAnswer(&OwnerResult{Phase: "completed", Publication: "durable"}, cause)
-	if err != cause || *out != (client.SelfTestScratch{Phase: "completed", Publication: "durable"}) {
+	if err != cause || *out != (selftest.Scratch{Phase: "completed", Publication: "durable"}) {
 		t.Fatal(out, err)
 	}
 	directory := state.DirectoryIdentity{Device: "1", Inode: "2"}
 	out, err = scratchAnswer(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "durable",
 		Scratch: state.ScratchBinding{RunID: "run"}, Receipt: &Receipt{Directory: directory}, Failure: &Failure{Code: "CODE"}}, nil)
-	if err != nil || *out != (client.SelfTestScratch{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "durable",
+	if err != nil || *out != (selftest.Scratch{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "durable",
 		Receipt: true, Directory: directory, Scratch: state.ScratchBinding{RunID: "run"}, FailureCode: "CODE"}) {
 		t.Fatal(out, err)
 	}
@@ -75,7 +76,7 @@ func TestSelfTestRemovalKeepsTheEngineResult(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	out, err := removalAnswer(&ScratchCleanupResult{Phase: "outcome_unknown", Publication: "memory_only", Failure: &Failure{Code: "CODE"}}, cause)
-	if err != cause || *out != (client.SelfTestRemoval{Phase: "outcome_unknown", Publication: "memory_only", FailureCode: "CODE"}) {
+	if err != cause || *out != (selftest.Removal{Phase: "outcome_unknown", Publication: "memory_only", FailureCode: "CODE"}) {
 		t.Fatal(out, err)
 	}
 }
@@ -106,7 +107,7 @@ func TestSelfTestOutcomeKeepsEveryConnectorFact(t *testing.T) {
 	}
 	out, err := fileAnswer(&MutateResult{Response: &ConnectorResult{OperationID: "op", RelativePath: "a/check.txt", Phase: "completed", Publication: "durable",
 		Receipt: &Receipt{Operation: "edit", AfterSHA256: "after"}, Failure: &Failure{Code: "CODE"}}}, nil)
-	want := client.SelfTestOutcome{OperationID: "op", Phase: "completed", Publication: "durable", RelativePath: "a/check.txt", Receipt: true, ReceiptKind: "edit", AfterSHA256: "after", FailureCode: "CODE"}
+	want := selftest.Outcome{OperationID: "op", Phase: "completed", Publication: "durable", RelativePath: "a/check.txt", Receipt: true, ReceiptKind: "edit", AfterSHA256: "after", FailureCode: "CODE"}
 	if err != nil || *out != want {
 		t.Fatal(out, err)
 	}

@@ -11,7 +11,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
@@ -31,11 +30,11 @@ func (a nativePublicationApproval) WithCurrent(ctx context.Context, inspect func
 }
 
 type nativePublicationTask struct {
-	binding peer.TaskBinding
+	binding authority.Binding
 	gate    sync.Mutex
 }
 
-func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	a.gate.Lock()
 	defer a.gate.Unlock()
 	b := a.binding
@@ -150,7 +149,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					}
 				} else {
 					p := admit(t, f)
-					binding := peer.TaskBinding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
+					binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
 					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, execution.Ceiling{Participant: *p, Approval: f.approval})
 					if err != nil {
 						t.Fatal(err)

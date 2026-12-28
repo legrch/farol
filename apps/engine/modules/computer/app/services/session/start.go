@@ -218,7 +218,7 @@ func (s *Starts) Last() connector.Session {
 // wait for this one without a limit. Under an original stop nothing is asked
 // unless a session is open. The owner's Stop over an open or a close that ended
 // unknown settles the session instead.
-func (s *Starts) Close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
+func (s *Starts) Close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
 	s.Closes.Lock()
 	defer s.Closes.Unlock()
 	if order.OriginalStopParent != "" {
@@ -227,16 +227,16 @@ func (s *Starts) Close(ctx context.Context, order capability.CloseOrder) (capabi
 		s.State.Unlock()
 		switch {
 		case unknown:
-			return capability.SessionClosure{}, errCloseUnconfirmed
+			return connector.Closure{}, errCloseUnconfirmed
 		case !open:
-			return capability.SessionClosure{}, errStopAbsent
+			return connector.Closure{}, errStopAbsent
 		}
 	} else if order.Ended == connector.EndedByOwner {
 		s.State.Lock()
 		unknown := s.blocked && !s.pending
 		s.State.Unlock()
 		if unknown {
-			return capability.SessionClosure{}, s.settle(ctx, order.ClientGone)
+			return connector.Closure{}, s.settle(ctx, order.ClientGone)
 		}
 	}
 	return s.close(ctx, order)
@@ -258,8 +258,8 @@ func (s *Starts) settle(ctx context.Context, clientGone bool) error {
 }
 
 // close asks the session for one close of what was opened here.
-func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
-	none := capability.SessionClosure{}
+func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
+	none := connector.Closure{}
 	// A close under way needs no mark of its own: closes admits one at a time,
 	// and the session stays current, which refuses an open, until it ends.
 	s.State.Lock()
@@ -281,7 +281,7 @@ func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (capabi
 		return none, err
 	}
 	s.current, s.closure, s.consumed, s.ended = nil, &closed, false, order.Ended
-	return capability.SessionClosure{Closed: true, Binding: closed.Binding, Recovery: closed.Recovery,
+	return connector.Closure{Closed: true, Binding: closed.Binding, Recovery: closed.Recovery,
 		OperationID: operation, Digest: digest}, nil
 }
 

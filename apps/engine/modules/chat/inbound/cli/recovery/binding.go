@@ -7,7 +7,6 @@ import (
 	"io"
 	"reflect"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -18,7 +17,7 @@ import (
 // effect. The four existing optional Identity zeros remain compatible with
 // its codec. This is wire correlation only; the retained canonical
 // inspections still own binding validity, custody and effect eligibility.
-func bindingsMatch(ctx context.Context, raw []byte, selected store.PreservedRecoveryInput) bool {
+func bindingsMatch(ctx context.Context, raw []byte, selected recovery.PreservedRecoveryInput) bool {
 	if ctx == nil || ctx.Err() != nil || len(selected.Mutations) > recovery.PreservedMutations {
 		return false
 	}

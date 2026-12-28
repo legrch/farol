@@ -75,23 +75,23 @@ func lifecycle(state control.Lifecycle) wf.State {
 		return wf.Unknown
 	}
 }
-func record(taskID, operationID string, action control.Action, receipt control.Receipt) (capability.WorkflowRecord, error) {
+func record(taskID, operationID string, action control.Action, receipt control.Receipt) (wf.Record, error) {
 	if !wf.ID(taskID) || !wf.ID(operationID) || (action != control.Create && action != control.Continue && action != control.Resume && action != control.Message && action != control.Cancel && action != control.Deliver) ||
 		(receipt.State != control.Known && receipt.State != control.Uncertain && receipt.State != control.Rejected) {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowUnknown
+		return wf.Record{}, wf.ErrWorkflowUnknown
 	}
-	return capability.WorkflowRecord{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: capability.WorkflowReceiptState(receipt.State), Outcome: lifecycle(receipt.Lifecycle), Reference: capability.WorkflowReference(receipt.Reference), Output: receipt.Result, CancelRequested: receipt.CancelRequested}, nil
+	return wf.Record{Found: true, TaskID: taskID, OperationID: operationID, Action: string(action), State: wf.ReceiptState(receipt.State), Outcome: lifecycle(receipt.Lifecycle), Reference: task.Reference(receipt.Reference), Output: receipt.Result, CancelRequested: receipt.CancelRequested}, nil
 }
-func mutation(out *control.MutationResponse, err error, taskID, operationID string, action control.Action) (capability.WorkflowRecord, error) {
+func mutation(out *control.MutationResponse, err error, taskID, operationID string, action control.Action) (wf.Record, error) {
 	var failure *control.Failure
 	if errors.As(err, &failure) && failure.Code == "TASK_PROJECT_BUSY" {
-		return capability.WorkflowRecord{}, task.ErrBusy
+		return wf.Record{}, task.ErrBusy
 	}
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	if out == nil || out.TaskID != taskID || out.OperationID != operationID {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowIdentity
+		return wf.Record{}, wf.ErrWorkflowIdentity
 	}
 	return record(out.TaskID, out.OperationID, action, out.Receipt)
 }
@@ -101,33 +101,33 @@ func selection(in capability.WorkflowSelection) control.Selection {
 
 // Only a classified successful missing-operation query proves absence. Missing
 // routes, lost ACKs and identity errors never become another launch opportunity.
-func (t *Tasks) Read(ctx context.Context, taskID, operationID string) (capability.WorkflowRecord, error) {
+func (t *Tasks) Read(ctx context.Context, taskID, operationID string) (wf.Record, error) {
 	if err := validContext(ctx); err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	if t == nil || t.routes == nil {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowUnavailable
+		return wf.Record{}, wf.ErrWorkflowUnavailable
 	}
 	if !wf.ID(taskID) || !wf.ID(operationID) {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowInvalid
+		return wf.Record{}, wf.ErrWorkflowInvalid
 	}
 	c, err := t.routes.Original(ctx, taskID, operationID)
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	if c == nil {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowUnavailable
+		return wf.Record{}, wf.ErrWorkflowUnavailable
 	}
 	out, err := c.Operation(ctx, control.OperationRequest{OperationID: operationID})
 	var failure *control.Failure
 	if errors.As(err, &failure) && failure.Code == "TASK_NOT_FOUND" {
-		return capability.WorkflowRecord{}, nil
+		return wf.Record{}, nil
 	}
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	if out == nil || out.TaskID != taskID || out.OperationID != operationID {
-		return capability.WorkflowRecord{}, wf.ErrWorkflowIdentity
+		return wf.Record{}, wf.ErrWorkflowIdentity
 	}
 	return record(out.TaskID, out.OperationID, out.Action, out.Receipt)
 }
@@ -151,10 +151,10 @@ func (t *Tasks) Resolve(ctx context.Context, in capability.WorkflowSelection) (m
 	c := out.Capabilities
 	return map[wf.Capability]bool{wf.CapabilityCreate: c.Create, wf.CapabilityCancel: c.Cancel, wf.CapabilityContinue: c.Continue, wf.CapabilityResume: c.Resume, wf.CapabilityMessage: c.Message}, nil
 }
-func (t *Tasks) Create(ctx context.Context, q capability.WorkflowLaunch) (capability.WorkflowRecord, error) {
+func (t *Tasks) Create(ctx context.Context, q capability.WorkflowLaunch) (wf.Record, error) {
 	c, err := t.selected(ctx, q.TaskID)
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	out, err := c.Create(ctx, control.CreateRequest{OperationID: q.OperationID, TaskID: q.TaskID, Message: q.Message, Selection: selection(q.Selection), Parent: control.Parent(q.Parent)})
 	return mutation(out, err, q.TaskID, q.OperationID, control.Create)
@@ -171,28 +171,28 @@ func (t *Tasks) Observe(ctx context.Context, taskID string) (capability.Workflow
 	if out == nil || out.TaskID != taskID || !wf.ID(out.DispatchID) {
 		return capability.WorkflowResult{}, wf.ErrWorkflowIdentity
 	}
-	return capability.WorkflowResult{TaskID: out.TaskID, DispatchID: out.DispatchID, Reference: capability.WorkflowReference(out.Reference), Outcome: lifecycle(out.Lifecycle), Output: out.Text, Retained: out.Retained}, nil
+	return capability.WorkflowResult{TaskID: out.TaskID, DispatchID: out.DispatchID, Reference: task.Reference(out.Reference), Outcome: lifecycle(out.Lifecycle), Output: out.Text, Retained: out.Retained}, nil
 }
-func (t *Tasks) Cancel(ctx context.Context, q capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (t *Tasks) Cancel(ctx context.Context, q capability.WorkflowTarget) (wf.Record, error) {
 	c, err := t.selected(ctx, q.TaskID)
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	out, err := c.CancelExact(ctx, control.CancelExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, ExpectedDispatchID: q.ExpectedDispatchID, ExpectedReference: control.Reference(q.Reference)})
 	return mutation(out, err, q.TaskID, q.OperationID, control.Cancel)
 }
-func (t *Tasks) Deliver(ctx context.Context, q capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (t *Tasks) Deliver(ctx context.Context, q capability.WorkflowTarget) (wf.Record, error) {
 	c, err := t.selected(ctx, q.TaskID)
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	out, err := c.DeliverExact(ctx, control.DeliverExactRequest{OperationID: q.OperationID, TaskID: q.TaskID, ExpectedDispatchID: q.ExpectedDispatchID, ExpectedReference: control.Reference(q.Reference)})
 	return mutation(out, err, q.TaskID, q.OperationID, control.Deliver)
 }
-func (t *Tasks) Followup(ctx context.Context, q capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
+func (t *Tasks) Followup(ctx context.Context, q wf.Followup) (wf.Record, error) {
 	c, err := t.selected(ctx, q.TaskID)
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	var out *control.MutationResponse
 	action := control.Continue

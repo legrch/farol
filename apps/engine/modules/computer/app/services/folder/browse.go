@@ -67,7 +67,7 @@ type SearchQuery struct{ WorkspaceID, RelativePath, Pattern string }
 // SearchResult is the bounded matches.
 type SearchResult struct {
 	Outcome
-	Matches                    []capability.FolderMatch
+	Matches                    []rules.Match
 	ResultLimited, ScanLimited bool
 }
 

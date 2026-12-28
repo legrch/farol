@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,8 +22,8 @@ type composingRoot struct{ name string }
 // completeRoot is one complete root: its identity and the write owners.
 func completeRoot() Root {
 	return Root{ID: RootOf(&composingRoot{"root"}),
-		Identity: func() repo.PublicationIdentity {
-			return repo.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
 		Authority: func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
@@ -37,8 +38,8 @@ func named(id string) bool { return id != "" }
 func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	identity := func(profile, owner, computer string) func(*Root) {
 		return func(r *Root) {
-			r.Identity = func() repo.PublicationIdentity {
-				return repo.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
+			r.Identity = func() authority.PublicationIdentity {
+				return authority.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
 			}
 		}
 	}
@@ -99,8 +100,8 @@ func TestRootServesOnlyItself(t *testing.T) {
 func TestRootIsReadWhenCalled(t *testing.T) {
 	r := completeRoot()
 	name, clock := "owner", port.Clock(nil)
-	r.Identity = func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+	r.Identity = func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	r.Clock = func() port.Clock { return clock }
 	if id, held := r.Held(); id.OwnerID != "owner" || held != r.Fallback {
@@ -121,9 +122,9 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 // changes between two reads.
 func TestEnginesAreOfOneIdentity(t *testing.T) {
 	r, reads := completeRoot(), 0
-	r.Identity = func() repo.PublicationIdentity {
+	r.Identity = func() authority.PublicationIdentity {
 		reads++
-		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: fmt.Sprint("owner-", reads), ComputerID: "computer"}
+		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: fmt.Sprint("owner-", reads), ComputerID: "computer"}
 	}
 	id, engines := r.Engines()
 	if own, ok := engines.(SelfTest); !ok || own.OwnerID != id.OwnerID || id.OwnerID != "owner-1" {
@@ -134,10 +135,10 @@ func TestEnginesAreOfOneIdentity(t *testing.T) {
 // An owner that lost its root has no engines, identity or clock.
 func TestRootlessOwnerHoldsNothing(t *testing.T) {
 	r := Root{Writes: completeRoot().Writes}
-	if id, engines := r.Engines(); engines != nil || !reflect.DeepEqual(id, repo.PublicationIdentity{}) {
+	if id, engines := r.Engines(); engines != nil || !reflect.DeepEqual(id, authority.PublicationIdentity{}) {
 		t.Fatal(id, engines)
 	}
-	if id, clock := r.Held(); !reflect.DeepEqual(id, repo.PublicationIdentity{}) || clock != nil {
+	if id, clock := r.Held(); !reflect.DeepEqual(id, authority.PublicationIdentity{}) || clock != nil {
 		t.Fatal(id, clock)
 	}
 }

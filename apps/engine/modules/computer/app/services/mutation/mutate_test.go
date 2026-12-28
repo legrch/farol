@@ -94,8 +94,8 @@ type mutationSlot struct {
 	denied error
 }
 
-func (s *mutationSlot) Host() repo.ConnectorHost {
-	return repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
+func (s *mutationSlot) Host() connector.Host {
+	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
 func (s *mutationSlot) Publication() connector.Publication {
 	return connector.Publication{Generation: "7"}

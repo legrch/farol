@@ -3,7 +3,9 @@ package slot
 
 import (
 	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 )
 
 type Service struct{ publisher store.SlotBindingPublisher }
@@ -11,11 +13,11 @@ type Service struct{ publisher store.SlotBindingPublisher }
 func New(publisher store.SlotBindingPublisher) *Service { return &Service{publisher: publisher} }
 
 type PublishCommand struct{ Bytes []byte }
-type PublishResult struct{ Result store.SlotBindingResult }
+type PublishResult struct{ Result install.SlotBindingResult }
 
 func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
 	refused := func(code string) (*PublishResult, error) {
-		return &PublishResult{Result: store.SlotBindingResult{Decision: store.SlotBindingRefused, Code: code}}, nil
+		return &PublishResult{Result: install.SlotBindingResult{Decision: install.SlotBindingRefused, Code: code}}, nil
 	}
 	if len(command.Bytes) < 1 || len(command.Bytes) > 8192 {
 		return refused("slot_binding_invalid")
@@ -28,8 +30,8 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 	}
 	result, err := s.publisher.Publish(ctx, append([]byte(nil), command.Bytes...))
 	// An unclassified port failure can conceal publication. It is never a refusal.
-	if err != nil || (result.Decision != store.SlotBindingConfirmed && result.Decision != store.SlotBindingRefused && result.Decision != store.SlotBindingUnknown) {
-		result = store.SlotBindingResult{Decision: store.SlotBindingUnknown, Code: "slot_binding_publication_unconfirmed"}
+	if err != nil || (result.Decision != install.SlotBindingConfirmed && result.Decision != install.SlotBindingRefused && result.Decision != install.SlotBindingUnknown) {
+		result = install.SlotBindingResult{Decision: install.SlotBindingUnknown, Code: "slot_binding_publication_unconfirmed"}
 	}
 	return &PublishResult{Result: result}, err
 }

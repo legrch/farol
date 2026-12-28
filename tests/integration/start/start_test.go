@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -210,7 +212,7 @@ type records struct {
 	d *desktop
 }
 
-func (r records) record(event, detail string, change func() capability.Recorded) capability.Recorded {
+func (r records) record(event, detail string, change func() connector.Recorded) connector.Recorded {
 	recorded := event
 	if detail != "" {
 		recorded += ":" + detail
@@ -227,23 +229,23 @@ func (r records) record(event, detail string, change func() capability.Recorded)
 	return answer
 }
 
-func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) capability.Recorded {
-	return r.record("stopped", string(stop.Refusal), func() capability.Recorded { return r.Starts.Stopped(ctx, stop, at) })
+func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) connector.Recorded {
+	return r.record("stopped", string(stop.Refusal), func() connector.Recorded { return r.Starts.Stopped(ctx, stop, at) })
 }
-func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) capability.Recorded {
-	return r.record("runtime", string(seen.State), func() capability.Recorded { return r.Starts.Runtime(ctx, seen, at) })
+func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) connector.Recorded {
+	return r.record("runtime", string(seen.State), func() connector.Recorded { return r.Starts.Runtime(ctx, seen, at) })
 }
-func (r records) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) capability.Recorded {
-	return r.record("challenge", "", func() capability.Recorded { return r.Starts.Challenge(ctx, request, at) })
+func (r records) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) connector.Recorded {
+	return r.record("challenge", "", func() connector.Recorded { return r.Starts.Challenge(ctx, request, at) })
 }
-func (r records) CredentialMissing(ctx context.Context) capability.Recorded {
-	return r.record("credential", "", func() capability.Recorded { return r.Starts.CredentialMissing(ctx) })
+func (r records) CredentialMissing(ctx context.Context) connector.Recorded {
+	return r.record("credential", "", func() connector.Recorded { return r.Starts.CredentialMissing(ctx) })
 }
-func (r records) App(ctx context.Context, selection connector.AppSelection) capability.Recorded {
-	return r.record("app", "", func() capability.Recorded { return r.Starts.App(ctx, selection) })
+func (r records) App(ctx context.Context, selection connector.AppSelection) connector.Recorded {
+	return r.record("app", "", func() connector.Recorded { return r.Starts.App(ctx, selection) })
 }
-func (r records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) capability.Recorded {
-	return r.record("client", "", func() capability.Recorded { return r.Starts.Client(ctx, selection, at) })
+func (r records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
+	return r.record("client", "", func() connector.Recorded { return r.Starts.Client(ctx, selection, at) })
 }
 
 // The reservation and the slot.
@@ -282,10 +284,10 @@ func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
 }
 func (d *desktop) ForgetReleasedStop(context.Context) error { return nil }
 
-func (d *desktop) Revision(context.Context) (capability.StartRevision, error) {
-	return capability.StartRevision{Lifetime: "host", Stop: d.stops}, nil
+func (d *desktop) Revision(context.Context) (connector.StartRevision, error) {
+	return connector.StartRevision{Lifetime: "host", Stop: d.stops}, nil
 }
-func (d *desktop) Prepare(_ context.Context, _ string, seen capability.StartRevision) error {
+func (d *desktop) Prepare(_ context.Context, _ string, seen connector.StartRevision) error {
 	how := d.note("prepare", "")
 	if seen.Stop != d.stops {
 		how = "stopped"
@@ -307,13 +309,13 @@ func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return d.note("unconfirmed", "") == "pending", nil
 }
-func (d *desktop) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+func (d *desktop) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	d.stops++
 	revision, _ := d.Revision(ctx)
 	return revision, d.port("begin-stop")
 }
 func (d *desktop) WaitForStop(context.Context) error { return d.port("wait-stop") }
-func (d *desktop) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
+func (d *desktop) ConfirmStop(_ context.Context, seen connector.StartRevision) error {
 	err := d.port("confirm-stop")
 	if seen.Stop != d.stops {
 		return errors.New("SYNTHETIC_NEWER_STOP")
@@ -358,15 +360,15 @@ func (s session) Last() connector.Session {
 	return connector.Session{Binding: binding, Open: open}
 }
 
-func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
+func (s session) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
 	d := s.d
 	how := d.note("close-session", "")
 	if how == "fail" {
-		return capability.SessionClosure{}, errors.New("SYNTHETIC_PORT_FAILURE")
+		return connector.Closure{}, errors.New("SYNTHETIC_PORT_FAILURE")
 	}
-	closure := capability.SessionClosure{}
+	closure := connector.Closure{}
 	if how != "nothing" && d.binding != nil {
-		closure = capability.SessionClosure{Closed: true, Binding: *d.binding, Recovery: "settled"}
+		closure = connector.Closure{Closed: true, Binding: *d.binding, Recovery: "settled"}
 		if how == "crossed" {
 			closure.Binding.BackendGeneration = "other"
 		}
@@ -382,7 +384,7 @@ func (s session) Close(context.Context, capability.CloseOrder) (capability.Sessi
 
 type tunnel struct{ d *desktop }
 
-func (c tunnel) Probe(context.Context, client.TunnelSelection) (*client.TunnelProbed, error) {
+func (c tunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
 	switch how := c.d.note("probe", ""); how {
 	case "":
 	case "then-running":
@@ -390,10 +392,10 @@ func (c tunnel) Probe(context.Context, client.TunnelSelection) (*client.TunnelPr
 	default:
 		return nil, failure.New(failure.Refused, how)
 	}
-	return &client.TunnelProbed{Executable: client.TunnelExecutable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
+	return &tunneldomain.Probed{Executable: tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
 }
 
-func (c tunnel) Verify(context.Context, client.TunnelExecutable) error {
+func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
 	if how := c.d.note("verify", ""); how != "" {
 		return failure.New(failure.Refused, how)
 	}
@@ -455,8 +457,8 @@ func (c tunnel) Stop() error {
 	return err
 }
 
-func (c tunnel) State() client.TunnelState {
-	return client.TunnelState{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
+func (c tunnel) State() tunneldomain.State {
+	return tunneldomain.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
 // The key file, the receipt and the desktop's own facts.
@@ -515,8 +517,8 @@ func compose(t *testing.T, root string, script row) *desktop {
 		Records:     records{owner.Starts{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
 		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
-		Shipped: func() *client.TunnelExecutable {
-			return &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA}
+		Shipped: func() *tunneldomain.Executable {
+			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 	})

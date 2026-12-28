@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -52,7 +53,7 @@ func TestConversationsAdmitPrepareAndFollow(t *testing.T) {
 	if err != nil || result.Text != "pear" {
 		t.Fatal(result, err)
 	}
-	if err := first.WithConversation(ctx, func(capability.ConversationState) error { return errors.New("inspected") }); err == nil || err.Error() != "inspected" {
+	if err := first.WithConversation(ctx, func(domainconversation.State) error { return errors.New("inspected") }); err == nil || err.Error() != "inspected" {
 		t.Fatal(err)
 	}
 	if frames, err := first.Events(ctx, 0); err != nil || len(frames) == 0 {
@@ -95,7 +96,7 @@ func TestARefusedAdmissionReturnsNoConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var none capability.ConversationInput
+	var none domainconversation.Input
 	if live, err := c.Create(ctx, none); live != nil || err == nil {
 		t.Fatal(live, err)
 	}
@@ -264,7 +265,7 @@ func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {
 	_, events := live.Events(ctx, 0)
 	calls := map[string]error{
 		"observe": live.Observe(ctx, 100), "result": result, "events": events,
-		"state": live.WithConversation(ctx, func(capability.ConversationState) error { return nil }),
+		"state": live.WithConversation(ctx, func(domainconversation.State) error { return nil }),
 	}
 	_, frame := live.AcknowledgeFrame(ctx, 1)
 	acks := []error{live.Acknowledge(ctx, "result"), frame}
@@ -287,7 +288,7 @@ func TestAnAbsentConversationRefusesEveryCall(t *testing.T) {
 	_, result := live.Result(ctx)
 	_, events := live.Events(ctx, 0)
 	_, frame := live.AcknowledgeFrame(ctx, 1)
-	for _, err := range []error{live.Send(ctx, 100), live.Observe(ctx, 100), result, events, frame, live.Acknowledge(ctx, "result"), live.WithConversation(ctx, func(capability.ConversationState) error { return nil })} {
+	for _, err := range []error{live.Send(ctx, 100), live.Observe(ctx, 100), result, events, frame, live.Acknowledge(ctx, "result"), live.WithConversation(ctx, func(domainconversation.State) error { return nil })} {
 		classedAs(t, err, Invalid, nil)
 	}
 }

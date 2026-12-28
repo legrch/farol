@@ -10,6 +10,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -94,7 +95,7 @@ func TestClaimRefusesInOrderWithoutConsumingTheSlot(t *testing.T) {
 		want        error
 		change      func(*fixtureSource, *ClaimCommand)
 	}{
-		{"unpublished", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin = clientport.ProfileOrigin{} }},
+		{"unpublished", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin = codex.ProfileOrigin{} }},
 		{"another profile", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.ProfileID = "other" }},
 		{"another backend", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.BackendGeneration = "restarted" }},
 		{"another owner", "", task.ErrIdentity, func(_ *fixtureSource, c *ClaimCommand) { c.Origin.OwnerID = "other" }},
@@ -245,7 +246,7 @@ func TestARefusedReadBesideOtherClientsWasNotAttempted(t *testing.T) {
 
 type fixtureReader struct{}
 
-func (fixtureReader) ReadSelected(context.Context, bool) (*clientport.SelectedThread, error) {
+func (fixtureReader) ReadSelected(context.Context, bool) (*codex.SelectedThread, error) {
 	return nil, nil
 }
 

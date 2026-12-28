@@ -10,6 +10,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // durableStore is a self-test and marker repository in memory.
@@ -476,7 +477,7 @@ func TestReservedRunStopsTheBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, context.Background())
 		x, owner := reserveAt(t, h, 0)
-		done := make(chan Report, 1)
+		done := make(chan selftest.Report, 1)
 		go func() { done <- x.ExecuteReserved(context.Background()) }()
 		<-owner.entered
 		time.Sleep(time.Minute)
@@ -502,7 +503,7 @@ func TestExecuteReservedRunsOnceWhileRunning(t *testing.T) {
 		if !x.ReserveForStart(context.Background()) {
 			t.Fatal("reservation refused")
 		}
-		done := make(chan Report, 1)
+		done := make(chan selftest.Report, 1)
 		go func() { done <- x.ExecuteReserved(context.Background()) }()
 		<-owner.entered
 		if out := x.ExecuteReserved(context.Background()); out.Status != "unknown" || len(out.Steps) != 0 {

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -41,9 +42,9 @@ func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error
 	return lifecycle.Invalid
 }
 
-func chatAccountAuthorizationInput() capability.ConversationInput {
+func chatAccountAuthorizationInput() domainconversation.Input {
 	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "controlled-model", Effort: "low", Mode: "standard"}
-	return capability.ConversationInput{
+	return domainconversation.Input{
 		Binding:   turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1},
 		Required:  selection.RequiredControls{Model: true, Effort: true, Mode: true},
 		Selection: chosen, Prompt: "Controlled useful conversation",
@@ -77,7 +78,7 @@ func chatAccountAuthorizationApproval(t *testing.T, scope client.AccountScope) (
 	return &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input capability.ConversationInput) capability.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input domainconversation.Input) capability.SendAuthorization {
 	t.Helper()
 	a, err := guard(unmodelled{consent.New(model.Browser{})}, approved{account: *account, model: "captured"}, input.Binding, input.Selection.AccountID)
 	if err != nil || a == nil {
@@ -86,7 +87,7 @@ func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccou
 	return a
 }
 
-func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input capability.ConversationInput, a capability.SendAuthorization) *lifecycle.Conversation {
+func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input domainconversation.Input, a capability.SendAuthorization) *lifecycle.Conversation {
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.

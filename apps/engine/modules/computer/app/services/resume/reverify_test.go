@@ -12,7 +12,7 @@ import (
 )
 
 func denies(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_DENIED"}
+	return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_DENIED"}
 }
 
 func TestAMarkIsSettledAtLaunchAndTheConnectionComesBack(t *testing.T) {
@@ -170,7 +170,7 @@ func TestAnotherDirectoryAtThePathIsNotChecked(t *testing.T) {
 func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
 	}
 	if got := w.launch(); got != Waiting {
 		t.Fatal(got)
@@ -232,11 +232,11 @@ func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {
 
 func TestAWithdrawalThatWasNotSavedIsOwed(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.inode, w.withdraw = "99", capability.RecordRefused
+	w.inode, w.withdraw = "99", connector.RecordRefused
 	if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
 		t.Fatal(got, w.view())
 	}
-	w.set(func() { w.withdraw = capability.RecordDone })
+	w.set(func() { w.withdraw = connector.RecordDone })
 	w.fire()
 	if w.view() != connector.FailedFolder {
 		t.Fatal(w.view())
@@ -253,14 +253,14 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 		"of a check the file does not settle": {func(w *world) {
 			w.unreadable = true
 			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-				return capability.ResumeAnswer{Status: capability.RecordUnknown}
+				return capability.ResumeAnswer{Status: connector.RecordUnknown}
 			}
 		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread changed"},
-		"of the drained record": {func(w *world) { w.recorded = capability.RecordUnknown },
+		"of the drained record": {func(w *world) { w.recorded = connector.RecordUnknown },
 			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
-		"of the record before a withdrawal": {func(w *world) { w.inode, w.recorded = "99", capability.RecordUnknown },
+		"of the record before a withdrawal": {func(w *world) { w.inode, w.recorded = "99", connector.RecordUnknown },
 			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
-		"of a withdrawal": {func(w *world) { w.inode, w.withdraw = "99", capability.RecordUnknown },
+		"of a withdrawal": {func(w *world) { w.inode, w.withdraw = "99", connector.RecordUnknown },
 			"measure hold:authority hold:slot stop record release:slot release:authority withdraw:other changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 			w.expect("")
 			// The owner's own check ends the mark, and the connector Farol
 			// stopped comes back.
-			w.set(func() { w.recorded = capability.RecordDone })
+			w.set(func() { w.recorded = connector.RecordDone })
 			w.write(func(d *document.Object) *document.Object { return checked(d, "written") })
 			w.answered()
 			if events := w.events(); !strings.HasSuffix(events, "start") {
@@ -287,7 +287,7 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 
 // unanswered is a check whose answer did not come: nothing says what became of it.
 func unanswered(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "WORKSPACE_READ_FAILED"}
+	return capability.ResumeAnswer{Status: connector.RecordUnknown, Code: "WORKSPACE_READ_FAILED"}
 }
 
 // A check whose answer was lost had been written: reading the file again shows
@@ -346,7 +346,7 @@ func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
 
 // failed is a check that reached its end and did not pass.
 func failed(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: capability.RecordDone, Code: "WORKSPACE_VERIFICATION_FAILED"}
+	return capability.ResumeAnswer{Status: connector.RecordDone, Code: "WORKSPACE_VERIFICATION_FAILED"}
 }
 
 // A check that did not end judged nothing. Farol makes it a second time by

@@ -2,7 +2,7 @@ package session
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -23,7 +23,7 @@ var _ SlotHandle = (*Slot[struct{}])(nil)
 
 // IdentityOf is the connector identity of the root's publication identity and
 // the build, both read when called.
-func IdentityOf(buildID func() string, identity func() repo.PublicationIdentity) func() client.ConnectorIdentity {
+func IdentityOf(buildID func() string, identity func() authority.PublicationIdentity) func() client.ConnectorIdentity {
 	return func() client.ConnectorIdentity {
 		root := identity()
 		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,

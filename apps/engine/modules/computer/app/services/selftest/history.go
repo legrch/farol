@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Disclosure runs fn under the current read lease of the mutation of an
@@ -64,7 +65,7 @@ type ListMarkersQuery struct {
 
 // ListMarkersResult is the workspace's markers, in repository order.
 type ListMarkersResult struct {
-	Entries []repo.SelfTestMarkerHistoryEntry
+	Entries []selftest.MarkerHistoryEntry
 }
 
 // ListMarkers is observation only. Marker history is scoped and rechecked
@@ -99,7 +100,7 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 	if err != nil {
 		return nil, err
 	}
-	out := make([]repo.SelfTestMarkerHistoryEntry, 0)
+	out := make([]selftest.MarkerHistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {
@@ -135,7 +136,7 @@ type ListHistoryQuery struct {
 }
 
 // ListHistoryResult is the workspace's self-tests, in repository order.
-type ListHistoryResult struct{ Entries []repo.SelfTestHistoryEntry }
+type ListHistoryResult struct{ Entries []selftest.HistoryEntry }
 
 // ListHistory discovers original identities without renewing them. Every
 // returned item is qualified against the current workspace read lease; a
@@ -169,7 +170,7 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 	if err != nil {
 		return nil, err
 	}
-	out := make([]repo.SelfTestHistoryEntry, 0)
+	out := make([]selftest.HistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {
@@ -205,14 +206,14 @@ type ObserveParentQuery struct {
 }
 
 // ObserveParentResult is the parent's report: unknown unless disclosed.
-type ObserveParentResult struct{ Report Report }
+type ObserveParentResult struct{ Report selftest.Report }
 
 // ObserveParent reads only the original parent. It cannot create, restore,
 // resume or repeat a child; missing and Prepared are unknown. The current
 // read lease is checked before and after repository IO. The result carries
 // the unknown report beside an error.
 func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*ObserveParentResult, error) {
-	unknown := &ObserveParentResult{Report: Report{Status: "unknown"}}
+	unknown := &ObserveParentResult{Report: selftest.Report{Status: "unknown"}}
 	a, binding := q.Access, q.Binding
 	if !a.ready() {
 		return unknown, ErrUnavailable
@@ -238,7 +239,7 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 	if err != nil {
 		return unknown, err
 	}
-	var disclosed Report
+	var disclosed selftest.Report
 	err = guard(ctx, child, binding.WorkspaceID, path, func() error {
 		if record == nil {
 			disclosed = unknown.Report
@@ -247,7 +248,7 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 		if record.Binding() != binding {
 			return a.Unavailable()
 		}
-		disclosed = ReportOf(record)
+		disclosed = selftest.ReportOf(record)
 		return nil
 	})
 	if err != nil {

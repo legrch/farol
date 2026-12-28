@@ -3,7 +3,8 @@ package tunnel
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -19,7 +20,7 @@ type CheckResult struct {
 	State    Snapshot
 	Ready    bool
 	Verdict  connector.Verdict
-	Polling  *client.TunnelPolling
+	Polling  *tunnel.Polling
 }
 
 // Check is one health check the owner asked for. The connection's owner says

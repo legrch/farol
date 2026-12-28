@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -19,7 +19,7 @@ func (c *accountSendClock) NowMillis() uint64 { return c.now }
 
 // Trusted setup simulates an explicit owner approval. Normal main/UI does not
 // yet capture it; all storage, browser and provider effects are injected here.
-func attachAccountForTest(t *testing.T, computer *ComputerIngress, a computerpeer.IntentReceipt, wrongScope bool) (*conversation.Account, *accountSendClock) {
+func attachAccountForTest(t *testing.T, computer *ComputerIngress, a intent.Receipt, wrongScope bool) (*conversation.Account, *accountSendClock) {
 	t.Helper()
 	ctx := context.Background()
 	captured, err := computer.capturedRead(a)

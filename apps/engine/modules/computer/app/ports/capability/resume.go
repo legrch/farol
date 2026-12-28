@@ -3,6 +3,8 @@ package capability
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -23,20 +25,20 @@ type ResumeRecords interface {
 	Owed(context.Context) bool
 	// RecordDrained publishes a confirmed stop Farol made itself: the runtime
 	// stays saved, unreachable and owed back.
-	RecordDrained(context.Context) Recorded
+	RecordDrained(context.Context) connector.Recorded
 }
 
 // ResumeChecks records what became of one folder's check. The resume only
 // withdraws one.
 type ResumeChecks interface {
-	Check(context.Context, settings.CheckCommand) Recorded
+	Check(context.Context, settings.CheckCommand) connector.Recorded
 }
 
 // ResumeAnswer is what became of one command the resume sent to another owner.
 // A refused one provably did nothing; a code beside RecordDone says the command
 // was recorded and still did not succeed.
 type ResumeAnswer struct {
-	Status RecordStatus
+	Status connector.RecordStatus
 	Code   string
 	// Unread: a folder check did not read its folder in time and judged nothing.
 	Unread bool

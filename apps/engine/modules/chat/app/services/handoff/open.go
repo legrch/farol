@@ -11,7 +11,7 @@ import (
 // OpenCommand selects how the journal of one backend opens. Binding is that
 // backend's own, and the drain witness is the trusted host's.
 type OpenCommand struct {
-	Mode                       repo.StoreMode
+	Mode                       handoff.StoreMode
 	Binding                    handoff.Binding
 	PreviousHostDrainConfirmed bool
 	NewAttempt                 func() (string, error)
@@ -33,7 +33,7 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 		return nil, err
 	}
 	switch cmd.Mode {
-	case repo.StoreCreate:
+	case handoff.StoreCreate:
 		if head == nil || head.Record != nil {
 			return nil, Refused
 		}
@@ -41,13 +41,13 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 			return nil, err
 		}
 		return &OpenResult{}, nil
-	case repo.StoreOpen:
+	case handoff.StoreOpen:
 		return s.succeed(ctx, head, cmd)
 	}
 	return nil, Refused
 }
 
-func (s *Service) succeed(ctx context.Context, head *repo.HandoffHead, cmd OpenCommand) (*OpenResult, error) {
+func (s *Service) succeed(ctx context.Context, head *handoff.Head, cmd OpenCommand) (*OpenResult, error) {
 	if !cmd.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, Refused
 	}

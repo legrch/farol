@@ -7,13 +7,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var capture = peer.IntentCapture{Selection: peer.IntentSelection{Provider: "farol", AccountID: "principal"}, Resolution: peer.IntentResolution{ConfigSHA256: "digest"}, Required: peer.IntentControls{Model: true}}
+var capture = intent.Capture{Selection: intent.Selection{Provider: "farol", AccountID: "principal"}, Resolution: intent.Resolution{ConfigSHA256: "digest"}, Required: intent.Controls{Model: true}}
 
 type catalogueFake struct{ w *world }
 
-func (c catalogueFake) Resolve(_ peer.IntentRequest, account string) (*peer.IntentCapture, error) {
+func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Capture, error) {
 	if err := c.w.at("resolve-" + account); err != nil {
 		return nil, err
 	}
@@ -21,14 +22,14 @@ func (c catalogueFake) Resolve(_ peer.IntentRequest, account string) (*peer.Inte
 	return &out, nil
 }
 
-func resolveCommand(w *world, r peer.IntentReceipt) intentsvc.ResolveCommand {
+func resolveCommand(w *world, r intent.Receipt) intentsvc.ResolveCommand {
 	return intentsvc.ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1},
 		Catalogue: func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
-		Valid:     func(peer.IntentCapture) bool { return w.at("valid") == nil }}
+		Valid:     func(intent.Capture) bool { return w.at("valid") == nil }}
 }
 
 // resolvedWorld is an approved preview with a resolved selection.
-func resolvedWorld(t *testing.T) (*world, peer.IntentReceipt, string) {
+func resolvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 	t.Helper()
 	w, receipt, approval := approvedWorld(t)
 	if _, err := w.service.Resolve(context.Background(), resolveCommand(w, receipt)); err != nil {

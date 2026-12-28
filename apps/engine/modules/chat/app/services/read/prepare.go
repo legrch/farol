@@ -25,7 +25,7 @@ type PrepareCommand struct {
 	OperationID, ID, Shown string
 	SessionID, TurnID      string
 	Workspace, Label, Path string
-	Publication            peer.ReadPublication
+	Publication            rules.Publication
 	Digest                 string
 	Facts                  task.Facts
 }

@@ -47,34 +47,34 @@ func (p *TaskProfile) captureWorkflow(ctx context.Context, in profile.CaptureCom
 	return &WorkflowProfile{w}, nil
 }
 
-func (w *WorkflowProfile) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (capability.WorkflowReport, error) {
+func (w *WorkflowProfile) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (wf.Report, error) {
 	out, err := w.Workflow.Activate(ctx, profile.ActivateCommand{Plan: plan, Budget: budget})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func (w *WorkflowProfile) Reconnect(ctx context.Context, id string, budget wf.Budget) (capability.WorkflowReport, error) {
+func (w *WorkflowProfile) Reconnect(ctx context.Context, id string, budget wf.Budget) (wf.Report, error) {
 	out, err := w.Workflow.Reconnect(ctx, profile.ReconnectCommand{WorkflowID: id, Budget: budget})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func (w *WorkflowProfile) Cancel(ctx context.Context, id string) (capability.WorkflowReport, error) {
+func (w *WorkflowProfile) Cancel(ctx context.Context, id string) (wf.Report, error) {
 	out, err := w.Workflow.Cancel(ctx, profile.CancelCommand{WorkflowID: id})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func (w *WorkflowProfile) Deliver(ctx context.Context, id string) (capability.WorkflowReport, error) {
+func (w *WorkflowProfile) Deliver(ctx context.Context, id string) (wf.Report, error) {
 	out, err := w.Workflow.Deliver(ctx, profile.DeliverCommand{WorkflowID: id})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
@@ -218,7 +218,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 		t.Fatal(report, err)
 	}
 	report, err = f.workflow.Deliver(ctx, "workflow")
-	if err != nil || report.Steps[0].Delivery != capability.WorkflowDeliveryAcknowledged || f.delivery.calls.Load() != 1 {
+	if err != nil || report.Steps[0].Delivery != wf.DeliveryAcknowledged || f.delivery.calls.Load() != 1 {
 		t.Fatal(report, err)
 	}
 	if _, err = f.workflow.Deliver(ctx, "workflow"); err != nil || f.delivery.calls.Load() != 1 {
@@ -506,7 +506,7 @@ func TestWorkflowProfileUnsupportedCancellationCannotReleaseRunningCapacity(t *t
 		t.Fatal(err)
 	}
 	report, err := f.workflow.Cancel(ctx, "workflow")
-	if err != nil || report.Steps[0].State != wf.Running || report.Steps[0].Cancellation == capability.WorkflowCancellationAcknowledged {
+	if err != nil || report.Steps[0].State != wf.Running || report.Steps[0].Cancellation == wf.CancellationAcknowledged {
 		t.Fatal("unsupported cancel qualified or made original Task terminal", report, err)
 	}
 	if op, err := f.store.Lookup(ctx, "workflow-cancel"); err != nil || op != nil {
@@ -630,7 +630,7 @@ func TestWorkflowProfileWithdrawalWinsAroundEveryRound(t *testing.T) {
 						}
 					}
 				}
-				var report capability.WorkflowReport
+				var report wf.Report
 				var err error
 				switch operation {
 				case "activate":

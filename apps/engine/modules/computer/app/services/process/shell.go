@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // The connector process operations: Start, Read, Cancel, Audit and Drain of
@@ -244,7 +245,7 @@ func SelectShell(selectLaunch capability.ShellSelection, refusal func(error) err
 	if selectLaunch == nil {
 		return nil
 	}
-	return func(ctx context.Context, lease capability.Execution, in client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := selectLaunch(ctx, lease, in)
 		return prepared, workspace, refusal(err)
 	}

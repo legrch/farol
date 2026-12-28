@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // SelfTestAttachment is one connector slot with the three facts about its
@@ -57,10 +57,10 @@ type SelfTestParent interface {
 // removal of the empty scratch or of the scratch with its one file. An answer can
 // stand beside an error.
 type SelfTestEngine interface {
-	Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*client.SelfTestScratch, error)
-	Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error)
-	Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error)
-	RemoveFile(ctx context.Context, workspace string, inventory mutation.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*client.SelfTestRemoval, error)
+	Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*selftest.Scratch, error)
+	Observe(ctx context.Context, workspace, path string) (*selftest.Scratch, error)
+	Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*selftest.Removal, error)
+	RemoveFile(ctx context.Context, workspace string, inventory mutation.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*selftest.Removal, error)
 }
 
 // SelfTestEngines builds the owner engine of a generation over a workspace.
@@ -74,7 +74,7 @@ type SelfTestScratches interface {
 	Authorize(ctx context.Context, operation string, publication connector.Publication) (SelfTestEngines, error)
 	// Observe reads the stored record of operation alone, for one no engine of
 	// this runtime created.
-	Observe(ctx context.Context, operation string, generation uint64, workspace, path string) (*client.SelfTestScratch, error)
+	Observe(ctx context.Context, operation string, generation uint64, workspace, path string) (*selftest.Scratch, error)
 }
 
 // SelfTestFiles is the owner of the mutations as the self-test asks it for the
@@ -82,9 +82,9 @@ type SelfTestScratches interface {
 // them.
 type SelfTestFiles interface {
 	// Mutate makes one mutation under operation and call as run's own check.
-	Mutate(ctx context.Context, operation, call string, request client.SelfTestFileInput, run SelfTestRun) (*client.SelfTestOutcome, error)
+	Mutate(ctx context.Context, operation, call string, request client.SelfTestFileInput, run SelfTestRun) (*selftest.Outcome, error)
 	// Observe reads operation's durable outcome for path.
-	Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error)
+	Observe(ctx context.Context, operation, workspace, path string) (*selftest.Outcome, error)
 	// Disclosure admits one read lease on the slot.
 	Disclosure(context.Context) (CurrentMutationObservation, error)
 }
@@ -122,7 +122,7 @@ type SelfTestChecks interface {
 // and the capability the check needs.
 type SelfTestCall struct {
 	Workspace  store.Workspace
-	Binding    peer.TaskBinding
+	Binding    authority.Binding
 	Generation uint64
 	Capability authority.Capability
 	Input      client.SelfTestCheckInput

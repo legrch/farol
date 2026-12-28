@@ -16,15 +16,15 @@ var errSelectionUnconfirmed = errors.New("read_intent_selection_unconfirmed")
 // account grant or a provider observation.
 type ResolveCommand struct {
 	OperationID string
-	Receipt     peer.IntentReceipt
+	Receipt     intentdomain.Receipt
 	Digest      [32]byte
-	Request     peer.IntentRequest
+	Request     intentdomain.Request
 	Catalogue   func() (peer.IntentCatalogue, error)
-	Valid       func(peer.IntentCapture) bool
+	Valid       func(intentdomain.Capture) bool
 }
 
 // ResolveResult is the preview's one resolved selection.
-type ResolveResult struct{ Capture peer.IntentCapture }
+type ResolveResult struct{ Capture intentdomain.Capture }
 
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.

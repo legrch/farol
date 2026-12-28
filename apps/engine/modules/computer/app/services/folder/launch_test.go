@@ -5,7 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -17,7 +18,7 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 	w.linked["/farol-folders/c"] = true
 	facts := Facts{Closed: true}
 	launches := Launches{Folders: s, Facts: func() Facts { return facts }}
-	for _, want := range []capability.LaunchWithdrawal{
+	for _, want := range []connector.LaunchWithdrawal{
 		{Status: Refused, Code: rules.CodeAuthority, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2},
 		{Status: Done, Settled: true, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2, Withdrawn: true},
 	} {

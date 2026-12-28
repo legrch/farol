@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -124,9 +126,9 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	refused(changed(func(c *client.TunnelConfiguration) { c.MCP.Program = "farol" }), errMCPCommand)
 
 	for doctor, want := range map[*client.TunnelDoctor]error{
-		{Executable: h.start.Executable, Check: closed}:                                                                 errWithdrawn,
-		{Executable: client.TunnelExecutable{Path: "client"}}:                                                           errExecutableInvalid,
-		{Executable: client.TunnelExecutable{Path: h.start.Executable.Path, SHA256: valid.Executable.SHA256[1:] + "0"}}: errSelectionStale,
+		{Executable: h.start.Executable, Check: closed}:                                                           errWithdrawn,
+		{Executable: tunnel.Executable{Path: "client"}}:                                                           errExecutableInvalid,
+		{Executable: tunnel.Executable{Path: h.start.Executable.Path, SHA256: valid.Executable.SHA256[1:] + "0"}}: errSelectionStale,
 	} {
 		if err := h.supervisor.Doctor(ctx, *doctor); !errors.Is(err, want) {
 			t.Errorf("doctor %v: %v", want, err)

@@ -4,10 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // CheckRecords is the settings document's owner as a connection check asks it.
@@ -39,10 +38,10 @@ type CheckClaims interface {
 // its recorded proof, and the current proof.
 type VerificationOwner interface {
 	CheckVerificationChallenge(context.Context, [32]byte) error
-	CurrentVerification(context.Context) (*ConnectorVerification, error)
+	CurrentVerification(context.Context) (*connector.ConnectorVerification, error)
 	BeginVerification(ctx context.Context, digest [32]byte, workspaceID, callID string) error
 	BeginCatalogueVerification(ctx context.Context, digest [32]byte, callID string) error
-	RecordVerification(context.Context, [32]byte, ConnectorVerification) error
+	RecordVerification(context.Context, [32]byte, connector.ConnectorVerification) error
 }
 
 // VerificationLease is the one execution lease that encloses a
@@ -63,13 +62,6 @@ type VerificationInspection struct {
 	Catalogue   bool
 }
 
-// VerificationInspected is what the inspection answered for exactly that
-// request.
-type VerificationInspected struct {
-	WorkspaceID string
-	CallID      string
-}
-
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
 // verification and connection check need. VerificationOwner returns nil,
 // never a typed nil, when the attachment has no owner. AdmitVerification
@@ -82,7 +74,7 @@ type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
 	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
-	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
+	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*folder.VerificationInspected, error)
 }
 
 // ConnectorDigester owns the bytes of the connector's evidence. Each digest is
@@ -92,7 +84,7 @@ type ConnectorVerifier[A any] interface {
 type ConnectorDigester interface {
 	ReceiptDigest(connector.VerificationReceipt) (string, error)
 	CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error)
-	ProofDigest(ConnectorVerification) (string, error)
+	ProofDigest(connector.ConnectorVerification) (string, error)
 }
 
 // CloseDigester owns the bytes of a close's receipt. An original Stop's journal
@@ -110,21 +102,6 @@ type ConnectionCheckNative interface {
 	RecordOriginalStatusSend(context.Context, string, connector.Scope) error
 	ConfirmOriginalConnectionCheck(context.Context, string, connector.Scope) (string, error)
 	RetireOriginalConnectionCheck(context.Context, string, connector.Scope) error
-}
-
-// ConnectorVerification is one content-free observation from this exact live
-// owner. Root records it only after List, or an explicitly empty Catalogue,
-// succeeds and its final disclosure guard passes. Catalogue proves no file access.
-// It contains no entries or restored proof.
-type ConnectorVerification struct {
-	Host            repo.ConnectorHost
-	Binding         peer.TaskBinding
-	ChallengeDigest [32]byte
-	WorkspaceID     string
-	CallID          string
-	EntryCount      uint32
-	Truncated       bool
-	Catalogue       bool
 }
 
 // CheckSlot is the connector's slot as a check or a verification claims it for

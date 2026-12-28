@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -246,7 +248,7 @@ func connected(t *testing.T, part string, facts client.HostFacts) (client.Engine
 }
 
 func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
-	facts := client.HostFacts{Home: "/home", Tunnel: &client.TunnelExecutable{Path: "/client", SHA256: strings.Repeat("a", 64)}}
+	facts := client.HostFacts{Home: "/home", Tunnel: &tunnel.Executable{Path: "/client", SHA256: strings.Repeat("a", 64)}}
 	engine, said := connected(t, "serving", facts)
 	ctx := within(t)
 	if err := engine.Connect(ctx); err != nil {

@@ -6,7 +6,6 @@ import (
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // The owners around the life of the connection, as the owner's commands and the
@@ -29,7 +28,7 @@ type ConnectionEvidence struct {
 // ConnectionAnswer is what became of one start or stop. A refused one provably
 // did nothing.
 type ConnectionAnswer struct {
-	Status RecordStatus
+	Status connector.RecordStatus
 	Code   string
 	// RetryAt is set where a start was refused for the number made lately: when
 	// one is admitted again.
@@ -49,22 +48,6 @@ type ConnectionAnswer struct {
 type ConnectionStopped struct {
 	ConnectionAnswer
 	Left bool
-}
-
-// ConnectionState is the connector process as this process holds it.
-type ConnectionState struct {
-	Running, Unresolved, Starting bool
-	// Recovering: what starts is the recovery of a lost connector.
-	Recovering bool
-	// Runtime names the running tunnel, empty where none runs.
-	Runtime string
-	// Session is that of the running or starting connector, or the last one of
-	// this run.
-	Session connector.Session
-	// KeepsStopping: the lost connector is no longer started again by itself.
-	KeepsStopping bool
-	// Restarts are the starts of a lost connector that count against its limit.
-	Restarts connector.Restarts
 }
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
@@ -111,7 +94,7 @@ type ConnectionStart struct{ Repair, Held, Change bool }
 // supervision.
 type ConnectionStarts interface {
 	// State answers from memory.
-	State() ConnectionState
+	State() connector.Process
 	// Start runs one start or repair to its recorded end. Ending ctx withdraws it.
 	Start(ctx context.Context, asked ConnectionStart) ConnectionAnswer
 	// Stop withdraws what is under way and halts the connector. The end of ctx
@@ -130,28 +113,12 @@ type ConnectionStarts interface {
 	Signal(context.Context, ConnectionEvent)
 }
 
-// LaunchWithdrawal is what became of the approved folders at a launch. Status and
-// Code are the withdrawal's own.
-type LaunchWithdrawal struct {
-	Status RecordStatus
-	Code   string
-	// Settled says no vanished folder kept its evidence: a connector may start.
-	Settled bool
-	// Drifts are the folders that no longer compare with their saved pair, in
-	// their saved order.
-	Drifts []folder.Drift
-	// Vanished counts the folders found gone and Withdrawn says they lost their
-	// evidence.
-	Vanished  int
-	Withdrawn bool
-}
-
 // LaunchFolders is the owner of the approved folders as a launch asks it.
 type LaunchFolders interface {
 	// Withdraw withdraws the evidence of the approved folders that are gone, under
 	// the reservation of the authority, which it takes and gives back itself. It
 	// is asked once, and only a settled answer allows a start.
-	Withdraw(context.Context) LaunchWithdrawal
+	Withdraw(context.Context) connector.LaunchWithdrawal
 }
 
 // ConnectionLaunch is what the resume needs to know about the run that is
@@ -189,7 +156,7 @@ type ConnectionResume interface {
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error
-	Stopped(StopRecord)
+	Stopped(connector.StopRecord)
 	Suspend()
 	Wake()
 	// View is what the window says about an unknown file mark, and whether Farol
@@ -198,37 +165,19 @@ type ConnectionResume interface {
 	Close(context.Context) error
 }
 
-// StopRecord says whether the settings took the owner's Stop. The zero value
-// says that the Stop was not the owner's.
-type StopRecord uint8
-
-const (
-	StopSaved StopRecord = iota + 1
-	// StopUnsaved: the settings may still name a connection to give back.
-	StopUnsaved
-	// StopRefused: nothing was stopped or saved, but he asked.
-	StopRefused
-)
-
-// KeyRecovery names a key change that can still be settled.
-type KeyRecovery struct {
-	Generation, Revision uint64
-	TunnelID             *string
-}
-
 // KeyChange is one change of the tunnel and, with a Key, of the saved key, as
 // part of saving and connecting.
 type KeyChange struct {
 	TunnelID string
 	Key      *connector.Secret
-	Recovery *KeyRecovery
+	Recovery *connector.KeyRecovery
 }
 
 // KeyAnswer is what became of it, with what can still be settled.
 type KeyAnswer struct {
-	Status   RecordStatus
+	Status   connector.RecordStatus
 	Code     string
-	Recovery *KeyRecovery
+	Recovery *connector.KeyRecovery
 }
 
 // ConnectionKeys is the owner of the connector key.

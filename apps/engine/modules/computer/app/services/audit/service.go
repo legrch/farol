@@ -115,7 +115,7 @@ func (s *Service) prune() {
 
 // read is the retained log under labels: the settled entries and what nobody
 // could record, the named writers' own counters excepted.
-func (s *Service) read(labels []audit.Label, exclude ...string) repo.AuditRead {
+func (s *Service) read(labels []audit.Label, exclude ...string) audit.Read {
 	read := s.Repository.Read(labels, append(exclude, s.Repository.Writer())...)
 	read.Entries = audit.Settle(read.Entries, s.Limits.Entries)
 	read.Counters.Add(s.own)

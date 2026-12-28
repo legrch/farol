@@ -117,7 +117,7 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*repoport.HandoffHead, error) {
+func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
 		return repo.Publish(ctx, expected, r)
 	}
@@ -253,7 +253,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	b := r.Publication.Binding
 	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := journal.CopyRetirement(r.Receipt.Write)
-	head := &repoport.HandoffHead{}
+	head := &handoff.Head{}
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
 		var err error
@@ -475,7 +475,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			ctx := context.Background()
 			disk := &memoryDisk{}
 			repo := repoFixture(disk)
-			var head *repoport.HandoffHead
+			var head *handoff.Head
 			var err error
 			r := recordFixture()
 			head, _ = repo.Load(ctx)
@@ -524,7 +524,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 	}
 }
 
-func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *repoport.HandoffHead {
+func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *handoff.Head {
 	t.Helper()
 	ctx := context.Background()
 	head, err := repo.Load(ctx)
@@ -661,7 +661,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 
 // memoryTerminal publishes Captured and Acknowledged and returns the
 // Terminated record that may follow them.
-func memoryTerminal(t *testing.T, repo *Repository) (*repoport.HandoffHead, handoff.Record) {
+func memoryTerminal(t *testing.T, repo *Repository) (*handoff.Head, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()

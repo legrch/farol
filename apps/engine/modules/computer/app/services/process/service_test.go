@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -20,7 +19,7 @@ type clock struct{ now time.Time }
 func (c *clock) Now() time.Time { return c.now }
 
 type execution struct {
-	binding             peer.TaskBinding
+	binding             authority.Binding
 	deadline            time.Time
 	p                   authority.Participant
 	a                   authority.Approval
@@ -30,8 +29,8 @@ type execution struct {
 	after               func()
 }
 
-func (e *execution) Binding() peer.TaskBinding { return e.binding }
-func (e *execution) Deadline() time.Time       { return e.deadline }
+func (e *execution) Binding() authority.Binding { return e.binding }
+func (e *execution) Deadline() time.Time        { return e.deadline }
 func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	if e.rawError != nil {
 		return e.rawError
@@ -159,7 +158,7 @@ func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared)
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
 	c := &clock{now}
-	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
+	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}

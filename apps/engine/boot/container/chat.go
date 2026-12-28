@@ -161,7 +161,7 @@ func (a *chatArea) conversations() (*ChatIngress, error) {
 func (a *chatArea) openHistory() error {
 	owned, qualified, chat := a.owned, a.owned.profile, a.stores.chat
 	return chathandoff.ComposeHistory(chathandoff.HistorySelection{
-		Retiring: owned.retirement != nil, Fresh: owned.fresh != nil, StoreMode: repo.StoreMode(a.launch.StoreMode),
+		Retiring: owned.retirement != nil, Fresh: owned.fresh != nil, StoreMode: handoff.StoreMode(a.launch.StoreMode),
 		Authority: func() (err error) {
 			owned.historyAuthority, err = chathistory.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, gate.New(), func() error {
 				_, _, err := qualified.Roots()
@@ -337,10 +337,10 @@ func (l taskLedger) Retain(ctx context.Context, id string, result operation.Resu
 // taskSaved keeps the conversation that a finished task leaves.
 type taskSaved struct{ saved *chatsaved.Service }
 
-func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page turnport.Shown) (turnport.Known, error) {
+func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page saved.Shown) (saved.Known, error) {
 	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
 	if err != nil {
-		return turnport.Known{}, err
+		return saved.Known{}, err
 	}
 	return got.Known, nil
 }

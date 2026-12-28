@@ -21,7 +21,7 @@ import (
 // hands out a pointer into slot state.
 type Slot[A any] struct {
 	guard            capability.ConnectorRevocation
-	host             repo.ConnectorHost
+	host             connector.Host
 	publication      connector.Publication
 	owner            capability.ConnectorOwner
 	transport        client.ConnectorTransport
@@ -49,7 +49,7 @@ type Slot[A any] struct {
 // possible publication. Only Open and the test Fixture install a slot.
 type SlotSpec[A any] struct {
 	Guard           capability.ConnectorRevocation
-	Host            repo.ConnectorHost
+	Host            connector.Host
 	Publication     connector.Publication
 	Owner           capability.ConnectorOwner
 	ChallengeDigest string
@@ -110,7 +110,7 @@ func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
 }
 
 // Host is the exact host lifetime of the slot's guard.
-func (s *Slot[A]) Host() repo.ConnectorHost { return s.host }
+func (s *Slot[A]) Host() connector.Host { return s.host }
 
 // Publication is the authority publication the slot's guard is bound to.
 func (s *Slot[A]) Publication() connector.Publication { return s.publication }

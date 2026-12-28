@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -38,7 +38,7 @@ func TestAPreparationIsTakenWhole(t *testing.T) {
 	digest := got.Digest
 	got.Digest = ""
 	if got != (service.PrepareCommand{OperationID: "envelope", ID: id, Shown: shown, SessionID: "session", TurnID: "turn", Workspace: "w", Label: "Work", Path: "note.md", Facts: task.Facts{Build: "build"},
-		Publication: peer.ReadPublication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}}) {
+		Publication: domainread.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}}) {
 		t.Fatal(got)
 	}
 	// The same request has the same digest.

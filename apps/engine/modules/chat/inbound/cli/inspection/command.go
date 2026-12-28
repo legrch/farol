@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/pipe"
 )
 
@@ -44,7 +44,7 @@ type Dependencies struct {
 	Confirmation func() (Confirmation, error)
 	// Admissible is the terminated selection rule the service applies again;
 	// the command refuses an inadmissible selection as invalid input.
-	Admissible func(store.TerminatedProfileInput) bool
+	Admissible func(domainrecovery.TerminatedProfileInput) bool
 	// BuildID is the running build: --expected-build must name it, and the
 	// output lines carry it.
 	BuildID string

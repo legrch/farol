@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The tunnel port: the one tunnel-client process of a backend, as a later
@@ -16,15 +16,11 @@ import (
 // call. A start that waits for readiness then lets the Stop answer it.
 var ErrStopAsked = errors.New("connector: a Stop was asked")
 
-// TunnelExecutable is the selected tunnel-client file and the digest it was
-// selected by.
-type TunnelExecutable struct{ Path, SHA256 string }
-
 // TunnelStart names one exact start. Check re-observes the caller's admission
 // before the start and between the steps of the readiness wait; it must not
 // block or call back into the tunnel.
 type TunnelStart struct {
-	Executable                              TunnelExecutable
+	Executable                              tunnel.Executable
 	ConnectorGeneration, ComputerGeneration uint64
 	BuildID, LaunchContractSHA256           string
 	Check                                   func(context.Context) error
@@ -52,7 +48,7 @@ type TunnelResources struct{ Executable, Directory string }
 // TunnelConfiguration writes the client's one profile. CredentialReference is
 // the absolute file: reference to the key; the key itself never passes here.
 type TunnelConfiguration struct {
-	Executable                    TunnelExecutable
+	Executable                    tunnel.Executable
 	TunnelID, CredentialReference string
 	MCP                           TunnelMCP
 	Check                         func(context.Context) error
@@ -62,16 +58,8 @@ type TunnelConfiguration struct {
 
 // TunnelDoctor checks the written profile.
 type TunnelDoctor struct {
-	Executable TunnelExecutable
+	Executable tunnel.Executable
 	Check      func(context.Context) error
-}
-
-// TunnelHealth is one passive health read of the running tunnel. A nil
-// Snapshot is a read that gave nothing; ExpectedInstanceID is the instance the
-// first read of this tunnel named. It is never authority.
-type TunnelHealth struct {
-	RuntimeGeneration, ExpectedInstanceID string
-	Snapshot                              *connection.Sample
 }
 
 // TunnelOutcome is what one start is known to have come to.
@@ -103,74 +91,14 @@ type TunnelStarted struct {
 	RuntimeGeneration, HealthURL, Code string
 }
 
-// TunnelExit is what was observed about the end of the tunnel-client itself.
-// The zero value says that its end is unknown. An exited client has a Code or
-// a Signal name. It is not a statement about the rest of its process group.
-type TunnelExit struct {
-	Exited bool
-	Code   *int
-	Signal string
-}
-
-// TunnelState is a detached observation. Running covers an owned tunnel that
-// no Stop has settled and a start whose outcome is unknown; Unresolved says
-// that an unknown effect now forbids Configure, Start and Stop.
-type TunnelState struct {
-	Running, Unresolved bool
-	RuntimeGeneration   string
-	Exit                *TunnelExit
-}
-
-// TunnelSelection names a file the owner picked. Expected, when set, is the
-// discovery the pick came from, which the file must still match.
-type TunnelSelection struct {
-	Path     string
-	Expected *TunnelExecutable
-}
-
-// TunnelProbed is a client that has the command surface the connector uses.
-type TunnelProbed struct {
-	Executable TunnelExecutable
-	Version    string
-}
-
-// TunnelPolling is one read of the running tunnel's own poll counters. A nil
-// number was not reported. It is never authority.
-type TunnelPolling struct {
-	RuntimeGeneration                 string
-	Cycles, Errors, LastSuccessMillis *uint64
-}
-
-// The phases, sources and events of a tunnel's lifecycle reports.
-const (
-	TunnelStartup = "startup"
-	TunnelActive  = "active"
-	TunnelClosing = "closing"
-
-	TunnelClientSource = "connector-tunnel"
-	TunnelAnchorSource = "connector-anchor"
-)
-
-// TunnelReport is one content-free diagnostic of one tunnel's lifetime. Each
-// source and event is reported once per tunnel. It changes nothing.
-type TunnelReport struct {
-	Source, Event, Code string
-	Unknown             bool
-	Phase               string
-	RuntimeGeneration   string
-	ExitCode            *int
-	Signal              string
-	Forced              bool
-}
-
 // Tunnel owns at most one tunnel-client process. A configuration and a start
 // never run beside each other: the second is refused, not queued.
 type Tunnel interface {
 	// Probe asks a picked file for its version and command surface. It starts
 	// no tunnel.
-	Probe(context.Context, TunnelSelection) (*TunnelProbed, error)
+	Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
 	// Verify confirms that the executable is still the selected file.
-	Verify(context.Context, TunnelExecutable) error
+	Verify(context.Context, tunnel.Executable) error
 	// Configure writes the profile once, and is refused while a tunnel is owned
 	// or a start is unresolved. After an unknown outcome neither a
 	// configuration nor a start is run again.
@@ -194,13 +122,13 @@ type Tunnel interface {
 	Left(context.Context) error
 	// Shutdown is the owner's own close. It ends what Stop left unconfirmed.
 	Shutdown() error
-	State() TunnelState
+	State() tunnel.State
 	// Ready is one readiness probe of the running tunnel.
 	Ready(context.Context) bool
 	// Health is nil while there is no running tunnel whose instance is known.
-	Health(context.Context) *TunnelHealth
+	Health(context.Context) *tunnel.Health
 	// Polling is nil while there is no running tunnel.
-	Polling(context.Context) *TunnelPolling
+	Polling(context.Context) *tunnel.Polling
 	// Closing announces, with true, that the desktop is about to stop an active
 	// tunnel, whose end may be seen before Stop is asked. With false the stop
 	// did not happen: what was reported meanwhile stays unconfirmed. It gives

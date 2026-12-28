@@ -23,7 +23,7 @@ type ListResult struct {
 	Truncated        bool
 	// GitMetadata is what a verification of the workspace root approves. Only
 	// an inspection of that root reads it.
-	GitMetadata *store.GitMetadata
+	GitMetadata *authority.GitMetadata
 }
 
 // List dispatches exactly one native listing between two current-approval reads;
@@ -122,7 +122,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
-	var metadata *store.GitMetadata
+	var metadata *authority.GitMetadata
 	if inspectOnly && query.RelativePath == "." {
 		// The Git layout is a second read, so it is admitted like the first.
 		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
@@ -184,7 +184,7 @@ func (s *Service) stillAdmitted(ctx context.Context, initial authority.Approval,
 // discover reads the Git layout of the inspected root. A layout that is not
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
-func (s *Service) discover(ctx context.Context, root port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func (s *Service) discover(ctx context.Context, root port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	found, err := s.native.GitMetadata(ctx, root, historyApproved)
 	var refused *authority.Failure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {

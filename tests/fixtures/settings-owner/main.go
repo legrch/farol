@@ -26,7 +26,7 @@ func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return 
 func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return true, nil
 }
-func (alone) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Served() settings.Served { return settings.Served{Kind: settings.ServedNone} }
 func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return false, nil
 }

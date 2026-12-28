@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -37,7 +39,7 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tunnel := tunnelsvc.New(func(tunnelsvc.Host, func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+			tunnel := tunnelsvc.New(func(tunnelsvc.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			}, clock.System{})
 			if _, err := tunnel.Owner(context.Background(), tunnelsvc.OwnerCommand{Host: tunnelsvc.Host{Root: "/root", Home: "/home", Temp: "/temp"}}); err != nil {

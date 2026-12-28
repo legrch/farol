@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 var _ repo.SelfTestMarkerRepository = (*Repository)(nil)
@@ -58,7 +59,7 @@ func (r *Repository) AdmitSelfTestMarker(ctx context.Context, marker *domain.Sel
 	if existing != nil {
 		return repo.SelfTestMarkerAdmission{Status: repo.MutationExisting, Record: existing}, r.ready(ctx)
 	}
-	markers := make([]repo.SelfTestMarkerHistoryEntry, 0)
+	markers := make([]selftest.MarkerHistoryEntry, 0)
 	var stats selfTestInventoryStats
 	entries, err := r.listSelfTestInventoryLocked(ctx, binding.Identity.OwnerID, binding.Identity.ProfileID, binding.Identity.ComputerID, &markers, &stats)
 	if err != nil {
@@ -251,7 +252,7 @@ func decodeSelfTestMarker(raw []byte) (*domain.SelfTestMarker, error) {
 
 // This predicate is used only after the complete inventory and record graph
 // have been qualified. It never changes a marker or authorizes a replay.
-func selfTestMarkerHasKnownTerminal(marker repo.SelfTestMarkerHistoryEntry, parents []repo.SelfTestHistoryEntry) bool {
+func selfTestMarkerHasKnownTerminal(marker selftest.MarkerHistoryEntry, parents []selftest.HistoryEntry) bool {
 	if marker.Phase == domain.SelfTestMarkerSettling {
 		return false
 	}

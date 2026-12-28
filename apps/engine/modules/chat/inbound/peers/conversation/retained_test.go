@@ -171,7 +171,7 @@ func (g *unlockHook) Unlock() {
 }
 
 // after runs on the old owner once its turn is settled, before it retires.
-type afterTurn func(*lifecycle.Service, *unlockHook, *retainedJournal, *lifecycle.Conversation, capability.ConversationInput)
+type afterTurn func(*lifecycle.Service, *unlockHook, *retainedJournal, *lifecycle.Conversation, domainconversation.Input)
 
 func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *retainedFixture {
 	t.Helper()
@@ -215,7 +215,7 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "old-backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", OperationID: "old-operation", TurnID: "old-turn", TurnGeneration: 2}, Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "synthetic old prompt"}
+	i := domainconversation.Input{Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "old-backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", OperationID: "old-operation", TurnID: "old-turn", TurnGeneration: 2}, Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "synthetic old prompt"}
 	if configured {
 		i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
 	}
@@ -680,7 +680,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input domainconversation.Input) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -757,7 +757,7 @@ func TestContinueRetainedAuthorizedKeepsTheHandleOfARefusedQueueing(t *testing.T
 // never queued from a completed one, so the conversation continues from the
 // same predecessor.
 func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
-	f := newRetainedFixtureAfter(t, false, func(old *lifecycle.Service, gate *unlockHook, j *retainedJournal, c *lifecycle.Conversation, i capability.ConversationInput) {
+	f := newRetainedFixtureAfter(t, false, func(old *lifecycle.Service, gate *unlockHook, j *retainedJournal, c *lifecycle.Conversation, i domainconversation.Input) {
 		lose := func(operation, turnID string) *lifecycle.Conversation {
 			t.Helper()
 			next := i

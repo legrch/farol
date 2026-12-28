@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -74,13 +75,13 @@ func (p *readOnlyPeer) prepare() wire.ChatReadonlyPrepared {
 }
 
 func (p *readOnlyPeer) approve() {
-	in := readAccountInput(computerpeer.IntentReceipt{})
+	in := readAccountInput(intentdomain.Receipt{})
 	taskWireTestData[wire.Empty](p.t, p.call("chat.readonly.approve", "readonly-approve", chatComputerWireJSON(p.t, wire.ChatReadonlyApprove{
 		OperationId: readOnlyTaskID, ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, Observation: in.Observation})), "Empty")
 }
 
 func (p *readOnlyPeer) asked(operation string) wire.Response {
-	in := readSelectionInput(computerpeer.IntentReceipt{})
+	in := readSelectionInput(intentdomain.Receipt{})
 	return p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
 		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested}))
 }
@@ -148,7 +149,7 @@ func TestAReadOnlyTaskOfAnUnsupportedModelIsNotSent(t *testing.T) {
 	p := newReadOnlyPeer(t)
 	p.prepare()
 	p.approve()
-	in := readSelectionInput(computerpeer.IntentReceipt{})
+	in := readSelectionInput(intentdomain.Receipt{})
 	in.Profiles[0].RuntimeModel = "unsupported"
 	writes := len(p.f.journal.entries)
 	got := taskWireTestData[wire.ChatReadonlySubmitted](t, p.call("chat.readonly.submit", "unsupported", chatComputerWireJSON(t, wire.ChatReadonlySubmit{
@@ -266,7 +267,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	}
 	await(send("chat.readonly.prepare", "readonly-prepare", wire.ChatReadonlyPrepare{
 		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: computer.receipt(), Facts: readOnlyFacts()}))
-	account := readAccountInput(computerpeer.IntentReceipt{})
+	account := readAccountInput(intentdomain.Receipt{})
 	await(send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTaskID, ConfirmedPrincipalKey: account.ConfirmedPrincipalKey, Observation: account.Observation}))
 	earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
 	if err != nil {
@@ -308,7 +309,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 				Observed:           wire.BrowserSelectionFacts{Model: fact(check.Requested.ModelId), Effort: fact(check.Requested.Effort), Mode: fact(check.Requested.Mode), Connector: wire.BrowserControlFact{Source: "unknown"}, ObservedAtMillis: "1"},
 				PreviousUserTurnId: check.PreviousUserTurnId, PreviousReplyId: check.PreviousReplyId, IntentDigest: check.IntentDigest, EvidenceId: "proof-" + check.Binding.Lease.Identity.OperationId}}
 			// The read-only turn is sent only for the account that was approved.
-			if seen := readAccountInput(computerpeer.IntentReceipt{}).Observation; check.Requested.AccountId == seen.PrincipalKey {
+			if seen := readAccountInput(intentdomain.Receipt{}).Observation; check.Requested.AccountId == seen.PrincipalKey {
 				verified := answered.(wire.BrowserVerified)
 				verified.Verification.Account = &seen
 				answered = verified
@@ -336,7 +337,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		t.Fatal("first command", held.Kind)
 	}
 	// The preparation now holds Chat's writer until the browser answers.
-	model := readSelectionInput(computerpeer.IntentReceipt{})
+	model := readSelectionInput(intentdomain.Receipt{})
 	promotion := send("chat.readonly.submit", "submit", wire.ChatReadonlySubmit{OperationId: readOnlyTaskID, Facts: readOnlyFacts(), Saved: true, Confirmed: true, Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested})
 	await(answer(held))
 	for len(sends) < 1 {
@@ -380,38 +381,38 @@ type (
 		WorkspaceIds              []string
 	}
 	readAccountConfirmation struct {
-		Admission             computerpeer.IntentReceipt
+		Admission             intentdomain.Receipt
 		Observation           wire.BrowserAccountObservation
 		ConfirmedPrincipalKey string
 	}
 	readApproved struct {
-		Admission                computerpeer.IntentReceipt
+		Admission                intentdomain.Receipt
 		ApprovalId, PrincipalKey string
 	}
 	readSelection struct {
-		Admission computerpeer.IntentReceipt
+		Admission intentdomain.Receipt
 		Policy    wire.ChatModelPolicy
 		Requested wire.ChatModelRequest
 		Profiles  []wire.ChatBrowserModelProfile
 	}
 	readResolved struct {
-		Admission  computerpeer.IntentReceipt
+		Admission  intentdomain.Receipt
 		Selection  wire.BrowserSelection
 		Resolution wire.BrowserResolution
 		Required   wire.BrowserRequiredControls
 	}
 	readPromotion struct {
-		Admission  computerpeer.IntentReceipt
+		Admission  intentdomain.Receipt
 		Selection  wire.BrowserSelection
 		Resolution wire.BrowserResolution
 		Required   wire.BrowserRequiredControls
 		Prompt     string
 	}
-	readWithdrawal struct{ Admission computerpeer.IntentReceipt }
-	readWithdrawn  struct{ Admission computerpeer.IntentReceipt }
+	readWithdrawal struct{ Admission intentdomain.Receipt }
+	readWithdrawn  struct{ Admission intentdomain.Receipt }
 )
 
-func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*computerpeer.IntentReceipt, error) {
+func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*intentdomain.Receipt, error) {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return nil, err
@@ -425,16 +426,16 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 	return &out.Receipt, nil
 }
 
-func portReadSelection(s wire.BrowserSelection) computerpeer.IntentSelection {
-	return computerpeer.IntentSelection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountId, ModelID: s.ModelId, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorId, ConnectorGrantID: s.ConnectorGrantId}
+func portReadSelection(s wire.BrowserSelection) intentdomain.Selection {
+	return intentdomain.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountId, ModelID: s.ModelId, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorId, ConnectorGrantID: s.ConnectorGrantId}
 }
 
 func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in readPromotion) (*wire.ChatHandle, error) {
 	r := in.Resolution
 	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{OperationID: operation, Receipt: in.Admission,
-		Promotion: computerpeer.IntentPromotion{Prompt: in.Prompt, Selection: portReadSelection(in.Selection),
-			Resolution: computerpeer.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
-			Required:   computerpeer.IntentControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}}})
+		Promotion: intentdomain.Promotion{Prompt: in.Prompt, Selection: portReadSelection(in.Selection),
+			Resolution: intentdomain.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
+			Required:   intentdomain.Controls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}}})
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -17,8 +16,8 @@ import (
 // claim, between two complete rechecks, and must not change the inspected
 // roots or journals, reenter their owners or defer work.
 type TerminatedQuery struct {
-	Input store.TerminatedProfileInput
-	Visit func(store.TerminatedProfileInspection) error
+	Input recovery.TerminatedProfileInput
+	Visit func(recovery.TerminatedProfileInspection) error
 }
 
 // TerminatedResult reports a completed inspection; the observation went to
@@ -41,7 +40,7 @@ func (s *Service) Terminated(ctx context.Context, query TerminatedQuery) (*Termi
 // Terminated reports whether in is an admissible selection: canonical
 // identifiers, a valid profile binding, the running build, the publication's
 // roots under the selected profile, nonzero digests and exactly two mutations.
-func (r Rules) Terminated(in store.TerminatedProfileInput) bool {
+func (r Rules) Terminated(in recovery.TerminatedProfileInput) bool {
 	b := in.Publication.Binding
 	for _, id := range []string{in.OwnerID, in.ComputerID, b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID, in.Publication.HandoffID} {
 		if !r.ValidID(id) {
@@ -56,7 +55,7 @@ func (r Rules) Terminated(in store.TerminatedProfileInput) bool {
 
 // matches joins the module scanners' canonical observations, made under their
 // original claims, to the independently selected original facts.
-func (s *Service) matches(in store.TerminatedProfileInput, chat recovery.RecoveryRoot, h repo.TerminatedHandoffObservation, l repo.RecoveryLifecycleObservation, r repo.RecoveryResultsObservation) bool {
+func (s *Service) matches(in recovery.TerminatedProfileInput, chat recovery.RecoveryRoot, h repo.TerminatedHandoffObservation, l repo.RecoveryLifecycleObservation, r repo.RecoveryResultsObservation) bool {
 	b := in.Publication.Binding
 	scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	root := journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
@@ -75,7 +74,7 @@ func (s *Service) matches(in store.TerminatedProfileInput, chat recovery.Recover
 	return true
 }
 
-func (s *Service) terminated(ctx context.Context, in store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) (resultErr error) {
+func (s *Service) terminated(ctx context.Context, in recovery.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || visit == nil || !s.deps.Rules.Terminated(in) {
 		return handoff.Refused
 	}
@@ -141,7 +140,7 @@ func (s *Service) terminated(ctx context.Context, in store.TerminatedProfileInpu
 				if err := verify(); err != nil {
 					return err
 				}
-				callbackErr := visit(store.TerminatedProfileInspection{Scope: scope, Computer: computer, Chat: chat, Task: task, Access: access, Retained: retained,
+				callbackErr := visit(recovery.TerminatedProfileInspection{Scope: scope, Computer: computer, Chat: chat, Task: task, Access: access, Retained: retained,
 					HandoffDigest: hv.HeadDigest, HandoffSteps: hv.Steps, LifecycleDigest: lv.SnapshotDigest, ResultClaimDigest: rv.ClaimDigest})
 				return errors.Join(callbackErr, verify())
 			})

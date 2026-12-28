@@ -40,11 +40,11 @@ func (s *steps) enter(name string) error {
 	return nil
 }
 
-func (s *steps) Resolve(client.ModelPolicy, client.ModelRequest, []client.BrowserModelProfile, string) (*client.ModelSelectionCapture, error) {
+func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selection.BrowserProfile, string) (*selection.Capture, error) {
 	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
-	return &client.ModelSelectionCapture{Selection: selection.Selection{AccountID: "account", ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation", Resolved: selection.Selection{ModelID: "stale"}}, Required: selection.RequiredControls{Model: true}}, nil
+	return &selection.Capture{Selection: selection.Selection{AccountID: "account", ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation", Resolved: selection.Selection{ModelID: "stale"}}, Required: selection.RequiredControls{Model: true}}, nil
 }
 
 func (s *steps) Open(client.AccountScope, client.AccountClock) (client.AccountOwner, error) {
@@ -68,7 +68,7 @@ func (s *steps) WithCurrent(_ context.Context, _ client.AccountScope, _ string, 
 	return inspect(client.AccountApproval{})
 }
 
-func (s *steps) Correlate(client.ModelSelectionCapture, client.AccountApproval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
+func (s *steps) Correlate(selection.Capture, client.AccountApproval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}

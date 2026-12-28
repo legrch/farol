@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -139,8 +138,8 @@ type Unread struct{}
 var errUnread = errors.New("support_owner_unread")
 
 // Retained reads no log.
-func (Unread) Retained(context.Context, string, []audit.Label) (repo.AuditRead, error) {
-	return repo.AuditRead{}, errUnread
+func (Unread) Retained(context.Context, string, []audit.Label) (audit.Read, error) {
+	return audit.Read{}, errUnread
 }
 
 // Shown reads no settings.

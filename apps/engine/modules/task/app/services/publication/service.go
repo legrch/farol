@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -26,15 +26,15 @@ const (
 // for a publication without Task metadata.
 type JoinQuery struct {
 	ProfileID string
-	Source    *peer.TaskPublicationSource
-	Read      *peer.TaskPublicationRead
-	Grant     peer.TaskGrant
+	Source    *publication.Source
+	Read      *publication.Read
+	Grant     publication.Grant
 }
 
 // JoinResult owns its values: nothing aliases the query.
 type JoinResult struct {
-	Selection *peer.TaskPublication
-	Read      *peer.TaskPublicationRead
+	Selection *publication.Publication
+	Read      *publication.Read
 }
 
 // Service joins over the owner of the saved source.
@@ -69,7 +69,7 @@ func (Service) Join(_ context.Context, query JoinQuery) (*JoinResult, error) {
 	return result, nil
 }
 
-func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (*peer.TaskPublication, error) {
+func join(profile string, in publication.Source, grant publication.Grant) (*publication.Publication, error) {
 	if !in.ProjectBoundCreateStatus || in.BaseSchemaSHA256 == in.HandoffSchemaSHA256 {
 		return nil, task.ErrUnavailable
 	}
@@ -111,7 +111,7 @@ func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (
 	if matched != 1 || slices.Contains(grant.Excluded, in.WorkspaceID) {
 		return nil, task.ErrUnavailable
 	}
-	out := &peer.TaskPublication{
+	out := &publication.Publication{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: profile,
 			ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, Project: in.Project, Writer: in.Writer,
 			ModelAlias: in.ModelAlias, Model: in.Model, Effort: in.Effort, ConfigDigest: in.ConfigDigest},
@@ -139,7 +139,7 @@ func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (
 // covering keeps the witness of a further control that was measured over the
 // published schema. One that was not proves nothing and is left out: the
 // publication itself stands.
-func covering(in peer.TaskPublicationSource, q *peer.TaskPublicationControl, kind string) *peer.TaskPublicationControl {
+func covering(in publication.Source, q *publication.Control, kind string) *publication.Control {
 	if q == nil || q.Kind != kind || q.Protocol != in.Protocol || q.BaseSchemaSHA256 != in.HandoffSchemaSHA256 || q.SchemaSHA256 == in.HandoffSchemaSHA256 {
 		return nil
 	}

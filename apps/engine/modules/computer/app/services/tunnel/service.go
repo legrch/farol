@@ -13,6 +13,8 @@ package tunnel
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -28,7 +30,7 @@ const (
 type Host struct{ Root, Home, Temp string }
 
 // Build makes the one tunnel owner of a backend.
-type Build func(Host, func(client.TunnelReport)) (client.Tunnel, error)
+type Build func(Host, func(tunnel.Report)) (client.Tunnel, error)
 
 // Service holds one backend's tunnel owner.
 type Service struct {
@@ -101,4 +103,4 @@ func (s *Service) held() client.Tunnel {
 	return s.owner
 }
 
-func (s *Service) reported(report client.TunnelReport) { s.queue.push(item{report: &report}) }
+func (s *Service) reported(report tunnel.Report) { s.queue.push(item{report: &report}) }

@@ -9,8 +9,8 @@ import (
 	"errors"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -38,15 +38,15 @@ func New(published contract, valid func(string) bool) Publication {
 
 // Origin names the profile, backend and owner of the publication as they are
 // now. An absent publication has none.
-func (p Publication) Origin() client.ProfileOrigin {
+func (p Publication) Origin() codex.ProfileOrigin {
 	if p.published == nil {
-		return client.ProfileOrigin{}
+		return codex.ProfileOrigin{}
 	}
 	served, ok := p.published.Identity(context.Background())
 	if !ok {
-		return client.ProfileOrigin{}
+		return codex.ProfileOrigin{}
 	}
-	return client.ProfileOrigin{ProfileID: served.ProfileID, BackendGeneration: served.BackendGeneration, OwnerID: served.OwnerID}
+	return codex.ProfileOrigin{ProfileID: served.ProfileID, BackendGeneration: served.BackendGeneration, OwnerID: served.OwnerID}
 }
 
 // Names reports that the publication as it is now selects this binding for the
@@ -73,9 +73,9 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 // callback, Task or Chat reentry or wait on the effects gate. Known identical
 // metadata may be republished without replacing a retained Task client; a
 // withdrawn or unknown root cannot.
-func (p Publication) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
+func (p Publication) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
 	var snapshot, none codexclient.AuthoritySnapshot
-	var read *peer.TaskPublicationRead
+	var read *publication.Read
 	// An ended caller or a route that names no read visits nothing.
 	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
 		return none, nil, task.ErrUnavailable
@@ -132,7 +132,7 @@ func (p Publication) Read(read codexclient.ProfileRead) codexclient.ProfileRead 
 
 // reference names the exact pair a current publication carries. A publication
 // without one has no exact read.
-func reference(read *peer.TaskPublicationRead) (controlct.Reference, error) {
+func reference(read *publication.Read) (controlct.Reference, error) {
 	if read == nil {
 		return controlct.Reference{}, task.ErrUnavailable
 	}
@@ -142,7 +142,7 @@ func reference(read *peer.TaskPublicationRead) (controlct.Reference, error) {
 // copied takes the exact pair out of the publication that retains it, so no
 // caller keeps the publication's own pointer once its gates release. An absent
 // pair stays absent.
-func copied(read *peer.TaskPublicationRead) *peer.TaskPublicationRead {
+func copied(read *publication.Read) *publication.Read {
 	if read == nil {
 		return nil
 	}

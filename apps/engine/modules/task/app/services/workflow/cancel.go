@@ -11,7 +11,7 @@ import (
 type CancelCommand struct{ Plan wf.Plan }
 
 // CancelResult is the progress report after the cancellation round.
-type CancelResult struct{ Report capability.WorkflowReport }
+type CancelResult struct{ Report wf.Report }
 
 // Cancel requests supported cancellation of known running children. Closed-parent
 // admission still belongs to Task; failure never becomes terminal evidence.
@@ -21,7 +21,7 @@ func (s *Service) Cancel(ctx context.Context, req CancelCommand) (*CancelResult,
 	if err != nil {
 		return nil, err
 	}
-	v := s.read(ctx, p, capability.WorkflowReconnect)
+	v := s.read(ctx, p, wf.Reconnect)
 	for _, step := range p.Steps {
 		o := v.outcomes[step.ID]
 		if o.State != wf.Running || o.CancelRequested {
@@ -34,7 +34,7 @@ func (s *Service) Cancel(ctx context.Context, req CancelCommand) (*CancelResult,
 		r, err := s.tasks.Cancel(ctx, capability.WorkflowTarget{TaskID: step.TaskID, OperationID: step.CancelOperationID, ExpectedDispatchID: step.OperationID, Reference: v.records[step.ID].Reference})
 		// Treat ambiguous cancellation as requested; never send it again via another key.
 		o.CancelRequested = true
-		if err == nil && validRecord(r, step.TaskID, step.CancelOperationID, "cancel") && r.Found && r.State == capability.WorkflowRefused {
+		if err == nil && validRecord(r, step.TaskID, step.CancelOperationID, "cancel") && r.Found && r.State == wf.ReceiptRefused {
 			o.CancelRequested = false
 		}
 		v.outcomes[step.ID] = o

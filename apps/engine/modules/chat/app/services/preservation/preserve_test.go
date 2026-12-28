@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 func (h *harness) prepare(t *testing.T, host func(handoff.Publication) (handoff.Publication, error)) (*PreserveResult, error) {
@@ -32,7 +33,7 @@ func TestPreserveAcknowledgesOnlyAfterTheExactHostAcknowledgement(t *testing.T) 
 		t.Fatalf("Preserve = %v, %v", result, err)
 	}
 	requireEvents(t, h, join(claimsOpen, recheck(), owners, sequence("acknowledge"), release))
-	want := store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
+	want := domainrecovery.Acknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
 	if result.Acknowledgement != want {
 		t.Fatalf("acknowledgement = %+v", result.Acknowledgement)
 	}
@@ -113,10 +114,10 @@ func TestPreserveTurnsEveryLaterFailureUnknown(t *testing.T) {
 func TestPreserveRefusesASecondPreservation(t *testing.T) {
 	h := &harness{}
 	held := &claims{preserved: &store.RecoveryPreservation{}}
-	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
+	if p, err := h.service().preserve(bounded(t), input(), domainrecovery.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
 		t.Fatalf("preserve = %v, %v after %v", p, err, h.events)
 	}
-	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
+	if p, err := h.service().preserve(bounded(t), input(), domainrecovery.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
 		t.Fatalf("preserve = %v, %v", p, err)
 	}
 }

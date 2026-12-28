@@ -91,7 +91,7 @@ type Outcome struct {
 	Error    string
 	Held     string
 	Withheld bool
-	Served   peer.Served
+	Served   settings.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -157,7 +157,7 @@ type Service struct {
 	// mu guards what is read without a turn.
 	mu gate
 	// served is what the publication served at the last mark.
-	served peer.Served
+	served settings.Served
 	held   *document.Object
 	// saved is the document as the file has it, as far as it was read. held may
 	// lack what a host check or an older build's settings withdrew unsaved.
@@ -227,7 +227,7 @@ type cut struct{ err error }
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
-		sequence: 1, changed: make(chan struct{}), served: peer.Served{Kind: peer.ServedNone},
+		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
 		leases: map[string]peer.DocumentLease{}}
 }
 
@@ -266,7 +266,7 @@ type SnapshotResult struct {
 	// was sent and never read back.
 	Unread   bool
 	Sequence uint64
-	Served   peer.Served
+	Served   settings.Served
 }
 
 // Snapshot answers the current document without waiting for a turn.

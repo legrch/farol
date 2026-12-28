@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -75,7 +76,7 @@ func (s *Service) admit(ctx context.Context, cmd CreateCommand, account *approve
 		next.model = old.model
 		previous = old.live
 	}
-	input := capability.ConversationInput{Required: cmd.Required, Binding: next.binding, Selection: cmd.Selection, Resolution: cmd.Resolution, Prompt: cmd.Prompt}
+	input := domainconversation.Input{Required: cmd.Required, Binding: next.binding, Selection: cmd.Selection, Resolution: cmd.Resolution, Prompt: cmd.Prompt}
 	var err error
 	switch {
 	case previous != nil:

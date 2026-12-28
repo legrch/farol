@@ -51,3 +51,36 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 		t.Fatal("late block appended")
 	}
 }
+
+func TestStateCorrelatesAnEventWithTheHeldTurn(t *testing.T) {
+	accepted := State{UserID: "user", Accepted: true}
+	replying := State{UserID: "user", ReplyID: "reply", Accepted: true}
+	complete := State{UserID: "user", ReplyID: "reply", Accepted: true, Complete: true}
+	for name, c := range map[string]struct {
+		state                State
+		user, reply          string
+		repeats, names, ends bool
+	}{
+		"nothing accepted":       {State{}, "other", "other", false, false, true},
+		"accepted, no reply yet": {accepted, "user", "reply", false, false, true},
+		"accepted, other turn":   {accepted, "other", "", false, false, false},
+		"accepted, turn only":    {accepted, "user", "", false, true, true},
+		"replying":               {replying, "user", "reply", false, true, true},
+		"replying, other reply":  {replying, "user", "other", false, false, false},
+		"replying, no reply":     {replying, "user", "", false, false, false},
+		"replying, other turn":   {replying, "other", "reply", false, false, false},
+		"complete":               {complete, "user", "reply", true, true, true},
+		"complete, other turn":   {complete, "other", "reply", false, false, false},
+		"complete, other reply":  {complete, "user", "other", false, false, false},
+	} {
+		if got := c.state.Repeats(c.user, c.reply); got != c.repeats {
+			t.Error(name, "repeats", got)
+		}
+		if got := c.state.Names(c.user, c.reply); got != c.names {
+			t.Error(name, "names", got)
+		}
+		if got := c.state.Ends(c.user, c.reply); got != c.ends {
+			t.Error(name, "ends", got)
+		}
+	}
+}

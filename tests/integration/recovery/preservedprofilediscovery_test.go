@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
@@ -21,9 +20,9 @@ func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {
 	return preservedProfileInspectionInput{
 		Profile: recovery.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened/Farol Dev/farol-state/go-core", Device: 7, Inode: 11},
 		OwnerID: "selected-owner", ComputerID: "selected-computer", AccessDigest: [32]byte{1},
-		Selection: store.PreservedRecoverySelection{
+		Selection: recovery.PreservedRecoverySelection{
 			OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c",
-			Current: store.PreservedRecoveryBinding{
+			Current: recovery.PreservedRecoveryBinding{
 				Scope:      journal.Scope{ProfileID: "selected-profile"},
 				ParentRoot: journal.Root{Device: 7, Inode: 11},
 				ChatRoot:   journal.Root{Device: 7, Inode: 12},

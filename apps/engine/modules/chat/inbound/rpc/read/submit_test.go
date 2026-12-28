@@ -20,8 +20,8 @@ func sending() wire.ChatReadonlySubmit {
 		Policy:   wire.ChatModelPolicy{DefaultHarness: "h", Harnesses: []wire.ChatHarnessPolicy{{Name: "h", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}}}}}}
 }
 
-func captured() peer.ReadCapture {
-	return peer.ReadCapture{Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: key, ModelID: "m", Effort: "high", Mode: "standard"},
+func captured() selection.Capture {
+	return selection.Capture{Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: key, ModelID: "m", Effort: "high", Mode: "standard"},
 		Resolution: selection.ModelResolution{ConfigSHA256: strings.Repeat("c", 64)}}
 }
 

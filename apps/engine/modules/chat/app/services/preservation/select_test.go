@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -14,25 +13,25 @@ import (
 
 // planner records each selection the empty policy port receives.
 type planner struct {
-	calls []store.EmptyRecoverySelection
+	calls []recovery.EmptyRecoverySelection
 	err   error
 }
 
-func (p *planner) Select(s store.EmptyRecoverySelection, _ capability.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
+func (p *planner) Select(s recovery.EmptyRecoverySelection, _ recovery.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
 	p.calls = append(p.calls, s)
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &store.EmptyRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID}, nil
+	return &recovery.EmptyRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID}, nil
 }
 
 // consumed is a consumed empty selection, its observation and its head, which
 // pass every comparison Select adds to the empty policy.
-func consumed() (store.PreservedRecoverySelection, store.PreservedRecoveryObservation, *repo.HandoffHead) {
+func consumed() (recovery.PreservedRecoverySelection, store.PreservedRecoveryObservation, *handoff.Head) {
 	s := input().Selection
 	o := store.PreservedRecoveryObservation{Scope: scope, ParentRoot: parentID, ChatRoot: chatID, ResultsRoot: chatID, HandoffDigest: digests[0], LifecycleDigest: digests[1], ResultsDigest: digests[2], HandoffSteps: 2, Incarnations: []string{"current"}}
 	next := handoff.Binding{ProfileID: "p1", BackendGeneration: "current", ParentRoot: parentID, ChatRoot: chatID}
-	head := &repo.HandoffHead{Digest: digests[0], Record: &handoff.Record{Consumption: &handoff.Consumption{NextBinding: next}}}
+	head := &handoff.Head{Digest: digests[0], Record: &handoff.Record{Consumption: &handoff.Consumption{NextBinding: next}}}
 	return s, o, head
 }
 
@@ -43,7 +42,7 @@ func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 	if err != nil || plan == nil || plan.Selection != s || plan.ArchiveName != "chat-retired-"+s.OperationID || plan.RetainsUnresolvedResults {
 		t.Fatalf("Select = %+v, %v", plan, err)
 	}
-	want := store.EmptyRecoverySelection{OperationID: s.OperationID, Current: head.Record.Consumption.NextBinding, HeadDigest: s.HandoffDigest, LifecycleDigest: s.LifecycleDigest, Next: s.Next, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID}
+	want := recovery.EmptyRecoverySelection{OperationID: s.OperationID, Current: head.Record.Consumption.NextBinding, HeadDigest: s.HandoffDigest, LifecycleDigest: s.LifecycleDigest, Next: s.Next, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID}
 	if len(p.calls) != 1 || p.calls[0] != want {
 		t.Fatalf("empty policy calls = %+v", p.calls)
 	}
@@ -54,47 +53,47 @@ func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 }
 
 func TestSelectRefusesConsumedEmptyHistoryBeforeTheEmptyPolicy(t *testing.T) {
-	for name, edit := range map[string]func(*store.PreservedRecoverySelection, *store.PreservedRecoveryObservation, **repo.HandoffHead){
-		"no head": func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **repo.HandoffHead) {
+	for name, edit := range map[string]func(*recovery.PreservedRecoverySelection, *store.PreservedRecoveryObservation, **handoff.Head){
+		"no head": func(_ *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **handoff.Head) {
 			*h = nil
 		},
-		"no record": func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **repo.HandoffHead) {
+		"no record": func(_ *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **handoff.Head) {
 			(*h).Record = nil
 		},
-		"no consumption": func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **repo.HandoffHead) {
+		"no consumption": func(_ *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **handoff.Head) {
 			(*h).Record.Consumption = nil
 		},
-		"no stages": func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"no stages": func(_ *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			o.HandoffSteps = 0
 		},
-		"1025 stages": func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"1025 stages": func(_ *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			o.HandoffSteps = 1025
 		},
-		"handoff digest": func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"handoff digest": func(s *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			s.HandoffDigest[1] = 1
 		},
-		"lifecycle digest": func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"lifecycle digest": func(s *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			s.LifecycleDigest[1] = 1
 		},
-		"zero results": func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"zero results": func(s *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			s.ResultsDigest, o.ResultsDigest = [32]byte{}, [32]byte{}
 		},
-		"results digest": func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"results digest": func(s *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			s.ResultsDigest[1] = 1
 		},
-		"scope": func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"scope": func(_ *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			o.Scope.BackendGeneration = "other"
 		},
-		"parent": func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"parent": func(_ *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			o.ParentRoot.Inode = 9
 		},
-		"chat": func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **repo.HandoffHead) {
+		"chat": func(_ *recovery.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, _ **handoff.Head) {
 			o.ChatRoot.Inode = 9
 		},
-		"next binding parent": func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **repo.HandoffHead) {
+		"next binding parent": func(_ *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **handoff.Head) {
 			(*h).Record.Consumption.NextBinding.ParentRoot.Inode = 9
 		},
-		"next binding chat": func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **repo.HandoffHead) {
+		"next binding chat": func(_ *recovery.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, h **handoff.Head) {
 			(*h).Record.Consumption.NextBinding.ChatRoot.Inode = 9
 		},
 	} {
@@ -139,18 +138,18 @@ func TestSelectRoutesNonemptyAndRetiredHistoryAwayFromTheEmptyPolicy(t *testing.
 // archives records which selector a history reached and what it was given.
 type archives struct {
 	calls []string
-	plan  *store.PreservedRecoveryPlan
-	head  *repo.HandoffHead
+	plan  *recovery.PreservedRecoveryPlan
+	head  *handoff.Head
 	at    *capability.RecordedEmptyRetirement
 	rules capability.EmptyRecoveryRecordValidator
 }
 
-func (a *archives) Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
+func (a *archives) Select(recovery.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*recovery.PreservedRecoveryPlan, error) {
 	a.calls = append(a.calls, "nonempty")
 	return a.plan, nil
 }
 
-func (a *archives) SelectRetiredEmpty(_ store.PreservedRecoverySelection, _ store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *capability.RecordedEmptyRetirement, rules capability.EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error) {
+func (a *archives) SelectRetiredEmpty(_ recovery.PreservedRecoverySelection, _ store.PreservedRecoveryObservation, head *handoff.Head, retired *capability.RecordedEmptyRetirement, rules capability.EmptyRecoveryRecordValidator) (*recovery.PreservedRecoveryPlan, error) {
 	a.calls = append(a.calls, "retired")
 	a.head, a.at, a.rules = head, retired, rules
 	return a.plan, nil
@@ -168,7 +167,7 @@ func TestSelectGivesEachArchiveRouteItsOwnEvidence(t *testing.T) {
 	} {
 		s, o, head := consumed()
 		tc.edit(&o)
-		a := &archives{plan: &store.PreservedRecoveryPlan{ArchiveName: "chosen"}}
+		a := &archives{plan: &recovery.PreservedRecoveryPlan{ArchiveName: "chosen"}}
 		plan, err := Select(s, o, head, retired, rules, &planner{}, a)
 		if err != nil || plan != a.plan || len(a.calls) != 1 || a.calls[0] != tc.want {
 			t.Fatalf("%s: Select = %+v, %v after %v", name, plan, err, a.calls)

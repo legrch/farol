@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -94,7 +93,7 @@ func (c *Contract) Approve(ctx context.Context, request ApproveRequest) (*Approv
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	_, err := c.owner.Approve(ctx, app.ApproveCommand{OperationID: request.OperationID, Receipt: peer.IntentReceipt(request.Receipt),
+	_, err := c.owner.Approve(ctx, app.ApproveCommand{OperationID: request.OperationID, Receipt: domain.Receipt(request.Receipt),
 		Approval: app.Approval{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
 			ObservedAtMillis: strconv.FormatUint(request.ObservedAtMillis, 10), ExpiresAtMillis: strconv.FormatUint(request.ExpiresAtMillis, 10)}})
 	if err != nil {
@@ -116,7 +115,7 @@ func (c *Contract) Withdraw(ctx context.Context, request WithdrawRequest) (*With
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	if _, err := c.owner.Withdraw(ctx, app.WithdrawCommand{OperationID: request.OperationID, Receipt: peer.IntentReceipt(request.Receipt)}); err != nil {
+	if _, err := c.owner.Withdraw(ctx, app.WithdrawCommand{OperationID: request.OperationID, Receipt: domain.Receipt(request.Receipt)}); err != nil {
 		return nil, err
 	}
 	return &WithdrawResponse{}, nil

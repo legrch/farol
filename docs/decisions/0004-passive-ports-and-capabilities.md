@@ -3,6 +3,8 @@
 Status: Accepted
 Date: 2026-12-22
 Accepted: 2026-12-24
+Amended: 2026-12-28, the owner decided that a command, query or result carries no
+port value (decision 1, `GO_PORT_VALUE`).
 Amends: [ADR-0001](0001-application-operations.md) (capabilities) and
 [ADR-0002](0002-uniform-names-tests-composition.md) (the admitted shape of
 `app`). Goes with [ADR-0005](0005-assembly-container.md), which decides who
@@ -79,9 +81,14 @@ without Go files and admits five packages. A module creates only those it needs.
 | `client`     | anything outside the module that is not a neighbor: provider, browser, process, clock, host |
 | `capability` | a mechanism of this module's own application layer                                          |
 
-A port package holds interfaces, passive structs, defined basic types,
+A port package holds interfaces and the parameter and answer types of those
+interfaces that only the application and its adapter exchange, with their
 constants and sentinel errors (`errors.New` with a literal). It declares no
 function, method, function literal or test.
+
+What a command, query or result carries is a domain type. A live object (a lock,
+a slot, a custody, a callback) is given to the constructor or obtained inside,
+never handed in or out through a command or result.
 
 A port may name a type of a lower kind, in this order only: `repo`, `store`,
 then `peer` and `client`, then `capability`. The opposite direction, and any
@@ -210,11 +217,16 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |
 | `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
 | `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.               |
+| `GO_PORT_VALUE`        | A `Command`, `Query` or `Result` of an application service reaches a type of a port through its exported parts.           |
 
 The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
 concatenated text, or a text stored by an earlier statement. A name that hides
 the stored text or the `errors` package, and a tag-shaped string inside the type
 of a field, can be reported although the code is correct. Rename the variable then.
+
+`GO_PORT_VALUE` follows a root through fields, embedded types, signatures and the
+types of its own package, not into another package. It reads every exported
+type but an interface that is called `Command`, `Query` or `Result`, or ends in one; `app/port` of Computer counts as a port.
 
 `GO_CONTRACT_SERVICE` counts a struct as a service or capability when an exported
 function of its package builds it, when it is called a `Service`, or when it has

@@ -8,18 +8,18 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // reports collects what a harness's supervisor says.
 type reports struct {
 	mutex sync.Mutex
-	list  []client.TunnelReport
+	list  []tunnel.Report
 }
 
 func reported(h *harness) *reports {
 	r := &reports{}
-	h.supervisor.config.Report = func(report client.TunnelReport) {
+	h.supervisor.config.Report = func(report tunnel.Report) {
 		r.mutex.Lock()
 		defer r.mutex.Unlock()
 		r.list = append(r.list, report)
@@ -27,7 +27,7 @@ func reported(h *harness) *reports {
 	return r
 }
 
-func (r *reports) all() []client.TunnelReport {
+func (r *reports) all() []tunnel.Report {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	return slices.Clone(r.list)
@@ -55,8 +55,8 @@ func TestReportsFollowTheTunnelsEnd(t *testing.T) {
 		t.Fatal(said.said())
 	}
 	exit := said.list[0]
-	if exit.Source != client.TunnelClientSource || exit.Event != "exit" || exit.Code != "CONNECTOR_TUNNEL_EXIT" || exit.Unknown ||
-		exit.Phase != client.TunnelActive || exit.RuntimeGeneration != generation || exit.ExitCode == nil || *exit.ExitCode != 7 {
+	if exit.Source != tunnel.ClientSource || exit.Event != "exit" || exit.Code != "CONNECTOR_TUNNEL_EXIT" || exit.Unknown ||
+		exit.Phase != tunnel.Active || exit.RuntimeGeneration != generation || exit.ExitCode == nil || *exit.ExitCode != 7 {
 		t.Fatalf("exit: %+v", exit)
 	}
 }
@@ -110,12 +110,12 @@ func TestClosingAnnouncesAStop(t *testing.T) {
 // The anchor's end is what was seen of it, never the KILL that was sent.
 func TestTheAnchorsCloseTellsWhatWasObserved(t *testing.T) {
 	code := 3
-	for _, ended := range []client.TunnelExit{{Exited: true, Signal: "SIGKILL"}, {Exited: true, Signal: "SIGTERM"}, {Exited: true, Code: &code}, {}} {
+	for _, ended := range []tunnel.Exit{{Exited: true, Signal: "SIGKILL"}, {Exited: true, Signal: "SIGTERM"}, {Exited: true, Code: &code}, {}} {
 		f := script(t, true, syscall.ESRCH)
-		var said []client.TunnelReport
-		f.supervisor.config.Report = func(report client.TunnelReport) { said = append(said, report) }
+		var said []tunnel.Report
+		f.supervisor.config.Report = func(report tunnel.Report) { said = append(said, report) }
 		f.run.life = newLifetime()
-		f.run.process.reap = func() client.TunnelExit { return ended }
+		f.run.process.reap = func() tunnel.Exit { return ended }
 		must(t, f.supervisor.Stop())
 		if len(said) != 1 || said[0].Event != "close" || said[0].Unknown == ended.Exited || said[0].Signal != ended.Signal ||
 			said[0].ExitCode != ended.Code || !said[0].Forced {

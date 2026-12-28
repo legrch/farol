@@ -115,3 +115,35 @@ func Project(plan Plan, outcomes map[string]Outcome) ([]StepProgress, error) {
 	}
 	return progress, nil
 }
+
+type DeliveryState string
+
+const (
+	DeliveryPending      DeliveryState = "pending"
+	DeliveryAcknowledged DeliveryState = "acknowledged"
+	DeliveryUnknown      DeliveryState = "outcome_unknown"
+	DeliveryRefused      DeliveryState = "refused"
+)
+
+type CancellationState string
+
+const (
+	CancellationPending      CancellationState = "not_requested"
+	CancellationAcknowledged CancellationState = "requested"
+	CancellationUnknown      CancellationState = "outcome_unknown"
+	CancellationRefused      CancellationState = "refused"
+)
+
+type WorkflowProgress struct {
+	StepID, TaskID, OperationID string
+	State                       State
+	Accepted, CancelRequested   bool
+	Delivery                    DeliveryState
+	Cancellation                CancellationState
+}
+
+type Report struct {
+	WorkflowID string
+	Steps      []WorkflowProgress
+	Started    []string
+}

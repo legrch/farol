@@ -4,11 +4,11 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Scratch is the self-test's scratch effects over one ledger owner: the
@@ -29,7 +29,7 @@ func (o Scratch) rooted() bool { return o.Service != nil && o.Engines != nil }
 // owner-selected operation ID, never a path, and wires the service's scratch
 // creation to the staged native workspace and the ordinary owner engine
 // under the current approval.
-func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, workspace string, publication connector.Publication) (*client.SelfTestScratch, error) {
+func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, workspace string, publication connector.Publication) (*selftest.Scratch, error) {
 	o := c.scratch()
 	if !o.rooted() {
 		return nil, c.invalid()
@@ -48,14 +48,14 @@ func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, works
 // ObserveScratch reads the original owner identity only. It does not
 // allocate a new lease, alter the historical record or dispatch another
 // effect.
-func (c Connector) ObserveScratch(ctx context.Context, operation, workspace string, generation uint64) (*client.SelfTestScratch, error) {
+func (c Connector) ObserveScratch(ctx context.Context, operation, workspace string, generation uint64) (*selftest.Scratch, error) {
 	o := c.scratch()
 	if !o.rooted() {
 		return nil, c.invalid()
 	}
 	out, err := o.Service.ObserveScratch(ctx, ObserveScratchQuery{OperationID: operation, Workspace: workspace, Generation: generation,
 		Invalid: c.invalid, Unavailable: c.unavailable,
-		Observer: func(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error) {
+		Observer: func(ctx context.Context, workspace, path string) (*selftest.Scratch, error) {
 			return o.Engines.Observe(ctx, operation, generation, workspace, path)
 		}})
 	if err != nil {
@@ -66,7 +66,7 @@ func (c Connector) ObserveScratch(ctx context.Context, operation, workspace stri
 
 // CleanupScratch wires the service's cleanup of run to the native removals,
 // the repository and the ordinary owner engine under the current approval.
-func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication connector.Publication) (*client.SelfTestRemoval, error) {
+func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication connector.Publication) (*selftest.Removal, error) {
 	o := c.scratch()
 	if !o.rooted() {
 		return nil, c.unavailable()
@@ -91,7 +91,7 @@ func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication con
 // MutateFixture wires the service's fixture file mutation to the
 // scratch-bound native workspace, the repository and the connector's
 // mutation of operation under call.
-func (c Connector) MutateFixture(ctx context.Context, run *Run, operation, call string, edit bool) (*client.SelfTestOutcome, error) {
+func (c Connector) MutateFixture(ctx context.Context, run *Run, operation, call string, edit bool) (*selftest.Outcome, error) {
 	o := c.scratch()
 	if !o.rooted() || !c.present() {
 		return nil, c.invalid()

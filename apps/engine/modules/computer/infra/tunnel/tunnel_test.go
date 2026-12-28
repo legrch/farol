@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
@@ -98,7 +100,7 @@ func own(root, executable string) int {
 
 func startOf(path, digest string) client.TunnelStart {
 	return client.TunnelStart{
-		Executable:          client.TunnelExecutable{Path: path, SHA256: digest},
+		Executable:          tunnel.Executable{Path: path, SHA256: digest},
 		ConnectorGeneration: 1, ComputerGeneration: 2,
 		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
 	}
@@ -388,7 +390,7 @@ func TestReadyProbesOnlyTheCurrentTunnel(t *testing.T) {
 
 func TestStateIsDetached(t *testing.T) {
 	code := 7
-	original := &client.TunnelExit{Exited: true, Code: &code}
+	original := &tunnel.Exit{Exited: true, Code: &code}
 	copy := detached(original)
 	*copy.Code = 9
 	if *original.Code != 7 || detached(nil) != nil {

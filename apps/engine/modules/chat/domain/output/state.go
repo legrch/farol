@@ -83,3 +83,21 @@ func (s State) Finish(user, reply string) (State, error) {
 	s.Complete = true
 	return s, nil
 }
+
+// Repeats says a completion of this turn and reply was already applied.
+func (s State) Repeats(user, reply string) bool {
+	return s.Complete && s.UserID == user && s.ReplyID == reply
+}
+
+// Names says an event is of exactly the turn and reply held, as one that
+// settles them must be.
+func (s State) Names(user, reply string) bool {
+	return user == s.UserID && reply == s.ReplyID
+}
+
+// Ends says a refusal or an unknown outcome may end what is held: before
+// acceptance any does, afterwards only one of the accepted turn, and of its
+// reply once a reply has begun.
+func (s State) Ends(user, reply string) bool {
+	return !s.Accepted || user == s.UserID && (s.ReplyID == "" || reply == s.ReplyID)
+}

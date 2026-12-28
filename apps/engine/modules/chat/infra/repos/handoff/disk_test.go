@@ -381,7 +381,7 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 
 // nativeAcknowledged publishes Captured and Acknowledged in one closed lifetime
 // and returns the Terminated record that may follow them.
-func nativeAcknowledged(t *testing.T, roots Roots) (*repoport.HandoffHead, handoff.Record) {
+func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	repo := openRepo(t, roots)

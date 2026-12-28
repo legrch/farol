@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"golang.org/x/sys/unix"
 )
 
 // Pure owner/lease/journal doubles and the inode/syscall model. These exercise
@@ -23,16 +23,16 @@ type publicationOwners struct {
 	access, execution sync.Mutex
 	approval          authority.Approval
 	participant       authority.Participant
-	binding           peer.TaskBinding
+	binding           authority.Binding
 	now               time.Time
 	withdrawn         bool
 	connector         bool
 	inside            bool
 }
 
-func (o *publicationOwners) Now() time.Time            { return o.now }
-func (o *publicationOwners) Deadline() time.Time       { return o.now.Add(15 * time.Second) }
-func (o *publicationOwners) Binding() peer.TaskBinding { return o.binding }
+func (o *publicationOwners) Now() time.Time             { return o.now }
+func (o *publicationOwners) Deadline() time.Time        { return o.now.Add(15 * time.Second) }
+func (o *publicationOwners) Binding() authority.Binding { return o.binding }
 func (o *publicationOwners) WithCurrent(_ context.Context, inspect func(*authority.Approval) error) error {
 	o.access.Lock()
 	defer o.access.Unlock()
@@ -130,7 +130,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour),
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	b := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
+	b := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
 	p := authority.Participant{ParticipantID: b.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership,
 		Grant: authority.Grant{Identity: b.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7,
 			Policy: authority.Policy{ExpiresAt: now.Add(time.Minute), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands}}}

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -26,7 +27,7 @@ type HandoffCaller func(context.Context) error
 // HandoffGrant is what one read of the live publication found. The owner issues
 // it; the caller of a task method is another party and can change none of it.
 type HandoffGrant struct {
-	Origin    client.ProfileOrigin
+	Origin    codex.ProfileOrigin
 	Selection client.ProfileSelection
 	// Authority rechecks exactly this read against the live publication.
 	Authority               client.ProfileAuthority
@@ -113,7 +114,7 @@ type HandoffLifetime interface {
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
 	// Evidence reads what one exact ended turn reported, over a client opened for
 	// this read alone and closed after it. It takes no turn at the turnstile.
-	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (client.TurnEvidence, error)
+	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (task.TurnEvidence, error)
 	// Standing says whether this run still holds the turn's admission. An unknown
 	// outcome ends it for the run, also when the outcome is learned later.
 	Standing(context.Context, task.CurrentBinding) bool

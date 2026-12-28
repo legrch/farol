@@ -74,3 +74,9 @@ func Compose(workspace, path, text string) (Prompt, error) {
 	}
 	return Prompt{Text: prompt, Characters: characters}, nil
 }
+
+// Publication is the publication of the approved folders that one admission
+// uses up.
+type Publication struct {
+	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
+}

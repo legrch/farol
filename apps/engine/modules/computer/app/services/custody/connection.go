@@ -3,6 +3,8 @@ package custody
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -20,11 +22,11 @@ func (k Connection) Configure(ctx context.Context, change capability.KeyChange) 
 	}
 	result, err := k.Custody.Configure(ctx, command)
 	if err != nil {
-		return capability.KeyAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}
+		return capability.KeyAnswer{Status: connector.RecordUnknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}
 	}
 	answer := capability.KeyAnswer{Status: result.Status, Code: result.Code}
 	if held := result.Recovery; held != nil {
-		answer.Recovery = &capability.KeyRecovery{Generation: held.Generation, Revision: held.Revision, TunnelID: held.TunnelID}
+		answer.Recovery = &connector.KeyRecovery{Generation: held.Generation, Revision: held.Revision, TunnelID: held.TunnelID}
 	}
 	return answer
 }

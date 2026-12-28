@@ -42,10 +42,10 @@ func (m *memory) Append(entries []audit.Entry) error {
 	return nil
 }
 func (m *memory) Prune() error { return nil }
-func (m *memory) Read([]audit.Label, ...string) repo.AuditRead {
+func (m *memory) Read([]audit.Label, ...string) audit.Read {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return repo.AuditRead{Entries: append([]audit.Entry(nil), m.entries...)}
+	return audit.Read{Entries: append([]audit.Entry(nil), m.entries...)}
 }
 func (m *memory) Mark(...string) (string, bool)         { return "", false }
 func (m *memory) Labels() []audit.Label                 { return m.labels }

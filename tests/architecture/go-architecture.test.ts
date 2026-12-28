@@ -1742,6 +1742,7 @@ const migrationCodes = [
   "GO_ERROR_TEXT",
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
+  "GO_PORT_VALUE",
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
   "GO_KERNEL_COPY",
@@ -2009,6 +2010,7 @@ const migratedFloor: Record<string, string[]> = {
     "task",
     "transport",
   ],
+  GO_PORT_VALUE: ["boot", "cmd", "command", "gen", "pkg", "transport"],
 };
 type Row = Finding & { amount?: number };
 type Enforcement = {
@@ -3710,6 +3712,14 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
       },
     ],
+    [
+      "GO_PORT_VALUE",
+      `${scenario}/start.go`,
+      {
+        [`${scenario}/start.go`]: `package start\nimport "${prefix}${repo}"\ntype StartResult struct{ Claim repo.Claim }\n`,
+        [`${repo}/journal.go`]: "package repo\ntype Claim struct{}\n",
+      },
+    ],
   ])(
     "%s blocks in a migrated scope and only reports elsewhere",
     (code, file, files: Record<string, string>) => {
@@ -4135,6 +4145,163 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
   ])("GO_CONTRACT_SERVICE allows %s", (_name, imported, body) => {
     expect(contractFindings(imported, body)).toEqual([]);
+  });
+
+  // One service package beside the ports and the domain it may import.
+  const ports = "apps/engine/modules/chat/app/ports";
+  const refused = (root: string, value: string) =>
+    `${root} publishes ${value}: keep facts in domain and live objects in the constructor`;
+  const valueFindings = (body: string, rest = "", imported: string = repo) =>
+    inChat(
+      {
+        [`${scenario}/start.go`]: `package start\nimport "${prefix}${imported}"\n${body}\n`,
+        [`${scenario}/policy.go`]: `package start\n${rest}\n`,
+        [`${repo}/journal.go`]: "package repo\ntype Claim struct{}\n",
+        [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
+      },
+      "GO_PORT_VALUE",
+    );
+
+  it.each([
+    ["a direct field", "type StartResult struct{ Claim repo.Claim }"],
+    [
+      "a nested type of the package",
+      "type StartResult struct{ Items []item }\ntype item struct{ held }\ntype held struct{ Claim repo.Claim }",
+    ],
+    ["an embedded field", "type StartResult struct{ repo.Claim }"],
+    ["an embedded pointer", "type StartResult struct{ *repo.Claim }"],
+    ["a pointer", "type StartResult struct{ Claim *repo.Claim }"],
+    ["a slice", "type StartResult struct{ Claims []repo.Claim }"],
+    ["a map", "type StartResult struct{ Claims map[string]repo.Claim }"],
+    ["a func parameter", "type StartResult struct{ Run func(repo.Claim) }"],
+    ["a func result", "type StartResult struct{ Run func() repo.Claim }"],
+    [
+      "an anonymous struct",
+      "type StartResult struct{ Inner struct{ Claim repo.Claim } }",
+    ],
+    [
+      "a generic field",
+      "type box[T any] struct{ Value T }\ntype StartResult struct{ Claim box[repo.Claim] }",
+    ],
+    [
+      "a method",
+      "type StartResult struct{}\nfunc (r *StartResult) Claim() repo.Claim { return repo.Claim{} }",
+    ],
+    ["another name for a port type", "type StartResult = repo.Claim"],
+    ["another name for a pointer", "type StartResult = *repo.Claim"],
+    ["a list", "type StartResult []repo.Claim"],
+    ["a table", "type StartResult map[string]*repo.Claim"],
+    ["a function", "type StartResult func(repo.Claim) error"],
+    ["a channel", "type StartResult chan repo.Claim"],
+    [
+      "another name for a type of the package",
+      "type claim struct{ Claim repo.Claim }\ntype StartResult claim",
+    ],
+  ])("GO_PORT_VALUE refuses %s", (_name, body) => {
+    expect(valueFindings(body)).toEqual([refused("StartResult", "repo.Claim")]);
+  });
+
+  it("GO_PORT_VALUE reports each root once for each port type", () => {
+    expect(
+      valueFindings(
+        "type StartCommand struct{ A, B repo.Claim; C []repo.Claim }\ntype Query struct{ held }\ntype Result struct{ held }",
+        `import "${prefix}${repo}"\ntype held struct{ Claim repo.Claim; Other repo.Key }`,
+      ),
+    ).toEqual([
+      refused("Query", "repo.Claim"),
+      refused("Query", "repo.Key"),
+      refused("Result", "repo.Claim"),
+      refused("Result", "repo.Key"),
+      refused("StartCommand", "repo.Claim"),
+    ]);
+  });
+
+  it("GO_PORT_VALUE names the file of the root and reads an alias import", () => {
+    expect(
+      reportsOf(
+        {
+          [`${scenario}/start.go`]:
+            "package start\ntype StartResult struct{ Item held }\n",
+          [`${scenario}/policy.go`]: `package start\nimport kept "${prefix}${repo}"\ntype held struct{ Claim kept.Claim }\n`,
+          [`${repo}/journal.go`]: "package repo\ntype Claim struct{}\n",
+        },
+        "GO_PORT_VALUE",
+      ),
+    ).toEqual([
+      {
+        code: "GO_PORT_VALUE",
+        file: `${scenario}/start.go`,
+        detail: refused("StartResult", "repo.Claim"),
+      },
+    ]);
+  });
+
+  it.each([
+    `${ports}/store`,
+    `${ports}/peer`,
+    `${ports}/client`,
+    `${ports}/capability`,
+    "apps/engine/modules/computer/app/port",
+  ])("GO_PORT_VALUE counts %s as a port", (imported) => {
+    const name = path.posix.basename(imported);
+    const module = imported.split("/")[3]!;
+    const start = `apps/engine/modules/${module}/app/services/start/start.go`;
+    expect(
+      details(
+        {
+          [start]: `package start\nimport "${prefix}${imported}"\ntype StartQuery struct{ Value ${name}.Value }\n`,
+          [`${imported}/value.go`]: `package ${name}\ntype Value struct{}\n`,
+        },
+        "GO_PORT_VALUE",
+      ),
+    ).toEqual([refused("StartQuery", `${name}.Value`)]);
+  });
+
+  it.each([
+    ["a domain type", "type StartResult struct{ Turn turn.Turn }", turn],
+    [
+      "a port given to the constructor",
+      "type Dependencies struct{ Claim repo.Claim }\ntype Service struct{ claim repo.Claim }\nfunc New(Dependencies) *Service { return nil }",
+      repo,
+    ],
+    [
+      "another exported type",
+      "type Snapshot struct{ Claim repo.Claim }\ntype ResultSet struct{ Claim repo.Claim }",
+      repo,
+    ],
+    ["an unexported root", "type startResult struct{ Claim repo.Claim }", repo],
+    [
+      "an unexported field",
+      "type StartResult struct{ claim repo.Claim; held held }\ntype held struct{ Claim repo.Claim }",
+      repo,
+    ],
+    [
+      "an interface named as a result",
+      "type StartResult interface{ Claim() repo.Claim }",
+      repo,
+    ],
+    [
+      "a comment and a string",
+      'type StartResult struct{ Text string `is:"repo.Claim"` } // repo.Claim',
+      repo,
+    ],
+  ])("GO_PORT_VALUE allows %s", (_name, body, imported) => {
+    expect(valueFindings(body, "", imported)).toEqual([]);
+  });
+
+  it("GO_PORT_VALUE reads the production files of services only", () => {
+    const body = `package start\nimport "${prefix}${repo}"\ntype StartResult struct{ Claim repo.Claim }\n`;
+    expect(
+      reportsOf(
+        {
+          [`${scenario}/start_test.go`]: body,
+          "apps/engine/modules/chat/app/capabilities/start/start.go": body,
+          "apps/engine/modules/chat/inbound/rpc/start/start.go": body,
+          [`${repo}/journal.go`]: "package repo\ntype Claim struct{}\n",
+        },
+        "GO_PORT_VALUE",
+      ),
+    ).toEqual([]);
   });
 
   describe("GO_UNREACHED_PACKAGE", () => {

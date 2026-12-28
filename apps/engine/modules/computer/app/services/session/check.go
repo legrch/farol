@@ -320,7 +320,7 @@ func (s *Service[A]) approvalGeneration(ctx context.Context) (string, bool) {
 }
 
 // proofDigest is the digest that names a proof; false where it has none.
-func (s *Service[A]) proofDigest(proof *capability.ConnectorVerification) (string, bool) {
+func (s *Service[A]) proofDigest(proof *connector.ConnectorVerification) (string, bool) {
 	digest, err := s.digests.ProofDigest(*proof)
 	return digest, err == nil
 }

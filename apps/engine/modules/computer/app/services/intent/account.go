@@ -25,7 +25,7 @@ type Approved struct{ ApprovalID, PrincipalKey string }
 // ApproveCommand approves one account for one preview.
 type ApproveCommand struct {
 	OperationID string
-	Receipt     peer.IntentReceipt
+	Receipt     intentdomain.Receipt
 	Approval    Approval
 }
 

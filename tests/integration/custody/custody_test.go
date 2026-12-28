@@ -149,35 +149,35 @@ func (r records) note(event string) {
 	}
 }
 
-func (r records) BeginCredential(ctx context.Context) capability.Recorded {
+func (r records) BeginCredential(ctx context.Context) connector.Recorded {
 	r.note("begin")
 	return r.Credentials.BeginCredential(ctx)
 }
-func (r records) CompleteCredential(ctx context.Context, tunnel string, generation, revision uint64) capability.Recorded {
+func (r records) CompleteCredential(ctx context.Context, tunnel string, generation, revision uint64) connector.Recorded {
 	r.note("complete")
 	return r.Credentials.CompleteCredential(ctx, tunnel, generation, revision)
 }
-func (r records) ReleaseCredential(ctx context.Context, generation, revision uint64) capability.Recorded {
+func (r records) ReleaseCredential(ctx context.Context, generation, revision uint64) connector.Recorded {
 	r.note("release")
 	return r.Credentials.ReleaseCredential(ctx, generation, revision)
 }
-func (r records) SaveCredential(ctx context.Context, credential connector.Credential) capability.Recorded {
+func (r records) SaveCredential(ctx context.Context, credential connector.Credential) connector.Recorded {
 	r.note("credential")
 	return r.Credentials.SaveCredential(ctx, credential)
 }
-func (r records) SaveTunnel(ctx context.Context, tunnel string) capability.Recorded {
+func (r records) SaveTunnel(ctx context.Context, tunnel string) connector.Recorded {
 	r.note("tunnel")
 	return r.Credentials.SaveTunnel(ctx, tunnel)
 }
-func (r records) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
+func (r records) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) connector.Recorded {
 	r.note("pending")
 	return r.Credentials.MarkPending(ctx, scope, separate)
 }
-func (r records) ClearPending(ctx context.Context, expected connector.PendingExpectation) capability.Recorded {
+func (r records) ClearPending(ctx context.Context, expected connector.PendingExpectation) connector.Recorded {
 	r.note("clear")
 	return r.Credentials.ClearPending(ctx, expected)
 }
-func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) capability.Recorded {
+func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) connector.Recorded {
 	r.note("attach")
 	if r.d.recording != nil {
 		r.d.recording()
@@ -243,8 +243,8 @@ func (c claims) Claim(challenge string, record []byte) error {
 
 // ReserveKeyChange grants: what the authority refuses is recorded in the rows
 // of tests/integration/authority.
-func (d *desktop) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
-	return func() {}, capability.Recorded{Status: capability.RecordDone}
+func (d *desktop) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
+	return func() {}, connector.Recorded{Status: connector.RecordDone}
 }
 
 func (d *desktop) Running(context.Context) bool    { return d.setup.Running }

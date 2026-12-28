@@ -154,7 +154,7 @@ func (s *Service) stopNow(until context.Context, command StopCommand, mine *stop
 	if s.take(until) {
 		defer s.turn.unlock()
 		asked := order{ordinary: mine, under: under, ended: command.ended()}
-		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
+		switch _, end := s.ordered(until, asked, new(connector.StartRevision)); end {
 		case haltConfirmed:
 			return StopResult{Outcome: s.answer(kept, Done, "")}
 		case haltLeft:
@@ -229,8 +229,8 @@ type HaltCommand struct {
 // the confirmation it asks for must carry.
 type HaltResult struct {
 	Confirmed bool
-	Revision  capability.StartRevision
-	Closure   capability.SessionClosure
+	Revision  connector.StartRevision
+	Closure   connector.Closure
 }
 
 // Halt runs that halt. Once begun it runs to its end.
@@ -419,14 +419,14 @@ func (s *Service) take(ctx context.Context) bool {
 // that caller's work and without a row of its own. Ending ctx ends its waiting
 // for another halt, never a halt it began. The revision of its Stop is left in
 // seen: what follows is ordered against it.
-func (s *Service) halt(ctx context.Context, ended connector.SessionEnd, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+func (s *Service) halt(ctx context.Context, ended connector.SessionEnd, seen *connector.StartRevision) (connector.Closure, halting) {
 	return s.turned(ctx, order{ended: ended}, seen)
 }
 
 // turned runs the halt once it has the turn.
-func (s *Service) turned(ctx context.Context, asked order, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+func (s *Service) turned(ctx context.Context, asked order, seen *connector.StartRevision) (connector.Closure, halting) {
 	if !s.take(ctx) {
-		return capability.SessionClosure{}, haltYielded
+		return connector.Closure{}, haltYielded
 	}
 	defer s.turn.unlock()
 	return s.ordered(context.WithoutCancel(ctx), asked, seen)
@@ -455,11 +455,11 @@ func (s *Service) settle(ctx context.Context) error {
 // the start and the members, and a halt whose until ended before the
 // confirmation is not confirmed. Everything else gets a context nothing ends
 // and is waited for within its owner's bound.
-func (s *Service) ordered(until context.Context, asked order, seen *capability.StartRevision) (closure capability.SessionClosure, end halting) {
+func (s *Service) ordered(until context.Context, asked order, seen *connector.StartRevision) (closure connector.Closure, end halting) {
 	kept := context.WithoutCancel(until)
 	// The original stop restricts every halt but its own.
 	if asked.parent == "" && s.restricts(kept, asked.own) || asked.admit != nil && !asked.admit(kept) {
-		return capability.SessionClosure{}, haltUntouched
+		return connector.Closure{}, haltUntouched
 	}
 	// Whatever this halt comes to is the end of the starts that await one.
 	defer func() { s.endLeft(end) }()

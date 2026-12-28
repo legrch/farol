@@ -464,9 +464,9 @@ func TestWhatTheRecordRefusesIsUnknown(t *testing.T) {
 		"no receipt":      {func(f *fake) { f.proof.ReceiptSHA256 = "" }, unconfirmed},
 		"other build":     {func(f *fake) { f.proof.BuildID = receipt }, unconfirmed},
 		"other connector": {func(f *fake) { f.proof.ConnectorGeneration = "3" }, unconfirmed},
-		"write refused":   {func(f *fake) { f.answers["attach"] = capability.RecordRefused }, unconfirmed},
+		"write refused":   {func(f *fake) { f.answers["attach"] = connector.RecordRefused }, unconfirmed},
 		// A write that may have happened keeps its own code.
-		"write unknown": {func(f *fake) { f.answers["attach"] = capability.RecordUnknown }, "SETTINGS_WRITE_FAILED"},
+		"write unknown": {func(f *fake) { f.answers["attach"] = connector.RecordUnknown }, "SETTINGS_WRITE_FAILED"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, f := service(t)

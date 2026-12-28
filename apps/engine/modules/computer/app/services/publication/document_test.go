@@ -72,7 +72,7 @@ func (d *documented) UpdateApproval(ctx context.Context, revision uint64, a auth
 func newDocumented(t *testing.T) *documented {
 	t.Helper()
 	d := &documented{harness: newHarness(t), at: time.UnixMilli(1000)}
-	d.identity = repo.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
+	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
 	parts := d.dependencies()
 	parts.Store = d
 	root, err := New(parts)
@@ -92,7 +92,7 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Served().Kind != peer.ServedNone || d.svc.active {
+	if d.Served().Kind != settings.ServedNone || d.svc.active {
 		t.Fatal("a withdrawn approval is still served")
 	}
 	return publisher.Publish(t.Context(), saved, measured)
@@ -100,11 +100,11 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 
 func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 	d := newDocumented(t)
-	if d.Served() != (peer.Served{Kind: peer.ServedNone}) {
+	if d.Served() != (settings.Served{Kind: settings.ServedNone}) {
 		t.Fatal("something is served before a publication")
 	}
 	// What was measured travels as it is given, and nothing where nothing is.
-	serve := func(saved *document.Object, measured *settings.Controls) peer.Served {
+	serve := func(saved *document.Object, measured *settings.Controls) settings.Served {
 		t.Helper()
 		acknowledged, err := d.publish(t, saved, measured)
 		if err != nil || acknowledged != (d.Served().Publication != nil) {
@@ -113,7 +113,7 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 		return d.Served()
 	}
 	got := serve(kept(t, ""), nil)
-	if got.Kind != peer.ServedEmpty || got.Publication.Fence != "1" || got.Publication.StoreRevision != "8" || got.Publication.SettingsRevision != "1" ||
+	if got.Kind != settings.ServedEmpty || got.Publication.Fence != "1" || got.Publication.StoreRevision != "8" || got.Publication.SettingsRevision != "1" ||
 		got.Publication.PublishOperationID != "operation-2" || strings.Join(d.claimed, " ") != "operation-1 operation-2" {
 		t.Fatalf("an empty selection: %+v %v", got.Publication, d.claimed)
 	}
@@ -124,17 +124,17 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 		t.Fatalf("said: %+v", said)
 	}
 	// Folders without a verified identity are not an empty selection.
-	if got := serve(kept(t, unbound), nil); got.Kind != peer.ServedNone || len(d.facts) != 1 || len(d.updates) != 1 {
+	if got := serve(kept(t, unbound), nil); got.Kind != settings.ServedNone || len(d.facts) != 1 || len(d.updates) != 1 {
 		t.Fatalf("unbound folders: %+v %d", got, len(d.facts))
 	}
 	measured := &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
 	// The publication is over exactly the receipt of its own withdrawal.
-	if got := serve(kept(t, bound), measured); got.Kind != peer.ServedGranted || got.Publication.Fence != "3" || got.Publication.StoreRevision != "9" ||
+	if got := serve(kept(t, bound), measured); got.Kind != settings.ServedGranted || got.Publication.Fence != "3" || got.Publication.StoreRevision != "9" ||
 		len(d.approvals[1].Workspaces) != 1 || d.approvals[1].ComputerID != documentComputer || !d.facts[1].Controls.Same(measured) {
 		t.Fatalf("a verified folder: %+v", got.Publication)
 	}
 	for i, kind := range d.served {
-		if kind != peer.ServedNone {
+		if kind != settings.ServedNone {
 			t.Fatal("served before the acknowledgement", i, kind)
 		}
 	}
@@ -145,7 +145,7 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 	for i := range authority.ApprovedWorkspaces + 1 {
 		folders = append(folders, first.With("workspaceId", fmt.Sprintf("00000000-0000-4000-8000-%012d", i+10)).With("root", fmt.Sprint("/a", i)))
 	}
-	if got := serve(kept(t, bound).With("computer.workspaces", folders), nil); got.Kind != peer.ServedNone || len(d.facts) != 2 {
+	if got := serve(kept(t, bound).With("computer.workspaces", folders), nil); got.Kind != settings.ServedNone || len(d.facts) != 2 {
 		t.Fatalf("a longer list: %+v %d", got, len(d.facts))
 	}
 	// So is a document with more excluded paths in all than an approval holds.
@@ -154,7 +154,7 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 		excluded = append(excluded, fmt.Sprintf("/a/p%d", i))
 	}
 	longer := kept(t, bound).With("computer.workspaces", []any{first.With("excludedPaths", excluded)})
-	if got := serve(longer, nil); got.Kind != peer.ServedNone || len(d.facts) != 2 || len(d.updates) != 2 {
+	if got := serve(longer, nil); got.Kind != settings.ServedNone || len(d.facts) != 2 || len(d.updates) != 2 {
 		t.Fatalf("more excluded paths: %+v %d", got, len(d.facts))
 	}
 }
@@ -173,7 +173,7 @@ func TestDocumentsServeNothingFromTheWithdrawal(t *testing.T) {
 		during := ""
 		d.afterClaim = func() { during = d.Served().Kind }
 		want := lose(d)
-		if publisher, err := d.Withdraw(t.Context()); publisher != nil || !errors.Is(err, want) || d.Served().Kind != peer.ServedNone || during == peer.ServedGranted {
+		if publisher, err := d.Withdraw(t.Context()); publisher != nil || !errors.Is(err, want) || d.Served().Kind != settings.ServedNone || during == settings.ServedGranted {
 			t.Fatal(name, publisher, err, d.Served().Kind, during)
 		}
 	}
@@ -248,7 +248,7 @@ func TestDocumentsHoldWithoutTheStore(t *testing.T) {
 		t.Fatal(done, err)
 	}
 	statuses, claimed := d.statuses, len(d.claimed)
-	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != peer.ServedNone || d.svc.revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
+	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != settings.ServedNone || d.svc.revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
 		t.Fatal(err, d.Served().Kind, d.svc.revision)
 	}
 	d.svc.exhausted = true

@@ -3,7 +3,8 @@ package tunnel
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -28,7 +29,7 @@ func TestAnObservationAsksForWhatItsBodyNames(t *testing.T) {
 func TestACheckKeepsItsTwoRefusals(t *testing.T) {
 	count := uint64(3)
 	healthy := &recorder{checked: service.CheckResult{Evidence: true, Ready: true, Verdict: connector.TransportHealthy,
-		Polling: &client.TunnelPolling{RuntimeGeneration: "run", Cycles: &count}}}
+		Polling: &tunnel.Polling{RuntimeGeneration: "run", Cycles: &count}}}
 	answers(t, call(t, healthy, observe, `{"ready":"run"}`),
 		`{`+still+`,"ready":true,"verdict":"healthy","polling":{"runtimeGeneration":"run","samples":{"cycles":"3"}}}`)
 	unready := &recorder{checked: service.CheckResult{Verdict: connector.TransportUnreachable}}

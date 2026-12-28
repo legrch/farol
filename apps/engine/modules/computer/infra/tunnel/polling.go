@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The poll counters of the owned tunnel's /metrics. Only three series are read,
@@ -30,12 +30,12 @@ var (
 
 // Polling reads the running tunnel's counters once. A read that gave nothing
 // has no numbers; a tunnel that was replaced meanwhile has no read at all.
-func (s *Supervisor) Polling(ctx context.Context) *client.TunnelPolling {
+func (s *Supervisor) Polling(ctx context.Context) *tunnel.Polling {
 	current, base := s.endpoint()
 	if current == nil {
 		return nil
 	}
-	read := client.TunnelPolling{}
+	read := tunnel.Polling{}
 	if body, ok := get(ctx, base+"/metrics", maximumMetricsBytes); ok {
 		read = parsePolling(body)
 	}
@@ -48,8 +48,8 @@ func (s *Supervisor) Polling(ctx context.Context) *client.TunnelPolling {
 
 // parsePolling admits a series only when it appears exactly once: several are
 // ambiguous, and neither the freshest nor a sum may become a positive.
-func parsePolling(data []byte) client.TunnelPolling {
-	var read client.TunnelPolling
+func parsePolling(data []byte) tunnel.Polling {
+	var read tunnel.Polling
 	if len(data) > maximumMetricsBytes || !utf8.Valid(data) {
 		return read
 	}

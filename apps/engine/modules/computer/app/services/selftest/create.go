@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // CreateScratchCommand creates OperationID's scratch in Workspace once,
@@ -22,7 +22,7 @@ type CreateScratchCommand struct {
 }
 
 // CreateScratchResult is the engine's outcome, nil when none is reported.
-type CreateScratchResult struct{ Outcome *client.SelfTestScratch }
+type CreateScratchResult struct{ Outcome *selftest.Scratch }
 
 // CreateScratch accepts only an existing approved workspace and an
 // owner-selected operation ID. It never accepts a path or renews authority.
@@ -115,12 +115,12 @@ func (v *Service) CreateScratch(ctx context.Context, cmd CreateScratchCommand) (
 type ObserveScratchQuery struct {
 	OperationID, Workspace string
 	Generation             uint64
-	Observer               func(context.Context, string, string) (*client.SelfTestScratch, error)
+	Observer               func(context.Context, string, string) (*selftest.Scratch, error)
 	Invalid, Unavailable   func() error
 }
 
 // ObserveScratchResult is the observed outcome of the original creation.
-type ObserveScratchResult struct{ Outcome *client.SelfTestScratch }
+type ObserveScratchResult struct{ Outcome *selftest.Scratch }
 
 // ObserveScratch reads the original owner identity only. It allocates no
 // lease, alters no historical record and dispatches no other effect. Only
@@ -140,7 +140,7 @@ func (v *Service) ObserveScratch(ctx context.Context, q ObserveScratchQuery) (*O
 	if read.Read == ScratchPending {
 		return nil, q.Unavailable()
 	}
-	checked := func(out *client.SelfTestScratch, err error) (*ObserveScratchResult, error) {
+	checked := func(out *selftest.Scratch, err error) (*ObserveScratchResult, error) {
 		if err != nil {
 			return nil, err
 		}

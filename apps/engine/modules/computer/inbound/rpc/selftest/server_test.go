@@ -14,6 +14,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,13 +31,13 @@ var testPublication = wire.ComputerAuthorityPublication{Fence: "1", StoreRevisio
 type rig struct {
 	calls      []string
 	slotErr    error
-	markers    []repo.SelfTestMarkerHistoryEntry
-	history    []repo.SelfTestHistoryEntry
+	markers    []selftest.MarkerHistoryEntry
+	history    []selftest.HistoryEntry
 	listErr    error
 	execution  *selftestsvc.Execution
 	selectErr  error
 	repo       repo.SelfTestMarkerRepository
-	report     selftestsvc.Report
+	report     selftest.Report
 	observed   []state.SelfTestBinding
 	observeErr error
 }
@@ -48,11 +49,11 @@ func (r *rig) selected() func(context.Context) (*selftestsvc.Slot, error) {
 			return nil, r.slotErr
 		}
 		return &selftestsvc.Slot{
-			Markers: func(context.Context, string) ([]repo.SelfTestMarkerHistoryEntry, error) {
+			Markers: func(context.Context, string) ([]selftest.MarkerHistoryEntry, error) {
 				r.calls = append(r.calls, "markers")
 				return r.markers, r.listErr
 			},
-			History: func(context.Context, string) ([]repo.SelfTestHistoryEntry, error) {
+			History: func(context.Context, string) ([]selftest.HistoryEntry, error) {
 				r.calls = append(r.calls, "history")
 				return r.history, r.listErr
 			},
@@ -64,7 +65,7 @@ func (r *rig) selected() func(context.Context) (*selftestsvc.Slot, error) {
 				r.calls = append(r.calls, fmt.Sprintf("reserved %s %s %s", workspace, operation, publication.Generation))
 				return r.execution, r.selectErr
 			},
-			Observe: func(_ context.Context, binding state.SelfTestBinding) (selftestsvc.Report, error) {
+			Observe: func(_ context.Context, binding state.SelfTestBinding) (selftest.Report, error) {
 				r.calls = append(r.calls, "observe")
 				r.observed = append(r.observed, binding)
 				return r.report, r.observeErr

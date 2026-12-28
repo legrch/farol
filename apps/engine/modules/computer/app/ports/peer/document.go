@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -22,25 +21,11 @@ type DocumentAuthority interface {
 	// error says that this cannot be proven.
 	Hold(context.Context) error
 	// Served is the last acknowledged publication. It waits for no one.
-	Served() Served
+	Served() settings.Served
 	// Amend has the publication that serves this saved document say what was
 	// measured since, in place: whoever is bound to it stays bound. Where none
 	// serves it, nothing is done, which is false, and the next publication says it.
 	Amend(ctx context.Context, saved *document.Object, measured *settings.Controls) (amended bool, err error)
-}
-
-// The kinds of what a publication of the saved settings serves.
-const (
-	ServedNone    = "none"
-	ServedEmpty   = "empty"
-	ServedGranted = "granted"
-)
-
-// Served is what the publication of the saved settings serves: nothing, an
-// explicit empty approval, or one that grants folders.
-type Served struct {
-	Kind        string
-	Publication *connector.Publication
 }
 
 // DocumentPublisher serves the approval of the exact document read back after

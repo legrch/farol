@@ -109,7 +109,7 @@ const (
 type ConnectCommand struct {
 	TunnelID string
 	Key      *connector.Secret
-	Recovery *capability.KeyRecovery
+	Recovery *connector.KeyRecovery
 }
 
 // ConnectResult is its answer. The outcome is that of Step; every step before it
@@ -117,7 +117,7 @@ type ConnectCommand struct {
 type ConnectResult struct {
 	Outcome
 	Step     Step
-	Recovery *capability.KeyRecovery
+	Recovery *connector.KeyRecovery
 }
 
 // Connect runs both steps. A Stop withdraws the start, never a key change that

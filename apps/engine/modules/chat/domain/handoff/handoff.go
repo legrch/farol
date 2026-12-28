@@ -135,3 +135,22 @@ func sameValue[T comparable](a, b *T) bool {
 	}
 	return *a == *b
 }
+
+// Head is the newest record of a handoff chain with its persisted digest.
+type Head struct {
+	Record *Record
+	Digest [32]byte
+	// EmptyRetirementChain is derived from the complete validated prefix ending
+	// at this exact Record/Digest, including its retirement. It is false without
+	// a record. It is neither persisted nor origin/host-drain proof.
+	EmptyRetirementChain bool
+}
+
+// StoreMode is the closed choice of the trusted launcher between first
+// provisioning and an existing store. Open never falls back to create.
+type StoreMode string
+
+const (
+	StoreCreate StoreMode = "create"
+	StoreOpen   StoreMode = "open"
+)

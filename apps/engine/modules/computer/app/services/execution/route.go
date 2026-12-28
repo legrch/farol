@@ -65,7 +65,7 @@ func (r *Route) Over(native store.Workspace) *Route {
 }
 
 // Select takes the one lease of an ordinary operation that expects a binding.
-func (r *Route) Select(ctx context.Context, expected peer.TaskBinding, kind authority.Capability) (*Lease, error) {
+func (r *Route) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (*Lease, error) {
 	if r == nil || r.Issuer == nil {
 		return nil, unavailable()
 	}
@@ -76,7 +76,7 @@ func (r *Route) Select(ctx context.Context, expected peer.TaskBinding, kind auth
 }
 
 // SelectCatalogue takes the one lease of a catalogue that expects a binding.
-func (r *Route) SelectCatalogue(ctx context.Context, expected peer.TaskBinding) (*Lease, error) {
+func (r *Route) SelectCatalogue(ctx context.Context, expected authority.Binding) (*Lease, error) {
 	if r == nil || r.Issuer == nil {
 		return nil, unavailable()
 	}
@@ -84,7 +84,7 @@ func (r *Route) SelectCatalogue(ctx context.Context, expected peer.TaskBinding) 
 	return expect(lease, err, expected)
 }
 
-func expect(lease *Lease, err error, expected peer.TaskBinding) (*Lease, error) {
+func expect(lease *Lease, err error, expected authority.Binding) (*Lease, error) {
 	if err != nil {
 		return nil, RouteRefusal(err)
 	}

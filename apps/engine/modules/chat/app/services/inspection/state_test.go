@@ -5,14 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 func stateHarness() *harness {
 	return &harness{
-		life:  &repo.RecoveryLifecycleInspection{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "g"}, SnapshotDigest: [32]byte{1}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: 6, Incarnations: []string{"g"}},
+		life:  &recovery.LifecycleInspection{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "g"}, SnapshotDigest: [32]byte{1}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: 6, Incarnations: []string{"g"}},
 		empty: &recovery.ComputerEmptyInspection{Root: recovery.ComputerRoot{Path: computerRoot.Path, Device: 11, Inode: 15, OwnerUID: 20}, MutationsDevice: 11, MutationsInode: 17, LockDevice: 11, LockInode: 18},
 	}
 }

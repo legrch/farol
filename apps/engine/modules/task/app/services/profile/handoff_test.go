@@ -10,6 +10,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -52,7 +53,7 @@ func newHandoffFixture(t *testing.T) *handoffFixture {
 func (f *handoffFixture) scope(id string) capability.HandoffScope {
 	return capability.HandoffScope{
 		Turn: task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: id, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
-		Grant: &capability.HandoffGrant{Origin: clientport.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
+		Grant: &capability.HandoffGrant{Origin: codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 			Selection: fixtureSelection{binding: fixtureBinding()}, Authority: f.authority, See: true, Control: true},
 	}
 }

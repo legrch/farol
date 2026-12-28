@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -81,7 +83,7 @@ type world struct {
 	held       bool
 	ended      connector.Session
 	stops      int
-	prepared   capability.StartRevision
+	prepared   connector.StartRevision
 	ids        int
 	verdicts   []connector.Verdict
 	generation string
@@ -187,47 +189,47 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Withheld(context.Context) bool { return w.withheld }
 
-func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
 	if w.call(event) != "" {
-		return capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
+		return connector.Recorded{Status: connector.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next, err := settings.Recorded(rule)(w.document)
 	if err != nil {
-		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: w.document}
+		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.document}
 	}
 	w.document = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
 const stamp = "2026-10-04T09:00:00.000Z"
 
-func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
+func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) connector.Recorded {
 	return w.change("stopped", func(s connector.Settings) (connector.Delta, error) {
 		return connector.PublishStop(s, stop, stamp)
 	})
 }
-func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ time.Time) capability.Recorded {
+func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ time.Time) connector.Recorded {
 	w.generation = seen.RuntimeGeneration
 	return w.change("runtime:"+string(seen.State), func(s connector.Settings) (connector.Delta, error) {
 		return connector.ObserveRuntime(s, seen, stamp)
 	})
 }
-func (w *world) Challenge(_ context.Context, request connector.ChallengeRequest, _ time.Time) capability.Recorded {
+func (w *world) Challenge(_ context.Context, request connector.ChallengeRequest, _ time.Time) connector.Recorded {
 	return w.change("challenge", func(s connector.Settings) (connector.Delta, error) {
 		return connector.PrepareChallenge(s, request, stamp)
 	})
 }
-func (w *world) CredentialMissing(context.Context) capability.Recorded {
+func (w *world) CredentialMissing(context.Context) connector.Recorded {
 	return w.change("credential", func(s connector.Settings) (connector.Delta, error) {
 		return connector.RecordCredential(s, connector.CredentialMissing)
 	})
 }
-func (w *world) App(_ context.Context, selection connector.AppSelection) capability.Recorded {
+func (w *world) App(_ context.Context, selection connector.AppSelection) connector.Recorded {
 	return w.change("app", func(s connector.Settings) (connector.Delta, error) { return connector.SelectApp(s, selection) })
 }
-func (w *world) Client(_ context.Context, selection connector.ClientSelection, _ time.Time) capability.Recorded {
+func (w *world) Client(_ context.Context, selection connector.ClientSelection, _ time.Time) connector.Recorded {
 	return w.change("client", func(s connector.Settings) (connector.Delta, error) {
 		return connector.SelectClient(s, selection, stamp)
 	})
@@ -296,18 +298,18 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 }
 func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
-func (w *world) revision() capability.StartRevision {
-	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
+func (w *world) revision() connector.StartRevision {
+	return connector.StartRevision{Lifetime: "host", Stop: w.stops}
 }
 
 // foreign is a Stop somebody else asks for.
 func (w *world) foreign() { w.stops, w.pending = w.stops+1, true }
 
-func (w *world) Revision(context.Context) (capability.StartRevision, error) {
+func (w *world) Revision(context.Context) (connector.StartRevision, error) {
 	w.asked("revision")
 	return w.revision(), nil
 }
-func (w *world) Prepare(_ context.Context, _ string, seen capability.StartRevision) error {
+func (w *world) Prepare(_ context.Context, _ string, seen connector.StartRevision) error {
 	w.prepared = seen
 	if err := w.port("prepare"); err != nil {
 		return err
@@ -332,14 +334,14 @@ func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 }
 
 // A Stop that could not be marked outranks older ones and leaves none standing.
-func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
+func (w *world) BeginStop(context.Context) (connector.StartRevision, error) {
 	w.stops++
 	err := w.port("begin-stop")
 	w.pending = w.pending || err == nil
 	return w.revision(), err
 }
 func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
-func (w *world) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
+func (w *world) ConfirmStop(_ context.Context, seen connector.StartRevision) error {
 	err := w.port("confirm-stop")
 	if err == nil && seen != w.revision() {
 		err = errors.New("COMPUTER_MCP_STOP_UNCONFIRMED")
@@ -407,19 +409,19 @@ func (s sessions) Last() connector.Session {
 	return s.w.ended
 }
 
-func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
+func (s sessions) Close(_ context.Context, order capability.CloseOrder) (connector.Closure, error) {
 	s.w.mu.Lock()
 	s.w.orders = append(s.w.orders, order)
 	s.w.mu.Unlock()
 	answer := s.w.call("close-session")
 	if answer == "fail" {
-		return capability.SessionClosure{}, errors.New("synthetic")
+		return connector.Closure{}, errors.New("synthetic")
 	}
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
-	closure := capability.SessionClosure{}
+	closure := connector.Closure{}
 	if answer != "nothing" && s.w.binding != nil {
-		closure = capability.SessionClosure{Closed: true, Binding: *s.w.binding, Recovery: "settled"}
+		closure = connector.Closure{Closed: true, Binding: *s.w.binding, Recovery: "settled"}
 		if answer == "crossed" {
 			closure.Binding.BackendGeneration = "other"
 		} else if answer != "" {
@@ -435,16 +437,16 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capabil
 
 type tunnels struct{ w *world }
 
-func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+func (c tunnels) Probe(ctx context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
 	err := c.w.port("probe")
 	c.w.probeEnded = ctx.Err()
 	// An ended command fails, as the real one does.
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
-	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+	return &tunnel.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
 }
-func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
+func (c tunnels) Verify(context.Context, tunnel.Executable) error { return c.w.port("verify") }
 func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	c.w.configured = configuration.MCP
 	switch answer := c.w.call("configure"); answer {
@@ -537,9 +539,9 @@ func (c tunnels) Closing(announce bool) {
 		c.w.call("closing-back")
 	}
 }
-func (c tunnels) State() client.TunnelState {
+func (c tunnels) State() tunnel.State {
 	c.w.mu.Lock()
-	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	seen, hook := tunnel.State{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
 	c.w.mu.Unlock()
 	if hook != nil {
 		hook()

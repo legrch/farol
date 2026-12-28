@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -16,17 +17,17 @@ type FolderRecords interface {
 	// Current is the document, nil where the settings cannot be shown. It waits
 	// for no turn.
 	Current(context.Context) *document.Object
-	Add(context.Context, settings.AddCommand) Recorded
-	Check(context.Context, settings.CheckCommand) Recorded
-	Bind(context.Context, settings.BindCommand) Recorded
-	Verify(context.Context, FolderVerification) Recorded
+	Add(context.Context, settings.AddCommand) connector.Recorded
+	Check(context.Context, settings.CheckCommand) connector.Recorded
+	Bind(context.Context, settings.BindCommand) connector.Recorded
+	Verify(context.Context, FolderVerification) connector.Recorded
 	// Withdraw withdraws folders found gone or changed. closed is the
 	// desktop's admission: once it is closed nothing is written.
-	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) Recorded
+	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) connector.Recorded
 	// MarkUnknown records that an edit of the workspace may have taken effect.
-	MarkUnknown(ctx context.Context, workspaceID string) Recorded
+	MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded
 	// ClearEdit acknowledges an undelivered edit of the historical journal.
-	ClearEdit(ctx context.Context, operationID string) Recorded
+	ClearEdit(ctx context.Context, operationID string) connector.Recorded
 	// ReleaseEdit ends the writer's hold of one admitted edit; without a hold
 	// it does nothing.
 	ReleaseEdit(ctx context.Context, operationID string)
@@ -92,18 +93,10 @@ type FolderListing struct {
 	Truncated bool
 }
 
-// FolderMatch is one matching line.
-type FolderMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
-
 // FolderMatches are the bounded matches of one search.
 type FolderMatches struct {
 	Root                       FolderRoot
-	Matches                    []FolderMatch
+	Matches                    []folder.Match
 	ResultLimited, ScanLimited bool
 }
 

@@ -3,6 +3,8 @@ package tunnel
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -43,7 +45,7 @@ func (c Client) owner() (client.Tunnel, error) {
 }
 
 // Probe asks a file for its version and command surface.
-func (c Client) Probe(ctx context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+func (c Client) Probe(ctx context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
 	owner, err := c.owner()
 	if err != nil {
 		return nil, err
@@ -52,7 +54,7 @@ func (c Client) Probe(ctx context.Context, selection client.TunnelSelection) (*c
 }
 
 // Verify confirms that the executable is still the selected file.
-func (c Client) Verify(ctx context.Context, executable client.TunnelExecutable) error {
+func (c Client) Verify(ctx context.Context, executable tunnel.Executable) error {
 	owner, err := c.owner()
 	if err != nil {
 		return err
@@ -129,10 +131,10 @@ func (c Client) Closing(closing bool) {
 }
 
 // State is the owner's observation, from memory.
-func (c Client) State() client.TunnelState {
+func (c Client) State() tunnel.State {
 	owner := c.Service().held()
 	if owner == nil {
-		return client.TunnelState{}
+		return tunnel.State{}
 	}
 	return owner.State()
 }

@@ -267,7 +267,7 @@ func (s *Service) current() *document.Object { return s.deps.Records.Current(s.c
 
 // succeeded reports a command that did what it was asked.
 func succeeded(answer capability.ResumeAnswer) bool {
-	return answer.Status == capability.RecordDone && answer.Code == ""
+	return answer.Status == connector.RecordDone && answer.Code == ""
 }
 
 // intend publishes, after a turn, whether Farol still means to give the saved

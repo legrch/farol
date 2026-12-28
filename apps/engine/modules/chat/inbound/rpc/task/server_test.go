@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
@@ -94,10 +93,10 @@ func (s shared) Dismiss(ctx context.Context) (string, error) {
 // kept is the owner of the saved conversation as boot wires it to the task.
 type kept struct{ saved *saved.Service }
 
-func (k kept) Retain(ctx context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+func (k kept) Retain(ctx context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
 	got, err := k.saved.Retain(ctx, saved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
 	if err != nil {
-		return client.Known{}, err
+		return conversation.Known{}, err
 	}
 	return got.Known, nil
 }

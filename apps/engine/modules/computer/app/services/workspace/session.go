@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Session is the workspace reads as the connector session asks them for the
@@ -19,7 +20,7 @@ type Session[A any] struct {
 
 // InspectVerification runs the one inspection over the verification's lease and
 // the slot's route.
-func (s Session[A]) InspectVerification(ctx context.Context, attachment A, lease capability.VerificationLease, in capability.VerificationInspection) (*capability.VerificationInspected, error) {
+func (s Session[A]) InspectVerification(ctx context.Context, attachment A, lease capability.VerificationLease, in capability.VerificationInspection) (*folder.VerificationInspected, error) {
 	native, clock := s.Route(attachment)
 	service, err := NewForExecution(lease, native, clock)
 	if err != nil {

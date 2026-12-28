@@ -3,14 +3,15 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Process is the connector process as this process holds it: its tunnel and the
 // owner of its starts. No request says anything of it.
 type Process struct {
-	Tunnel func() client.TunnelState
+	Tunnel func() tunnel.State
 	Starts interface {
 		State(context.Context, StateQuery) (*StateResult, error)
 	}

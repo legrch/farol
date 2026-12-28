@@ -56,7 +56,7 @@ func NewArchive(rules capability.HandoffRules) Archive { return Archive{rules: r
 var _ store.RecoveryArchive = Archive{}
 
 // Preserve durably preserves the inspected empty Chat.
-func (Archive) Preserve(ctx context.Context, in store.EmptyRecoveryInput, v store.EmptyRecoveryInspection, rechecks store.RecoveryRechecks) (*store.RecoveryPreservation, error) {
+func (Archive) Preserve(ctx context.Context, in recovery.EmptyRecoveryInput, v recovery.EmptyRecoveryInspection, rechecks store.RecoveryRechecks) (*store.RecoveryPreservation, error) {
 	p, err := preserve(ctx, in, v, rechecks)
 	if err != nil {
 		return nil, err
@@ -86,13 +86,13 @@ func (Archive) Verify(ctx context.Context, binding recovery.RecoveryProfile, com
 }
 
 // Pending reads the prepared pending intent.
-func (Archive) Pending(in store.PreparedEmptyInput) (store.RecoveryFile, error) {
+func (Archive) Pending(in recovery.PreparedEmptyInput) (store.RecoveryFile, error) {
 	file, err := pending(in)
 	return store.RecoveryFile(file), err
 }
 
 // Archived reads the original Chat archive of a prepared recovery.
-func (a Archive) Archived(ctx context.Context, in store.PreparedEmptyInput) (map[string]store.RecoveryFile, error) {
+func (a Archive) Archived(ctx context.Context, in recovery.PreparedEmptyInput) (map[string]store.RecoveryFile, error) {
 	files, err := archived(ctx, in, a.rules)
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ type PreservedArchive struct{}
 var _ store.PreservedArchive = PreservedArchive{}
 
 // Preserve durably preserves the inspected nonempty Chat.
-func (PreservedArchive) Preserve(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (*store.RecoveryPreservation, error) {
+func (PreservedArchive) Preserve(ctx context.Context, in recovery.PreservedRecoveryInput, v recovery.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (*store.RecoveryPreservation, error) {
 	p, err := preserveNonempty(ctx, in, v, rechecks)
 	if err != nil {
 		return nil, err

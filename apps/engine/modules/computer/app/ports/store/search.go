@@ -1,5 +1,9 @@
 package store
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+)
+
 type SearchRequest struct {
 	Workspace             Descriptor
 	RelativePath, Pattern string
@@ -17,5 +21,5 @@ type SearchResponse struct {
 	Binding                    *DirectoryBinding
 	Matches                    []SearchMatch
 	ResultLimited, ScanLimited bool
-	Unshown                    Unshown
+	Unshown                    folder.Unshown
 }

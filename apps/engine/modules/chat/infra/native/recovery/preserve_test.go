@@ -20,19 +20,19 @@ import (
 func TestPreserveRefusesBeforeAnyEffect(t *testing.T) {
 	ok := func() error { return nil }
 	rechecks := store.RecoveryRechecks{Handoff: ok, Lifecycle: ok, Results: ok}
-	in := store.EmptyRecoveryInput{Selection: store.EmptyRecoverySelection{OperationID: "op"}}
-	v := store.EmptyRecoveryInspection{Plan: store.EmptyRecoveryPlan{Selection: in.Selection}}
+	in := recoverydomain.EmptyRecoveryInput{Selection: recoverydomain.EmptyRecoverySelection{OperationID: "op"}}
+	v := recoverydomain.EmptyRecoveryInspection{Plan: recoverydomain.EmptyRecoveryPlan{Selection: in.Selection}}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	changed := errors.New("changed")
 	for name, c := range map[string]struct {
 		ctx      context.Context
-		v        store.EmptyRecoveryInspection
+		v        recoverydomain.EmptyRecoveryInspection
 		rechecks store.RecoveryRechecks
 	}{
 		"cancelled":         {cancelled, v, rechecks},
 		"no rechecks":       {context.Background(), v, store.RecoveryRechecks{}},
-		"other selection":   {context.Background(), store.EmptyRecoveryInspection{}, rechecks},
+		"other selection":   {context.Background(), recoverydomain.EmptyRecoveryInspection{}, rechecks},
 		"handoff changed":   {context.Background(), v, store.RecoveryRechecks{Handoff: func() error { return changed }, Lifecycle: ok, Results: ok}},
 		"lifecycle changed": {context.Background(), v, store.RecoveryRechecks{Handoff: ok, Lifecycle: func() error { return changed }, Results: ok}},
 		"results changed":   {context.Background(), v, store.RecoveryRechecks{Handoff: ok, Lifecycle: ok, Results: func() error { return changed }}},
@@ -67,8 +67,8 @@ func preserveProfile(t *testing.T, kind, archive string, last func(root string))
 			}
 			return nil
 		}
-		in := store.EmptyRecoveryInput{Profile: recoverydomain.RecoveryProfile(binding), Selection: store.EmptyRecoverySelection{OperationID: "op"}}
-		v := store.EmptyRecoveryInspection{Plan: store.EmptyRecoveryPlan{Selection: in.Selection, ArchiveName: archive}, Computer: recoverydomain.RecoveryRoot(computer), Chat: recoverydomain.RecoveryRoot(chat), Task: recoverydomain.RecoveryRoot(task)}
+		in := recoverydomain.EmptyRecoveryInput{Profile: recoverydomain.RecoveryProfile(binding), Selection: recoverydomain.EmptyRecoverySelection{OperationID: "op"}}
+		v := recoverydomain.EmptyRecoveryInspection{Plan: recoverydomain.EmptyRecoveryPlan{Selection: in.Selection, ArchiveName: archive}, Computer: recoverydomain.RecoveryRoot(computer), Chat: recoverydomain.RecoveryRoot(chat), Task: recoverydomain.RecoveryRoot(task)}
 		p, err := preserve(context.Background(), in, v, store.RecoveryRechecks{Handoff: ok, Lifecycle: ok, Results: results})
 		return binding.Root, p, err
 	}
@@ -76,8 +76,8 @@ func preserveProfile(t *testing.T, kind, archive string, last func(root string))
 		last(binding.Root)
 		return nil
 	}
-	in := store.PreservedRecoveryInput{Profile: recoverydomain.RecoveryProfile(binding), Selection: store.PreservedRecoverySelection{OperationID: "op"}}
-	v := store.PreservedRecoveryInspection{Plan: store.PreservedRecoveryPlan{Selection: in.Selection, ArchiveName: archive}, Computer: recoverydomain.RecoveryRoot(computer), Chat: recoverydomain.RecoveryRoot(chat), Task: recoverydomain.RecoveryRoot(task)}
+	in := recoverydomain.PreservedRecoveryInput{Profile: recoverydomain.RecoveryProfile(binding), Selection: recoverydomain.PreservedRecoverySelection{OperationID: "op"}}
+	v := recoverydomain.PreservedRecoveryInspection{Plan: recoverydomain.PreservedRecoveryPlan{Selection: in.Selection, ArchiveName: archive}, Computer: recoverydomain.RecoveryRoot(computer), Chat: recoverydomain.RecoveryRoot(chat), Task: recoverydomain.RecoveryRoot(task)}
 	p, err := preserveNonempty(context.Background(), in, v, store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: original, Started: func() {}})
 	return binding.Root, p, err
 }

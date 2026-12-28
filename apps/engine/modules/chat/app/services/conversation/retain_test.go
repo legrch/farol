@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -31,7 +30,7 @@ func TestRetainKeepsWhatTheOutcomeAsksFor(t *testing.T) {
 		// Nothing was sent, so nothing is recorded.
 		{finished("failed_before_submit", second), RetainResult{told("new")}, "none", 0},
 		{finished("not_authenticated", second), RetainResult{told("new")}, "none", 0},
-		{RetainCommand{OperationID: operation, Outcome: "completed"}, RetainResult{client.Known{State: "new", Continuity: "unavailable"}}, "none", 0},
+		{RetainCommand{OperationID: operation, Outcome: "completed"}, RetainResult{conversation.Known{State: "new", Continuity: "unavailable"}}, "none", 0},
 	} {
 		d := written(nil)
 		service, _ := recovered(t, d)

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -560,7 +561,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 
 // continued keeps the operation's value shape for the cases: a refused queueing
 // still owns its conversation.
-func continued(s *Service, ctx context.Context, witness capability.HistoryPredecessor, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
+func continued(s *Service, ctx context.Context, witness capability.HistoryPredecessor, input domainconversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Witness: witness, Input: input, Authorization: authorization})
 	if out == nil {
 		if err == nil {

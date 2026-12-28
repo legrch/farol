@@ -7,7 +7,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
@@ -57,7 +56,7 @@ type terminated struct {
 	RecoveryAuthorized bool       `json:"recoveryAuthorized"`
 }
 
-func projectTerminated(buildID string, binding recovery.RecoveryProfile, v store.TerminatedProfileInspection) terminated {
+func projectTerminated(buildID string, binding recovery.RecoveryProfile, v recovery.TerminatedProfileInspection) terminated {
 	value := terminated{
 		Schema: "farol-terminated-profile-inspection/1", BuildID: buildID, ProfileID: binding.ProfileID,
 		ProfileRoot:  physical(binding.Device, binding.Inode),
@@ -90,7 +89,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	var selected store.TerminatedProfileInput
+	var selected recovery.TerminatedProfileInput
 	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
@@ -105,7 +104,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	defer cancel()
 	var observed *terminated
 	calls := 0
-	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v store.TerminatedProfileInspection) error {
+	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v recovery.TerminatedProfileInspection) error {
 		calls++
 		if calls != 1 || ctx.Err() != nil || late(ctx, d.Now) {
 			return io.ErrUnexpectedEOF

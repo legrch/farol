@@ -446,9 +446,9 @@ func (f *File) holds(expected *document.Object) error {
 // unknown and no later write of this store is admitted.
 func (f *File) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if f.unknown.Load() {
-		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
-	refused := repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+	refused := repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	before, err := document.Parse(expected)
 	if err != nil {
 		return refused
@@ -472,11 +472,11 @@ func (f *File) SaveConditional(expected, next *document.Object, fence repo.Docum
 	if err == nil {
 		var saved *document.Object
 		if saved, err = f.Load(); err == nil && saved != nil && document.Same(saved, candidate) {
-			return repo.DocumentWrite{Publication: repo.DocumentCommitted, Document: saved}
+			return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: saved}
 		}
 	} else if !attempted {
 		return refused
 	}
 	f.Fence()
-	return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+	return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 }

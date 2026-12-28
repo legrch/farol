@@ -30,6 +30,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
@@ -37,12 +39,12 @@ import (
 )
 
 // Status is what became of one command.
-type Status = capability.RecordStatus
+type Status = connector.RecordStatus
 
 const (
-	Done    = capability.RecordDone
-	Refused = capability.RecordRefused
-	Unknown = capability.RecordUnknown
+	Done    = connector.RecordDone
+	Refused = connector.RecordRefused
+	Unknown = connector.RecordUnknown
 )
 
 // The codes of the answers, as the desktop has always spelled them.

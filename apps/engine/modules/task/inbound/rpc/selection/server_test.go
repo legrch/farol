@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +20,7 @@ import (
 
 type readFixture struct {
 	published peer.SelectedPublication
-	answer    client.SelectedThread
+	answer    codex.SelectedThread
 	deadline  time.Time
 	bounded   time.Time
 	asked     []bool
@@ -39,7 +39,7 @@ func newReadFixture() *readFixture {
 	reference := task.Reference{ThreadID: "thread", TurnID: "turn"}
 	return &readFixture{
 		published: peer.SelectedPublication{Authority: 1, Binding: binding, Reference: reference},
-		answer:    client.SelectedThread{Binding: binding, Reference: reference, Lifecycle: task.Completed, Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history"},
+		answer:    codex.SelectedThread{Binding: binding, Reference: reference, Lifecycle: task.Completed, Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history"},
 		deadline:  time.Now().Add(time.Hour),
 	}
 }
@@ -48,7 +48,7 @@ func (f *readFixture) owner(context.Context) (peer.SelectedPublication, error) {
 	return f.published, nil
 }
 
-func (f *readFixture) ReadSelected(ctx context.Context, include bool) (*client.SelectedThread, error) {
+func (f *readFixture) ReadSelected(ctx context.Context, include bool) (*codex.SelectedThread, error) {
 	f.bounded, _ = ctx.Deadline()
 	f.asked = append(f.asked, include)
 	if f.during != nil {

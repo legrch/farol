@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -210,7 +210,7 @@ func TestVerifyRunsTheWholeSequenceUnderTheAdmission(t *testing.T) {
 			fmt.Sprintf("admit first catalogue=%v held=true", catalogue),
 			fmt.Sprintf("inspect first turn %s call catalogue=%v turn=turn-1 held=true", workspace, catalogue),
 			recorded, "proof held=true", "disclose first participant held=true")
-		want := capability.ConnectorVerification{Host: c.slot().host, Binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"},
+		want := connector.ConnectorVerification{Host: c.slot().host, Binding: authority.Binding{ParticipantID: "participant", TurnID: "turn"},
 			ChallengeDigest: sha256.Sum256([]byte("challenge")), WorkspaceID: workspace, CallID: "call", Catalogue: catalogue}
 		if *c.owner.proof != want {
 			t.Fatalf("recorded %+v", *c.owner.proof)

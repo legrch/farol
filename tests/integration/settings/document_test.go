@@ -197,13 +197,13 @@ func (f faults) Load() (*document.Object, error) {
 
 func (f faults) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if f.d.step.Fault == "save" {
-		return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
 	written := f.File.SaveConditional(expected, next, fence)
-	if f.d.step.Fault == "readback" && written.Publication == repo.DocumentCommitted {
+	if f.d.step.Fault == "readback" && written.Publication == settings.DocumentCommitted {
 		f.d.told("readback-failed", "readback-failed")
 		f.File.Fence()
-		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
 	return written
 }
@@ -218,7 +218,7 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 }
 
 // Served is not part of the recorded calls.
-func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (d *desktop) Served() settings.Served    { return settings.Served{Kind: settings.ServedNone} }
 func (d *desktop) Hold(context.Context) error { return nil }
 
 func (d *desktop) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
@@ -495,8 +495,8 @@ func pending(t *testing.T, entry *journalEntry) *settings.Pending {
 		RelativePath: entry.RelativePath, ComputerGeneration: generation, BeforeSHA256: entry.BeforeSHA256, SubmittedAt: entry.SubmittedAt}
 }
 
-var publications = map[repo.DocumentPublication]string{
-	repo.DocumentCommitted: "committed", repo.DocumentNotWritten: "not_written", repo.DocumentUnknown: "unknown",
+var publications = map[settings.DocumentPublication]string{
+	settings.DocumentCommitted: "committed", settings.DocumentNotWritten: "not_written", settings.DocumentUnknown: "unknown",
 }
 
 func (d *desktop) replace(ctx context.Context) string {

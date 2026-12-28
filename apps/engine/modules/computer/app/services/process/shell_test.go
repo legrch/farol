@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ledgerDouble is one root's operation ledger for process attempts: one
@@ -121,14 +122,14 @@ func (h ledgerHeld) Entries() ledger.Entries {
 // slotDouble is one live slot; equal values are the same incarnation.
 type slotDouble struct {
 	id      int
-	host    repo.ConnectorHost
+	host    connector.Host
 	ready   bool
 	lease   Execution
 	stale   *bool
 	admitFn func() error
 }
 
-func (s slotDouble) Host() repo.ConnectorHost { return s.host }
+func (s slotDouble) Host() connector.Host { return s.host }
 func (s slotDouble) Publication() connector.Publication {
 	return connector.Publication{Generation: "4"}
 }
@@ -373,10 +374,10 @@ func TestSelectShellAnswersInProcessTerms(t *testing.T) {
 	if SelectShell(nil, terms) != nil {
 		t.Fatal("no producer selected a shell")
 	}
-	selected := SelectShell(func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	selected := SelectShell(func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, foreign
 	}, terms)
-	_, _, err := selected(context.Background(), nil, client.ShellInput{})
+	_, _, err := selected(context.Background(), nil, process.ShellInput{})
 	var failure *Failure
 	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
 		t.Fatal("producer refusal", err)

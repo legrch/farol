@@ -44,8 +44,8 @@ type Service struct {
 	setAside, said, told bool
 }
 
-func (s *Service) known() client.Known {
-	return client.Known{State: s.saved.State(), Continuity: s.saved.Continuity(), Refusal: s.saved.Refusal(false)}
+func (s *Service) known() conversation.Known {
+	return conversation.Known{State: s.saved.State(), Continuity: s.saved.Continuity(), Refusal: s.saved.Refusal(false)}
 }
 
 // New is inert: it calls no port.

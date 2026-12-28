@@ -34,17 +34,17 @@ func RefusePending(profile.Binding) error { return handoff.Refused }
 
 // pending is refused: a prepared recovery is inspected on Darwin, and on Linux
 // as a test target.
-func pending(store.PreparedEmptyInput) (File, error) { return File{}, handoff.Refused }
+func pending(recovery.PreparedEmptyInput) (File, error) { return File{}, handoff.Refused }
 
 // archived is refused: a prepared recovery is inspected on Darwin, and on Linux
 // as a test target.
-func archived(context.Context, store.PreparedEmptyInput, capability.HandoffRules) (map[string]File, error) {
+func archived(context.Context, recovery.PreparedEmptyInput, capability.HandoffRules) (map[string]File, error) {
 	return nil, handoff.Refused
 }
 
 // preserve is refused: preservation is supported on Darwin, and on Linux as a
 // test target.
-func preserve(context.Context, store.EmptyRecoveryInput, store.EmptyRecoveryInspection, store.RecoveryRechecks) (*Preservation, error) {
+func preserve(context.Context, recovery.EmptyRecoveryInput, recovery.EmptyRecoveryInspection, store.RecoveryRechecks) (*Preservation, error) {
 	return nil, handoff.Refused
 }
 
@@ -70,6 +70,6 @@ func preservedNamespaces(context.Context, profile.Root, profile.Root, profile.Ro
 
 // preserveNonempty is refused: preservation is supported on Darwin, and on
 // Linux as a test target.
-func preserveNonempty(context.Context, store.PreservedRecoveryInput, store.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
+func preserveNonempty(context.Context, recovery.PreservedRecoveryInput, recovery.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
 	return nil, recovery.Refused
 }

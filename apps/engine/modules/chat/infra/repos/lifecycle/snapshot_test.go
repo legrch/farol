@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -557,7 +558,7 @@ type promotionJournal struct {
 	repository *Repository
 	service    *app.Service
 	staged     *app.Conversation
-	input      capability.ConversationInput
+	input      domainconversation.Input
 }
 
 func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
@@ -588,7 +589,7 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.input = capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	n.input = domainconversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
 	if err != nil {
 		t.Fatal(err)

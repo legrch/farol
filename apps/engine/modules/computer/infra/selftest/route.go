@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -19,8 +18,8 @@ var errUnknown = errors.New("selftest: check unavailable")
 // Selectable is one slot's route as the workspace checks select over it.
 type Selectable[R any] interface {
 	Over(store.Workspace) R
-	Contract(context.Context, peer.TaskBinding, authority.Capability) (*workspacect.Contract, error)
-	Catalogue(context.Context, peer.TaskBinding) (*workspacect.Contract, error)
+	Contract(context.Context, authority.Binding, authority.Capability) (*workspacect.Contract, error)
+	Catalogue(context.Context, authority.Binding) (*workspacect.Contract, error)
 }
 
 // Calls makes each check's call on the route of a slot. Each call reads the

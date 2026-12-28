@@ -3,6 +3,8 @@ package authority
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -38,21 +40,21 @@ func (r Resumes) Verify(ctx context.Context, verification capability.ResumeVerif
 	unread := false
 	result, err := r.Authority.Change(ctx, ChangeCommand{
 		Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"}),
-		Apply: func(ctx context.Context) (capability.Recorded, error) {
+		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			facts, runtime := deps.Desktop.Facts(), ""
 			if r.Runtime != nil {
 				runtime = r.Runtime()
 			}
 			checked, err := deps.Folders.Verify(ctx, capability.AuthorityFacts{Connecting: r.Slot.Busy(),
-				Closed: facts.Closed, Editing: facts.Editing}, capability.AuthorityVerification{
+				Closed: facts.Closed, Editing: facts.Editing}, authority.Verification{
 				WorkspaceID: verification.WorkspaceID, Revision: verification.Revision,
 				Confirms: verification.Confirms, Runtime: runtime,
 			})
 			if err != nil {
-				return capability.Recorded{}, err
+				return connector.Recorded{}, err
 			}
 			unread = checked.Unread
-			return capability.Recorded{Status: checked.Status, Code: checked.Code}, nil
+			return connector.Recorded{Status: checked.Status, Code: checked.Code}, nil
 		},
 	})
 	if err != nil {

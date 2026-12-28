@@ -4,12 +4,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // text is a string of a file or a process as a message holds it.
@@ -72,7 +74,7 @@ func done(end *service.Done) *computerv1.TunnelDone {
 		CanonicalPath: optional(end.Probed.Executable.Path), Sha256: optional(end.Probed.Executable.SHA256), Version: optional(end.Probed.Version)}
 }
 
-func report(told *client.TunnelReport) *computerv1.TunnelReport {
+func report(told *tunnel.Report) *computerv1.TunnelReport {
 	if told == nil {
 		return nil
 	}
@@ -84,7 +86,7 @@ func report(told *client.TunnelReport) *computerv1.TunnelReport {
 		RuntimeGeneration: text(told.RuntimeGeneration), ExitCode: status(told.ExitCode), Signal: optional(told.Signal), Forced: told.Forced}
 }
 
-func polling(read *client.TunnelPolling) *computerv1.TunnelPolling {
+func polling(read *tunnel.Polling) *computerv1.TunnelPolling {
 	if read == nil {
 		return nil
 	}
@@ -95,7 +97,7 @@ func polling(read *client.TunnelPolling) *computerv1.TunnelPolling {
 
 // health leaves out a snapshot the wire does not admit; the read then says only
 // which instance it was for.
-func health(read *client.TunnelHealth) *computerv1.TunnelHealth {
+func health(read *tunnel.Health) *computerv1.TunnelHealth {
 	if read == nil {
 		return nil
 	}

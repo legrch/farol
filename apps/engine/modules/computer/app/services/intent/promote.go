@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -17,12 +16,12 @@ var (
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
-	Receipt     peer.IntentReceipt
-	Promotion   peer.IntentPromotion
+	Receipt     intentdomain.Receipt
+	Promotion   intentdomain.Promotion
 }
 
 // PromoteResult names the retained turn.
-type PromoteResult struct{ Handle peer.IntentHandle }
+type PromoteResult struct{ Handle intentdomain.Handle }
 
 // Promote turns the preview into its turn, once, with the resolved selection of
 // the approved account. An exact replay returns the retained turn.

@@ -30,7 +30,7 @@ type LaunchCommand struct {
 type LaunchResult struct {
 	Outcome
 	Run     string
-	Folders *capability.LaunchWithdrawal
+	Folders *connector.LaunchWithdrawal
 }
 
 // Launch withdraws the checks of the approved folders that are gone and then

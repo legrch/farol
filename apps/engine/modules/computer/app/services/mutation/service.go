@@ -16,7 +16,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -32,7 +31,7 @@ type Service struct {
 	native      store.MutableWorkspace
 	digester    client.MutationDigester
 	operationID string
-	selected    peer.TaskBinding
+	selected    authority.Binding
 	deadline    time.Time
 	pending     bool
 	binding     *state.Binding

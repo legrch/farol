@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // stepsDouble records each effect a plan owner calls and answers with its
@@ -15,8 +16,8 @@ import (
 type stepsDouble struct {
 	unselected, unrouted, unbound bool
 	confirmErr                    error
-	createOut, mutateOut, observe *client.SelfTestOutcome
-	cleanupOut                    *client.SelfTestOutcome
+	createOut, mutateOut, observe *selftest.Outcome
+	cleanupOut                    *selftest.Outcome
 	createErr, mutateErr          error
 	observeErr, cleanupErr        error
 	shellErr                      error
@@ -36,19 +37,19 @@ func (s *stepsDouble) Confirm(context.Context) error {
 	return s.confirmErr
 }
 func (s *stepsDouble) Unavailable() error { return unavailable }
-func (s *stepsDouble) CreateScratch(context.Context, *Run, string, string) (*client.SelfTestOutcome, error) {
+func (s *stepsDouble) CreateScratch(context.Context, *Run, string, string) (*selftest.Outcome, error) {
 	s.calls = append(s.calls, "create")
 	return s.createOut, s.createErr
 }
-func (s *stepsDouble) Mutate(_ context.Context, _ *Run, operation, _ string, _ bool) (*client.SelfTestOutcome, error) {
+func (s *stepsDouble) Mutate(_ context.Context, _ *Run, operation, _ string, _ bool) (*selftest.Outcome, error) {
 	s.calls = append(s.calls, "mutate "+operation)
 	return s.mutateOut, s.mutateErr
 }
-func (s *stepsDouble) Observe(context.Context, string, string, string) (*client.SelfTestOutcome, error) {
+func (s *stepsDouble) Observe(context.Context, string, string, string) (*selftest.Outcome, error) {
 	s.calls = append(s.calls, "observe")
 	return s.observe, s.observeErr
 }
-func (s *stepsDouble) Cleanup(context.Context, *Run) (*client.SelfTestOutcome, error) {
+func (s *stepsDouble) Cleanup(context.Context, *Run) (*selftest.Outcome, error) {
 	s.calls = append(s.calls, "cleanup")
 	return s.cleanupOut, s.cleanupErr
 }
@@ -171,16 +172,16 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	ids := planIDs(t, 1)
-	completed := &client.SelfTestOutcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)}
-	failedOut := &client.SelfTestOutcome{Phase: "failed", Publication: "durable", FailureCode: "WORKSPACE_NOT_FOUND"}
-	pending := &client.SelfTestOutcome{Phase: "completed", Publication: "pending", Receipt: true}
+	completed := &selftest.Outcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)}
+	failedOut := &selftest.Outcome{Phase: "failed", Publication: "durable", FailureCode: "WORKSPACE_NOT_FOUND"}
+	pending := &selftest.Outcome{Phase: "completed", Publication: "pending", Receipt: true}
 	for _, c := range []struct {
-		out          *client.SelfTestOutcome
+		out          *selftest.Outcome
 		status, code string
 	}{{completed, "pass", ""}, {failedOut, "fail", "WORKSPACE_NOT_FOUND"}, {pending, "unknown", ""}, {nil, "unknown", ""}} {
 		steps := &stepsDouble{mutateOut: c.out, observe: c.out, cleanupOut: c.out}
 		owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
-		for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Cleanup(context.Background())} {
+		for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Cleanup(context.Background())} {
 			if out.Status != c.status || out.Code != c.code {
 				t.Fatal(c.out, out)
 			}
@@ -191,7 +192,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 		}
 	}
 	// The observation passes only on the original edit's own receipt.
-	for _, out := range []*client.SelfTestOutcome{
+	for _, out := range []*selftest.Outcome{
 		{OperationID: "other", Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)},
 		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", AfterSHA256: FileHash(FileAfter)},
 		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileBefore)},
@@ -204,7 +205,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	// Without a run no step has an effect.
 	steps := &stepsDouble{}
 	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps}.Owner(h.v)
-	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background()), owner.WorkspaceCheck(context.Background(), "list", "call")} {
+	for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background()), owner.WorkspaceCheck(context.Background(), "list", "call")} {
 		if out.Status != "unknown" {
 			t.Fatal("no run", out)
 		}
@@ -342,7 +343,7 @@ func TestStepsNeverRepeatAnEffectAfterAnUnknownOutcome(t *testing.T) {
 	lost := &mutation.SelfTestFailure{Unsettled: true}
 	steps := &stepsDouble{mutateErr: lost, observeErr: lost, cleanupErr: lost}
 	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
-	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {
+	for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {
 		if out.Status != "unknown" || out.Code != "" {
 			t.Fatal("unknown effect settled", out)
 		}

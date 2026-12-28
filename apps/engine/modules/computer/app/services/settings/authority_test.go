@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -20,27 +23,27 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	s, w := open(t, verified(t))
 	changes := Changes{Settings: s}
 	revision := uint64(1)
-	apply, err := changes.Applied(capability.AuthorityChange{Kind: "rename", Revision: &revision, Input: []byte(`{"name":"Desk"}`)})
+	apply, err := changes.Applied(authority.Change{Kind: "rename", Revision: &revision, Input: []byte(`{"name":"Desk"}`)})
 	if err != nil || w.order() != "" {
 		t.Fatal("asked before it was admitted", err)
 	}
 	got, err := apply(t.Context())
-	if err != nil || got.Status != capability.RecordDone || got.Document.Text("computer.name") != "Desk" {
+	if err != nil || got.Status != connector.RecordDone || got.Document.Text("computer.name") != "Desk" {
 		t.Fatal(got, err)
 	}
 	// The same revision is gone.
-	if got, err = apply(t.Context()); err != nil || got.Status != capability.RecordRefused || got.Code == "" {
+	if got, err = apply(t.Context()); err != nil || got.Status != connector.RecordRefused || got.Code == "" {
 		t.Fatal(got, err)
 	}
-	apply, err = changes.Applied(capability.AuthorityChange{Kind: "rename", Input: []byte(`{"name":"Other"}`)})
+	apply, err = changes.Applied(authority.Change{Kind: "rename", Input: []byte(`{"name":"Other"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.submit = errPort
-	if got, err := apply(t.Context()); err != nil || got.Status != capability.RecordUnknown || got.Code != "SETTINGS_WRITE_FAILED" {
+	if got, err := apply(t.Context()); err != nil || got.Status != connector.RecordUnknown || got.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(got, err)
 	}
-	for _, odd := range []capability.AuthorityChange{
+	for _, odd := range []authority.Change{
 		{Kind: "rename", Input: []byte(`{"name":""}`)}, {Kind: "none", Input: []byte(`{}`)},
 		{Kind: "recordCredential", Input: []byte(`{"credential":"stored"}`)},
 	} {
@@ -53,15 +56,15 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 // A change that is announced and then not made is taken back, and one that takes
 // something away and may have been made stays held.
 func TestAnAnnouncedChangeIsTakenBack(t *testing.T) {
-	narrowing := capability.AuthorityChange{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`)}
+	narrowing := authority.Change{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`)}
 	for name, row := range map[string]struct {
-		change  capability.AuthorityChange
+		change  authority.Change
 		refused bool
 		marked  bool
 	}{
 		"refused":      {narrowing, true, false},
 		"unknown":      {narrowing, false, true},
-		"not a change": {capability.AuthorityChange{Kind: "rename", Input: []byte(`{"name":""}`)}, false, false},
+		"not a change": {authority.Change{Kind: "rename", Input: []byte(`{"name":""}`)}, false, false},
 	} {
 		s, w := open(t, verified(t))
 		ctx := (Changes{Settings: s}).ByOwner(t.Context())
@@ -93,14 +96,14 @@ func (m *memory) Save(next *document.Object, _ repo.DocumentFence) (bool, error)
 func (m *memory) SaveConditional(_, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	for _, ask := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
 		if ask != nil && ask() != nil {
-			return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+			return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 		}
 	}
 	m.saved = next
 	if m.lose {
-		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
-	return repo.DocumentWrite{Publication: repo.DocumentCommitted, Document: next}
+	return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: next}
 }
 
 func (m *memory) Fence()      {}
@@ -141,11 +144,11 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 	for name, row := range map[string]struct {
 		current bool
 		lose    bool
-		status  capability.RecordStatus
+		status  connector.RecordStatus
 	}{
-		"written":     {current: true, status: capability.RecordDone},
-		"not current": {status: capability.RecordRefused},
-		"lost":        {current: true, lose: true, status: capability.RecordUnknown},
+		"written":     {current: true, status: connector.RecordDone},
+		"not current": {status: connector.RecordRefused},
+		"lost":        {current: true, lose: true, status: connector.RecordUnknown},
 	} {
 		ctx := context.Background()
 		file := &memory{saved: ready(t), lose: row.lose}
@@ -172,7 +175,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		if recorded.Status != row.status {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}
-		if row.status != capability.RecordDone {
+		if row.status != connector.RecordDone {
 			if receipt.EffectID != "" || recorded.Code != "SETTINGS_WRITE_FAILED" {
 				t.Fatal(name, receipt, recorded.Code)
 			}

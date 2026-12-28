@@ -30,7 +30,7 @@ type BrowserSource struct {
 // beside the Models pin. Neither a Pin nor a model DTO contains all this identity.
 // The private selected-profile snapshot is not a provider discovery catalogue.
 type BrowserCapture struct {
-	capture  client.ModelSelectionCapture
+	capture  selection.Capture
 	source   BrowserSource
 	resolved selection.Resolved
 	valid    bool
@@ -39,7 +39,7 @@ type BrowserCapture struct {
 // Browser is CaptureBrowser behind the application's browser model port.
 type Browser struct{}
 
-func (Browser) Correlate(capture client.ModelSelectionCapture, approval client.AccountApproval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
+func (Browser) Correlate(capture selection.Capture, approval client.AccountApproval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
 	original, err := CaptureBrowser(capture, BrowserSource{Approval: approval, Observation: observation}, nowMillis)
 	if err != nil {
 		return nil, err
@@ -52,14 +52,14 @@ func (c BrowserCapture) Recheck(nowMillis uint64) error {
 	return RecheckBrowser(c, c.capture, c.source, nowMillis)
 }
 
-func (c BrowserCapture) Capture() client.ModelSelectionCapture { return c.capture }
-func (c BrowserCapture) Source() BrowserSource                 { return c.source }
-func (c BrowserCapture) Resolved() selection.Resolved          { return c.resolved }
+func (c BrowserCapture) Capture() selection.Capture   { return c.capture }
+func (c BrowserCapture) Source() BrowserSource        { return c.source }
+func (c BrowserCapture) Resolved() selection.Resolved { return c.resolved }
 
 // CaptureBrowser runs after the original account owner's Approve. The actual
 // app resolver already mapped settings aliases, compiled controls and explicit
 // effort into capture. This adapter never resolves another default or reads IO.
-func CaptureBrowser(capture client.ModelSelectionCapture, source BrowserSource, nowMillis uint64) (BrowserCapture, error) {
+func CaptureBrowser(capture selection.Capture, source BrowserSource, nowMillis uint64) (BrowserCapture, error) {
 	snapshot, err := browserSnapshot(capture, source, nowMillis)
 	if err != nil {
 		return BrowserCapture{}, err
@@ -78,7 +78,7 @@ func CaptureBrowser(capture client.ModelSelectionCapture, source BrowserSource, 
 // permission to replay a refused/UNKNOWN Send. A new observation, approval or
 // configuration requires a separately owned new capture; it cannot renew this
 // original value's expiry or mutate a running conversation.
-func RecheckBrowser(original BrowserCapture, current client.ModelSelectionCapture, source BrowserSource, nowMillis uint64) error {
+func RecheckBrowser(original BrowserCapture, current selection.Capture, source BrowserSource, nowMillis uint64) error {
 	if !original.valid {
 		return Invalid
 	}
@@ -92,7 +92,7 @@ func RecheckBrowser(original BrowserCapture, current client.ModelSelectionCaptur
 	return selection.RecheckBeforeStart(original.resolved, snapshot, snapshot.Scope, nowMillis)
 }
 
-func browserSnapshot(capture client.ModelSelectionCapture, source BrowserSource, nowMillis uint64) (selection.Snapshot, error) {
+func browserSnapshot(capture selection.Capture, source BrowserSource, nowMillis uint64) (selection.Snapshot, error) {
 	s, a, o := capture.Selection, source.Approval, source.Observation
 	if !s.Valid() || !capture.Resolution.Valid(s) || !capture.Required.Valid(s) ||
 		s.Provider != "farol" || s.Alias != "chatgpt" || s.ToolsEnabled ||

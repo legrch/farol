@@ -75,6 +75,13 @@ it.each([
     "type Snapshot struct {",
     'type Snapshot struct {\n\tAdded string `json:"aNewMember"`',
   ],
+  // An embedded pointer: the comment pattern once took its line for a comment.
+  [
+    "chat-lifecycle",
+    "apps/engine/modules/chat/domain/turn/turn.go",
+    "type Snapshot struct {",
+    "type extra struct {\n\tANewMember string\n}\n\ntype Snapshot struct {\n\t*extra",
+  ],
   [
     "computer-journal",
     "apps/engine/modules/computer/infra/repos/mutation/codec.go",
@@ -110,6 +117,17 @@ it("reports a new word, and a lost one where both sides are compared", () => {
       stale: [],
     },
   });
+});
+
+// A codec's package is not its store: a word beside the stored types is not read.
+it("reads only the declarations a codec reaches", () => {
+  const file = "apps/engine/modules/computer/domain/process/observation.go";
+  const changed = currentVocabulary((found, text) =>
+    found === file
+      ? `${text}\ntype unreached struct{ ANewMember string }\n`
+      : text,
+  );
+  expect(changed["computer-journal"]).toEqual(current["computer-journal"]);
 });
 
 it("reads the exported fields no JSON tag names", () => {

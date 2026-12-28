@@ -16,11 +16,11 @@ import (
 type TickCommand struct {
 	Plan   wf.Plan
 	Budget wf.Budget
-	Mode   capabilityport.WorkflowMode
+	Mode   wf.Mode
 }
 
 // TickResult is the progress report of one finite round.
-type TickResult struct{ Report capabilityport.WorkflowReport }
+type TickResult struct{ Report wf.Report }
 
 // Tick performs one finite scheduling round. There are no goroutines, waits,
 // timers, retries, persistence maps or automatic parent delivery in this service.
@@ -31,7 +31,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 	if err != nil {
 		return nil, err
 	}
-	if mode != capabilityport.WorkflowReconnect && mode != capabilityport.WorkflowAdmitNew || budget.Slots < 0 {
+	if mode != wf.Reconnect && mode != wf.AdmitNew || budget.Slots < 0 {
 		return nil, wf.ErrWorkflowInvalid
 	}
 	// Capture only recognized capabilities, before any port can mutate caller data.
@@ -56,7 +56,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 		ready = nil
 	}
 	started := []string{}
-	if mode == capabilityport.WorkflowAdmitNew {
+	if mode == wf.AdmitNew {
 		for _, id := range ready {
 			if ctx.Err() != nil || remaining <= 0 {
 				break
@@ -91,7 +91,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 				continue
 			}
 			called := false
-			var r capabilityport.WorkflowRecord
+			var r wf.Record
 			err = s.admission.Do(ctx, p.Parent, step.TaskID, func() error {
 				if called {
 					return wf.ErrWorkflowState

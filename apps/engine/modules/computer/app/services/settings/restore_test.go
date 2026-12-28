@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -207,7 +206,7 @@ func TestTheRecordOfAnEditIsNotHeldAsAChangeOfTheOwner(t *testing.T) {
 		fail(s, w)
 		got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true})
 		shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
-		if err != nil || got.Publication == repo.DocumentCommitted || shown.Withheld || w.served {
+		if err != nil || got.Publication == rules.DocumentCommitted || shown.Withheld || w.served {
 			t.Error(name, got.Publication, shown.Withheld, w.served, err)
 		}
 	}

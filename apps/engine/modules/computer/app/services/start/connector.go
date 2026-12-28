@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -25,7 +26,7 @@ type Starts interface {
 // owner, which makes every stop. Each question is answered from memory, without
 // a lock that a stop or a start holds.
 type Connector struct {
-	Tunnel  interface{ State() client.TunnelState }
+	Tunnel  interface{ State() tunnel.State }
 	Slot    capability.StartSlot
 	Session interface {
 		Binding() (connector.Binding, bool)

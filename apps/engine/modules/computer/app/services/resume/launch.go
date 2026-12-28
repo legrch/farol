@@ -138,14 +138,14 @@ func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	s.restores(true, stops)
 	for _, id := range order {
 		answer := s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{WorkspaceID: id})
-		if answer.Status == capability.RecordUnknown {
+		if answer.Status == connector.RecordUnknown {
 			// Whether it was recorded, the file says: it was where the file shows
 			// exactly this check. It is not sent again.
 			now := s.deps.Records.Reread(s.ctx)
 			if now == nil || !settings.OwnRefresh(before, now, id, s.deps.BuildID) {
 				return Unknown
 			}
-			answer = capability.ResumeAnswer{Status: capability.RecordDone}
+			answer = capability.ResumeAnswer{Status: connector.RecordDone}
 		}
 		if !succeeded(answer) || !may() {
 			return failed

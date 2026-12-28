@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -84,7 +83,7 @@ func (s *Service) claim(ctx context.Context, command ClaimCommand) Outcome {
 	if command.Separate != nil {
 		beside = &command.Separate.Scope
 	}
-	if s.deps.Records.MarkPending(ctx, scope, beside).Status != capability.RecordDone {
+	if s.deps.Records.MarkPending(ctx, scope, beside).Status != connector.RecordDone {
 		return s.unknown(ctx, codeUnreadable)
 	}
 	return s.done(ctx)
@@ -136,7 +135,7 @@ func (s *Service) clear(ctx context.Context, command ClearCommand) Outcome {
 		ComputerGeneration: scope.ComputerGeneration, RuntimeGeneration: scope.RuntimeGeneration,
 		ChallengeSHA256: scope.ChallengeSHA256, BuildID: scope.BuildID, WorkspaceID: scope.WorkspaceID,
 	})
-	if cleared.Status != capability.RecordDone {
+	if cleared.Status != connector.RecordDone {
 		return s.unknown(ctx, codeUnsettled)
 	}
 	return s.done(ctx)

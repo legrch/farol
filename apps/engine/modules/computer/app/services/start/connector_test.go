@@ -6,8 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -17,7 +18,7 @@ import (
 
 // owners are the tunnel, the session and the start owner of a connector.
 type owners struct {
-	tunnel client.TunnelState
+	tunnel tunnel.State
 	state  StateResult
 	halted HaltResult
 	asked  HaltCommand
@@ -48,7 +49,7 @@ func (o *owners) Binding() (connector.Binding, bool) {
 
 type running struct{ o *owners }
 
-func (r running) State() client.TunnelState { return r.o.tunnel }
+func (r running) State() tunnel.State { return r.o.tunnel }
 
 func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 	o := &owners{}
@@ -76,8 +77,8 @@ func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 }
 
 func TestAHaltIsConfirmedOrAnError(t *testing.T) {
-	revision := capability.StartRevision{Lifetime: "host", Stop: 2}
-	o := &owners{halted: HaltResult{Revision: revision, Closure: capability.SessionClosure{Closed: true,
+	revision := connector.StartRevision{Lifetime: "host", Stop: 2}
+	o := &owners{halted: HaltResult{Revision: revision, Closure: connector.Closure{Closed: true,
 		OperationID: "close", Digest: "digest", Recovery: "settled",
 		Binding: connector.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
 	ended := 0
@@ -98,7 +99,7 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 		t.Fatal(got, err, o.asked.Parent, ended)
 	}
 	// One that closed no session ended no live connector.
-	o.halted.Closure = capability.SessionClosure{}
+	o.halted.Closure = connector.Closure{}
 	if _, err := c.Halt(context.Background(), halt); err != nil || ended != 1 {
 		t.Fatal(err, ended)
 	}
@@ -162,9 +163,9 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 		changes := service.New(service.Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
 			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o, Ended: func(bool) {}}})
 		result, err := changes.Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind}),
-			Apply: func(context.Context) (capability.Recorded, error) {
+			Apply: func(context.Context) (connector.Recorded, error) {
 				check("change")
-				return capability.Recorded{Status: capability.RecordDone}, nil
+				return connector.Recorded{Status: connector.RecordDone}, nil
 			}})
 		if err != nil || result.Status != service.Done || slot.Busy() ||
 			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {

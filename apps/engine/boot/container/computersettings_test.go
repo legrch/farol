@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -74,7 +76,7 @@ func (n *settingsNativeFixture) List(_ context.Context, request computerstore.Li
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*computerstore.GitMetadata, error) {
+func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 
@@ -297,7 +299,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrow, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+	narrow, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
 		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -307,7 +309,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := opened.Load()
-	if err != nil || narrowed.Status != capability.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
+	if err != nil || narrowed.Status != connector.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
 	}
 	// The window is shown the document from before it, served by nothing.
@@ -400,7 +402,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
@@ -422,11 +424,11 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	remove, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
+	remove, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed := make(chan capability.Recorded, 1)
+	removed := make(chan connector.Recorded, 1)
 	go func() {
 		answer, err := remove(ctx)
 		if err != nil {
@@ -456,7 +458,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal("the claimed admission", err)
 	}
 	answer := <-removed
-	if answer.Status != capability.RecordDone || ingress.rootState().Unknown() {
+	if answer.Status != connector.RecordDone || ingress.rootState().Unknown() {
 		t.Fatal("after the admission", answer.Status, answer.Code)
 	}
 	if read() == nil || connected() {

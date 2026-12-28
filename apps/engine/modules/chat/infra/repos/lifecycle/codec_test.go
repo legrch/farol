@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -72,7 +71,7 @@ func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbro
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, capability.ConversationInput) {
+func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -85,7 +84,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
@@ -301,7 +300,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	if err := c.Send(context.Background(), 100); !errors.Is(err, app.Unsettled) || browser.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
-	if err := c.WithConversation(context.Background(), func(capability.ConversationState) error {
+	if err := c.WithConversation(context.Background(), func(conversation.State) error {
 		t.Fatal("unknown acceptance exposed known provider ownership")
 		return nil
 	}); !errors.Is(err, app.Unsettled) {
@@ -309,7 +308,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, capability.ConversationInput) {
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -320,7 +319,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -517,7 +516,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := createOn(s, ctx, capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+	if _, err := createOn(s, ctx, conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
 		t.Fatal(err)
 	}
 	if string(p.raw) != want {
@@ -612,7 +611,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	input := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}

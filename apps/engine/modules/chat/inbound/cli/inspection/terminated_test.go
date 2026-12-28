@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/pkg/ipc"
 	"io"
 	"reflect"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -24,13 +24,13 @@ import (
 // selection is an admissible selection, its flags and its stdin bytes. These
 // are validated-shape metadata values, not native storage or live origin
 // evidence.
-func selection(t *testing.T) ([]string, []byte, store.TerminatedProfileInput) {
+func selection(t *testing.T) ([]string, []byte, recovery.TerminatedProfileInput) {
 	t.Helper()
 	profile := recovery.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
 	parent := journal.Root{Device: 11, Inode: 12, OwnerUID: 20}
 	root := journal.Root{Device: 11, Inode: 13, OwnerUID: 20}
 	b := handoff.Binding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
-	selected := store.TerminatedProfileInput{Publication: handoff.Publication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
+	selected := recovery.TerminatedProfileInput{Publication: handoff.Publication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
 	raw, err := json.Marshal(selected)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func selection(t *testing.T) ([]string, []byte, store.TerminatedProfileInput) {
 }
 
 // terminatedWith returns the dependencies whose Terminated runs inspect.
-func terminatedWith(inspect func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error) Dependencies {
+func terminatedWith(inspect func(context.Context, recovery.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error) Dependencies {
 	d := dependencies()
 	if inspect != nil {
 		d.Terminated = func(ctx context.Context, q inspection.TerminatedQuery) (*inspection.TerminatedResult, error) {
@@ -101,7 +101,7 @@ func (readFailure) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 	args, valid, _ := selection(t)
-	refuse := func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+	refuse := func(context.Context, recovery.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 		t.Fatal("invalid selection reached native")
 		return nil
 	}
@@ -152,7 +152,7 @@ func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 			raw := withMalformedDigest(t, string(valid), key, d, variant)
 			var out, diagnostic bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, recovery.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 				reached = true
 				return nil
 			}), args, strings.NewReader(raw), &out, &diagnostic)
@@ -176,7 +176,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 				sink.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
 			}
 			completed := false
-			code := RunTerminated(terminatedWith(func(ctx context.Context, got store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(ctx context.Context, got recovery.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 				if !reflect.DeepEqual(got, selected) {
 					t.Fatal("original selection changed")
 				}
@@ -188,7 +188,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 					return errors.New("synthetic refusal")
 				}
 				if kind != "missing-visitor" {
-					v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
+					v := recovery.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
 					if err := visit(v); err != nil {
 						return err
 					}
@@ -225,8 +225,8 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 
 // observation is a fully populated visitor value and the exact line the
 // command writes for it under selected.
-func observation(selected store.TerminatedProfileInput) (store.TerminatedProfileInspection, string) {
-	v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
+func observation(selected recovery.TerminatedProfileInput) (recovery.TerminatedProfileInspection, string) {
+	v := recovery.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
 		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: recovery.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
 		Access: recovery.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
 	v.Retained.Retained = [2]recovery.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
@@ -265,7 +265,7 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 				var diagnostics bytes.Buffer
 				started := time.Now()
 				var visited error
-				code := RunTerminated(terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+				code := RunTerminated(terminatedWith(func(ctx context.Context, _ recovery.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 					if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(5*time.Second)) {
 						t.Errorf("deadline %v, want %v", deadline, started.Add(5*time.Second))
 					}
@@ -320,7 +320,7 @@ func TestTerminatedRefusesAnObservationPastTheDeadlineOnTheClock(t *testing.T) {
 			started := time.Now()
 			now := started
 			var visited error
-			d := terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+			d := terminatedWith(func(ctx context.Context, _ recovery.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 				if kind == "before-visitor" {
 					now = started.Add(TerminatedTimeout)
 				}
@@ -397,7 +397,7 @@ func TestTerminatedAbsentSelectionFields(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, recovery.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 				reached = true
 				return errors.New("synthetic refusal")
 			}), args, strings.NewReader(without(t, c.remove)), &out, &diagnostics)
@@ -418,4 +418,34 @@ func TestNewTerminatedNamesTheCommand(t *testing.T) {
 	if command := NewTerminated(dependencies()); command.Name != TerminatedName || TerminatedName != "inspect-terminated-profile" {
 		t.Fatal(command.Name)
 	}
+}
+
+// requirePinned requires raw to be exactly the bytes of want, to be read back
+// by decode as want, and to be refused with one field more.
+func requirePinned[T any](t *testing.T, decode func([]byte, *T) bool, raw string, want T) {
+	t.Helper()
+	var got T
+	if !decode([]byte(raw), &got) || !reflect.DeepEqual(got, want) {
+		t.Fatalf("decoded %+v\nwant %+v", got, want)
+	}
+	if encoded, err := json.Marshal(want); err != nil || string(encoded) != raw {
+		t.Fatalf("changed bytes: %v\n got %s\nwant %s", err, encoded, raw)
+	}
+	var refused T
+	if decode([]byte(`{"Other":1,`+raw[1:]), &refused) {
+		t.Fatal("unknown field accepted")
+	}
+}
+
+// The selection inspect-terminated-profile reads from stdin, every field set.
+// Its names and order are input bytes.
+func TestTerminatedSelectionBytesArePinned(t *testing.T) {
+	requirePinned(t, ipc.Decode[recovery.TerminatedProfileInput], `{"Profile":{"ProfileID":"profile","Root":"/profile","Device":11,"Inode":12},"Publication":{"Binding":{"ProfileID":"b-profile","BackendGeneration":"b-backend","BuildID":"b-build","HostLifetimeID":"b-host","ChildLaunchID":"b-child","ParentRoot":{"Device":21,"Inode":22,"OwnerUID":23},"ChatRoot":{"Device":24,"Inode":25,"OwnerUID":26}},"HandoffID":"handoff","ReceiptDigest":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,101]},"KnownACKDigest":[2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,102],"OwnerID":"owner","ComputerID":"computer","AccessDigest":[3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,103],"Mutations":[{"Key":"key","SHA256":"sha","Binding":{"Identity":{"OperationID":"m-operation","OwnerID":"m-owner","SessionID":"m-session","TaskID":"m-task","TaskEpoch":71,"ParticipantID":"m-participant","Scope":"m-scope","ProfileID":"m-profile","ComputerID":"m-computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":72,"RelativePath":"note.md","Connector":{"BuildID":"c-build","BackendGeneration":"c-backend","RuntimeID":"c-runtime","ConnectorGeneration":73,"SessionID":"c-session","TaskID":"c-task","ParticipantID":"c-participant","TurnID":"c-turn","CallID":"c-call","TaskEpoch":74,"Generation":75,"Operation":"c-operation"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"76","Inode":"77"},"ExpectedInventory":"inventory"}}}]}`, recovery.TerminatedProfileInput{
+		Profile:        recovery.RecoveryProfile{ProfileID: "profile", Root: "/profile", Device: 11, Inode: 12},
+		Publication:    handoff.Publication{Binding: handoff.Binding{ProfileID: "b-profile", BackendGeneration: "b-backend", BuildID: "b-build", HostLifetimeID: "b-host", ChildLaunchID: "b-child", ParentRoot: journal.Root{Device: 21, Inode: 22, OwnerUID: 23}, ChatRoot: journal.Root{Device: 24, Inode: 25, OwnerUID: 26}}, HandoffID: "handoff", ReceiptDigest: [32]byte{0: 1, 31: 101}},
+		KnownACKDigest: [32]byte{0: 2, 31: 102}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{0: 3, 31: 103},
+		Mutations: []recovery.ComputerSettledRecord{recovery.ComputerSettledRecord{Key: "key", SHA256: "sha", Binding: recovery.ComputerMutationBinding{Identity: recovery.ComputerMutationIdentity{OperationID: "m-operation", OwnerID: "m-owner", SessionID: "m-session", TaskID: "m-task", TaskEpoch: 71, ParticipantID: "m-participant", Scope: "m-scope", ProfileID: "m-profile", ComputerID: "m-computer"}, WorkspaceID: "workspace", RequestDigest: "request", ComputerGeneration: 72, RelativePath: "note.md",
+			Connector: recovery.ComputerConnectorOrigin{BuildID: "c-build", BackendGeneration: "c-backend", RuntimeID: "c-runtime", ConnectorGeneration: 73, SessionID: "c-session", TaskID: "c-task", ParticipantID: "c-participant", TurnID: "c-turn", CallID: "c-call", TaskEpoch: 74, Generation: 75, Operation: "c-operation"},
+			Scratch:   recovery.ComputerScratchBinding{RunID: "run", Root: "/scratch", Leaf: "leaf", RootIdentity: recovery.ComputerDirectoryIdentity{Device: "76", Inode: "77"}, ExpectedInventory: "inventory"}}}},
+	})
 }

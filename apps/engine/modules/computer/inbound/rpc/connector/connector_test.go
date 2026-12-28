@@ -18,7 +18,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -113,7 +115,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shell = func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	shell = func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	if c.Edits().Ledger() != nil || c.Edits().Composition() != (client.ConnectorComposition{}) {
@@ -269,7 +271,7 @@ func connectorRoot(t *testing.T) *publication.Service {
 		Claims: func(publication.Gate, func() bool) (publication.Claims, error) {
 			return publication.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: struct{ repo.PublicationStore }{}, Codec: struct{ client.PublicationCodec }{}, Identity: func() repo.PublicationIdentity { return repo.PublicationIdentity{} },
+		Store: struct{ repo.PublicationStore }{}, Codec: struct{ client.PublicationCodec }{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
 		Clock: func() port.Clock { return connectorClockStub{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") }})
 	if err != nil {

@@ -7,15 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-type HandoffHead struct {
-	Record *handoff.Record
-	Digest [32]byte
-	// EmptyRetirementChain is derived from the complete validated prefix ending
-	// at this exact Record/Digest, including its retirement. It is false without
-	// a record. It is neither persisted nor origin/host-drain proof.
-	EmptyRetirementChain bool
-}
-
 // HandoffStore is the consumer-owned persistence seam. Publish compares exact
 // prior bytes and durably publishes one transition; it never retries. A nil,
 // mismatched, late or errored reply is uncertain, not permission to repeat.
@@ -37,8 +28,8 @@ type HandoffStore interface {
 	// Fence makes late/lost caller outcomes sticky across repository lifetimes.
 	// It is one-shot; failure grants no retry or alternate storage.
 	Fence(context.Context) error
-	Load(context.Context) (*HandoffHead, error)
-	Publish(context.Context, [32]byte, handoff.Record) (*HandoffHead, error)
+	Load(context.Context) (*handoff.Head, error)
+	Publish(context.Context, [32]byte, handoff.Record) (*handoff.Head, error)
 	// Prepare compares exact prior bytes as Publish does and durably writes a
 	// Terminated transition as a provisional step, without completing it.
 	Prepare(context.Context, [32]byte, handoff.Record) (HandoffPreparation, error)
@@ -50,7 +41,7 @@ type HandoffStore interface {
 type HandoffPreparation interface {
 	// Finalize completes the step over the still unchanged prefix and returns
 	// its durable head. Any failure leaves the store unknown.
-	Finalize(context.Context) (*HandoffHead, error)
+	Finalize(context.Context) (*handoff.Head, error)
 	// Abandon releases the step incomplete and fences the store.
 	Abandon(context.Context) error
 }

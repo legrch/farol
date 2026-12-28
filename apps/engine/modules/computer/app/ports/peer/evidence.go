@@ -3,7 +3,6 @@ package peer
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -14,7 +13,7 @@ import (
 // names, with what nobody could record. The counts the named writer saved are
 // left out: its owner holds newer ones.
 type EvidenceLog interface {
-	Retained(ctx context.Context, writer string, labels []audit.Label) (repo.AuditRead, error)
+	Retained(ctx context.Context, writer string, labels []audit.Label) (audit.Read, error)
 }
 
 // EvidenceSettings is the settings document as it now stands, or the code that

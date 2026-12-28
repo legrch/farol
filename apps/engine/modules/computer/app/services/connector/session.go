@@ -3,9 +3,10 @@ package connector
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
 
 // Session is the participant owner of the slot whose attachment is A, as the
@@ -92,7 +93,7 @@ type Lent struct {
 // WithPublication runs inspect under the slot owner's current-publication gate;
 // bound reports a slot with a task binding. inspect copies values only.
 func (l Lent) WithPublication(ctx context.Context, inspect func(bound bool) error) error {
-	return Borrow(l.Owner).WithCurrent(ctx, func(binding *peer.TaskBinding) error { return inspect(binding != nil) })
+	return Borrow(l.Owner).WithCurrent(ctx, func(binding *authority.Binding) error { return inspect(binding != nil) })
 }
 
 // Published refuses a slot whose owner has no task binding now.

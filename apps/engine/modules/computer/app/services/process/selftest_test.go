@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // selfTestSlot is a slot whose execution can be replaced.
@@ -50,14 +51,14 @@ func TestSelfTestConfirmsItsSelectedExecutionFirst(t *testing.T) {
 	reached := 0
 	process, ok := SelfTest{Slot: slot, Connector: func() *Connector { reached++; return nil },
 		Launch: func() capability.ShellSelection {
-			return func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			return func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 				return nil, nil, nil
 			}
 		},
 		Confirm: func(_ context.Context, e connector.Execution) error {
 			confirmed = append(confirmed, e)
 			return refusal
-		}}.Select(client.SelfTestCommand{OperationID: "op", CallID: "call", CancelOperationID: "cancel", Input: client.ShellInput{WorkspaceID: "work", RelativeCwd: "."}})
+		}}.Select(client.SelfTestCommand{OperationID: "op", CallID: "call", CancelOperationID: "cancel", Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: "."}})
 	if !ok || len(confirmed) != 0 || reached != 0 {
 		t.Fatal("selection", ok, confirmed, reached)
 	}

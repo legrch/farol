@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 // The sender of queued turns takes its two steps by the turn's own name.
@@ -53,14 +54,14 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 	handle := r.create(t, "one").Handle
 	steps := Dispatched{Turns: r.Service}
 	for _, row := range []struct {
-		state capability.ConversationState
+		state domainconversation.State
 		want  client.TurnStanding
 	}{
-		{capability.ConversationState{Phase: "running"}, client.TurnStanding{}},
-		{capability.ConversationState{Phase: "result-ready", HasResult: true}, client.TurnStanding{Ended: true}},
-		{capability.ConversationState{Phase: "cancelled", HasResult: true, Unsent: true}, client.TurnStanding{Ended: true, Unsent: true}},
-		{capability.ConversationState{Phase: "delivered", HasResult: true, Released: true}, client.TurnStanding{Ended: true, Released: true}},
-		{capability.ConversationState{Phase: "unknown", HasResult: true}, client.TurnStanding{Ended: true, Unknown: true}},
+		{domainconversation.State{Phase: "running"}, client.TurnStanding{}},
+		{domainconversation.State{Phase: "result-ready", HasResult: true}, client.TurnStanding{Ended: true}},
+		{domainconversation.State{Phase: "cancelled", HasResult: true, Unsent: true}, client.TurnStanding{Ended: true, Unsent: true}},
+		{domainconversation.State{Phase: "delivered", HasResult: true, Released: true}, client.TurnStanding{Ended: true, Released: true}},
+		{domainconversation.State{Phase: "unknown", HasResult: true}, client.TurnStanding{Ended: true, Unknown: true}},
 	} {
 		live.state = row.state
 		if got, err := steps.Stand(ctx, handle); err != nil || got != row.want {

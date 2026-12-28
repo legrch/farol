@@ -30,7 +30,7 @@ var _ capability.AuthorityCodex = Codexes{}
 
 // Check runs the program without a turn, a lock or the authority: whatever changes
 // meanwhile is seen as its result is saved.
-func (c Codexes) Check(ctx context.Context, choice capability.CodexChoice) (capability.CodexChecked, error) {
+func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
 	s := c.Settings
 	pick := settings.CodexPick{Path: choice.Path, Expected: choice.Expected}
 	saved, read := s.chosen(ctx)

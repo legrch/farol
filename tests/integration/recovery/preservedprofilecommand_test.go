@@ -11,13 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/recovery"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/inspection"
@@ -32,17 +32,17 @@ import (
 // Test-only renames of the family's values that moved to Chat, so the
 // existing tests read unchanged.
 type (
-	preservedProfileInspectionInput = store.PreservedRecoveryInput
-	preservedProfileInspection      = store.PreservedRecoveryInspection
+	preservedProfileInspectionInput = domainrecovery.PreservedRecoveryInput
+	preservedProfileInspection      = domainrecovery.PreservedRecoveryInspection
 )
 
 // preservedProfileObservationReply is the observation's output line, as the
 // adapter writes it.
 type preservedProfileObservationReply struct {
-	Schema             string                           `json:"schema"`
-	BuildID            string                           `json:"buildId"`
-	Selection          store.PreservedRecoverySelection `json:"selection"`
-	RecoveryAuthorized bool                             `json:"recoveryAuthorized"`
+	Schema             string                                    `json:"schema"`
+	BuildID            string                                    `json:"buildId"`
+	Selection          domainrecovery.PreservedRecoverySelection `json:"selection"`
+	RecoveryAuthorized bool                                      `json:"recoveryAuthorized"`
 }
 
 // The family's entry points now live in the Chat recovery adapter and the
@@ -143,7 +143,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
 }
 
-func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *chatcapability.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
+func selectPreservedProfilePlan(s domainrecovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *chatcapability.RecordedEmptyRetirement) (*domainrecovery.PreservedRecoveryPlan, error) {
 	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{}, archive.New())
 }
 

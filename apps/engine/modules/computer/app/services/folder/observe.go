@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -116,9 +118,9 @@ func (s *Service) uncertain(ctx context.Context, workspaceID string) Outcome {
 	// An uncertain write is settled by what the document then reads.
 	marked, shown := s.marked(kept, workspaceID)
 	switch {
-	case written.Status == capability.RecordDone || marked:
+	case written.Status == connector.RecordDone || marked:
 		return unknown(rules.CodeMutationUnknown)
-	case written.Status == capability.RecordUnknown && !shown:
+	case written.Status == connector.RecordUnknown && !shown:
 		return unknown(rules.CodeResultPending)
 	}
 	return refused(rules.CodeResultPending)

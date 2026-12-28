@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -23,7 +22,7 @@ const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 var (
 	ctx     = context.Background()
 	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
-	capture = peer.ReadCapture{Selection: selection.Selection{ModelID: "model"}}
+	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
 	turn    = peer.ReadTurn{HandleID: "handle", Binding: peer.ReadBinding{TurnID: "turn"}}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
@@ -82,20 +81,20 @@ func (w *world) Approve(_ context.Context, operation string, r peer.ReadReceipt,
 	}
 	return w.say("approve")
 }
-func (w *world) Resolve(_ context.Context, operation string, r peer.ReadReceipt, digest [32]byte, choose func(string) (peer.ReadCapture, error)) (peer.ReadCapture, error) {
+func (w *world) Resolve(_ context.Context, operation string, r peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
 	if operation == "send" || r != receipt || digest != [32]byte{7} {
 		w.t.Error(operation, r, digest)
 	}
 	if err := w.say("resolve"); err != nil {
-		return peer.ReadCapture{}, err
+		return selection.Capture{}, err
 	}
 	chosen, err := choose("key")
 	if err != nil {
-		return peer.ReadCapture{}, failure.Wrap(failure.Refused, "read_intent_selection_invalid", err)
+		return selection.Capture{}, failure.Wrap(failure.Refused, "read_intent_selection_invalid", err)
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, operation string, r peer.ReadReceipt, c peer.ReadCapture, prompt string) (peer.ReadTurn, bool, error) {
+func (w *world) Promote(_ context.Context, operation string, r peer.ReadReceipt, c selection.Capture, prompt string) (peer.ReadTurn, bool, error) {
 	if operation != "send" || r != receipt || c != capture || prompt == "" {
 		w.t.Error(operation, r, c, prompt)
 	}
@@ -128,11 +127,11 @@ func (h held) Forget(context.Context, string) error { return h.say("forget") }
 
 type models struct{ *world }
 
-func (m models) Resolve(policy client.ModelPolicy, _ client.ModelRequest, _ []client.BrowserModelProfile, account string) (*client.ModelSelectionCapture, error) {
+func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, account string) (*selection.Capture, error) {
 	if policy.DefaultHarness != "harness" || account != "key" {
 		m.t.Error(policy, account)
 	}
-	chosen := client.ModelSelectionCapture(capture)
+	chosen := selection.Capture(capture)
 	return &chosen, m.say("choose")
 }
 
@@ -175,7 +174,7 @@ func (w *world) approve() error {
 
 func (w *world) submit(saved bool) (*SubmitResult, error) {
 	return w.service.Submit(ctx, SubmitCommand{OperationID: "send", ID: id, Facts: task.Facts{Build: "now"}, Saved: saved, Confirmed: !w.unseen, Digest: [32]byte{7},
-		Policy: client.ModelPolicy{DefaultHarness: "harness"}, Valid: func(peer.ReadCapture) bool { return !w.wrong }})
+		Policy: selection.TaskPolicy{DefaultHarness: "harness"}, Valid: func(selection.Capture) bool { return !w.wrong }})
 }
 
 // previewed is a world with a preview, and approved one with its account too.

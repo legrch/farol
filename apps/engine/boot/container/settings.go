@@ -6,13 +6,14 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/pkg/profile"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
@@ -178,7 +179,7 @@ func (r *nativeRuntime) Connect(tunnel *tunnelsvc.Service) {
 
 // tunnelState is what the tunnel's owner holds when it is asked, zero where no
 // tunnel was joined.
-func (r *nativeRuntime) tunnelState() computerclient.TunnelState {
+func (r *nativeRuntime) tunnelState() tunnel.State {
 	held, _ := r.tunnel.State(context.Background(), tunnelsvc.StateQuery{})
 	return held.State
 }

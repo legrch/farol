@@ -3,6 +3,8 @@ package host
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -65,7 +67,7 @@ func (d Desktop) Resources(ctx context.Context) (client.TunnelResources, error) 
 }
 
 // Shipped is the tunnel client the app carries, nil where the desktop named none.
-func (d Desktop) Shipped() *client.TunnelExecutable {
+func (d Desktop) Shipped() *tunnel.Executable {
 	if told := d.facts().Told; told != nil {
 		return told.Client
 	}

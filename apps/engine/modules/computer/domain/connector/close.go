@@ -52,3 +52,15 @@ type Session struct {
 	Open  bool
 	Ended SessionEnd
 }
+
+// Closure is the acknowledgement of one close of the session. Closed is
+// false where nothing was closed; the rest then says nothing.
+type Closure struct {
+	Closed  bool
+	Binding Binding
+	// Recovery is the receipt's own word on what may be opened next.
+	Recovery string
+	// OperationID names this close and Digest is that of its reply, which the
+	// original stop's journal compares.
+	OperationID, Digest string
+}

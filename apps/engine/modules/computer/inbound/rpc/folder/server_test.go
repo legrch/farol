@@ -11,8 +11,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -29,7 +29,7 @@ type recorder struct {
 	mutation *service.Mutation
 	preview  *service.Preview
 	entries  []string
-	matches  []capability.FolderMatch
+	matches  []folder.Match
 	// full: no edit is admitted. held counts what the command runs under, asked how
 	// often one was asked for.
 	full               bool

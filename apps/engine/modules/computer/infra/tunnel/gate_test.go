@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -308,7 +310,7 @@ func TestStopWaitsOnlyABoundedTimeForASpawn(t *testing.T) {
 		must(t, within(t, "stop", stopped))
 		// The start saw its run end or be ready first; either way nothing is left.
 		must(t, within(t, "start", started))
-		if !gone(-h.group()) || h.supervisor.State() != (client.TunnelState{}) {
+		if !gone(-h.group()) || h.supervisor.State() != (tunnel.State{}) {
 			t.Fatalf("state: %+v", h.supervisor.State())
 		}
 	})

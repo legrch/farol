@@ -7,10 +7,9 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // Refused is the refusal of an admission that claimed nothing, and so changed
@@ -35,7 +34,7 @@ type AdmitCommand struct {
 }
 
 // AdmitResult is the receipt of a committed admission.
-type AdmitResult struct{ Receipt peer.IntentReceipt }
+type AdmitResult struct{ Receipt intent.Receipt }
 
 // Admit admits one preview: after every refusal that needs no effect it claims
 // the operation, consumes the Task and Turn IDs, admits in Chat, then in the
@@ -69,7 +68,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	// Epoch and generation 1 belong only to a newly recorded Task and Turn. They
 	// are never derived from the Computer generation, a restored ProductTask or
 	// startup metadata.
-	binding := peer.IntentBinding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
+	binding := intent.Binding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
 	chat := s.chat
 	if s.shared != nil {
 		chat = s.shared
@@ -103,7 +102,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, errAdmissionUnknown
 	}
-	receipt := peer.IntentReceipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
+	receipt := intent.Receipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
 	// The route and the retained capture are installed with the fence held,
 	// before it activates; a crossed fence installs nothing and is unknown.
 	err = s.deps.Root.Commit(fence, true, func() {
@@ -123,7 +122,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 // proposal is an admission that passed every check made before the claim.
 type proposal struct {
 	fence, revision uint64
-	identity        repo.PublicationIdentity
+	identity        authority.PublicationIdentity
 	approval        authority.Approval
 	admission       authority.Admission
 	participantID   string

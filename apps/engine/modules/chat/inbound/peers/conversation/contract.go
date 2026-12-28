@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -198,7 +198,7 @@ func (h *Handle) WithState(ctx context.Context, inspect func(State) error) error
 		return failure(lifecycle.Invalid)
 	}
 	var inspected error
-	err := h.current.WithConversation(ctx, func(s capability.ConversationState) error {
+	err := h.current.WithConversation(ctx, func(s domainconversation.State) error {
 		inspected = inspect(State{Binding: fromBinding(s.Binding), ConversationID: s.ProviderConversationID, Requested: fromSelection(s.Requested), Evidence: fromEvidence(s.Evidence), Prepared: s.Prepared, Phase: s.Phase, HasResult: s.HasResult, DeliveryAcknowledged: s.DeliveryAcknowledged, LifecycleSettled: s.LifecycleSettled, Released: s.Released, FollowReady: s.FollowReady})
 		return inspected
 	})
@@ -240,8 +240,8 @@ func (h *Handle) AcknowledgeFrame(ctx context.Context, sequence uint64) (string,
 	status, err := h.current.AcknowledgeFrame(ctx, sequence)
 	return string(status), failure(err)
 }
-func toInput(i Input) capability.ConversationInput {
-	return capability.ConversationInput{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
+func toInput(i Input) domainconversation.Input {
+	return domainconversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
 }
 func toBinding(b Binding) turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}

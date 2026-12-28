@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -47,7 +48,7 @@ func TestALaunchThatCannotWithdrawIsNotSettled(t *testing.T) {
 	}
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
-	w.recorded["withdraw"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+	w.recorded["withdraw"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 	if result := withdraw(t, s, Facts{}); result.Settled || result.Status != Unknown {
 		t.Fatal(result.Code)
 	}

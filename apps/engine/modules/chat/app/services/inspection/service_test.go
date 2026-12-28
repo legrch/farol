@@ -34,7 +34,7 @@ type harness struct {
 	computerMovedAfter int
 	// chat, when set, is the qualified Chat root instead of chatRoot.
 	chat      *recovery.RecoveryRoot
-	life      *repo.RecoveryLifecycleInspection
+	life      *recovery.LifecycleInspection
 	empty     *recovery.ComputerEmptyInspection
 	terminals []handoff.Terminal
 	settled   []recovery.ComputerSettledRecord
@@ -178,7 +178,7 @@ func (h *harness) Results(context.Context, recovery.RecoveryRoot, journal.Scope)
 func (h *harness) Acknowledged(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, handoff.Binding, string) (repo.RecoveryAcknowledgedClaim, error) {
 	return nil, h.record("acknowledged")
 }
-func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
+func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*recovery.LifecycleInspection, error) {
 	return h.life, h.record("lifecycle inspect")
 }
 
@@ -229,7 +229,7 @@ func (r recorder) ObserveTerminal(_ context.Context, t handoff.Terminal) (repo.H
 // fences the store, so it records "fence".
 type preparation struct{ h *harness }
 
-func (p preparation) Finalize(context.Context) (*repo.HandoffHead, error) {
+func (p preparation) Finalize(context.Context) (*handoff.Head, error) {
 	return nil, p.h.record("finalize")
 }
 func (p preparation) Abandon(context.Context) error { return p.h.record("fence") }

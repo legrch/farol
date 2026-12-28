@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Documents is the file of the owner's settings document.
@@ -38,18 +39,9 @@ type DocumentFence struct {
 	BeforePublication func() error
 }
 
-// DocumentPublication is what became of a conditional write.
-type DocumentPublication uint8
-
-const (
-	DocumentCommitted DocumentPublication = iota + 1
-	DocumentNotWritten
-	DocumentUnknown
-)
-
 // DocumentWrite is the answer of a conditional write; Document is the exact
 // readback of a committed one.
 type DocumentWrite struct {
-	Publication DocumentPublication
+	Publication settings.DocumentPublication
 	Document    *document.Object
 }

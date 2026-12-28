@@ -6,14 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// TaskBinding is the legacy execution correlation shape. For actual Task/Chat
-// routes it still projects their admitted task/turn from the trusted owner.
-// For an external connector, SessionID/TaskID/TaskEpoch/TurnID are opaque values
-// minted by trusted root for a Computer execution lifetime, NOT membership in a
-// coding task, Farol Chat, browser conversation or provider thread/turn.
-// Request-body IDs are correlation, never proof. No Task/Chat lifecycle is added.
-type TaskBinding = authority.Binding
-
 // CurrentTaskAdmission is injected by trusted composition for this route's
 // current admitted execution correlation, for Task/Chat consumers as well.
 // WithCurrent calls inspect exactly once
@@ -33,5 +25,5 @@ type TaskBinding = authority.Binding
 // must bind the route to the trusted admission before calling Computer; it cannot
 // manufacture proof from a request body or an ambient "latest task" lookup.
 type CurrentTaskAdmission interface {
-	WithCurrent(context.Context, func(*TaskBinding) error) error
+	WithCurrent(context.Context, func(*authority.Binding) error) error
 }

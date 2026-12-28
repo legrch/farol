@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -75,22 +76,11 @@ type DirectoryBinding struct {
 	WritableByOthers bool
 }
 
-// Unshown counts, by kind, what a listing or a search met and did not carry, so
-// that a caller does not take it for absent. What the file policy or the owner's
-// exclusions deny is never counted.
-type Unshown struct {
-	Links, HardLinks, Special, Unnamed uint32
-	// A search's own: files over the size it reads or that are not text, and that
-	// it stopped at its time or byte budget before every file.
-	TooLarge, NotText uint32
-	StoppedEarly      bool
-}
-
 type ListResponse struct {
 	Binding   *DirectoryBinding
 	Entries   []string
 	Truncated bool
-	Unshown   Unshown
+	Unshown   folder.Unshown
 }
 
 // Reader is the bounded reads of one approved root that a task and the owner's
@@ -120,7 +110,7 @@ type Workspace interface {
 // that there is nothing to approve.
 type Folders interface {
 	Reader
-	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*GitMetadata, error)
+	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error)
 }
 
 // ScratchReader is what the self-test asks of a workspace: reads bound to the
@@ -158,8 +148,3 @@ type ScratchReadBinding struct {
 	DirectoryHold   ScratchDirectoryCustody
 	FileHold        ScratchFileCustody
 }
-
-// GitMetadata is where Git keeps the repository of a workspace, as the grant the
-// owner approves with it. Both paths equal the root's `.git` for a primary
-// checkout; a linked worktree keeps them outside the root.
-type GitMetadata struct{ GitDirectory, CommonDirectory string }

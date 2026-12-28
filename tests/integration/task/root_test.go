@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -98,8 +97,8 @@ func (s *ComputerIngress) claim(operation string) error {
 	return err
 }
 
-func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity {
-	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
+func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
+	return authority.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
 func (s *ComputerIngress) publicationClock() computerport.Clock {

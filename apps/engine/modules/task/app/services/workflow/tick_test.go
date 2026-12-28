@@ -174,8 +174,8 @@ type dtoTasks struct {
 	journal            repoport.Journal
 }
 
-func mappedReference(r control.Reference) capability.WorkflowReference {
-	return capability.WorkflowReference{SessionID: r.SessionID, ThreadID: r.ThreadID, TurnID: r.TurnID, InvocationID: r.InvocationID}
+func mappedReference(r control.Reference) task.Reference {
+	return task.Reference{SessionID: r.SessionID, ThreadID: r.ThreadID, TurnID: r.TurnID, InvocationID: r.InvocationID}
 }
 
 func mappedLifecycle(l control.Lifecycle) wf.State {
@@ -197,22 +197,22 @@ func mappedLifecycle(l control.Lifecycle) wf.State {
 	}
 }
 
-func mappedReceipt(s control.ReceiptState) capability.WorkflowReceiptState {
+func mappedReceipt(s control.ReceiptState) wf.ReceiptState {
 	switch s {
 	case control.Known:
-		return capability.WorkflowKnown
+		return wf.ReceiptKnown
 	case control.Rejected:
-		return capability.WorkflowRefused
+		return wf.ReceiptRefused
 	default:
-		return capability.WorkflowUnknown
+		return wf.ReceiptUnknown
 	}
 }
 
-func mappedMutation(r *control.MutationResponse, action string) capability.WorkflowRecord {
-	return capability.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: action, State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}
+func mappedMutation(r *control.MutationResponse, action string) wf.Record {
+	return wf.Record{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: action, State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}
 }
 
-func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (capability.WorkflowRecord, error) {
+func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (wf.Record, error) {
 	child := a.children[taskID]
 	if follow, ok := a.followupOperations[opID]; ok {
 		child = follow
@@ -221,11 +221,11 @@ func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (capability.Wo
 	if err != nil {
 		var failure *control.Failure
 		if errors.As(err, &failure) && failure.Code == "TASK_NOT_FOUND" {
-			return capability.WorkflowRecord{}, nil
+			return wf.Record{}, nil
 		}
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
-	return capability.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: string(r.Action), State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}, nil
+	return wf.Record{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: string(r.Action), State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}, nil
 }
 
 func selected(s capability.WorkflowSelection) control.Selection {
@@ -244,10 +244,10 @@ func (a *dtoTasks) Resolve(ctx context.Context, s capability.WorkflowSelection) 
 	return nil, wf.ErrWorkflowUnavailable
 }
 
-func (a *dtoTasks) Create(ctx context.Context, l capability.WorkflowLaunch) (capability.WorkflowRecord, error) {
+func (a *dtoTasks) Create(ctx context.Context, l capability.WorkflowLaunch) (wf.Record, error) {
 	r, err := a.children[l.TaskID].facade.Create(ctx, control.CreateRequest{OperationID: l.OperationID, TaskID: l.TaskID, Message: l.Message, Selection: selected(l.Selection), Parent: control.Parent{ThreadID: l.Parent.ThreadID, TurnID: l.Parent.TurnID}})
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return mappedMutation(r, "create"), nil
 }
@@ -268,37 +268,37 @@ func (a *dtoTasks) exactTarget(ctx context.Context, target capability.WorkflowTa
 	if err != nil {
 		return err
 	}
-	if snapshot == nil || snapshot.Task.DispatchID != target.ExpectedDispatchID || (capability.WorkflowReference{SessionID: snapshot.Task.Reference.SessionID, ThreadID: snapshot.Task.Reference.ThreadID, TurnID: snapshot.Task.Reference.TurnID, InvocationID: snapshot.Task.Reference.InvocationID}) != target.Reference {
+	if snapshot == nil || snapshot.Task.DispatchID != target.ExpectedDispatchID || (task.Reference{SessionID: snapshot.Task.Reference.SessionID, ThreadID: snapshot.Task.Reference.ThreadID, TurnID: snapshot.Task.Reference.TurnID, InvocationID: snapshot.Task.Reference.InvocationID}) != target.Reference {
 		return wf.ErrWorkflowIdentity
 	}
 	return nil
 }
 
-func (a *dtoTasks) Cancel(ctx context.Context, target capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (a *dtoTasks) Cancel(ctx context.Context, target capability.WorkflowTarget) (wf.Record, error) {
 	if err := a.exactTarget(ctx, target); err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	r, err := a.children[target.TaskID].facade.Cancel(ctx, control.CancelRequest{TaskID: target.TaskID, OperationID: target.OperationID})
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return mappedMutation(r, "cancel"), nil
 }
 
-func (a *dtoTasks) Deliver(ctx context.Context, target capability.WorkflowTarget) (capability.WorkflowRecord, error) {
+func (a *dtoTasks) Deliver(ctx context.Context, target capability.WorkflowTarget) (wf.Record, error) {
 	if err := a.exactTarget(ctx, target); err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	// Published control currently has no Deliver method. This explicit seam uses
 	// the SAME selected production service; boot still needs a published facade.
 	_, err := a.children[target.TaskID].service.Deliver(ctx, tasksvc.DeliverCommand{TaskID: target.TaskID, OperationID: target.OperationID})
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return a.Read(ctx, target.TaskID, target.OperationID)
 }
 
-func (a *dtoTasks) Followup(ctx context.Context, f capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
+func (a *dtoTasks) Followup(ctx context.Context, f wf.Followup) (wf.Record, error) {
 	child := a.children[f.TaskID]
 	if follow, ok := a.followupOperations[f.OperationID]; ok {
 		child = follow
@@ -313,7 +313,7 @@ func (a *dtoTasks) Followup(ctx context.Context, f capability.WorkflowFollowup) 
 		r, err = child.facade.ContinueExact(ctx, control.ContinueExactRequest{TaskID: f.TaskID, OperationID: f.OperationID, ExpectedDispatchID: f.ExpectedDispatchID, Message: f.Message})
 	}
 	if err != nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return mappedMutation(r, action), nil
 }
@@ -493,7 +493,7 @@ func (f *composition) selectFollowup(taskID, operationID string, epoch uint64) {
 	f.tasks.followupOperations[operationID] = childRoute{child.owner, route, service, facade}
 }
 
-func (f *composition) tick(slots int, mode capability.WorkflowMode) capability.WorkflowReport {
+func (f *composition) tick(slots int, mode wf.Mode) wf.Report {
 	f.t.Helper()
 	r, err := tickOf(f.workflow, testContext, f.plan, wf.Budget{Slots: slots, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, mode)
 	if err != nil {
@@ -502,7 +502,7 @@ func (f *composition) tick(slots int, mode capability.WorkflowMode) capability.W
 	return r
 }
 
-func progress(t *testing.T, r capability.WorkflowReport, id string) capability.WorkflowProgress {
+func progress(t *testing.T, r wf.Report, id string) wf.WorkflowProgress {
 	t.Helper()
 	for _, row := range r.Steps {
 		if row.StepID == id {
@@ -510,47 +510,47 @@ func progress(t *testing.T, r capability.WorkflowReport, id string) capability.W
 		}
 	}
 	t.Fatalf("missing step %q in %+v", id, r)
-	return capability.WorkflowProgress{}
+	return wf.WorkflowProgress{}
 }
 
 // The helpers below unwrap the operation results into the values the original
 // positional rounds returned, so each scenario keeps its original assertions.
-func tickOf(s *app.Service, ctx context.Context, p wf.Plan, b wf.Budget, mode capability.WorkflowMode) (capability.WorkflowReport, error) {
+func tickOf(s *app.Service, ctx context.Context, p wf.Plan, b wf.Budget, mode wf.Mode) (wf.Report, error) {
 	out, err := s.Tick(ctx, app.TickCommand{Plan: p, Budget: b, Mode: mode})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func cancelOf(s *app.Service, ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
+func cancelOf(s *app.Service, ctx context.Context, p wf.Plan) (wf.Report, error) {
 	out, err := s.Cancel(ctx, app.CancelCommand{Plan: p})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func deliverOf(s *app.Service, ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
+func deliverOf(s *app.Service, ctx context.Context, p wf.Plan) (wf.Report, error) {
 	out, err := s.Deliver(ctx, app.DeliverCommand{Plan: p})
 	if out == nil {
-		return capability.WorkflowReport{}, err
+		return wf.Report{}, err
 	}
 	return out.Report, err
 }
 
-func followOf(s *app.Service, ctx context.Context, p wf.Plan, stepID string, request capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
+func followOf(s *app.Service, ctx context.Context, p wf.Plan, stepID string, request wf.Followup) (wf.Record, error) {
 	out, err := s.Follow(ctx, app.FollowCommand{Plan: p, StepID: stepID, Request: request})
 	if out == nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return out.Record, err
 }
 
-func readFollowupOf(s *app.Service, ctx context.Context, p wf.Plan, stepID, operationID string, resume bool) (capability.WorkflowRecord, error) {
+func readFollowupOf(s *app.Service, ctx context.Context, p wf.Plan, stepID, operationID string, resume bool) (wf.Record, error) {
 	out, err := s.ReadFollowup(ctx, app.ReadFollowupQuery{Plan: p, StepID: stepID, OperationID: operationID, Resume: resume})
 	if out == nil {
-		return capability.WorkflowRecord{}, err
+		return wf.Record{}, err
 	}
 	return out.Record, err
 }
@@ -559,7 +559,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	first := f.tick(2, capability.WorkflowAdmitNew)
+	first := f.tick(2, wf.AdmitNew)
 	if !reflect.DeepEqual(first.Started, []string{"a", "b"}) || len(f.provider.dispatches) != 2 {
 		t.Fatalf("first round: %+v dispatches=%d", first, len(f.provider.dispatches))
 	}
@@ -568,20 +568,20 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	}
 	// B finishes first. A's unaccepted output cannot enter the aggregation.
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
-	second := f.tick(2, capability.WorkflowAdmitNew)
+	second := f.tick(2, wf.AdmitNew)
 	if len(second.Started) != 0 || !progress(t, second, "b").Accepted || progress(t, second, "a").Accepted {
 		t.Fatalf("out of order result: %+v", second)
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	third := f.tick(2, capability.WorkflowAdmitNew)
+	third := f.tick(2, wf.AdmitNew)
 	if !reflect.DeepEqual(third.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("aggregation: %+v dispatches=%+v", third, f.provider.dispatches)
 	}
-	if progress(t, third, "a").Delivery != capability.WorkflowDeliveryPending || len(f.delivery.sends) != 0 {
+	if progress(t, third, "a").Delivery != wf.DeliveryPending || len(f.delivery.sends) != 0 {
 		t.Fatal("terminal task was treated as delivered")
 	}
 	f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-	fourth := f.tick(2, capability.WorkflowReconnect)
+	fourth := f.tick(2, wf.Reconnect)
 	if !progress(t, fourth, "c").Accepted {
 		t.Fatalf("aggregation did not settle: %+v", fourth)
 	}
@@ -593,7 +593,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 		t.Fatalf("sends=%+v", f.delivery.sends)
 	}
 	for _, row := range delivered.Steps {
-		if row.Delivery != capability.WorkflowDeliveryAcknowledged {
+		if row.Delivery != wf.DeliveryAcknowledged {
 			t.Fatalf("delivery state: %+v", delivered)
 		}
 	}
@@ -605,7 +605,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	f.reopen()
 	reads := f.provider.reads
 	for range 3 {
-		r := f.tick(2, capability.WorkflowAdmitNew)
+		r := f.tick(2, wf.AdmitNew)
 		if len(r.Started) != 0 || !progress(t, r, "c").Accepted {
 			t.Fatalf("reconnect: %+v", r)
 		}
@@ -621,7 +621,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
 	f.provider.lostDispatchACK["task-a"] = true
-	initial := f.tick(1, capability.WorkflowAdmitNew)
+	initial := f.tick(1, wf.AdmitNew)
 	if progress(t, initial, "a").State != wf.Unknown || len(f.provider.dispatches) != 1 {
 		t.Fatalf("lost ACK: %+v", initial)
 	}
@@ -630,7 +630,7 @@ func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.reopen()
 	for range 3 {
-		if r := f.tick(1, capability.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
+		if r := f.tick(1, wf.AdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("replay after ambiguity: %+v", r)
 		}
 	}
@@ -650,14 +650,14 @@ func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 func TestCompositionCrashAfterDurableIntentBeforeProviderRequest(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
 	f.faults.admit = true
-	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(1, wf.AdmitNew); progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("lost admit: %+v", r)
 	}
 	if len(f.provider.dispatches) != 0 {
 		t.Fatal("provider called after lost admission ACK")
 	}
 	f.reopen()
-	for _, mode := range []capability.WorkflowMode{capability.WorkflowReconnect, capability.WorkflowAdmitNew} {
+	for _, mode := range []wf.Mode{wf.Reconnect, wf.AdmitNew} {
 		if r := f.tick(1, mode); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("reconstructed intention: %+v", r)
 		}
@@ -675,11 +675,11 @@ func TestCompositionLostFinishACKRetainsTerminalAcrossReconstruction(t *testing.
 	f := newComposition(t, fixturePlan("a"))
 	f.provider.immediate["task-a"] = client.Observation{Lifecycle: task.Completed, Result: "A"}
 	f.faults.finish = true
-	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(1, wf.AdmitNew); progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("outward finish ACK: %+v", r)
 	}
 	f.reopen()
-	if r := f.tick(1, capability.WorkflowAdmitNew); !progress(t, r, "a").Accepted || len(r.Started) != 0 {
+	if r := f.tick(1, wf.AdmitNew); !progress(t, r, "a").Accepted || len(r.Started) != 0 {
 		t.Fatalf("durable terminal: %+v", r)
 	}
 	if len(f.provider.dispatches) != 1 || f.provider.reads != 0 {
@@ -691,14 +691,14 @@ func TestCompositionLostObservationACKRetainsOriginalTerminal(t *testing.T) {
 	p := fixturePlan("a", "c")
 	p.Steps[1].Dependencies = []string{"a"}
 	f := newComposition(t, p)
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.faults.observe = true
-	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown || len(r.Started) != 0 {
+	if r := f.tick(1, wf.AdmitNew); progress(t, r, "a").State != wf.Unknown || len(r.Started) != 0 {
 		t.Fatalf("lost result ACK prematurely aggregated: %+v", r)
 	}
 	f.reopen()
-	if r := f.tick(1, capability.WorkflowAdmitNew); !progress(t, r, "a").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) {
+	if r := f.tick(1, wf.AdmitNew); !progress(t, r, "a").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) {
 		t.Fatalf("retained original result: %+v", r)
 	}
 	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Message != "A" {
@@ -710,10 +710,10 @@ func TestCompositionPartialFailureDoesNotStartDependent(t *testing.T) {
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	f.tick(2, capability.WorkflowAdmitNew)
+	f.tick(2, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Failed, "")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
-	r := f.tick(2, capability.WorkflowAdmitNew)
+	r := f.tick(2, wf.AdmitNew)
 	if progress(t, r, "a").State != wf.Failed || !progress(t, r, "b").Accepted || len(r.Started) != 0 || len(f.provider.dispatches) != 2 {
 		t.Fatalf("failure dependency: %+v", r)
 	}
@@ -724,7 +724,7 @@ func TestCompositionBlockedInputAllowsIndependentSibling(t *testing.T) {
 	p.Steps[2].Dependencies = []string{"a"}
 	f := newComposition(t, p)
 	f.composer.blocked["a"] = true
-	r := f.tick(2, capability.WorkflowAdmitNew)
+	r := f.tick(2, wf.AdmitNew)
 	if progress(t, r, "a").State != wf.NeedsInput || !reflect.DeepEqual(r.Started, []string{"b"}) || len(f.provider.dispatches) != 1 {
 		t.Fatalf("blocked sibling: %+v", r)
 	}
@@ -738,11 +738,11 @@ func TestCompositionTaskNeedsInputDoesNotOccupySiblingSlot(t *testing.T) {
 	p.Steps[2].Dependencies = []string{"a"}
 	f := newComposition(t, p)
 	f.provider.immediate["task-a"] = client.Observation{Lifecycle: task.NeedsInput}
-	first := f.tick(1, capability.WorkflowAdmitNew)
+	first := f.tick(1, wf.AdmitNew)
 	if progress(t, first, "a").State != wf.NeedsInput || !reflect.DeepEqual(first.Started, []string{"a"}) {
 		t.Fatalf("Task approval hold: %+v", first)
 	}
-	second := f.tick(1, capability.WorkflowAdmitNew)
+	second := f.tick(1, wf.AdmitNew)
 	if !reflect.DeepEqual(second.Started, []string{"b"}) || len(f.provider.dispatches) != 2 {
 		t.Fatalf("approval consumed unrelated capacity: %+v", second)
 	}
@@ -755,10 +755,10 @@ func TestCompositionParentRevokedStopsNewChildrenButRetainsResults(t *testing.T)
 	p := fixturePlan("a", "c")
 	p.Steps[1].Dependencies = []string{"a"}
 	f := newComposition(t, p)
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.authority.parentClosed = true
-	r := f.tick(1, capability.WorkflowAdmitNew)
+	r := f.tick(1, wf.AdmitNew)
 	if !progress(t, r, "a").Accepted || progress(t, r, "c").State != wf.Unavailable || len(f.provider.dispatches) != 1 {
 		t.Fatalf("revoked parent: %+v", r)
 	}
@@ -784,9 +784,9 @@ func TestCompositionInvalidDependencyOutputNeverReachesComposer(t *testing.T) {
 			p.Steps[0].Output.Kind = tc.kind
 			p.Steps[1].Dependencies = []string{"a"}
 			f := newComposition(t, p)
-			f.tick(1, capability.WorkflowAdmitNew)
+			f.tick(1, wf.AdmitNew)
 			f.provider.settle("task-a", "create-a", task.Completed, tc.output)
-			r := f.tick(1, capability.WorkflowAdmitNew)
+			r := f.tick(1, wf.AdmitNew)
 			if progress(t, r, "a").State != wf.InvalidOutput || progress(t, r, "a").Accepted || len(r.Started) != 0 || len(f.provider.dispatches) != 1 {
 				t.Fatalf("invalid output aggregation: %+v", r)
 			}
@@ -802,7 +802,7 @@ func TestCompositionInvalidDependencyOutputNeverReachesComposer(t *testing.T) {
 
 func TestCompositionReconnectMissingChildrenCannotLaunch(t *testing.T) {
 	f := newComposition(t, fixturePlan("a", "b"))
-	r := f.tick(2, capability.WorkflowReconnect)
+	r := f.tick(2, wf.Reconnect)
 	if len(r.Started) != 0 || len(f.provider.dispatches) != 0 || progress(t, r, "a").State != wf.Unknown || progress(t, r, "b").State != wf.Unknown {
 		t.Fatalf("missing-child reconnect: %+v", r)
 	}
@@ -821,7 +821,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 		t.Fatalf("documented plan invalid: %v", err)
 	}
 	f := newComposition(t, p)
-	if r := f.tick(2, capability.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"a", "b"}) {
+	if r := f.tick(2, wf.AdmitNew); !reflect.DeepEqual(r.Started, []string{"a", "b"}) {
 		t.Fatalf("documented fanout: %+v", r)
 	}
 	for _, step := range p.Steps {
@@ -829,7 +829,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 			f.provider.settle(step.TaskID, step.OperationID, task.Completed, strings.ToUpper(step.ID))
 		}
 	}
-	if r := f.tick(2, capability.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
+	if r := f.tick(2, wf.AdmitNew); !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("documented aggregation: %+v dispatches=%+v", r, f.provider.dispatches)
 	}
 	for _, step := range p.Steps {
@@ -837,7 +837,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 			f.provider.settle(step.TaskID, step.OperationID, task.Completed, "A+B")
 		}
 	}
-	if r := f.tick(2, capability.WorkflowReconnect); !progress(t, r, "c").Accepted {
+	if r := f.tick(2, wf.Reconnect); !progress(t, r, "c").Accepted {
 		t.Fatalf("documented aggregate result: %+v", r)
 	}
 }
@@ -848,26 +848,26 @@ func TestCompositionAuditPartialProjectionReopensAcceptedSiblings(t *testing.T) 
 			p := fixturePlan("a", "b", "c")
 			p.Steps[2].Dependencies = []string{"a", "b"}
 			f := newComposition(t, p)
-			f.tick(2, capability.WorkflowAdmitNew)
+			f.tick(2, wf.AdmitNew)
 			output := map[string]string{"a": "A", "b": "B"}
 			other := "b"
 			if first == "b" {
 				other = "a"
 			}
 			f.provider.settle("task-"+first, "create-"+first, task.Completed, output[first])
-			partial := f.tick(2, capability.WorkflowAdmitNew)
+			partial := f.tick(2, wf.AdmitNew)
 			if !progress(t, partial, first).Accepted || progress(t, partial, other).Accepted || len(partial.Started) != 0 {
 				t.Fatalf("partial projection: %+v", partial)
 			}
 			f.provider.settle("task-"+other, "create-"+other, task.Completed, output[other])
 			f.faults.observe = true
-			ambiguous := f.tick(2, capability.WorkflowAdmitNew)
+			ambiguous := f.tick(2, wf.AdmitNew)
 			if !progress(t, ambiguous, first).Accepted || progress(t, ambiguous, other).State != wf.Unknown || len(ambiguous.Started) != 0 {
 				t.Fatalf("ambiguous sibling projection: %+v", ambiguous)
 			}
 			f.reopen()
 			reads := f.provider.reads
-			recovered := f.tick(2, capability.WorkflowAdmitNew)
+			recovered := f.tick(2, wf.AdmitNew)
 			if !progress(t, recovered, "a").Accepted || !progress(t, recovered, "b").Accepted || !reflect.DeepEqual(recovered.Started, []string{"c"}) {
 				t.Fatalf("recovered siblings: %+v", recovered)
 			}
@@ -875,12 +875,12 @@ func TestCompositionAuditPartialProjectionReopensAcceptedSiblings(t *testing.T) 
 				t.Fatalf("retained outputs replayed or lost: reads=%d/%d dispatches=%+v", reads, f.provider.reads, f.provider.dispatches)
 			}
 			f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-			if !progress(t, f.tick(2, capability.WorkflowReconnect), "c").Accepted {
+			if !progress(t, f.tick(2, wf.Reconnect), "c").Accepted {
 				t.Fatal("aggregation did not settle")
 			}
 			f.reopen()
 			for range 2 {
-				if r := f.tick(2, capability.WorkflowAdmitNew); len(r.Started) != 0 || !progress(t, r, "c").Accepted {
+				if r := f.tick(2, wf.AdmitNew); len(r.Started) != 0 || !progress(t, r, "c").Accepted {
 					t.Fatalf("restored aggregation: %+v", r)
 				}
 			}
@@ -947,7 +947,7 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	f.tick(2, capability.WorkflowAdmitNew)
+	f.tick(2, wf.AdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
 	provider := &auditSynchronizedProvider{provider: f.provider, allArrived: make(chan struct{}), terminalArrivals: map[task.Reference]bool{
@@ -992,12 +992,12 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 			t.Fatalf("concurrent result: %+v", got)
 		}
 	}
-	r := f.tick(2, capability.WorkflowAdmitNew)
+	r := f.tick(2, wf.AdmitNew)
 	if !progress(t, r, "a").Accepted || !progress(t, r, "b").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("concurrent result aggregation: %+v dispatches=%+v", r, f.provider.dispatches)
 	}
 	for range 2 {
-		if r := f.tick(2, capability.WorkflowAdmitNew); len(r.Started) != 0 {
+		if r := f.tick(2, wf.AdmitNew); len(r.Started) != 0 {
 			t.Fatalf("aggregate relaunched: %+v", r)
 		}
 	}
@@ -1011,7 +1011,7 @@ type mutateCompositionRead struct {
 	change func()
 }
 
-func (p *mutateCompositionRead) Read(ctx context.Context, taskID, operationID string) (capability.WorkflowRecord, error) {
+func (p *mutateCompositionRead) Read(ctx context.Context, taskID, operationID string) (wf.Record, error) {
 	if p.change != nil {
 		change := p.change
 		p.change = nil
@@ -1039,14 +1039,14 @@ func TestCompositionCapturedIdentitySurvivesPortYieldAndJournalReopen(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := tickOf(service, testContext, p, wf.Budget{Slots: 2, Available: available}, capability.WorkflowAdmitNew)
+	r, err := tickOf(service, testContext, p, wf.Budget{Slots: 2, Available: available}, wf.AdmitNew)
 	if err != nil || !reflect.DeepEqual(r.Started, []string{"a", "b"}) || len(f.provider.dispatches) != 2 || f.provider.dispatches[0].Intent.OperationID != "create-a" {
 		t.Fatalf("mutated identity entered actual Task: report=%+v dispatch=%+v err=%v", r, f.provider.dispatches, err)
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
 	f.reopen() // Trusted owner supplies the original captured plan, not changed caller data.
-	r = f.tick(2, capability.WorkflowAdmitNew)
+	r = f.tick(2, wf.AdmitNew)
 	if !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("reopen lost captured Task lineage: %+v", r)
 	}
@@ -1054,7 +1054,7 @@ func TestCompositionCapturedIdentitySurvivesPortYieldAndJournalReopen(t *testing
 
 func TestCompositionCorruptJournalRefusesRestartWithoutRepairOrEffect(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	f.fence()
 	if err := f.journal.Close(); err != nil {
 		t.Fatal(err)
@@ -1182,7 +1182,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	unblock := func() { release.Do(func() { close(gate.release) }) }
 	defer func() { cancel(); unblock(); wg.Wait() }()
 	type outcome struct {
-		report capability.WorkflowReport
+		report wf.Report
 		err    error
 	}
 	results := make(chan outcome, 2)
@@ -1191,7 +1191,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, err := tickOf(service, ctx, plan, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, capability.WorkflowAdmitNew)
+			r, err := tickOf(service, ctx, plan, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, wf.AdmitNew)
 			results <- outcome{r, err}
 		}()
 	}
@@ -1205,7 +1205,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := assertTraceSafety(t, f, owner)
-	r, err := tickOf(reader, ctx, originalTracePlan(t, owner), wf.Budget{Slots: 2, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, capability.WorkflowReconnect)
+	r, err := tickOf(reader, ctx, originalTracePlan(t, owner), wf.Budget{Slots: 2, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, wf.Reconnect)
 	if err != nil || len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown || progress(t, r, "b").State != wf.Unknown || progress(t, r, "c").State != wf.Unknown {
 		t.Fatalf("live lost-ACK reconnect: %+v %v", r, err)
 	}
@@ -1228,7 +1228,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	}
 	reopenTrace(t, f, owner)
 	original, err := f.tasks.Read(testContext, "task-a", "create-a")
-	if err != nil || !original.Found || original.State != capability.WorkflowUnknown {
+	if err != nil || !original.Found || original.State != wf.ReceiptUnknown {
 		t.Fatalf("original unknown occupancy was not retained: %+v %v", original, err)
 	}
 	// A fresh controlled admission owner restores its ONE reservation from the
@@ -1239,7 +1239,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = countTraceEffects(f)
-	for _, mode := range []capability.WorkflowMode{capability.WorkflowReconnect, capability.WorkflowAdmitNew} {
+	for _, mode := range []wf.Mode{wf.Reconnect, wf.AdmitNew} {
 		if r := f.tick(2, mode); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("restored occupancy dispatched work: %+v", r)
 		}
@@ -1248,7 +1248,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal("unknown execution or missing child restored an effect grant")
 	}
 	f.authority.parentClosed, restored.closed = true, true
-	if r := f.tick(3, capability.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(3, wf.AdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("revoked parent erased original fence or admitted work: %+v", r)
 	}
 	assertTraceSafety(t, f, owner)
@@ -1258,12 +1258,12 @@ func TestTraceMissingGlobalReservationCounterexample(t *testing.T) {
 	owner := newTracePlanOwner(t)
 	f := newTraceComposition(t, owner)
 	f.provider.lostDispatchACK["task-a"] = true
-	f.tick(1, capability.WorkflowAdmitNew)
+	f.tick(1, wf.AdmitNew)
 	reopenTrace(t, f, owner)
 	// Deliberately omit the global owner. A caller-supplied two-slot policy alone
 	// permits B while A is unknown; this is a counterexample to claiming that the
 	// existing simple exclusive fixture qualifies a one-slot global resource.
-	r := f.tick(2, capability.WorkflowAdmitNew)
+	r := f.tick(2, wf.AdmitNew)
 	if !reflect.DeepEqual(r.Started, []string{"b"}) || progress(t, r, "a").State != wf.Unknown || countTraceEffects(f).provider["create-b"] != 1 || countTraceEffects(f).provider["create-c"] != 0 {
 		t.Fatalf("negative control did not expose missing global reservation: %+v %+v", r, countTraceEffects(f))
 	}
@@ -1549,7 +1549,7 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 						f.provider.immediate[taskID] = client.Observation{Lifecycle: task.Completed, Result: strings.ToUpper(second)}
 						f.faults.finish = true
 					}
-					launched := f.tick(1, capability.WorkflowAdmitNew)
+					launched := f.tick(1, wf.AdmitNew)
 					if !reflect.DeepEqual(launched.Started, []string{second}) {
 						t.Fatalf("second boundary launch: %+v", launched)
 					}
@@ -1563,7 +1563,7 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 						if boundary == "beforeResultRecord" {
 							cut = cutTraceBeforeResult(t, f, taskID)
 						}
-						observed := f.tick(1, capability.WorkflowReconnect)
+						observed := f.tick(1, wf.Reconnect)
 						if cut != nil && !cut.fired {
 							t.Fatal("before-result record cut was not exercised")
 						}
@@ -1584,9 +1584,9 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 							if err != nil {
 								t.Fatal(err)
 							}
-							want := capability.WorkflowDeliveryAcknowledged
+							want := wf.DeliveryAcknowledged
 							if boundary == "parentSendACK" {
-								want = capability.WorkflowDeliveryUnknown
+								want = wf.DeliveryUnknown
 							}
 							if progress(t, delivered, second).Delivery != want {
 								t.Fatalf("delivery boundary: %+v", delivered)
@@ -1598,7 +1598,7 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 					f.authority.parentClosed = revoked
 					reopenTrace(t, f, owner)
 					beforeReconnect := assertTraceSafety(t, f, owner)
-					reconnected := f.tick(1, capability.WorkflowReconnect)
+					reconnected := f.tick(1, wf.Reconnect)
 					if len(reconnected.Started) != 0 || progress(t, reconnected, "c").State != wf.Unknown || !progress(t, reconnected, first).Accepted {
 						t.Fatalf("reconnect changed retained sibling or launched missing child: %+v", reconnected)
 					}
@@ -1617,14 +1617,14 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 					} else if !progress(t, reconnected, second).Accepted {
 						t.Fatalf("retained second completion lost: %+v", reconnected)
 					}
-					admitted := f.tick(1, capability.WorkflowAdmitNew)
+					admitted := f.tick(1, wf.AdmitNew)
 					canAggregate := !unknownExecution && !revoked
 					if canAggregate {
 						if !reflect.DeepEqual(admitted.Started, []string{"c"}) {
 							t.Fatalf("known retained dependencies did not aggregate: %+v", admitted)
 						}
 						f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-						if !progress(t, f.tick(1, capability.WorkflowReconnect), "c").Accepted {
+						if !progress(t, f.tick(1, wf.Reconnect), "c").Accepted {
 							t.Fatal("aggregation result not retained")
 						}
 					} else if len(admitted.Started) != 0 {
@@ -1652,8 +1652,8 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 						}
 					}
 					reopenTrace(t, f, owner)
-					f.tick(1, capability.WorkflowReconnect)
-					f.tick(1, capability.WorkflowAdmitNew)
+					f.tick(1, wf.Reconnect)
+					f.tick(1, wf.AdmitNew)
 					if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
 						t.Fatal(err)
 					}
@@ -1668,14 +1668,14 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 
 func TestTickOperationReturnsReportResultAndNoResultForInvalidPlan(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	out, err := f.workflow.Tick(testContext, app.TickCommand{Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: capability.WorkflowReconnect})
+	out, err := f.workflow.Tick(testContext, app.TickCommand{Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: wf.Reconnect})
 	if err != nil || out == nil || out.Report.WorkflowID != f.plan.ID || len(out.Report.Steps) != 1 || len(out.Report.Started) != 0 {
 		t.Fatalf("Tick result: %+v, %v", out, err)
 	}
 	for name, command := range map[string]app.TickCommand{
-		"empty plan": {Budget: wf.Budget{Slots: 1}, Mode: capability.WorkflowReconnect},
+		"empty plan": {Budget: wf.Budget{Slots: 1}, Mode: wf.Reconnect},
 		"mode":       {Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: 9},
-		"slots":      {Plan: f.plan, Budget: wf.Budget{Slots: -1}, Mode: capability.WorkflowAdmitNew},
+		"slots":      {Plan: f.plan, Budget: wf.Budget{Slots: -1}, Mode: wf.AdmitNew},
 	} {
 		if out, err := f.workflow.Tick(testContext, command); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 			t.Fatalf("%s: %+v, %v", name, out, err)

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The version output of the reviewed client: semver first, with its build.
@@ -70,9 +70,9 @@ func reviewed(version string) func([]string) (string, string, error) {
 func TestProbeAsksTheReviewedSurfacesOnce(t *testing.T) {
 	for name, version := range map[string]string{"bare": reviewedVersion, "labeled": "tunnel-client version " + reviewedVersion} {
 		p := newProbed(t, reviewed(version))
-		got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected})
+		got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected})
 		must(t, err)
-		want := client.TunnelProbed{Executable: client.TunnelExecutable{Path: p.target, SHA256: p.digest},
+		want := tunnel.Probed{Executable: tunnel.Executable{Path: p.target, SHA256: p.digest},
 			Version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b"}
 		if *got != want {
 			t.Fatal(name, *got)
@@ -90,18 +90,18 @@ func TestProbeRefuses(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		answer func([]string) (string, string, error)
-		change func(*probed, *client.TunnelSelection)
+		change func(*probed, *tunnel.Selection)
 		want   string
 		asked  int
 	}{
 		"discovery drift": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
-			change: func(p *probed, s *client.TunnelSelection) {
-				s.Expected = &client.TunnelExecutable{Path: p.target, SHA256: strings.Repeat("f", 64)}
+			change: func(p *probed, s *tunnel.Selection) {
+				s.Expected = &tunnel.Executable{Path: p.target, SHA256: strings.Repeat("f", 64)}
 			}},
 		"writable": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
-			change: func(p *probed, _ *client.TunnelSelection) { must(t, os.Chmod(p.target, 0o777)) }},
+			change: func(p *probed, _ *tunnel.Selection) { must(t, os.Chmod(p.target, 0o777)) }},
 		"relative": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_SELECTION_INVALID",
-			change: func(_ *probed, s *client.TunnelSelection) { s.Path = "tunnel-client" }},
+			change: func(_ *probed, s *tunnel.Selection) { s.Path = "tunnel-client" }},
 		"trailing":      {answer: incompatible("0.0.14+build trailing junk\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"prefix":        {answer: incompatible("prefix 0.0.14+build\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"two lines":     {answer: incompatible("0.0.14+build\nunexpected\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
@@ -112,7 +112,7 @@ func TestProbeRefuses(t *testing.T) {
 		"failed":        {answer: func([]string) (string, string, error) { return "", "", errors.New("exit 1") }, want: "TUNNEL_CLIENT_PROBE_FAILED", asked: 1},
 	} {
 		p := newProbed(t, c.answer)
-		selection := client.TunnelSelection{Path: p.selected}
+		selection := tunnel.Selection{Path: p.selected}
 		if c.change != nil {
 			c.change(p, &selection)
 		}
@@ -127,7 +127,7 @@ func TestProbeRefuses(t *testing.T) {
 func TestProbeTakesTheLongestVersion(t *testing.T) {
 	longest := "1.0.0-" + strings.Repeat("a", 250)
 	p := newProbed(t, reviewed(longest))
-	if got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected}); err != nil || got.Version != longest {
+	if got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected}); err != nil || got.Version != longest {
 		t.Fatal(got, err)
 	}
 }
@@ -142,7 +142,7 @@ func TestProbeRefusesANameNoMessageSpells(t *testing.T) {
 	}
 	must(t, os.Remove(p.selected))
 	must(t, os.Symlink(unspelled, p.selected))
-	if got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected}); got != nil || err == nil || err.Error() != "TUNNEL_CLIENT_SELECTION_INVALID" || len(p.asked) != 0 {
+	if got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected}); got != nil || err == nil || err.Error() != "TUNNEL_CLIENT_SELECTION_INVALID" || len(p.asked) != 0 {
 		t.Fatal(got, err, p.asked)
 	}
 }
@@ -156,7 +156,7 @@ func TestProbeReadsTheStreamsOfARealClient(t *testing.T) {
 		"--profile --profile-dir --tunnel-id --control-plane-api-key-ref --health-listen-addr --mcp-command --json --explain --health.listen-addr --health.url-file --pid.file' ;;\nesac\n"), 0o755))
 	s, err := New(Config{Root: filepath.Join(base, "root"), Home: base, Temp: base, Anchor: []string{"/anchor"}})
 	must(t, err)
-	got, err := s.Probe(context.Background(), client.TunnelSelection{Path: path})
+	got, err := s.Probe(context.Background(), tunnel.Selection{Path: path})
 	must(t, err)
 	if got.Version != "1.0.0" || got.Executable.Path != path {
 		t.Fatalf("probe: %+v", got)

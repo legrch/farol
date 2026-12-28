@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // StagingBaseline reports whether retained history lets the optional self-test
@@ -27,7 +27,7 @@ func qualifyStagingHistory(entries []settledBytes, selection SettledSelection) (
 	if err != nil || unknown {
 		return false, err
 	}
-	parents := make([]repo.SelfTestHistoryEntry, 0)
+	parents := make([]selftest.HistoryEntry, 0)
 	for _, entry := range entries {
 		var header struct {
 			Version uint8           `json:"schemaVersion"`
@@ -42,7 +42,7 @@ func qualifyStagingHistory(entries []settledBytes, selection SettledSelection) (
 			if err != nil || value == nil {
 				return false, preservedRefusal()
 			}
-			parents = append(parents, repo.SelfTestHistoryEntry{Binding: value.Binding(), Phase: value.Phase()})
+			parents = append(parents, selftest.HistoryEntry{Binding: value.Binding(), Phase: value.Phase()})
 		}
 	}
 	for _, entry := range entries {
@@ -60,7 +60,7 @@ func qualifyStagingHistory(entries []settledBytes, selection SettledSelection) (
 			if err != nil || marker == nil {
 				return false, preservedRefusal()
 			}
-			if !selfTestMarkerHasKnownTerminal(repo.SelfTestMarkerHistoryEntry{Binding: marker.Binding(), Phase: marker.Phase()}, parents) {
+			if !selfTestMarkerHasKnownTerminal(selftest.MarkerHistoryEntry{Binding: marker.Binding(), Phase: marker.Phase()}, parents) {
 				return false, nil
 			}
 		case header.Version == selfTestVersion && header.Kind == selfTestKind:

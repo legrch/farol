@@ -2,7 +2,8 @@
 
 The package is `apps/engine/modules/task/infra/workflow` (formerly `workflowruntime`); the
 consumer-owned workflow ports and DTOs live in `apps/engine/modules/task/app/ports`
-(`capability`, with the store in `repo` and the Chat turn in `peer`).
+(`capability`, with the store in `repo` and the Chat turn in `peer`); the facts a
+run exchanges are in `task/domain/workflow`.
 
 This adapter joins the finite Workflow application to the same Task profile
 journal, lifecycle owners and published control facades used by ordinary tasks.

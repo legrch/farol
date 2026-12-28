@@ -124,7 +124,7 @@ type proofBindingRecord struct {
 }
 
 // ProofDigest digests one proof.
-func (Digest) ProofDigest(proof capability.ConnectorVerification) (string, error) {
+func (Digest) ProofDigest(proof domain.ConnectorVerification) (string, error) {
 	h, b := proof.Host, proof.Binding
 	return digested(proofRecord{
 		Host: proofHostRecord{ProfileID: h.ProfileID, BackendGeneration: h.BackendGeneration, BuildID: h.BuildID,

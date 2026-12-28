@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -232,8 +234,8 @@ func compose(t *testing.T) *composed {
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorinfra.Digest{},
-		Identity: func() repo.PublicationIdentity {
-			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
@@ -253,7 +255,7 @@ func compose(t *testing.T) *composed {
 	measured, err := folderrepo.Roots{}.Identity(work)
 	must(t, err)
 	if added := records.Add(ctx, settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
-		Home: house, Access: authority.ReadAccess, RootIdentity: &measured}); added.Status != capability.RecordDone {
+		Home: house, Access: authority.ReadAccess, RootIdentity: &measured}); added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
@@ -420,7 +422,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
 			marked := service.Folders{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
-			if marked.Status != capability.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
+			if marked.Status != connector.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			c.file.set(func() { c.file.armed = failures })

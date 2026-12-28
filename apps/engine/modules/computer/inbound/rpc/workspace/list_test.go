@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -41,7 +42,7 @@ func listExchanges() map[string]exchange {
 	entries := func(names ...string) answers {
 		return lists(func(out *workspacesvc.ListResult) { out.Entries = names })
 	}
-	unshown := func(counts store.Unshown) answers {
+	unshown := func(counts folder.Unshown) answers {
 		return lists(func(out *workspacesvc.ListResult) { out.Entries, out.Unshown = []string{"one"}, counts })
 	}
 	many := make([]string, 501)
@@ -59,10 +60,10 @@ func listExchanges() map[string]exchange {
 		"the most names":  entries(many[:500]...),
 		"a name too many": entries(many...),
 		"nothing but counts": lists(func(out *workspacesvc.ListResult) {
-			out.Unshown = store.Unshown{Links: 1, HardLinks: 2, Special: 3, Unnamed: 4, TooLarge: 5, NotText: 6, StoppedEarly: true}
+			out.Unshown = folder.Unshown{Links: 1, HardLinks: 2, Special: 3, Unnamed: 4, TooLarge: 5, NotText: 6, StoppedEarly: true}
 		}),
-		"one count":     unshown(store.Unshown{Unnamed: 4294967295}),
-		"stopped early": unshown(store.Unshown{StoppedEarly: true}),
+		"one count":     unshown(folder.Unshown{Unnamed: 4294967295}),
+		"stopped early": unshown(folder.Unshown{StoppedEarly: true}),
 
 		"path for a name":      entries("nested/file"),
 		"path outside":         entries("../private"),
@@ -180,7 +181,7 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = store.ListResponse{Unshown: store.Unshown{Links: 3, Special: 1}}
+	native.result = store.ListResponse{Unshown: folder.Unshown{Links: 3, Special: 1}}
 	out = invokeRead(t, method, body)
 	result = wire.ComputerListResponse{}
 	if out.Status != "ok" || wire.Validate("ComputerListResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{Links: 3, Special: 1}) {

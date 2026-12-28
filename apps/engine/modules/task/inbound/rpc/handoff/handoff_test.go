@@ -22,6 +22,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -113,15 +114,15 @@ func (c *providerStub) Lifecycle(ctx context.Context, binding task.Binding, at t
 	seen, err := c.Observe(ctx, binding, at)
 	return seen.Lifecycle, err
 }
-func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (task.TurnEvidence, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.unread {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
-	return clientport.TurnEvidence{Reference: at, Lifecycle: task.Completed,
-		ReportedCommands: []clientport.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
-		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []clientport.EvidenceGap{clientport.GapHistory}}, nil
+	return task.TurnEvidence{Reference: at, Lifecycle: task.Completed,
+		ReportedCommands: []task.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
+		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []task.EvidenceGap{task.GapHistory}}, nil
 }
 func (c *providerStub) Steered(context.Context, task.Binding, task.Reference, string) (bool, error) {
 	return false, task.ErrUnsupported
@@ -210,7 +211,7 @@ func running(t *testing.T) *engine {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
 	e := &engine{codex: scripting()}
 	e.publication = &approved{server: e.codex, grant: capability.HandoffGrant{
-		Origin:    clientport.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
+		Origin:    codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 		Selection: selection{task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}},
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Now().Add(time.Hour), See: true, Control: true,
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},

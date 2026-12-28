@@ -3,7 +3,6 @@ package inspection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -14,7 +13,7 @@ type StateQuery struct{ Profile recovery.RecoveryProfile }
 // whole-profile inventory, quiescence proof or recovery authorization.
 type StateResult struct {
 	Computer, Chat recovery.RecoveryRoot
-	Lifecycle      repo.RecoveryLifecycleInspection
+	Lifecycle      recovery.LifecycleInspection
 	Mutations      recovery.ComputerEmptyInspection
 }
 

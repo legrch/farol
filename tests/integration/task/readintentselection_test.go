@@ -5,13 +5,13 @@ import (
 	"reflect"
 	"testing"
 
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // Real selection policy and original lifecycle owner; journal, native Computer
 // and browser boundaries remain injected. No runtime/provider proof is implied.
-func readSelectionInput(a computerpeer.IntentReceipt) readSelection {
+func readSelectionInput(a intent.Receipt) readSelection {
 	low, standard := "low", "standard"
 	return readSelection{Admission: a,
 		Policy:    wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},
@@ -20,7 +20,7 @@ func readSelectionInput(a computerpeer.IntentReceipt) readSelection {
 	}
 }
 
-func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a computerpeer.IntentReceipt) readResolved {
+func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a intent.Receipt) readResolved {
 	t.Helper()
 	got, err := s.resolveRead(context.Background(), "resolve-original-selection", readSelectionInput(a))
 	expected := readIntentPromotion(a)

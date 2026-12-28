@@ -116,7 +116,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	recorded := a.note(deps.Records.Stopped(a.kept,
 		connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, deps.Now()))
-	if recorded.Status != capability.RecordDone {
+	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded)
 	}
 	if recorded.Document == nil {

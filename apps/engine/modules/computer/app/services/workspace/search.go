@@ -6,9 +6,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 type SearchQuery struct {
@@ -32,7 +32,7 @@ type SearchResult struct {
 	CallID, WorkspaceID, RelativePath string
 	Matches                           []SearchMatch
 	ResultLimited, ScanLimited        bool
-	Unshown                           store.Unshown
+	Unshown                           folder.Unshown
 }
 
 // Search uses the selected operation's existing execution lease for both native
@@ -46,7 +46,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 			return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 		}
 	}
-	binding := correlation{TaskBinding: peer.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
+	binding := correlation{Binding: authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
 	if err := s.withDiscovery(ctx, binding, func(*authority.Participant, *authority.Approval) error { return nil }); err != nil {
 		return nil, err
 	}

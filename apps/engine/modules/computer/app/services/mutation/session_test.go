@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // unreadRecords is a ledger whose views cannot be read.
@@ -38,7 +39,7 @@ func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capability.ShellSelection(nil)
 	s := Session{Writer: func() Writer { return writer }, Shell: func() capability.ShellSelection { return shell },
 		Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} }}
-	shell = func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	shell = func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	if s.Ledger() != nil || s.Composition() != (client.ConnectorComposition{}) || s.Identity().OwnerID != "owner" {

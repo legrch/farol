@@ -45,7 +45,7 @@ func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capabili
 
 // receipt puts the receipt of proof and its digest on state. A catalogue proof
 // that names what a workspace's does is refused.
-func (s *Service[A]) receipt(state *connector.VerificationState, execution connector.Execution, proof capability.ConnectorVerification) error {
+func (s *Service[A]) receipt(state *connector.VerificationState, execution connector.Execution, proof connector.ConnectorVerification) error {
 	sum := sha256.Sum256([]byte(proof.CallID))
 	challenge, call := hex.EncodeToString(proof.ChallengeDigest[:]), hex.EncodeToString(sum[:])
 	var digest string

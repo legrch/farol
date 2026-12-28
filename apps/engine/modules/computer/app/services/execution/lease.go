@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -15,14 +14,14 @@ import (
 // admission and final disclosure phase of the same operation; never remint it.
 type Lease struct {
 	service *Service
-	binding peer.TaskBinding
+	binding authority.Binding
 	fixed   authority.ExecutionLease
 }
 
 var _ repo.AccessRepository = (*Lease)(nil)
 
 func (l *Lease) Deadline() time.Time                { return l.fixed.Deadline() }
-func (l *Lease) Binding() peer.TaskBinding          { return l.binding }
+func (l *Lease) Binding() authority.Binding         { return l.binding }
 func (l *Lease) Participant() authority.Participant { return l.fixed.Participant() }
 func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	if l == nil || l.service == nil || inspect == nil {
@@ -31,7 +30,7 @@ func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.A
 	if id != l.binding.ParticipantID {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	return l.service.withCurrent(ctx, &l.binding, func(_ peer.TaskBinding, snapshot port.AccessSnapshot) error {
+	return l.service.withCurrent(ctx, &l.binding, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
 		now := l.service.clock.Now()
 		if err := l.fixed.Check(now); err != nil {
 			return err

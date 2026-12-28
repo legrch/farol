@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -21,6 +23,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -80,11 +83,11 @@ func (r *racing) Last() connector.Session {
 	binding, open := r.Binding()
 	return connector.Session{Binding: binding, Open: open}
 }
-func (r *racing) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
-	closure := capability.SessionClosure{}
+func (r *racing) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
+	closure := connector.Closure{}
 	r.set(func() {
 		if r.binding != nil {
-			closure = capability.SessionClosure{Closed: true, Binding: *r.binding, Recovery: "settled"}
+			closure = connector.Closure{Closed: true, Binding: *r.binding, Recovery: "settled"}
 		}
 		r.binding, r.serving = nil, false
 	})
@@ -93,10 +96,10 @@ func (r *racing) Close(context.Context, capability.CloseOrder) (capability.Sessi
 
 type racingTunnel struct{ *racing }
 
-func (racingTunnel) Probe(context.Context, client.TunnelSelection) (*client.TunnelProbed, error) {
+func (racingTunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
 	return nil, errSynthetic
 }
-func (racingTunnel) Verify(context.Context, client.TunnelExecutable) error { return nil }
+func (racingTunnel) Verify(context.Context, tunneldomain.Executable) error { return nil }
 func (r racingTunnel) Configure(context.Context, client.TunnelConfiguration) error {
 	r.serves("configure")
 	if r.configuring != nil {
@@ -118,10 +121,10 @@ func (r racingTunnel) Start(ctx context.Context, asked client.TunnelStart) (*cli
 }
 func (r racingTunnel) Stop() error { r.set(func() { r.running = false }); return nil }
 func (racingTunnel) Closing(bool)  {}
-func (r racingTunnel) State() client.TunnelState {
+func (r racingTunnel) State() tunneldomain.State {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return client.TunnelState{Running: r.running}
+	return tunneldomain.State{Running: r.running}
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
@@ -217,7 +220,7 @@ func (*approval) Amend(context.Context, *document.Object, *settings.Controls) (b
 	return false, nil
 }
 
-func (*approval) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (*approval) Served() settings.Served    { return settings.Served{Kind: settings.ServedNone} }
 func (*approval) Hold(context.Context) error { return nil }
 func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	a.withdrawn++
@@ -287,7 +290,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != start.Done {
 		t.Fatal(stopped, err)
 	}
-	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != capability.RecordDone {
+	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
 		t.Fatal(withdrawn.Code)
 	}
 
@@ -318,7 +321,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		value, err := document.Decode([]byte(`{"kind":"computer.rename",` + text + `}`))
 		must(t, err)
 		command, _ := value.(*document.Object)
-		rename, err := owner.Changes{Settings: saved}.Applied(capability.AuthorityChange{Kind: "rename",
+		rename, err := owner.Changes{Settings: saved}.Applied(authority.Change{Kind: "rename",
 			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
 		must(t, err)
 
@@ -333,7 +336,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 			<-gun
 			time.Sleep(lead)
 			change, _ = changes.Change(ctx, service.ChangeCommand{Command: command,
-				Apply: func(ctx context.Context) (capability.Recorded, error) {
+				Apply: func(ctx context.Context) (connector.Recorded, error) {
 					world.set(func() {
 						world.changing = true
 						if world.serving || world.running {
@@ -371,7 +374,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if stopped, err := stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != start.Done {
 			t.Fatal(round, stopped, err)
 		}
-		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != capability.RecordDone {
+		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
 			t.Fatal(round, withdrawn.Code)
 		}
 	}

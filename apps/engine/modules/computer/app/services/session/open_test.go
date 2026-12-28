@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -144,7 +143,7 @@ func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(po
 	}
 	return inspect(port.AccessSnapshot{Participant: p.live})
 }
-func (p *openPorts) Guard(host repo.ConnectorHost, publication connector.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
+func (p *openPorts) Guard(host connector.Host, publication connector.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
 	return parts{"opened"}, guardDouble{p.calls}
 }
@@ -156,7 +155,7 @@ func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.Conn
 	}
 	return p.participant, nil
 }
-func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling capability.ConnectorExecutionCeiling) (*connector.CodexRead, error) {
+func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.ExecutionCeiling) (*connector.CodexRead, error) {
 	p.step("route %s %s", a.name, ceiling.Participant.ParticipantID)
 	p.routeSlot = slot
 	return p.codexRead, p.routeErr
@@ -206,7 +205,7 @@ type participantDouble struct {
 	*ownerDouble
 	p                                               *openPorts
 	publishErr, resumeErr, ceilingErr, reconnectErr error
-	ceiling                                         *capability.ConnectorExecutionCeiling
+	ceiling                                         *connector.ExecutionCeiling
 	onPublish                                       func() // runs at Publish, before its error
 }
 
@@ -227,7 +226,7 @@ func (d *participantDouble) Resume(context.Context) error {
 	d.written("resume")
 	return d.resumeErr
 }
-func (d *participantDouble) ExecutionCeiling(context.Context) (*capability.ConnectorExecutionCeiling, error) {
+func (d *participantDouble) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
 	d.p.step("ceiling")
 	if d.ceilingErr != nil {
 		return nil, d.ceilingErr
@@ -235,9 +234,9 @@ func (d *participantDouble) ExecutionCeiling(context.Context) (*capability.Conne
 	if d.ceiling != nil {
 		return d.ceiling, nil
 	}
-	return &capability.ConnectorExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
+	return &connector.ExecutionCeiling{Participant: authority.Participant{ParticipantID: d.p.launch.Participant.ParticipantID}}, nil
 }
-func (d *participantDouble) Reconnect(context.Context) (*peer.TaskBinding, error) {
+func (d *participantDouble) Reconnect(context.Context) (*authority.Binding, error) {
 	d.p.step("reconnect")
 	return nil, d.reconnectErr
 }
@@ -362,7 +361,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	launch := h.ports.launch
 	policy, ownership := connector.LaunchPolicy(h.ports.approval, true, false)
 	challenge, _ := connector.ParseChallenge(*cmd.Challenge)
-	if launch.Host != (repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
+	if launch.Host != (connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
 		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1}) ||
 		launch.Admission.AuthorityID != "id-3" || launch.Admission.ComputerID != "computer" || launch.Admission.ComputerGeneration != 3 ||
 		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{ParticipantID: "id-4", Role: authority.Main, MutationOwnership: ownership}) ||

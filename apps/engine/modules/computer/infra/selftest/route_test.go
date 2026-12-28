@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -44,11 +43,11 @@ type namedWorkspace struct {
 func (r *routeFake) Over(native store.Workspace) *routeFake {
 	return &routeFake{native, r.calls, r.err, r.served}
 }
-func (r *routeFake) Contract(_ context.Context, b peer.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+func (r *routeFake) Contract(_ context.Context, b authority.Binding, kind authority.Capability) (*workspacect.Contract, error) {
 	*r.calls = append(*r.calls, "contract "+r.native.(namedWorkspace).name+" "+b.TurnID+" "+string(kind))
 	return workspacect.New(r.served), r.err
 }
-func (r *routeFake) Catalogue(_ context.Context, b peer.TaskBinding) (*workspacect.Contract, error) {
+func (r *routeFake) Catalogue(_ context.Context, b authority.Binding) (*workspacect.Contract, error) {
 	*r.calls = append(*r.calls, "catalogue "+r.native.(namedWorkspace).name+" "+b.TurnID)
 	return workspacect.New(r.served), r.err
 }
@@ -63,7 +62,7 @@ func TestCallsSelectTheRouteOfTheMomentOverTheChecksWorkspace(t *testing.T) {
 	if selections != 0 {
 		t.Fatal("selected before it was asked", selections)
 	}
-	binding := peer.TaskBinding{TurnID: "turn"}
+	binding := authority.Binding{TurnID: "turn"}
 	for _, c := range []capability.SelfTestCall{
 		{Workspace: namedWorkspace{name: "check"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: client.SelfTestRead}},
 		{Workspace: namedWorkspace{name: "scan"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: client.SelfTestCatalogue}},

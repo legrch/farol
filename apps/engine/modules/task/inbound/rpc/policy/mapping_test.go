@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	native "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
@@ -139,7 +139,7 @@ type cancellingCatalogue struct {
 	cancel context.CancelFunc
 }
 
-func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (client.TaskRuntimeCatalogue, error) {
+func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 	out, err := d.JSONDecoder.DecodeCatalogue(raw)
 	d.cancel()
 	return out, err

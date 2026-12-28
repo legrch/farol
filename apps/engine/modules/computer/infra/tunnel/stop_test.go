@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -55,7 +57,7 @@ func TestAnEndedClientTakesItsGroupAndStaysOwnedUntilStop(t *testing.T) {
 				t.Fatalf("start before stop: %v", err)
 			}
 			must(t, h.supervisor.Stop())
-			if h.supervisor.State() != (client.TunnelState{}) {
+			if h.supervisor.State() != (tunnel.State{}) {
 				t.Fatalf("state: %+v", h.supervisor.State())
 			}
 		})
@@ -98,9 +100,9 @@ func script(t *testing.T, anchorEnds bool, answers ...error) *scripted {
 	s, err := New(Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a"}})
 	must(t, err)
 	f := &scripted{supervisor: s, ended: make(chan struct{}), now: time.Unix(1000, 0), answers: answers}
-	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() client.TunnelExit {
+	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() tunnel.Exit {
 		f.events = append(f.events, "reap")
-		return client.TunnelExit{}
+		return tunnel.Exit{}
 	}}}
 	s.current = f.run
 	s.system.now = func() time.Time { return f.now }
@@ -268,7 +270,7 @@ func TestStopAsksTheLockWhereItOwnsNothing(t *testing.T) {
 			t.Fatalf("beside a client: %v", err)
 		}
 	}
-	if h.supervisor.State() != (client.TunnelState{}) || waits.Load() == 0 {
+	if h.supervisor.State() != (tunnel.State{}) || waits.Load() == 0 {
 		t.Fatalf("state: %+v, %d waits", h.supervisor.State(), waits.Load())
 	}
 	// A client that ends while the Stop waits for it.

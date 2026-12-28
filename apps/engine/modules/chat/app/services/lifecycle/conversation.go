@@ -22,7 +22,7 @@ const OutputBytesLimit = 8192
 // Earlier handles continue to read their own retained result and stream.
 type Conversation struct {
 	owner                  *Service
-	input                  capability.ConversationInput
+	input                  conversation.Input
 	target                 conversation.Target
 	providerID             string
 	handle                 *Handle
@@ -36,7 +36,7 @@ var _ capability.ConversationOwner = (*Conversation)(nil)
 type observationKey struct{}
 
 // CreateConversationCommand is the first turn of a new saved conversation.
-type CreateConversationCommand struct{ Input capability.ConversationInput }
+type CreateConversationCommand struct{ Input conversation.Input }
 
 // CreateConversationResult accompanies an error too: a turn that was admitted
 // but not queued stays owned by its caller.
@@ -54,7 +54,7 @@ func (s *Service) CreateConversation(ctx context.Context, cmd CreateConversation
 // FollowConversationCommand is the next turn after a settled one.
 type FollowConversationCommand struct {
 	Previous *Conversation
-	Input    capability.ConversationInput
+	Input    conversation.Input
 }
 
 // FollowConversationResult accompanies an error too: a turn that was admitted
@@ -117,11 +117,11 @@ func followSettled(h *Handle, view turn.Snapshot) bool {
 	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == "" && h.unresolvedCallID == ""
 }
 
-func (s *Service) createConversation(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
+func (s *Service) createConversation(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
 	return s.createConversationFrom(ctx, input, target, previous, authorization, nil)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
+func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
@@ -260,7 +260,7 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 
 // WithConversation exposes only content-free live state under the owning gate.
 // Callbacks cannot perform IO/mutation/reentry or mint admission.
-func (c *Conversation) WithConversation(ctx context.Context, inspect func(capability.ConversationState) error) error {
+func (c *Conversation) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -277,7 +277,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(capabi
 	if err != nil {
 		return err
 	}
-	if err := inspect(capability.ConversationState{
+	if err := inspect(conversation.State{
 		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
 		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: selectionEvidence(h),
 		HasResult:            view.HasResult,
@@ -293,7 +293,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(capabi
 	}
 	return nil
 }
-func (c *Conversation) Result(ctx context.Context) (*capability.ConversationResult, error) {
+func (c *Conversation) Result(ctx context.Context) (*conversation.Result, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -313,7 +313,7 @@ func (c *Conversation) Result(ctx context.Context) (*capability.ConversationResu
 	if !view.HasResult {
 		return nil, Unsettled
 	}
-	return &capability.ConversationResult{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
+	return &conversation.Result{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
 }
 func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if c == nil || c.owner == nil || c.handle == nil {

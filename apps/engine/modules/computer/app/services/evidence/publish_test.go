@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -21,7 +20,7 @@ import (
 )
 
 type owners struct {
-	read     repo.AuditRead
+	read     audit.Read
 	readErr  error
 	document *document.Object
 	code     string
@@ -35,7 +34,7 @@ type owners struct {
 	writes  int
 }
 
-func (o *owners) Retained(_ context.Context, writer string, labels []audit.Label) (repo.AuditRead, error) {
+func (o *owners) Retained(_ context.Context, writer string, labels []audit.Label) (audit.Read, error) {
 	o.writer, o.labels = writer, labels
 	return o.read, o.readErr
 }
@@ -74,7 +73,7 @@ func saved(t *testing.T) *document.Object {
 // The log is read under the saved workspace names, without the desktop's own
 // stored counts: the newer ones it sends are added.
 func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
-	o := &owners{document: saved(t), read: repo.AuditRead{Counters: audit.Counters{DroppedEntries: 1}, Corrupt: 2}}
+	o := &owners{document: saved(t), read: audit.Read{Counters: audit.Counters{DroppedEntries: 1}, Corrupt: 2}}
 	report, result, err := publish(t, o, PublishCommand{Target: "/chosen/support.json", Writer: "writer",
 		Counters: audit.Counters{DroppedEntries: 3}, Active: []string{"running"},
 		Facts: evidence.Facts{GeneratedAt: "2026-12-23T11:00:00.000Z"}})
@@ -100,7 +99,7 @@ func TestPublishSendsNothingPlantedInTheCounts(t *testing.T) {
 		return audit.Counters{RejectedMetadata: 1, RecentRejections: []audit.Rejection{
 			{Kind: value, Issues: []audit.Issue{{Path: value, Code: value}}}}}
 	}
-	o := &owners{document: saved(t), read: repo.AuditRead{Counters: planted("sk-live-abc123")}}
+	o := &owners{document: saved(t), read: audit.Read{Counters: planted("sk-live-abc123")}}
 	if _, _, err := publish(t, o, PublishCommand{Target: "/chosen/support.json", Counters: planted("192.168.1.20")}); err != nil {
 		t.Fatal(err)
 	}

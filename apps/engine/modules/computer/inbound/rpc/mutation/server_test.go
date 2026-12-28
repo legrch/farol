@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -19,7 +20,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a file's content.
@@ -27,7 +27,7 @@ const private = "fixture-private-content"
 
 type slotStub struct{}
 
-func (slotStub) Host() repo.ConnectorHost { return repo.ConnectorHost{} }
+func (slotStub) Host() domain.Host { return domain.Host{} }
 func (slotStub) Publication() domain.Publication {
 	return domain.Publication{Generation: "3"}
 }

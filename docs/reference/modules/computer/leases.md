@@ -44,7 +44,7 @@ original elapsed execution budget. Current owner checks can still refuse early.
 
 `peer.CurrentTaskAdmission` is a consumer-owned projection port, not an owner of
 Task/Turn lifecycle or consent. Its real adapter must be supplied by the existing
-trusted Task/Chat owner and bound to the exact route admission. `TaskBinding`
+trusted Task/Chat owner and bound to the exact route admission. `authority.Binding`
 projects the existing authority identity, participant ID and trusted turn ID.
 Request-body generation/turn/call IDs remain correlation until their existing
 owner binds them. An ambient latest-task lookup or body-built binding is invalid.

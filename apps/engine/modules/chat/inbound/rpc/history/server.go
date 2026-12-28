@@ -8,9 +8,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,7 +21,7 @@ import (
 // the current read authority and the exact ancestor at every call.
 type History interface {
 	List(context.Context, uint32) (*handoff.HistoryListing, error)
-	Read(context.Context, repo.HistoryKey) (*capability.ConversationResult, error)
+	Read(context.Context, repo.HistoryKey) (*domainconversation.Result, error)
 }
 
 // Server holds the reader of the retained history.

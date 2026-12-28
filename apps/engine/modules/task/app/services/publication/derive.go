@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -12,15 +12,15 @@ import (
 // says nothing of Task, and the grant of the approval published with them.
 type DeriveQuery struct {
 	ProfileID string
-	Facts     *peer.TaskPublicationFacts
-	Grant     peer.TaskGrant
+	Facts     *publication.Facts
+	Grant     publication.Grant
 }
 
 // DeriveResult is what the publication carries for Task. Neither value is an
 // absent source, which clears an earlier one.
 type DeriveResult struct {
-	Selection *peer.TaskPublication
-	Read      *peer.TaskPublicationRead
+	Selection *publication.Publication
+	Read      *publication.Read
 }
 
 // Derive asks the source's owner for the source of the facts, adds what was
@@ -54,7 +54,7 @@ func (s *Service) Derive(ctx context.Context, query DeriveQuery) (*DeriveResult,
 
 // measured is source with what was measured of its own executable. A measurement
 // of another one says nothing of this.
-func measured(source peer.TaskPublicationSource, controls *peer.TaskPublicationControls) *peer.TaskPublicationSource {
+func measured(source publication.Source, controls *publication.Controls) *publication.Source {
 	if controls != nil && controls.ExecutableSHA256 == source.ExecutableSHA256 {
 		// Only a Codex that was read and lacks the proof: a witness that is
 		// missing for another reason says nothing of it.
@@ -73,7 +73,7 @@ type Profile struct {
 var _ capability.TaskPublicationJoin = Profile{}
 
 // Joined is what the publication of facts carries for this profile.
-func (p Profile) Joined(ctx context.Context, facts *peer.TaskPublicationFacts, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+func (p Profile) Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, *publication.Read, error) {
 	out, err := p.Publication.Derive(ctx, DeriveQuery{ProfileID: p.ProfileID, Facts: facts, Grant: grant})
 	if err != nil {
 		return nil, nil, err

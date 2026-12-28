@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -30,7 +30,7 @@ var (
 // verifySource reports a source whose every value has the form Task publishes.
 // What the values say of each other and of the grant is the join's to judge, and
 // so are the paths and the instants themselves.
-func verifySource(in peer.TaskPublicationSource) bool {
+func verifySource(in publication.Source) bool {
 	for _, name := range []string{in.ProjectID, in.WorkspaceID, in.VerifiedWorkspaceID, in.ModelAlias, in.Model} {
 		if !namePattern.MatchString(name) {
 			return false
@@ -67,11 +67,11 @@ func verifyRoot(root task.Root) bool {
 
 // verifyControls reports a measurement in the form a check of the host gives it,
 // also one of another executable. No measurement is well formed.
-func verifyControls(in *peer.TaskPublicationControls) bool {
+func verifyControls(in *publication.Controls) bool {
 	if in == nil {
 		return true
 	}
-	for _, control := range []*peer.TaskPublicationControl{in.Message, in.Interrupt} {
+	for _, control := range []*publication.Control{in.Message, in.Interrupt} {
 		// Either kind stands in either place: the join leaves out a crossed one.
 		if control != nil && (control.Kind != messageKind && control.Kind != interruptKind ||
 			!verifyWitness(control.Protocol, control.BaseSchemaSHA256, control.SchemaSHA256)) {

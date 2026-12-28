@@ -23,7 +23,7 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 		`"busy":false,"reserved":false,"restoring":false,"keepsStopping":false,"restarts":[],"reports":[]}`)
 	owner.watched = service.WatchResult{Sequence: 7, Busy: true, Reserved: true, Restoring: true,
 		Folder: "waiting", Earlier: "closing",
-		ConnectionState: capability.ConnectionState{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
+		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
 			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
 		Reports: []service.Report{
 			{Sequence: 1, ConnectionReport: capability.ConnectionReport{Binding: bound, ComputerGeneration: 2,

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/fake"
@@ -191,11 +193,11 @@ func (unkillable) Kill() {}
 // programs names every client but one.
 type programs struct{}
 
-func (programs) Named(path string) (*client.TunnelExecutable, error) {
+func (programs) Named(path string) (*tunnel.Executable, error) {
 	if path == "/unsafe" {
 		return nil, failure.New(failure.Refused, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
 	}
-	return &client.TunnelExecutable{Path: "/canonical" + path, SHA256: "digest"}, nil
+	return &tunnel.Executable{Path: "/canonical" + path, SHA256: "digest"}, nil
 }
 
 var began = time.Unix(1_000, 0)
@@ -211,7 +213,7 @@ var (
 )
 
 func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
-	for given, tunnel := range map[string]*client.TunnelExecutable{
+	for given, tunnel := range map[string]*tunnel.Executable{
 		"": nil, "/client": {Path: "/canonical/client", SHA256: "digest"},
 	} {
 		engine := newScripted()

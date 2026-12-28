@@ -47,7 +47,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -100,7 +99,7 @@ type Dependencies struct {
 	Claims             func(state Gate, revoked func() bool) (Claims, error)
 	Store              repo.PublicationStore
 	Codec              client.PublicationCodec
-	Identity           func() repo.PublicationIdentity
+	Identity           func() authority.PublicationIdentity
 	Clock              func() port.Clock
 	Timers             client.Timers
 	NewID              func() (string, error)
@@ -145,8 +144,8 @@ func (k *Known) Carried() any {
 type Renewal struct {
 	Owner       peer.CurrentTaskAdmission
 	Publication connector.Publication
-	Host        repo.ConnectorHost
-	Seal        capability.ConnectorExecutionCeiling
+	Host        connector.Host
+	Seal        connector.ExecutionCeiling
 }
 
 // Service is the root publication state of one backend lifetime.
@@ -159,7 +158,7 @@ type Service struct {
 	claims             Claims
 	store              repo.PublicationStore
 	codec              client.PublicationCodec
-	identity           func() repo.PublicationIdentity
+	identity           func() authority.PublicationIdentity
 	clock              func() port.Clock
 	timers             client.Timers
 	newID              func() (string, error)

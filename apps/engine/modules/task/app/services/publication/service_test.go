@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -17,7 +17,7 @@ var granted = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 func query() JoinQuery {
 	writer := task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
 	return JoinQuery{ProfileID: "profile",
-		Source: &peer.TaskPublicationSource{
+		Source: &publication.Source{
 			ProjectID: "project", WorkspaceID: "workspace",
 			Project: task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}, Writer: writer,
 			ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "config",
@@ -27,10 +27,10 @@ func query() JoinQuery {
 			GrantedAt: granted.Format(time.RFC3339Nano), ExpiresAt: granted.Add(time.Hour).Format(time.RFC3339Nano),
 			HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
 			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
-			Followup: &peer.TaskPublicationFollowup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+			Followup: &publication.Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 		},
-		Read: &peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"},
-		Grant: peer.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []peer.TaskGrantWorkspace{
+		Read: &publication.Read{ThreadID: "thread", TurnID: "turn"},
+		Grant: publication.Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []publication.GrantWorkspace{
 			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
 		}},
 	}
@@ -42,7 +42,7 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &peer.TaskPublication{
+	want := &publication.Publication{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", ProjectID: "project", WorkspaceID: "workspace",
 			Project: in.Source.Project, Writer: in.Source.Writer, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "config"},
 		ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
@@ -50,9 +50,9 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 		HostGeneration: 3, ComputerGeneration: 7, GrantHostGeneration: 3, GrantComputerGeneration: 7,
 		VerifiedComputerGeneration: 7, VerifiedWorkspaceID: "workspace", Access: "write",
-		Followup: &peer.TaskPublicationFollowup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+		Followup: &publication.Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 	}
-	if !reflect.DeepEqual(out.Selection, want) || *out.Read != (peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}) {
+	if !reflect.DeepEqual(out.Selection, want) || *out.Read != (publication.Read{ThreadID: "thread", TurnID: "turn"}) {
 		t.Fatalf("joined %+v %+v", out.Selection, out.Read)
 	}
 	in.Source.Followup.SchemaSHA256, in.Read.TurnID = "changed", "changed"
@@ -147,9 +147,9 @@ func TestJoinAcceptsItsBoundaries(t *testing.T) {
 	q.Source.Writer.Device, q.Source.Writer.Inode = strings.Repeat("9", 20), strings.Repeat("8", 20)
 	q.Source.Access, q.Source.Sandbox, q.Grant.Workspaces[0].Access = "read", "read-only", "read"
 	q.Source.Followup = nil
-	q.Grant.Workspaces = append(q.Grant.Workspaces, peer.TaskGrantWorkspace{WorkspaceID: "other"})
+	q.Grant.Workspaces = append(q.Grant.Workspaces, publication.GrantWorkspace{WorkspaceID: "other"})
 	q.Grant.Excluded = []string{"other"}
-	q.Read = &peer.TaskPublicationRead{ThreadID: strings.Repeat("A", 120), TurnID: "AZaz09_-"}
+	q.Read = &publication.Read{ThreadID: strings.Repeat("A", 120), TurnID: "AZaz09_-"}
 	out, err := New(nil).Join(context.Background(), q)
 	if err != nil || out.Selection.Followup != nil || out.Selection.GrantedAt != granted || out.Selection.Access != "read" || *out.Read != *q.Read {
 		t.Fatal("boundary query refused", out, err)

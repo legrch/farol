@@ -32,7 +32,7 @@ const (
 // digester is called once, only after selection validation, with exact canonical
 // taskPolicyIdentity bytes. Inputs must not be concurrently mutated during the
 // call. The returned value retains no input maps, slices or pointers.
-func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested client.ModelRequest, profiles []client.BrowserModelProfile, accountID string) (*client.ModelSelectionCapture, error) {
+func Resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
 	if !validPolicy(policy) {
 		return nil, ConfigInvalid
 	}
@@ -66,7 +66,7 @@ func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested
 	if !exists {
 		return nil, ModelMissing
 	}
-	var selected *client.BrowserModelProfile
+	var selected *domainselection.BrowserProfile
 	for n := range profiles {
 		p := &profiles[n]
 		if p.Executor == executor && p.RuntimeModel == model.Model {
@@ -107,7 +107,7 @@ func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested
 	if digests == nil {
 		return nil, DigestUnavailable
 	}
-	identity, err := domainselection.CanonicalTaskPolicy(taskPolicy(policy))
+	identity, err := domainselection.CanonicalTaskPolicy(policy)
 	if err != nil {
 		return nil, ConfigInvalid
 	}
@@ -120,10 +120,10 @@ func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested
 	if !resolution.Valid(selection) {
 		return nil, DigestUnavailable
 	}
-	return &client.ModelSelectionCapture{Selection: selection, Resolution: resolution, Required: p.Required}, nil
+	return &domainselection.Capture{Selection: selection, Resolution: resolution, Required: p.Required}, nil
 }
 
-func validPolicy(p client.ModelPolicy) bool {
+func validPolicy(p domainselection.TaskPolicy) bool {
 	if !taskName(p.DefaultHarness) || len(p.Harnesses) < 1 || len(p.Harnesses) > 16 {
 		return false
 	}
@@ -146,7 +146,7 @@ func validPolicy(p client.ModelPolicy) bool {
 	return true
 }
 
-func validProfile(p client.BrowserModelProfile) bool {
+func validProfile(p domainselection.BrowserProfile) bool {
 	if !opaque.Valid(p.ID) || !taskName(p.Executor) || !runtimeModel(p.RuntimeModel) || !opaque.Valid(p.ModelID) || !profileMode(p.Mode) || !p.Required.Model || p.Required.Mode != (p.Mode != "") || len(p.Efforts) == 0 {
 		return false
 	}
@@ -160,19 +160,6 @@ func validProfile(p client.BrowserModelProfile) bool {
 		defaultSupported = defaultSupported || pair.Resolved == p.DefaultEffort
 	}
 	return defaultSupported
-}
-
-// taskPolicy is the configured policy as its canonical identity binds it.
-func taskPolicy(p client.ModelPolicy) domainselection.TaskPolicy {
-	harnesses := make(map[string]domainselection.TaskHarness, len(p.Harnesses))
-	for name, h := range p.Harnesses {
-		models := make(map[string]domainselection.TaskModel, len(h.Models))
-		for alias, m := range h.Models {
-			models[alias] = domainselection.TaskModel(m)
-		}
-		harnesses[name] = domainselection.TaskHarness{DefaultModel: h.DefaultModel, Models: models}
-	}
-	return domainselection.TaskPolicy{DefaultHarness: p.DefaultHarness, Harnesses: harnesses}
 }
 
 func optional(value *string, valid func(string) bool) bool { return value == nil || valid(*value) }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -86,7 +87,7 @@ type refusing struct {
 	cause error
 }
 
-func (r refusing) Create(ctx context.Context, in capability.ConversationInput) (capability.LiveConversation, error) {
+func (r refusing) Create(ctx context.Context, in domainconversation.Input) (capability.LiveConversation, error) {
 	live, err := r.Conversations.Create(ctx, in)
 	if err != nil {
 		return nil, err

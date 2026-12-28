@@ -23,7 +23,7 @@ type world struct {
 	closed bool
 	// configuring: a command of the window is being served.
 	configuring bool
-	state       capability.ConnectionState
+	state       connector.Process
 	busy        bool
 	taken       bool
 	// restoring: Farol is giving the saved connection back by itself.
@@ -42,7 +42,7 @@ type world struct {
 	// left says of stop that only the client of an earlier run is not confirmed.
 	left     bool
 	key      capability.KeyAnswer
-	stopped  capability.RecordStatus
+	stopped  connector.RecordStatus
 	unsaved  string
 	receipts error
 	// starting, where set, is entered by a start, which then waits for its end.
@@ -59,7 +59,7 @@ type world struct {
 	recording  func()
 	resumeHeld bool
 	// record is what the resume was last told of the owner's Stop.
-	record capability.StopRecord
+	record connector.StopRecord
 	// keeps is why the resume gives nothing back to the folder flow.
 	keeps connector.Refusal
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
@@ -75,7 +75,7 @@ type world struct {
 	run                string
 	// folders is what a launch finds of the approved folders, and looking, where
 	// set, runs while they are looked at.
-	folders capability.LaunchWithdrawal
+	folders connector.LaunchWithdrawal
 	looking func()
 	// asked is what the resume was asked for last.
 	asked   capability.ConnectionLaunch
@@ -122,17 +122,17 @@ func (w *world) Current(context.Context) *document.Object {
 	return w.document
 }
 
-func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
+func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) connector.Recorded {
 	w.note("record " + string(stop.Purpose))
 	if w.recording != nil {
 		w.recording()
 	}
-	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
+	return connector.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
-func (w *world) Settled(context.Context) capability.Recorded {
+func (w *world) Settled(context.Context) connector.Recorded {
 	w.note("settle")
-	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
+	return connector.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
 // Stop is the slot's.
@@ -143,24 +143,24 @@ func (w *world) Stop() func() {
 
 func (w *world) Clear(context.Context) error { w.note("receipt"); return w.receipts }
 
-func (w *world) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+func (w *world) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	w.note("reserve")
 	if w.taken {
-		return nil, capability.Recorded{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return nil, connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 	}
-	return func() { w.note("release") }, capability.Recorded{}
+	return func() { w.note("release") }, connector.Recorded{}
 }
 
 func (w *world) Configure(_ context.Context, change capability.KeyChange) capability.KeyAnswer {
 	w.note("key " + change.TunnelID)
-	if w.key.Status == capability.RecordDone {
+	if w.key.Status == connector.RecordDone {
 		w.set(func() { w.document = w.saves })
 	}
 	return w.key
 }
 
 // Withdraw is the withdrawal of the folders at a launch.
-func (w *world) Withdraw(context.Context) capability.LaunchWithdrawal {
+func (w *world) Withdraw(context.Context) connector.LaunchWithdrawal {
 	w.note("folders")
 	if w.looking != nil {
 		w.looking()
@@ -171,13 +171,13 @@ func (w *world) Withdraw(context.Context) capability.LaunchWithdrawal {
 }
 
 // fine are folders that hold no start back.
-func fine() capability.LaunchWithdrawal {
-	return capability.LaunchWithdrawal{Status: Done, Settled: true, Withdrawn: true}
+func fine() connector.LaunchWithdrawal {
+	return connector.LaunchWithdrawal{Status: Done, Settled: true, Withdrawn: true}
 }
 
 type starts struct{ *world }
 
-func (s starts) State() capability.ConnectionState { s.mu.Lock(); defer s.mu.Unlock(); return s.state }
+func (s starts) State() connector.Process { s.mu.Lock(); defer s.mu.Unlock(); return s.state }
 
 func (s starts) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
 	switch {
@@ -199,7 +199,7 @@ func (s starts) Start(ctx context.Context, asked capability.ConnectionStart) cap
 		if s.late != nil {
 			return *s.late
 		}
-		return capability.ConnectionAnswer{Status: capability.RecordRefused, Code: "WITHDRAWN"}
+		return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: "WITHDRAWN"}
 	}
 	return s.world.start
 }
@@ -304,7 +304,7 @@ func (r resumes) Stop(context.Context) error {
 	r.set(func() { r.resumeHeld = true })
 	return nil
 }
-func (r resumes) Stopped(record capability.StopRecord) {
+func (r resumes) Stopped(record connector.StopRecord) {
 	r.note("resume stopped")
 	r.set(func() { r.resumeHeld, r.record = false, record })
 }

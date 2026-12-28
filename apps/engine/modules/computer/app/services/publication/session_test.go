@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -38,7 +37,7 @@ type renewalOwner struct {
 	seen *[]string
 }
 
-func (o renewalOwner) WithCurrent(context.Context, func(*peer.TaskBinding) error) error {
+func (o renewalOwner) WithCurrent(context.Context, func(*authority.Binding) error) error {
 	*o.seen = append(*o.seen, o.name)
 	return errors.New("refused by " + o.name)
 }
@@ -56,7 +55,7 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Servic
 		Claims: func(publication.Gate, func() bool) (publication.Claims, error) {
 			return publication.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: store, Codec: renewalCodec{}, Identity: func() repo.PublicationIdentity { return repo.PublicationIdentity{} },
+		Store: store, Codec: renewalCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
 		Clock: func() port.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") }})
 	if err != nil {

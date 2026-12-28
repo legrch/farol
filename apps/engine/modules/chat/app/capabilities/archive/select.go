@@ -12,14 +12,14 @@ import (
 // whole-profile custody and a new real owner's ACK/terminal remain prerequisites
 // of the enclosing maintenance. Historical retirement and unresolved results
 // settle nothing, and this plan cannot authorize recovery or current admission.
-func (*Capability) Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
+func (*Capability) Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*recovery.PreservedRecoveryPlan, error) {
 	if o.WriteCount == 0 && o.TurnCount == 0 && o.PlanCount == 0 && o.ResultCount == 0 && !o.ResultsUnresolved {
 		return nil, recovery.Refused
 	}
 	return selectMetadata(s, o)
 }
 
-func selectMetadata(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
+func selectMetadata(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation) (*recovery.PreservedRecoveryPlan, error) {
 	b := s.Current
 	if !operation(s.OperationID) || !opaque.Valid(b.Scope.ProfileID) || !opaque.Valid(b.Scope.BackendGeneration) || !opaque.Valid(s.Next.ProfileID) || !opaque.Valid(s.Next.BackendGeneration) || !opaque.Valid(s.BuildID) || !opaque.Valid(s.HostLifetimeID) || !opaque.Valid(s.ChildLaunchID) || s.Next.ProfileID != b.Scope.ProfileID || s.Next.BackendGeneration == b.Scope.BackendGeneration {
 		return nil, recovery.Refused
@@ -46,7 +46,7 @@ func selectMetadata(s store.PreservedRecoverySelection, o store.PreservedRecover
 		}
 		seen[generation] = true
 	}
-	return &store.PreservedRecoveryPlan{
+	return &recovery.PreservedRecoveryPlan{
 		Selection:                s,
 		ArchiveName:              "chat-retired-" + s.OperationID,
 		RetainsUnresolvedResults: o.ResultsUnresolved,

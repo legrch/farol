@@ -8,8 +8,9 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestSpawnClassifiesAStartThatRanNothing(t *testing.T) {
@@ -49,7 +50,7 @@ func TestSpawnLeadsAGroupAndReportsTheClientsEnd(t *testing.T) {
 
 func TestParseReportAdmitsOnlyExactLines(t *testing.T) {
 	zero, seven := 0, 7
-	for line, want := range map[string]client.TunnelExit{
+	for line, want := range map[string]tunnel.Exit{
 		"exit 0":         {Exited: true, Code: &zero},
 		"exit 7":         {Exited: true, Code: &seven},
 		"signal SIGKILL": {Exited: true, Signal: "SIGKILL"},

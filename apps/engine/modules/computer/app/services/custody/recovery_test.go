@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -26,7 +25,7 @@ func recovery(t *testing.T, s *Service) *Recovery {
 
 func TestARetainedReleaseLastsWhileTheDocumentStaysFenced(t *testing.T) {
 	s, f := service(t)
-	f.storeErr, f.answers["release"] = errors.Join(repo.CredentialKept), capability.RecordUnknown
+	f.storeErr, f.answers["release"] = errors.Join(repo.CredentialKept), connector.RecordUnknown
 	configure(t, s, otherKey, nil)
 	held := recovery(t, s)
 	if held == nil || held.TunnelID != nil || held.Generation != 3 || held.Revision != 8 {
@@ -57,7 +56,7 @@ func TestARetainedReleaseLastsWhileTheDocumentStaysFenced(t *testing.T) {
 
 func TestASourceThatMovedOnDropsTheSettlement(t *testing.T) {
 	s, f := service(t)
-	f.answers["complete"], f.sourceChanged = capability.RecordRefused, true
+	f.answers["complete"], f.sourceChanged = connector.RecordRefused, true
 	if out := configure(t, s, otherKey, nil); out.Recovery != nil || out.Status != Unknown {
 		t.Fatal(out.Status, out.Recovery)
 	}
@@ -115,11 +114,11 @@ func TestANewKeySettlesTheFenceOfALostChange(t *testing.T) {
 			configure(t, s, otherKey, nil)
 		},
 		"the settlement was not written": func(t *testing.T, s *Service, f *fake) {
-			f.answers["complete"] = capability.RecordUnknown
+			f.answers["complete"] = connector.RecordUnknown
 			configure(t, s, otherKey, nil)
 		},
 		"the release was not written": func(t *testing.T, s *Service, f *fake) {
-			f.storeErr, f.answers["release"] = repo.CredentialKept, capability.RecordUnknown
+			f.storeErr, f.answers["release"] = repo.CredentialKept, connector.RecordUnknown
 			configure(t, s, otherKey, nil)
 		},
 	} {
@@ -129,7 +128,7 @@ func TestANewKeySettlesTheFenceOfALostChange(t *testing.T) {
 			if !fenced(f) {
 				t.Fatal("no fence was left")
 			}
-			f.beforeStore, f.afterStore, f.storeErr, f.answers, f.calls = nil, nil, nil, map[string]capability.RecordStatus{}, nil
+			f.beforeStore, f.afterStore, f.storeErr, f.answers, f.calls = nil, nil, nil, map[string]connector.RecordStatus{}, nil
 			generation := f.document.Count("connectors.secureMcp.generation")
 			later := serve(f)
 			// Without the fence's name nothing is taken over, as before.
@@ -229,7 +228,7 @@ func TestAnUnprovenKeyKeepsTheStandingFence(t *testing.T) {
 // Once the new key is known to be saved only its settlement is repeated.
 func TestAnAdoptedFenceIsSettledByTheSameKey(t *testing.T) {
 	f := lost(t)
-	f.answers["complete"] = capability.RecordRefused
+	f.answers["complete"] = connector.RecordRefused
 	later := serve(f)
 	out := configure(t, later, newKey, standing(f))
 	want(t, out.Outcome, Unknown, "SETTINGS_WRITE_FAILED")
@@ -269,7 +268,7 @@ func TestAFenceThatMovedWhileAskedIsNotTakenOver(t *testing.T) {
 func unsettled(t *testing.T) (*Service, *fake, *Setup) {
 	t.Helper()
 	s, f := service(t)
-	f.answers["complete"] = capability.RecordRefused
+	f.answers["complete"] = connector.RecordRefused
 	held := configure(t, s, otherKey, nil).Recovery
 	if held == nil || held.TunnelID == nil || !fenced(f) {
 		t.Fatal("the settlement is retained", held)

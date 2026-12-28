@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -170,8 +171,8 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 func TestARefusedChangeAfterADrainSaysWhatWasStopped(t *testing.T) {
 	s, w := drainable(t)
 	got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
-		Apply: func(context.Context) (capability.Recorded, error) {
-			return capability.Recorded{Status: capability.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, w.reached("apply")
+		Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, w.reached("apply")
 		}})
 	if err != nil || got.Status != Refused || got.Code != "WORKSPACE_NOT_FOUND" || !got.Applied ||
 		!got.ConnectorStopped || !got.SettingsStopped {

@@ -4,20 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func publicationValues() *peer.TaskPublication {
+func publicationValues() *publication.Publication {
 	granted := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	return &peer.TaskPublication{
+	return &publication.Publication{
 		Binding:        task.Binding{Provider: task.Codex, ProfileID: "profile", ModelAlias: "alias", Effort: "high"},
 		ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
 		Protocol: "protocol", SchemaSHA256: "handoff", Sandbox: "sandbox", ApprovalPolicy: "policy",
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 		HostGeneration: 1, ComputerGeneration: 2, GrantHostGeneration: 3, GrantComputerGeneration: 4,
 		VerifiedComputerGeneration: 5, VerifiedWorkspaceID: "verified", Access: "read",
-		Followup: &peer.TaskPublicationFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
+		Followup: &publication.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
 	}
 }
 
@@ -100,8 +100,8 @@ func TestRouteAndScratchMoveABoundInterruptWitness(t *testing.T) {
 
 func TestPublishedBindsTheMeasuredControlsToTheSelection(t *testing.T) {
 	in := publicationValues()
-	in.Message = &peer.TaskPublicationControl{Kind: MessageSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "message"}
-	in.Interrupt = &peer.TaskPublicationControl{Kind: InterruptSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "interrupt"}
+	in.Message = &publication.Control{Kind: MessageSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "message"}
+	in.Interrupt = &publication.Control{Kind: InterruptSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "interrupt"}
 	got := Published(in)
 	wantMessage := MessageQualification{Selection: got.Selection, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "message"}}
 	wantInterrupt := InterruptQualification{Selection: got.Selection, Witness: InterruptSchemaWitness{Kind: InterruptSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "interrupt"}}

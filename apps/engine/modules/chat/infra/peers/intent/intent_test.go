@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -19,7 +20,7 @@ var (
 	errLost = errors.New("lost")
 	receipt = peer.ReadReceipt{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: "1", ParticipantID: "p", TurnID: "u", Generation: "2", OperationID: "a", StoreRevision: "5"}
 	picked  = selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "key", ModelID: "model", Effort: "high", Mode: "standard"}
-	capture = peer.ReadCapture{Selection: picked, Required: selection.RequiredControls{Model: true, Effort: true},
+	capture = selection.Capture{Selection: picked, Required: selection.RequiredControls{Model: true, Effort: true},
 		Resolution: selection.ModelResolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: picked, ConfigSHA256: "d", TranslationID: "i"}}
 )
 
@@ -56,15 +57,15 @@ func (r *recorded) Withdraw(_ context.Context, in computer.WithdrawRequest) (*co
 }
 
 func calls(p *Peer) map[string]func() error {
-	choose := func(account string) (peer.ReadCapture, error) {
+	choose := func(account string) (selection.Capture, error) {
 		if account != "key" {
-			return peer.ReadCapture{}, errLost
+			return selection.Capture{}, errLost
 		}
 		return capture, nil
 	}
 	return map[string]func() error{
 		"admit": func() error {
-			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: peer.ReadPublication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
+			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: domainread.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
 			if err == nil && got != receipt {
 				return errors.New("crossed receipt")
 			}
@@ -114,7 +115,7 @@ func TestEveryCallReachesComputerWholeAndKeepsItsError(t *testing.T) {
 }
 
 func TestAModelThatWasNotChosenIsNoCapture(t *testing.T) {
-	_, err := New(&recorded{}, nil, nil).Resolve(ctx, "c", receipt, [32]byte{}, func(string) (peer.ReadCapture, error) { return peer.ReadCapture{}, errLost })
+	_, err := New(&recorded{}, nil, nil).Resolve(ctx, "c", receipt, [32]byte{}, func(string) (selection.Capture, error) { return selection.Capture{}, errLost })
 	if err != errLost {
 		t.Fatal(err)
 	}

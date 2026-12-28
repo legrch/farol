@@ -6,6 +6,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // maximumReservation bounds how long a reservation holds the diagnostic
@@ -40,7 +41,7 @@ type execution struct {
 	reservationContext                                             context.Context
 	reservationCancel                                              context.CancelFunc
 	reservationStop                                                func() bool
-	result                                                         Report
+	result                                                         selftest.Report
 	// Written only by the one call that owns the parent.
 	uncertain bool
 }
@@ -112,9 +113,9 @@ func (x *Execution) HasLiveMarker() bool {
 
 // Execute admits the parent and runs the plan once; a repeat observes the
 // original result or reports unknown.
-func (x *Execution) Execute(ctx context.Context) Report {
+func (x *Execution) Execute(ctx context.Context) selftest.Report {
 	if x == nil || x.e == nil {
-		return Report{Status: "unknown"}
+		return selftest.Report{Status: "unknown"}
 	}
 	return x.e.execute(ctx)
 }
@@ -131,9 +132,9 @@ func (x *Execution) ReserveForStart(ctx context.Context) bool {
 
 // ExecuteReserved consumes the permit before any gate or journal work. A
 // missed acknowledgement or reconstructed owner cannot dispatch the run.
-func (x *Execution) ExecuteReserved(ctx context.Context) Report {
+func (x *Execution) ExecuteReserved(ctx context.Context) selftest.Report {
 	if x == nil || x.e == nil {
-		return Report{Status: "unknown"}
+		return selftest.Report{Status: "unknown"}
 	}
 	return x.e.executeReserved(ctx)
 }
@@ -193,8 +194,8 @@ func (d *execution) admitMarker(ctx context.Context, repo repoport.SelfTestMarke
 	return true
 }
 
-func (d *execution) execute(ctx context.Context) Report {
-	unknown := Report{Status: "unknown"}
+func (d *execution) execute(ctx context.Context) selftest.Report {
+	unknown := selftest.Report{Status: "unknown"}
 	if ctx == nil || ctx.Err() != nil || d.repository == nil || d.preflight == nil || d.plan == nil || !d.binding.Valid() {
 		return unknown
 	}
@@ -225,8 +226,8 @@ func (d *execution) execute(ctx context.Context) Report {
 	return out.Copy()
 }
 
-func (d *execution) executeOnce(ctx context.Context) Report {
-	unknown := Report{Status: "unknown"}
+func (d *execution) executeOnce(ctx context.Context) selftest.Report {
+	unknown := selftest.Report{Status: "unknown"}
 	if d.preflight(ctx) != nil {
 		return unknown
 	}
@@ -243,7 +244,7 @@ func (d *execution) executeOnce(ctx context.Context) Report {
 		if admission.Record.Phase() == mutation.Completed || admission.Record.Phase() == mutation.Failed {
 			d.uncertain = false
 		}
-		return ReportOf(admission.Record)
+		return selftest.ReportOf(admission.Record)
 	}
 	if admission.Status != repoport.MutationAdmitted || admission.Record.Phase() != mutation.Prepared {
 		return unknown
@@ -348,8 +349,8 @@ func (d *execution) finishReservation(uncertain bool) {
 	}
 }
 
-func (d *execution) executeReserved(ctx context.Context) Report {
-	unknown := Report{Status: "unknown"}
+func (d *execution) executeReserved(ctx context.Context) selftest.Report {
+	unknown := selftest.Report{Status: "unknown"}
 	d.gate.Lock()
 	if d.reservationConsumed || d.started {
 		d.gate.Unlock()
@@ -389,7 +390,7 @@ func (d *execution) executeReserved(ctx context.Context) Report {
 	return unknown.Copy()
 }
 
-func (d *execution) executePrepared(ctx context.Context) Report {
+func (d *execution) executePrepared(ctx context.Context) selftest.Report {
 	out := d.plan.execute(ctx)
 	result := mutation.SelfTestResult{Status: out.Status, Steps: make([]mutation.SelfTestStep, 0, len(out.Steps))}
 	phase := mutation.OutcomeUnknown

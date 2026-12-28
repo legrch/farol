@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -56,21 +55,21 @@ type witness struct {
 //
 // Everything is read twice. Unless both searches give the same answer on the
 // same objects, something was changed while it was read, and there is no result.
-func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return (&metadataSearch{uid: uint32(os.Getuid())}).discover(ctx, measured, historyApproved)
 }
 
 // GitMetadata reads Git the same way under either file policy.
-func (w *Workspace) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func (w *Workspace) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return GitMetadata(ctx, measured, historyApproved)
 }
 
 // GitMetadata reads Git the same way under either file policy.
-func (o *Policies) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func (o *Policies) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return GitMetadata(ctx, measured, historyApproved)
 }
 
-func (s *metadataSearch) discover(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func (s *metadataSearch) discover(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	if ctx == nil || !measuredRoot(measured) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
@@ -102,7 +101,7 @@ func (s *metadataSearch) discover(ctx context.Context, measured port.Root, histo
 }
 
 // sameAnswer compares two searches' results and refusals by value.
-func sameAnswer(a *store.GitMetadata, aErr error, b *store.GitMetadata, bErr error) bool {
+func sameAnswer(a *authority.GitMetadata, aErr error, b *authority.GitMetadata, bErr error) bool {
 	if (a == nil) != (b == nil) || a != nil && *a != *b {
 		return false
 	}
@@ -113,7 +112,7 @@ func sameAnswer(a *store.GitMetadata, aErr error, b *store.GitMetadata, bErr err
 	return x == nil || *x == *y
 }
 
-func (s *metadataSearch) search(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+func (s *metadataSearch) search(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	s.seen = nil
 	if s.opening != nil {
 		s.opening()
@@ -160,12 +159,12 @@ func (s *metadataSearch) search(ctx context.Context, measured port.Root, history
 	if !historyApproved {
 		return nil, nil
 	}
-	return &store.GitMetadata{GitDirectory: dot, CommonDirectory: dot}, nil
+	return &authority.GitMetadata{GitDirectory: dot, CommonDirectory: dot}, nil
 }
 
 // linked follows the `.git` file of a linked worktree. A submodule has such a
 // file too, but no `commondir`, and is not followed.
-func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot string) (*store.GitMetadata, error) {
+func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot string) (*authority.GitMetadata, error) {
 	text, err := s.text(root, ".git")
 	if err != nil {
 		return nil, err
@@ -202,7 +201,7 @@ func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot str
 	if back, ok := pointed(gitDirectory, text); !ok || back != dot {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
-	return &store.GitMetadata{GitDirectory: gitDirectory, CommonDirectory: commonDirectory}, nil
+	return &authority.GitMetadata{GitDirectory: gitDirectory, CommonDirectory: commonDirectory}, nil
 }
 
 // directory opens one metadata directory that only its owner can change.

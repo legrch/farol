@@ -7,12 +7,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -55,7 +55,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts, guard := c.Guard(repo.ConnectorHost{}, domain.Publication{}, 1)
+	parts, guard := c.Guard(domain.Host{}, domain.Publication{}, 1)
 	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Dependencies.Publications) {
 		t.Fatal("guard of another root")
 	}
@@ -111,7 +111,7 @@ func TestSlotCommandsAreThoseOfTheSlot(t *testing.T) {
 		served, selected = over, shell
 		return map[string]envelope.Method{"one": {}}, errRouteDial
 	}
-	shell := func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	shell := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	if methods, err := c.processMethods(slot, shell); len(methods) != 1 || err != errRouteDial || served != capability.Slot(c.SlotPort(slot)) || selected == nil {

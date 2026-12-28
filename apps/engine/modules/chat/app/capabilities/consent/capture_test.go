@@ -56,7 +56,7 @@ type models struct {
 
 var errExpired = errors.New("expired observation")
 
-func (m *models) Correlate(capture client.ModelSelectionCapture, _ client.AccountApproval, observed domainapproval.AccountObservation, _ uint64) (client.BrowserModel, error) {
+func (m *models) Correlate(capture selection.Capture, _ client.AccountApproval, observed domainapproval.AccountObservation, _ uint64) (client.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
 	m.observed = append(m.observed, observed)
 	if m.refuse != nil || m.empty {

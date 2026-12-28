@@ -3,7 +3,6 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -14,7 +13,7 @@ import (
 // socket; a request never does. Two Slot values are the same connector
 // incarnation exactly when they are equal.
 type Slot interface {
-	Host() repo.ConnectorHost
+	Host() connector.Host
 	Publication() connector.Publication
 	Execution() connector.Execution
 	Binding() connector.Binding

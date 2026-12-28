@@ -5,7 +5,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -220,7 +219,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := capability.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
+	i := conversation.Input{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)

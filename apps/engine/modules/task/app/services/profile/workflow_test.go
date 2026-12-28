@@ -80,23 +80,23 @@ func (f *workflowFixture) Resolve(_ context.Context, v any, in capability.Workfl
 	return c.binding, "answer " + c.label, c.err
 }
 
-func (f *workflowFixture) round(call string) (capability.WorkflowReport, error) {
+func (f *workflowFixture) round(call string) (wf.Report, error) {
 	f.note(call)
 	if f.duringRound != nil {
 		f.duringRound()
 	}
-	return capability.WorkflowReport{WorkflowID: "workflow"}, f.roundErr
+	return wf.Report{WorkflowID: "workflow"}, f.roundErr
 }
-func (f *workflowFixture) Activate(context.Context, wf.Plan, wf.Budget) (capability.WorkflowReport, error) {
+func (f *workflowFixture) Activate(context.Context, wf.Plan, wf.Budget) (wf.Report, error) {
 	return f.round("activate")
 }
-func (f *workflowFixture) Reconnect(context.Context, string, wf.Budget) (capability.WorkflowReport, error) {
+func (f *workflowFixture) Reconnect(context.Context, string, wf.Budget) (wf.Report, error) {
 	return f.round("reconnect")
 }
-func (f *workflowFixture) Cancel(context.Context, string) (capability.WorkflowReport, error) {
+func (f *workflowFixture) Cancel(context.Context, string) (wf.Report, error) {
 	return f.round("cancel")
 }
-func (f *workflowFixture) Deliver(context.Context, string) (capability.WorkflowReport, error) {
+func (f *workflowFixture) Deliver(context.Context, string) (wf.Report, error) {
 	return f.round("deliver")
 }
 
@@ -301,32 +301,32 @@ func TestWorkflowRefusesAReplacedChatTurnOrAssociation(t *testing.T) {
 
 func TestWorkflowRoundsRunBetweenTwoFences(t *testing.T) {
 	ctx := context.Background()
-	rounds := map[string]func(*Workflow) (bool, capability.WorkflowReport, error){
-		"activate": func(w *Workflow) (bool, capability.WorkflowReport, error) {
+	rounds := map[string]func(*Workflow) (bool, wf.Report, error){
+		"activate": func(w *Workflow) (bool, wf.Report, error) {
 			out, err := w.Activate(ctx, ActivateCommand{Plan: workflowPlan("first")})
 			if out == nil {
-				return false, capability.WorkflowReport{}, err
+				return false, wf.Report{}, err
 			}
 			return true, out.Report, err
 		},
-		"reconnect": func(w *Workflow) (bool, capability.WorkflowReport, error) {
+		"reconnect": func(w *Workflow) (bool, wf.Report, error) {
 			out, err := w.Reconnect(ctx, ReconnectCommand{WorkflowID: "workflow"})
 			if out == nil {
-				return false, capability.WorkflowReport{}, err
+				return false, wf.Report{}, err
 			}
 			return true, out.Report, err
 		},
-		"cancel": func(w *Workflow) (bool, capability.WorkflowReport, error) {
+		"cancel": func(w *Workflow) (bool, wf.Report, error) {
 			out, err := w.Cancel(ctx, CancelCommand{WorkflowID: "workflow"})
 			if out == nil {
-				return false, capability.WorkflowReport{}, err
+				return false, wf.Report{}, err
 			}
 			return true, out.Report, err
 		},
-		"deliver": func(w *Workflow) (bool, capability.WorkflowReport, error) {
+		"deliver": func(w *Workflow) (bool, wf.Report, error) {
 			out, err := w.Deliver(ctx, DeliverCommand{WorkflowID: "workflow"})
 			if out == nil {
-				return false, capability.WorkflowReport{}, err
+				return false, wf.Report{}, err
 			}
 			return true, out.Report, err
 		},

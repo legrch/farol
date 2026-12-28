@@ -89,14 +89,14 @@ func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, 
 }
 
 // Inspect reads the lifecycle snapshot with the existing read-only inspector.
-func (Journals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
+func (Journals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*recovery.LifecycleInspection, error) {
 	life, err := lifecyclerepo.Inspect(ctx, lifecycleRoot(chat), limits)
 	if err != nil || life == nil {
 		return nil, err
 	}
-	v := &repo.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, Version: life.Version, WriteCount: life.WriteCount, TurnCount: life.TurnCount, PlanCount: life.PlanCount, Incarnations: life.Incarnations}
+	v := &recovery.LifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, Version: life.Version, WriteCount: life.WriteCount, TurnCount: life.TurnCount, PlanCount: life.PlanCount, Incarnations: life.Incarnations}
 	if life.Retirement != nil {
-		v.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
+		v.Retirement = &recovery.LifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
 	}
 	return v, nil
 }
@@ -162,36 +162,36 @@ func (PreservedJournals) Results(ctx context.Context, chat recovery.RecoveryRoot
 }
 
 // Inspect reads the lifecycle snapshot as Journals does.
-func (PreservedJournals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
+func (PreservedJournals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*recovery.LifecycleInspection, error) {
 	return Journals{}.Inspect(ctx, chat)
 }
 
 type preservedHandoff struct{ *handoffrepo.PreservationLease }
 
-func (c preservedHandoff) Observation() (repo.PreservedHandoffObservation, error) {
+func (c preservedHandoff) Observation() (recovery.PreservedHandoffObservation, error) {
 	v, err := c.PreservationLease.Observation()
-	return repo.PreservedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Steps: len(v.Stages), EmptyHead: v.EmptyHead}, err
+	return recovery.PreservedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Steps: len(v.Stages), EmptyHead: v.EmptyHead}, err
 }
 
 type preservedLifecycle struct {
 	*lifecyclerepo.PreservationLease
 }
 
-func (c preservedLifecycle) Observation() (*repo.PreservedLifecycleObservation, error) {
+func (c preservedLifecycle) Observation() (*recovery.PreservedLifecycleObservation, error) {
 	v, err := c.PreservationLease.Observation()
 	if v == nil {
 		return nil, err
 	}
-	o := &repo.PreservedLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, WriteCount: v.WriteCount, TurnCount: v.TurnCount, PlanCount: v.PlanCount, Incarnations: v.Incarnations}
+	o := &recovery.PreservedLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, WriteCount: v.WriteCount, TurnCount: v.TurnCount, PlanCount: v.PlanCount, Incarnations: v.Incarnations}
 	if v.Retirement != nil {
-		o.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: v.Retirement.PreviousRevision, Revision: v.Retirement.Revision, TurnCount: v.Retirement.TurnCount}
+		o.Retirement = &recovery.LifecycleRetirement{PreviousRevision: v.Retirement.PreviousRevision, Revision: v.Retirement.Revision, TurnCount: v.Retirement.TurnCount}
 	}
 	return o, err
 }
 
 type preservedResults struct{ *result.PreservationLease }
 
-func (c preservedResults) Observation() (repo.PreservedResultsObservation, error) {
+func (c preservedResults) Observation() (recovery.PreservedResultsObservation, error) {
 	v, err := c.PreservationLease.Observation()
-	return repo.PreservedResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, SnapshotDigest: v.SnapshotDigest, ResultCount: v.ResultCount, Unresolved: v.Unresolved}, err
+	return recovery.PreservedResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, SnapshotDigest: v.SnapshotDigest, ResultCount: v.ResultCount, Unresolved: v.Unresolved}, err
 }

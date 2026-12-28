@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -81,7 +82,7 @@ func connectorContractDouble(t *testing.T) (*Contract, *connectorContractReadDou
 	lease.a.Workspaces[0].ShellVerified = true
 	p := &observationPrepared{seal: preparedValues.seal, child: &observationChild{}}
 	j := &preparationReservation{}
-	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}
+	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}
 	scope := processsvc.ConnectorReservationScope{Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 1, Generation: 3}
 	s, err := processsvc.NewForConnector("op", scope, lease, p, j, &sync.Mutex{}, clock)
 	if err != nil {

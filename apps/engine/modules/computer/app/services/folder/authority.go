@@ -3,6 +3,8 @@ package folder
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -14,7 +16,7 @@ type Approvals struct{ Folders *Service }
 var _ capability.AuthorityFolders = Approvals{}
 
 // Add approves the picked folder.
-func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityAddition) (capability.AuthorityAdded, error) {
+func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	command := AddCommand{Facts: Facts(facts), SelectionID: asked.SelectionID, Access: asked.Access}
 	if picked := asked.Picked; picked != nil {
 		command.Picked = &Picked{Answer: PickAnswer(picked.Answer), Root: picked.Root, Label: picked.Label, Identity: picked.Identity}
@@ -23,17 +25,17 @@ func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, ask
 	if err != nil {
 		return capability.AuthorityAdded{}, err
 	}
-	return capability.AuthorityAdded{Recorded: capability.Recorded{Status: result.Status, Code: result.Code}, WorkspaceID: result.WorkspaceID}, nil
+	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: result.Status, Code: result.Code}, WorkspaceID: result.WorkspaceID}, nil
 }
 
 // Verify verifies one folder.
-func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityVerification) (capability.AuthorityVerified, error) {
+func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (connector.AuthorityVerified, error) {
 	result, err := a.Folders.Verify(ctx, VerifyCommand{Facts: Facts(facts), WorkspaceID: asked.WorkspaceID, CheckID: asked.CheckID,
 		ExpectedRevision: asked.Revision, Runtime: asked.Runtime, Confirms: asked.Confirms})
 	if err != nil {
-		return capability.AuthorityVerified{}, err
+		return connector.AuthorityVerified{}, err
 	}
-	return capability.AuthorityVerified{Recorded: capability.Recorded{Status: result.Status, Code: result.Code},
+	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: result.Status, Code: result.Code},
 		WritableByOthers: result.WritableByOthers, Drift: result.Drift, Unread: result.Unread}, nil
 }
 

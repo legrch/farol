@@ -12,12 +12,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/recovery"
 )
 
-type preservedProfileInspectionInput = store.PreservedRecoveryInput
+type preservedProfileInspectionInput = domainrecovery.PreservedRecoveryInput
 
 // The family's entry points now live in the Chat recovery adapter and the
 // preservation service, composed exactly as boot registers them. These

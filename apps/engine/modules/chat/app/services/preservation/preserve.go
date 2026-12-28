@@ -9,19 +9,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // PreserveCommand selects one trusted preparation. Host publishes the captured
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PreserveCommand struct {
-	Input store.PreservedRecoveryInput
+	Input domainrecovery.PreservedRecoveryInput
 	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
 // PreserveResult is the durable acknowledgement of the new handoff.
 type PreserveResult struct {
-	Acknowledgement store.RecoveryAcknowledgement
+	Acknowledgement domainrecovery.Acknowledgement
 }
 
 // Preserve is separately admitted closed maintenance. The host owns exact
@@ -40,11 +41,11 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 		return nil, handoff.Invalid
 	}
 	in := cmd.Input
-	var ack store.RecoveryAcknowledgement
+	var ack domainrecovery.Acknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
 	effectsStarted := false
-	err := s.retain(ctx, in, false, func(v store.PreservedRecoveryInspection, held *claims) (resultErr error) {
+	err := s.retain(ctx, in, false, func(v domainrecovery.PreservedRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr; effectsStarted = held.effectsStarted }()
 		preserved, err := s.preserve(ctx, in, v, held)
 		if err != nil {
@@ -102,7 +103,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 		if err != nil {
 			return err
 		}
-		ack = store.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
+		ack = domainrecovery.Acknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
 		return nil
 	})
 	if err != nil {
@@ -118,7 +119,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 // Canonical nonempty and UNKNOWN data is already qualified by those claims;
 // the archive rechecks each of them and the original inventory around its
 // first effect.
-func (s *Service) preserve(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, held *claims) (*store.RecoveryPreservation, error) {
+func (s *Service) preserve(ctx context.Context, in domainrecovery.PreservedRecoveryInput, v domainrecovery.PreservedRecoveryInspection, held *claims) (*store.RecoveryPreservation, error) {
 	if held == nil || held.preserved != nil {
 		return nil, handoff.Refused
 	}

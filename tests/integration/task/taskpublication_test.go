@@ -22,11 +22,13 @@ import (
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
+	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -138,10 +140,10 @@ func sourceAnswer(source *sourcect.CodexSource, read *sourcect.ReadReference) *s
 
 // derivedPair is what a publication carries of a source and its read under one
 // approval.
-func derivedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference, approval authority.Approval) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+func derivedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference, approval authority.Approval) (*pub.Publication, *pub.Read, error) {
 	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source, read)}}
 	profile := publicationsvc.Profile{Publication: publicationsvc.New(owner), ProfileID: p.ingress.peer.ProfileId}
-	return profile.Joined(context.Background(), &peer.TaskPublicationFacts{Snapshot: []byte("{}")}, publishedGrant(approval))
+	return profile.Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(approval))
 }
 
 func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource, read *sourcect.ReadReference) *computerpeer.DocumentFacts {
@@ -598,11 +600,11 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 		published <- out
 	}()
 	<-store.entered
-	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
 		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	type admitted struct {
-		out *computerpeer.IntentReceipt
+		out *intent.Receipt
 		err error
 	}
 	waiting := make(chan admitted, 1)
@@ -642,7 +644,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
 				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 			}
 			receipt := p.publish(t, nil)
@@ -1168,7 +1170,7 @@ func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scr
 
 // publishedGrant is the grant a publication's join is given: Task's mapping of
 // Computer's projection of one approval.
-func publishedGrant(approval authority.Approval) peer.TaskGrant {
+func publishedGrant(approval authority.Approval) pub.Grant {
 	return approvalpeer.Grant(approvalct.Project(approval))
 }
 
@@ -1199,14 +1201,14 @@ func TestTaskPublicationGrantKeepsOrderAbsentGitAndExclusions(t *testing.T) {
 	got := publishedGrant(authority.Approval{Generation: 9, ExpiresAt: expires,
 		Workspaces:    []authority.ApprovedWorkspace{plain, {WorkspaceID: "git", Root: "/git", Access: authority.WriteAccess, GitMetadata: &authority.GitMetadata{GitDirectory: "/git/.git", CommonDirectory: "/common"}, GitHistoryApproved: true}, plain},
 		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "git", Path: "a"}, {WorkspaceID: "plain", Path: "b"}, {WorkspaceID: "git", Path: "c"}}})
-	ungit := peer.TaskGrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
-	want := peer.TaskGrant{Generation: 9, ExpiresAt: expires,
-		Workspaces: []peer.TaskGrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
+	ungit := pub.GrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
+	want := pub.Grant{Generation: 9, ExpiresAt: expires,
+		Workspaces: []pub.GrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
 		Excluded:   []string{"git", "plain", "git"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("grant %+v", got)
 	}
-	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, peer.TaskGrant{}) {
+	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, pub.Grant{}) {
 		t.Fatalf("empty approval %+v", empty)
 	}
 }

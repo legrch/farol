@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -32,9 +31,9 @@ func credentialRecords(t *testing.T) (app.Credentials, *memory) {
 func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	ctx := context.Background()
 	out, file := credentialRecords(t)
-	done := func(label string, recorded capability.Recorded) {
+	done := func(label string, recorded connector.Recorded) {
 		t.Helper()
-		if recorded.Status != capability.RecordDone || recorded.Document != nil && recorded.Document.Count("revision") != file.saved.Count("revision") {
+		if recorded.Status != connector.RecordDone || recorded.Document != nil && recorded.Document.Count("revision") != file.saved.Count("revision") {
 			t.Fatal(label, recorded.Status, recorded.Code)
 		}
 	}
@@ -50,12 +49,12 @@ func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	begun = out.BeginCredential(ctx)
 	generation, revision = begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
 	done("complete", out.CompleteCredential(ctx, "tunnel_fixture", generation, revision))
-	for label, recorded := range map[string]capability.Recorded{
+	for label, recorded := range map[string]connector.Recorded{
 		"pending": out.MarkPending(ctx, connector.AppScope{}, nil),
 		"clear":   out.ClearPending(ctx, connector.PendingExpectation{}),
 		"attach":  out.Attach(ctx, connector.AttachmentProof{}, nil, time.Unix(0, 0)),
 	} {
-		if recorded.Status != capability.RecordRefused || recorded.Code != "SETTINGS_INPUT_INVALID" {
+		if recorded.Status != connector.RecordRefused || recorded.Code != "SETTINGS_INPUT_INVALID" {
 			t.Fatal(label, recorded.Status, recorded.Code)
 		}
 	}
@@ -68,7 +67,7 @@ func TestASettlementOverAMovedFileSaysSo(t *testing.T) {
 	file.moved = file.saved.With("revision", uint64(99))
 	completed := out.CompleteCredential(ctx, "tunnel_fixture",
 		begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision"))
-	if !completed.SourceChanged || completed.Status == capability.RecordDone {
+	if !completed.SourceChanged || completed.Status == connector.RecordDone {
 		t.Fatal(completed.Status, completed.Code, completed.SourceChanged)
 	}
 }
@@ -77,7 +76,7 @@ func TestAFailedWriteOfTheKeyIsNotDone(t *testing.T) {
 	out, file := credentialRecords(t)
 	file.refuses = true
 	recorded := out.BeginCredential(context.Background())
-	if recorded.Status == capability.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
+	if recorded.Status == connector.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 }
@@ -111,7 +110,7 @@ func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
 	selected, unselected := "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000009"
 	proof := connector.AttachmentProof{RuntimeGeneration: strings.Repeat("b", 64), ComputerGeneration: 1,
 		BuildID: strings.Repeat("a", 64), ChallengeSHA256: strings.Repeat("c", 64), ReceiptSHA256: strings.Repeat("d", 64)}
-	for folder, want := range map[string]capability.RecordStatus{unselected: capability.RecordRefused, selected: capability.RecordDone} {
+	for folder, want := range map[string]connector.RecordStatus{unselected: connector.RecordRefused, selected: connector.RecordDone} {
 		file := &memory{saved: challenged(t)}
 		owner := owned(file)
 		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
@@ -123,7 +122,7 @@ func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
 		if recorded.Status != want {
 			t.Fatal(folder, recorded.Status, recorded.Code)
 		}
-		if want == capability.RecordRefused && file.saved != before {
+		if want == connector.RecordRefused && file.saved != before {
 			t.Fatal("a proof of an unselected folder was written")
 		}
 	}
@@ -139,7 +138,7 @@ func TestAnAttachmentIsRecordedOnlyOverTheScopeOfItsCheck(t *testing.T) {
 	scope := connector.AppScope{TunnelID: "tunnel_ui_fixture", ConnectorGeneration: 1, ComputerGeneration: 1,
 		RuntimeGeneration: proof.RuntimeGeneration, ChallengeSHA256: proof.ChallengeSHA256, BuildID: proof.BuildID,
 		WorkspaceID: &folder, AppName: "Fixture app"}
-	for name, want := range map[string]capability.RecordStatus{"Another app": capability.RecordRefused, "Fixture app": capability.RecordDone} {
+	for name, want := range map[string]connector.RecordStatus{"Another app": connector.RecordRefused, "Fixture app": connector.RecordDone} {
 		file := &memory{saved: challenged(t)}
 		owner := owned(file)
 		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
@@ -157,7 +156,7 @@ func TestAnAttachmentIsRecordedOnlyOverTheScopeOfItsCheck(t *testing.T) {
 		if recorded.Status != want {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}
-		if want == capability.RecordRefused && file.saved != before {
+		if want == connector.RecordRefused && file.saved != before {
 			t.Fatal("a proof was written over another scope")
 		}
 	}

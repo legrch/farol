@@ -7,10 +7,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 var errInvalid = errors.New("invalid")
@@ -58,13 +58,13 @@ func (e *cleanupEngineDouble) engine(context.Context, uint64) (capability.SelfTe
 	if e.buildErr != nil {
 		return nil, e.buildErr
 	}
-	return &engineDouble{remove: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error) {
+	return &engineDouble{remove: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*selftest.Removal, error) {
 		e.calls++
 		err := worker.RemoveEmptyScratch(ctx, store.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
 		if err != nil {
 			return nil, err
 		}
-		return &client.SelfTestRemoval{Phase: e.phase, Publication: "durable"}, e.err
+		return &selftest.Removal{Phase: e.phase, Publication: "durable"}, e.err
 	}}, nil
 }
 

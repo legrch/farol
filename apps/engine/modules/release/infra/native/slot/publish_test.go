@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
 )
 
 type fixtureDir struct {
@@ -36,7 +37,7 @@ func setup(t *testing.T) fixtureDir {
 	}
 	return fixtureDir{p, dir, fd, fixture(`"0.2.4"`)}
 }
-func decision(t *testing.T, f fixtureDir, ctx context.Context, want store.SlotBindingDecision) store.SlotBindingResult {
+func decision(t *testing.T, f fixtureDir, ctx context.Context, want install.SlotBindingDecision) install.SlotBindingResult {
 	t.Helper()
 	r, err := f.p.Publish(ctx, f.data)
 	if err != nil || r.Decision != want {
@@ -47,7 +48,7 @@ func decision(t *testing.T, f fixtureDir, ctx context.Context, want store.SlotBi
 func (tst fixtureDir) file() string { return filepath.Join(tst.dir, filename) }
 func TestPublicationIdempotentAndBorrowed(t *testing.T) {
 	f := setup(t)
-	decision(t, f, context.Background(), store.SlotBindingConfirmed)
+	decision(t, f, context.Background(), install.SlotBindingConfirmed)
 	before, err := os.Stat(f.file())
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestPublicationIdempotentAndBorrowed(t *testing.T) {
 	if before.Mode().Perm() != 0o600 {
 		t.Fatal(before.Mode())
 	}
-	decision(t, f, context.Background(), store.SlotBindingConfirmed)
+	decision(t, f, context.Background(), install.SlotBindingConfirmed)
 	after, err := os.Stat(f.file())
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatal("rewritten", err)
@@ -73,7 +74,7 @@ func TestPublicationIdempotentAndBorrowed(t *testing.T) {
 	}
 	changed := f
 	changed.data = bytes.Replace(f.data, []byte("shared"), []byte("legacy"), 1)
-	r := decision(t, changed, context.Background(), store.SlotBindingRefused)
+	r := decision(t, changed, context.Background(), install.SlotBindingRefused)
 	if r.Code != "slot_binding_mismatch" {
 		t.Fatal(r)
 	}
@@ -92,7 +93,7 @@ func TestPublicationUsesRenamedDescriptor(t *testing.T) {
 	if err := os.Mkdir(f.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	decision(t, f, context.Background(), store.SlotBindingConfirmed)
+	decision(t, f, context.Background(), install.SlotBindingConfirmed)
 	if _, err := os.Lstat(f.file()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("redirected", err)
 	}
@@ -151,7 +152,7 @@ func TestRefusalsLeaveExistingBytes(t *testing.T) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				t.Fatal(err)
 			}
-			decision(t, f, context.Background(), store.SlotBindingRefused)
+			decision(t, f, context.Background(), install.SlotBindingRefused)
 			after, _ := os.Lstat(f.file())
 			if before != nil && (after == nil || !os.SameFile(before, after)) {
 				t.Fatal("existing record replaced")
@@ -173,10 +174,10 @@ func TestDirectoryAndInputRefusal(t *testing.T) {
 		t.Fatal("regular directory")
 	}
 	f.data = []byte("{}")
-	decision(t, f, context.Background(), store.SlotBindingRefused)
+	decision(t, f, context.Background(), install.SlotBindingRefused)
 	f.data = fixture(`"0.2.4"`)
 	os.Chmod(f.dir, 0o755)
-	decision(t, f, context.Background(), store.SlotBindingRefused)
+	decision(t, f, context.Background(), install.SlotBindingRefused)
 }
 
 func TestMetadataRejectsDifferentOwner(t *testing.T) {
@@ -216,12 +217,12 @@ func TestCancellationBoundary(t *testing.T) {
 					return nil
 				}
 			}
-			want := store.SlotBindingUnknown
+			want := install.SlotBindingUnknown
 			if point == "before" || point == "create-before" {
-				want = store.SlotBindingRefused
+				want = install.SlotBindingRefused
 			}
 			decision(t, f, ctx, want)
-			if want == store.SlotBindingRefused {
+			if want == install.SlotBindingRefused {
 				names, _ := os.ReadDir(f.dir)
 				if len(names) != 0 {
 					t.Fatal("mutation before cancellation")
@@ -231,7 +232,7 @@ func TestCancellationBoundary(t *testing.T) {
 				if err != nil || !bytes.Equal(got, f.data) {
 					t.Fatal("original local drain did not finish", err)
 				}
-				decision(t, f, context.Background(), store.SlotBindingUnknown)
+				decision(t, f, context.Background(), install.SlotBindingUnknown)
 			}
 		})
 	}
@@ -247,17 +248,17 @@ func TestInjectedCheckpoints(t *testing.T) {
 				}
 				return nil
 			}
-			want := store.SlotBindingUnknown
+			want := install.SlotBindingUnknown
 			if point == "create-before" {
-				want = store.SlotBindingRefused
+				want = install.SlotBindingRefused
 			}
 			decision(t, f, context.Background(), want)
 			if _, err := f.fd.Stat(); err != nil {
 				t.Fatal("borrowed descriptor closed", err)
 			}
-			if want == store.SlotBindingUnknown {
+			if want == install.SlotBindingUnknown {
 				f.p.step = nil
-				decision(t, f, context.Background(), store.SlotBindingUnknown)
+				decision(t, f, context.Background(), install.SlotBindingUnknown)
 			}
 		})
 	}
@@ -287,7 +288,7 @@ func TestInjectedNativeFailures(t *testing.T) {
 			case "unlink":
 				f.p.unlink = func(int, string, int) error { return unix.EIO }
 			}
-			decision(t, f, context.Background(), store.SlotBindingUnknown)
+			decision(t, f, context.Background(), install.SlotBindingUnknown)
 		})
 	}
 }
@@ -312,9 +313,9 @@ func TestShortWritesAndCompetingPublication(t *testing.T) {
 					return unix.EEXIST
 				}
 			}
-			want := store.SlotBindingConfirmed
+			want := install.SlotBindingConfirmed
 			if kind == "mismatch" || kind == "malformed" {
-				want = store.SlotBindingUnknown
+				want = install.SlotBindingUnknown
 			}
 			decision(t, f, context.Background(), want)
 			names, _ := os.ReadDir(f.dir)
@@ -328,7 +329,7 @@ func TestReadFingerprintRaces(t *testing.T) {
 	for _, point := range []string{"read-open", "read-bytes"} {
 		t.Run(point, func(t *testing.T) {
 			f := setup(t)
-			decision(t, f, context.Background(), store.SlotBindingConfirmed)
+			decision(t, f, context.Background(), install.SlotBindingConfirmed)
 			f.p.step = func(at string) error {
 				if at == point {
 					f.p.step = nil
@@ -341,7 +342,7 @@ func TestReadFingerprintRaces(t *testing.T) {
 				}
 				return nil
 			}
-			r := decision(t, f, context.Background(), store.SlotBindingRefused)
+			r := decision(t, f, context.Background(), install.SlotBindingRefused)
 			if r.Code != "slot_binding_changed" {
 				t.Fatal(r)
 			}
@@ -370,7 +371,7 @@ func TestForeignTempNeverRemoved(t *testing.T) {
 		}
 		return nil
 	}
-	decision(t, f, context.Background(), store.SlotBindingUnknown)
+	decision(t, f, context.Background(), install.SlotBindingUnknown)
 	names, _ := os.ReadDir(f.dir)
 	found := false
 	for _, n := range names {
@@ -390,7 +391,7 @@ func TestConcurrentMatchingPublications(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			r, err := f.p.Publish(context.Background(), f.data)
-			if err != nil || r.Decision != store.SlotBindingConfirmed {
+			if err != nil || r.Decision != install.SlotBindingConfirmed {
 				t.Errorf("publication: %+v %v", r, err)
 			}
 		})
@@ -411,7 +412,7 @@ func TestNewEntryDuringPreparationIsPreserved(t *testing.T) {
 		}
 		return nil
 	}
-	decision(t, f, context.Background(), store.SlotBindingUnknown)
+	decision(t, f, context.Background(), install.SlotBindingUnknown)
 	if data, err := os.ReadFile(foreign); err != nil || string(data) != "authoritative" {
 		t.Fatal("foreign entry changed", err)
 	}
@@ -428,7 +429,7 @@ func TestReadbackMutationRemainsUnknown(t *testing.T) {
 		}
 		return nil
 	}
-	decision(t, f, context.Background(), store.SlotBindingUnknown)
+	decision(t, f, context.Background(), install.SlotBindingUnknown)
 	if got, err := os.ReadFile(f.file()); err != nil || !bytes.Equal(got, fixture(`"other"`)) {
 		t.Fatal("readback repaired foreign bytes", err)
 	}
@@ -438,7 +439,7 @@ func TestReadOpenReplacementCannotFollowOrBlock(t *testing.T) {
 	for _, kind := range []string{"symlink", "fifo", "in-place"} {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
-			decision(t, f, context.Background(), store.SlotBindingConfirmed)
+			decision(t, f, context.Background(), install.SlotBindingConfirmed)
 			f.p.step = func(point string) error {
 				if point != "read-open" {
 					return nil
@@ -454,7 +455,7 @@ func TestReadOpenReplacementCannotFollowOrBlock(t *testing.T) {
 				}
 				return unix.Mkfifo(f.file(), 0o600)
 			}
-			r := decision(t, f, context.Background(), store.SlotBindingRefused)
+			r := decision(t, f, context.Background(), install.SlotBindingRefused)
 			if r.Code != "slot_binding_changed" {
 				t.Fatal(r)
 			}
@@ -477,7 +478,7 @@ func TestFirstPublicationMustPrecedeStaging(t *testing.T) {
 				if err := os.Mkdir(staged, 0o700); err != nil {
 					t.Fatal(err)
 				}
-				decision(t, f, context.Background(), store.SlotBindingRefused)
+				decision(t, f, context.Background(), install.SlotBindingRefused)
 				if _, err := os.Lstat(f.file()); !errors.Is(err, os.ErrNotExist) {
 					t.Fatal("published into populated operation", err)
 				}
@@ -486,7 +487,7 @@ func TestFirstPublicationMustPrecedeStaging(t *testing.T) {
 				}
 				return
 			}
-			decision(t, f, context.Background(), store.SlotBindingConfirmed)
+			decision(t, f, context.Background(), install.SlotBindingConfirmed)
 			if err := os.Mkdir(staged, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -494,7 +495,7 @@ func TestFirstPublicationMustPrecedeStaging(t *testing.T) {
 				t.Fatal("staging changed binding", err)
 			}
 			// A previously confirmed identical binding stays valid after later staging.
-			decision(t, f, context.Background(), store.SlotBindingConfirmed)
+			decision(t, f, context.Background(), install.SlotBindingConfirmed)
 		})
 	}
 }

@@ -1,4 +1,5 @@
-// Package intent holds the passive values of a read intent that carry behaviour.
+// Package intent holds the values of a read intent: one admitted preview of the
+// Chat owner. Every value is comparable where the owner compares replays.
 package intent
 
 // Refusal is a known refusal: nothing was granted, sent or changed. Every

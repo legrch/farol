@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -574,7 +573,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 			nothing := func() {
 				t.Helper()
 				shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
-				if err != nil || !shown.Withheld || shown.Served.Kind != peer.ServedNone || w.served {
+				if err != nil || !shown.Withheld || shown.Served.Kind != rules.ServedNone || w.served {
 					t.Fatal(shown.Withheld, shown.Served, w.served, err)
 				}
 			}

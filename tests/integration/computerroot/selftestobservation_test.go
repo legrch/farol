@@ -5,20 +5,20 @@ import (
 	"errors"
 	"testing"
 
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
 type observationHistoryJournal struct {
 	*factoryJournal
-	entries   []computerrepo.SelfTestHistoryEntry
-	markers   []computerrepo.SelfTestMarkerHistoryEntry
+	entries   []selftest.HistoryEntry
+	markers   []selftest.MarkerHistoryEntry
 	afterList func()
 	err       error
 }
 
-func (j *observationHistoryJournal) ListSelfTestMarkers(_ context.Context, _, _, _ string) ([]computerrepo.SelfTestMarkerHistoryEntry, error) {
+func (j *observationHistoryJournal) ListSelfTestMarkers(_ context.Context, _, _, _ string) ([]selftest.MarkerHistoryEntry, error) {
 	if j.afterList != nil {
 		j.afterList()
 	}
@@ -39,7 +39,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 			if mode == "other" {
 				binding.WorkspaceID = "other"
 			}
-			store.markers = []computerrepo.SelfTestMarkerHistoryEntry{{Binding: binding, Phase: state.SelfTestMarkerSelected}}
+			store.markers = []selftest.MarkerHistoryEntry{{Binding: binding, Phase: state.SelfTestMarkerSelected}}
 			if mode == "bad-phase" {
 				store.markers[0].Phase = "invalid"
 			}
@@ -76,7 +76,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 	}
 }
 
-func (j *observationHistoryJournal) ListSelfTests(_ context.Context, _, _, _ string) ([]computerrepo.SelfTestHistoryEntry, error) {
+func (j *observationHistoryJournal) ListSelfTests(_ context.Context, _, _, _ string) ([]selftest.HistoryEntry, error) {
 	if j.afterList != nil {
 		j.afterList()
 	}
@@ -98,7 +98,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			if mode == "other-workspace" {
 				binding.WorkspaceID = "other"
 			}
-			store.entries = []computerrepo.SelfTestHistoryEntry{{Binding: binding, Phase: state.OutcomeUnknown}}
+			store.entries = []selftest.HistoryEntry{{Binding: binding, Phase: state.OutcomeUnknown}}
 			if mode == "invalid-phase" {
 				store.entries[0].Phase = "invalid"
 			}

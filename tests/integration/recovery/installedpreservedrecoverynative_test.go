@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -51,8 +51,8 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := processsvc.ConnectorReservationScope{Host: computerrepo.ConnectorHost{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration, BuildID: boot.BuildID, RuntimeID: "refused-runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}, OwnerID: in.OwnerID, ComputerID: in.ComputerID, ComputerGeneration: 1, Generation: 1, CallID: "refused-call"}
-	intent := processsvc.Intent{OperationID: "unresolved-read-only-process", Binding: computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: in.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "synthetic", Root: computer.Path, Cwd: computer.Path, RootIdentity: authority.RootIdentity{Device: strconv.FormatUint(computer.Device, 10), Inode: strconv.FormatUint(computer.Inode, 10)}}, Deadline: time.Unix(1700000000, 0)}
+	scope := processsvc.ConnectorReservationScope{Host: connector.Host{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration, BuildID: boot.BuildID, RuntimeID: "refused-runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}, OwnerID: in.OwnerID, ComputerID: in.ComputerID, ComputerGeneration: 1, Generation: 1, CallID: "refused-call"}
+	intent := processsvc.Intent{OperationID: "unresolved-read-only-process", Binding: authority.Binding{Identity: authority.Identity{OwnerID: in.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "synthetic", Root: computer.Path, Cwd: computer.Path, RootIdentity: authority.RootIdentity{Device: strconv.FormatUint(computer.Device, 10), Inode: strconv.FormatUint(computer.Inode, 10)}}, Deadline: time.Unix(1700000000, 0)}
 	selected, err := repo.ConnectorProcessReservation(scope)
 	if err != nil {
 		t.Fatal(err)

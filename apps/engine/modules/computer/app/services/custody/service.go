@@ -20,6 +20,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -27,12 +29,12 @@ import (
 )
 
 // Status is what became of one command.
-type Status = capability.RecordStatus
+type Status = connector.RecordStatus
 
 const (
-	Done    = capability.RecordDone
-	Refused = capability.RecordRefused
-	Unknown = capability.RecordUnknown
+	Done    = connector.RecordDone
+	Refused = connector.RecordRefused
+	Unknown = connector.RecordUnknown
 )
 
 // The codes of the answers, as the desktop has always spelled them.
@@ -150,6 +152,6 @@ func (s *Service) unknown(ctx context.Context, code string) Outcome {
 }
 
 // passed is the record's own answer as this command's.
-func (s *Service) passed(ctx context.Context, recorded capability.Recorded) Outcome {
+func (s *Service) passed(ctx context.Context, recorded connector.Recorded) Outcome {
 	return s.answer(ctx, recorded.Status, recorded.Code)
 }

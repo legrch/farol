@@ -416,10 +416,10 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 // not followed still passes without one; a root that is no longer that folder,
 // or an ended request, answers nothing.
 func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
-	grant := store.GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}
+	grant := authority.GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}
 	refused := func(code string) error { return authority.Fail(code, "native-workspace") }
 	for name, row := range map[string]struct {
-		found   *store.GitMetadata
+		found   *authority.GitMetadata
 		err     error
 		history bool
 		code    string
@@ -478,7 +478,7 @@ type inspected struct {
 	store.Folders
 	approvals *int
 	at        []int
-	git       *store.GitMetadata
+	git       *authority.GitMetadata
 	gitErr    error
 	asked     []gitAsk
 	during    func()
@@ -489,7 +489,7 @@ type gitAsk struct {
 	history bool
 }
 
-func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool) (*store.GitMetadata, error) {
+func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool) (*authority.GitMetadata, error) {
 	n.asked = append(n.asked, gitAsk{root, history})
 	return n.git, n.gitErr
 }

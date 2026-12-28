@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -64,7 +64,7 @@ func searchExchanges() map[string]exchange {
 			out.Matches, out.ResultLimited = []workspacesvc.SearchMatch{{Path: "folder/file", Line: 2, Text: "text"}}, true
 		}),
 		"scan limited": finds(func(out *workspacesvc.SearchResult) {
-			out.ScanLimited, out.Unshown = true, store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
+			out.ScanLimited, out.Unshown = true, folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
 		}),
 		"the most matches":      many(100, "file", "text"),
 		"a match too many":      many(101, "file", "text"),
@@ -132,9 +132,9 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 }
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
-type searchCurrentFixture struct{ binding peer.TaskBinding }
+type searchCurrentFixture struct{ binding authority.Binding }
 
-func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	return inspect(&s.binding)
 }
 
@@ -175,7 +175,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &searchNativeFixture{result: store.SearchResponse{Matches: []store.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(access, searchCurrentFixture{peer.TaskBinding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
+	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = store.SearchResponse{ScanLimited: true, Unshown: store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
+	native.result = store.SearchResponse{ScanLimited: true, Unshown: folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
 	out = invokeRead(t, method, body)
 	result = wire.ComputerSearchResponse{}
 	if out.Status != "ok" || wire.Validate("ComputerSearchResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{TooLarge: 2, NotText: 1, StoppedEarly: true}) {

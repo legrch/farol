@@ -8,15 +8,17 @@ package slot
 import (
 	"context"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
-	slotapp "github.com/legrch/farol/apps/engine/modules/release/app/services/slot"
-	"github.com/legrch/farol/pkg/pipe"
-	"github.com/legrch/netgex/command"
 	"io"
 	"os"
 	"syscall"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
+	slotapp "github.com/legrch/farol/apps/engine/modules/release/app/services/slot"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/pkg/pipe"
+	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.
@@ -76,9 +78,9 @@ func publish[P store.SlotBindingPublisher](dependencies Dependencies[P], args []
 		publisher, err := dependencies.Open(directory)
 		if err == nil {
 			published, err := slotapp.New(publisher).Publish(ctx, slotapp.PublishCommand{Bytes: data})
-			if err != nil || published == nil || published.Result.Decision == store.SlotBindingUnknown {
+			if err != nil || published == nil || published.Result.Decision == install.SlotBindingUnknown {
 				code = 75
-			} else if published.Result.Decision == store.SlotBindingConfirmed && published.Result.Code == "SLOT_BINDING_OK" {
+			} else if published.Result.Decision == install.SlotBindingConfirmed && published.Result.Code == "SLOT_BINDING_OK" {
 				code = 0
 			}
 		}

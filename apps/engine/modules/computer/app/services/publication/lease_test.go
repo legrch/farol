@@ -25,7 +25,7 @@ type leasing struct {
 func newLeasing(t *testing.T) *leasing {
 	t.Helper()
 	h := &leasing{harness: newHarness(t), status: repo.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}}
-	h.identity = repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+	h.identity = authority.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
 	h.svc.revision = 1

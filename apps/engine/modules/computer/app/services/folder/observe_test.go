@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -48,7 +50,7 @@ func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 	for name, one := range map[string]struct {
 		record *capability.FolderRecorded
 		failed error
-		status capability.RecordStatus
+		status connector.RecordStatus
 		code   string
 		marked int
 	}{
@@ -111,7 +113,7 @@ func TestAnUnknownHistoricalOutcomeWaitsForItsMark(t *testing.T) {
 		return must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome
 	}
 	expect(t, acknowledge(), Refused, rules.CodeResultPending)
-	w.recorded["uncertain"] = capability.Recorded{Status: Refused, Code: rules.CodeWriteFailed}
+	w.recorded["uncertain"] = connector.Recorded{Status: Refused, Code: rules.CodeWriteFailed}
 	expect(t, observe(), Refused, rules.CodeResultPending)
 	expect(t, acknowledge(), Refused, rules.CodeResultPending)
 	if w.doc.Flag(marked) || w.doc.At("computer.pendingEdit") == nil || w.called("clear") != 0 {
@@ -135,7 +137,7 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 	ctx := context.Background()
 	for name, row := range map[string]struct {
 		landed, hidden bool
-		status         capability.RecordStatus
+		status         connector.RecordStatus
 		code           string
 	}{
 		"written":             {true, false, Unknown, rules.CodeMutationUnknown},
@@ -144,7 +146,7 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 	} {
 		w, s := opened(t, "legacy")
 		w.journal = &capability.FolderRecorded{Phase: "prepared"}
-		w.recorded["uncertain"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+		w.recorded["uncertain"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 		w.landed = map[string]bool{"uncertain": row.landed}
 		if row.hidden {
 			w.hides = "uncertain"

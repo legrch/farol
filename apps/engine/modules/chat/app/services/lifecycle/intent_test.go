@@ -99,15 +99,15 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 	for _, change := range []struct {
 		name  string
-		apply func(*capability.ConversationInput)
+		apply func(*conversation.Input)
 	}{
-		{"prompt", func(i *capability.ConversationInput) { i.Prompt += " changed" }},
-		{"selection", func(i *capability.ConversationInput) { i.Selection.ModelID = "other" }},
-		{"required", func(i *capability.ConversationInput) { i.Required.Effort = false }},
-		{"resolution", func(i *capability.ConversationInput) {
+		{"prompt", func(i *conversation.Input) { i.Prompt += " changed" }},
+		{"selection", func(i *conversation.Input) { i.Selection.ModelID = "other" }},
+		{"required", func(i *conversation.Input) { i.Required.Effort = false }},
+		{"resolution", func(i *conversation.Input) {
 			i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("b", 64), TranslationID: "configured"}
 		}},
-		{"binding", func(i *capability.ConversationInput) { i.Binding.ParticipantID = "other" }},
+		{"binding", func(i *conversation.Input) { i.Binding.ParticipantID = "other" }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
@@ -129,17 +129,17 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing.T) {
 	for _, change := range []struct {
 		name  string
-		apply func(*Service, *capability.ConversationInput)
+		apply func(*Service, *conversation.Input)
 	}{
-		{"empty prompt", func(_ *Service, i *capability.ConversationInput) { i.Prompt = "" }},
-		{"large prompt", func(_ *Service, i *capability.ConversationInput) { i.Prompt = strings.Repeat("x", PromptBytesLimit+1) }},
-		{"invalid UTF8", func(_ *Service, i *capability.ConversationInput) { i.Prompt = string([]byte{0xff}) }},
-		{"selection", func(_ *Service, i *capability.ConversationInput) { i.Selection.Provider = "other" }},
-		{"required", func(_ *Service, i *capability.ConversationInput) { i.Required.Mode = true }},
-		{"resolution", func(_ *Service, i *capability.ConversationInput) { i.Resolution.TranslationID = "incomplete" }},
-		{"digester", func(s *Service, _ *capability.ConversationInput) { s.deps.IntentDigests = nil }},
-		{"browser", func(s *Service, _ *capability.ConversationInput) { s.deps.Browser = nil }},
-		{"retention budget", func(s *Service, _ *capability.ConversationInput) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
+		{"empty prompt", func(_ *Service, i *conversation.Input) { i.Prompt = "" }},
+		{"large prompt", func(_ *Service, i *conversation.Input) { i.Prompt = strings.Repeat("x", PromptBytesLimit+1) }},
+		{"invalid UTF8", func(_ *Service, i *conversation.Input) { i.Prompt = string([]byte{0xff}) }},
+		{"selection", func(_ *Service, i *conversation.Input) { i.Selection.Provider = "other" }},
+		{"required", func(_ *Service, i *conversation.Input) { i.Required.Mode = true }},
+		{"resolution", func(_ *Service, i *conversation.Input) { i.Resolution.TranslationID = "incomplete" }},
+		{"digester", func(s *Service, _ *conversation.Input) { s.deps.IntentDigests = nil }},
+		{"browser", func(s *Service, _ *conversation.Input) { s.deps.Browser = nil }},
+		{"retention budget", func(s *Service, _ *conversation.Input) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)

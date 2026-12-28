@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -34,7 +32,7 @@ func renewable(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h.now = renewalNow
-	h.identity = repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
 	h.svc.known = &Known{Publication: connector.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
 	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
@@ -201,13 +199,13 @@ func TestRefreshBoundEndsTheRefresh(t *testing.T) {
 }
 
 type slot struct {
-	binding *peer.TaskBinding
+	binding *authority.Binding
 	calls   int
 	held    []bool
 	h       *harness
 }
 
-func (s *slot) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (s *slot) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	s.calls++
 	// The concrete host guard holds F, then R, across the inspection.
 	s.h.fence.Lock()
@@ -236,8 +234,8 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
-			owner := &slot{binding: &peer.TaskBinding{}, h: h}
-			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
+			owner := &slot{binding: &authority.Binding{}, h: h}
+			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
 			h.svc.renewal = renewal
 			if tc.edit != nil {
 				tc.edit(h, renewal, owner)
@@ -312,10 +310,10 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	approval := h.svc.known.Approval.Clone()
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main}
 	h.access = port.AccessSnapshot{Participant: &participant, Approval: &approval}
-	owner := &slot{binding: &peer.TaskBinding{}, h: h}
+	owner := &slot{binding: &authority.Binding{}, h: h}
 	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
-		Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
-		Seal: capability.ConnectorExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
+		Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
+		Seal: connector.ExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
 	h.svc.renewal = renewal
 	return h, renewal, owner
 }

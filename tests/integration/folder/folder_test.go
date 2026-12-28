@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -215,19 +217,19 @@ func (r records) arm(event string) {
 	}
 }
 
-func (r records) Add(ctx context.Context, c settings.AddCommand) capability.Recorded {
+func (r records) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
 	r.arm("add")
 	return r.Folders.Add(ctx, c)
 }
-func (r records) Check(ctx context.Context, c settings.CheckCommand) capability.Recorded {
+func (r records) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
 	r.arm("check")
 	return r.Folders.Check(ctx, c)
 }
-func (r records) Bind(ctx context.Context, c settings.BindCommand) capability.Recorded {
+func (r records) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
 	r.arm("bind")
 	return r.Folders.Bind(ctx, c)
 }
-func (r records) Verify(ctx context.Context, c capability.FolderVerification) capability.Recorded {
+func (r records) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
 	r.arm("verify")
 	return r.Folders.Verify(ctx, c)
 }
@@ -237,15 +239,15 @@ type free struct{}
 
 func (free) HoldChange(context.Context) (func(), bool) { return func() {}, true }
 
-func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
+func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
 	r.arm("withdraw")
 	return r.Folders.Withdraw(ctx, o, closed)
 }
-func (r records) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+func (r records) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
 	r.arm("uncertain")
 	return r.Folders.MarkUnknown(ctx, workspaceID)
 }
-func (r records) ClearEdit(ctx context.Context, id string) capability.Recorded {
+func (r records) ClearEdit(ctx context.Context, id string) connector.Recorded {
 	r.arm("clear")
 	// The writer ends its hold of a cleared edit itself.
 	defer r.d.note("release")
@@ -357,7 +359,7 @@ func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capa
 	for _, match := range found.Matches {
 		line, err := strconv.ParseUint(match.Line, 10, 64)
 		must(d.t, err)
-		out.Matches = append(out.Matches, capability.FolderMatch{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
+		out.Matches = append(out.Matches, rules.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
 	}
 	return out, nil
 }

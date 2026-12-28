@@ -13,7 +13,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -28,10 +27,10 @@ import (
 func chatRecovery() recoverycommand.Dependencies { return container.ChatRecovery(boot.BuildID) }
 
 type (
-	emptyRecoveryInspectionInput = store.EmptyRecoveryInput
+	emptyRecoveryInspectionInput = domainrecovery.EmptyRecoveryInput
 	emptyRecoveryProfile         = domainrecovery.RecoveryProfile
-	interruptedRetirementInput   = store.InterruptedRecovery
-	emptyRecoveryInspection      = store.EmptyRecoveryInspection
+	interruptedRetirementInput   = domainrecovery.InterruptedRecovery
+	emptyRecoveryInspection      = domainrecovery.EmptyRecoveryInspection
 )
 
 // The family's entry points now live in the Chat recovery adapter and service,
@@ -101,7 +100,7 @@ func TestEmptyRecoveryCommandInvalidSelectionRefusesBeforeNativeIO(t *testing.T)
 func emptyRecoveryAdmissible(root string) emptyRecoveryInspectionInput {
 	profile := profile.Binding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
 	current := domainhandoff.Binding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
-	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: boot.BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: domainrecovery.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: boot.BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 }
 
 const (
@@ -178,11 +177,11 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 				ctx = context.Background()
 			}
 			err := inspectEmptyRecovery(ctx, row.in, func(emptyRecoveryInspection) error { t.Fatal("refused selection reached the visitor"); return nil })
-			if err != recovery.Refused {
-				t.Fatalf("inspection = %v, want exactly %v", err, recovery.Refused)
+			if err != domainrecovery.EmptyRefused {
+				t.Fatalf("inspection = %v, want exactly %v", err, domainrecovery.EmptyRefused)
 			}
 			ack, err := prepareEmptyRecovery(ctx, row.in, func(domainhandoff.Publication) error { t.Fatal("refused selection reached the host"); return nil })
-			if !errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
+			if !errors.Is(err, domainrecovery.EmptyRefused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
 				t.Fatalf("preparation = %v, %v; want emptyrecovery.Refused without UNKNOWN", ack, err)
 			}
 		})
@@ -204,16 +203,16 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		t.Run("admitted-"+row.name, func(t *testing.T) {
 			err := inspectEmptyRecovery(context.Background(), row.in, func(emptyRecoveryInspection) error { t.Fatal("absent root reached the visitor"); return nil })
 			var failure *profile.Failure
-			if err == nil || errors.Is(err, recovery.Refused) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, domainrecovery.EmptyRefused) || !errors.As(err, &failure) {
 				t.Fatalf("inspection = %v, want the profile qualification refusal", err)
 			}
 			_, err = prepareEmptyRecovery(context.Background(), row.in, func(domainhandoff.Publication) error { t.Fatal("absent root reached the host"); return nil })
-			if err == nil || errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, domainrecovery.EmptyRefused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
 				t.Fatalf("preparation = %v, want the profile qualification refusal without UNKNOWN", err)
 			}
 		})
 	}
-	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != recovery.Refused {
+	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != domainrecovery.EmptyRefused {
 		t.Fatalf("nil visitor = %v", err)
 	}
 	if _, err := prepareEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != handoff.Invalid {
@@ -324,7 +323,7 @@ func TestRecoveryCommandsReachTheirOwnRole(t *testing.T) {
 		{"inspect-empty-recovery", emptyRecoveryAbsentDevRoot, frame(dev), "EMPTY_RECOVERY_INSPECTION_REFUSED\n"},
 		{"prepare-empty-recovery", emptyRecoveryAbsentDevRoot, frame(dev), "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
 		{"prepare-installed-empty-recovery", "/nonexistent/io.github.legrch.farol/farol-state/go-core", frame(installed), "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},
-		{"inspect-prepared-empty-recovery", emptyRecoveryAbsentDevRoot, frame(store.PreparedEmptyInput{Original: dev}), "PREPARED_EMPTY_INSPECTION_REFUSED\n"},
+		{"inspect-prepared-empty-recovery", emptyRecoveryAbsentDevRoot, frame(domainrecovery.PreparedEmptyInput{Original: dev}), "PREPARED_EMPTY_INSPECTION_REFUSED\n"},
 		{"observe-preserved-profile", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
 		{"discover-preserved-profile", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"},
 		{"prepare-preserved-recovery", emptyRecoveryAbsentDevRoot, preserved, "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"},

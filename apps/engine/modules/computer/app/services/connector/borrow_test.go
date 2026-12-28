@@ -3,7 +3,8 @@ package connector_test
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 )
 
@@ -26,7 +27,7 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 		})
 	}
 	absent := connector.Borrow(nil)
-	refused(t, absent.WithCurrent(ctx, func(*peer.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	refused(t, absent.WithCurrent(ctx, func(*authority.Binding) error { t.Fatal("inspected"); return nil }))
 	refused(t, absent.Publish(ctx))
 	refused(t, absent.Resume(ctx))
 	refused(t, absent.Withdraw(ctx))

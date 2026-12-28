@@ -3,20 +3,17 @@ package repo
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-)
 
-// ConnectorHost is the host lifetime the connector journal and the process
-// records name.
-type ConnectorHost = connector.Host
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
 
 // ConnectorLaunch is constructor-only input. Root mints the admission SessionID,
 // work-scope TaskID, owner TaskEpoch, participant and TurnCorrelation; no provider
 // thread/turn IDs are mapped here. Root alone selects the bounded policy/role.
 // Approval is the original trusted owner policy, not a persisted liveness proof.
 type ConnectorLaunch struct {
-	Host            ConnectorHost
+	Host            connector.Host
 	Admission       authority.Admission
 	Participant     authority.ParticipantAdmission
 	TurnCorrelation string

@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -66,11 +65,11 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 type computerCurrentFixture struct {
-	binding *computerpeer.TaskBinding
+	binding *authority.Binding
 	calls   int
 }
 
-func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*computerpeer.TaskBinding) error) error {
+func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	c.calls++
 	return inspect(c.binding)
 }
@@ -151,7 +150,7 @@ func computerFixture(t *testing.T, capabilities ...authority.Capability) (*Compu
 func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *accessrepo.Repository, *computerCurrentFixture, *computerWorkspaceFixture, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1700000000000)}
-	binding := computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
 	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: capabilities, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	scopes := []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}
 	if empty {

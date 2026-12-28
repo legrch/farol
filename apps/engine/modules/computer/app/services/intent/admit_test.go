@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
@@ -36,12 +36,12 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.order(t, "known", "inactive", "id", "id", "status", "claim", "inactive", "shared-admit", "inactive", "current", "store-admit", "route", "status", "commit", "install")
-	want := peer.IntentReceipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "id-1", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
+	want := intent.Receipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "id-1", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
 	p, err := fixture.Captured(want)
 	if out.Receipt != want || err != nil || !p.Admitted() || !p.Routed() || !p.Activated() || !w.active || w.poisoned != 0 {
 		t.Fatal(out.Receipt, err, w.poisoned)
 	}
-	binding := peer.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "id-1", TurnID: "turn", OperationID: "admit", TurnGeneration: 1}
+	binding := intent.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "id-1", TurnID: "turn", OperationID: "admit", TurnGeneration: 1}
 	if p.Binding() != binding || w.owner(t).digest != "digest" {
 		t.Fatal(p.Binding())
 	}

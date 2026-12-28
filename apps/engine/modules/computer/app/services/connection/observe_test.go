@@ -39,7 +39,7 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 		next <- got
 	}()
 	w.times <- time.Time{}
-	w.set(func() { w.state = capability.ConnectionState{Running: true, Runtime: "r"} })
+	w.set(func() { w.state = connector.Process{Running: true, Runtime: "r"} })
 	for {
 		select {
 		case w.times <- time.Time{}:

@@ -235,6 +235,7 @@
       "task",
       "transport"
     ],
+    "GO_PORT_VALUE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
     "GO_TRANSPORT_ROOT": ["transport"],
     "GO_ROLE_FILE": [
       "boot",
@@ -630,6 +631,1041 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "apps/engine/modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/approval/policy.go",
+      "detail": "ApproveResult publishes client.AccountApproval: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/approval/policy.go",
+      "detail": "ApproveResult publishes client.AccountScope: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/handoff/open.go",
+      "detail": "OpenCommand publishes repo.JournalOpening: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "CaptureCommand publishes repo.CleanRetirement: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "ConsumeResult publishes repo.CleanRetirement: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/handoff/policy.go",
+      "detail": "ObserveTerminalResult publishes repo.HandoffPreparation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
+      "detail": "CreateConversationAuthorizedCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/authority.go",
+      "detail": "CreateConversationAuthorizedResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/browser.go",
+      "detail": "SendCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
+      "detail": "CreateConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
+      "detail": "FollowConversationCommand publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/conversation.go",
+      "detail": "FollowConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "PromoteConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "PromoteConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "StageConversationCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "StageConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "StageConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/intent.go",
+      "detail": "WithdrawReadIntentCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
+      "detail": "ContinueConversationCommand publishes capability.HistoryPredecessor: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
+      "detail": "ContinueConversationCommand publishes capability.SendAuthorization: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/retained.go",
+      "detail": "ContinueConversationResult publishes capability.BoundTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/retirement.go",
+      "detail": "RetireResult publishes repo.CleanRetirement: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "AdmitResult publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "ApplyCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "CancelCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/lifecycle/service.go",
+      "detail": "FinishCommand publishes capability.CurrentTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/read/submission.go",
+      "detail": "SubmitResult publishes peer.ReadTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
+      "detail": "GetQuery publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/chat/app/services/turn/registry.go",
+      "detail": "RetainCommand publishes capability.LiveConversation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/browse/list.go",
+      "detail": "InspectResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/browse/list.go",
+      "detail": "ListResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/browse/search.go",
+      "detail": "SearchResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/browse/snapshot.go",
+      "detail": "SnapshotResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/observe.go",
+      "detail": "WatchResult publishes capability.ConnectionReport: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/resume.go",
+      "detail": "CalledOffResult publishes capability.ConnectionAttempt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/resume.go",
+      "detail": "CalledOffResult publishes capability.ConnectionEvidence: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/resume.go",
+      "detail": "LaunchResult publishes capability.ConnectionAttempt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/resume.go",
+      "detail": "LaunchResult publishes capability.ConnectionEvidence: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/start.go",
+      "detail": "ConnectResult publishes capability.ConnectionAttempt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/start.go",
+      "detail": "ConnectResult publishes capability.ConnectionEvidence: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/start.go",
+      "detail": "StartResult publishes capability.ConnectionAttempt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/start.go",
+      "detail": "StartResult publishes capability.ConnectionEvidence: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/stop.go",
+      "detail": "StopResult publishes capability.ConnectionAttempt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/connection/stop.go",
+      "detail": "StopResult publishes capability.ConnectionEvidence: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/dispatch/service.go",
+      "detail": "StartResult publishes capability.ToolWork: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/execution/service.go",
+      "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/execution/service.go",
+      "detail": "AdmitResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/fence/fence.go",
+      "detail": "AcquireResult publishes repo.FenceLock: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/folder/edit.go",
+      "detail": "ApplyResult publishes capability.FolderWritten: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/folder/observe.go",
+      "detail": "ObserveResult publishes capability.FolderWritten: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/intent/selection.go",
+      "detail": "ResolveCommand publishes peer.IntentCatalogue: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/intent/service.go",
+      "detail": "AttachCommand publishes peer.IntentChat: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/intent/service.go",
+      "detail": "ShareCommand publishes peer.IntentChat: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
+      "detail": "MutateCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
+      "detail": "MutateCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
+      "detail": "MutateCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/mutation/observation.go",
+      "detail": "ObservationQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/mutation/observe.go",
+      "detail": "ObserveQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/cancel.go",
+      "detail": "StopResult publishes client.CancelStatus: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/control.go",
+      "detail": "CancelCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/control.go",
+      "detail": "CancelResult publishes client.CancelStatus: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/inspect.go",
+      "detail": "DetailsResult publishes client.AuditDetails: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "ShellCommand publishes capability.ShellSelection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "ShellCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "ShellCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "StartCommand publishes capability.Execution: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "StartCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "StartCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "StartCommand publishes client.Prepared: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/launch.go",
+      "detail": "StartCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ColdQuery publishes capability.Execution: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ConnectorObserverQuery publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ConnectorObserverQuery publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "LeaseQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "LeaseResult publishes capability.Execution: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ObserverQuery publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ObserverQuery publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "detail": "ReadQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/terminal.go",
+      "detail": "CaptureTerminalCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/terminal.go",
+      "detail": "CaptureTerminalCommand publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/publication/activation.go",
+      "detail": "AdmissionQuery publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/publication/activation.go",
+      "detail": "AdmissionResult publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
+      "detail": "AttachRenewalCommand publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
+      "detail": "DetachRenewalCommand publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
+      "detail": "RefreshCommand publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/run/run.go",
+      "detail": "StartCommand publishes client.Diagnostics: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/check.go",
+      "detail": "CheckShellCommand publishes client.SelfTestShellCancelled: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/check.go",
+      "detail": "CheckShellCommand publishes client.SelfTestShellRead: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/check.go",
+      "detail": "CheckShellCommand publishes client.SelfTestShellStarted: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/check.go",
+      "detail": "CheckShellResult publishes client.SelfTestCleanup: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/check.go",
+      "detail": "CheckShellResult publishes client.SelfTestSupervisorState: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
+      "detail": "BeginCleanupCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
+      "detail": "BeginCleanupResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
+      "detail": "BeginCleanupResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
+      "detail": "BeginCleanupResult publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
+      "detail": "DropCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes capability.SelfTestEngines: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
+      "detail": "CreateScratchCommand publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/durable.go",
+      "detail": "NewExecutionCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/durable.go",
+      "detail": "NewExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "BeginFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "BeginFileResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "BeginFileResult publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "DropFileCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "KeepFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
+      "detail": "KeepFileCommand publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
+      "detail": "ListHistoryQuery publishes repo.SelfTestHistoryRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
+      "detail": "ListMarkersQuery publishes repo.SelfTestMarkerHistoryRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
+      "detail": "ObserveParentQuery publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
+      "detail": "MutateFileCommand publishes capability.SelfTestRun: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
+      "detail": "MutateFileCommand publishes client.SelfTestFileInput: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
+      "detail": "MutateFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
+      "detail": "MutateFileCommand publishes store.ScratchBoundMutableWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestCheckKind: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestShellCancelled: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestShellRead: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes client.SelfTestShellStarted: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
+      "detail": "NewPlanOwnerCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/read.go",
+      "detail": "BeginReadCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/read.go",
+      "detail": "BeginReadResult publishes store.ScratchReadBinding: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
+      "detail": "ReservedExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
+      "detail": "SelectExecutionCommand publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
+      "detail": "SelectExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
+      "detail": "CleanupScratchCommand publishes capability.SelfTestEngine: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
+      "detail": "CleanupScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
+      "detail": "CleanupScratchCommand publishes store.ScratchCleanupWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
+      "detail": "CleanupScratchCommand publishes store.ScratchFileCleanupWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/run.go",
+      "detail": "AbandonRunCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/run.go",
+      "detail": "BeginRunResult publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
+      "detail": "AdmitScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
+      "detail": "BeginScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
+      "detail": "KeepScratchCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
+      "detail": "KeepScratchCustodyCommand publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
+      "detail": "ScratchReservedQuery publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestCheckKind: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestShellCancelled: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestShellRead: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes client.SelfTestShellStarted: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "OpenExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestCheckKind: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestShellCancelled: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestShellRead: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes client.SelfTestShellStarted: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
+      "detail": "SelectConnectorResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/service.go",
+      "detail": "ConfigureCommand publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/service.go",
+      "detail": "OwnsQuery publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/shell.go",
+      "detail": "BeginShellCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/stage.go",
+      "detail": "BeginStageResult publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceCommand publishes port.Root: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceCommand publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceCommand publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceResult publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceResult publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
+      "detail": "StageWorkspaceResult publishes store.StagedMutation: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/session/close.go",
+      "detail": "CloseCommand publishes repo.ConnectorLedger: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/settings/service.go",
+      "detail": "AttachCommand publishes peer.DocumentAuthority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/tunnel/owner.go",
+      "detail": "OwnerResult publishes client.Tunnel: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/tunnel/service.go",
+      "detail": "JudgedCommand publishes capability.TunnelJudge: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/workspace/verify.go",
+      "detail": "VerifyQuery publishes capability.VerificationInspection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/release/app/services/updater/handoff.go",
+      "detail": "SendResult publishes capability.ClosedTarget: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/release/app/services/updater/handoff.go",
+      "detail": "SendResult publishes client.ClosedProcess: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/release/app/services/verify/service.go",
+      "detail": "VerifyResult publishes client.PackageExtraction: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/catalogue.go",
+      "detail": "CatalogueQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/create.go",
+      "detail": "CreateCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/follow.go",
+      "detail": "ContinueCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/follow.go",
+      "detail": "MessageCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/list.go",
+      "detail": "ListQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/status.go",
+      "detail": "OperationQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/status.go",
+      "detail": "ResultQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/status.go",
+      "detail": "StatusQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/handoff/stop.go",
+      "detail": "StopCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/read.go",
+      "detail": "ClaimCommand publishes client.ProfileSource: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/retained.go",
+      "detail": "RetainedResult publishes client.ProfileClient: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/retained.go",
+      "detail": "RetainedResult publishes peer.ProfileParent: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/retained.go",
+      "detail": "RetainedResult publishes repo.ProfileOwner: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/retained.go",
+      "detail": "RetainedResult publishes repo.SelectedJournal: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/select.go",
+      "detail": "SelectCommand publishes capability.ProfileBuild: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/select.go",
+      "detail": "SelectCommand publishes capability.ProfileTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "BeginCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "BeginCommand publishes peer.Authority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "BeginCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "CurrentCommand publishes client.ProfileAuthority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "CurrentCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "CurrentCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "PublishedCommand publishes client.ProfilePublication: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "PublishedCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "TurnsResult publishes capability.ProfileTurn: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "detail": "TurnsResult publishes repo.SelectedJournal: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/workflow.go",
+      "detail": "CaptureCommand publishes capability.WorkflowComposer: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/route/approve.go",
+      "detail": "ApproveResult publishes peer.RouteStatus: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/route/revoke.go",
+      "detail": "RevokeResult publishes peer.RouteStatus: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_TEST_ORPHAN",

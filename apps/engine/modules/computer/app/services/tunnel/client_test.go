@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
@@ -19,9 +21,9 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	late := Client{Service: func() *Service { return service }, Host: func() (Host, bool) { return Host{Root: private, Home: private, Temp: private}, known }}
 	unusable := func(when string) {
 		t.Helper()
-		_, probed := late.Probe(ctx, client.TunnelSelection{})
+		_, probed := late.Probe(ctx, tunnel.Selection{})
 		_, started := late.Start(ctx, client.TunnelStart{})
-		for _, err := range []error{probed, started, late.Verify(ctx, client.TunnelExecutable{}),
+		for _, err := range []error{probed, started, late.Verify(ctx, tunnel.Executable{}),
 			late.Configure(ctx, client.TunnelConfiguration{}), late.Doctor(ctx, client.TunnelDoctor{})} {
 			var classified *failure.Error
 			if !errors.As(err, &classified) || classified.Kind() != failure.Refused {
@@ -30,7 +32,7 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 		}
 		// Without an owner nothing runs, so there is nothing to end.
 		late.Closing(true)
-		if err := late.Stop(); err != nil || late.State() != (client.TunnelState{}) || built != 0 {
+		if err := late.Stop(); err != nil || late.State() != (tunnel.State{}) || built != 0 {
 			t.Fatal(when, err, built)
 		}
 	}
@@ -38,14 +40,14 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	if _, sampled := late.Sample(ctx, "generation"); sampled {
 		t.Fatal("a sample of no service")
 	}
-	service = New(func(host Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+	service = New(func(host Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		built++
 		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
 	}, clock.System{})
 	t.Cleanup(func() { _, _ = service.Close(context.Background(), CloseCommand{}) })
 	unusable("no host")
 	known = true
-	if err := late.Verify(ctx, client.TunnelExecutable{Path: "/none", SHA256: "digest"}); err == nil || built != 1 {
+	if err := late.Verify(ctx, tunnel.Executable{Path: "/none", SHA256: "digest"}); err == nil || built != 1 {
 		t.Fatal(err, built)
 	}
 	// A stop here counts beside the desktop's own.
@@ -59,7 +61,7 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 // asks about it and builds nothing.
 func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	left := errors.New("held")
-	service := New(func(Host, func(client.TunnelReport)) (client.Tunnel, error) {
+	service := New(func(Host, func(tunnel.Report)) (client.Tunnel, error) {
 		t.Error("an owner was built")
 		return nil, errors.New("built")
 	}, clock.System{})

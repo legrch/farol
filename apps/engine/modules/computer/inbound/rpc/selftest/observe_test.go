@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -35,7 +35,7 @@ func TestPlanVersionDefaultsOldClientsToOne(t *testing.T) {
 // version, and discloses the stored report under that binding.
 func TestObserveReadsTheBoundSelection(t *testing.T) {
 	version := "4"
-	r := &rig{report: selftestsvc.Report{Status: "partial", Steps: []selftestsvc.Step{{Name: "scratch", Status: "pass", Operation: testOperation}, {Name: "git and hooks", Status: "not_tested"}}}}
+	r := &rig{report: selftest.Report{Status: "partial", Steps: []selftest.Step{{Name: "scratch", Status: "pass", Operation: testOperation}, {Name: "git and hooks", Status: "not_tested"}}}}
 	got := r.call(t, "computer.selftest.observe", envelope.Request{Body: observeBody(t, "3", &version)})
 	if got != `ok  {"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4","status":"partial","steps":[{"name":"scratch","status":"pass","operationId":"00000000-0000-4000-8000-000000000001"},{"name":"git and hooks","status":"not_tested"}]}` {
 		t.Fatal(got)

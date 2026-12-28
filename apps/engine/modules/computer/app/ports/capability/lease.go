@@ -3,7 +3,8 @@ package capability
 import (
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
@@ -19,5 +20,5 @@ type Execution interface {
 // sole current-owner gate. Composition must reuse this same lease for every phase.
 type ExecutionAccessRepository interface {
 	repo.AccessRepository
-	Binding() peer.TaskBinding
+	Binding() authority.Binding
 }

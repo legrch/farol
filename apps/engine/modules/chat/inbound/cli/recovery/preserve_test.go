@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -26,7 +25,7 @@ type preserved struct {
 	diagnostics string
 	host        handoff.Publication
 	hostErr     error
-	input       store.PreservedRecoveryInput
+	input       recovery.PreservedRecoveryInput
 	calls       int
 }
 
@@ -54,7 +53,7 @@ func runPreservedTo(t *testing.T, publication handoff.Publication, stdin string,
 		if r.hostErr != nil || r.host != publication {
 			return nil, errors.Join(handoff.Unknown, r.hostErr)
 		}
-		return &preservation.PreserveResult{Acknowledgement: store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
+		return &preservation.PreserveResult{Acknowledgement: recovery.Acknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
 	}}
 	// The budget compares against the real clock after its start.
 	started := false

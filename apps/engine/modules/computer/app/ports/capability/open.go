@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -38,8 +37,8 @@ type ConnectorParticipant interface {
 	ConnectorOwner
 	Publish(context.Context) error
 	Resume(context.Context) error
-	ExecutionCeiling(context.Context) (*ConnectorExecutionCeiling, error)
-	Reconnect(context.Context) (*peer.TaskBinding, error)
+	ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error)
+	Reconnect(context.Context) (*authority.Binding, error)
 }
 
 // ConnectorParts builds the host parts of one slot that the Open never
@@ -56,9 +55,9 @@ type ConnectorParticipant interface {
 // failed start is still returned. AttachRenewal makes the slot's renewal the
 // root's current one, and Renew makes one bounded renewal attempt.
 type ConnectorParts[A, S any] interface {
-	Guard(host repo.ConnectorHost, publication connector.Publication, fence uint64) (A, ConnectorRevocation)
+	Guard(host connector.Host, publication connector.Publication, fence uint64) (A, ConnectorRevocation)
 	Owner(A, repo.ConnectorLaunch) (ConnectorParticipant, error)
-	Route(A, S, ConnectorExecutionCeiling) (*connector.CodexRead, error)
+	Route(A, S, connector.ExecutionCeiling) (*connector.CodexRead, error)
 	Start(context.Context, A, connector.Binding) (client.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error

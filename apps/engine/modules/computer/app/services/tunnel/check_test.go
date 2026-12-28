@@ -8,8 +8,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -17,7 +18,7 @@ import (
 // of a ready tunnel alone, and answers a refusal by what it is worth.
 func TestACheckIsSampledOnceAndJudgedByTheConnectionsOwner(t *testing.T) {
 	count := uint64(3)
-	running := client.TunnelState{Running: true, RuntimeGeneration: "run"}
+	running := tunnel.State{Running: true, RuntimeGeneration: "run"}
 	seen := connector.ObserveTunnel("run", false, false)
 	for name, row := range map[string]struct {
 		judge  judge
@@ -39,7 +40,7 @@ func TestACheckIsSampledOnceAndJudgedByTheConnectionsOwner(t *testing.T) {
 		s.owned()
 		*s.judge = row.judge
 		s.owner.state, s.owner.ready = running, row.ready
-		s.owner.polled = &client.TunnelPolling{RuntimeGeneration: "run", Cycles: &count}
+		s.owner.polled = &tunnel.Polling{RuntimeGeneration: "run", Cycles: &count}
 		got := s.check("run")
 		if got.Refused != row.code || got.Evidence != row.judge.judged.Evidence || !slices.Equal(s.owner.said(), row.calls) || !slices.Equal(s.judge.asked, []string{"run"}) {
 			t.Errorf("%s: %+v after %v of %v", name, got, s.owner.said(), s.judge.asked)
@@ -102,9 +103,9 @@ func TestACheckJudgesTheSupervisedRuntime(t *testing.T) {
 		s.owner.ready = row.Input.Healthy
 		ready := row.Input.Healthy
 		if terminal := row.Input.Terminal; terminal != nil {
-			s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: terminal.RuntimeGeneration}
+			s.owner.state = tunnel.State{Running: true, RuntimeGeneration: terminal.RuntimeGeneration}
 			if terminal.State != "running" {
-				s.owner.state.Exit = &client.TunnelExit{Exited: terminal.State == "exited"}
+				s.owner.state.Exit = &tunnel.Exit{Exited: terminal.State == "exited"}
 			}
 			// Another generation than the one sampled is never ready.
 			ready = ready && terminal.RuntimeGeneration == row.Input.RuntimeGeneration

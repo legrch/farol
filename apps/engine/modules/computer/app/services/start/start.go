@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -99,7 +101,7 @@ type attempt struct {
 	// asked with.
 	ctx, kept context.Context
 	// seen orders this start against the lifecycle's Stops.
-	seen capability.StartRevision
+	seen connector.StartRevision
 	// nth is the count of the starts begun, this one included.
 	nth uint64
 	// from and observed are a recovery's: the closed binding, and whether what
@@ -170,16 +172,16 @@ func (a *attempt) withdrawn() Outcome {
 }
 
 // note marks a record that wrote, or may have.
-func (a *attempt) note(recorded capability.Recorded) capability.Recorded {
-	if recorded.Status != capability.RecordRefused {
+func (a *attempt) note(recorded connector.Recorded) connector.Recorded {
+	if recorded.Status != connector.RecordRefused {
 		a.effected = true
 	}
 	return recorded
 }
 
 // failed answers a record's own refusal.
-func (a *attempt) failed(recorded capability.Recorded) Outcome {
-	if recorded.Status != capability.RecordRefused {
+func (a *attempt) failed(recorded connector.Recorded) Outcome {
+	if recorded.Status != connector.RecordRefused {
 		a.effected = true
 	}
 	return a.end(connector.Refusal(recorded.Code))
@@ -201,7 +203,7 @@ func (a *attempt) gone(code connector.Refusal) Outcome {
 // unrecorded answers a record that could not be written after an effect:
 // unknown over the latest settings, whatever refused it. A code of its own stays
 // only where it already reads as unknown.
-func (a *attempt) unrecorded(recorded capability.Recorded) Outcome {
+func (a *attempt) unrecorded(recorded connector.Recorded) Outcome {
 	switch recorded.Code {
 	case codeWrite, codeAppUnknown, string(connector.RefusedUnknown):
 		return a.unknown(connector.Refusal(recorded.Code))
@@ -211,11 +213,11 @@ func (a *attempt) unrecorded(recorded capability.Recorded) Outcome {
 
 // record saves what became of the runtime. An unknown one that cannot be saved
 // is kept in this process.
-func (a *attempt) record(state connector.RuntimeState, generation string, computer uint64) capability.Recorded {
+func (a *attempt) record(state connector.RuntimeState, generation string, computer uint64) connector.Recorded {
 	recorded := a.note(a.s.deps.Records.Runtime(a.kept, connector.RuntimeObservation{
 		State: state, RuntimeGeneration: generation, ComputerGeneration: computer, BuildID: a.s.deps.BuildID,
 	}, a.s.deps.Now()))
-	if state == connector.RuntimeUnknown && recorded.Status != capability.RecordDone {
+	if state == connector.RuntimeUnknown && recorded.Status != connector.RecordDone {
 		a.s.lose()
 	}
 	return recorded
@@ -324,7 +326,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 			return a.withdrawn()
 		}
 		recorded := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
-		if recorded.Status != capability.RecordDone {
+		if recorded.Status != connector.RecordDone {
 			// Only a repair has stopped something here.
 			if repair {
 				return a.unrecorded(recorded)
@@ -344,7 +346,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// The old owner is stopped above. The shipped client replaces a saved one
 	// that differs without replaying anything.
 	saved := held.Connector.TunnelClient
-	var shipped *client.TunnelExecutable
+	var shipped *tunnel.Executable
 	if deps.Shipped != nil {
 		shipped = deps.Shipped()
 	}
@@ -386,10 +388,10 @@ func (a *attempt) withdrawSaved() {
 }
 
 // rebind probes the shipped client and saves it as the choice.
-func (a *attempt) rebind(shipped client.TunnelExecutable) (Outcome, bool) {
+func (a *attempt) rebind(shipped tunnel.Executable) (Outcome, bool) {
 	deps := a.s.deps
 	// The probe only asks the client what it is: a withdrawal ends it.
-	probed, err := deps.Tunnel.Probe(a.ctx, client.TunnelSelection{Path: shipped.Path, Expected: &shipped})
+	probed, err := deps.Tunnel.Probe(a.ctx, tunnel.Selection{Path: shipped.Path, Expected: &shipped})
 	if err != nil {
 		if !a.permitted() {
 			return a.withdrawn(), false
@@ -411,7 +413,7 @@ func (a *attempt) rebind(shipped client.TunnelExecutable) (Outcome, bool) {
 		ExecutablePath: probed.Executable.Path, ExecutableSHA256: probed.Executable.SHA256,
 		Version: probed.Version, Protocol: "openai-tunnel-client/v1",
 	}, deps.Now()))
-	if recorded.Status != capability.RecordDone {
+	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded), false
 	}
 	return Outcome{}, true
@@ -420,7 +422,7 @@ func (a *attempt) rebind(shipped client.TunnelExecutable) (Outcome, bool) {
 // launch verifies the selection, names the key and opens the session.
 func (a *attempt) launch(held connector.Settings, resume bool) Outcome {
 	deps := a.s.deps
-	selected := client.TunnelExecutable{
+	selected := tunnel.Executable{
 		Path: held.Connector.TunnelClient.ExecutablePath, SHA256: held.Connector.TunnelClient.ExecutableSHA256,
 	}
 	// Settings pin the bytes, not only the path.
@@ -432,7 +434,7 @@ func (a *attempt) launch(held connector.Settings, resume bool) Outcome {
 			}
 			recorded := a.note(deps.Records.Stopped(a.kept,
 				connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now()))
-			if recorded.Status != capability.RecordDone {
+			if recorded.Status != connector.RecordDone {
 				return a.failed(recorded)
 			}
 		}
@@ -465,7 +467,7 @@ func (a *attempt) launch(held connector.Settings, resume bool) Outcome {
 
 // open opens the session under a new runtime and challenge and prepares the
 // lifecycle for its launch contract.
-func (a *attempt) open(held connector.Settings, selected client.TunnelExecutable, reference string) Outcome {
+func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) Outcome {
 	deps := a.s.deps
 	runtimeID, challenge := deps.NewID(), deps.NewID()
 	sum := sha256.Sum256([]byte(challenge))
@@ -532,7 +534,7 @@ func (a *attempt) unopened(err error, request capability.OpenRequest) Outcome {
 // tunnel configures, checks and starts the client, and records the runtime and
 // its challenge. A step that a withdrawal refused says nothing about the
 // runtime.
-func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutable, reference string, opened capability.Opened, challenge string) Outcome {
+func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened, challenge string) Outcome {
 	s, deps := a.s, a.s.deps
 	computer, generation := held.Computer.Generation, held.Connector.Generation
 	phase := func(name string) string {
@@ -548,7 +550,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != capability.RecordDone {
+		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != connector.RecordDone {
 			return a.unrecorded(recorded)
 		}
 		return a.gone(refusal)
@@ -639,7 +641,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		}
 		return a.unknown(connector.RefusedUnknown)
 	}
-	if recorded.Status != capability.RecordDone {
+	if recorded.Status != connector.RecordDone {
 		return a.unrecorded(recorded)
 	}
 	// A refusal of an observed client is of one that ended: its owner tells
@@ -655,7 +657,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		Challenge: challenge, RuntimeGeneration: started.RuntimeGeneration,
 		ComputerGeneration: computer, BuildID: deps.BuildID,
 	}, deps.Now()))
-	if challenged.Status != capability.RecordDone {
+	if challenged.Status != connector.RecordDone {
 		switch _, end := s.halt(a.ctx, connector.EndedByLoss, &a.seen); end {
 		case haltConfirmed:
 		case haltYielded:
@@ -664,7 +666,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 			return a.unknown(end.unconfirmed())
 		}
 		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
-		if withdrawn.Status != capability.RecordDone {
+		if withdrawn.Status != connector.RecordDone {
 			return a.unrecorded(challenged)
 		}
 		return a.failed(challenged)
@@ -681,7 +683,7 @@ func (a *attempt) keep(evidence Evidence) Outcome {
 			if !a.permitted() {
 				return a.withdrawn()
 			}
-			if recorded := a.note(s.deps.Records.App(a.kept, *selection)); recorded.Status != capability.RecordDone {
+			if recorded := a.note(s.deps.Records.App(a.kept, *selection)); recorded.Status != connector.RecordDone {
 				return a.unrecorded(recorded)
 			}
 		}

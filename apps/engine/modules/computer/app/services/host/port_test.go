@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -124,12 +126,12 @@ func TestWhatTheTunnelClientIsGivenIsKnownOnceItWasPushed(t *testing.T) {
 	if _, _, known := desktop.Directories(); known {
 		t.Fatal("known without a temporary folder")
 	}
-	carried := &client.TunnelExecutable{Path: "/client", SHA256: "digest"}
+	carried := &tunnel.Executable{Path: "/client", SHA256: "digest"}
 	pushed(t, owner, 2, Snapshot{Resources: &Resources{Executable: "/run", Directory: "/code", Home: "/home", Temp: "/temp",
 		Client: carried, Runtime: "installed"}})
 	carried.Path = "/moved"
 	home, temp, known := desktop.Directories()
-	if !known || home != "/home" || temp != "/temp" || *desktop.Shipped() != (client.TunnelExecutable{Path: "/client", SHA256: "digest"}) || desktop.Runtime() != "installed" {
+	if !known || home != "/home" || temp != "/temp" || *desktop.Shipped() != (tunnel.Executable{Path: "/client", SHA256: "digest"}) || desktop.Runtime() != "installed" {
 		t.Fatal(home, temp, known, desktop.Shipped(), desktop.Runtime())
 	}
 }

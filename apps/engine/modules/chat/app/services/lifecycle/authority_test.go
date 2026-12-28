@@ -11,12 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type sendAuthorizationFunc = capability.SendAuthorization
 
-func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i capability.ConversationInput, a capability.SendAuthorization, direct bool) (*Conversation, error) {
+func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i domainconversation.Input, a capability.SendAuthorization, direct bool) (*Conversation, error) {
 	t.Helper()
 	if direct {
 		return createAuthorized(s, ctx, i, a)
@@ -25,7 +26,7 @@ func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i cap
 }
 
 // stageConversation is the first step with its result unwrapped.
-func stageConversation(ctx context.Context, s *Service, h *Handle, i capability.ConversationInput, a capability.SendAuthorization) (*Conversation, error) {
+func stageConversation(ctx context.Context, s *Service, h *Handle, i domainconversation.Input, a capability.SendAuthorization) (*Conversation, error) {
 	staged, err := s.StageConversation(ctx, StageConversationCommand{Admission: h, Input: i, Authorization: a})
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func stageConversation(ctx context.Context, s *Service, h *Handle, i capability.
 func keepPromotion() bool { return true }
 
 // promoteAuthorized is a consumer with no check of its own left: both steps.
-func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i capability.ConversationInput, a capability.SendAuthorization) (*Conversation, error) {
+func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i domainconversation.Input, a capability.SendAuthorization) (*Conversation, error) {
 	c, err := stageConversation(ctx, s, h, i, a)
 	if err != nil {
 		return nil, err
@@ -374,7 +375,7 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx, i := context.Background(), input("1")
 			a := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return Unavailable })
-			create := func(guard bool, in capability.ConversationInput) (*Conversation, error) {
+			create := func(guard bool, in domainconversation.Input) (*Conversation, error) {
 				if guard {
 					return createAuthorized(s, ctx, in, a)
 				}
@@ -425,7 +426,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 
 // createAuthorized keeps the operation's value shape for the cases: a refused
 // queueing still owns its conversation.
-func createAuthorized(s *Service, ctx context.Context, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
+func createAuthorized(s *Service, ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	out, err := s.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
 	if out == nil {
 		if err == nil {

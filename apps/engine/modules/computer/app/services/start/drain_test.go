@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,9 +20,9 @@ func drained(t *testing.T, s *Service, ctx context.Context) Outcome {
 // heeding is a lifecycle which a cancelled caller does not reach.
 type heeding struct{ *world }
 
-func (h heeding) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+func (h heeding) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	if err := ctx.Err(); err != nil {
-		return capability.StartRevision{}, err
+		return connector.StartRevision{}, err
 	}
 	return h.world.BeginStop(ctx)
 }

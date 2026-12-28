@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,7 +27,7 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
 	at := Host{Root: private, Home: private, Temp: private}
-	service := New(func(host Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+	service := New(func(host Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
 			Anchor: []string{"/no/anchor"}, Report: report})
 	}, clock.System{})

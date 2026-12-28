@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 var (
@@ -44,7 +45,7 @@ type Dependencies struct {
 	Root           capability.IntentRoot
 	Claim          func(string) error
 	Store          repo.IntentStore
-	Identity       func() repo.PublicationIdentity
+	Identity       func() authority.PublicationIdentity
 	Clock          port.Clock
 	Approvals      peer.IntentClock
 	NewID          func() (string, error)
@@ -73,11 +74,11 @@ type Service struct {
 // select it after exact receipt comparison; they never create it.
 type preview struct {
 	owner   peer.IntentOwner
-	binding peer.IntentBinding
+	binding intent.Binding
 	fence   uint64
 
 	// Installed together inside the admission's commit.
-	admission  *peer.IntentReceipt
+	admission  *intent.Receipt
 	issuer     capability.IntentIssuer
 	clock      port.Clock
 	access     repo.AccessRepository
@@ -89,9 +90,9 @@ type preview struct {
 	accountInput   *Approval
 	accountReceipt *Approved
 	modelInput     [32]byte
-	modelCapture   *peer.IntentCapture
-	promoteInput   *peer.IntentPromotion
-	promoted       *peer.IntentHandle
+	modelCapture   *intent.Capture
+	promoteInput   *intent.Promotion
+	promoted       *intent.Handle
 	withdrawn      bool
 }
 
@@ -151,7 +152,7 @@ func (s *Service) Share(_ context.Context, cmd ShareCommand) (*ShareResult, erro
 
 // lookup selects the preview of one exact receipt. The caller holds Effects, or
 // is a test.
-func (s *Service) lookup(receipt peer.IntentReceipt) (*preview, error) {
+func (s *Service) lookup(receipt intent.Receipt) (*preview, error) {
 	s.deps.State.Lock()
 	defer s.deps.State.Unlock()
 	if s.deps.Root.Unknown() || s.shared == nil {

@@ -9,6 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -62,14 +64,14 @@ func choosing(t *testing.T, saved *document.Object) (*Service, *world, *program,
 
 func pick(t *testing.T, s *Service, path string) capability.CodexChecked {
 	t.Helper()
-	checked, err := Codexes{Settings: s}.Check(t.Context(), capability.CodexChoice{Path: path})
+	checked, err := Codexes{Settings: s}.Check(t.Context(), settings.CodexChoice{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return checked
 }
 
-func applies(t *testing.T, checked capability.CodexChecked) capability.Recorded {
+func applies(t *testing.T, checked capability.CodexChecked) connector.Recorded {
 	t.Helper()
 	recorded, err := checked.Apply(t.Context())
 	if err != nil {
@@ -81,7 +83,7 @@ func applies(t *testing.T, checked capability.CodexChecked) capability.Recorded 
 func saves(t *testing.T, checked capability.CodexChecked) *document.Object {
 	t.Helper()
 	recorded := applies(t, checked)
-	if recorded.Status != capability.RecordDone {
+	if recorded.Status != connector.RecordDone {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	return recorded.Document
@@ -107,7 +109,7 @@ func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 		t.Fatal("looked", at.asked)
 	}
 	expected := &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
-	if _, err := (Codexes{Settings: s}).Check(t.Context(), capability.CodexChoice{Path: "/x/codex", Expected: expected}); err != nil || p.asked.Expected != expected {
+	if _, err := (Codexes{Settings: s}).Check(t.Context(), settings.CodexChoice{Path: "/x/codex", Expected: expected}); err != nil || p.asked.Expected != expected {
 		t.Fatal("the offered file was not named", err)
 	}
 }
@@ -171,7 +173,7 @@ func TestACheckEndsWithItsCaller(t *testing.T) {
 		ctx, leave := context.WithCancel(t.Context())
 		over := make(chan error)
 		go func() {
-			checked, err := Codexes{Settings: s}.Check(ctx, capability.CodexChoice{Path: "/x/codex"})
+			checked, err := Codexes{Settings: s}.Check(ctx, settings.CodexChoice{Path: "/x/codex"})
 			if checked.Apply != nil || checked.Report != nil {
 				err = errPort
 			}
@@ -219,7 +221,7 @@ func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
 				}
 				continue
 			}
-			if got := applies(t, late); got.Status != capability.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved {
+			if got := applies(t, late); got.Status != connector.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved {
 				t.Error(name, got.Status, got.Code)
 			}
 		}
@@ -235,7 +237,7 @@ func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
 		late := pick(t, s, path)
 		outcome(t, change(t, s, ChangeCommand{Rule: settings.ClearHost, Host: true}), Done, "")
 		s.lose()
-		if got, err := late.Apply(ByOwner(t.Context())); err != nil || got.Status == capability.RecordDone {
+		if got, err := late.Apply(ByOwner(t.Context())); err != nil || got.Status == connector.RecordDone {
 			t.Fatal(name, got.Status, err)
 		}
 		next, _ := started(t, w)
@@ -292,7 +294,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 		if checked.Unchanged != nil && checked.Unchanged(t.Context()) {
 			t.Error(name, "says nothing")
 		}
-		if got := applies(t, checked); got.Status != capability.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved || provenOf(t, s) != controls {
+		if got := applies(t, checked); got.Status != connector.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved || provenOf(t, s) != controls {
 			t.Error(name, got.Status, got.Code)
 		}
 	}
@@ -363,8 +365,8 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 		}
 		before := s.held
 		got := applies(t, checked)
-		if row.done && (got.Status != capability.RecordDone || got.Document.Text("nativeHosts.codex.executablePath") != row.path) ||
-			!row.done && (got.Status != capability.RecordRefused || got.Code != string(settings.CodexIncompatible) || s.held != before) {
+		if row.done && (got.Status != connector.RecordDone || got.Document.Text("nativeHosts.codex.executablePath") != row.path) ||
+			!row.done && (got.Status != connector.RecordRefused || got.Code != string(settings.CodexIncompatible) || s.held != before) {
 			t.Error(name, got.Status, got.Code)
 		}
 	}
@@ -373,7 +375,7 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 	hidden.held = hidden.held.With("nativeHosts.codex.taskSource", nil)
 	hidden.mark()
 	less.answer = lacking("/y/codex", otherDigest)
-	if got := applies(t, pick(t, hidden, "/y/codex")); got.Status != capability.RecordRefused || got.Code != string(settings.CodexIncompatible) {
+	if got := applies(t, pick(t, hidden, "/y/codex")); got.Status != connector.RecordRefused || got.Code != string(settings.CodexIncompatible) {
 		t.Error("the file was not asked", got.Status, got.Code)
 	}
 	// What was gone as it was looked at is no other file.
@@ -386,7 +388,7 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	change(t, s, ChangeCommand{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Host: true})
-	if got := applies(t, checked); got.Status != capability.RecordRefused {
+	if got := applies(t, checked); got.Status != connector.RecordRefused {
 		t.Error("over another proven one", got.Status)
 	}
 }
@@ -482,7 +484,7 @@ func TestTheControlsOfAPickCountOnlyWithItsRecord(t *testing.T) {
 	s.measured.held = before
 	p.answer = handing("/x/codex", chosenDigest)
 	w.save = errPort
-	if got := applies(t, pick(t, s, "/x/codex")); got.Status == capability.RecordDone || provenOf(t, s) != before {
+	if got := applies(t, pick(t, s, "/x/codex")); got.Status == connector.RecordDone || provenOf(t, s) != before {
 		t.Fatal(got.Status, provenOf(t, s))
 	}
 }
@@ -512,7 +514,7 @@ func TestALostChoiceHoldsTheRouteUnlessItWasSaved(t *testing.T) {
 			continue
 		}
 		chosen := pick(t, next, "/y/codex")
-		if recorded, err := chosen.Apply(ByOwner(t.Context())); err != nil || recorded.Status != capability.RecordDone {
+		if recorded, err := chosen.Apply(ByOwner(t.Context())); err != nil || recorded.Status != connector.RecordDone {
 			t.Fatal(recorded, err)
 		}
 		if shown, err = next.Snapshot(t.Context(), SnapshotQuery{}); err != nil || shown.Withheld {

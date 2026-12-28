@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // Selection is one model selection.
@@ -48,9 +49,9 @@ func (c *Contract) Resolve(ctx context.Context, request ResolveRequest) (*Resolv
 	if c == nil || c.owner == nil || request.Select == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Resolve(ctx, app.ResolveCommand{OperationID: request.OperationID, Receipt: peer.IntentReceipt(request.Receipt), Digest: request.Digest,
+	out, err := c.owner.Resolve(ctx, app.ResolveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt), Digest: request.Digest,
 		Catalogue: func() (peer.IntentCatalogue, error) { return catalogue(request.Select), nil },
-		Valid:     func(peer.IntentCapture) bool { return true }})
+		Valid:     func(intent.Capture) bool { return true }})
 	if err != nil {
 		return nil, classified(err)
 	}
@@ -60,7 +61,7 @@ func (c *Contract) Resolve(ctx context.Context, request ResolveRequest) (*Resolv
 // catalogue is the caller's resolver in the service's terms.
 type catalogue func(string) (*Capture, error)
 
-func (c catalogue) Resolve(_ peer.IntentRequest, account string) (*peer.IntentCapture, error) {
+func (c catalogue) Resolve(_ intent.Request, account string) (*intent.Capture, error) {
 	out, err := c(account)
 	if err != nil {
 		return nil, err
@@ -69,14 +70,14 @@ func (c catalogue) Resolve(_ peer.IntentRequest, account string) (*peer.IntentCa
 	return &capture, nil
 }
 
-func captured(c Capture) peer.IntentCapture {
+func captured(c Capture) intent.Capture {
 	r := c.Resolution
-	return peer.IntentCapture{Selection: peer.IntentSelection(c.Selection), Required: peer.IntentControls(c.Required),
-		Resolution: peer.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
-			Resolved: peer.IntentSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
+	return intent.Capture{Selection: intent.Selection(c.Selection), Required: intent.Controls(c.Required),
+		Resolution: intent.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
+			Resolved: intent.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
 }
 
-func published(c peer.IntentCapture) Capture {
+func published(c intent.Capture) Capture {
 	r := c.Resolution
 	return Capture{Selection: Selection(c.Selection), Required: Controls(c.Required),
 		Resolution: Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,

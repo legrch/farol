@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -17,12 +19,12 @@ type owner struct {
 	mutex    sync.Mutex
 	calls    []string
 	err      error
-	state    client.TunnelState
+	state    tunnel.State
 	ready    bool
-	polled   *client.TunnelPolling
-	health   *client.TunnelHealth
+	polled   *tunnel.Polling
+	health   *tunnel.Health
 	closing  []bool
-	selected []client.TunnelSelection
+	selected []tunnel.Selection
 }
 
 func (o *owner) call(name string) {
@@ -37,12 +39,12 @@ func (o *owner) said() []string {
 	return append([]string{}, o.calls...)
 }
 
-func (o *owner) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+func (o *owner) Probe(_ context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
 	o.call("probe")
 	o.selected = append(o.selected, selection)
-	return &client.TunnelProbed{Executable: client.TunnelExecutable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}, o.err
+	return &tunnel.Probed{Executable: tunnel.Executable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}, o.err
 }
-func (o *owner) Verify(context.Context, client.TunnelExecutable) error {
+func (o *owner) Verify(context.Context, tunnel.Executable) error {
 	o.call("verify")
 	return o.err
 }
@@ -58,16 +60,16 @@ func (o *owner) Start(context.Context, client.TunnelStart) (*client.TunnelStarte
 func (o *owner) Stop() error                { o.call("stop"); return o.err }
 func (o *owner) Left(context.Context) error { o.call("left"); return o.err }
 func (o *owner) Shutdown() error            { o.call("shutdown"); return o.err }
-func (o *owner) State() client.TunnelState  { return o.state }
+func (o *owner) State() tunnel.State        { return o.state }
 func (o *owner) Ready(context.Context) bool {
 	o.call("ready")
 	return o.ready
 }
-func (o *owner) Health(context.Context) *client.TunnelHealth {
+func (o *owner) Health(context.Context) *tunnel.Health {
 	o.call("health")
 	return o.health
 }
-func (o *owner) Polling(context.Context) *client.TunnelPolling {
+func (o *owner) Polling(context.Context) *tunnel.Polling {
 	o.call("polling")
 	return o.polled
 }
@@ -107,14 +109,14 @@ type served struct {
 	t      *testing.T
 	owner  *owner
 	judge  *judge
-	report func(client.TunnelReport)
+	report func(tunnel.Report)
 	builds int
 }
 
 func serve(t *testing.T) *served {
 	t.Helper()
 	s := &served{t: t, owner: &owner{}, judge: &judge{}}
-	s.Service = New(func(got Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+	s.Service = New(func(got Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		if got != host {
 			return nil, errors.New("another host")
 		}

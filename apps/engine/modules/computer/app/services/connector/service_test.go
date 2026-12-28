@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
@@ -33,7 +34,7 @@ func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type guard struct {
 	gate    sync.Mutex
-	host    repo.ConnectorHost
+	host    connectordomain.Host
 	current bool
 	err     error
 	check   func()
@@ -41,7 +42,7 @@ type guard struct {
 
 // WithConnectorCurrent, like the real guard, reads a done request as not
 // current once it holds its gate.
-func (g *guard) WithConnectorCurrent(c context.Context, host repo.ConnectorHost, cb func(bool) error) error {
+func (g *guard) WithConnectorCurrent(c context.Context, host connectordomain.Host, cb func(bool) error) error {
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	if g.check != nil {
@@ -173,7 +174,7 @@ func newFixture(t *testing.T) fixture {
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: c.Now().Add(time.Hour)}
-	l := repo.ConnectorLaunch{Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
+	l := repo.ConnectorLaunch{Host: connectordomain.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "root-session", TaskID: "root-work-scope", TaskEpoch: 11}, AuthorityID: "root-authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
 			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess, Paths: []string{"README.md"}}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Network: a.Network, Commands: a.Commands, ExpiresAt: c.Now().Add(time.Second)}},
 		Participant: authority.ParticipantAdmission{ParticipantID: "root-participant", Role: authority.Main, MutationOwnership: authority.TaskOwnership}, TurnCorrelation: "root-correlation", Approval: a}
@@ -208,7 +209,7 @@ type rootFixture struct {
 	journal repo.ConnectorJournal
 	clock   port.Clock
 	issuer  *execution.Service
-	binding peer.TaskBinding
+	binding authority.Binding
 }
 
 func (r *rootFixture) compose(t *testing.T) {
@@ -269,7 +270,7 @@ func observe(l *execution.Lease) error {
 func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	f := newFixture(t)
 	calls := 0
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *peer.TaskBinding) error {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error {
 		calls++
 		if b != nil {
 			t.Fatal("pending positive")
@@ -286,7 +287,7 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
 	<-entered
 	refused(t, connector.Borrow(f.owner).Publish(ctx))
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *peer.TaskBinding) error {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error {
 		if b != nil {
 			t.Fatal("publishing positive")
 		}
@@ -315,7 +316,7 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	if b.SessionID != "root-session" || b.TaskID != "root-work-scope" || b.TaskEpoch != 11 || b.TurnID != "root-correlation" {
 		t.Fatal("root correlation changed", b)
 	}
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *peer.TaskBinding) error { b.TurnID = "provider-turn"; return nil }); err != nil {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *authority.Binding) error { b.TurnID = "provider-turn"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if lease(t, s).Binding() != b {
@@ -715,9 +716,9 @@ func TestMissingGuardAndCancelledPublicationFailClosed(t *testing.T) {
 	}
 }
 
-type guardFunc func(context.Context, repo.ConnectorHost, func(bool) error) error
+type guardFunc func(context.Context, connectordomain.Host, func(bool) error) error
 
-func (f guardFunc) WithConnectorCurrent(c context.Context, h repo.ConnectorHost, cb func(bool) error) error {
+func (f guardFunc) WithConnectorCurrent(c context.Context, h connectordomain.Host, cb func(bool) error) error {
 	return f(c, h, cb)
 }
 
@@ -726,7 +727,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 		t.Run(kind, func(t *testing.T) {
 			f := newFixture(t)
 			var broken atomic.Bool
-			g := guardFunc(func(_ context.Context, _ repo.ConnectorHost, cb func(bool) error) error {
+			g := guardFunc(func(_ context.Context, _ connectordomain.Host, cb func(bool) error) error {
 				if !broken.Load() {
 					return cb(true)
 				}
@@ -754,7 +755,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 			}
 			broken.Store(true)
 			calls := 0
-			refused(t, connector.Borrow(s).WithCurrent(ctx, func(*peer.TaskBinding) error { calls++; return nil }))
+			refused(t, connector.Borrow(s).WithCurrent(ctx, func(*authority.Binding) error { calls++; return nil }))
 			if calls > 1 {
 				t.Fatal("consumer inspected twice")
 			}
@@ -794,7 +795,7 @@ func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	sentinel := errors.New("consumer result")
-	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(*peer.TaskBinding) error { return sentinel }); !errors.Is(err, sentinel) {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(*authority.Binding) error { return sentinel }); !errors.Is(err, sentinel) {
 		t.Fatal("consumer error lost", err)
 	}
 	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
@@ -911,7 +912,7 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 		t.Fatal(err)
 	}
 	calls := 0
-	if err := connector.Borrow(owner).WithCurrent(ctx, func(b *peer.TaskBinding) error {
+	if err := connector.Borrow(owner).WithCurrent(ctx, func(b *authority.Binding) error {
 		calls++
 		if b == nil || !gate.held.Load() {
 			t.Fatal("inspection outside injected gate")
@@ -1054,7 +1055,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	defer cancel()
 	f.guard.check = cancel
 	inspected := false
-	err := connector.Borrow(f.owner).WithCurrent(c, func(*peer.TaskBinding) error { inspected = true; return nil })
+	err := connector.Borrow(f.owner).WithCurrent(c, func(*authority.Binding) error { inspected = true; return nil })
 	var failure *authority.Failure
 	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || failure.Source != "native-workspace" || inspected {
 		t.Fatal("cancelled request", inspected, err)
@@ -1065,9 +1066,9 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	}
 	// Lost host authority stays terminal, whoever asks.
 	f.guard.change(func(g *guard) { g.current = false })
-	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*authority.Binding) error { return nil }))
 	f.guard.change(func(g *guard) { g.current = true })
-	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*authority.Binding) error { return nil }))
 }
 
 // A cancellation never hides a host lost in the same check.
@@ -1079,7 +1080,7 @@ func TestCancellationDoesNotHideALostHost(t *testing.T) {
 	c, cancel := context.WithCancel(ctx)
 	defer cancel()
 	f.guard.check = func() { cancel(); f.guard.current = false }
-	refused(t, connector.Borrow(f.owner).WithCurrent(c, func(*peer.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(c, func(*authority.Binding) error { t.Fatal("inspected"); return nil }))
 	f.guard.check = nil
 	f.guard.change(func(g *guard) { g.current = true })
 	if binding, err := connector.Borrow(f.owner).Reconnect(ctx); err == nil || binding != nil {
@@ -1123,7 +1124,7 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 	inspect := func(wantBound bool) {
 		t.Helper()
 		calls := 0
-		if out, err := s.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(b *peer.TaskBinding) error {
+		if out, err := s.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(b *authority.Binding) error {
 			calls++
 			if gate.TryLock() || f.guard.gate.TryLock() {
 				t.Fatal("inspected outside a gate")
@@ -1155,7 +1156,7 @@ func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 	out, err := f.owner.WithCurrent(ctx, connector.WithCurrentCommand{})
 	refused(t, err)
 	var missing *connector.Service
-	absent, err := missing.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(*peer.TaskBinding) error { t.Fatal("inspected"); return nil }})
+	absent, err := missing.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(*authority.Binding) error { t.Fatal("inspected"); return nil }})
 	refused(t, err)
 	if out != nil || absent != nil {
 		t.Fatal("result beside refusal", out, absent)

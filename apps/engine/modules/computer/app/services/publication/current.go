@@ -3,7 +3,7 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // SnapshotQuery reads the root state under the root state gate.
@@ -95,7 +95,7 @@ type IdentityQuery struct{}
 // IdentityResult is the root's profile, backend generation, owner and
 // computer.
 type IdentityResult struct {
-	Identity repo.PublicationIdentity
+	Identity authority.PublicationIdentity
 }
 
 // Identity reads the identity this root was built for, from the root each time.

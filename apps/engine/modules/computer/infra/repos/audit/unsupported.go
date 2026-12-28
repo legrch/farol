@@ -23,8 +23,8 @@ func New(string, audit.Limits, func() time.Time) *Repository { return &Repositor
 
 func (*Repository) Append([]audit.Entry) error { return errUnsupported }
 func (*Repository) Prune() error               { return errUnsupported }
-func (*Repository) Read([]audit.Label, ...string) repo.AuditRead {
-	return repo.AuditRead{Incomplete: true}
+func (*Repository) Read([]audit.Label, ...string) audit.Read {
+	return audit.Read{Incomplete: true}
 }
 func (*Repository) Mark(...string) (string, bool)             { return "", false }
 func (*Repository) Labels() []audit.Label                     { return nil }

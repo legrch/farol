@@ -11,8 +11,8 @@ package task
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -27,7 +27,7 @@ type Mapping struct {
 	// Record is an operation as the ledger's file holds it.
 	Record func(operation.Record) *chatv1.OperationRecord
 	// Saved is what is known of the conversation.
-	Saved func(client.Known) *chatv1.Saved
+	Saved func(domainconversation.Known) *chatv1.Saved
 }
 
 // Server holds the one owner of the prepared task.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
 
@@ -23,7 +24,7 @@ type metadataRow struct {
 	Name            string
 	HistoryApproved bool
 	Entries         []metadataEntry
-	Metadata        *store.GitMetadata
+	Metadata        *authority.GitMetadata
 }
 
 // What this owner calls each case the TypeScript one answers with null: "" is
@@ -150,7 +151,7 @@ func stillOpens(base string, entries []metadataEntry) (string, bool) {
 
 func searching() *metadataSearch { return &metadataSearch{uid: uint32(os.Getuid())} }
 
-func refused(t *testing.T, got *store.GitMetadata, err error, code string) {
+func refused(t *testing.T, got *authority.GitMetadata, err error, code string) {
 	t.Helper()
 	if got != nil {
 		t.Fatalf("a refusal published %+v", *got)
@@ -172,7 +173,7 @@ func TestGitMetadataGoldenRows(t *testing.T) {
 			}
 			got, err := GitMetadata(context.Background(), root, c.HistoryApproved)
 			if c.Metadata != nil {
-				want := store.GitMetadata{
+				want := authority.GitMetadata{
 					GitDirectory:    strings.Replace(c.Metadata.GitDirectory, "{base}", base, 1),
 					CommonDirectory: strings.Replace(c.Metadata.CommonDirectory, "{base}", base, 1),
 				}
@@ -480,7 +481,7 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 // The inspection asks whichever producer the Computer composes.
 func TestProducersDiscoverGitAlike(t *testing.T) {
 	base, measured := row(t, "primary checkout with history approval")
-	want := store.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
+	want := authority.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
 	for name, folders := range map[string]store.Folders{"one policy": &Workspace{}, "both policies": &Policies{}} {
 		got, err := folders.GitMetadata(context.Background(), measured, true)
 		if err != nil || got == nil || *got != want {

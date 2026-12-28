@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
@@ -21,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -789,7 +789,7 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorrp
 }
 
 // connectorShellRequest is the shell input the composed tests select with.
-type connectorShellRequest = computerclient.ShellInput
+type connectorShellRequest = process.ShellInput
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*connectorProcessNativeDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }

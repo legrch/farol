@@ -60,11 +60,11 @@ func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
 func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 	vanished := fine()
 	vanished.Vanished = 1
-	kept := func(status Status, code string) capability.LaunchWithdrawal {
-		return capability.LaunchWithdrawal{Status: status, Code: code, Vanished: 1}
+	kept := func(status Status, code string) connector.LaunchWithdrawal {
+		return connector.LaunchWithdrawal{Status: status, Code: code, Vanished: 1}
 	}
 	for name, row := range map[string]struct {
-		found            capability.LaunchWithdrawal
+		found            connector.LaunchWithdrawal
 		mayStart, starts bool
 	}{
 		"all there":                 {fine(), true, true},
@@ -210,7 +210,7 @@ func TestAStartAfterARetriedCheckIsStillTheLaunchs(t *testing.T) {
 
 func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {
 	ctx := context.Background()
-	w := &world{state: capability.ConnectionState{Running: true}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, run: "started"}
+	w := &world{state: connector.Process{Running: true}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, run: "started"}
 	s := serve(t, w)
 	first, err := s.Stop(ctx, StopCommand{By: Update})
 	if err != nil || first.Drain == "" {
@@ -231,7 +231,7 @@ func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {
 // arrived the drain is kept for the next ask.
 func TestADrainIsNotSpentOverAClosedDesktop(t *testing.T) {
 	ctx := context.Background()
-	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, state: capability.ConnectionState{Running: true}, run: "started"}
+	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, state: connector.Process{Running: true}, run: "started"}
 	s := serve(t, w)
 	stopped, err := s.Stop(ctx, StopCommand{By: Update})
 	if err != nil || stopped.Drain == "" {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -36,13 +35,13 @@ func RouteFailure(err error) error {
 func (r Route) Over(native store.Workspace) Route { return RouteOf(r.route.Over(native)) }
 
 // Contract selects the workspace contract of one ordinary operation.
-func (r Route) Contract(ctx context.Context, expected peerport.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+func (r Route) Contract(ctx context.Context, expected authority.Binding, kind authority.Capability) (*workspacect.Contract, error) {
 	lease, err := r.route.Select(ctx, expected, kind)
 	return r.leased(lease, err)
 }
 
 // Catalogue selects the workspace contract of one catalogue operation.
-func (r Route) Catalogue(ctx context.Context, expected peerport.TaskBinding) (*workspacect.Contract, error) {
+func (r Route) Catalogue(ctx context.Context, expected authority.Binding) (*workspacect.Contract, error) {
 	lease, err := r.route.SelectCatalogue(ctx, expected)
 	return r.leased(lease, err)
 }
@@ -74,8 +73,8 @@ func ReadOver(selected func() (*execution.Route, error)) func(context.Context, w
 	}
 }
 
-func operationBinding(owner, session, task string, epoch uint64, participant, turn string) peerport.TaskBinding {
-	return peerport.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
+func operationBinding(owner, session, task string, epoch uint64, participant, turn string) authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
 }
 
 // readContract takes the lease of one read.

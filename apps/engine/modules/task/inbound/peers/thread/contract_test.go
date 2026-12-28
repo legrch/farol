@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 )
@@ -43,7 +43,7 @@ func TestClassifyNamesThePublicCode(t *testing.T) {
 }
 
 type observedSource struct {
-	thread *client.SelectedThread
+	thread *codex.SelectedThread
 	err    error
 }
 
@@ -54,7 +54,7 @@ func (s observedSource) Select(context.Context, store.SelectedScratch) (capabili
 	return capability.SelectedSelection{Reader: s}, nil
 }
 func (observedSource) Close(context.Context) error { return nil }
-func (s observedSource) ReadSelected(context.Context, bool) (*client.SelectedThread, error) {
+func (s observedSource) ReadSelected(context.Context, bool) (*codex.SelectedThread, error) {
 	return s.thread, s.err
 }
 
@@ -73,7 +73,7 @@ func published(t *testing.T, source observedSource) *Contract {
 }
 
 func TestContractPublishesEveryObservedValue(t *testing.T) {
-	thread := &client.SelectedThread{
+	thread := &codex.SelectedThread{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
 			Project:    task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
 			Writer:     task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},

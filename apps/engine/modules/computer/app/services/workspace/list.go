@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 type ListQuery struct {
@@ -23,7 +24,7 @@ type ListResult struct {
 	CallID, WorkspaceID, RelativePath string
 	Entries                           []string
 	Truncated                         bool
-	Unshown                           store.Unshown
+	Unshown                           folder.Unshown
 }
 
 func (s *Service) List(ctx context.Context, request ListQuery) (*ListResult, error) {

@@ -7,10 +7,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Owner names the settings owner, profile and computer whose records a
@@ -39,7 +39,7 @@ type CleanupScratchCommand struct {
 }
 
 // CleanupScratchResult is the engine's response, nil when none is reported.
-type CleanupScratchResult struct{ Response *client.SelfTestRemoval }
+type CleanupScratchResult struct{ Response *selftest.Removal }
 
 // CleanupScratch is the sole cleanup of a run. The run owns the exclusion
 // gate before creation and until cleanup has a durable completed terminal.
@@ -64,7 +64,7 @@ func (v *Service) CleanupScratch(ctx context.Context, cmd CleanupScratchCommand)
 	if err != nil {
 		return nil, cmd.Unavailable()
 	}
-	var out *client.SelfTestRemoval
+	var out *selftest.Removal
 	defer func() {
 		cleanup.Finish(removed(out, err))
 	}()
@@ -74,11 +74,11 @@ func (v *Service) CleanupScratch(ctx context.Context, cmd CleanupScratchCommand)
 
 // removed reports a cleanup whose completed terminal is stored. A response beside
 // an error proves nothing.
-func removed(out *client.SelfTestRemoval, err error) bool {
+func removed(out *selftest.Removal, err error) bool {
 	return err == nil && out != nil && out.Phase == string(mutation.Completed) && out.Publication == "durable"
 }
 
-func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanup *BeginCleanupResult, generation uint64) (*client.SelfTestRemoval, error) {
+func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanup *BeginCleanupResult, generation uint64) (*selftest.Removal, error) {
 	run, bounded := cmd.Run, cleanup.Context()
 	if err := cleanup.Directory.Check(cleanup.Identity); err != nil {
 		return nil, err

@@ -3,13 +3,14 @@ package tunnel
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 )
 
 func TestAProbeNamesItsHostAndWhatThePickCameFrom(t *testing.T) {
 	at := service.Host{Root: "/root", Home: "/home", Temp: "/temp"}
-	for body, want := range map[string]*client.TunnelExecutable{
+	for body, want := range map[string]*tunnel.Executable{
 		"": nil, `,"expectedPath":"/client","expectedSha256":"digest"`: {Path: "/client", SHA256: "digest"},
 		`,"expectedPath":"/client"`: {Path: "/client"}, `,"expectedSha256":"digest"`: {SHA256: "digest"},
 	} {

@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -105,25 +104,25 @@ func (p *starting) ValidOpened(connector.Opened) bool        { return true }
 func (p *starting) EncodeLaunch(connector.Opened, string, string) ([]byte, error) {
 	return []byte("launch"), nil
 }
-func (p *starting) Guard(repo.ConnectorHost, connector.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
+func (p *starting) Guard(connector.Host, connector.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
 	return struct{}{}, p
 }
 func (p *starting) Owner(struct{}, repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	return p, p.ownerErr
 }
-func (p *starting) Route(struct{}, *Slot[struct{}], capability.ConnectorExecutionCeiling) (*connector.CodexRead, error) {
+func (p *starting) Route(struct{}, *Slot[struct{}], connector.ExecutionCeiling) (*connector.CodexRead, error) {
 	return nil, nil
 }
 func (p *starting) Start(_ context.Context, _ struct{}, binding connector.Binding) (client.ConnectorTransport, error) {
 	return &startingTransport{p: p, binding: binding}, nil
 }
-func (p *starting) AttachRenewal(struct{})                               {}
-func (p *starting) Renew(context.Context, struct{}) error                { return nil }
-func (p *starting) Publish(context.Context) error                        { p.did("publish"); return p.publishErr }
-func (p *starting) Resume(context.Context) error                         { p.did("publish"); return p.publishErr }
-func (p *starting) Reconnect(context.Context) (*peer.TaskBinding, error) { return nil, nil }
-func (p *starting) ExecutionCeiling(context.Context) (*capability.ConnectorExecutionCeiling, error) {
-	return &capability.ConnectorExecutionCeiling{}, nil
+func (p *starting) AttachRenewal(struct{})                                {}
+func (p *starting) Renew(context.Context, struct{}) error                 { return nil }
+func (p *starting) Publish(context.Context) error                         { p.did("publish"); return p.publishErr }
+func (p *starting) Resume(context.Context) error                          { p.did("publish"); return p.publishErr }
+func (p *starting) Reconnect(context.Context) (*authority.Binding, error) { return nil, nil }
+func (p *starting) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
+	return &connector.ExecutionCeiling{}, nil
 }
 func (p *starting) Withdraw(ctx context.Context) error                 { return ctx.Err() }
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
@@ -312,7 +311,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 		t.Fatal(closure, err)
 	}
 	closure.OperationID, closure.Digest = "", ""
-	if closure != (capability.SessionClosure{Closed: true, Binding: want, Recovery: "settled"}) {
+	if closure != (connector.Closure{Closed: true, Binding: want, Recovery: "settled"}) {
 		t.Fatal(closure)
 	}
 	// The order's proof that the client is gone reaches the endpoint.
@@ -323,7 +322,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 		t.Fatal("the closed session is still named")
 	}
 	// Nothing open is no error, and nothing is asked.
-	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (capability.SessionClosure{}) || p.count("session closed") != 1 {
+	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (connector.Closure{}) || p.count("session closed") != 1 {
 		t.Fatal(again, err, p.log)
 	}
 	// A recovery names exactly the last closure, once.
@@ -803,7 +802,7 @@ func holding(t *testing.T) (*Starts, *heldSessions) {
 }
 
 type closing struct {
-	closure capability.SessionClosure
+	closure connector.Closure
 	err     error
 }
 
@@ -980,7 +979,7 @@ func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 		}
 		reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
 		sum := sha256.Sum256([]byte(reply))
-		if want := (capability.SessionClosure{Closed: true, Binding: binding, Recovery: "settled", OperationID: "close-x",
+		if want := (connector.Closure{Closed: true, Binding: binding, Recovery: "settled", OperationID: "close-x",
 			Digest: hex.EncodeToString(sum[:])}); closure != want || digest != want.Digest {
 			t.Fatal(name, closure, digest)
 		}
@@ -1021,7 +1020,7 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		closure, err := s.Close(ctx, capability.CloseOrder{OriginalStopParent: tc.parent})
-		if closure != (capability.SessionClosure{}) || !errors.Is(err, tc.err) || len(sessions.got) != tc.asked {
+		if closure != (connector.Closure{}) || !errors.Is(err, tc.err) || len(sessions.got) != tc.asked {
 			t.Fatal(name, closure, err, len(sessions.got))
 		}
 		if _, open := s.Binding(); !open || !s.blocked {

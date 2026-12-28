@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 var _ repo.SelfTestRepository = (*Repository)(nil)
@@ -73,7 +74,7 @@ func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestSt
 		if marker == nil || marker.Phase() != domain.SelfTestMarkerSelected {
 			return out, failure("COMPUTER_SELFTEST_MARKER_REQUIRED")
 		}
-		markers := make([]repo.SelfTestMarkerHistoryEntry, 0)
+		markers := make([]selftest.MarkerHistoryEntry, 0)
 		var stats selfTestInventoryStats
 		history, err := r.listSelfTestInventoryLocked(ctx, binding.Identity.OwnerID, binding.Identity.ProfileID, binding.Identity.ComputerID, &markers, &stats)
 		if err != nil {

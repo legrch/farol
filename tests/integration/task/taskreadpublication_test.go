@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -23,7 +23,7 @@ import (
 
 // currentCodexPublication reads both projections of the root's publication in
 // one visit, as Task's peer does.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
+func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
 	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
 }
 
@@ -33,7 +33,7 @@ func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID,
 }
 
 // publishedPair joins a source and its read pair as publication does.
-func publishedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+func publishedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) (*publication.Publication, *publication.Read, error) {
 	return derivedPair(p, source, read, p.approval.Clone())
 }
 
@@ -86,7 +86,7 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	selected := sourcect.ReadReference{ThreadID: "019a106c-42a2-7a82-9540-58482fa9618b", TurnID: "Turn_09-Az"}
 	want := controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID}
 	_, parsed, err := publishedPair(p, &p.metadata, &selected)
-	if err != nil || parsed == nil || *parsed != (peer.TaskPublicationRead{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
+	if err != nil || parsed == nil || *parsed != (publication.Read{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
 		t.Fatal("parser did not value-copy exact metadata", parsed, err)
 	}
 	parsed.TurnID = "changed-parser-copy"

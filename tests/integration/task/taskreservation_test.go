@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -79,7 +78,7 @@ func taskReservationSetup(t *testing.T) (*taskClaudeFixture, *taskReservationTes
 func taskReservationOriginal(in task.NativeReservation) processsvc.Intent {
 	b, s := in.Admission, in.Seal
 	return processsvc.Intent{OperationID: in.OperationID,
-		Binding:  computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
+		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 		Seal:     processsvc.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: authority.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 		Deadline: time.Unix(0, in.DeadlineUnixNano)}
 }
@@ -260,7 +259,7 @@ func (r *taskReservationScript) ReserveNative(_ context.Context, in task.NativeR
 // service as one bare refusal that carries no Task cause and no receipt.
 func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
 	original := processsvc.Intent{OperationID: "operation",
-		Binding:  computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
+		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}},
 		Deadline: time.Now().Add(time.Hour)}
 	for status, want := range map[repo.ReservationStatus]processsvc.ReservationStatus{repo.Reserved: processsvc.Reserved, repo.Existing: processsvc.Existing} {

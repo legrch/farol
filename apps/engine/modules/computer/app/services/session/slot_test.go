@@ -3,11 +3,10 @@ package session
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func hostOf(runtime string) repo.ConnectorHost { return repo.ConnectorHost{RuntimeID: runtime} }
+func hostOf(runtime string) connector.Host { return connector.Host{RuntimeID: runtime} }
 
 // The accessors return copies: changing a returned value never changes the
 // slot.

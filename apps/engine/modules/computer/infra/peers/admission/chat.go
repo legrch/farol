@@ -28,16 +28,16 @@ func NewChat(current *chatct.Current) (*Chat, error) {
 	return &Chat{current: current}, nil
 }
 
-func (c *Chat) WithCurrent(ctx context.Context, inspect func(*peerport.TaskBinding) error) error {
+func (c *Chat) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if c == nil || c.current == nil {
 		return unavailable()
 	}
-	return inspectCurrent(ctx, inspect, func(project func(*peerport.TaskBinding) error) error {
+	return inspectCurrent(ctx, inspect, func(project func(*authority.Binding) error) error {
 		return c.current.WithCurrent(ctx, func(binding *chatct.TaskBinding) error {
 			if binding == nil {
 				return project(nil)
 			}
-			independent := peerport.TaskBinding{
+			independent := authority.Binding{
 				Identity: authority.Identity{OwnerID: binding.OwnerID,
 					SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch},
 				ParticipantID: binding.ParticipantID, TurnID: binding.TurnID,

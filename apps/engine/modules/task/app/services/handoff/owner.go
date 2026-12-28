@@ -12,8 +12,8 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -26,7 +26,7 @@ type Owner struct {
 // NewOwner needs of d the Origin, Journal, Lifetime and Clock. Grants are never
 // asked.
 func NewOwner(d Dependencies, ways capability.HandoffOwners) (*Owner, error) {
-	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Clock == nil || ways == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Clock == nil || ways == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Owner{d: d, ways: ways}, nil

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 type cataloguePolicyStub struct{ policy *client.TaskModelPolicy }
@@ -21,12 +22,12 @@ func (d cataloguePolicyStub) DecodeSelection([]byte) (client.TaskModelPolicyRequ
 }
 
 type catalogueDecoderStub struct {
-	catalogue client.TaskRuntimeCatalogue
+	catalogue codex.RuntimeCatalogue
 	order     []string
 	orderErr  error
 }
 
-func (d catalogueDecoderStub) DecodeCatalogue(raw []byte) (client.TaskRuntimeCatalogue, error) {
+func (d catalogueDecoderStub) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
@@ -45,7 +46,7 @@ func catalogueFixture() (*client.TaskModelPolicy, *catalogueDecoderStub) {
 	effort := "high"
 	policy := &client.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]client.TaskModelHarness{"codex": {DefaultModel: "alias", Models: map[string]client.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
 	observedEffort := "low"
-	decoder := &catalogueDecoderStub{catalogue: client.TaskRuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []client.TaskRuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
+	decoder := &catalogueDecoderStub{catalogue: codex.RuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []codex.RuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
 	return policy, decoder
 }
 func TestCatalogueDefensiveCopies(t *testing.T) {
@@ -110,7 +111,7 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 			t.Fatalf("harness %q: %v", harness, err)
 		}
 	}
-	invalid := []client.TaskRuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
+	invalid := []codex.RuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
 	for _, observed := range invalid {
 		decoder.catalogue = observed
 		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueInvalid {

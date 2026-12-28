@@ -11,7 +11,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
@@ -33,13 +32,13 @@ const (
 // It only reads, admits and retains nothing, and is unknown when in doubt. One
 // reply too large for the transport ends this client's connection, so it is asked
 // of a client opened for the read alone.
-func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (clientport.TurnEvidence, error) {
+func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (task.TurnEvidence, error) {
 	// A read that hangs must not use up its caller: it gets three quarters of
 	// what the close of this client leaves.
 	if deadline, ok := parent.Deadline(); ok {
 		share := (time.Until(deadline) - closeBudget) * 3 / 4
 		if share < evidenceLeast {
-			return clientport.TurnEvidence{}, task.ErrUnknown
+			return task.TurnEvidence{}, task.ErrUnknown
 		}
 		bounded, cancel := context.WithTimeout(parent, share)
 		defer cancel()
@@ -47,32 +46,32 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	}
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
-		return clientport.TurnEvidence{}, task.ErrIdentity
+		return task.TurnEvidence{}, task.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
 	if !c.message.valid(c.selection) {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.verify(ctx); err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, c.rpc, ref)
 	if err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	if lifecycle == task.Running {
-		return clientport.TurnEvidence{}, task.ErrState
+		return task.TurnEvidence{}, task.ErrState
 	}
 	// Paging stops while there is still time to check what was read, so that a
 	// long turn is told as truncated and not as unknown.
@@ -80,53 +79,53 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	reserve := time.Until(deadline) / 4
 	out, err := readEvidence(ctx, c.rpc, ref, b.Writer.Path, func() bool { return time.Until(deadline) < reserve })
 	if err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	// As in Observe: the pages are not atomic, so membership and account are
 	// checked again before anything is disclosed.
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.current(ctx, epoch); err != nil {
-		return clientport.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	out.Reference, out.Lifecycle = ref, lifecycle
 	return out, nil
 }
 
 // readEvidence follows the pages until the turn ends, the page bound or spent.
-func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string, spent func() bool) (clientport.TurnEvidence, error) {
+func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string, spent func() bool) (task.TurnEvidence, error) {
 	var cursor any
 	seen := map[string]bool{}
 	ids := map[string]bool{}
 	named := map[string]bool{}
-	out := clientport.TurnEvidence{}
+	out := task.TurnEvidence{}
 	missingExit, leftOut, more := false, false, true
 	for page := 0; more && page < evidencePageCount && (page == 0 || !spent()); page++ {
 		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
-			return clientport.TurnEvidence{}, err
+			return task.TurnEvidence{}, err
 		}
 		rows, ok := array(m, "data", evidencePageLimit)
 		if !ok {
-			return clientport.TurnEvidence{}, protocolError()
+			return task.TurnEvidence{}, protocolError()
 		}
 		for _, raw := range rows {
 			r, err := parse(raw)
 			if err != nil {
-				return clientport.TurnEvidence{}, err
+				return task.TurnEvidence{}, err
 			}
 			item, ok := object(r, "item")
 			id, haveID := str(item, "id")
 			kind, haveKind := str(item, "type")
 			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !providerID(id) || ids[id] || !haveKind {
-				return clientport.TurnEvidence{}, protocolError()
+				return task.TurnEvidence{}, protocolError()
 			}
 			ids[id] = true
 			switch kind {
 			case "commandExecution":
 				if _, known := itemEnded(item); !known {
-					return clientport.TurnEvidence{}, protocolError()
+					return task.TurnEvidence{}, protocolError()
 				}
 				command := commandExit(item)
 				missingExit = missingExit || !command.HasExitCode
@@ -137,7 +136,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			case "fileChange":
 				completed, known := itemEnded(item)
 				if !known {
-					return clientport.TurnEvidence{}, protocolError()
+					return task.TurnEvidence{}, protocolError()
 				}
 				out.FileChangeCount++
 				if equals(item, "status", "failed") {
@@ -148,7 +147,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 				}
 				paths, err := changedPaths(item)
 				if err != nil {
-					return clientport.TurnEvidence{}, err
+					return task.TurnEvidence{}, err
 				}
 				for _, path := range paths {
 					name, ok := projectName(root, path)
@@ -171,7 +170,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		}
 		n, done, ok := next(m)
 		if !ok || seen[n] {
-			return clientport.TurnEvidence{}, protocolError()
+			return task.TurnEvidence{}, protocolError()
 		}
 		if !done {
 			seen[n] = true
@@ -179,15 +178,15 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		}
 		more = !done
 	}
-	out.Gaps = []clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory}
+	out.Gaps = []task.EvidenceGap{task.GapChangedPaths, task.GapCommandLines, task.GapHistory}
 	if missingExit {
-		out.Gaps = append(out.Gaps, clientport.GapExitCodes)
+		out.Gaps = append(out.Gaps, task.GapExitCodes)
 	}
 	if out.OtherCount > 0 {
-		out.Gaps = append(out.Gaps, clientport.GapOtherItems)
+		out.Gaps = append(out.Gaps, task.GapOtherItems)
 	}
 	if more || leftOut || out.CommandCount > len(out.ReportedCommands) {
-		out.Gaps = append(out.Gaps, clientport.GapTruncated)
+		out.Gaps = append(out.Gaps, task.GapTruncated)
 	}
 	return out, nil
 }
@@ -206,9 +205,9 @@ func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
 }
 
 // commandExit reads a stored command as execution events read an announced one.
-func commandExit(item map[string]json.RawMessage) clientport.ReportedCommand {
+func commandExit(item map[string]json.RawMessage) task.ReportedCommand {
 	code, ok := providerevents.CommandExit(item)
-	return clientport.ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
+	return task.ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
 }
 
 // changedPaths reads the paths of one file change item: path and, for a move,

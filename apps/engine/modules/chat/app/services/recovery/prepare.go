@@ -9,19 +9,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // PrepareCommand selects one trusted preparation. Host publishes the captured
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PrepareCommand struct {
-	Input store.EmptyRecoveryInput
+	Input domainrecovery.EmptyRecoveryInput
 	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
 // PrepareResult is the durable acknowledgement of the new handoff.
 type PrepareResult struct {
-	Acknowledgement store.RecoveryAcknowledgement
+	Acknowledgement domainrecovery.Acknowledgement
 }
 
 // Prepare is trusted closed maintenance, never a runtime method. The
@@ -35,10 +36,10 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, handoff.Invalid
 	}
 	in := cmd.Input
-	var ack store.RecoveryAcknowledgement
+	var ack domainrecovery.Acknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
-	err := s.withClaims(ctx, in, func(v store.EmptyRecoveryInspection, held *claims) (resultErr error) {
+	err := s.withClaims(ctx, in, func(v domainrecovery.EmptyRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr }()
 		if held.preserved != nil {
 			return fmt.Errorf("empty recovery preservation: %w", handoff.Refused)
@@ -99,7 +100,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil {
 			return err
 		}
-		ack = store.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
+		ack = domainrecovery.Acknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
 		return nil
 	})
 	if err != nil {

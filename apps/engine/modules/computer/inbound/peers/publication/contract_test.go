@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/clock"
 )
@@ -24,12 +25,12 @@ type unused struct {
 
 func (unused) Status(context.Context) (repo.ApprovalStatus, error) { return repo.ApprovalStatus{}, nil }
 
-func root(t *testing.T, identity func() repo.PublicationIdentity) *app.Service {
+func root(t *testing.T, identity func() authority.PublicationIdentity) *app.Service {
 	t.Helper()
 	return rooted(t, &sync.Mutex{}, identity)
 }
 
-func rooted(t *testing.T, effects app.Gate, identity func() repo.PublicationIdentity) *app.Service {
+func rooted(t *testing.T, effects app.Gate, identity func() authority.PublicationIdentity) *app.Service {
 	t.Helper()
 	refused := errors.New("root unavailable")
 	service, err := app.New(app.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
@@ -47,7 +48,7 @@ func rooted(t *testing.T, effects app.Gate, identity func() repo.PublicationIden
 
 func published(t *testing.T) (*app.Service, *Contract) {
 	t.Helper()
-	service := root(t, func() repo.PublicationIdentity { return repo.PublicationIdentity{} })
+	service := root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	fixture := app.FixtureOf(service)
 	fixture.SetRevision(3)
 	fixture.SetActive(true)
@@ -79,8 +80,8 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 }
 
 func TestIdentityCarriesTheBackendContextAndOwner(t *testing.T) {
-	identity := repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
-	c := New(root(t, func() repo.PublicationIdentity { return identity }))
+	identity := authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	c := New(root(t, func() authority.PublicationIdentity { return identity }))
 	want := Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	if got, ok := c.Identity(context.Background()); !ok || got != want {
 		t.Fatal(got, ok)
@@ -209,7 +210,7 @@ func TestAnEndedContextReachesTheOwner(t *testing.T) {
 // the fence is the published one, and the bar alone says that nothing is current.
 func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	effects := &sync.Mutex{}
-	service := rooted(t, effects, func() repo.PublicationIdentity { return repo.PublicationIdentity{} })
+	service := rooted(t, effects, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	fixture := app.FixtureOf(service)
 	fixture.SetRevision(3)
 	fixture.SetKnown(&app.Known{Publication: connector.Publication{Fence: "3"}, Task: "carried"})

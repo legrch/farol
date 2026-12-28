@@ -13,19 +13,19 @@ import (
 
 type evidenceClient struct {
 	*fixtureClient
-	read func(task.Binding, task.Reference) (clientport.TurnEvidence, error)
+	read func(task.Binding, task.Reference) (task.TurnEvidence, error)
 }
 
-func (c *evidenceClient) Evidence(_ context.Context, b task.Binding, at task.Reference) (clientport.TurnEvidence, error) {
+func (c *evidenceClient) Evidence(_ context.Context, b task.Binding, at task.Reference) (task.TurnEvidence, error) {
 	return c.read(b, at)
 }
 
 func TestEvidenceIsReadOverAClientOfItsOwnAndClosed(t *testing.T) {
 	f := newHandoffFixture(t)
 	at := task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
-	want := clientport.TurnEvidence{Reference: at, CommandCount: 1}
+	want := task.TurnEvidence{Reference: at, CommandCount: 1}
 	f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) {
-		return &evidenceClient{fixtureClient: client.(*fixtureClient), read: func(b task.Binding, got task.Reference) (clientport.TurnEvidence, error) {
+		return &evidenceClient{fixtureClient: client.(*fixtureClient), read: func(b task.Binding, got task.Reference) (task.TurnEvidence, error) {
 			if b != fixtureBinding() || got != at || len(f.service.clients) != 1 {
 				t.Error("not the asked turn, or a read Close does not know of", b, got, len(f.service.clients))
 			}
@@ -65,12 +65,12 @@ func TestOneEvidenceReadAtATime(t *testing.T) {
 	reading, release := make(chan struct{}), make(chan struct{})
 	var reads atomic.Int32
 	f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) {
-		return &evidenceClient{fixtureClient: client.(*fixtureClient), read: func(task.Binding, task.Reference) (clientport.TurnEvidence, error) {
+		return &evidenceClient{fixtureClient: client.(*fixtureClient), read: func(task.Binding, task.Reference) (task.TurnEvidence, error) {
 			if reads.Add(1) == 1 {
 				close(reading)
 				<-release
 			}
-			return clientport.TurnEvidence{}, nil
+			return task.TurnEvidence{}, nil
 		}}, nil
 	}
 	done := make(chan error, 1)
@@ -98,8 +98,8 @@ func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 	f.open = func(client clientport.ProfileClient) (clientport.ProfileClient, error) {
 		opened := client.(*fixtureClient)
 		opened.err = task.ErrUnknown
-		return &evidenceClient{fixtureClient: opened, read: func(task.Binding, task.Reference) (clientport.TurnEvidence, error) {
-			return clientport.TurnEvidence{CommandCount: 1}, nil
+		return &evidenceClient{fixtureClient: opened, read: func(task.Binding, task.Reference) (task.TurnEvidence, error) {
+			return task.TurnEvidence{CommandCount: 1}, nil
 		}}, nil
 	}
 	if got, err := f.handoff.Evidence(context.Background(), f.scope("task"), at); err != nil || got.CommandCount != 1 {

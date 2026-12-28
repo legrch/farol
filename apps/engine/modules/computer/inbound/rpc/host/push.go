@@ -3,7 +3,8 @@ package host
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,7 +23,7 @@ func (s *Server) Push(ctx context.Context, in *computerv1.DesktopFactsRequest) (
 		snapshot.Resources = &app.Resources{Executable: told.GetExecutable(), Directory: told.GetDirectory(), Pinned: told.GetPinned(),
 			Digest: told.GetDigest(), Home: told.GetHome(), Temp: told.GetTemp(), Runtime: told.GetRuntime()}
 		if carried := told.GetClient(); carried != nil {
-			snapshot.Resources.Client = &client.TunnelExecutable{Path: carried.GetPath(), SHA256: carried.GetSha256()}
+			snapshot.Resources.Client = &tunnel.Executable{Path: carried.GetPath(), SHA256: carried.GetSha256()}
 		}
 	}
 	pushed, err := s.owner.Push(ctx, app.PushCommand{Counter: in.GetCounter(), Snapshot: snapshot})

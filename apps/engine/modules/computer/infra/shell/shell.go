@@ -131,7 +131,7 @@ func bash(support nativeprocess.RootScopedPlatformSupport) (nativeprocess.Execut
 // snapshot callbacks and within its original deadline. It neither reserves
 // nor dispatches; the connector process owner does both. Select is a
 // capability.ShellSelection.
-func (f *Factory) Select(ctx context.Context, lease capability.Execution, request client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+func (f *Factory) Select(ctx context.Context, lease capability.Execution, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 	refuse := func(err error) (client.Prepared, client.ObservationWorkspace, error) {
 		if err == nil {
 			err = ErrUnavailable

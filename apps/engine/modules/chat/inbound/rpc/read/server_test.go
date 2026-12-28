@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -48,13 +48,13 @@ func (o *owned) Submit(_ context.Context, cmd service.SubmitCommand) (*service.S
 
 var mapping = Mapping{
 	Facts: func(in *chatv1.TaskFacts) task.Facts { return task.Facts{Build: in.GetBuildId()} },
-	Policy: func(policy *chatv1.TurnModelPolicy, _ []*chatv1.TurnModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
+	Policy: func(policy *chatv1.TurnModelPolicy, _ []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error) {
 		if len(policy.GetHarnesses()) == 0 {
-			return client.ModelPolicy{}, nil, errors.New("no harness")
+			return domainselection.TaskPolicy{}, nil, errors.New("no harness")
 		}
-		return client.ModelPolicy{DefaultHarness: policy.GetDefaultHarness()}, nil, nil
+		return domainselection.TaskPolicy{DefaultHarness: policy.GetDefaultHarness()}, nil, nil
 	},
-	Started: func(turn *chatv1.TurnHandle, c client.ModelSelectionCapture) *chatv1.TurnStarted {
+	Started: func(turn *chatv1.TurnHandle, c domainselection.Capture) *chatv1.TurnStarted {
 		s := c.Selection
 		selected := &chatv1.TurnSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode}
 		return &chatv1.TurnStarted{Handle: turn, Selection: selected, Required: &chatv1.TurnControls{},

@@ -24,6 +24,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -31,12 +33,12 @@ import (
 )
 
 // Status is what became of one command.
-type Status = capability.RecordStatus
+type Status = connector.RecordStatus
 
 const (
-	Done    = capability.RecordDone
-	Refused = capability.RecordRefused
-	Unknown = capability.RecordUnknown
+	Done    = connector.RecordDone
+	Refused = connector.RecordRefused
+	Unknown = connector.RecordUnknown
 )
 
 // Outcome is the answer to one command. Code is empty where it succeeded.
@@ -125,7 +127,7 @@ func refused(code string) Outcome { return Outcome{Status: Refused, Code: code} 
 func unknown(code string) Outcome { return Outcome{Status: Unknown, Code: code} }
 
 // passed is the writer's own answer as this command's.
-func passed(recorded capability.Recorded) Outcome {
+func passed(recorded connector.Recorded) Outcome {
 	return Outcome{Status: recorded.Status, Code: recorded.Code}
 }
 

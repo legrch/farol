@@ -16,7 +16,7 @@ import (
 // PromoteConversationCommand names the bare admission to promote and its input.
 type PromoteConversationCommand struct {
 	Admission *Handle
-	Input     capability.ConversationInput
+	Input     conversation.Input
 }
 
 // PromoteConversationResult is the queued conversation.
@@ -38,7 +38,7 @@ func (s *Service) PromoteConversation(ctx context.Context, cmd PromoteConversati
 // the consumer's check of every Send, which is required.
 type StageConversationCommand struct {
 	Admission     *Handle
-	Input         capability.ConversationInput
+	Input         conversation.Input
 	Authorization capability.SendAuthorization
 }
 
@@ -61,7 +61,7 @@ func (s *Service) StageConversation(ctx context.Context, cmd StageConversationCo
 	return &StageConversationResult{Conversation: c}, nil
 }
 
-func (s *Service) promoteConversation(ctx context.Context, h *Handle, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
+func (s *Service) promoteConversation(ctx context.Context, h *Handle, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return nil, Invalid
 	}

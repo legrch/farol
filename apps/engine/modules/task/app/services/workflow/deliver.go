@@ -11,7 +11,7 @@ import (
 type DeliverCommand struct{ Plan wf.Plan }
 
 // DeliverResult is the progress report after the delivery round.
-type DeliverResult struct{ Report capability.WorkflowReport }
+type DeliverResult struct{ Report wf.Report }
 
 // Deliver sends accepted completions and known failed/interrupted/needs-input
 // outcomes through Task's original durable parent route. Merely reading progress never sends or acknowledges a result.
@@ -21,7 +21,7 @@ func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResu
 	if err != nil {
 		return nil, err
 	}
-	v := s.read(ctx, p, capability.WorkflowReconnect)
+	v := s.read(ctx, p, wf.Reconnect)
 	for _, step := range p.Steps {
 		o := v.outcomes[step.ID]
 		if !o.Accepted && o.State != wf.Failed && o.State != wf.Cancelled && o.State != wf.NeedsInput {

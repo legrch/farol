@@ -6,15 +6,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func readAccountInput(a computerpeer.IntentReceipt) readAccountConfirmation {
+func readAccountInput(a intent.Receipt) readAccountConfirmation {
 	return readAccountConfirmation{Admission: a, ConfirmedPrincipalKey: strings.Repeat("c", 64), Observation: wire.BrowserAccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: "1", ExpiresAtMillis: "100"}}
 }
 
-func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a computerpeer.IntentReceipt) *readApproved {
+func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a intent.Receipt) *readApproved {
 	t.Helper()
 	computer.setAccountClock(&accountSendClock{now: 1})
 	receipt, err := computer.approveReadAccount(context.Background(), "explicit-account", readAccountInput(a))
@@ -115,7 +115,7 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 	}
 }
 
-func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
+func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, intent.Receipt) {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)

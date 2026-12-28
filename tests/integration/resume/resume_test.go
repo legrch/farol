@@ -358,7 +358,7 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 	d.note("verify:" + short(check.WorkspaceID) + " revision=" + revision + " confirms=" + confirms)
 	d.during("verify", call)
 	if reply == "lost" {
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	if write := d.beside; write != nil {
 		d.beside = nil
@@ -370,10 +370,10 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 		d.held = revised(d.held)
 	}
 	if check.Revision != nil && *check.Revision != d.held.Count("revision") {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 	}
 	if reply == "failed" {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_DENIED"}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_DENIED"}
 	}
 	next := revised(d.held)
 	if reply == "second-write" {
@@ -387,7 +387,7 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 		With("verified", object(d.t, []byte(`{"profile":"preview","configRevision":7,"workspaceId":"`+check.WorkspaceID+
 			`","runtimeGeneration":"`+runtime+`","buildId":"`+build+`","protocol":"workspace/v1","verifiedAt":"`+at+`"}`)))
 	d.held = next.With("setup.computer", step)
-	return capability.ResumeAnswer{Status: capability.RecordDone}
+	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
 // Reread answers the file, which here is what is held.
@@ -396,11 +396,11 @@ func (d *desktop) Reread(ctx context.Context) *document.Object { return d.Curren
 // Owed: no write of this script left an approval unpublished.
 func (d *desktop) Owed(context.Context) bool { return false }
 
-func (d *desktop) RecordDrained(context.Context) capability.Recorded {
+func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	_, reply := d.answer("record", d.script.Record, "ok")
 	d.note("record-drained")
 	if reply != "ok" {
-		return capability.Recorded{Status: capability.RecordRefused}
+		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -409,27 +409,27 @@ func (d *desktop) RecordDrained(context.Context) capability.Recorded {
 	})(d.held)
 	if err != nil {
 		d.t.Error(err)
-		return capability.Recorded{Status: capability.RecordRefused}
+		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.held = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (d *desktop) Check(_ context.Context, command settings.CheckCommand) capability.Recorded {
+func (d *desktop) Check(_ context.Context, command settings.CheckCommand) connector.Recorded {
 	_, reply := d.answer("withdraw", d.script.Withdraw, "ok")
 	d.note("withdraw:" + short(command.WorkspaceID))
 	if command.Success || command.BuildID != build {
 		d.t.Errorf("not a withdrawal: %+v", command)
 	}
 	if reply != "ok" {
-		return capability.Recorded{Status: capability.RecordRefused}
+		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.write(func(held *document.Object) *document.Object {
 		return folders(revised(held), command.WorkspaceID, func(folder *document.Object) *document.Object {
 			return folder.Without("accessCheck")
 		})
 	})
-	return capability.Recorded{Status: capability.RecordDone, Document: d.Current(context.Background())}
+	return connector.Recorded{Status: connector.RecordDone, Document: d.Current(context.Background())}
 }
 
 func (d *desktop) State() capability.ResumeState {
@@ -447,13 +447,13 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 		case <-time.After(limit):
 			d.t.Error("the start was not cancelled")
 		}
-		return capability.ResumeAnswer{Status: capability.RecordRefused}
+		return capability.ResumeAnswer{Status: connector.RecordRefused}
 	}
 	switch reply {
 	case "unknown":
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	case "refused":
-		return capability.ResumeAnswer{Status: capability.RecordRefused}
+		return capability.ResumeAnswer{Status: connector.RecordRefused}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -461,7 +461,7 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 	d.held = revised(d.held).With("setup.connect.unavailable", nil).With("connectors.secureMcp.runtime",
 		object(d.t, []byte(`{"state":"ready","connectorGeneration":3,"computerGeneration":7,"runtimeGeneration":"`+runtime+
 			`","buildId":"`+build+`","observedAt":"`+at+`"}`)))
-	return capability.ResumeAnswer{Status: capability.RecordDone}
+	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
 func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
@@ -472,12 +472,12 @@ func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
 	}
 	// The rows record a stop which did not confirm, never one that sent nothing.
 	if reply != "ok" {
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.flags["running"] = false
-	return capability.ResumeAnswer{Status: capability.RecordDone}
+	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
 func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {

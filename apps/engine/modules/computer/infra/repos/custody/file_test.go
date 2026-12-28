@@ -275,31 +275,31 @@ type owner struct {
 	document *document.Object
 }
 
-func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
 	next, err := settings.Recorded(rule)(o.document)
 	if err != nil {
-		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: o.document}
+		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: o.document}
 	}
 	o.document = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
 func (o *owner) Current(context.Context) *document.Object { return o.document }
-func (o *owner) BeginCredential(context.Context) capability.Recorded {
+func (o *owner) BeginCredential(context.Context) connector.Recorded {
 	return o.change(connector.BeginCredential)
 }
-func (o *owner) CompleteCredential(_ context.Context, id string, generation, revision uint64) capability.Recorded {
+func (o *owner) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {
 	return o.change(func(s connector.Settings) (connector.Delta, error) {
 		return connector.CompleteCredential(s, id, generation, &revision)
 	})
 }
-func (o *owner) ReleaseCredential(_ context.Context, generation, revision uint64) capability.Recorded {
+func (o *owner) ReleaseCredential(_ context.Context, generation, revision uint64) connector.Recorded {
 	return o.change(func(s connector.Settings) (connector.Delta, error) {
 		return connector.ReleaseCredential(s, generation, revision)
 	})
 }
-func (*owner) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
-	return func() {}, capability.Recorded{Status: capability.RecordDone}
+func (*owner) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
+	return func() {}, connector.Recorded{Status: connector.RecordDone}
 }
 func (*owner) Running(context.Context) bool    { return false }
 func (*owner) Unresolved(context.Context) bool { return false }

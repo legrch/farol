@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -42,7 +42,7 @@ func admitted(id string) bool { return id == "host" }
 func selected() (*scripted, *Selection) {
 	snapshot := &codexclient.AuthoritySnapshot{State: codexclient.AuthorityReady, HostGeneration: 7}
 	snapshot.Selection.Binding.Model = "published"
-	carried := &Selection{Codex: snapshot, Read: &peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}}
+	carried := &Selection{Codex: snapshot, Read: &publication.Read{ThreadID: "thread", TurnID: "turn"}}
 	return &scripted{identity: publicationct.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
 		current: publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
@@ -50,7 +50,7 @@ func selected() (*scripted, *Selection) {
 func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 	source, _ := selected()
 	p := New(source, admitted)
-	own := client.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
+	own := codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	if got := p.Origin(); got != own {
 		t.Fatal("wrong origin", got)
 	}
@@ -61,7 +61,7 @@ func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 	source.absent = true
 	var missing *publicationct.Contract
 	for _, absent := range []Publication{p, New(missing, admitted), New(nil, admitted)} {
-		if got := absent.Origin(); got != (client.ProfileOrigin{}) {
+		if got := absent.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal("an absent publication has an origin", got)
 		}
 	}
@@ -190,7 +190,7 @@ func TestReadNamesTheRootItIsOver(t *testing.T) {
 func TestAnAbsentPublicationRefuses(t *testing.T) {
 	valid := func(string) bool { return true }
 	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publicationct.Contract)(nil), valid), "no rule": New(&publicationct.Contract{}, nil)} {
-		if got := p.Origin(); got != (client.ProfileOrigin{}) {
+		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal(name, "has an origin", got)
 		}
 		if _, read, err := p.Current(context.Background(), "host", "/scratch"); read != nil || err != task.ErrUnavailable {
