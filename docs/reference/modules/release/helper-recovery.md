@@ -1,9 +1,10 @@
 # Go installed-helper recovery policy
 
 `app/services/recovery` prepares the existing helper's `inspect_recovery`
-and `reconcile` behavior in Go. The desktop now selects the Go helpers: its
-updater spawns the attested `farol-backend` in `run-closed-release-helper` or
-`run-live-release-helper` mode and never falls back to
+and `reconcile` behavior in Go. The engine starts the helper from the attested
+`farol-backend`: `run-live-release-helper` for an update of the running app and
+`run-owned-release-helper` for a replacement from outside it. Only tests start
+`run-closed-release-helper`. Nothing falls back to
 `resources/native/update_helper.py`, which stays in the tree and package under the
 [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). A build without the compiled Go core refuses updates
 (`UPDATE_HELPER_GO_CORE_REQUIRED`) and is updated manually. This service itself has
@@ -124,7 +125,7 @@ closed `apply` requests with explicit `legacy` or `shared`
 `installLocation` and their physical slot binding are supported. Missing closed
 proof or the optional-location legacy branch refuses before native admission.
 Pre-ACK application readiness joins closed custody here. Execution is composed
-and is selected by the desktop's closed apply (see the end of this
+and only tests start the closed apply (see the end of this
 section); relaunch is refused.
 
 The trusted launch supplies actual, distinct `os.File` owners for request fd3,

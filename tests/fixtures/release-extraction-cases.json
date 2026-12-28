@@ -985,6 +985,16 @@
       "edits": [["measured", ["notarized"], true]]
     },
     {
+      "name": "another updateChannel was measured",
+      "taken": false,
+      "edits": [["measured", ["updateChannel"], "github-stable"]]
+    },
+    {
+      "name": "no updateChannel was measured",
+      "taken": false,
+      "edits": [["measured", ["updateChannel"], null]]
+    },
+    {
       "name": "the build has another schema",
       "taken": false,
       "edits": [["build", ["schema"], 5]]
