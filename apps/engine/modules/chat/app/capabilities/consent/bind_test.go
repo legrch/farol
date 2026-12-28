@@ -34,7 +34,7 @@ func (c current) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) e
 	return inspect(c.live)
 }
 
-// bind builds a guard as the conversation adapter does.
+// bind builds a guard as the service of the live turns does.
 func bind(by *consent.Capability, account *client.ApprovedAccount, binding turn.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
 	return by.Bind(capability.BindConversationCommand{Account: account, Original: binding, Selected: selected, Model: model})
 }
