@@ -49,7 +49,10 @@ export function ChatHistory({
       setAnswer(null);
     } else setAnswer(null);
     try {
-      const reply = await facade.readChatHistory(query);
+      const reply =
+        query.kind === "list"
+          ? await facade.listChatHistory(query.offset)
+          : await facade.readChatHistory(query.offset, query.key);
       const current = { ...reply, epoch: snapshot.chatHistoryEpoch };
       if (reply.value.kind === "page") setPage(current);
       else setAnswer(current);

@@ -17,24 +17,25 @@ import { workspaceEditToAcknowledge } from "../delivery";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
 import {
-  ChatHistoryQuerySchema,
-  ChatHistoryReplySchema,
-  type ChatHistoryQuery,
-  type ChatHistoryReply,
   type ChatHistoryContext,
+  type ChatHistorySend,
 } from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
 import { appendActivity, eventEntry } from "./activity";
 import { journalReader } from "./journal";
 import { setupCompletionKey, setupCompletionProof } from "./completion";
-import {
-  chatHistoryCrossed,
-  readSuperseded,
-  readUnavailable,
-  sameOrBothAbsent,
-} from "./fence";
+import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 import { immutable } from "./freeze";
 import { reads as archiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
+import {
+  list as listHistory,
+  type HistoryPage,
+} from "../../../apps/desktop/renderer/chat/history/list";
+import {
+  read as readHistory,
+  type HistoryAnswer,
+  type HistoryKey,
+} from "../../../apps/desktop/renderer/chat/history/read";
 import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
 import {
   deepTestUnconfirmedPatch,
@@ -722,24 +723,17 @@ export class WindowController implements RendererFacade {
   ): Intent | null {
     return this.readback.reconcileWorkspace(receipt, intention, pending);
   }
-  async readChatHistory(query: ChatHistoryQuery): Promise<ChatHistoryReply> {
-    const before = this.state;
-    const context = before.chatHistoryContext;
-    const captured = this.readRevisions();
-    const request = ChatHistoryQuerySchema.parse(query);
-    if (
-      readUnavailable(this.disposed, before, Boolean(this.api.chatHistory)) ||
-      !context ||
-      !this.api.chatHistory
-    )
-      throw new Error("CHAT_HISTORY_UNAVAILABLE");
-    const raw = await this.api.chatHistory({ context, query: request });
-    if (this.readSuperseded(before, context, captured))
-      throw new Error("CHAT_HISTORY_STALE");
-    const reply = ChatHistoryReplySchema.parse(raw);
-    if (chatHistoryCrossed(reply, context, request))
-      throw new Error("CHAT_HISTORY_CROSSED");
-    return immutable(reply);
+  listChatHistory(offset: number): Promise<HistoryPage> {
+    return listHistory(this.historySession(), this.historySend, offset);
+  }
+  readChatHistory(offset: number, key: HistoryKey): Promise<HistoryAnswer> {
+    return readHistory(this.historySession(), this.historySend, offset, key);
+  }
+  // Only a session that found the bridge method present lets a send happen.
+  private readonly historySend: ChatHistorySend = (request) =>
+    this.api.chatHistory!(request);
+  private historySession(): ReadSession {
+    return this.readSession(Boolean(this.api.chatHistory));
   }
   async selfTest(command: unknown): Promise<unknown> {
     if (this.disposed || !this.api.selfTest)

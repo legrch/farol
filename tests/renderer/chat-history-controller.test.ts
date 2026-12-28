@@ -35,7 +35,7 @@ describe("renderer current-authorized history reads", () => {
   it("does no read on mount, uses its bootstrap context, and creates no command intent", async () => {
     const { c, read, f } = await setup();
     expect(read).not.toHaveBeenCalled();
-    expect(await c.readChatHistory({ kind: "list", offset: 0 })).toEqual(page);
+    expect(await c.listChatHistory(0)).toEqual(page);
     expect(read).toHaveBeenCalledExactlyOnceWith({
       context,
       query: { kind: "list", offset: 0 },
@@ -50,7 +50,7 @@ describe("renderer current-authorized history reads", () => {
       const { f, c, read } = await setup();
       const pending = deferred<unknown>();
       read.mockReturnValueOnce(pending.promise);
-      const result = c.readChatHistory({ kind: "list", offset: 0 });
+      const result = c.listChatHistory(0);
       const check = expect(result).rejects.toThrow("CHAT_HISTORY_STALE");
       if (fault === "dispose") c.dispose();
       else {
@@ -79,7 +79,7 @@ describe("renderer current-authorized history reads", () => {
       const { f, c, read } = await setup();
       const pending = deferred<unknown>();
       read.mockReturnValueOnce(pending.promise);
-      const result = c.readChatHistory({ kind: "list", offset: 0 });
+      const result = c.listChatHistory(0);
       const check = expect(result).rejects.toThrow("CHAT_HISTORY_STALE");
       const before = c.getSnapshot().chatHistoryEpoch;
       const failed = { ...bootstrap(), chatHistoryContext: context };
@@ -149,11 +149,7 @@ describe("renderer current-authorized history reads", () => {
       };
     read.mockResolvedValueOnce(value);
     await expect(
-      c.readChatHistory(
-        fault === "key"
-          ? { kind: "result", offset: 0, key: entry.key }
-          : { kind: "list", offset: 0 },
-      ),
+      fault === "key" ? c.readChatHistory(0, entry.key) : c.listChatHistory(0),
     ).rejects.toThrow();
     expect(c.getSnapshot().activity).toEqual([]);
   });
