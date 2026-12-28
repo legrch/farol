@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -18,7 +18,7 @@ var observing = invocation.Call[wire.ComputerSelfTestObserve, *computerv1.SelfTe
 
 // report is the wire report of binding's durable parent. A report outside
 // the wire schema is the store unavailable, as an error of the call.
-func report(binding mutation.SelfTestBinding, held service.Report) (*computerv1.SelfTestReport, error) {
+func report(binding mutation.SelfTestBinding, held selftest.Report) (*computerv1.SelfTestReport, error) {
 	out := &computerv1.SelfTestReport{OperationId: text(binding.Identity.OperationID), WorkspaceId: text(binding.WorkspaceID), ComputerGeneration: binding.ComputerGeneration,
 		PlanVersion: optional(strconv.FormatUint(uint64(binding.Version), 10)), Status: text(held.Status), Steps: make([]*computerv1.SelfTestStep, 0, len(held.Steps))}
 	for _, step := range held.Steps {

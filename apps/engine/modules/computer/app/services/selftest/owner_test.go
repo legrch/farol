@@ -181,7 +181,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	}{{completed, "pass", ""}, {failedOut, "fail", "WORKSPACE_NOT_FOUND"}, {pending, "unknown", ""}, {nil, "unknown", ""}} {
 		steps := &stepsDouble{mutateOut: c.out, observe: c.out, cleanupOut: c.out}
 		owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
-		for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Cleanup(context.Background())} {
+		for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Cleanup(context.Background())} {
 			if out.Status != c.status || out.Code != c.code {
 				t.Fatal(c.out, out)
 			}
@@ -205,7 +205,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	// Without a run no step has an effect.
 	steps := &stepsDouble{}
 	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps}.Owner(h.v)
-	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background()), owner.WorkspaceCheck(context.Background(), "list", "call")} {
+	for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background()), owner.WorkspaceCheck(context.Background(), "list", "call")} {
 		if out.Status != "unknown" {
 			t.Fatal("no run", out)
 		}
@@ -343,7 +343,7 @@ func TestStepsNeverRepeatAnEffectAfterAnUnknownOutcome(t *testing.T) {
 	lost := &mutation.SelfTestFailure{Unsettled: true}
 	steps := &stepsDouble{mutateErr: lost, observeErr: lost, cleanupErr: lost}
 	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
-	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {
+	for _, out := range []selftest.Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {
 		if out.Status != "unknown" || out.Code != "" {
 			t.Fatal("unknown effect settled", out)
 		}

@@ -206,14 +206,14 @@ type ObserveParentQuery struct {
 }
 
 // ObserveParentResult is the parent's report: unknown unless disclosed.
-type ObserveParentResult struct{ Report Report }
+type ObserveParentResult struct{ Report selftest.Report }
 
 // ObserveParent reads only the original parent. It cannot create, restore,
 // resume or repeat a child; missing and Prepared are unknown. The current
 // read lease is checked before and after repository IO. The result carries
 // the unknown report beside an error.
 func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*ObserveParentResult, error) {
-	unknown := &ObserveParentResult{Report: Report{Status: "unknown"}}
+	unknown := &ObserveParentResult{Report: selftest.Report{Status: "unknown"}}
 	a, binding := q.Access, q.Binding
 	if !a.ready() {
 		return unknown, ErrUnavailable
@@ -239,7 +239,7 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 	if err != nil {
 		return unknown, err
 	}
-	var disclosed Report
+	var disclosed selftest.Report
 	err = guard(ctx, child, binding.WorkspaceID, path, func() error {
 		if record == nil {
 			disclosed = unknown.Report
@@ -248,7 +248,7 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 		if record.Binding() != binding {
 			return a.Unavailable()
 		}
-		disclosed = ReportOf(record)
+		disclosed = selftest.ReportOf(record)
 		return nil
 	})
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // durablePlanStore is the self-test and marker journal the boot self-test
@@ -79,34 +80,34 @@ type durablePlanFake struct {
 
 func (p *durablePlanFake) IDs() selftestsvc.IDs { return p.ids }
 
-func (p *durablePlanFake) WorkspaceCheck(_ context.Context, name, operation string) selftestsvc.Step {
+func (p *durablePlanFake) WorkspaceCheck(_ context.Context, name, operation string) selftest.Step {
 	return p.step(name, operation)
 }
 
-func (p *durablePlanFake) step(name, id string) selftestsvc.Step {
+func (p *durablePlanFake) step(name, id string) selftest.Step {
 	p.calls++
-	return selftestsvc.Step{Name: name, Status: "pass", Operation: id}
+	return selftest.Step{Name: name, Status: "pass", Operation: id}
 }
 
-func (p *durablePlanFake) Create(context.Context) selftestsvc.Step {
+func (p *durablePlanFake) Create(context.Context) selftest.Step {
 	return p.step("scratch", p.ids.Run)
 }
 
-func (p *durablePlanFake) Write(context.Context) selftestsvc.Step {
+func (p *durablePlanFake) Write(context.Context) selftest.Step {
 	return p.step("write", p.ids.Write)
 }
 
-func (p *durablePlanFake) Edit(context.Context) selftestsvc.Step { return p.step("edit", p.ids.Edit) }
+func (p *durablePlanFake) Edit(context.Context) selftest.Step { return p.step("edit", p.ids.Edit) }
 
-func (p *durablePlanFake) Observe(context.Context) selftestsvc.Step {
+func (p *durablePlanFake) Observe(context.Context) selftest.Step {
 	return p.step("mutation read", p.ids.Edit)
 }
 
-func (p *durablePlanFake) Cleanup(context.Context) selftestsvc.Step {
+func (p *durablePlanFake) Cleanup(context.Context) selftest.Step {
 	return p.step("cleanup", p.ids.Run)
 }
 
-func (p *durablePlanFake) Shell(_ context.Context, kind selftestsvc.ShellKind) selftestsvc.Step {
+func (p *durablePlanFake) Shell(_ context.Context, kind selftestsvc.ShellKind) selftest.Step {
 	if kind == selftestsvc.ShellQuick {
 		return p.step("shell", p.ids.Quick)
 	}

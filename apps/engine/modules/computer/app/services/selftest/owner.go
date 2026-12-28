@@ -86,8 +86,8 @@ func (p *planOwner) IDs() IDs { return p.ids }
 // and not itself an unknown outcome fails; a workspace failure keeps its
 // code, unknown, since it also covers missing custody after a possible
 // effect.
-func failed(name, operation string, err error) Step {
-	step := Step{Name: name, Status: "unknown", Operation: operation}
+func failed(name, operation string, err error) selftest.Step {
+	step := selftest.Step{Name: name, Status: "unknown", Operation: operation}
 	var f *mutation.SelfTestFailure
 	if !errors.As(err, &f) || f == nil || f.Unsettled {
 		return step
@@ -107,7 +107,7 @@ func failed(name, operation string, err error) Step {
 
 // durable sets a step from a durable outcome: pass on completion when ok,
 // fail with the recorded code on a durable failure, unknown otherwise.
-func durable(step Step, out *selftest.Outcome, ok bool) Step {
+func durable(step selftest.Step, out *selftest.Outcome, ok bool) selftest.Step {
 	if out != nil && out.Phase == "completed" && out.Publication == "durable" && ok {
 		step.Status = "pass"
 	} else if out != nil && out.Phase == "failed" && out.Publication == "durable" {
@@ -117,8 +117,8 @@ func durable(step Step, out *selftest.Outcome, ok bool) Step {
 	return step
 }
 
-func (p *planOwner) Create(ctx context.Context) Step {
-	step := Step{Name: "scratch", Status: "unknown", Operation: p.ids.Run}
+func (p *planOwner) Create(ctx context.Context) selftest.Step {
+	step := selftest.Step{Name: "scratch", Status: "unknown", Operation: p.ids.Run}
 	version := uint8(1)
 	if p.ids.GitVersion != "" {
 		version = 4
@@ -147,8 +147,8 @@ func (p *planOwner) Create(ctx context.Context) Step {
 	return durable(step, out, out != nil && out.Receipt)
 }
 
-func (p *planOwner) mutate(ctx context.Context, name, operation, call string, edit bool) Step {
-	step := Step{Name: name, Status: "unknown", Operation: operation}
+func (p *planOwner) mutate(ctx context.Context, name, operation, call string, edit bool) selftest.Step {
+	step := selftest.Step{Name: name, Status: "unknown", Operation: operation}
 	if p.run == nil {
 		return step
 	}
@@ -159,16 +159,16 @@ func (p *planOwner) mutate(ctx context.Context, name, operation, call string, ed
 	return durable(step, out, true)
 }
 
-func (p *planOwner) Write(ctx context.Context) Step {
+func (p *planOwner) Write(ctx context.Context) selftest.Step {
 	return p.mutate(ctx, "write", p.ids.Write, p.ids.WriteCall, false)
 }
 
-func (p *planOwner) Edit(ctx context.Context) Step {
+func (p *planOwner) Edit(ctx context.Context) selftest.Step {
 	return p.mutate(ctx, "edit", p.ids.Edit, p.ids.EditCall, true)
 }
 
-func (p *planOwner) Observe(ctx context.Context) Step {
-	step := Step{Name: "mutation read", Status: "unknown", Operation: p.ids.Edit}
+func (p *planOwner) Observe(ctx context.Context) selftest.Step {
+	step := selftest.Step{Name: "mutation read", Status: "unknown", Operation: p.ids.Edit}
 	if p.run == nil {
 		return step
 	}
@@ -182,8 +182,8 @@ func (p *planOwner) Observe(ctx context.Context) Step {
 	return step
 }
 
-func (p *planOwner) Cleanup(ctx context.Context) Step {
-	step := Step{Name: "cleanup", Status: "unknown", Operation: p.ids.Run}
+func (p *planOwner) Cleanup(ctx context.Context) selftest.Step {
+	step := selftest.Step{Name: "cleanup", Status: "unknown", Operation: p.ids.Run}
 	if p.run == nil {
 		return step
 	}
@@ -196,14 +196,14 @@ func (p *planOwner) Cleanup(ctx context.Context) Step {
 
 // Shell runs one shell check of the plan's connector, then joins its
 // process collection: a check whose process is not settled is unknown.
-func (p *planOwner) Shell(ctx context.Context, kind ShellKind) Step {
+func (p *planOwner) Shell(ctx context.Context, kind ShellKind) selftest.Step {
 	name, operation, call, cancel := "shell", p.ids.Quick, p.ids.QuickCall, p.ids.QuickCancel
 	if kind == ShellCancel {
 		name, operation, call, cancel = "shell cancel", p.ids.Cancel, p.ids.CancelCall, p.ids.CancelOperation
 	} else if kind == ShellGitVersion {
 		name, operation, call, cancel = "git availability", p.ids.GitVersion, p.ids.GitVersionCall, p.ids.GitVersionCancel
 	}
-	step := Step{Name: name, Status: "unknown", Operation: operation}
+	step := selftest.Step{Name: name, Status: "unknown", Operation: operation}
 	if !p.v.valid(p.workspace) || !p.v.valid(operation) || !p.v.valid(call) || !p.v.valid(cancel) || operation == cancel || (kind != ShellQuick && kind != ShellCancel && kind != ShellGitVersion) {
 		return step
 	}
@@ -236,8 +236,8 @@ func (p *planOwner) Shell(ctx context.Context, kind ShellKind) Step {
 // readFailed is the step a workspace check's error leaves: a workspace
 // failure that is never retried and names a refused path, capability or
 // file fails with its code; anything else is unknown.
-func readFailed(name, operation string, err error) Step {
-	step := Step{Name: name, Operation: operation, Status: "unknown"}
+func readFailed(name, operation string, err error) selftest.Step {
+	step := selftest.Step{Name: name, Operation: operation, Status: "unknown"}
 	var f *mutation.SelfTestFailure
 	if errors.As(err, &f) && f != nil && f.Workspace != nil && f.Workspace.Retry == "never" {
 		switch f.Workspace.Code {
@@ -252,8 +252,8 @@ func readFailed(name, operation string, err error) Step {
 // retained fixture and keeps only its content-free outcome. Bootstrap
 // instruction text and search matches are neither stored nor exposed. The
 // call borrows the run's custody inside its fence and ends with the run.
-func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step {
-	step := Step{Name: name, Operation: call, Status: "unknown"}
+func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selftest.Step {
+	step := selftest.Step{Name: name, Operation: call, Status: "unknown"}
 	if p.run == nil || !p.steps.Routed() || ctx == nil || ctx.Err() != nil || !p.v.valid(call) {
 		return step
 	}
@@ -330,8 +330,8 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) Step 
 
 // read reads the run's fixture file through the pinned scratch custody.
 // Ordinary read admission and final disclosure remain with the connector.
-func (p *planOwner) read(ctx context.Context, call string) Step {
-	step := Step{Name: "read", Operation: call, Status: "unknown"}
+func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
+	step := selftest.Step{Name: "read", Operation: call, Status: "unknown"}
 	run := p.run
 	if !p.steps.Bound(client.SelfTestRead) {
 		return readFailed(step.Name, call, p.steps.Unavailable())

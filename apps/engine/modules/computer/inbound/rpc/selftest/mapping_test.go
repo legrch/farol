@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -35,7 +35,7 @@ func TestPublicationKeepsEveryField(t *testing.T) {
 // Every member of a report is spelled as the wire has it, and an empty
 // optional one is left out.
 func TestReportSpellsEveryMember(t *testing.T) {
-	out, err := report(listedBinding(testOperation, 4), service.Report{Status: "partial", Steps: []service.Step{
+	out, err := report(listedBinding(testOperation, 4), selftest.Report{Status: "partial", Steps: []selftest.Step{
 		{Name: "shell cancel", Status: "pass", Code: "code", Operation: "operation", Handle: "handle", CancelOperation: "cancel", DescendantCleanup: "pending"},
 		{Name: "git and hooks", Status: "not_tested"}}})
 	if err != nil {

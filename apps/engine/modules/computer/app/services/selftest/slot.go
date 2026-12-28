@@ -21,7 +21,7 @@ type Slot struct {
 	Select   func(ctx context.Context, workspace, operation string, publication connector.Publication) (*Execution, error)
 	Reserved func(workspace, operation string, publication connector.Publication) (*Execution, error)
 	// Observe reads the durable parent of binding.
-	Observe func(ctx context.Context, binding mutation.SelfTestBinding) (Report, error)
+	Observe func(ctx context.Context, binding mutation.SelfTestBinding) (selftest.Report, error)
 	// MarkerRepository is the store's marker repository, nil without a
 	// ledger owner.
 	MarkerRepository func() repo.SelfTestMarkerRepository

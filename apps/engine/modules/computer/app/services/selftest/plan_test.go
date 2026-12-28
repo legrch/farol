@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // plannedOwner records each step it is asked for and reports status for
@@ -16,13 +16,13 @@ type plannedOwner struct {
 	ids                           IDs
 }
 
-func (p *plannedOwner) step(name string) Step {
+func (p *plannedOwner) step(name string) selftest.Step {
 	p.calls = append(p.calls, name)
 	status := "pass"
 	if name == p.failAt {
 		status = p.status
 	}
-	return Step{Name: name, Status: status, Operation: p.operation(name)}
+	return selftest.Step{Name: name, Status: status, Operation: p.operation(name)}
 }
 
 // operation is a step's original operation: its own ID when the owner has
@@ -34,18 +34,18 @@ func (p *plannedOwner) operation(name string) string {
 	return map[string]string{"scratch": p.ids.Run, "write": p.ids.Write, "edit": p.ids.Edit, "mutation read": p.ids.Edit, "cleanup": p.ids.Run,
 		"shell": p.ids.Quick, "shell cancel": p.ids.Cancel, "git availability": p.ids.GitVersion}[name]
 }
-func (p *plannedOwner) Create(context.Context) Step  { return p.step("scratch") }
-func (p *plannedOwner) Write(context.Context) Step   { return p.step("write") }
-func (p *plannedOwner) Edit(context.Context) Step    { return p.step("edit") }
-func (p *plannedOwner) Observe(context.Context) Step { return p.step("mutation read") }
-func (p *plannedOwner) Cleanup(context.Context) Step {
+func (p *plannedOwner) Create(context.Context) selftest.Step  { return p.step("scratch") }
+func (p *plannedOwner) Write(context.Context) selftest.Step   { return p.step("write") }
+func (p *plannedOwner) Edit(context.Context) selftest.Step    { return p.step("edit") }
+func (p *plannedOwner) Observe(context.Context) selftest.Step { return p.step("mutation read") }
+func (p *plannedOwner) Cleanup(context.Context) selftest.Step {
 	out := p.step("cleanup")
 	if p.cleanupStatus != "" {
 		out.Status = p.cleanupStatus
 	}
 	return out
 }
-func (p *plannedOwner) Shell(_ context.Context, kind ShellKind) Step {
+func (p *plannedOwner) Shell(_ context.Context, kind ShellKind) selftest.Step {
 	if kind == ShellQuick {
 		return p.step("shell")
 	}
@@ -54,7 +54,7 @@ func (p *plannedOwner) Shell(_ context.Context, kind ShellKind) Step {
 	}
 	return p.step("shell cancel")
 }
-func (p *plannedOwner) WorkspaceCheck(_ context.Context, name, operation string) Step {
+func (p *plannedOwner) WorkspaceCheck(_ context.Context, name, operation string) selftest.Step {
 	out := p.step(name)
 	out.Operation = operation
 	return out
@@ -67,7 +67,7 @@ type blockingOwner struct {
 	entered, release chan struct{}
 }
 
-func (p *blockingOwner) Create(ctx context.Context) Step {
+func (p *blockingOwner) Create(ctx context.Context) selftest.Step {
 	close(p.entered)
 	<-p.release
 	return p.plannedOwner.Create(ctx)
@@ -195,11 +195,11 @@ func TestPlanV3DirectoryCheckPrecedesCleanupAndRetainsUnknown(t *testing.T) {
 func TestPlanRefusesAMissingOwnerOrEndedContext(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, run := range map[string]func() Report{
-		"v1 owner":   func() Report { return runPlan(context.Background(), nil) },
-		"v2 owner":   func() Report { return runReadPlan(context.Background(), nil, false, false) },
-		"v1 context": func() Report { return runPlan(ended, &plannedOwner{}) },
-		"v2 context": func() Report { return runReadPlan(ended, &plannedOwner{}, false, false) },
+	for name, run := range map[string]func() selftest.Report{
+		"v1 owner":   func() selftest.Report { return runPlan(context.Background(), nil) },
+		"v2 owner":   func() selftest.Report { return runReadPlan(context.Background(), nil, false, false) },
+		"v1 context": func() selftest.Report { return runPlan(ended, &plannedOwner{}) },
+		"v2 context": func() selftest.Report { return runReadPlan(ended, &plannedOwner{}, false, false) },
 	} {
 		if out := run(); out.Status != "unknown" || len(out.Steps) != 0 {
 			t.Fatal("plan ran", name, out)
@@ -214,7 +214,7 @@ func newPlan(owner PlanOwner, version uint8) *plan {
 func TestPlanExecutionNeverRepeatsOriginalAttempt(t *testing.T) {
 	owner := &blockingOwner{plannedOwner: &plannedOwner{}, entered: make(chan struct{}), release: make(chan struct{})}
 	execution := newPlan(owner, 1)
-	done := make(chan Report, 1)
+	done := make(chan selftest.Report, 1)
 	go func() { done <- execution.execute(context.Background()) }()
 	<-owner.entered
 	if out := execution.execute(context.Background()); out.Status != "unknown" || len(out.Steps) != 0 {
@@ -241,33 +241,5 @@ func TestPlanExecutionSelectsItsVersion(t *testing.T) {
 	}
 	if out := (*plan)(nil).execute(context.Background()); out.Status != "unknown" {
 		t.Fatal("missing plan ran", out)
-	}
-}
-
-func TestReportCopySharesNoStep(t *testing.T) {
-	in := Report{Status: "partial", Steps: []Step{{Name: "scratch", Status: "pass"}}}
-	out := in.Copy()
-	out.Steps[0].Status = "tampered"
-	if in.Steps[0].Status != "pass" || out.Status != "partial" {
-		t.Fatal("copy aliased its steps")
-	}
-}
-
-func TestReportOfDisclosesOnlyATerminalResult(t *testing.T) {
-	binding := testBinding(1)
-	if out := ReportOf(nil); out.Status != "unknown" {
-		t.Fatal("missing parent disclosed", out)
-	}
-	prepared, _ := mutation.RestoreSelfTest(binding, mutation.Prepared, nil)
-	if out := ReportOf(prepared); out.Status != "unknown" {
-		t.Fatal("prepared parent disclosed", out)
-	}
-	result := mutation.SelfTestResult{Status: "failed", Steps: []mutation.SelfTestStep{{Name: "scratch", Status: "fail", Code: "CODE_REFUSED", Operation: original}}}
-	failed, err := mutation.RestoreSelfTest(binding, mutation.Failed, &result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out := ReportOf(failed); out.Status != "fail" || len(out.Steps) != 1 || out.Steps[0] != (Step{Name: "scratch", Status: "fail", Code: "CODE_REFUSED", Operation: original}) {
-		t.Fatal("failed parent misreported", out)
 	}
 }

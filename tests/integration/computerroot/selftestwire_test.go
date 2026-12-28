@@ -447,7 +447,7 @@ type admissionProbePlan struct {
 	probe func()
 }
 
-func (p *admissionProbePlan) Create(ctx context.Context) selftestsvc.Step {
+func (p *admissionProbePlan) Create(ctx context.Context) selftest.Step {
 	p.probe()
 	return p.durablePlanFake.Create(ctx)
 }

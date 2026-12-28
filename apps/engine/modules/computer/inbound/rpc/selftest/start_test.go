@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -25,7 +26,7 @@ func TestStartOfAnOperationNeverSelectedIsRefused(t *testing.T) {
 // Start discloses only the durable parent's fresh read; a refused read is
 // an unknown report, never the execution's own in-memory result.
 func TestStartDisclosesOnlyTheDurableRead(t *testing.T) {
-	r := &rig{execution: &selftestsvc.Execution{}, report: selftestsvc.Report{Status: "partial", Steps: []selftestsvc.Step{{Name: "scratch", Status: "pass", Operation: testOperation}}}}
+	r := &rig{execution: &selftestsvc.Execution{}, report: selftest.Report{Status: "partial", Steps: []selftest.Step{{Name: "scratch", Status: "pass", Operation: testOperation}}}}
 	got := r.call(t, "computer.selftest.start", envelope.Request{OperationID: testOperation, Body: startBody(t, "work")})
 	// The zero execution has the zero binding: a report outside the schema
 	// is the store unavailable, returned as the handler's error.

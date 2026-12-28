@@ -192,9 +192,9 @@ func (c Connector) History(ctx context.Context, workspace string) ([]selftest.Hi
 }
 
 // Observe reads the durable parent of binding under the slot's read lease.
-func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding) (Report, error) {
+func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding) (selftest.Report, error) {
 	if !c.joined() || !c.present() {
-		return Report{Status: "unknown"}, c.invalid()
+		return selftest.Report{Status: "unknown"}, c.invalid()
 	}
 	owner := c.scratch()
 	out, err := owner.Service.ObserveParent(ctx, ObserveParentQuery{Binding: binding, Repository: owner.Repository, Access: c.access()})

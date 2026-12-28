@@ -88,7 +88,7 @@ func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *co
 	return s.selfTest(slot).History(ctx, workspace)
 }
 
-func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectorrpc.Slot, binding state.SelfTestBinding) (selftestsvc.Report, error) {
+func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectorrpc.Slot, binding state.SelfTestBinding) (selftest.Report, error) {
 	return s.selfTest(slot).Observe(ctx, binding)
 }
 

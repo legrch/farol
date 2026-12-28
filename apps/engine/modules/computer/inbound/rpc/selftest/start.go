@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,7 +28,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.SelfTestStart) (*comp
 	_ = execution.ExecuteReserved(ctx)
 	held, err := slot.Observe(ctx, execution.Binding())
 	if err != nil {
-		held = service.Report{Status: "unknown"}
+		held = selftest.Report{Status: "unknown"}
 	}
 	return report(execution.Binding(), held)
 }

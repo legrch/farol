@@ -37,7 +37,7 @@ type rig struct {
 	execution  *selftestsvc.Execution
 	selectErr  error
 	repo       repo.SelfTestMarkerRepository
-	report     selftestsvc.Report
+	report     selftest.Report
 	observed   []state.SelfTestBinding
 	observeErr error
 }
@@ -65,7 +65,7 @@ func (r *rig) selected() func(context.Context) (*selftestsvc.Slot, error) {
 				r.calls = append(r.calls, fmt.Sprintf("reserved %s %s %s", workspace, operation, publication.Generation))
 				return r.execution, r.selectErr
 			},
-			Observe: func(_ context.Context, binding state.SelfTestBinding) (selftestsvc.Report, error) {
+			Observe: func(_ context.Context, binding state.SelfTestBinding) (selftest.Report, error) {
 				r.calls = append(r.calls, "observe")
 				r.observed = append(r.observed, binding)
 				return r.report, r.observeErr
