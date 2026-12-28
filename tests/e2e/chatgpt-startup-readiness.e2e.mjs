@@ -66,7 +66,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { app, BrowserWindow } from 'electron';
 import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
-import { prepareConnectorCheckDocument } from './apps/desktop/bridge/readiness.ts';
+import { prepareConnectorCheckDocument } from './apps/desktop/browser/readiness.ts';
 import { keepDictionaryLocal } from './tests/support/electron.mjs';
 keepDictionaryLocal(app);
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});

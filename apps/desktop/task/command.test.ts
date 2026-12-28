@@ -245,7 +245,7 @@ function sendingRoute() {
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
   const page = { sends: 0 };
   let prepared = false;
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {

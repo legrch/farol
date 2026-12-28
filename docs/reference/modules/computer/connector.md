@@ -453,7 +453,7 @@ either.
 | The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |
 
 The desktop asks each command once (`computer.custody.configure`, `begin`,
-`claim`, `clear`, `attach`, `settle`; `bridge/settings.ts`) as it asks the
+`claim`, `clear`, `attach`, `settle`; `bridge/computer/settings.ts`) as it asks the
 [settings owner](settings.md#how-the-desktop-asks): `begin` is a read, every
 effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
 carries the settings as they then stand. The key crosses the private pipe once,
@@ -775,7 +775,7 @@ while that run of the app lasts.
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
 `computer.resume.signal`. `rpc/connection` serves them over
-`api/proto/computer/v1/connection.proto`. `bridge/connection.ts` asks each once, under its own
+`api/proto/computer/v1/connection.proto`. `bridge/computer/connection.ts` asks each once, under its own
 operation ID; a lost answer is unknown, the state is read again and nothing is
 sent twice. A read that expires ends alone and does not end the core's pipe. It
 follows `observe`, whose answers carry the newest state and the recoveries not
@@ -824,7 +824,7 @@ outcome leaves it `true` while `running` is already `false`.
 The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
 `running` is also true, never once the core is gone, and only of this core and
-build (`bridge/connection.ts`, `bridge/connector-host.ts`). The health view,
+build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view,
 `check-health`'s polling evidence, the connection check, the app verification and
 the self test use it, and refuse without it. The owner-stopped view is drawn from
 a closed session whose `ended` is `owner`, over Go's stopped health answer for
