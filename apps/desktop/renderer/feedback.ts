@@ -12,10 +12,7 @@ import type {
   SettingsPage,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import {
-  visibleSetupSection,
-  type SetupSection,
-} from "../../../src/ui/renderer/setup-checklist";
+import { visibleSetupSection, type SetupSection } from "./pages/setup/sections";
 import { settledEdit } from "./intents";
 
 export type PageFeedback = Readonly<{

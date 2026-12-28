@@ -9,7 +9,7 @@ import {
 } from "../../apps/desktop/renderer/navigation-destinations";
 import type { Sheet } from "../../apps/desktop/renderer/navigation-destinations";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
-import { setupSections } from "../../src/ui/renderer/setup-checklist";
+import { setupSections } from "../../apps/desktop/renderer/pages/setup/sections";
 import type { Destination } from "../../src/ui/renderer/contract";
 import { deferred } from "./fixture";
 import { mount, readySettings, workspaceId } from "./setup-fixture";

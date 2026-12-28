@@ -1,5 +1,5 @@
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { setupSteps } from "../../../src/ui/renderer/setup-navigation";
+import { setupSections } from "./pages/setup/sections";
 import { activityTitle, type ActivityFilter } from "./computer/activity/model";
 import { pages } from "./pages";
 
@@ -17,7 +17,7 @@ export function title(snapshot: WindowSnapshot, filter: ActivityFilter) {
         : snapshot.destination.area === "setup"
           ? snapshot.destination.setupStep === "attachment"
             ? "4. Add Farol to ChatGPT"
-            : (setupSteps.find(
+            : (setupSections.find(
                 ([step]) => step === snapshot.destination.setupStep,
               )?.[1] ?? "Setup")
           : "Home";

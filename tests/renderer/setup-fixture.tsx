@@ -1,7 +1,7 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, vi } from "vitest";
-import { Setup } from "../../src/ui/renderer/setup";
+import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Settings } from "../../src/ui/renderer/settings";
 import { Shell } from "../../src/ui/renderer/shell";
 import { Services } from "../../src/ui/renderer/services";

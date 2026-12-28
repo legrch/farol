@@ -1,24 +1,21 @@
-// The gate of Setup: which entity answers for a step, and what a passing step
-// proves of the window's actions.
-import { signInStep } from "../../../apps/desktop/renderer/chat/session/step";
+// Which entity answers for a setup step, and what a passing step proves of the
+// window's actions. When a step is done its own entity says.
+import { signInStep } from "../../chat/session/step";
 import type {
   SetupCheckpoint,
   SetupCheckResult,
   StepCheck,
-} from "../../../apps/desktop/renderer/checkpoint";
-import {
-  attachmentStep,
-  provenByCheck,
-} from "../../../apps/desktop/renderer/computer/check/step";
+} from "../../checkpoint";
+import { attachmentStep, provenByCheck } from "../../computer/check/step";
 import {
   connectionStep,
   provenByConnection,
-} from "../../../apps/desktop/renderer/computer/connection/step";
-import {
-  foldersStep,
-  provenByFolders,
-} from "../../../apps/desktop/renderer/computer/folder/step";
-import type { Intent, WindowSnapshot } from "./contract";
+} from "../../computer/connection/step";
+import { foldersStep, provenByFolders } from "../../computer/folder/step";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 
 const checks: Readonly<Record<SetupCheckpoint, StepCheck>> = {
   signin: signInStep,
@@ -26,6 +23,14 @@ const checks: Readonly<Record<SetupCheckpoint, StepCheck>> = {
   connection: connectionStep,
   attachment: attachmentStep,
 };
+
+/** Only these two steps hold inputs that can differ from what was checked. */
+export function stepInputsChanged(
+  step: SetupCheckpoint,
+  inputsChanged: boolean,
+): boolean {
+  return inputsChanged && (step === "connection" || step === "attachment");
+}
 
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(

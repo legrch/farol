@@ -72,6 +72,9 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to neither tree.
 const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
+// A page composes entities; nothing that a page may compose knows one.
+const pageTree = /^apps\/desktop\/renderer\/pages\//u;
+const composedTree = /^apps\/desktop\/renderer\/(?!pages\/)[^/]+\//u;
 // Plain schemas and types: they may lean on nothing a process owns. A module's
 // published contract is plain values too.
 const boundaryTree = /^apps\/desktop\/ipc\//u;
@@ -768,6 +771,12 @@ export function checkArchitecture(root, options = {}) {
           "TS_RENDERER_IMPORT",
           relative(file),
           `Imports the renderer: ${relativeTarget}`,
+        );
+      if (composedTree.test(relative(file)) && pageTree.test(relativeTarget))
+        report(
+          "TS_RENDERER_IMPORT",
+          relative(file),
+          `Imports a page: ${relativeTarget}`,
         );
       // Application code reaches a module only through its published
       // contract (ADR-0002 decision 7); composition in boot is exempt.

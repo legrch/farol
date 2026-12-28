@@ -1,13 +1,13 @@
-import type { SetupCheckpoint } from "../../../apps/desktop/renderer/checkpoint";
-import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
-import { setupCompletionChecks } from "../setup-completion";
-import { setupStepCheck } from "./setup-gate";
-import { signInPresentation } from "./sign-in-presentation";
-import { setupSections } from "./setup-checklist";
-import type { SetupChecklistEntry } from "./setup-checklist";
-import type { Intent, WindowSnapshot } from "./contract";
-
-export const setupSteps = setupSections;
+import type { SetupCheckpoint } from "../../checkpoint";
+import { computerSetup } from "../../computer/connection/ready";
+import { setupCompletionChecks } from "../../../../../src/ui/setup-completion";
+import { setupStepCheck, stepInputsChanged } from "./gate";
+import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
+import { setupSections, type SetupChecklistEntry } from "./sections";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 
 /** Saved completion and current health are distinct; gates stay current-only. */
 export function setupChecklist(
@@ -37,7 +37,7 @@ export function setupChecklist(
       const check = setupStepCheck(
         snapshot,
         step,
-        inputsChanged && (step === "connection" || step === "attachment"),
+        stepInputsChanged(step, inputsChanged),
         local,
       );
       // A page signed out after setup is said in its step, with Sign in; it
@@ -66,10 +66,7 @@ export function setupChecklist(
             )) ||
           (check.state === "pending" &&
             confirmed[step] &&
-            !(
-              inputsChanged &&
-              (step === "connection" || step === "attachment")
-            )));
+            !stepInputsChanged(step, inputsChanged)));
       const liveState = verified
         ? "verified"
         : check.state === "pending"

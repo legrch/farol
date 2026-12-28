@@ -1,7 +1,4 @@
-import {
-  stepNames,
-  type SetupCheckpoint,
-} from "../../../apps/desktop/renderer/checkpoint";
+import { stepNames, type SetupCheckpoint } from "../../checkpoint";
 
 /** Pure presentation of existing Setup evidence. No checks, grants or effects. */
 export const setupSections = [

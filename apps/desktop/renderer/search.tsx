@@ -3,7 +3,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import { setupSteps } from "../../../src/ui/renderer/setup-navigation";
+import { setupSections } from "./pages/setup/sections";
 import { Overlay } from "./overlay";
 import { pages } from "./pages";
 
@@ -21,7 +21,7 @@ export function Search({
     { label: "ChatGPT", area: "chatgpt" as const, page: "general" as const },
     { label: "Activity", area: "activity" as const, page: "general" as const },
     { label: "Setup", area: "setup" as const, page: "general" as const },
-    ...setupSteps.slice(1).map(([setupStep, label]) => ({
+    ...setupSections.slice(1).map(([setupStep, label]) => ({
       label,
       area: "setup" as const,
       setupStep,

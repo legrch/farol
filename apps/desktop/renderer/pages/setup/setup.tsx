@@ -1,0 +1,113 @@
+// The setup page: it leads through the steps of sign-in, the folders, the
+// connection and the check in ChatGPT, each of which knows when it is done.
+import { useEffect, useRef, useState } from "react";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { Settings } from "../../../../../src/ui/renderer/settings";
+import { retainedSetupIntents, useSetupIntents } from "../../feedback";
+import { advance } from "./advance";
+import { SetupFooter } from "./footer";
+import { setupPage } from "./model";
+import { SetupOverview } from "./overview";
+import { SetupProgress } from "./progress";
+import type { SetupSection } from "./sections";
+
+type Props = {
+  snapshot: WindowSnapshot;
+  facade: RendererFacade;
+  onInputsChanged?: (dirty: boolean) => void;
+};
+
+export function Setup({ snapshot, facade, onInputsChanged }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const [inputsChanged, setInputsChanged] = useState(false);
+  const local = useSetupIntents(facade, snapshot);
+  const page = setupPage(snapshot, inputsChanged, local);
+  const { step } = page;
+  // A step moved to is read from its title.
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
+  useEffect(() => () => onInputsChanged?.(false), [onInputsChanged]);
+  const changed = useRef(false);
+  const [testActionHost, setTestActionHost] = useState<HTMLElement | null>(
+    null,
+  );
+  function navigateToStep(setupStep: SetupSection) {
+    // Shell owns scrolling in this main element and remembers per-destination
+    // positions. Reset it before changing setup destination so a reviewed step
+    // opens at its title even when the previous step was scrolled down.
+    const stage = root.current?.closest<HTMLElement>("main.stage");
+    if (stage) {
+      stage.scrollTop = 0;
+      stage.scrollLeft = 0;
+    }
+    facade.navigate({ area: "setup", setupStep });
+  }
+  return (
+    <div ref={root} className="setup-page setup-wizard" data-setup-step={step}>
+      <SetupProgress
+        entries={page.entries}
+        selected={step}
+        onNavigate={navigateToStep}
+      />
+      <header className="setup-wizard-intro">
+        <h1 ref={title} tabIndex={-1}>
+          {page.title}
+        </h1>
+        {page.description !== null && (
+          <p className="description">{page.description}</p>
+        )}
+      </header>
+      {page.overview && (
+        <SetupOverview
+          overview={page.overview}
+          facade={facade}
+          onNavigate={navigateToStep}
+        />
+      )}
+      {/* Preserve connection drafts and unresolved receipts across step navigation. */}
+      <div className="setup-panel" hidden={step === "overview"}>
+        <Settings
+          snapshot={snapshot}
+          facade={facade}
+          setupStep={step === "overview" ? "connection" : step}
+          setupInputsChanged={inputsChanged}
+          setupTestActionHost={testActionHost}
+          onSetupInputsChange={(dirty) => {
+            changed.current = dirty;
+            setInputsChanged(dirty);
+            onInputsChanged?.(dirty);
+          }}
+        />
+      </div>
+      {page.incomplete && (
+        <p role="status">Finish the remaining steps before using Farol.</p>
+      )}
+      {step !== "overview" && page.footer && (
+        <SetupFooter
+          footer={page.footer}
+          testActionHost={setTestActionHost}
+          onNavigate={navigateToStep}
+          onAdvance={() =>
+            void advance(
+              {
+                facade,
+                local: (latest) => retainedSetupIntents(facade, latest),
+                inputsChanged: () => changed.current,
+                goTo: navigateToStep,
+              },
+              step,
+            )
+          }
+        />
+      )}
+    </div>
+  );
+}

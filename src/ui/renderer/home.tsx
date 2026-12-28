@@ -9,7 +9,7 @@ import { computerSetup } from "../../../apps/desktop/renderer/computer/connectio
 import { connectorVerificationInFlight } from "../../../apps/desktop/renderer/computer/connection/verifying";
 import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
-import { setupChecklist } from "./setup-navigation";
+import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import {
   busyPingRefusal,
   pingRefusalText,
@@ -21,7 +21,10 @@ import {
   KEEP_SETTINGS,
 } from "../../../apps/desktop/renderer/computer/settings/held";
 import { everyStepRefusal } from "../../../apps/desktop/renderer/computer/settings/refusals";
-import { setupProves, setupStepCheck } from "./setup-gate";
+import {
+  setupProves,
+  setupStepCheck,
+} from "../../../apps/desktop/renderer/pages/setup/gate";
 import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
 import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";

@@ -2,8 +2,8 @@ import {
   setupCompletionAllowed,
   type SetupCompletionContext,
 } from "../../src/ui/setup-completion";
-import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
 import fs from "node:fs/promises";
 import path from "node:path";

@@ -1,7 +1,4 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { setupStepCheck } from "./setup-gate";
-import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
-import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -33,21 +30,18 @@ import {
 } from "../../../apps/desktop/renderer/feedback";
 import {
   actionFeedback,
-  changeRefusal,
   intention,
   settledEdit,
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
 import { engineDown } from "../../pkg/ipc/runtime";
-import { Connection } from "../../../apps/desktop/renderer/computer/connection/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
 import { Shortcuts } from "../../../apps/desktop/renderer/shortcuts";
-import { Folders } from "../../../apps/desktop/renderer/computer/folder/folders";
+import { Step } from "../../../apps/desktop/renderer/pages/setup/step";
 import { folderSetupByWindow } from "../../../apps/desktop/renderer/computer/folder/flow";
 import {
-  GateNotice,
   type Actions,
   type PageProps,
   type SettingsProps,
@@ -418,12 +412,6 @@ export function Settings({
         )}
       </div>
     );
-  const openChatGpt = () =>
-    facade.navigate({
-      area: "chatgpt",
-      taskId: "",
-      connectionCheckReturn: true,
-    });
   const props: PageProps = {
     snapshot,
     facade,
@@ -434,40 +422,6 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
-  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
-  const folderReason =
-    setupStep === "folders" ? changeRefusal(pageFeedback?.result) : null;
-  const gate =
-    setupStep && !down
-      ? setupStepCheck(
-          snapshot,
-          setupStep,
-          setupInputsChanged &&
-            (setupStep === "connection" || setupStep === "attachment"),
-          retainedSetupIntents(facade, snapshot),
-        )
-      : null;
-  // A saved connection that is not live still lets the owner go on; its result
-  // says what every other place says, not that this Mac is connected.
-  const notLive =
-    setupStep === "connection" &&
-    gate?.state === "success" &&
-    connectionPresentation(snapshot, retainedSetupIntents(facade, snapshot))
-      .transportNeedsAttention;
-  const stepAction = notLive
-    ? ({ kind: "refresh", label: "Refresh status" } as const)
-    : gate?.action;
-  const keepSettings = () =>
-    void actions.run({ kind: "computer.keep-settings" });
-  // On the overview the step's panel is mounted and hidden.
-  const hidden = snapshot.destination.setupStep !== setupStep;
-  // The folder change whose reason nothing else on the page says.
-  const refusedChange =
-    folderReason &&
-    gate?.cause !== folderReason &&
-    gate?.actionError?.cause !== folderReason
-      ? pageFeedback?.result
-      : null;
   return (
     <div
       className="settings-page"
@@ -491,129 +445,12 @@ export function Settings({
         </div>
       ) : null}
       {setupStep ? (
-        <>
-          {setupStep === "folders" ? (
-            <Folders {...props} />
-          ) : (
-            <Connection {...props} />
-          )}
-          {gate && setupStep !== "attachment" && (
-            <GateNotice
-              key={snapshot.destination.setupStep}
-              facade={facade}
-              // A passing step's refusal, or why a change was refused, is
-              // another notice's to say: one action makes one alert.
-              failures={gate.actionError || refusedChange ? [] : gate.failures}
-              unseen={hidden}
-              className="setup-gate-status setup-result"
-              state={notLive ? "refused" : gate.state}
-            >
-              <strong>
-                {notLive
-                  ? connectionWords["needs-attention"]
-                  : gate.state === "success" &&
-                      (gate.actionError || refusedChange)
-                    ? // The saved step still passes; an action over it did not.
-                      "An action was refused"
-                    : gate.state === "success"
-                      ? setupStep === "signin"
-                        ? "✓ Sign-in checked"
-                        : "Ready to continue"
-                      : gate.state === "pending"
-                        ? "Checking…"
-                        : gate.state === "unknown" && gate.action
-                          ? "Check the last result"
-                          : gate.state === "refused"
-                            ? "This step needs attention"
-                            : "Your next step"}
-              </strong>
-              <p id="setup-gate-cause">
-                {notLive
-                  ? `The connection is saved, but Farol cannot confirm that it is live. ${snapshot.connectionStatus?.detail ?? ""}`
-                  : gate.cause}
-              </p>
-              {stepAction && (
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={
-                    stepAction.kind === "keep" &&
-                    !allowed("computer.keep-settings")
-                  }
-                  onClick={() => {
-                    if (stepAction.kind === "refresh") void actions.refresh();
-                    else if (stepAction.kind === "keep") keepSettings();
-                    else if (stepAction.kind === "chatgpt") openChatGpt();
-                    else
-                      void actions.run({
-                        kind: "onboarding.open-help",
-                        destination: stepAction.destination ?? "setup-guide",
-                      });
-                  }}
-                >
-                  {stepAction.label}
-                </button>
-              )}
-            </GateNotice>
-          )}
-          {/* A page that did not open leaves no mark on the step's check. */}
-          {said?.result?.id === intention("onboarding.open-help") &&
-            said.result.state === "refused" && (
-              <p className="description" role="alert">
-                {saidText}
-              </p>
-            )}
-          {/* Over a result that is still unknown the gate cannot say why the
-              owner's next change was refused. */}
-          <GateNotice
-            key={`folder:${snapshot.destination.setupStep}`}
-            facade={facade}
-            failures={
-              refusedChange
-                ? [
-                    // Apart from the gate's own name for the same attempt.
-                    `folder:${refusedChange.id}#${snapshot.setupCheckOrder?.[refusedChange.id] ?? 0}`,
-                  ]
-                : []
-            }
-            unseen={hidden}
-            shown={Boolean(refusedChange)}
-            className="setup-result"
-          >
-            <p>{folderReason}</p>
-          </GateNotice>
-          <GateNotice
-            key={`error:${snapshot.destination.setupStep}`}
-            facade={facade}
-            failures={gate?.actionError ? gate.failures : []}
-            unseen={hidden}
-            shown={Boolean(gate?.actionError)}
-            className="setup-result setup-action-error"
-          >
-            <p>{gate?.actionError?.cause}</p>
-            <button
-              type="button"
-              className="text-button"
-              disabled={
-                gate?.actionError?.action.kind === "keep" &&
-                !allowed("computer.keep-settings")
-              }
-              onClick={() => {
-                if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
-                else if (gate?.actionError?.action.kind === "keep")
-                  keepSettings();
-                else
-                  void actions.run({
-                    kind: "onboarding.open-help",
-                    destination:
-                      gate?.actionError?.action.destination ?? "setup-guide",
-                  });
-              }}
-            >
-              {gate?.actionError?.action.label}
-            </button>
-          </GateNotice>
-        </>
+        <Step
+          {...props}
+          setupStep={setupStep}
+          said={said}
+          saidText={saidText}
+        />
       ) : (
         <>
           {snapshot.destination.page === "appearance" ? (

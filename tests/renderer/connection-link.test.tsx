@@ -8,8 +8,8 @@ import { connectionPresentation } from "../../apps/desktop/renderer/computer/con
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";
 import { Home } from "../../src/ui/renderer/home";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
-import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
+import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
 import { mount, readySettings } from "./setup-fixture";
 
 // The window's words for each step that tests/engine/link_test.go drives the

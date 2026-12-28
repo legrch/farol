@@ -3,7 +3,7 @@ import {
   adjacentSetupSection,
   setupSections,
   visibleSetupSection,
-} from "../../src/ui/renderer/setup-checklist";
+} from "./sections";
 
 describe("guided Setup order", () => {
   it("has one four-step order after welcome", () => {

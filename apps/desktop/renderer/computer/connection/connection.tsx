@@ -1,23 +1,15 @@
-// The connection's step of Setup and Settings: the page "connect this Mac", and
-// the switch between the setup steps.
+// The connection's step of Setup: the page "connect this Mac".
 import { useEffect, useRef, useState } from "react";
 import { ConnectorRuntimeKeySchema } from "../../../../../src/pkg/product-settings/contract";
-import { SignInStep } from "../../chat/session/signin";
 import { retainedSetupIntents, useSettingsFeedback } from "../../feedback";
 import { Command, type PageProps } from "../../page";
 import { SetupWalkthrough } from "../../walkthrough";
-import { AddToChatGPT } from "../check/check";
 import { flowResumes } from "../folder/flow";
 import { useFlowResumes } from "../folder/resumes";
 import { connectMac } from "./connect";
 import { connectPage, draftChanged, stoppable } from "./model";
 
-export function Connection(props: PageProps) {
-  if (props.setupStep === "signin") return <SignInStep {...props} />;
-  if (props.setupStep === "attachment") return <AddToChatGPT {...props} />;
-  return <ConnectMac {...props} />;
-}
-function ConnectMac({
+export function Connection({
   settings,
   snapshot,
   facade,

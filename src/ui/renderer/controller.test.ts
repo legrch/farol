@@ -13,7 +13,7 @@ import {
   signInReply,
 } from "../../../tests/renderer/fixture";
 import { signInPresentation } from "./sign-in-presentation";
-import { setupChecklist } from "./setup-navigation";
+import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import { commandAllowed } from "./command-eligibility";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";

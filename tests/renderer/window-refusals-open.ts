@@ -4,7 +4,7 @@
 // "what | page | command" and the codes: "*" every code of the command, "* but"
 // every code except these.
 // success: the setup step still reads Ready to continue above the refusal it
-// shows (src/ui/renderer/setup-gate.ts decides that). general: a sentence is
+// shows (apps/desktop/renderer/pages/setup/gate.ts decides that). general: a sentence is
 // written for the code and the page says the general one. Those left are codes
 // main has no path to answer that command with (a refused write on a command
 // that writes nothing, a connect's code on a ping or a discovery): neither Go's

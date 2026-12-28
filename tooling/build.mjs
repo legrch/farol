@@ -297,7 +297,7 @@ await Promise.all([
   Promise.all([
     readBuildInput("src/ui/renderer/shell.css"),
     readBuildInput("src/ui/renderer/home.css"),
-    readBuildInput("src/ui/renderer/setup.css"),
+    readBuildInput("apps/desktop/renderer/pages/setup/setup.css"),
     readBuildInput("apps/desktop/renderer/chat/archive/archive.css"),
     readBuildInput("apps/desktop/renderer/computer/activity/activity.css"),
     readBuildInput("apps/desktop/renderer/computer/folder/folder.css"),

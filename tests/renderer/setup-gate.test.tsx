@@ -11,7 +11,7 @@ import type {
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint";
 import {
   buildId,
