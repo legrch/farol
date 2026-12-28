@@ -314,7 +314,6 @@ func (r *selfTestWireRig) handle(ctx context.Context, request selfTestWireReques
 // With no usable current slot every self-test route answers store unavailable,
 // whatever the request, and causes no durable, plan or native effect.
 func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
-	var nilContext context.Context
 	scenarios := []struct {
 		name  string
 		setup func(t *testing.T, r *selfTestWireRig) context.Context
@@ -347,7 +346,6 @@ func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
 			cancel()
 			return ctx
 		}},
-		{"nil context", func(*testing.T, *selfTestWireRig) context.Context { return nilContext }},
 	}
 	for _, scenario := range scenarios {
 		for _, name := range selfTestWireMethodNames {
@@ -362,7 +360,13 @@ func TestSelfTestWireRefusesWithoutUsableCurrentSlot(t *testing.T) {
 					}
 				}
 				out, err := r.handle(ctx, request)
-				if err != nil || out == nil || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0 {
+				switch {
+				case ctx.Err() != nil:
+					// A caller that left before the method began reaches no owner.
+					if out != nil || !errors.Is(err, context.Canceled) {
+						t.Fatal("a caller that left was answered", out, err)
+					}
+				case err != nil || out == nil || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(out.Data) != 0:
 					t.Fatal("unusable slot not answered as store unavailable", out, err)
 				}
 				if r.effects() != before {

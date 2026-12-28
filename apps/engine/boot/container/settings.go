@@ -33,6 +33,7 @@ import (
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -385,6 +386,9 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
 		bind.Connection(r.connection, state, r.handedOff(), claim),
 		bind.Delivery(r.delivery),
+		bind.SelfTest(r.connector != nil, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+			return r.ingress.selfTest(r.connector)
+		})),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

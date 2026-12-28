@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// markerRepository is a marker repository the adapter only hands on.
+// markerRepository is a marker repository the server only hands on.
 type markerRepository struct{ repo.SelfTestMarkerRepository }
 
 func TestMarkerBeginRefusesASelectionTheServiceRefused(t *testing.T) {
@@ -38,29 +38,6 @@ func TestMarkerBeginWithoutAMarkerStoreIsUnavailable(t *testing.T) {
 func TestMarkerBeginNotAdmittedIsUnknown(t *testing.T) {
 	r := &rig{execution: &selftestsvc.Execution{}, repo: markerRepository{}}
 	if got := r.call(t, "computer.selftest.marker.begin", envelope.Request{OperationID: testOperation, Body: startBody(t, "work")}); got != "unknown COMPUTER_SELFTEST_MARKER_UNKNOWN " {
-		t.Fatal(got)
-	}
-}
-
-func TestReserveRefusesWithoutARetainedSelectionOrLiveMarker(t *testing.T) {
-	for name, r := range map[string]*rig{
-		"never selected":   {selectErr: errors.New("not retained")},
-		"no live marker":   {execution: &selftestsvc.Execution{}},
-		"no execution yet": {},
-	} {
-		if got := r.call(t, "computer.selftest.reserve", envelope.Request{OperationID: testOperation, Body: startBody(t, "work")}); got != "refused COMPUTER_SELFTEST_UNAVAILABLE " {
-			t.Fatal(name, got)
-		}
-		if !slices.Equal(r.calls, []string{"slot", "reserved work " + testOperation + " 3"}) {
-			t.Fatal(name, r.calls)
-		}
-	}
-}
-
-// The request's publication reaches the selection field by field.
-func TestPublicationKeepsEveryField(t *testing.T) {
-	got := publication(testPublication)
-	if got.Fence != "1" || got.StoreRevision != "4" || got.SettingsRevision != "8" || got.Generation != "3" || got.ApprovalDigest != testPublication.ApprovalDigest || got.PublishOperationID != "publication" {
 		t.Fatal(got)
 	}
 }

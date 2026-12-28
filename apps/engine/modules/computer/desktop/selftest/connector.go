@@ -199,8 +199,8 @@ func (c Connector) access() selftestsvc.HistoryAccess {
 }
 
 // Operations is the slot's self-test operations for the desktop methods.
-func (c Connector) Operations() *Slot {
-	return &Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
+func (c Connector) Operations() *selftestsvc.Slot {
+	return &selftestsvc.Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
 		MarkerRepository: func() repoport.SelfTestMarkerRepository {
 			repo, _ := c.owner().Repository.(repoport.SelfTestMarkerRepository)
 			return repo

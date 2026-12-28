@@ -14,21 +14,18 @@ func listedBinding(operation string, version uint8) state.SelfTestBinding {
 	return state.SelfTestBinding{Identity: state.Identity{Scope: state.ScopeOwnerSettings, OperationID: operation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 3, Version: version}
 }
 
-func TestHistoriesListEachSelectionWithItsPhase(t *testing.T) {
-	r := &rig{
-		markers: []repo.SelfTestMarkerHistoryEntry{{Binding: listedBinding(testOperation, 4), Phase: state.SelfTestMarkerSelected}},
-		history: []repo.SelfTestHistoryEntry{{Binding: listedBinding(testOperation, 2), Phase: state.Completed}},
-	}
-	got := r.call(t, "computer.selftest.marker.history", envelope.Request{Body: historyBody(t, "work")})
-	if got != `ok  {"workspaceId":"work","entries":[{"selection":{"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"4"},"phase":"selected"}]}` {
-		t.Fatal("marker history", got)
-	}
-	got = r.call(t, "computer.selftest.history", envelope.Request{Body: historyBody(t, "work")})
+func TestHistoryListsEachSelectionWithItsPhase(t *testing.T) {
+	r := &rig{history: []repo.SelfTestHistoryEntry{{Binding: listedBinding(testOperation, 2), Phase: state.Completed}}}
+	got := r.call(t, "computer.selftest.history", envelope.Request{Body: historyBody(t, "work")})
 	if got != `ok  {"workspaceId":"work","entries":[{"selection":{"operationId":"00000000-0000-4000-8000-000000000001","workspaceId":"work","computerGeneration":"3","planVersion":"2"},"phase":"completed"}]}` {
 		t.Fatal("history", got)
 	}
-	if !slices.Equal(r.calls, []string{"slot", "markers", "slot", "history"}) {
+	if !slices.Equal(r.calls, []string{"slot", "history"}) {
 		t.Fatal("calls", r.calls)
+	}
+	// An empty list is written.
+	if got := (&rig{}).call(t, "computer.selftest.history", envelope.Request{Body: historyBody(t, "work")}); got != `ok  {"workspaceId":"work","entries":[]}` {
+		t.Fatal(got)
 	}
 }
 

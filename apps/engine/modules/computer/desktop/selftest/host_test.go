@@ -17,7 +17,6 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // handle is one session slot; its pointer is its identity.
@@ -109,15 +108,18 @@ func TestJoinWithoutARootHasOnlyTheSlot(t *testing.T) {
 	}
 }
 
-func TestJoinMethodsSelectTheCurrentSlotOncePerRequest(t *testing.T) {
+func TestJoinSelectTakesTheCurrentSlotOncePerCall(t *testing.T) {
 	host, routed := &joinHost{handle: &handle{guardedSlot()}, err: errors.New("no slot")}, []*handle{}
-	methods := Join[*handle, *slotFake]{Sessions: host, Host: host, Root: joinRoot(&routed)}.Methods()
-	if len(methods) != 6 || len(host.calls) != 0 {
-		t.Fatal("methods", len(methods), host.calls)
+	join := Join[*handle, *slotFake]{Sessions: host, Host: host, Root: joinRoot(&routed)}
+	if len(host.calls) != 0 {
+		t.Fatal("selected before it was asked", host.calls)
 	}
-	request := envelope.Request{Body: []byte(`{"workspaceId":"work"}`)}
-	if _, err := methods["computer.selftest.history"].Handle(context.Background(), request); !slices.Equal(host.calls, []string{"slot"}) {
-		t.Fatal("selection", host.calls, err)
+	if slot, err := join.Select(context.Background()); slot != nil || err != host.err || !slices.Equal(host.calls, []string{"slot"}) {
+		t.Fatal("refused selection", slot, err, host.calls)
+	}
+	host.err, host.calls = nil, nil
+	if slot, err := join.Select(context.Background()); slot == nil || err != nil || slot.Select == nil || !slices.Equal(host.calls, []string{"slot"}) {
+		t.Fatal("selection", slot, err, host.calls)
 	}
 }
 
@@ -168,14 +170,6 @@ func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
 	owner = "owner"
 	if got := identity(); got != (selftestsvc.Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {
 		t.Fatal(got)
-	}
-}
-
-func TestJoinBesideKeepsTheConnectorsMethods(t *testing.T) {
-	host := &joinHost{handle: &handle{guardedSlot()}}
-	methods := Join[*handle, *slotFake]{Sessions: host, Host: host}.Beside(map[string]envelope.Method{"connector": {}})
-	if _, kept := methods["connector"]; !kept || len(methods) != 7 {
-		t.Fatal(methods)
 	}
 }
 

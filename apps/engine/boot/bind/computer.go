@@ -11,6 +11,7 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	selftestapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
@@ -19,6 +20,7 @@ import (
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/launch"
+	selftestrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/selftest"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -174,6 +176,25 @@ func Tunnel(tunnel *tunnelapp.Service) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{tunnelrpc.Methods(opened)}
+		},
+	}
+}
+
+// SelfTest is the connector's self-test, in a launch that has a connector. slot
+// selects the connector's current slot for one request.
+func SelfTest(served bool, slot func(context.Context) (*selftestapp.Slot, error)) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { selftestrpc.New(slot).Register(server) },
+		Procedures: []string{
+			computerv1connect.SelfTestServiceMarkerHistoryProcedure,
+			computerv1connect.SelfTestServiceMarkerBeginProcedure,
+			computerv1connect.SelfTestServiceHistoryProcedure,
+			computerv1connect.SelfTestServiceReserveProcedure,
+			computerv1connect.SelfTestServiceStartProcedure,
+			computerv1connect.SelfTestServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(served, func() map[string]envelope.Method { return selftestrpc.Methods(opened) })}
 		},
 	}
 }
