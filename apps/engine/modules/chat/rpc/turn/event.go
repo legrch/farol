@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -18,13 +17,6 @@ var errFrameInvalid = errors.New("chat_frame_invalid")
 
 var listing = invocation.Call[wire.ChatEventsRequest, *chatv1.TurnFrames]{
 	Request: "ChatEventsRequest", Response: "ChatFrames", Ended: ended[wire.ChatEventsRequest],
-	Result: func(out *chatv1.TurnFrames) (any, error) {
-		frames := make([]wire.ChatFrame, 0, len(out.GetFrames()))
-		for _, f := range out.GetFrames() {
-			frames = append(frames, wire.ChatFrame{Sequence: envelope.Decimal(f.GetSequence()), Kind: f.GetKind(), Data: json.RawMessage(f.GetData())})
-		}
-		return wire.ChatFrames{Frames: frames}, nil
-	},
 }
 
 // Events reads the frames that follow a sequence.
