@@ -1,6 +1,6 @@
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { setupSteps } from "../../../src/ui/renderer/setup-navigation";
-import { activityTitle, type ActivityFilter } from "./activity";
+import { activityTitle, type ActivityFilter } from "./computer/activity/model";
 import { pages } from "./pages";
 
 /** The window heading for the current destination. */

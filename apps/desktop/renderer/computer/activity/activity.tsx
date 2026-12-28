@@ -3,47 +3,18 @@ import type { RefObject } from "react";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import { engineDown } from "../../../src/pkg/ipc/runtime";
-import { Icon } from "./icon";
-import { OperationsActivity } from "./operations-view";
+} from "../../../../../src/ui/renderer/contract";
+import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { Icon } from "../../icon";
+import { OperationsActivity } from "./log";
+import {
+  activityItems,
+  activityPhase,
+  activitySelection,
+  activitySummary,
+  type ActivityFilter,
+} from "./model";
 
-export type ActivityFilter = "all" | "attention";
-export function activityItems(
-  snapshot: WindowSnapshot,
-  filter: ActivityFilter,
-) {
-  return [...snapshot.activity]
-    .reverse()
-    .filter((event) => filter === "all" || event.phase === "outcome_unknown");
-}
-export function activitySelection(
-  snapshot: WindowSnapshot,
-  filter: ActivityFilter,
-) {
-  const items = activityItems(snapshot, filter);
-  const selected = snapshot.destination.activityId
-    ? snapshot.activity.find(
-        (event) => event.id === snapshot.destination.activityId,
-      )
-    : items[0];
-  const missing = Boolean(snapshot.destination.activityId && !selected);
-  const filtered = Boolean(
-    selected && !items.some((event) => event.id === selected.id),
-  );
-  return { items, selected, missing, filtered };
-}
-export function activityTitle(
-  snapshot: WindowSnapshot,
-  filter: ActivityFilter,
-) {
-  if (snapshot.activityDiagnostics !== undefined) return "Activity";
-  const { selected, filtered } = activitySelection(snapshot, filter);
-  return selected && !filtered ? selected.label : "Activity";
-}
-export function activityPhase(event: WindowSnapshot["activity"][number]) {
-  return event.phase?.replaceAll("_", " ") ?? "Phase not recorded";
-}
 function ActivityTime({
   at,
   compact = false,
@@ -133,22 +104,7 @@ function ActivityRecord({
     (task) =>
       task.taskId === selected.taskId && task.turnId === selected.turnId,
   );
-  const outcome =
-    selected.phase === "outcome_unknown"
-      ? "There is no confirmed successful or failed result."
-      : selected.kind === "turn.terminal" && selected.phase === "completed"
-        ? "A completed result was recorded."
-        : "This event does not establish successful task completion.";
-  const summary =
-    selected.phase === "outcome_unknown"
-      ? "Outcome not confirmed"
-      : selected.kind === "computer.requested"
-        ? "Computer operation requested"
-        : selected.kind === "turn.terminal" && selected.phase === "cancelled"
-          ? "Work cancelled"
-          : selected.kind === "turn.terminal" && selected.phase === "completed"
-            ? "Completed event"
-            : "Recorded event";
+  const { summary, outcome } = activitySummary(selected);
   return (
     <>
       <div className="activity-header">

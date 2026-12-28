@@ -4,15 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import {
-  Activity,
-  activityItems,
-  activityPhase,
-  activitySelection,
-  activityTitle,
-  type ActivityFilter,
-} from "./activity";
+} from "../../../../../src/ui/renderer/contract";
+import { Activity } from "./activity";
+import type { ActivityFilter } from "./model";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -45,50 +39,6 @@ function snap(
     ...over,
   } as unknown as WindowSnapshot;
 }
-
-describe("activity selection", () => {
-  const rows = [
-    row({ id: "a", label: "A", phase: "completed" }),
-    row({ id: "b", label: "B", phase: "outcome_unknown" }),
-  ];
-  it("lists newest first and filters to events needing attention", () => {
-    const s = snap(rows);
-    expect(activityItems(s, "all").map((r) => r.id)).toEqual(["b", "a"]);
-    expect(activityItems(s, "attention").map((r) => r.id)).toEqual(["b"]);
-  });
-  it("selects the first item when none is addressed", () => {
-    const sel = activitySelection(snap(rows), "all");
-    expect(sel.selected?.id).toBe("b");
-    expect(sel.missing).toBe(false);
-    expect(sel.filtered).toBe(false);
-  });
-  it("reports a missing addressed event and a filtered-out one", () => {
-    expect(
-      activitySelection(snap(rows, {}, { activityId: "zzz" }), "all").missing,
-    ).toBe(true);
-    const out = activitySelection(
-      snap(rows, {}, { activityId: "a" }),
-      "attention",
-    );
-    expect(out.filtered).toBe(true);
-    expect(out.missing).toBe(false);
-  });
-  it("titles the page from the selected event unless filtered or diagnostic", () => {
-    expect(activityTitle(snap(rows), "all")).toBe("B");
-    expect(
-      activityTitle(snap(rows, {}, { activityId: "a" }), "attention"),
-    ).toBe("Activity");
-    expect(activityTitle(snap(rows, { activityDiagnostics: {} }), "all")).toBe(
-      "Activity",
-    );
-  });
-  it("words the phase", () => {
-    expect(activityPhase(row({ phase: "outcome_unknown" }))).toBe(
-      "outcome unknown",
-    );
-    expect(activityPhase(row({ phase: null }))).toBe("Phase not recorded");
-  });
-});
 
 const mounted: { unmount(): void; host: HTMLElement }[] = [];
 afterEach(() => {

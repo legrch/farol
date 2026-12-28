@@ -32,7 +32,7 @@ import {
   activityCategory,
   activityGroups,
   activityGroupResult,
-} from "../../../apps/desktop/renderer/activity-presentation";
+} from "../../../apps/desktop/renderer/computer/activity/model";
 import { connectorWorkspaceSelection } from "../../pkg/product-settings/choice";
 import { selectedConnectorApp } from "../../pkg/product-settings/connector-app-selection";
 import type { RendererFacade, WindowSnapshot } from "./contract";

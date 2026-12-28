@@ -1,19 +1,22 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { earlierClientRowCause, stopRowCause } from "./actions";
-import { engineDown } from "../../../src/pkg/ipc/runtime";
-import { operationSources, operationOutcomes } from "./operations-contract";
+import { earlierClientRowCause, stopRowCause } from "../../actions";
+import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { operationSources, operationOutcomes } from "../../operations-contract";
 import {
-  activityCategory,
+  activityGaps,
   activityGroups,
   activityGroupResult,
+  activityKept,
+  activityMatches,
   activityResult,
-  activitySearchText,
-} from "./activity-presentation";
+  pageSize,
+  shownCount,
+} from "./model";
 import type {
   ActivityEntry,
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+} from "../../../../../src/ui/renderer/contract";
 
 const auditReason: Record<string, string> = {
   invalid_utf8: "Not valid text",
@@ -25,27 +28,6 @@ const auditReason: Record<string, string> = {
   filter_unavailable: "Filtering is unavailable",
   source_incomplete: "Original output is incomplete",
 };
-
-// The log holds up to 20000 rows, far more than a page can render.
-const pageSize = 100;
-
-/**
- * How many of the newest-first groups are shown: one page, every group as new as
- * the oldest one already shown, and the linked one. A newer row pushes nothing
- * out, so what the owner reads stays.
- */
-function shownCount(
-  groups: readonly ActivityEntry[][],
-  floor: number,
-  linked: string | null | undefined,
-): number {
-  let count = Math.min(pageSize, groups.length);
-  while (count < groups.length && groups[count]![0]!.at >= floor) count++;
-  const link = groups.findIndex((group) =>
-    group.some((row) => row.id === linked),
-  );
-  return Math.max(count, link + 1);
-}
 
 export function OperationsActivity({
   snapshot,
@@ -79,40 +61,12 @@ export function OperationsActivity({
       activityGroups(
         [...snapshot.activity]
           .sort((a, b) => b.at - a.at)
-          .filter(
-            (row) =>
-              (category === "all" ||
-                activityCategory(row) === category ||
-                (category === "requests" && row.id === linked)) &&
-              (source === "all" || row.source === source),
-          ),
+          .filter((row) => activityKept(row, category, source, linked)),
       ),
     [snapshot.activity, source, category, linked],
   );
   const groups = useMemo(
-    () =>
-      grouped.filter(
-        (group) =>
-          (outcome === "done"
-            ? activityGroupResult(group).outcome === "done" &&
-              !activityGroupResult(group).issue
-            : group.some(
-                (row) =>
-                  outcome === "all" ||
-                  (outcome === "attention"
-                    ? row.outcome === "unknown" || row.outcome === "pending"
-                    : outcome === "issues"
-                      ? activityResult(row).issue
-                      : outcome === "failed"
-                        ? row.outcome === "failed" ||
-                          activityResult(row).outcome === "failed"
-                        : row.outcome === outcome),
-              )) &&
-          (query === "" ||
-            group.some((row) =>
-              activitySearchText(row).includes(query.toLowerCase()),
-            )),
-      ),
+    () => grouped.filter((group) => activityMatches(group, outcome, query)),
     [grouped, outcome, query],
   );
   const filters = JSON.stringify([source, category, outcome, query]);
@@ -260,13 +214,7 @@ export function OperationsActivity({
     </details>
   );
   const diagnostics = snapshot.activityDiagnostics;
-  const logGaps =
-    diagnostics?.readIncomplete === true ||
-    (diagnostics?.corruptLines ?? 0) > 0 ||
-    (diagnostics?.writeFailures ?? 0) > 0 ||
-    (diagnostics?.droppedEntries ?? 0) > 0 ||
-    (diagnostics?.unrecordedUncertainEntries ?? 0) > 0 ||
-    (diagnostics?.rejectedMetadata ?? 0) > 0;
+  const logGaps = activityGaps(diagnostics);
   const logDetails = logGaps || (diagnostics?.unmappedCodes ?? 0) > 0;
   return (
     <section

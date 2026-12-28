@@ -6,7 +6,7 @@ import { fakeOperationsLog } from "../support/operations-log";
 import { Shell } from "../../src/ui/renderer/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { activityGroups } from "../../apps/desktop/renderer/activity-presentation";
+import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";
 import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
 import { bootstrap, fixture, task } from "./fixture";
 import { readySettings } from "./setup-fixture";
@@ -20,11 +20,11 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
 vi.mock(
-  "../../apps/desktop/renderer/activity-presentation",
+  "../../apps/desktop/renderer/computer/activity/model",
   async (original) => {
     const actual =
       await original<
-        typeof import("../../apps/desktop/renderer/activity-presentation")
+        typeof import("../../apps/desktop/renderer/computer/activity/model")
       >();
     return { ...actual, activityGroups: vi.fn(actual.activityGroups) };
   },
