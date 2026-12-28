@@ -258,7 +258,7 @@ func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
 				waited(t, began, markLimit+stop)
 				denied()
 				// A newer change finds the write under way and does not wait at all.
-				unmade(policy(authority.LegacyProtectedFiles).Rule)
+				unmade(filePolicy(authority.LegacyProtectedFiles).Rule)
 				waited(t, began, markLimit+2*stop)
 				marks(t, w, "write")
 				if !w.mark.held.None() {
@@ -313,7 +313,7 @@ func TestALateReadingIsNotWrittenOver(t *testing.T) {
 		answer(t)(s.Publish(t.Context(), PublishCommand{}))
 		release()
 		synctest.Wait()
-		answer(t)(s.Announce(ByOwner(t.Context()), AnnounceCommand{Change: policy(authority.LegacyProtectedFiles).Rule}))
+		answer(t)(s.Announce(ByOwner(t.Context()), AnnounceCommand{Change: filePolicy(authority.LegacyProtectedFiles).Rule}))
 		marks(t, w, "write")
 		if len(w.mark.held.Reductions) != 2 {
 			t.Fatal(w.mark.held)

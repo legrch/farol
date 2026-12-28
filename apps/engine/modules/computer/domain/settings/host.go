@@ -22,6 +22,17 @@ type Host struct {
 	SelectedPath, MissingPath string
 }
 
+// HostOf reads what a check states of the host. What it proved of the further
+// controls goes to the publications and into no saved record.
+func HostOf(checked *document.Object) (Host, error) {
+	if checked == nil {
+		return Host{}, errNothing
+	}
+	host, err := as[Host](checked.Without("taskSource").Without("taskControls"))
+	host.TaskSource = checked.At("taskSource")
+	return host, err
+}
+
 // Matches reports source evidence that describes this host and no other.
 func (h Host) Matches() bool {
 	if h.TaskSource == nil {

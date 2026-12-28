@@ -289,3 +289,20 @@ func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
 		t.Fatal("a route in use does not", err)
 	}
 }
+
+// A check is read by its names; what it proved of the further controls is no part
+// of the host.
+func TestACheckedHostIsRead(t *testing.T) {
+	stated := document.New(document.Pair{Key: "executablePath", Value: "/x"}, document.Pair{Key: "executableSha256", Value: "s"},
+		document.Pair{Key: "schemaSha256", Value: "c"}, document.Pair{Key: "buildId", Value: "b"}, document.Pair{Key: "selectedPath", Value: "/y"},
+		document.Pair{Key: "taskSource", Value: document.New(document.Pair{Key: "handoff", Value: nil})},
+		document.Pair{Key: "taskControls", Value: document.New()})
+	host, err := HostOf(stated)
+	if err != nil || host.ExecutablePath != "/x" || host.ExecutableSHA256 != "s" || host.SchemaSHA256 != "c" || host.BuildID != "b" ||
+		host.SelectedPath != "/y" || host.TaskSource == nil {
+		t.Fatalf("%+v %v", host, err)
+	}
+	if _, err := HostOf(nil); err == nil {
+		t.Fatal("a host was read from nothing")
+	}
+}

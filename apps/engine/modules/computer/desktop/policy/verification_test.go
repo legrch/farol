@@ -19,8 +19,8 @@ import (
 // publications of a launch that may control tasks, and of no other.
 func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	digest, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	recorded := func(controls string) Asked {
-		return Asked{Kind: "codexHost", Input: []byte(`{"executablePath":"/bin/codex","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"` + controls + `}`)}
+	recorded := func(controls string) service.Asked {
+		return service.Asked{Kind: "codexHost", Input: []byte(`{"executablePath":"/bin/codex","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"` + controls + `}`)}
 	}
 	message := `,"taskControls":{"message":{"kind":"codex-message-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"` + digest + `","schemaSha256":"` + other + `"}}`
 
@@ -59,7 +59,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	}
 	// The same measurement again, and an input that says nothing, owe nothing.
 	m.read(recorded(message))
-	if m.read(recorded("")) != nil || m.read(Asked{Kind: "codexHostFailure", Input: []byte(`{"failure":"unreachable"}`)}) != nil {
+	if m.read(recorded("")) != nil || m.read(service.Asked{Kind: "codexHostFailure", Input: []byte(`{"failure":"unreachable"}`)}) != nil {
 		t.Fatal("an input that says nothing has something to take back")
 	}
 	if m.behind() {
@@ -97,6 +97,14 @@ func (w *writing) Change(_ context.Context, command service.ChangeCommand) (*ser
 	return &service.ChangeResult{Outcome: w.outcome}, nil
 }
 
+func (w *writing) Record(ctx context.Context, command service.RecordCommand) (*service.RecordResult, error) {
+	result, err := w.Change(ctx, service.ChangeCommand{Beside: command.Beside})
+	if err != nil {
+		return nil, err
+	}
+	return &service.RecordResult{Outcome: result.Outcome}, nil
+}
+
 // turns gives one change at a time the document, as its owner does.
 type turns struct {
 	owner
@@ -124,6 +132,14 @@ func (o *turns) Change(_ context.Context, command service.ChangeCommand) (*servi
 	return &service.ChangeResult{Outcome: outcome}, nil
 }
 
+func (o *turns) Record(ctx context.Context, command service.RecordCommand) (*service.RecordResult, error) {
+	result, err := o.Change(ctx, service.ChangeCommand{Beside: command.Beside})
+	if err != nil {
+		return nil, err
+	}
+	return &service.RecordResult{Outcome: result.Outcome}, nil
+}
+
 // A change that waits for its turn has stated nothing yet: the publication of the
 // one that holds it carries that one's measurement.
 func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
@@ -133,14 +149,9 @@ func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
 	o := &turns{owner: owner{t: t}, asked: make(chan struct{}, 2), inside: make(chan struct{}, 2), release: make(chan struct{}), measured: m, carried: make(chan string, 2)}
 	d := Document{Owner: o, Claim: Lifetime(), Measured: m}
 	change := func(digest string) {
-		asked := Asked{Kind: "codexHost", Now: "2030-01-01T00:00:00.000Z", Input: []byte(`{"executablePath":"/bin/codex","executableSha256":"` + digest +
+		asked := service.Asked{Kind: "codexHost", Now: "2030-01-01T00:00:00.000Z", Input: []byte(`{"executablePath":"/bin/codex","executableSha256":"` + digest +
 			`","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"taskControls":{}}`)}
-		run, err := Command(asked)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		if _, err := d.written(context.Background(), asked, run); err != nil {
+		if _, err := o.Record(context.Background(), service.RecordCommand{Asked: asked, Beside: d.proven(asked)}); err != nil {
 			t.Error(err)
 		}
 	}
@@ -190,12 +201,8 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 				}
 				_, _ = apply(context.Background())
 			} else {
-				asked := Asked{Kind: "codexHost", Now: record(proven).Now, Input: []byte(record(proven).Input)}
-				run, err := Command(asked)
-				if err != nil {
-					t.Fatal(name, err)
-				}
-				_, _ = d.written(context.Background(), asked, run)
+				asked := service.Asked{Kind: "codexHost", Now: record(proven).Now, Input: []byte(record(proven).Input)}
+				_, _ = o.Record(context.Background(), service.RecordCommand{Asked: asked, Beside: d.proven(asked)})
 			}
 			if !carried {
 				t.Fatal(name, applied, "the record's publication would carry nothing")
@@ -208,7 +215,7 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 	// A record that fails leaves what was proven before it.
 	m, carried := new(Measured), false
 	m.Enable(true)
-	m.read(Asked{Kind: "codexHost", Input: []byte(record(proven).Input)})
+	m.read(service.Asked{Kind: "codexHost", Input: []byte(record(proven).Input)})
 	first := publishing(m)
 	d := Document{Owner: &writing{owner: owner{t: t, outcome: service.Outcome{Status: service.Refused}}, measured: m, carried: &carried}, Claim: Lifetime(), Measured: m}
 	apply, err := d.Applied(record(""))
@@ -230,8 +237,8 @@ func chosen(t *testing.T, digest, route, verification string) *document.Object {
 	return saved.(*document.Object)
 }
 
-func checked(path, digest string) Asked {
-	return Asked{Kind: "codexHost", Input: []byte(`{"executablePath":"` + path + `","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"taskControls":{}}`)}
+func checked(path, digest string) service.Asked {
+	return service.Asked{Kind: "codexHost", Input: []byte(`{"executablePath":"` + path + `","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"taskControls":{}}`)}
 }
 
 // The desktop is asked to check by itself only where a measurement would be used
@@ -293,7 +300,7 @@ func TestRecheckTakesOnlyTheChosenFile(t *testing.T) {
 	saved := chosen(t, digest, `{}`, `{}`)
 	m := new(Measured)
 	m.Enable(true)
-	for name, asked := range map[string]Asked{
+	for name, asked := range map[string]service.Asked{
 		"another path":    checked("/bin/other", digest),
 		"another digest":  checked("/bin/codex", other),
 		"another version": {Kind: hostKind, Input: []byte(strings.Replace(string(checked("/bin/codex", digest).Input), "1.2.3", "1.2.4", 1))},
@@ -349,7 +356,7 @@ func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
 		}
 		return func() {}, ""
 	}}
-	body := func(asked Asked) string {
+	body := func(asked service.Asked) string {
 		raw, err := json.Marshal(wire.SettingsDocumentPublish{Measured: new(string(asked.Input))})
 		if err != nil {
 			t.Fatal(err)

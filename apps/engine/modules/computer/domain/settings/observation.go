@@ -9,6 +9,9 @@ type Sighting struct {
 	State, Profile, RuntimeGeneration, BuildID, Protocol string
 }
 
+// SightingOf reads one observation as the desktop states it.
+func SightingOf(stated *document.Object) (Sighting, error) { return as[Sighting](stated) }
+
 // Observe saves an observation. preserve keeps the step's unknown flag: a
 // sign-in window returning cannot settle an unrelated task or write.
 func Observe(observed Sighting, now string, preserve bool) Change {

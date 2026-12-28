@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"sync"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -75,7 +76,7 @@ func (m *Measured) unproven(saved *document.Object) *wire.SettingsDocumentUnprov
 // took meanwhile stands. The version, protocol and schema have to be the saved
 // ones too, as for the owner's check: a launcher script keeps its bytes while
 // the program behind it becomes another one. The caller holds the owner's turn.
-func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
+func (m *Measured) recheck(saved *document.Object, asked service.Asked) bool {
 	chosen := m.unproven(saved)
 	if chosen == nil {
 		return false
@@ -102,7 +103,7 @@ func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
 // publication of that record carries it. An input that says nothing of the
 // controls changes nothing, and undo is nil. The measurement counts only if the
 // record is written: undo takes it back otherwise.
-func (m *Measured) read(asked Asked) (undo func()) {
+func (m *Measured) read(asked service.Asked) (undo func()) {
 	if m == nil || asked.Kind != hostKind {
 		return nil
 	}

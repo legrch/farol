@@ -20,6 +20,14 @@ type SignIn struct {
 	Check   *SignInCheck
 }
 
+// SignInOf reads what the desktop states of it; nil saw nothing.
+func SignInOf(stated *document.Object) (SignIn, error) {
+	if stated == nil {
+		return SignIn{}, nil
+	}
+	return as[SignIn](stated)
+}
+
 // stands reports a page that is signed in and still the document of the check.
 func (s SignIn) stands(buildID string) bool {
 	return s.State == "authenticated" && s.Binding != nil && s.Check != nil && s.Check.BuildID == buildID &&

@@ -53,9 +53,9 @@ const (
 
 var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
 
-// ruled are the refusals a rule may answer with. Another one means the rule
+// refusals are what a rule may answer with. Another one means the rule
 // could not read the request: no rule ruled.
-var ruled = map[string]bool{
+var refusals = map[string]bool{
 	codeInvalid: true, codeAuthority: true, codeUncertain: true,
 	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
 	"WORKSPACE_LIMIT_REACHED": true, "WORKSPACE_VERIFICATION_FAILED": true, "CODEX_HOST_INCOMPATIBLE": true,
@@ -125,6 +125,11 @@ type Dependencies struct {
 	Hold func(context.Context) (release func(), ok bool)
 	// Now paces the asking of a volume that had no room.
 	Now func() time.Time
+	// BuildID is the running build, over which a first Finish is judged.
+	BuildID string
+	// Work begins one record of the desktop, false while an update holds the
+	// authority. Without it nothing refuses one.
+	Work func() (leave func(), begun bool)
 }
 
 // Service is the one writer of the settings document.

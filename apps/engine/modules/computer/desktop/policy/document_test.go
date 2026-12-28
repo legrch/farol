@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,12 +22,14 @@ import (
 
 // owner answers as the service would and keeps what was asked.
 type owner struct {
-	seen
-	t       *testing.T
-	asked   []string
-	outcome service.Outcome
-	quiet   bool
-	unread  bool
+	// change and recorded are the last command of each kind.
+	change   *service.ChangeCommand
+	recorded *service.RecordCommand
+	t        *testing.T
+	asked    []string
+	outcome  service.Outcome
+	quiet    bool
+	unread   bool
 	// shown is what a snapshot answers in place of a document that is damaged.
 	shown *service.SnapshotResult
 	// left is what the last engine left open.
@@ -44,9 +45,14 @@ func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.S
 		Served: peer.Served{Kind: peer.ServedNone}}, Settled: !o.unread}, nil
 }
 
-func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
-	_, _ = o.seen.Change(ctx, c)
+func (o *owner) Change(_ context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
+	o.change = &c
 	return &service.ChangeResult{Outcome: o.outcome}, nil
+}
+
+func (o *owner) Record(_ context.Context, c service.RecordCommand) (*service.RecordResult, error) {
+	o.recorded = &c
+	return &service.RecordResult{Outcome: o.outcome}, nil
 }
 
 func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
@@ -123,6 +129,16 @@ func call(t *testing.T, d Document, method, operation, body string) (*envelope.O
 		}
 	}
 	return outcome, answer
+}
+
+// provenCodex is a document whose saved Codex has a proven handoff.
+func provenCodex(t *testing.T) *domain.Object {
+	t.Helper()
+	codex, err := domain.Decode([]byte(`{"executablePath":"/x/codex","localVerification":{},"taskSource":{"evidence":{"handoff":{"status":"supported"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kept(t, "").With("nativeHosts.codex", codex)
 }
 
 // A change changes nothing only over a document that the file is known to have.
@@ -213,68 +229,6 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	}
 }
 
-// A first Finish is judged over the document and the running build. The desktop
-// states only the sign-in, and a claim beside it is no input.
-func TestAFirstFinishIsJudgedHere(t *testing.T) {
-	build := strings.Repeat("a", 64)
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
-		Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, BuildID: build, Claim: Lifetime(), Hold: unheld}
-	operations := 0
-	ask := func(input string) string {
-		t.Helper()
-		operations++
-		o.change = nil
-		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: "journey", Input: input})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, answer := call(t, d, "computer.settings.document.change", "op-finish-"+strconv.Itoa(operations), string(body))
-		if answer.Code != nil {
-			return *answer.Code
-		}
-		return answer.Status
-	}
-	const reading = `{"documentGeneration":1,"sequence":1}`
-	seen := func(state, build string) string {
-		return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
-			`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
-	}
-	value, err := domain.Decode([]byte(strings.NewReplacer("#B", build, "#F", "folder").Replace(`{
-		"computer":{"generation":1,"workspaces":[{"workspaceId":"#F","rootIdentity":{"device":"1","inode":"2"},
-			"accessCheck":{"buildId":"#B","computerGeneration":1,"rootIdentity":{"device":"1","inode":"2"}}}],"pendingEdit":null},
-		"connectors":{"secureMcp":{"generation":1,"tunnelId":"t","tunnelClient":{},"credential":"stored",
-			"chatgptApp":{"name":"Farol","tunnelId":"t","connectorGeneration":1},
-			"runtime":{"state":"ready","connectorGeneration":1,"computerGeneration":1,"runtimeGeneration":"r","buildId":"#B"},
-			"challenge":null,"attachment":{"tunnelId":"t","workspaceId":"#F","connectorGeneration":1,"computerGeneration":1,
-				"runtimeGeneration":"r","buildId":"#B","challengeSha256":"c"}}},
-		"setup":{"chatgpt":{"reachable":"reachable","verified":{"buildId":"#B"}},
-			"computer":{"reachable":"reachable","verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F"}},
-			"connect":{"verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F","runtimeGeneration":"r"}}}}`)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	complete, _ := value.(*domain.Object)
-	if ask(seen("authenticated", build)) != "done" || !o.change.Finishing || !o.change.Proof(complete) {
-		t.Fatal("a complete setup")
-	}
-	if o.change.Proof(kept(t, "")) || o.change.Proof(complete.With("connectors.secureMcp.attachment", nil)) {
-		t.Fatal("the desktop's sign-in stood for the document")
-	}
-	for name, input := range map[string]string{
-		"signed out":    seen("signed_out", build),
-		"another build": seen("authenticated", strings.Repeat("b", 64)),
-		"nothing seen":  `{"currentStep":"connect","dismissed":true,"signIn":null}`,
-	} {
-		if ask(input) != "done" || !o.change.Finishing || o.change.Proof(complete) {
-			t.Error("complete with", name)
-		}
-	}
-	if code := ask(`{"currentStep":"connect","dismissed":true,"signIn":null,"complete":true}`); code != "SETTINGS_INPUT_INVALID" || o.change != nil {
-		t.Error("the desktop's own judgement was read", code)
-	}
-}
-
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
@@ -283,19 +237,14 @@ func TestDocumentMethods(t *testing.T) {
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
-		answer.State.Error != nil || answer.State.Served != "none" || o.change == nil {
+		answer.State.Error != nil || answer.State.Served != "none" ||
+		o.recorded == nil || o.recorded.Kind != "visitStep" || string(o.recorded.Input) != `{"step":"chatgpt"}` || o.recorded.Revision != nil {
 		t.Fatalf("a change: %+v", answer)
 	}
 	// The document is its own bytes, not text escaped into the frame.
 	sent, err := base64.StdEncoding.Strict().DecodeString(*answer.State.Document)
 	if err != nil || string(sent) != string(domain.Compact(document)) {
 		t.Fatal("the document on the wire", err)
-	}
-	// An input no change can be read from is refused without asking the owner.
-	o.change = nil
-	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"visitStep","now":"","input":"{}"}`)
-	if answer.Status != "refused" || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
-		t.Fatalf("a bad input: %+v", answer)
 	}
 	o.outcome = service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", Sequence: 4, SourceChanged: true,
 		Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}
@@ -338,85 +287,6 @@ func TestDocumentMethods(t *testing.T) {
 	}
 }
 
-// The desktop records what it measured and what the owner prefers. Every other
-// change is refused here however well its input reads, one nobody listed too:
-// the authority's owner makes what a command of the authority applies, and the
-// owners of the key, the connector and the edits make theirs.
-func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
-	digest := strings.Repeat("a", 64)
-	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
-	recorded := map[string]string{
-		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
-		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
-		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
-		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
-		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`,
-	}
-	applied := map[string]string{
-		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
-		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
-		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`, "keep": `{}`,
-		// These two have both ways.
-		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
-	}
-	others := map[string]string{
-		"add":    `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,
-		"verify": `{` + folder + `,"profile":"p","runtimeGeneration":"g","buildId":"` + digest + `","protocol":"p","checkedAt":"","verifiedAt":"",` + identity + `}`,
-		"bind":   `{` + folder + `,"expectedRevision":1,"expectedRoot":"/r",` + identity + `}`,
-		"check":  `{` + folder + `,"expectedGeneration":1,"buildId":"` + digest + `",` + identity + `,"success":true,"at":""}`,
-		"drift":  `{"drifted":[]}`, "uncertain": `{` + folder + `}`,
-		"observeRuntime": `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
-		"prepareChallenge": `{"challenge":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","runtimeGeneration":"` + digest +
-			`","computerGeneration":1,"buildId":"` + digest + `"}`,
-		"publishStop":  `{"purpose":"stop"}`,
-		"selectTunnel": `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
-		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
-		"recordPending": `{"runtimeGeneration":"` + digest + `"}`, "clearPending": `{}`,
-		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
-			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
-	}
-	kinds := map[string]bool{}
-	for kind := range ruled {
-		kinds[kind] = true
-	}
-	for kind := range edits {
-		kinds[kind] = true
-	}
-	for kind := range kinds {
-		input, records := recorded[kind]
-		theirs, applies := applied[kind]
-		if !records && applies {
-			input = theirs
-		} else if other, listed := others[kind]; listed {
-			input = other
-		} else if !records {
-			t.Error("a change no test names", kind)
-		}
-		if applies != admission.Applied(kind) {
-			t.Error("applied by a command of the authority:", kind, !applies)
-		}
-		if input == "" {
-			continue
-		}
-		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
-			t.Fatal(kind, "is not the input the change reads:", err)
-		}
-		o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}}
-		change := wire.SettingsDocumentChange{Kind: kind, Input: input}
-		body, err := json.Marshal(change)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, answer := call(t, Document{Owner: o, Claim: Lifetime()}, "computer.settings.document.change", "op", string(body))
-		if asked := o.change != nil; asked != records || records != (answer.Status == "done") {
-			t.Errorf("%s asked the owner: %v, %+v", kind, asked, answer)
-		}
-		if _, err := (Document{Owner: o}).Applied(change); (err == nil) != applies {
-			t.Errorf("%s for the owner of the authority: %v", kind, err)
-		}
-	}
-}
-
 // blocked holds the first publication until the second has been answered.
 type blocked struct {
 	owner
@@ -454,9 +324,9 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		if out := handle(method, operation, "first"); out.Status != "ok" {
 			t.Fatal(method, out)
 		}
-		o.asked, o.change = nil, nil
+		o.asked, o.recorded = nil, nil
 		if out := handle(method, operation, "second"); out.Status != "refused" || out.Code != "settings_document_repeated" ||
-			len(o.asked) != 0 || o.change != nil {
+			len(o.asked) != 0 || o.recorded != nil {
 			t.Fatal("repeated", method, out, o.asked)
 		}
 	}
@@ -562,29 +432,5 @@ func TestOnlyTheNextStateHasALane(t *testing.T) {
 		if method.Lane != want {
 			t.Error(name, method.Lane)
 		}
-	}
-}
-
-// While an update holds the authority no record is made, and the refused one is
-// asked for again under an operation of its own.
-func TestAnUpdateKeepsARecordOut(t *testing.T) {
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
-		Served: peer.Served{Kind: peer.ServedNone}}}
-	under, held := 0, true
-	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld, Work: func() (func(), bool) {
-		if held {
-			return nil, false
-		}
-		under++
-		return func() { under-- }, true
-	}}
-	const general = `{"kind":"general","now":"2026-12-25T00:00:00.000Z","input":"{\"openAtLaunch\":\"activity\",\"sidebarDefault\":\"rail\",\"activityDetail\":\"technical\"}"}`
-	if _, answer := call(t, d, "computer.settings.document.change", "op-held", general); answer.Status != "refused" ||
-		answer.Code == nil || *answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || o.change != nil {
-		t.Fatal(answer.Status, answer.Code)
-	}
-	held = false
-	if _, answer := call(t, d, "computer.settings.document.change", "op-after", general); answer.Status != "done" || o.change == nil || under != 0 {
-		t.Fatal(answer.Status, answer.Code, under)
 	}
 }

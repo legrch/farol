@@ -2,6 +2,7 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -11,6 +12,8 @@ import (
 // Change is one change of the owner's document. It answers the document it
 // would be, and the same one when it changes nothing.
 type Change func(before *document.Object) (*document.Object, error)
+
+var errNothing = errors.New("settings: nothing was stated")
 
 // absent are the members the file leaves out instead of writing null.
 var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true, "appVerificationPending": true}
@@ -39,6 +42,14 @@ func record(d *document.Object) (connector.Settings, error) {
 		document.Pair{Key: "connect", Value: d.Get("setup.connect")},
 	)
 	return out, json.Unmarshal(document.Compact(facts), &out)
+}
+
+// as reads one object of a parsed input as the value of the same member names.
+func as[T any](object *document.Object) (value T, err error) {
+	if object == nil {
+		return value, errNothing
+	}
+	return value, json.Unmarshal(document.Compact(object), &value)
 }
 
 // Held is the connector record of a document with the Computer facts it is

@@ -269,9 +269,9 @@ func code(err error) string {
 	var choice settings.Refusal
 	var record connector.Refusal
 	switch {
-	case errors.As(err, &choice) && ruled[string(choice)]:
+	case errors.As(err, &choice) && refusals[string(choice)]:
 		return string(choice)
-	case errors.As(err, &record) && ruled[string(record)]:
+	case errors.As(err, &record) && refusals[string(record)]:
 		return string(record)
 	}
 	return codeUnavailable

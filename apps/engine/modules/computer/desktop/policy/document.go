@@ -20,7 +20,8 @@ import (
 
 // Owner is the one writer of the settings document as the desktop reaches it.
 type Owner interface {
-	Writes
+	Change(context.Context, service.ChangeCommand) (*service.ChangeResult, error)
+	Record(context.Context, service.RecordCommand) (*service.RecordResult, error)
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Withhold(context.Context, service.WithholdCommand) (*service.WithholdResult, error)
 	Announce(context.Context, service.AnnounceCommand) (*service.AnnounceResult, error)
@@ -39,8 +40,6 @@ type Owner interface {
 // written in this process alone.
 type Document struct {
 	Owner Owner
-	// BuildID is the running build, over which a first Finish is judged.
-	BuildID string
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
 	// Measured keeps what a recorded host says beside what is saved of it.
@@ -52,9 +51,6 @@ type Document struct {
 	// the code of what refuses it. What the owner publishes with a write of his
 	// own is made under the rules of that write.
 	Hold func(context.Context) (release func(), refused string)
-	// Work begins one record of what the desktop measured or the owner prefers,
-	// false while an update holds the authority; nil where nothing refuses it.
-	Work func() (leave func(), begun bool)
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -71,25 +67,12 @@ func Lifetime() func(string) error {
 	}
 }
 
-const (
-	codeInput = "SETTINGS_INPUT_INVALID"
-	// codeRepeated answers an operation ID already consumed. It is no answer
-	// about what that operation did: the desktop reads it as unknown.
-	codeRepeated = "settings_document_repeated"
-	// codeUpdating refuses a record while an update holds the authority.
-	codeUpdating = "AUTHORITY_CHANGE_IN_PROGRESS"
-)
+// codeRepeated answers an operation ID already consumed. It is no answer about what
+// that operation did: the desktop reads it as unknown.
+const codeRepeated = "settings_document_repeated"
 
-// recordable are the changes this route reads from the desktop: what it measured
-// and what the owner prefers. Any other kind is refused, a new one too: a change
-// of the authority belongs to its owner (Applied), and the records of the key,
-// the connector and the edits to theirs. The two kinds of a checked host have
-// both ways.
-var recordable = map[string]bool{
-	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
-	"selectClient": true, "selectApp": true,
-	"codexHost": true, "codexHostFailure": true,
-}
+// errInput is an input that is no change. Nobody was asked for it.
+var errInput = errors.New("SETTINGS_POLICY_REQUEST_INVALID")
 
 var recorded = map[service.Status]capability.RecordStatus{
 	service.Done: capability.RecordDone, service.Refused: capability.RecordRefused, service.Unknown: capability.RecordUnknown,
@@ -162,22 +145,11 @@ func effected(request envelope.Request, shape string, into any) bool {
 	return request.OperationID != "" && envelope.DecodeBody(request, shape, into) == nil
 }
 
-// written makes one change and keeps what it says was proven of the host only if
-// the record was written. Both happen inside the owner's turn: no other change's
+// proven takes what a change states of the host with it. It counts only if the
+// record was written, and is taken inside the owner's turn: no other change's
 // publication carries it, and none takes back another's.
-func (d Document) written(ctx context.Context, asked Asked, run Run) (service.Outcome, error) {
-	return run(ctx, proving{d.Owner, func() func() { return d.Measured.read(asked) }})
-}
-
-// proving has a change take what it states of the host with it.
-type proving struct {
-	Writes
-	read func() (undo func())
-}
-
-func (p proving) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
-	command.Beside = p.read
-	return p.Writes.Change(ctx, command)
+func (d Document) proven(asked service.Asked) func() (undo func()) {
+	return func() func() { return d.Measured.read(asked) }
 }
 
 // Applied reads one change of the settings for the owner of the authority, which
@@ -185,7 +157,7 @@ func (p proving) Change(ctx context.Context, command service.ChangeCommand) (*se
 // applies. Its error is an input that is no change: nothing was asked of the
 // owner.
 func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
-	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	asked := service.Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {
@@ -193,12 +165,13 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		}
 		asked.Revision = &revision
 	}
-	run, err := Command(asked)
+	command, err := asked.Command("")
 	if err != nil || !admission.Applied(asked.Kind) {
 		return nil, errInput
 	}
+	command.Beside = d.proven(asked)
 	return func(ctx context.Context) (capability.Recorded, error) {
-		outcome, err := d.written(ctx, asked, run)
+		outcome, err := d.Owner.Change(ctx, command)
 		if err != nil {
 			return capability.Recorded{}, err
 		}
@@ -212,7 +185,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 // then not made. An input that is no change announces nothing.
 func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool) (code string)) {
 	return func(ctx context.Context) func(bool) string {
-		change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+		change, err := service.Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}.Decided()
 		if err != nil {
 			return func(bool) string { return "" }
 		}
@@ -232,7 +205,7 @@ func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Conte
 // the owner of the authority: there is nothing to stop anything for. Where the
 // file may hold another document than the shown one, nobody can say so.
 func (d Document) Unchanged(ctx context.Context, body wire.SettingsDocumentChange) bool {
-	change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+	change, err := service.Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}.Decided()
 	if err != nil || body.Revision != nil {
 		return false
 	}
@@ -249,7 +222,7 @@ func (d Document) change(ctx context.Context, request envelope.Request) (*envelo
 	if !effected(request, "SettingsDocumentChange", &body) {
 		return envelope.InvalidRequest()
 	}
-	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input), BuildID: d.BuildID}
+	asked := service.Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {
@@ -257,22 +230,11 @@ func (d Document) change(ctx context.Context, request envelope.Request) (*envelo
 		}
 		asked.Revision = &revision
 	}
-	run, err := Command(asked)
-	if err != nil || !recordable[asked.Kind] {
-		return d.refused(ctx, codeInput)
-	}
-	if d.Work != nil {
-		leave, begun := d.Work()
-		if !begun {
-			return d.refused(ctx, codeUpdating)
-		}
-		defer leave()
-	}
-	outcome, err := d.written(ctx, asked, run)
+	result, err := d.Owner.Record(ctx, service.RecordCommand{Asked: asked, Beside: d.proven(asked)})
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(outcome)
+	return d.answer(result.Outcome)
 }
 
 // leftOpen is what the engine before this one left open. A change that cannot be
@@ -283,7 +245,7 @@ func leftOpen(body wire.SettingsDocumentPublish) service.WithholdCommand {
 		return left
 	}
 	for _, open := range *body.Unanswered {
-		change, err := Decided(Asked{Kind: open.Kind, Now: open.Now, Input: []byte(open.Input)})
+		change, err := service.Asked{Kind: open.Kind, Now: open.Now, Input: []byte(open.Input)}.Decided()
 		if err != nil || !admission.Applied(open.Kind) {
 			left.Unknown = true
 			continue
@@ -310,7 +272,7 @@ func (d Document) publish(ctx context.Context, request envelope.Request) (*envel
 	}
 	command := service.PublishCommand{}
 	if body.Measured != nil {
-		asked := Asked{Kind: hostKind, Input: []byte(*body.Measured)}
+		asked := service.Asked{Kind: hostKind, Input: []byte(*body.Measured)}
 		command.Takes = func(saved *document.Object) bool { return d.Measured.recheck(saved, asked) }
 	} else {
 		// Only a publication withdraws what a connector that runs is bound to.
