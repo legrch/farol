@@ -100,7 +100,7 @@ func (a *recoveryArea) inspection() inspectioncommand.Dependencies {
 func SupportReport() evidencecommand.Dependencies {
 	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
 		Files: evidencerepo.File{}, Timers: systemclock.System{}})
-	return evidencecommand.Dependencies{Read: evidencerpc.Read, Publish: publisher.Publish}
+	return evidencecommand.Dependencies{Export: evidencerpc.Export(publisher)}
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this

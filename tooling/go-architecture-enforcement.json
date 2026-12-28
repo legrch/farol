@@ -543,11 +543,6 @@
     },
     {
       "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/browser/response.go",
-      "detail": "answers bridge.Reply: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/chat/inbound/rpc/task/mapping.go",
       "detail": "answers task.Facts: an adapter gives out only its own responses"
     },
@@ -748,11 +743,6 @@
     },
     {
       "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/mapping.go",
-      "detail": "answers connection.Sample: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
       "detail": "answers authority.Approval: an adapter gives out only its own responses"
     },
@@ -855,21 +845,6 @@
       "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/connector/socket.go",
       "detail": "answers client.ConnectorTransport: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/evidence/mapping.go",
-      "detail": "answers evidence.PublishCommand: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/evidence/server.go",
-      "detail": "answers evidence.PublishCommand: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/evidence/server.go",
-      "detail": "answers evidence.PublishResult: an adapter gives out only its own responses"
     },
     {
       "code": "GO_INBOUND_VALUE",

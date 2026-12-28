@@ -48,12 +48,12 @@ import (
 
 // Support is the support report, where this launch has a publisher of it. claim
 // spends the operation ID of a report.
-func Support(publisher evidencerpc.Publisher, claim func(string) error) invocation.Group {
+func Support(server *evidencerpc.Server, claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register:   func(server *connect.Server) { evidencerpc.New(publisher).Register(server) },
+		Register:   server.Register,
 		Procedures: []string{computerv1connect.EvidenceServiceExportProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(publisher != nil, func() map[string]envelope.Method { return evidencerpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(server != nil, func() map[string]envelope.Method { return evidencerpc.Methods(opened, claim) })}
 		},
 	}
 }
