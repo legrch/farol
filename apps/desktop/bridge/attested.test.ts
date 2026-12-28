@@ -10,7 +10,9 @@ import {
   type CoreBuildBinding,
   type TrustedCoreExpectation,
 } from "./attested.ts";
-import { BridgeError, spawnCore, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
+import { spawnCore } from "./spawn.ts";
 
 import { recordTerminal } from "./recorder.ts";
 vi.mock("./recorder.ts", async (importOriginal) => ({
@@ -18,8 +20,8 @@ vi.mock("./recorder.ts", async (importOriginal) => ({
   recordTerminal: vi.fn(),
 }));
 
-vi.mock("./client.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./client.ts")>()),
+vi.mock("./spawn.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./spawn.ts")>()),
   spawnCore: vi.fn(),
 }));
 

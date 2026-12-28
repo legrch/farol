@@ -3,13 +3,13 @@ import { createConnection } from "node:net";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Client } from "../../bridge/client.ts";
 import {
   BridgeError,
-  Client,
   HealthObservationExpiredError,
   PollingObservationExpiredError,
   RequestNotSentError,
-} from "../../bridge/client.ts";
+} from "../../bridge/errors.ts";
 import { ComputerBridge } from "./computer.ts";
 import { ConnectorProcessBridge, connectorProcessMethods } from "./process.ts";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";

@@ -2,7 +2,7 @@ import { normalizeNativeRefusalResponse } from "../../bridge/refusal";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
-import { BridgeError, RequestNotSentError } from "../../bridge/client.ts";
+import { BridgeError, RequestNotSentError } from "../../bridge/errors.ts";
 import { connectorProcessMethods } from "./process.ts";
 import { handoffOffered, type HandoffMethod } from "./handoff.ts";
 import { Decoder, frame } from "../../bridge/frame.ts";

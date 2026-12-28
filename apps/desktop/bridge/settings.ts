@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
-import { notSent, ReadExpiredError } from "./errors.ts";
+import type { Client } from "./client.ts";
+import {
+  notSent,
+  ReadExpiredError,
+  BridgeError,
+  RequestNotSentError,
+} from "./errors.ts";
 import {
   maxFrameBytes,
   validate,

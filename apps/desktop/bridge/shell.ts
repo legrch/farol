@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { bindShellSupportDeclaration } from "./support.ts";
 
 export interface ShellLaunchHost {

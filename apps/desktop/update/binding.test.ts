@@ -4,7 +4,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { installedGoSlotBindingHelper } from "./binding";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 
 // Constructed native-header bytes and independent fixture expectations only.

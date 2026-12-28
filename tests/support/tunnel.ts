@@ -8,11 +8,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import {
-  spawnCore,
-  unstatedProfile,
-  type Client,
-} from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
+import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import { TunnelBridge } from "../../apps/desktop/bridge/tunnel";
 import type { Json } from "../../apps/desktop/bridge/wire";
 import {

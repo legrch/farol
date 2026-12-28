@@ -4,7 +4,8 @@ import {
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record.ts";
-import { behindSaveMillis, type Client } from "./client.ts";
+import { behindSaveMillis } from "./call.ts";
+import type { Client } from "./client.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { neverSent } from "./registry.ts";
 import {

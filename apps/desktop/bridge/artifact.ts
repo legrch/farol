@@ -4,7 +4,7 @@ import {
   parseCoreArtifactDeclaration,
   type CoreArtifactDeclaration,
 } from "./attested.ts";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 
 // A declaration names the host as Go does, Node by other words. A name that is

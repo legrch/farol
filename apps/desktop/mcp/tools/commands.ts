@@ -1,6 +1,6 @@
 // The command tools: start one, read its result, ask for its end.
 import { z } from "zod";
-import { BridgeError } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
 import {
   annotations,
   effectAnnotations,

@@ -259,7 +259,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.go-core",
-      "apps/desktop/bridge/client.ts",
+      "apps/desktop/bridge/spawn.ts",
       "spawnCore",
       "spawn",
       "executable",

@@ -2,7 +2,7 @@ import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
-} from "../bridge/client.ts";
+} from "../bridge/errors.ts";
 import type { ConnectionBridge } from "../bridge/connection.ts";
 import type { TunnelBridge, TunnelSubmission } from "../bridge/tunnel.ts";
 import type {

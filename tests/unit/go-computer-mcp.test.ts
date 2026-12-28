@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OperationEntrySchema } from "../../apps/desktop/ipc/operations/row";
 import { type OperationMetadata } from "../../apps/desktop/operations/recorder";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
 import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
 import { createGoComputerMcpServer } from "../../apps/desktop/mcp/server.ts";
 import type { GoComputerMcpLifecycle } from "../../apps/desktop/mcp/call/lifecycle.ts";

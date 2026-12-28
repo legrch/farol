@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { readWhileBusy, type ChatBridge } from "./chat.ts";
 import {
   validate,

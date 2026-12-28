@@ -1,4 +1,4 @@
-import { BridgeError, RequestNotSentError } from "../bridge/client";
+import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { SocketConnectorClient } from "./engine/connector";
 import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 

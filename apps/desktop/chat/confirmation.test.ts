@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AccountObservationConfirmation } from "./confirmation.ts";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import type { BrowserAccountObservation } from "../bridge/wire.ts";
 import type { BoundChatGptAccountObservation } from "./observation.ts";
 

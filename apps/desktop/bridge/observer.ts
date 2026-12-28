@@ -1,4 +1,5 @@
-import { BridgeError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { readSelfTestHistory } from "./records.ts";
 import { readSelfTestMarkers } from "./marker.ts";
 import {

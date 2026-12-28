@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   LifetimeBridge,
   LifetimeFailure,

@@ -10,7 +10,8 @@ import {
   type ProductTasksState,
 } from "../../../src/modules/chat/contract/product-task.ts";
 import { conversationAddressSchema } from "../task/record.ts";
-import { behindSaveMillis, type Client } from "./client.ts";
+import { behindSaveMillis } from "./call.ts";
+import type { Client } from "./client.ts";
 import { fenceAnswerMillis } from "./lane.ts";
 import {
   BridgeError,

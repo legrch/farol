@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import type { Client } from "./client.ts";
 import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
-} from "./client.ts";
-import type { Client } from "./client.ts";
+} from "./errors.ts";
 import type { CallLoss, SettingsDocuments, SettingsReply } from "./settings.ts";
 import {
   validate,

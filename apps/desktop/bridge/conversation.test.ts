@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadConversationClient, type ReadStart } from "./conversation.ts";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import {
   validate,
   type ChatHandle,

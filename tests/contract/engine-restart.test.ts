@@ -20,11 +20,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
-import {
-  spawnCore,
-  type Client,
-  type ClientEnd,
-} from "../../apps/desktop/bridge/client.ts";
+import type { Client } from "../../apps/desktop/bridge/client.ts";
+import type { ClientEnd } from "../../apps/desktop/bridge/listeners.ts";
+import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import { Decoder } from "../../apps/desktop/bridge/frame.ts";
 import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";

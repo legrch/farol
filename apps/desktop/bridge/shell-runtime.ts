@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import nodeFilesystem from "node:fs/promises";
 import path from "node:path";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import {
   qualificationMetrics,
   type QualificationObserver,

@@ -4,7 +4,7 @@ import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./single";
 import { limitEndTime } from "../ipc/release/limit";
 import { StartAbandoned } from "../bridge/abandon";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
 export const DESKTOP_LAUNCH_RESULT_PREFIX = "FAROL_SECOND_INSTANCE_RESULT:";

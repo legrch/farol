@@ -1,7 +1,7 @@
 import type { OperationsRecorder } from "../operations/recorder";
 import { answered, observeOperation } from "../operations/observe";
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import {
   fail,
   fixtureOrigin,

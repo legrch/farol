@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   validate,
   type ComputerDesktopEnterRequest,

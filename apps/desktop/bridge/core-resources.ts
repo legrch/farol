@@ -3,7 +3,7 @@ import { constants, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseCoreArtifactDeclaration } from "./attested.ts";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import {
   qualificationMetrics,
   type QualificationObserver,

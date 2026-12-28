@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, spawnCore } from "../../apps/desktop/bridge/client.ts";
+import { Client } from "../../apps/desktop/bridge/client.ts";
+import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {
   maxFrameBytes,

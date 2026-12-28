@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, type Client, RequestNotSentError } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { OperationLedgerBridge } from "./operation.ts";
 import type { Json, Outcome } from "./wire.ts";
 

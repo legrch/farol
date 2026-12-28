@@ -15,7 +15,7 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
 } from "../../src/modules/chat/contract/product-task";
-import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/client";
+import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/lifecycle";
 import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RecoveryArchiveReader } from "./archive";
-import { BridgeError, type Client } from "../bridge/client";
+import type { Client } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import type { Json, Outcome } from "../bridge/wire";
 import {
   storedPage,

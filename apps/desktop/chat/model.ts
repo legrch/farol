@@ -3,7 +3,7 @@ import {
   TaskExecutionSettingsSchema,
   taskPolicyIdentity,
 } from "../../../src/pkg/owner-config/contract.ts";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import {
   validate,
   type ChatModelPolicy,

@@ -7,7 +7,8 @@ import {
   type BrowserDriver,
   type BrowserPumpFailure,
 } from "./browser.ts";
-import { BridgeError, Client } from "./client.ts";
+import { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { Decoder, frame } from "./frame.ts";
 import type {
   BrowserCommand,

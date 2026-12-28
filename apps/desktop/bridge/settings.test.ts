@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsDocuments } from "./settings.ts";
+import type { Client } from "./client.ts";
 import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
-  type Client,
-} from "./client.ts";
+} from "./errors.ts";
 import type { Context, Json, Outcome, SettingsDocumentState } from "./wire.ts";
 
 // A scripted peer: no core, pipe or file. What the document bridge asks, what

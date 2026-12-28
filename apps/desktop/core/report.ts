@@ -1,5 +1,7 @@
-import type { BackendLifecycleObservation } from "../bridge/client";
-import { responseCorrelation } from "../bridge/lifecycle";
+import {
+  responseCorrelation,
+  type BackendLifecycleObservation,
+} from "../bridge/lifecycle";
 import type { QualificationObservation } from "../bridge/metrics";
 import type { SupportEnd } from "../bridge/wire";
 import type { OperationsStore } from "../operations/store";

@@ -6,11 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import {
-  spawnCore,
-  unstatedProfile,
-  type Client,
-} from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
+import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import {
   changeAuthority,
   type AuthorityReply,

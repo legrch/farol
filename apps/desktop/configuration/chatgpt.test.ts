@@ -28,7 +28,7 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import type { ReadConversationClient } from "../bridge/conversation";
 import type { LedgerAnswer } from "../bridge/operation";
 import type { RetainedAnswer } from "../bridge/retained";

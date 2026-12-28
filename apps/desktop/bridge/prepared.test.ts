@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BridgeError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { PreparedTaskBridge } from "./prepared.ts";
 import type { ChatTaskFinish, Json, Outcome } from "./wire.ts";
 
