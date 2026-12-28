@@ -8,7 +8,7 @@ import {
   working,
 } from "../../../../../tests/renderer/home-fixture";
 import { Home } from "./home";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";
 import type { ActivityEntry } from "../../../../../src/ui/renderer/contract";
 

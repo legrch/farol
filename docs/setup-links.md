@@ -16,7 +16,7 @@ these destinations. No cookies or credentials are bundled.
 
 ## Internal navigation surfaces
 
-`apps/desktop/renderer/navigation-destinations.ts` owns the closed renderer
+`apps/desktop/renderer/navigation/destinations.ts` owns the closed renderer
 navigation sets. The controller rejects an invalid destination without changing
 the current page; retired destinations are never rewritten to General. Setup
 uses `setupStep`, independently of the Settings `page` field.

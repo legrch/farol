@@ -86,12 +86,12 @@ import type {
   HomeView,
   NavigationArea,
   Sheet,
-} from "../../../apps/desktop/renderer/navigation-destinations";
+} from "../../../apps/desktop/renderer/navigation/destinations";
 export type {
   SettingsPage,
   SetupStep,
   HomeView,
-} from "../../../apps/desktop/renderer/navigation-destinations";
+} from "../../../apps/desktop/renderer/navigation/destinations";
 export type Destination = Readonly<{
   area: NavigationArea;
   page: SettingsPage;

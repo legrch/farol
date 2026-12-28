@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { WindowController } from "../../../../../src/ui/renderer/controller";
+import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import { initial } from "../../snapshot";
 import { attachUpdatesOwner, projectUpdates } from "./owner";
 
@@ -40,7 +40,7 @@ it("publishes on attach and stops with its detach", () => {
     {
       getSnapshot: () => initial,
       subscribe: () => unsubscribe,
-    } as unknown as WindowController,
+    } as unknown as RendererFacade,
     { publishUpdates, onUpdatesCommand: () => stop },
   );
   expect(publishUpdates).toHaveBeenCalledTimes(1);

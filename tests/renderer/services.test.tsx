@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Services, useRenderer } from "../../src/ui/renderer/services";
 import { PanelBoundary } from "../../apps/desktop/renderer/kit/boundary";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { deferred, fixture } from "./fixture";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }

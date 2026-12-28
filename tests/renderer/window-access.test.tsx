@@ -377,20 +377,22 @@ describe("what is said without sight", () => {
       "settings:model.rollback:",
     ];
     await act(async () =>
-      (h.c as unknown as { patch(value: object): void }).patch({
-        intents: {
-          ...h.c.getSnapshot().intents,
-          ...Object.fromEntries(
-            unrelated.map((id) => [id, { id, state: "unknown", code: null }]),
-          ),
-          "settings:connector.start:": {
-            id: "settings:connector.start:",
-            state: "unknown",
-            code: null,
-            savedValueRead: true,
+      (h.c as unknown as { store: { patch(value: object): void } }).store.patch(
+        {
+          intents: {
+            ...h.c.getSnapshot().intents,
+            ...Object.fromEntries(
+              unrelated.map((id) => [id, { id, state: "unknown", code: null }]),
+            ),
+            "settings:connector.start:": {
+              id: "settings:connector.start:",
+              state: "unknown",
+              code: null,
+              savedValueRead: true,
+            },
           },
         },
-      }),
+      ),
     );
     expect(gate().getAttribute("data-result-state")).toBe("refused");
     expect(gate().getAttribute("role")).toBe("status");

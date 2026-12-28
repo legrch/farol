@@ -5,7 +5,7 @@ import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { RendererFacade } from "../../src/ui/renderer/contract";
 import {
   ProductSettingsSchema,

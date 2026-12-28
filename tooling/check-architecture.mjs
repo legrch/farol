@@ -72,10 +72,11 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to neither tree.
 const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
-// A page composes entities and the shell composes pages; nothing that a page may
-// compose knows one.
+// A page composes entities, the shell composes pages and the window composes the
+// operations of them all; nothing that a page may compose knows one.
 const pageTree = /^apps\/desktop\/renderer\/pages\//u;
-const composedTree = /^apps\/desktop\/renderer\/(?!(?:pages|shell)\/)[^/]+\//u;
+const composedTree =
+  /^apps\/desktop\/renderer\/(?!(?:pages|shell|window)\/)[^/]+\//u;
 // Plain schemas and types: they may lean on nothing a process owns. A module's
 // published contract is plain values too.
 const boundaryTree = /^apps\/desktop\/ipc\//u;

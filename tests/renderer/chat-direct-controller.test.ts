@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { ReadConversationView } from "../../src/pkg/product-settings/conversation";
 import { bootstrap, deferred, fixture } from "./fixture";
 
@@ -135,6 +135,24 @@ describe("typed Chat reply adoption in the actual WindowController", () => {
       expect(h.c.getSnapshot().readConversation?.origin).toBe("typed");
     },
   );
+
+  it("keeps the preview when a refresh begins right after its reply", async () => {
+    const h = await setup(false);
+    const answer = deferred<unknown>();
+    vi.mocked(h.f.api.configure).mockReturnValueOnce(answer.promise);
+    const inspected = h.c.configure(
+      { kind: "chatgpt.inspect-chat-account", operationId },
+      `chat-direct:inspect:${operationId}`,
+    );
+    await vi.waitFor(() => expect(h.f.api.configure).toHaveBeenCalledOnce());
+    // The reply is adopted in the very step that receives it: a read of the
+    // settings that begins in the next one is a later request.
+    answer.resolve(h.reply(account));
+    const refreshed = answer.promise.then(() => h.c.refresh());
+    expect((await inspected).state).toBe("applied");
+    await refreshed;
+    expect(h.c.getSnapshot().directChatPreview?.value).toEqual(account);
+  });
 
   it.each([
     ["wrong operation", { ...account, operationId: otherId }],

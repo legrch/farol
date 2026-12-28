@@ -4,7 +4,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import { fixture as windowFixture } from "../../../../../tests/renderer/fixture";
 import { idle, pingOwner, runExplicitConnectionTest } from "./ping";
 

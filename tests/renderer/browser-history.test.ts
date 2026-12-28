@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { bootstrap, deferred, fixture } from "./fixture";
 
 it("travels browser history before falling back to Farol sections", async () => {

@@ -6,7 +6,7 @@ import {
   answeredByRead,
   commandAllowed,
 } from "../../src/ui/renderer/command-eligibility";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { bootstrap, fixture } from "./fixture";
 
 // A write of the general settings that nobody confirmed holds every other

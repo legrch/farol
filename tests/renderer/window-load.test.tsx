@@ -5,7 +5,7 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import { fakeOperationsLog } from "../support/operations-log";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";
 import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
 import { bootstrap, fixture, task } from "./fixture";
@@ -85,6 +85,17 @@ async function window_(faked: ("setTimeout" | "clearTimeout")[] = []) {
   );
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", ...faked] });
   const c = new WindowController({ ...f.api, operations });
+  const subscribers = new Set<object>();
+  const subscribe = c.subscribe;
+  vi.spyOn(c, "subscribe").mockImplementation((listener) => {
+    const held = {};
+    const stop = subscribe(listener);
+    subscribers.add(held);
+    return () => {
+      subscribers.delete(held);
+      stop();
+    };
+  });
   await c.start();
   await act(async () => c.navigate({ area: "home" }));
   const host = document.createElement("div");
@@ -117,7 +128,15 @@ async function window_(faked: ("setTimeout" | "clearTimeout")[] = []) {
   expect(c.getSnapshot().activity).toHaveLength(20_000);
   commits.mockClear();
   vi.mocked(activityGroups).mockClear();
-  return { c, host, log, operations, tick, commits };
+  return {
+    subscribers,
+    c,
+    host,
+    log,
+    operations,
+    tick,
+    commits,
+  };
 }
 
 it("renders nothing while nothing changes", async () => {
@@ -247,7 +266,6 @@ function listening() {
 it("holds no more after pages and sheets have come and gone", async () => {
   const w = await window_(["setTimeout", "clearTimeout"]);
   const listeners = listening();
-  const subscribers = (w.c as unknown as { listeners: Set<unknown> }).listeners;
   const go = (run: () => void) => act(async () => run());
   const round = async () => {
     await go(() => w.c.navigate({ area: "setup", setupStep: "connection" }));
@@ -266,7 +284,7 @@ it("holds no more after pages and sheets have come and gone", async () => {
   };
   const held = () => ({
     listeners: listeners(),
-    subscribers: subscribers.size,
+    subscribers: w.subscribers.size,
     timers: vi.getTimerCount(),
     elements: document.body.getElementsByTagName("*").length,
     intents: Object.keys(w.c.getSnapshot().intents).length,

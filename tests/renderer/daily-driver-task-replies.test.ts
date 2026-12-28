@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { bootstrap, deferred, fixture, task } from "./fixture";
 
 // Late preload receipts are tested without executing a task/provider effect.

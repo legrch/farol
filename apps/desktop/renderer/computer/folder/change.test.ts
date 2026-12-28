@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { folderWindow } from "../../../../../tests/fixtures/folders";
-import { STOPPED_BY_OWNER } from "../../../../../src/ui/renderer/cancel";
+import { STOPPED_BY_OWNER } from "../connection/cancel";
 import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
 import { beginChange } from "./change";
 

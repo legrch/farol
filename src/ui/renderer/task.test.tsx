@@ -2,7 +2,7 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskEditor } from "./task";
-import { WindowController } from "./controller";
+import { WindowController } from "../../../apps/desktop/renderer/window/controller";
 import {
   bootstrap,
   deferred,

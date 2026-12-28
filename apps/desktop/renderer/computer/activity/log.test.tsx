@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "./log";
 import { unresolvedActions } from "../../actions";
 import { unavailableConnectionStatus } from "../../status";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";
 import type {
   ActivityEntry,

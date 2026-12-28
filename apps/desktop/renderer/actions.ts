@@ -1,4 +1,4 @@
-import { pendingStarts } from "../../../src/ui/renderer/cancel";
+import { pendingStarts } from "./computer/connection/cancel";
 import {
   anyStopUnconfirmed,
   earlierClientClosed,

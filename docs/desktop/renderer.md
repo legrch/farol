@@ -6,6 +6,14 @@ React observes immutable snapshots through useSyncExternalStore. React teardown
 removes observation only; it does not cancel tasks, acknowledge results, destroy
 WebContentsView, or dispose the controller. The entrypoint owns window teardown.
 
+Who owns what, in `apps/desktop/renderer`: `window/` holds the snapshot and its
+listeners (`store.ts`), the latch (`dispatch.ts`), the start (`boot.ts`) and the
+one sequence of a settings command (`configure.ts`); `owners.ts` makes the owners
+and `controller.ts` forwards to them. `navigation/` holds the visits, the layout,
+the embedded page and what the host asks of the window. Each entity's `adopt.ts`
+says what its commands prepare and what a reply leaves; `window/kinds.ts` is the
+one table from a command's kind to it.
+
 Commands are explicit user intentions. A synchronous per-window latch coalesces
 concurrent controls for one intention, and retains uncertain outcomes. This does
 not provide durable exactly-once execution. The authoritative backend still owns
@@ -145,14 +153,14 @@ Computer, connector, shared configuration writer and unclassified uncertainty
 still block conflicting effects. Safe navigation and supported observation do not
 settle an unknown outcome; stale generations and late replies remain fenced.
 
-| Behavior                                                                     | Executable coverage                                                                       | Evidence boundary                                                                                          |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Home-local navigation, exact task targets and missing evidence               | `apps/desktop/renderer/pages/home/home.test.tsx` and `src/ui/renderer/controller.test.ts` | Renderer fixtures; no provider or native focus claim                                                       |
-| Separate Setup, retained credential drafts and non-destructive review        | `tests/renderer/settings.test.tsx` and `src/ui/renderer/controller.test.ts`               | DOM/command projection; normal native dialog and external attachment are separate                          |
-| Optional versus shared/Computer uncertainty and freshness                    | `apps/desktop/renderer/computer/connection/ready.test.ts`, `settings.test.tsx`            | Pure/renderer contracts; unknown is never settled by remount                                               |
-| Fresh and partial Setup, Appearance, Quit/reopen, retained live idle browser | `tests/e2e/dev-onboarding-startup.e2e.mjs`                                                | Built current React + real Go + local provider fixture; four hidden disposable lifetimes, zero Sends       |
-| Normal/compact bounds, Light/Graphite, bounded resizer and overlay detach    | The same restored idle-browser phase in `dev-onboarding-startup.e2e.mjs`                  | Real Electron child bounds and React rectangles; renderer-directed input, not visible focus or OS AX       |
-| Cleared/destroyed browser contents and safe native detach                    | `apps/desktop/bridge/visibility.test.ts` plus the native journey above                    | Callback regression and real child attachment; visible keyboard focus and OS AX inspection remain separate |
+| Behavior                                                                     | Executable coverage                                                                                    | Evidence boundary                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Home-local navigation, exact task targets and missing evidence               | `apps/desktop/renderer/pages/home/home.test.tsx` and `apps/desktop/renderer/window/controller.test.ts` | Renderer fixtures; no provider or native focus claim                                                       |
+| Separate Setup, retained credential drafts and non-destructive review        | `tests/renderer/settings.test.tsx` and `apps/desktop/renderer/window/controller.test.ts`               | DOM/command projection; normal native dialog and external attachment are separate                          |
+| Optional versus shared/Computer uncertainty and freshness                    | `apps/desktop/renderer/computer/connection/ready.test.ts`, `settings.test.tsx`                         | Pure/renderer contracts; unknown is never settled by remount                                               |
+| Fresh and partial Setup, Appearance, Quit/reopen, retained live idle browser | `tests/e2e/dev-onboarding-startup.e2e.mjs`                                                             | Built current React + real Go + local provider fixture; four hidden disposable lifetimes, zero Sends       |
+| Normal/compact bounds, Light/Graphite, bounded resizer and overlay detach    | The same restored idle-browser phase in `dev-onboarding-startup.e2e.mjs`                               | Real Electron child bounds and React rectangles; renderer-directed input, not visible focus or OS AX       |
+| Cleared/destroyed browser contents and safe native detach                    | `apps/desktop/bridge/visibility.test.ts` plus the native journey above                                 | Callback regression and real child attachment; visible keyboard focus and OS AX inspection remain separate |
 
 The four-lifetime native journey passed at source `5c702016`, build
 `a3bea6c3d99de91bc3fd5b348f037add4d6f465c1b7193fe7e96d7ac18b0204a`,

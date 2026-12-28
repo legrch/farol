@@ -2,7 +2,7 @@ import { act, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { bootstrap, fixture } from "../../../../tests/renderer/fixture";
-import { WindowController } from "../../../../src/ui/renderer/controller";
+import { WindowController } from "../window/controller";
 import { Toolbar } from "./toolbar";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

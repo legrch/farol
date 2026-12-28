@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import answers from "../fixtures/connect-failed-client.json";
 import { openAdmission } from "../support/desktop-admission";
 import { fixture } from "./fixture";

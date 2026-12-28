@@ -6,8 +6,8 @@ import {
   homeViews,
   navigationAreas,
   sheets,
-} from "../../apps/desktop/renderer/navigation-destinations";
-import type { Sheet } from "../../apps/desktop/renderer/navigation-destinations";
+} from "../../apps/desktop/renderer/navigation/destinations";
+import type { Sheet } from "../../apps/desktop/renderer/navigation/destinations";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { setupSections } from "../../apps/desktop/renderer/pages/setup/sections";
 import type { Destination } from "../../src/ui/renderer/contract";

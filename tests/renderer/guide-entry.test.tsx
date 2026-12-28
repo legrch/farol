@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     throw new Error("GUIDE_TOUCHED_SHELL");
   }),
 }));
-vi.mock("../../src/ui/renderer/controller", () => ({
+vi.mock("../../apps/desktop/renderer/window/controller", () => ({
   WindowController: mocks.controller,
 }));
 vi.mock("../../apps/desktop/renderer/shell/shell", () => ({
