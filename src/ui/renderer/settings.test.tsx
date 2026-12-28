@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { Settings } from "./settings";
+import { UnresolvedSheet } from "../../../apps/desktop/renderer/unresolved";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import {
   mount,
@@ -10,9 +10,9 @@ import {
 } from "../../../tests/renderer/setup-fixture";
 
 // Pins the Unresolved actions content and the Workspace edit result groups
-// (UnresolvedActionsContent, WorkspaceEditResults) through the real Settings
-// container with a hand-built snapshot and a recording facade. No native
-// filesystem, account or tunnel evidence.
+// (UnresolvedActionsContent, WorkspaceEditResults) through the real sheet
+// with a hand-built snapshot and a recording facade. No native filesystem,
+// account or tunnel evidence.
 const operationId = "44444444-4444-4444-8444-444444444444";
 const pending = {
   operationId,
@@ -53,9 +53,7 @@ async function sheet(
   document.body.append(host);
   const root = createRoot(host);
   await act(async () =>
-    root.render(
-      <Settings snapshot={snapshot} facade={facade} unresolvedSheet />,
-    ),
+    root.render(<UnresolvedSheet snapshot={snapshot} facade={facade} />),
   );
   const button = (label: string) =>
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(

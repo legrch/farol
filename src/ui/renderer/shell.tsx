@@ -14,6 +14,7 @@ import {
 } from "../../../apps/desktop/renderer/sidebar";
 import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
+import { UnresolvedSheet } from "../../../apps/desktop/renderer/unresolved";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
@@ -764,7 +765,7 @@ export function Shell() {
           className="unresolved-actions-sheet"
           onClose={() => facade.overlay("none")}
         >
-          <Settings snapshot={state} facade={facade} unresolvedSheet />
+          <UnresolvedSheet snapshot={state} facade={facade} />
         </Overlay>
       )}
       {state.overlay === "task" && (

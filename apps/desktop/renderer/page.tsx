@@ -12,8 +12,9 @@ import type {
 export type SettingsProps = Readonly<{
   snapshot: WindowSnapshot;
   facade: RendererFacade;
+}>;
+export type SetupStepProps = Readonly<{
   setupStep?: "signin" | "connection" | "folders" | "attachment" | undefined;
-  unresolvedSheet?: boolean;
   setupTestActionHost?: HTMLElement | null | undefined;
   setupInputsChanged?: boolean | undefined;
   onSetupInputsChange?: ((changed: boolean) => void) | undefined;
@@ -39,10 +40,11 @@ export type Actions = {
     admit?: (current: WindowSnapshot) => boolean,
   ): Promise<ActionDispatch>;
 };
-export type PageProps = SettingsProps & {
-  settings: ProductSettings;
-  actions: Actions;
-};
+export type PageProps = SettingsProps &
+  SetupStepProps & {
+    settings: ProductSettings;
+    actions: Actions;
+  };
 export function Group({
   title,
   children,

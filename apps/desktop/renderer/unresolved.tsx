@@ -1,9 +1,22 @@
+import { useActions } from "./command/owner";
 import { useSettingsFeedback, useSetupIntents } from "./feedback";
 import { actionFeedback, intention } from "./intents";
 import { Command, type Actions, type SettingsProps } from "./page";
 import { WorkspaceEditResults } from "./results";
 import { unresolvedActions } from "./actions";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
+
+/** The sheet over any page: it sends what it offers by itself. */
+export function UnresolvedSheet({ snapshot, facade }: SettingsProps) {
+  const { actions } = useActions(snapshot, facade);
+  return (
+    <UnresolvedActionsContent
+      snapshot={snapshot}
+      facade={facade}
+      actions={actions}
+    />
+  );
+}
 
 export function UnresolvedActionsContent({
   snapshot,
