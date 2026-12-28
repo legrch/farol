@@ -4,21 +4,21 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import {
   ConnectorMutationBridge,
   connectorSupportsMutations,
-} from "../bridge/change";
+} from "./engine/change";
 import {
   ConnectorProcessBridge,
   connectorSupportsProcesses,
-} from "../bridge/process";
-import { SocketConnectorClient } from "../bridge/connector";
-import { loadConnectorLaunch } from "../bridge/connector-launch";
-import { ComputerBridge } from "../bridge/computer";
+} from "./engine/process";
+import { SocketConnectorClient } from "./engine/connector";
+import { loadConnectorLaunch } from "./engine/connector-launch";
+import { ComputerBridge } from "./engine/computer";
 import { ConnectorVerificationBridge } from "../bridge/verification";
-import { createGoComputerMcpServer } from "../bridge/mcp";
+import { createGoComputerMcpServer } from "./server";
 import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
-} from "../bridge/selected";
-import { handoffBridge, type HandoffBridge } from "../bridge/handoff";
+} from "./engine/selected";
+import { handoffBridge, type HandoffBridge } from "./engine/handoff";
 import { boundedStdio } from "./lines";
 import { ConnectorMember } from "./member";
 

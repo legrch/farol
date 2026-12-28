@@ -4,8 +4,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
 import { ComputerBridge } from "./computer.ts";
-import { createGoComputerMcpServer } from "./mcp.ts";
-import { frame, parseJSON } from "./frame.ts";
+import { createGoComputerMcpServer } from "../server.ts";
+import { frame, parseJSON } from "../../bridge/frame.ts";
 import {
   selectedCodexReadBridge,
   selectedCodexReadMethod,
@@ -18,7 +18,7 @@ import {
   type Identity,
   type Json,
   type TaskSelectedCodexReadResponse,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // Actual socket codec/handshake, selected-read bridge and MCP SDK over memory
 // streams. The backend replies are controlled DTOs; no Go/native/provider proof.

@@ -136,7 +136,7 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/bridge/connector-launch.ts",
+      "file": "apps/desktop/mcp/engine/connector-launch.ts",
       "detail": "File name is not one lowercase word: connector-launch"
     },
     {
@@ -241,7 +241,7 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/bridge/connector-launch.ts",
+      "file": "apps/desktop/mcp/engine/connector-launch.ts",
       "detail": "File with behavior has no co-located test: connector-launch.test.ts"
     },
     {

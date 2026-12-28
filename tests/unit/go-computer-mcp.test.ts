@@ -1,6 +1,6 @@
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { fakeOperationsLog } from "../support/operations-log";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
+import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
 import { Client } from "@modelcontextprotocol/client";
 import {
   InMemoryTransport,
@@ -14,12 +14,12 @@ import { OperationEntrySchema } from "../../apps/desktop/ipc/operations/row";
 import { type OperationMetadata } from "../../apps/desktop/operations/recorder";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
-import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
+import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
 import {
   createGoComputerMcpServer,
   type GoComputerMcpLifecycle,
   type GoComputerMcpOptions,
-} from "../../apps/desktop/bridge/mcp.ts";
+} from "../../apps/desktop/mcp/server.ts";
 import {
   validate,
   type ComputerConnectorExecution,
@@ -214,7 +214,7 @@ function handlerContext(signal: AbortSignal): ServerContext {
 
 it("leaves the deadline of a Go socket call to the connector stream", async () => {
   // This tests the actual McpServer → ComputerBridge → Client.request option
-  // propagation, not Go IO. The stream's budget is in bridge/connector.test.ts.
+  // propagation, not Go IO. The stream's budget is in mcp/engine/connector.test.ts.
   const { tools, request } = await setup();
   const ctx = handlerContext(new AbortController().signal);
   const catalogue = await tools

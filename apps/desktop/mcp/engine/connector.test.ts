@@ -9,12 +9,12 @@ import {
   HealthObservationExpiredError,
   PollingObservationExpiredError,
   RequestNotSentError,
-} from "./client.ts";
+} from "../../bridge/client.ts";
 import { ComputerBridge } from "./computer.ts";
 import { ConnectorProcessBridge, connectorProcessMethods } from "./process.ts";
 import { SocketConnectorClient, type ConnectorSocket } from "./connector.ts";
-import { ConnectorVerificationBridge } from "./verification.ts";
-import { Decoder, frame, parseJSON } from "./frame.ts";
+import { ConnectorVerificationBridge } from "../../bridge/verification.ts";
+import { Decoder, frame, parseJSON } from "../../bridge/frame.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -25,7 +25,7 @@ import {
   type Identity,
   type Json,
   type Request,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // Every connection is an in-memory double. These tests do not qualify native
 // sockets, endpoint protection, peer credentials, module authority or activation.

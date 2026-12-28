@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parseJSON } from "./frame.ts";
+import { parseJSON } from "../../bridge/frame.ts";
 import { connectorParent } from "./parent.ts";
-import { validate, type ComputerConnectorOpened } from "./wire.ts";
+import { validate, type ComputerConnectorOpened } from "../../bridge/wire.ts";
 
 export const connectorLaunchBasename = "computer-go-launch.json";
 const maximumBytes = 16384;

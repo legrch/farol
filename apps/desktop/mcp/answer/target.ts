@@ -1,4 +1,4 @@
-import type { OperationMetadata } from "../operations/recorder";
+import type { OperationMetadata } from "../../operations/recorder";
 
 // The host supplies an already authorized execution and exact backend context.
 // ComputerBridge retains wire validation; Go owns policy and all operations.

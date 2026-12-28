@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { BridgeError, type Client } from "./client.ts";
-import { neverWritten } from "./errors.ts";
+import { BridgeError, type Client } from "../../bridge/client.ts";
+import { neverWritten } from "../../bridge/errors.ts";
 import type { ComputerCall } from "./computer.ts";
-import { frame } from "./frame.ts";
+import { frame } from "../../bridge/frame.ts";
 import {
   maxFrameBytes,
   validate,
@@ -19,7 +19,7 @@ import {
   type ComputerConnectorRemove,
   type ComputerConnectorMutationRead,
   type ComputerConnectorMutationResponse,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 export const connectorMutationMethods = Object.freeze([
   "computer.workspace.write",

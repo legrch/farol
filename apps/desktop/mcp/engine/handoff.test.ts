@@ -1,15 +1,19 @@
 import { Client as McpClient } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
-import type { OperationsRecorder } from "../operations/recorder";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import type { OperationsRecorder } from "../../operations/recorder";
+import {
+  BridgeError,
+  RequestNotSentError,
+  type Client,
+} from "../../bridge/client.ts";
 import { ComputerBridge } from "./computer.ts";
 import {
   handoffBridge,
   type HandoffEffectMethod,
   type HandoffMethod,
 } from "./handoff.ts";
-import { createGoComputerMcpServer } from "./mcp.ts";
+import { createGoComputerMcpServer } from "../server.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -19,7 +23,7 @@ import {
   type Identity,
   type Json,
   type Outcome,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // The handoff codec and its MCP tools over a fake request port with controlled
 // DTOs: no socket, Go core or provider is exercised here.

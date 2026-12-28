@@ -2,7 +2,7 @@
 // mcp_test.go records: `node bundle.mjs <outfile>` from the repository root.
 //
 // Everything of the server's shell is the shipped source: main, entry, lines,
-// member, the call gate of bridge/mcp.ts, the SDK and the socket client. Only
+// member, the call gate of mcp/server.ts, the SDK and the socket client. Only
 // the tools are replaced, by two synthetic ones that go through the same gate,
 // and what belongs to the tools beside them is left out: the words of an
 // answer and the operations log.
@@ -62,15 +62,18 @@ function replaced(text, from, to) {
 const fixtures = {
   name: "fixtures",
   setup(bundle) {
-    bundle.onLoad({ filter: /bridge\/mcp\.ts$/ }, async ({ path: file }) => ({
-      contents: replaced(
-        await readFile(file, "utf8"),
-        "\n  return server;\n}\n",
-        tools,
-      ),
-      loader: "ts",
-    }));
-    bundle.onLoad({ filter: /bridge\/partial\.ts$/ }, () => ({
+    bundle.onLoad(
+      { filter: /desktop\/mcp\/server\.ts$/ },
+      async ({ path: file }) => ({
+        contents: replaced(
+          await readFile(file, "utf8"),
+          "\n  return server;\n}\n",
+          tools,
+        ),
+        loader: "ts",
+      }),
+    );
+    bundle.onLoad({ filter: /mcp\/answer\/partial\.ts$/ }, () => ({
       contents: `export const explainAnswer = (_tool, answer, { resent }) =>
         answer.status === "ok" ? answer : { ...answer, resent };`,
       loader: "js",

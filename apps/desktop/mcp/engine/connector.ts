@@ -1,12 +1,12 @@
-import { normalizeNativeRefusalResponse } from "./refusal";
+import { normalizeNativeRefusalResponse } from "../../bridge/refusal";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
-import { BridgeError, RequestNotSentError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "../../bridge/client.ts";
 import { connectorProcessMethods } from "./process.ts";
 import { handoffOffered, type HandoffMethod } from "./handoff.ts";
-import { Decoder, frame } from "./frame.ts";
-import { leaseAnswerMillis, queuedAnswerMillis } from "./lane.ts";
+import { Decoder, frame } from "../../bridge/frame.ts";
+import { leaseAnswerMillis, queuedAnswerMillis } from "../../bridge/lane.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -21,7 +21,7 @@ import {
   type Outcome,
   type Request,
   type Response,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // Only stream IO is injectable. This seam cannot launch or select a backend.
 export interface ConnectorSocket {

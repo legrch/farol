@@ -3,7 +3,7 @@
 Every answer of the Computer MCP that is not `ok` carries a `message` beside its
 `status` and `code`. ChatGPT reads it to decide the next call, so it says what is
 known to have happened and the one next step. The words come from
-[`answers.ts`](../../apps/desktop/bridge/answers.ts);
+[`answers.ts`](../../apps/desktop/mcp/answer/answers.ts);
 [`answers.test.ts`](../../apps/desktop/bridge/answers.test.ts) holds every code
 that the sources can answer with, so a new code without an answer fails there.
 

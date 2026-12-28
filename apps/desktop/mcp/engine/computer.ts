@@ -1,5 +1,5 @@
-import { BridgeError, type Client } from "./client.ts";
-import { frame } from "./frame.ts";
+import { BridgeError, type Client } from "../../bridge/client.ts";
+import { frame } from "../../bridge/frame.ts";
 import {
   maxFrameBytes,
   validate,
@@ -27,7 +27,7 @@ import {
   type ComputerSearchResponse,
   type ComputerSearchMatch,
   type ComputerSearchRefusal,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 export type ComputerCall = Readonly<{
   requestId: string;

@@ -24,7 +24,7 @@ const ports = vi.hoisted(() => ({
   log: undefined as import("../support/operations-log").FakeLog | undefined,
   server: undefined as McpServer | undefined,
 }));
-vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
+vi.mock("../../apps/desktop/mcp/engine/connector-launch", () => ({
   loadConnectorLaunch: () => ({
     sha256: "b".repeat(64),
     launch: {
@@ -56,7 +56,7 @@ vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
     },
   }),
 }));
-vi.mock("../../apps/desktop/bridge/connector", () => ({
+vi.mock("../../apps/desktop/mcp/engine/connector", () => ({
   SocketConnectorClient: class {
     verifiedContext = { profileId: "profile", backendGeneration: "backend" };
     terminal = { reason: "closed", submittedEffectCount: 0 };

@@ -1,8 +1,8 @@
 import type { OperationsRecorder } from "../operations/recorder";
 import { OperationEntrySchema } from "../ipc/operations/row";
 import { createTotalOperationsRecorder } from "../operations/recorder";
-import { createGoComputerMcpServer } from "../bridge/mcp";
-import { ComputerBridge } from "../bridge/computer";
+import { createGoComputerMcpServer } from "../mcp/server";
+import { ComputerBridge } from "../mcp/engine/computer";
 import { BridgeError } from "../bridge/client";
 import {
   McpServer,

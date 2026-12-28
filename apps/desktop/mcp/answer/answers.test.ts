@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { explainFailure, toolKinds, before } from "./answers.ts";
 
-const root = new URL("../../../", import.meta.url);
+const root = new URL("../../../../", import.meta.url);
 const source = (path: string) => readFileSync(new URL(path, root), "utf8");
 
 // Where a code that a tool answers with can be written.
@@ -41,19 +41,19 @@ const files = [
       .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
       .map((name) => `${folder}/${name}`),
   ),
+  ...["errors", "frame", "verification"].map(
+    (name) => `apps/desktop/bridge/${name}.ts`,
+  ),
   ...[
-    "change",
-    "computer",
-    "connector",
-    "errors",
-    "frame",
-    "handoff",
-    "mcp",
-    "process",
-    "selected",
-    "status",
-    "verification",
-  ].map((name) => `apps/desktop/bridge/${name}.ts`),
+    "answer/status",
+    "engine/change",
+    "engine/computer",
+    "engine/connector",
+    "engine/handoff",
+    "engine/process",
+    "engine/selected",
+    "server",
+  ].map((name) => `apps/desktop/mcp/${name}.ts`),
 ];
 const written =
   /["']((?:AUTHORITY|BACKEND|CAPABILITY|COMPUTER|CONNECTOR|OWNER|PROCESS|SETTINGS|TASK|WORKSPACE)_[A-Z0-9_]*[A-Z0-9]|(?:backend|capability|computer|connector|crossed|duplicate|handler|handshake|invalid|owner|request|reserved|response|selected|uncorrelated|wrong|oversized)_[a-z0-9_]*[a-z0-9]|backpressure)["']/gu;
@@ -354,7 +354,7 @@ it("holds every code that a tool can answer with", () => {
 
 it("holds every tool that is offered", () => {
   const offered = [
-    ...source("apps/desktop/bridge/mcp.ts").matchAll(
+    ...source("apps/desktop/mcp/server.ts").matchAll(
       /registerTool\(\s*"([a-z_]+)"/gu,
     ),
   ].map((match) => match[1]!);

@@ -9,14 +9,17 @@ import {
   StdioServerTransport,
 } from "@modelcontextprotocol/server/stdio";
 import { expect, it, vi } from "vitest";
-import { ComputerBridge } from "./computer.ts";
-import { createGoComputerMcpServer, type GoComputerMcpOptions } from "./mcp.ts";
+import { ComputerBridge } from "./engine/computer.ts";
+import {
+  createGoComputerMcpServer,
+  type GoComputerMcpOptions,
+} from "./server.ts";
 import type {
   ComputerConnectorExecution,
   Context,
   Json,
   Outcome,
-} from "./wire.ts";
+} from "../bridge/wire.ts";
 
 // Real pinned SDK entry, legacy codec and stdio framing over memory streams.
 // Fabricated ports only: no Go, process, socket, filesystem, app or provider proof.

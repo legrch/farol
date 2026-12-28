@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, RequestNotSentError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "../../bridge/client.ts";
 import {
   ConnectorMutationBridge,
   connectorMutationMethods,
@@ -16,7 +16,7 @@ import {
   type Identity,
   type Json,
   type Outcome,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // Injected pure codec fixtures only: no socket, process, filesystem or Go execution.
 const context: Context = { profileId: "profile", backendGeneration: "backend" };

@@ -2,7 +2,7 @@ import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
 } from "../../apps/desktop/renderer/command/outcome";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
+import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
 import type {
   ComputerConnectorOpened,
   ComputerConnectorProcessResult,

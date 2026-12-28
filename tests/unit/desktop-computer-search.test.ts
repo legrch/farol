@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
-import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
+import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
 import {
   maxFrameBytes,
   type ComputerSearchRequest,

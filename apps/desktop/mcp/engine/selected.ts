@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError, type Client } from "./client.ts";
-import { frame } from "./frame.ts";
+import { BridgeError, type Client } from "../../bridge/client.ts";
+import { frame } from "../../bridge/frame.ts";
 import {
   validate,
   type ComputerConnectorOpened,
@@ -10,7 +10,7 @@ import {
   type TaskSelectedCodexReadRequest,
   type TaskSelectedCodexReadResponse,
   type TaskSelectedCodexReadSelection,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 export const selectedCodexReadMethod = "task.codex.selected.read";
 const failureCodes = new Set([

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, type Client } from "./client.ts";
-import { neverWritten } from "./errors.ts";
+import { BridgeError, type Client } from "../../bridge/client.ts";
+import { neverWritten } from "../../bridge/errors.ts";
 import type { ComputerCall } from "./computer.ts";
-import { frame } from "./frame.ts";
+import { frame } from "../../bridge/frame.ts";
 import {
   validate,
   type Context,
@@ -18,7 +18,7 @@ import {
   type TaskHandoffStatusRequest,
   type TaskHandoffStop,
   type TaskReceipt,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 type Reads = {
   "task.handoff.catalogue": Record<string, never>;

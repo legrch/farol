@@ -9,14 +9,14 @@ import { answered } from "../operations/observe";
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { BridgeError } from "./client.ts";
-import { ComputerBridge, type ComputerCall } from "./computer.ts";
-import { observeConnectionStatus } from "./status.ts";
-import type { ConnectorMutationBridge } from "./change.ts";
-import type { ConnectorProcessBridge } from "./process.ts";
-import type { ConnectorVerificationBridge } from "./verification.ts";
-import type { SelectedCodexReadBridge } from "./selected.ts";
-import type { HandoffBridge } from "./handoff.ts";
+import { BridgeError } from "../bridge/client.ts";
+import { ComputerBridge, type ComputerCall } from "./engine/computer.ts";
+import { observeConnectionStatus } from "./answer/status.ts";
+import type { ConnectorMutationBridge } from "./engine/change.ts";
+import type { ConnectorProcessBridge } from "./engine/process.ts";
+import type { ConnectorVerificationBridge } from "../bridge/verification.ts";
+import type { SelectedCodexReadBridge } from "./engine/selected.ts";
+import type { HandoffBridge } from "./engine/handoff.ts";
 import {
   annotations,
   BootstrapInputSchema,
@@ -34,18 +34,22 @@ import {
   RemoveInputSchema,
   SearchInputSchema,
   WriteInputSchema,
-} from "./inputs.ts";
-import { encode, explainReadOnlyRefusal, withoutEcho } from "./outcome.ts";
-import { toolKinds } from "./answers.ts";
-import { explainAnswer } from "./partial.ts";
-import { trustedSnapshot } from "./snapshot.ts";
-import { operationTarget } from "./target.ts";
+} from "./answer/inputs.ts";
+import {
+  encode,
+  explainReadOnlyRefusal,
+  withoutEcho,
+} from "./answer/outcome.ts";
+import { toolKinds } from "./answer/answers.ts";
+import { explainAnswer } from "./answer/partial.ts";
+import { trustedSnapshot } from "./answer/snapshot.ts";
+import { operationTarget } from "./answer/target.ts";
 import {
   validate,
   validUnicode,
   type Context,
   type ComputerConnectorExecution,
-} from "./wire.ts";
+} from "../bridge/wire.ts";
 
 export { explainReadOnlyRefusal };
 

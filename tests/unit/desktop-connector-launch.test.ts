@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseConnectorLaunch } from "../../apps/desktop/bridge/connector-launch";
+import { parseConnectorLaunch } from "../../apps/desktop/mcp/engine/connector-launch";
 
 function fixture() {
   return {

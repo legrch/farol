@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { validate, validUnicode } from "./wire.ts";
+import { validate, validUnicode } from "../../bridge/wire.ts";
 
 export const IdentifierSchema = z.string().min(1).max(120);
 export function relativePath(value: string, root: boolean): boolean {

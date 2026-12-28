@@ -1,5 +1,5 @@
-import { BridgeError } from "./client.ts";
-import { validate } from "./wire.ts";
+import { BridgeError } from "../../bridge/client.ts";
+import { validate } from "../../bridge/wire.ts";
 
 // These trusted DTOs contain only strings. Copy data properties without invoking
 // accessors, then validate the exact wire shape; no authority is selected here.

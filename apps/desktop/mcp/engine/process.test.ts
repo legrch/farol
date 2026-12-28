@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, RequestNotSentError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "../../bridge/client.ts";
 import {
   ConnectorProcessBridge,
   connectorProcessMethods,
@@ -18,7 +18,7 @@ import {
   type Identity,
   type Json,
   type Outcome,
-} from "./wire.ts";
+} from "../../bridge/wire.ts";
 
 // Injected codec fixtures only. No Go, native process, store, socket or provider.
 const context: Context = { profileId: "profile", backendGeneration: "backend" };
