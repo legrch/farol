@@ -39,7 +39,7 @@ export function useActions(
       owner.generation++;
     };
   }, []);
-  // Of the rendered snapshot; a run and a refresh read the latest one.
+  // Of the rendered snapshot; a run and a refresh ask of the latest one.
   const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
     permitted(feedback, snapshot, kind, workspaceId, reduces);
   const actions: Actions = {
@@ -51,7 +51,9 @@ export function useActions(
         feedback,
         setupStep,
         superseded: () => !owner.mounted || owner.generation !== generation,
-        allowed,
+        // What the read brought in decides, not what was drawn before it.
+        allowed: (kind, workspaceId, reduces) =>
+          permitted(feedback, facade.getSnapshot(), kind, workspaceId, reduces),
         run: (command, admit) => actions.run(command, admit),
       });
     },
