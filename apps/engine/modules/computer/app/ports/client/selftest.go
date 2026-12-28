@@ -2,7 +2,33 @@ package client
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
+
+// SelfTestScratch is the ordinary owner engine's answer for one scratch: its
+// operation, workspace and generation, phase and publication, whether it has a
+// receipt with the receipt's directory, its binding, and the code of its
+// recorded failure, empty when it has none.
+type SelfTestScratch struct {
+	OperationID, WorkspaceID string
+	ComputerGeneration       uint64
+	Phase, Publication       string
+	Receipt                  bool
+	Directory                mutation.DirectoryIdentity
+	Scratch                  mutation.ScratchBinding
+	FailureCode              string
+}
+
+// SelfTestRemoval is the ordinary owner engine's answer for one removal of a
+// scratch.
+type SelfTestRemoval struct{ Phase, Publication, FailureCode string }
+
+// SelfTestCommand is the command of one shell check: its operation, connector
+// call and cancellation, and its input.
+type SelfTestCommand struct {
+	OperationID, CallID, CancelOperationID string
+	Input                                  ShellInput
+}
 
 // SelfTestOutcome is the durable outcome of one self-test effect on a
 // scratch fixture: its operation, phase, publication and path, whether it
