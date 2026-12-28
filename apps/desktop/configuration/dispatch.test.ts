@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { OperationsStore } from "../operations/store";
 import {
   createConfigurationDispatch,

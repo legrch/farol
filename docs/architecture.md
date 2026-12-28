@@ -116,7 +116,7 @@ The same gate reports the ADR-0002 TypeScript mirror (plural `contracts`,
 tests, test- and logic-free `boot`, application imports of module internals)
 against exact baseline rows; see
 [TypeScript enforcement](decisions/0002-uniform-names-tests-composition.md#typescript-enforcement).
-Shared CSS-pixel layout values live under `src/pkg/shell-layout` so native views,
+Shared CSS-pixel layout values live under `apps/desktop/ipc/shell/geometry.ts` so native views,
 IPC validation and the renderer use the same geometry without a host dependency.
 
 No new test may slice production source. `tooling/check-source-slicing.mjs`

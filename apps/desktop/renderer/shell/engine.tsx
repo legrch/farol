@@ -4,10 +4,7 @@ import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { commandAllowed } from "../command/allowed";
 import { actionFeedback } from "../command/words";
-import type {
-  EngineAction,
-  EngineState,
-} from "../../../../src/pkg/ipc/runtime";
+import type { EngineAction, EngineState } from "../../ipc/shell/runtime";
 /** How long the line over a finished restart stays. */
 export const restartedLineMs = 10_000;
 

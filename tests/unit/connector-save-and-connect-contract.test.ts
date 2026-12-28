@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 
 // Wire validation only: these fixtures prove no native or provider effects.
 const operationId = "11111111-1111-4111-8111-111111111111";

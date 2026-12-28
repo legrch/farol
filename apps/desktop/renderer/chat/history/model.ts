@@ -1,7 +1,7 @@
 import {
   sameHistoryContext,
   type ChatHistoryContext,
-} from "../../../../../src/pkg/ipc/history";
+} from "../../../ipc/chat/history";
 import type { HistoryPage } from "./list";
 
 const pageSize = 32;

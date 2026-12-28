@@ -7,8 +7,8 @@ import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promotionStateDirectory } from "./lease.ts";
-import { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task.ts";
-import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract.ts";
+import { ProductTaskSchema } from "../ipc/task/task.ts";
+import { ProductSettingsSchema } from "../ipc/configuration/contract.ts";
 import {
   CHATGPT_TASK_JOURNAL_FILE_NAME,
   ChatGptTaskJournalRecordSchema,
@@ -62,7 +62,7 @@ import {
 // `apps/desktop/task/record.ts` (built from the same shared
 // `ProductTaskSchema` the store passes in, see that module for why the task
 // schema is a parameter), `apps/desktop/chatgpt/record.ts`,
-// `src/pkg/product-settings/contract.ts`, `apps/desktop/quit/receipt.ts`
+// `apps/desktop/ipc/configuration/contract.ts`, `apps/desktop/quit/receipt.ts`
 // and `apps/desktop/recovery/marker.ts`. All of them are class-free and
 // enum-free so Node's unflagged type stripping, the runtime this CLI ships
 // on, can load them. `tests/integration/promotion-schema-parity.test.mjs`

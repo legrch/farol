@@ -2,13 +2,13 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import {
   connectorSetupStepResult,
   type ConnectorSetupIdentity,
   type ConnectorSetupReceipt,
   type ConnectorSetupStage,
-} from "../../../src/pkg/product-settings/connector-setup-receipt";
+} from "../ipc/configuration/receipt";
 import type { ConnectionBridge } from "../bridge/computer/connection";
 import type {
   ComputerConnectorAttempt,

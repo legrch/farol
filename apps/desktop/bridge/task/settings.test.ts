@@ -3,8 +3,8 @@ import {
   resolveTaskModel,
   TaskExecutionSettingsSchema,
   taskPolicyIdentity,
-} from "./contract";
-import { taskPolicy } from "../../../tests/fixtures/task-policy";
+} from "./settings";
+import { taskPolicy } from "../../../../tests/fixtures/task-policy";
 
 describe("neutral task harness/model settings", () => {
   it("resolves global harness, harness model and model effort defaults", () => {

@@ -7,7 +7,7 @@ import {
 import { BridgeError } from "../bridge/errors.ts";
 import { validate } from "../bridge/wire.ts";
 import { GoChatBrowserDriver } from "../browser/chat.ts";
-import { taskPolicyIdentity } from "../../../src/pkg/owner-config/contract.ts";
+import { taskPolicyIdentity } from "../bridge/task/settings.ts";
 
 // Synthetic declarations only: no Go execution, physical browser, provider,
 // native/filesystem route, production catalogue or startup qualification.

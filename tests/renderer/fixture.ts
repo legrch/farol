@@ -4,7 +4,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationSnapshot,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
 // Synchronous Node SHA computation behind the async Web Crypto contract.
 // The production native test exercises Chromium's actual crypto.subtle.

@@ -2,14 +2,14 @@
 import type {
   ProductConfigurationSnapshot,
   ProductConfigurationCommand,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../../ipc/configuration/contract";
 import type { ConversationDraftStore } from "../chat/conversation/draft";
 import type { WindowSnapshot, Appearance } from "./snapshot";
 import type { Intent } from "./intent";
-import type { ProductTaskCommand } from "../../../../src/modules/chat/contract/product-task";
+import type { ProductTaskCommand } from "../../ipc/task/task";
 import type { UpdateAction } from "../release/update/model";
-import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
-import type { EngineAction } from "../../../../src/pkg/ipc/runtime";
+import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
+import type { EngineAction } from "../../ipc/shell/runtime";
 import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import type { HistoryReads } from "../chat/history/reads";
 import type { ArchiveReads } from "../chat/archive/reads";

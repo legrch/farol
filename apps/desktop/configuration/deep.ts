@@ -1,7 +1,7 @@
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { OperationLedger } from "../chat/ledger";
 import type { ChatGptRoute } from "../chatgpt/route";
 import {
@@ -9,7 +9,7 @@ import {
   type ChatGptTaskJournalRecord,
 } from "../chatgpt/record";
 import { connectionCause } from "../connector/connection";
-import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
+import type { selectedConnectorApp } from "../ipc/configuration/selected";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { DesktopGoCore } from "../core/host";

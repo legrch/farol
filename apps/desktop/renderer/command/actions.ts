@@ -4,7 +4,7 @@ import type { Intent } from "../contract/intent";
 import type {
   ProductConfigurationCommand,
   ProductSettings,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../../ipc/configuration/contract";
 
 export type SettingsProps = Readonly<{
   snapshot: WindowSnapshot;

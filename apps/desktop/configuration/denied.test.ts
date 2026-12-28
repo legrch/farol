@@ -4,7 +4,7 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
   type WorkspaceRootIdentity,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { workspaceDeniedPaths } from "./denied";
 
 // S35-TA-4. Which paths of a workspace are denied. The adapters underneath have

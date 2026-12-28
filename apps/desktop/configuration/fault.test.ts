@@ -8,7 +8,7 @@ import {
   createConfigurationReplyFault,
   e2eBudget,
 } from "./fault";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 const APPLY = "computer.apply-workspace-edit";
 

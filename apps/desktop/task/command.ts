@@ -9,7 +9,7 @@ import {
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,
-} from "../../../src/modules/chat/contract/product-task";
+} from "../ipc/task/task";
 import type { TaskLifecycle } from "../runtime/lifecycle";
 import type { ShellOverlay, SurfaceSection } from "../window/layout";
 

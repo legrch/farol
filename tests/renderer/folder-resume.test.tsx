@@ -1,6 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { change, mount, readySettings, selectionId } from "./setup-fixture";
 
 // The folder flow of the window over a scripted engine, which gives back only

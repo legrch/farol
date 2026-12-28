@@ -1,6 +1,6 @@
 // The frame of the settings pages: which page stands, and what it says where the
 // settings were never read.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import { useActions } from "../../command/owner";
 import type { PageProps, SettingsProps } from "../../command/actions";
 import { AppearancePage } from "./appearance";

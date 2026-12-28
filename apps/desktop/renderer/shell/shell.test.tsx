@@ -2,7 +2,7 @@ import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { StrictMode, act, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
+import { isCompactShell } from "../../ipc/shell/geometry";
 import { Shell } from "./shell";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { Services } from "./services";
@@ -18,7 +18,7 @@ import {
   settings,
   deferred,
 } from "../../../../tests/renderer/fixture";
-import { ProductSettingsSchema } from "../../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../ipc/configuration/contract";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;

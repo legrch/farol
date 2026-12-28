@@ -1,4 +1,4 @@
-import { ReadConversationPromptSchema } from "../../../../../src/pkg/product-settings/conversation";
+import { ReadConversationPromptSchema } from "../../../ipc/configuration/conversation";
 import type { RendererFacade } from "../../contract/facade";
 import { conversationDraftKey } from "../conversation/draft";
 import type { Outcome } from "../conversation/model";

@@ -1,4 +1,4 @@
-import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { Actions } from "./actions";
 import type { ReactNode } from "react";
 import type { WindowSnapshot } from "../contract/snapshot";

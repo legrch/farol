@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import { followable, observable, offered } from "./model";
 
 const view = {

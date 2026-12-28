@@ -1,9 +1,9 @@
 // What the folders' page decides without drawing.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import type {
   ApprovedProductWorkspace,
   ProductSettings,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { folderAccessChecked } from "../../../ipc/computer/access";
 import { folderLimitNotice } from "./limit";
 import type { WindowSnapshot } from "../../contract/snapshot";

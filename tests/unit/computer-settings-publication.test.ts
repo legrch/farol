@@ -6,7 +6,7 @@ import { RuledConfigurationService, stopSettingsCore } from "../support/rules";
 import {
   ProductConfigurationCommandSchema,
   ProductSettingsSchema,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import { profileParent } from "../support/settings";
 

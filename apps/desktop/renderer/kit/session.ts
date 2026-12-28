@@ -1,4 +1,4 @@
-import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
+import type { ChatHistoryContext } from "../../ipc/chat/history";
 
 /** One read asked of the current app session. */
 export type Read = Readonly<{

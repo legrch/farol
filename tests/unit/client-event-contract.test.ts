@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientEventSchema } from "../../src/modules/chat/contract/events";
+import { ClientEventSchema } from "../../apps/desktop/ipc/task/events";
 
 const identity = {
   ownerId: "owner-preview",

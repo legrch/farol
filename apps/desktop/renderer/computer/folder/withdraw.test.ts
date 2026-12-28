@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import { takesAway } from "./withdraw";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatHistoryContextSchema } from "../../../../src/pkg/ipc/history";
+import { ChatHistoryContextSchema } from "./history";
 import { RecoveryReadRequestSchema, RecoveryReadResultSchema } from "./archive";
 
 // Reuse the stored-copy projection, with no folder or normal execution query.

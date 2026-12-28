@@ -1,9 +1,9 @@
-import type { SurfaceSection } from "../../../src/pkg/ipc/shell";
+import type { SurfaceSection } from "../ipc/shell/state";
 import type {
   ProductGeneralSettings,
   SetupStepId,
-} from "../../../src/pkg/product-settings/contract";
-import { initialSetupPresentation } from "../../../src/pkg/product-settings/setup-entry";
+} from "../ipc/configuration/contract";
+import { initialSetupPresentation } from "../ipc/configuration/entry";
 
 // The shell's entry state at startup: which section opens, whether the Setup
 // panel is open and which sidebar mode the owner chose. Only the persisted

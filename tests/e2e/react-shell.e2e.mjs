@@ -23,7 +23,7 @@ import {
 import {
   shellGeometry,
   shellRailWidth,
-} from "../../src/pkg/shell-layout/geometry.ts";
+} from "../../apps/desktop/ipc/shell/geometry.ts";
 
 const root = await fs.realpath(process.cwd());
 const buildRoot = path.join(root, "_output/build/app");

@@ -1,7 +1,7 @@
 import { admissionFixture } from "../support/desktop-admission";
 import { taskSurfaces } from "../../apps/desktop/window/surface";
 import { surfacePorts } from "../support/window-host";
-import { channels as runtimeChannels } from "../../src/pkg/ipc/channels";
+import { channels as runtimeChannels } from "../../apps/desktop/ipc/channels";
 import fs from "node:fs";
 import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
@@ -9,12 +9,12 @@ import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import { taskOf, tasksOf } from "../../apps/desktop/task/owner";
 import { remoteOwner, TestRegistry } from "../support/tasks";
-import { TaskSurfaceStatusSchema } from "../../src/pkg/ipc/surface";
+import { TaskSurfaceStatusSchema } from "../../apps/desktop/ipc/shell/surface";
 import type {
   ProductTask,
   ProductTaskLifecycle,
   ProductTasksState,
-} from "../../src/modules/chat/contract/product-task";
+} from "../../apps/desktop/ipc/task/task";
 
 // Actual surface helpers and activity report over the local task owner and the
 // real registry/schema. Route settlements, the owner's save and host

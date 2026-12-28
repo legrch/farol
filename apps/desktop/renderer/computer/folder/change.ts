@@ -1,5 +1,5 @@
 // What every folder operation needs of its window, and the part they share.
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import { STOPPED_BY_OWNER } from "../connection/cancel";
 import { STOP_INTENT } from "../../command/stop";
 import type { Intent } from "../../contract/intent";

@@ -1,4 +1,4 @@
-import { shellGeometry } from "../../../../src/pkg/shell-layout/geometry";
+import { shellGeometry } from "../../ipc/shell/geometry";
 
 /** The label preference survives compact collapse; geometry matches the native host. */
 export const sidebarPreferenceKey = "farol.sidebar.v2";

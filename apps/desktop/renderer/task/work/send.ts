@@ -4,7 +4,7 @@ import {
   ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,
   type ProductTaskCommand,
-} from "../../../../../src/modules/chat/contract/product-task";
+} from "../../../ipc/task/task";
 import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
 import type { PreloadApi } from "../../contract/preload";

@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../../src/pkg/ipc/shortcuts";
+} from "../../ipc/shell/shortcuts";
 import type { Appearance } from "../contract/snapshot";
 import type { Intent } from "../contract/intent";
 import type { PreloadApi } from "../contract/preload";

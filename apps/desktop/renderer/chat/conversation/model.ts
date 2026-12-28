@@ -2,7 +2,7 @@
 import {
   ReadConversationPromptSchema,
   type ReadConversationView,
-} from "../../../../../src/pkg/product-settings/conversation";
+} from "../../../ipc/configuration/conversation";
 import { fencingIntents } from "../../command/fences";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

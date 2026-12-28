@@ -1,11 +1,11 @@
 // What the page "connect this Mac" decides without drawing, and how the window
 // presents the connection.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { selectedConnectorApp } from "../../../../../src/pkg/product-settings/connector-app-selection";
+import { engineDown } from "../../../ipc/shell/runtime";
+import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 import {
   ConnectorTunnelIdSchema,
   type ProductSettings,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { pendingStarts } from "./cancel";
 import { anyStopUnconfirmed } from "../../command/stop";
 import { dependencyFences } from "../../command/fences";

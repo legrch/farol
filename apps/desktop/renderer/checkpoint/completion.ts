@@ -1,9 +1,9 @@
-import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../ipc/configuration/contract";
 import type { SetupCompletionContext } from "../../ipc/computer/completion";
 import { onboardingFacts } from "../../ipc/computer/onboarding";
-import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
+import { connectorRuntimeUncertain } from "../../ipc/configuration/uncertainty";
 import { allFoldersChecked } from "../../ipc/computer/access";
-import { selectedConnectorApp } from "../../../../src/pkg/product-settings/connector-app-selection";
+import { selectedConnectorApp } from "../../ipc/configuration/selected";
 
 /**
  * The steps as the window shows them, over its own current state. It decides

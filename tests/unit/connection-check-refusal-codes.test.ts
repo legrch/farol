@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { connectionCause } from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
-import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
+import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/contract";
 import { readFileSync } from "node:fs";
 import { configurationEffectOutcome } from "../../apps/desktop/renderer/command/outcome";
 import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/check/remedy";

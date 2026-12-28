@@ -2,7 +2,7 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import {
   ProductTaskCommandSchema,
   type ProductTaskCommandResult,
-} from "../../../src/modules/chat/contract/product-task";
+} from "../ipc/task/task";
 import { observeOperation } from "../operations/observe";
 import { createTaskCommands } from "./command";
 

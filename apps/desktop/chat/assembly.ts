@@ -1,5 +1,5 @@
 import type { ChatGptTaskJournalResult } from "../chatgpt/record";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import type { chatTaskCells } from "../host/state";
 import {

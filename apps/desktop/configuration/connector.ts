@@ -1,13 +1,13 @@
 import path from "node:path";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
+import type { CredentialRecovery } from "../ipc/configuration/uncertainty";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
   type SeparateAppVerificationScope,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
 import { authorityFailure } from "./authority";

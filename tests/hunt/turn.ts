@@ -1,10 +1,6 @@
 // The chat half of the hunt model. The product's turn rules are Go's
 // (apps/engine/modules/chat/domain/turn); nothing shipped imports this.
-import {
-  failure,
-  success,
-  type Result,
-} from "../../src/pkg/kernel/domain/result";
+import { failure, success, type Result } from "./result";
 
 export type TurnPhase =
   | "prepared"

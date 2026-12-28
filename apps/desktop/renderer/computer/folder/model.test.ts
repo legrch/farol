@@ -3,7 +3,7 @@ import {
   fixtureBuildId,
   guidedSettingsFixture,
 } from "../../../../../tests/fixtures/guided-onboarding";
-import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { commandsReady, folderDisplayName, foldersPage } from "./model";
 

@@ -22,12 +22,12 @@ import {
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
 } from "../model/block";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
-import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
+} from "../ipc/configuration/contract";
+import { selectedConnectorApp } from "../ipc/configuration/selected";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";
 import { createConfigurationConnector } from "./connector";

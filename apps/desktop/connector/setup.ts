@@ -1,4 +1,4 @@
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 // IPC reply retention, not a credential/result journal or authority owner.
 // Only a content digest and the original promise survive; unknowns never evict.

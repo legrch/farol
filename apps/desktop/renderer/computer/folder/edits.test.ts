@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import {

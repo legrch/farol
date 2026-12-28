@@ -3,7 +3,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";

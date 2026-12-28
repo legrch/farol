@@ -3,8 +3,8 @@ import {
   isCompactShell,
   shellRailWidth,
   shellGeometry,
-} from "../../../src/pkg/shell-layout/geometry";
-export { shellGeometry } from "../../../src/pkg/shell-layout/geometry";
+} from "../ipc/shell/geometry";
+export { shellGeometry } from "../ipc/shell/geometry";
 
 export type SurfaceSection = "browser" | "computer" | "activity" | "settings";
 

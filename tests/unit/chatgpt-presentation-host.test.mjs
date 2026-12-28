@@ -1,7 +1,7 @@
 import { admissionFixture } from "../support/desktop-admission";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import { describe, expect, it, vi } from "vitest";
-import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract.ts";
+import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt.ts";
 
 // Run the production handler with controlled mechanics. No Electron, app,

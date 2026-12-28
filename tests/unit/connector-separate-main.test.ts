@@ -2,8 +2,8 @@ import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { confirmSeparateAppVerificationAttempt } from "../../apps/desktop/connector/attempt";
-import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
+import { selectedConnectorApp } from "../../apps/desktop/ipc/configuration/selected";
+import { connectorWorkspaceSelection } from "../../apps/desktop/ipc/configuration/choice";
 import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof";
@@ -20,7 +20,7 @@ import {
   ConnectionCheckRefusal,
   connectionCheckDigest,
 } from "../../apps/desktop/connector/connection";
-import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
+import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configuration/contract";
 import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer";
 import type {
   ComputerCheckAdvanceRequest,

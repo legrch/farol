@@ -12,7 +12,7 @@ import type {
   ComputerAuthorityVerify,
   SettingsDocumentChange,
 } from "../bridge/wire";
-import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../ipc/configuration/contract";
 import type { DesktopFactsOwner } from "./facts";
 
 // The desktop asks Go for every change of the Computer's authority and for every

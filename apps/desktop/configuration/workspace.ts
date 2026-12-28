@@ -17,7 +17,7 @@ import {
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
 } from "../update/reverify";
-import type { WorkspaceRootIdentity } from "../../../src/pkg/product-settings/contract";
+import type { WorkspaceRootIdentity } from "../ipc/configuration/contract";
 import {
   askFolderWithdrawal,
   type FolderLink,

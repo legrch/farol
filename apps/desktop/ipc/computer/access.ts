@@ -1,7 +1,7 @@
 import type {
   ProductSettings,
   ApprovedProductWorkspace,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../configuration/contract";
 
 // A folder's green badge describes a bounded local access check at this exact
 // build and scope. It never grants access or substitutes for descriptor checks.

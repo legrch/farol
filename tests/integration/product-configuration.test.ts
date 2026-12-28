@@ -28,7 +28,7 @@ import {
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 import {
@@ -1212,7 +1212,7 @@ describe("Computer evidence approval generations", () => {
       const generation = settings().computer.generation;
       const run = vi.fn(
         async (
-          command: import("../../src/pkg/product-settings/contract").ProductConfigurationCommand,
+          command: import("../../apps/desktop/ipc/configuration/contract").ProductConfigurationCommand,
         ) => {
           if (command.kind !== "computer.verify-workspace" || !command.checkId)
             throw new Error("unexpected command");

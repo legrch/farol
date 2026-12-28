@@ -3,7 +3,7 @@ import type { BrowserWindow } from "electron";
 import { windowHost } from "../../../tests/support/window-host";
 import { readFileSync } from "node:fs";
 import { startupRouteOptions } from "../chat/route";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { parse } from "@babel/parser";
@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NativeViewVisibility, type NativeViewHost } from "./visibility";
 import { deriveSurfaceLayout } from "./layout";
 import { preventEmbeddedWindowDrag } from "./drag";
-import { ShellLayoutSchema } from "../../../src/pkg/ipc/shell";
+import { ShellLayoutSchema } from "../ipc/shell/state";
 import {
   shellCommands,
   surfaceFocus,

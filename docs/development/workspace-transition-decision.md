@@ -246,7 +246,7 @@ Late parent replies are observations only, never activation.
 
 The 0.5.23 source at `a91048f34013edabe05730b697b11349ffdc3de8`
 defines a strict workspace object without continuity in
-`src/pkg/product-settings/contract.ts`. This supports static rejection inference,
+`apps/desktop/ipc/configuration/contract.ts`. This supports static rejection inference,
 not installed downgrade qualification.
 
 Qualify compatible Settings/journal readers and usable recovery before enabling

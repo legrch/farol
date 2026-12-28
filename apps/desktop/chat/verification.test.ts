@@ -7,7 +7,7 @@ import type { BoundChatGptAccountObservation } from "./observation.ts";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
-} from "../../../src/pkg/product-settings/contract.ts";
+} from "../ipc/configuration/contract.ts";
 
 // UI-to-host correlation with injected physical-read/Go transport ports. This
 // fixture does not prove a Go grant, real WebContentsView or provider identity.

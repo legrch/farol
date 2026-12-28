@@ -3,8 +3,8 @@ import { projectReadConversation } from "../../apps/desktop/chat/projection.ts";
 import {
   ReadConversationPromptSchema,
   ReadConversationCursorSchema,
-} from "../../src/pkg/product-settings/conversation.ts";
-import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/conversation.ts";
+import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { configurationEffectOutcome } from "../../apps/desktop/renderer/command/outcome.ts";
 import type { ReadConversationProjection } from "../../apps/desktop/bridge/chat/conversation.ts";
 

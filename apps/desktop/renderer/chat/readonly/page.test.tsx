@@ -6,8 +6,8 @@ import { ChatReadonly } from "./page";
 import { WindowController } from "../../window/controller";
 import { projectReadConversation } from "../../../chat/projection";
 import type { ReadConversationProjection } from "../../../bridge/chat/conversation";
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
-import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
+import { ProductSettingsSchema } from "../../../ipc/configuration/contract";
 import {
   bootstrap,
   deferred,

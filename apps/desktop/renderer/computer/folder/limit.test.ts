@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ApprovedProductWorkspace } from "../../../../../src/pkg/product-settings/contract";
+import type { ApprovedProductWorkspace } from "../../../ipc/configuration/contract";
 import { guidedSettingsFixture } from "../../../../../tests/fixtures/guided-onboarding";
 import { folderLimitNotice, folderLimitRefusal } from "./limit";
 

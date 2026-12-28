@@ -12,7 +12,7 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 import type {
   ProductConfigurationCommand,
   ProductSettings,
-} from "../../../../../src/pkg/product-settings/contract";
+} from "../../../ipc/configuration/contract";
 import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   bootstrap,

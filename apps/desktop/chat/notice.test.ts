@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PageNoticeSchema } from "../../../src/pkg/ipc/runtime";
+import { PageNoticeSchema } from "../ipc/shell/runtime";
 import { createPageNotice } from "./notice";
 
 function subject() {

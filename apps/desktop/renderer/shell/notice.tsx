@@ -1,8 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  PAGE_NOTICE_ARM_MS,
-  type PageNotice,
-} from "../../../../src/pkg/ipc/runtime";
+import { PAGE_NOTICE_ARM_MS, type PageNotice } from "../../ipc/shell/runtime";
 
 // A host is read from its end, so a long one loses its start.
 const SHOWN_ORIGIN = 60;

@@ -1,8 +1,8 @@
 import { startUpdatesWindow } from "../release/update/entry";
 import { attachUpdatesOwner } from "../release/update/owner";
 import { isUpdatesDocument } from "../../ipc/release/updates";
-import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
-import { parseNavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
+import { isCompactShell } from "../../ipc/shell/geometry";
+import { parseNavigationShortcuts } from "../../ipc/shell/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
 import { ConnectionGuide } from "./guide";
 import { createRoot } from "react-dom/client";

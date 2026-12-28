@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StagedChatGptAttachment } from "../../apps/desktop/chatgpt/staging";
-import { channels } from "../../src/pkg/ipc/channels";
+import { channels } from "../../apps/desktop/ipc/channels";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";

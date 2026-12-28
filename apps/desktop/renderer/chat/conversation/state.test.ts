@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adoptReadConversation } from "./state.ts";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation.ts";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation.ts";
 const binding = {
   profileId: "profile",
   backendGeneration: "backend",

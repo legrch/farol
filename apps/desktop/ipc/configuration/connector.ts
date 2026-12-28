@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readConnectorSetupReceipt } from "./connector-setup-receipt.ts";
+import { readConnectorSetupReceipt } from "./receipt.ts";
 import {
   CanonicalAbsolutePathSchema,
   CanonicalTimestampSchema,

@@ -8,17 +8,17 @@ import { z } from "zod";
 import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
-import { channels } from "../../../src/pkg/ipc/channels";
+import { channels } from "../ipc/channels";
 import { connectionChecking } from "../connector/projection";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/shortcuts";
+} from "../ipc/shell/shortcuts";
 import {
   ShellLayoutSchema,
   type ShellOverlay,
   type SurfaceSection,
-} from "../../../src/pkg/ipc/shell";
+} from "../ipc/shell/state";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";

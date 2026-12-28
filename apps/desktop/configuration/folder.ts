@@ -3,7 +3,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
   type WorkspaceRootIdentity,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type {
   CallLoss,
   OwnerAnswer,

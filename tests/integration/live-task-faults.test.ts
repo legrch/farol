@@ -14,7 +14,7 @@ import {
   Unconfirmed,
   writeLiveTasks,
 } from "../support/tasks";
-import type { ProductTask } from "../../src/modules/chat/contract/product-task";
+import type { ProductTask } from "../../apps/desktop/ipc/task/task";
 
 // Every change of the live tasks against a save that fails, as the desktop sees
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one

@@ -4,7 +4,7 @@ import type {
   TaskOwner,
   TaskRef,
 } from "../../apps/desktop/task/owner";
-import type { ProductTaskAgent } from "../../src/modules/chat/contract/product-task";
+import type { ProductTaskAgent } from "../../apps/desktop/ipc/task/task";
 
 // What every task owner answers, whoever holds the tasks: the local owner runs
 // it now, and the Go registry's client is to run it over a scripted peer. It

@@ -16,7 +16,7 @@ import {
 } from "../../apps/desktop/task/remote.ts";
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
 import { activationObligations } from "../../apps/desktop/update/obligations.ts";
-import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task.ts";
+import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
 import { fakeRegistry } from "../support/tasks.ts";
 
 // The desktop's registry client against the real Go service, its file and its

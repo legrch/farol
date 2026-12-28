@@ -1,4 +1,4 @@
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
 /** Who an edit preview belongs to: one build, one computer, one generation. */

@@ -10,7 +10,7 @@ vi.mock("electron", () => ({
 }));
 
 import { createDesktopFacts, measureFacts } from "../host/facts";
-import type { ProductTaskAgent } from "../../../src/modules/chat/contract/product-task";
+import type { ProductTaskAgent } from "../ipc/task/task";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
 

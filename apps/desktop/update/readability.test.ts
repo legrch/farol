@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { originalPredecessorSettingsReadable } from "./readability";
-import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../ipc/configuration/contract";
 
 const source = {
   version: "0.2.0-owner.beta.3",
@@ -196,6 +196,8 @@ describe("originalPredecessorSettingsReadable", () => {
     // agentVerification of codex.ts as one strict object instead of a strict
     // object extended by verifiedAt. The members and their validators are the
     // same, so no stored validator, default or dependency changed.
+    // 2026-12-28: the only change since the previous hash is the specifier of
+    // the renamed receipt.ts in connector.ts.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -206,19 +208,16 @@ describe("originalPredecessorSettingsReadable", () => {
     ]
       .map((name) =>
         readFileSync(
-          new URL(`../../../src/pkg/product-settings/${name}`, import.meta.url),
+          new URL(`../ipc/configuration/${name}`, import.meta.url),
           "utf8",
         ),
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "00267db6a86067df2896793b190a2f137f9af44719dcdc5a1e6f8e5e674f0389",
+      "c83d23673de2967f74cd6fa9c018f6f55edb35fd6b58ffdfaefe5158480f0a33",
     );
     const continuity = readFileSync(
-      new URL(
-        "../../../src/pkg/product-settings/continuity.ts",
-        import.meta.url,
-      ),
+      new URL("../ipc/configuration/continuity.ts", import.meta.url),
       "utf8",
     );
     expect(createHash("sha256").update(continuity).digest("hex")).toBe(

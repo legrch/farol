@@ -1,7 +1,7 @@
 // The frame of a setup step: the view of its entity, and under it what the gate
 // says of the step and what an action over it was refused for.
 import type { ComponentType } from "react";
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import { SignInStep } from "../../chat/session/signin";
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { AddToChatGPT } from "../../computer/check/check";

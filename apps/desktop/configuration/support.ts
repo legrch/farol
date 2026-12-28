@@ -2,7 +2,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../chatgpt/route";
 import { onboardingHelpUrl } from "./help";

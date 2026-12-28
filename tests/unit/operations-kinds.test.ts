@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OperationMetadataSchema } from "../../apps/desktop/ipc/operations/row";
-import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract";
+import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract";
 
 describe("configuration command kinds as operation metadata", () => {
   const kinds = ProductConfigurationCommandSchema.options.map(

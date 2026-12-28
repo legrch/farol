@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationSnapshot,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { validate, type Json } from "../bridge/wire";
 import {

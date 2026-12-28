@@ -1,4 +1,4 @@
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 
 type Draft = Readonly<{
   text: string;

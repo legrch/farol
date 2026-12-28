@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineState } from "../../../src/pkg/ipc/runtime";
+import type { EngineState } from "../ipc/shell/runtime";
 import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/errors";
 import { createCell } from "../host/cell";

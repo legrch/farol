@@ -8,7 +8,7 @@ import {
   ApprovedProductWorkspaceSchema,
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
 
 // Synthetic approval only: no real workspace, provider, native picker or Go

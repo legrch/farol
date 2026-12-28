@@ -1,7 +1,7 @@
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type {
   DirectChatStart,
   GoReadonlyConversation,

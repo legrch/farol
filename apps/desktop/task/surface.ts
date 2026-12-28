@@ -1,5 +1,5 @@
 import type { ChatGptRoute } from "../chatgpt/route";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
+import type { TaskSurfaceStatus } from "../ipc/shell/surface";
 import { taskOf, tasksOf, type TaskOwner } from "./owner";
 
 // The live-task surface: publishing the task list to the window, the command

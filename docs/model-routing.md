@@ -24,8 +24,8 @@ A slash is not interpreted as an instruction to switch providers. Supplying
 is a refusal before a model operation, not an alias
 rewrite. Whitespace, case and punctuation are not silently normalized.
 
-The canonical constants, provider-local name schema and exact current catalogue
-live in `src/pkg/model-route/contract.ts`. A model catalogue label is not proof of the upstream execution model.
+The engine checks the provider and the model name of every selection. The rule and its catalogue of one
+live in `apps/engine/modules/chat/domain/selection/selection.go`. A model catalogue label is not proof of the upstream execution model.
 
 The catalogue holds only `chatgpt`. No DeepSeek, Kimi,
 version pin or additional effort is enabled merely by adding syntax for a name.

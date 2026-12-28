@@ -7,7 +7,7 @@ import type {
 } from "electron";
 import type { WindowOpenOutcome } from "../window/policy";
 import type { StartupSplash, StartupSplashOptions } from "../window/splash";
-import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
+import type { NavigationShortcuts } from "../ipc/shell/shortcuts";
 import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "./about";
 import { DesktopUpdatesPanel } from "./updates";
 import { aboutCommand, applicationMenu } from "./menu";

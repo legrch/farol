@@ -2,7 +2,7 @@
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { UnresolvedAction } from "./row";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 import { fencesNothing } from "./export";
 import {
   earlierClientClosed,

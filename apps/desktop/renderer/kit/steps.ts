@@ -3,7 +3,7 @@
 import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
-} from "../../../../src/pkg/product-settings/contract";
+} from "../../ipc/configuration/contract";
 import type { ConfigurationOutcome } from "../command/outcome";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";

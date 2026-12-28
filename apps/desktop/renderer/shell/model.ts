@@ -1,5 +1,5 @@
 // What the frame decides without drawing.
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { connectionPresentation } from "../computer/connection/model";
 import type { setupChecklist } from "../pages/setup/checklist";

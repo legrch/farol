@@ -15,7 +15,7 @@ import { taskSettingsFacts } from "../fixtures/task-settings-projection.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 
 const now = Date.parse("2026-10-04T10:00:00.000Z");
 const thread = "10000000-0000-4000-8000-000000000004";

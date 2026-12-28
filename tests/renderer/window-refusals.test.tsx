@@ -13,7 +13,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
   type ProductSettings,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
@@ -27,7 +27,7 @@ import { everyStepRefusal } from "../../apps/desktop/renderer/computer/settings/
 import {
   connectorSetupCodes,
   uncertainCodes,
-} from "../../src/pkg/product-settings/connector-setup-receipt";
+} from "../../apps/desktop/ipc/configuration/receipt";
 import { dismissedDialogs } from "../../apps/desktop/renderer/window/configure";
 import { openHoles, unsent } from "./window-refusals-open";
 import { mount, readySettings, selectionId } from "./setup-fixture";

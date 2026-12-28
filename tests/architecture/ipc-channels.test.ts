@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { updatesChannels } from "../../apps/desktop/ipc/release/updates";
-import { channels } from "../../src/pkg/ipc/channels";
+import { channels } from "../../apps/desktop/ipc/channels";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const preload = "apps/desktop/preload.ts";
@@ -15,7 +15,7 @@ const sources = ["apps", "src"].flatMap((top) =>
 );
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 const main = sources
-  .filter((file) => file !== preload && file !== "src/pkg/ipc/channels.ts")
+  .filter((file) => file !== preload && file !== "apps/desktop/ipc/channels.ts")
   .map(read)
   .join("\n");
 const bridge = read(preload);

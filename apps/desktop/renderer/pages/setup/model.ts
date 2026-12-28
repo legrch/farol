@@ -1,6 +1,6 @@
 // What the setup page decides without drawing.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { connectorAppTested } from "../../../../../src/pkg/product-settings/connector-app-selection";
+import { engineDown } from "../../../ipc/shell/runtime";
+import { connectorAppTested } from "../../../ipc/configuration/selected";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";

@@ -1,6 +1,6 @@
 // The connection's step of Setup: the page "connect this Mac".
 import { useEffect, useRef, useState } from "react";
-import { ConnectorRuntimeKeySchema } from "../../../../../src/pkg/product-settings/contract";
+import { ConnectorRuntimeKeySchema } from "../../../ipc/configuration/contract";
 import {
   retainedSetupIntents,
   useSettingsFeedback,

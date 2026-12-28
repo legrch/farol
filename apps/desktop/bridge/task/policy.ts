@@ -8,7 +8,7 @@ import {
   TaskModelBindingSchema,
   type ResolvedTaskModel,
   type TaskSelectionRequest,
-} from "../../../../src/pkg/owner-config/contract.ts";
+} from "./settings.ts";
 
 export type TaskModelPolicyResolution =
   | Readonly<{

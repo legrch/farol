@@ -1,4 +1,4 @@
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 
 /** Transient content-free read; never an effect receipt or saved readiness. */
 export type SignInObservation = Readonly<{

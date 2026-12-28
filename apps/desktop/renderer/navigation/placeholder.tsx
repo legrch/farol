@@ -1,6 +1,6 @@
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 import { signInOpenSaid } from "../chat/session/words";
 
 export function ChatBrowser({

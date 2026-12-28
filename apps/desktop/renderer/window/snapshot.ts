@@ -1,21 +1,21 @@
 import { z } from "zod";
 import { BuildIdentitySchema } from "../../../../src/pkg/build-info/identity";
-import { ProductConfigurationSnapshotSchema } from "../../../../src/pkg/product-settings/contract";
+import { ProductConfigurationSnapshotSchema } from "../../ipc/configuration/contract";
 import {
   RuntimeStateSchema,
   EngineStateSchema,
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
-} from "../../../../src/pkg/ipc/runtime";
+} from "../../ipc/shell/runtime";
 import {
   ConnectionStatusViewSchema,
   ConnectionRuntimeSchema,
 } from "../../ipc/computer/status";
-import { ProductTasksStateSchema } from "../../../../src/modules/chat/contract/product-task";
-import { WindowStateSchema } from "../../../../src/pkg/ipc/shell";
-import { ChatHistoryContextSchema } from "../../../../src/pkg/ipc/history";
+import { ProductTasksStateSchema } from "../../ipc/task/task";
+import { WindowStateSchema } from "../../ipc/shell/state";
+import { ChatHistoryContextSchema } from "../../ipc/chat/history";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { defaultNavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
+import { defaultNavigationShortcuts } from "../../ipc/shell/shortcuts";
 import { home } from "../navigation/home";
 import { defaultSidebarPreference } from "../shell/sidebar";
 

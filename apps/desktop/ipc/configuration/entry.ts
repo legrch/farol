@@ -1,4 +1,4 @@
-import type { SurfaceSection } from "../ipc/shell";
+import type { SurfaceSection } from "../shell/state";
 import type { ProductGeneralSettings, SetupStepId } from "./contract";
 
 const setupStepOrder: readonly SetupStepId[] = [

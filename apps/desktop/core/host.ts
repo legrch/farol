@@ -33,7 +33,7 @@ import { UpdateChannel } from "../bridge/release/channel.ts";
 import { OperationLedgerBridge } from "../bridge/chat/operation.ts";
 import { PreparedTaskBridge } from "../bridge/chat/prepared.ts";
 import { RetainedConversationBridge } from "../bridge/chat/retained.ts";
-import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
+import type { TaskSelectionRequest } from "../bridge/task/settings";
 import { SettingsDocuments } from "../bridge/computer/settings.ts";
 import { TunnelBridge } from "../bridge/computer/tunnel.ts";
 import { ConnectionBridge } from "../bridge/computer/connection.ts";
@@ -74,7 +74,7 @@ import {
   shellAppRoot,
 } from "./admission.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../ipc/configuration/contract";
 
 // Cold startup validates the selected runtime and opens retained journals before
 // answering the first handshake. Ordinary RPC deadlines stay unchanged.

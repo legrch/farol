@@ -1,5 +1,5 @@
 // What the General page says of the selected Codex.
-import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../../ipc/configuration/contract";
 
 // A handoff inspector that could not prove the schema of a version. Its other
 // codes are of one check that did not finish and say nothing of the version.

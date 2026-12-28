@@ -7,7 +7,7 @@ import type { Command } from "../../kit/steps";
 import {
   credentialFenced,
   type CredentialRecovery,
-} from "../../../../../src/pkg/product-settings/uncertainty";
+} from "../../../ipc/configuration/uncertainty";
 import { earlierClientClosed } from "./earlier";
 
 /**

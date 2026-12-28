@@ -6,7 +6,7 @@ import {
 } from "./command";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 import { settings } from "../../../tests/renderer/fixture";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 // A scripted answer of Go's connection owner: what the window is told of it.
 // No core, process or key.

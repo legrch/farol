@@ -9,7 +9,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { configPath } from "./fixtures/go-chat-normal-config.ts";
 import { app, BrowserWindow, session } from "electron";
 import { ChatGptRoute } from "../../apps/desktop/chatgpt/route.ts";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract.ts";
+import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { BuildIdentitySchema } from "../../src/pkg/build-info/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";

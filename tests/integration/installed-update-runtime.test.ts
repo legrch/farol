@@ -156,7 +156,7 @@ import {
   type ScriptedRequest,
 } from "../support/scripted-delivery";
 import { writeSettings } from "../support/settings";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract";
 import { signedCases } from "../support/signed-cases";
 
 // The effects under the TypeScript rules, with the engine that brings an update in

@@ -1,5 +1,5 @@
 // The sign-in step of Setup and Settings.
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import { signInPresentation } from "./presentation";
 import { retainedSetupIntents } from "../../command/feedback";
 import { actionFeedback } from "../../command/words";

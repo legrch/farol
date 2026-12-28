@@ -5,7 +5,7 @@ import { ChatDirect } from "./direct";
 import { ChatReadonly } from "../readonly/page";
 import { WindowController } from "../../window/controller";
 import { conversationDraftKey } from "../conversation/draft";
-import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../ipc/configuration/conversation";
 import {
   bootstrap,
   deferred,

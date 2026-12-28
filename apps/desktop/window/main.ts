@@ -4,8 +4,8 @@ import type {
   BrowserWindowConstructorOptions,
   Input,
 } from "electron";
-import { channels } from "../../../src/pkg/ipc/channels";
-import type { WindowState } from "../../../src/pkg/ipc/shell";
+import { channels } from "../ipc/channels";
+import type { WindowState } from "../ipc/shell/state";
 import type { ChatGptWindowPresentation } from "../chat/policy";
 import {
   containWindowOpenFailure,

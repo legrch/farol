@@ -1,4 +1,4 @@
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 import type { ConfigurationOutcome } from "../../command/outcome";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

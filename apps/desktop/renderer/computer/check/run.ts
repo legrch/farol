@@ -2,8 +2,8 @@
 import type {
   ProductConfigurationCommand,
   SeparateAppVerificationScope,
-} from "../../../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
+} from "../../../ipc/configuration/contract";
+import { separateAppVerificationScopeCurrent } from "../../../ipc/configuration/verification";
 import { computerSetup } from "../connection/ready";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";

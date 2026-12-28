@@ -3,7 +3,7 @@ import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { folderCheck, onlyFileMark } from "../../computer/folder/mark";
 import { signedOutPage } from "../../chat/session/presentation";
-import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../../ipc/shell/runtime";
 import { unknownOwner } from "../../checkpoint/unknown";
 import { connectionPresentation } from "../../computer/connection/model";
 import { computerSetup } from "../../computer/connection/ready";

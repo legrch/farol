@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../command/allowed";
 import { computerSetup } from "./ready";
 import { WindowController } from "../../window/controller";
-import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../../ipc/configuration/contract";
 import {
   bootstrap,
   fixture,

@@ -72,7 +72,7 @@ func resolve(t *testing.T, p client.ModelPolicy, request client.ModelRequest, ro
 }
 
 func TestResolverSemanticVectors(t *testing.T) {
-	// Semantic equivalents of src/pkg/owner-config/contract.ts resolver vectors:
+	// Semantic equivalents of apps/desktop/bridge/task/settings.ts resolver vectors:
 	// configured defaults, explicit overrides, absent effort, future executors.
 	for _, tc := range []struct {
 		name                           string

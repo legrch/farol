@@ -1,11 +1,7 @@
 // The Computer half of the hunt model: whose call it is, which task it belongs
 // to and whether the path is granted. The product's policy is Go's
 // (apps/engine/modules/computer/domain/authority); nothing shipped imports this.
-import {
-  failure,
-  success,
-  type Result,
-} from "../../src/pkg/kernel/domain/result";
+import { failure, success, type Result } from "./result";
 
 export type AuthorityErrorCode =
   | "AUTHORITY_OWNER_MISMATCH"

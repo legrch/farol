@@ -91,11 +91,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/drain.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },
@@ -131,28 +126,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/contract/product-task.ts",
-      "detail": "File name is not one lowercase word: product-task"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File name is not one lowercase word: github-release"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/connector-app-selection.ts",
-      "detail": "File name is not one lowercase word: connector-app-selection"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/connector-setup-receipt.ts",
-      "detail": "File name is not one lowercase word: connector-setup-receipt"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/product-settings/setup-entry.ts",
-      "detail": "File name is not one lowercase word: setup-entry"
     },
     {
       "code": "TS_FOLDER_WORD",
@@ -163,36 +138,6 @@
       "code": "TS_FOLDER_WORD",
       "file": "src/pkg/build-info",
       "detail": "Folder name is not one lowercase word: build-info"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/model-route",
-      "detail": "Folder name is not one lowercase word: model-route"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/owner-config",
-      "detail": "Folder name is not one lowercase word: owner-config"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/product-settings",
-      "detail": "Folder name is not one lowercase word: product-settings"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/shell-layout",
-      "detail": "Folder name is not one lowercase word: shell-layout"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/contract",
-      "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/infra/repo",
-      "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
     },
     {
       "code": "TS_LAYER_FOLDER",
@@ -263,21 +208,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File with behavior has no co-located test: github-release.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/connector-app-selection.ts",
-      "detail": "File with behavior has no co-located test: connector-app-selection.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/connector-setup-receipt.ts",
-      "detail": "File with behavior has no co-located test: connector-setup-receipt.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/product-settings/setup-entry.ts",
-      "detail": "File with behavior has no co-located test: setup-entry.test.ts"
     }
   ]
 }

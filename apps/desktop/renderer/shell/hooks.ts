@@ -6,7 +6,7 @@ import {
   useState,
   type UIEvent,
 } from "react";
-import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
+import { isCompactShell } from "../../ipc/shell/geometry";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { keepFocus } from "../kit/focus";

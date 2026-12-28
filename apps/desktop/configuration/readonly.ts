@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import { workspaceDeniedPaths } from "./denied";
 import { BridgeError } from "../bridge/errors";
 import type { ChatTaskFacts } from "../bridge/wire";

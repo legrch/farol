@@ -5,8 +5,8 @@ import type {
   WebContentsView,
   WebContentsViewConstructorOptions,
 } from "electron";
-import { channels } from "../../../src/pkg/ipc/channels";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
+import { channels } from "../ipc/channels";
+import type { TaskSurfaceStatus } from "../ipc/shell/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,

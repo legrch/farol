@@ -19,7 +19,7 @@ import { createDesktopFacts } from "../../apps/desktop/host/facts";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../src/pkg/product-settings/contract";
+} from "../../apps/desktop/ipc/configuration/contract";
 import {
   buildEngine,
   startSettingsCore,

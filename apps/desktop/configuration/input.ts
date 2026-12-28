@@ -1,4 +1,4 @@
-import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 import type { TaskModelPolicyResolver } from "../bridge/task/policy";
 import type { SettingsDocumentChange } from "../bridge/wire";
 

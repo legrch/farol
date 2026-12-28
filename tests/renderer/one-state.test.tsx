@@ -8,7 +8,7 @@ import { WindowController } from "../../apps/desktop/renderer/window/controller"
 import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,

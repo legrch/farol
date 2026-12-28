@@ -1,5 +1,5 @@
 // What a command leans on, and which of them hold each other up.
-import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
+import { ProductConfigurationCommandSchema } from "../../ipc/configuration/contract";
 import { concernsApp } from "../computer/check/kinds";
 import { isConnectorVerifyKey } from "../computer/connection/verifying";
 import type { Kind } from "./kind";

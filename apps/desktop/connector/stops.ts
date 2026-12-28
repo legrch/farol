@@ -1,4 +1,4 @@
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type {
   ConnectionReply,
   ConnectionSeen,

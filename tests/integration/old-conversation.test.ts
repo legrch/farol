@@ -20,7 +20,7 @@ import {
   type ConfigurationAssemblyPorts,
 } from "../../apps/desktop/configuration/assembly";
 import { connectorCells, recoveryCells } from "../../apps/desktop/host/state";
-import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
 import { fixtureBuildId } from "../fixtures/guided-onboarding";
 import { deepFixture, readySettings } from "../support/deep-test-fixture";
 import { openAuthority } from "../support/desktop-admission";

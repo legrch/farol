@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createConfigurationComputer } from "./computer";
 import type { ConfigurationComputerPorts } from "./computer";
 import type { ComputerConfigurationCommand } from "./computer";
-import { ProductSettingsSchema } from "../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../ipc/configuration/contract";
 
 function settingsWithWorkspace(workspace: unknown) {
   return ProductSettingsSchema.parse({

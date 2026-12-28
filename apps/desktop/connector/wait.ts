@@ -1,5 +1,5 @@
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
+import type { ProductSettings } from "../ipc/configuration/contract";
+import { connectorWorkspaceSelection } from "../ipc/configuration/choice";
 
 // A successful check consumes its one-time challenge. Subsequent read-only
 // checks use the already validated attachment, scoped to the live runtime and

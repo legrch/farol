@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
+import { engineDown } from "../../ipc/shell/runtime";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { useFullCheck } from "../computer/check/full";

@@ -10,11 +10,11 @@ import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
 import { recordableOperationCode } from "../../apps/desktop/ipc/operations/codes";
-import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
 import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
-} from "../../src/modules/chat/contract/product-task";
+} from "../../apps/desktop/ipc/task/task";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/lifecycle";
 import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
@@ -340,10 +340,10 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "apps/engine/modules/computer/rpc/check/refusal.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
-    "src/pkg/product-settings/result.ts",
+    "apps/desktop/ipc/configuration/result.ts",
   );
   expect(declared.get("TASK_CANCEL_FAILED")).toContain(
-    "src/modules/chat/contract/product-task.ts",
+    "apps/desktop/ipc/task/task.ts",
   );
   expect(declared.get("outcome_unknown")).toContain(
     "apps/engine/modules/computer/domain/mutation/state.go",
@@ -440,7 +440,7 @@ it.each(["TASK_CANCEL_PAGE_CHANGED"])(
       }).success,
     ).toBe(true);
     expect(declaredOperationOutcomes().get(code)).toContain(
-      "src/modules/chat/contract/product-task.ts",
+      "apps/desktop/ipc/task/task.ts",
     );
   },
 );

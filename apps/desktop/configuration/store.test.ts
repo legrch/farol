@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defaultSettings } from "./rules";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../ipc/configuration/contract";
 import { ProductSettingsStore } from "./store";
 
 // Real disposable directories only; the one injected fault at a time is an

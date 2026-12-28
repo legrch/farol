@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { _electron } from "playwright-core";
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract.ts";
+import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { qualifyGoBuild } from "./qualified-go-build.mjs";
 import {
   assertRuntimeObservation,

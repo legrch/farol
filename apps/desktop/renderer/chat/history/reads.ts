@@ -1,4 +1,4 @@
-import type { ChatHistorySend } from "../../../../../src/pkg/ipc/history";
+import type { ChatHistorySend } from "../../../ipc/chat/history";
 import type { ReadSession } from "../../kit/session";
 import { list, type HistoryPage } from "./list";
 import { read, type HistoryAnswer, type HistoryKey } from "./read";

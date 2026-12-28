@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task";
+import { ProductTaskSchema } from "../ipc/task/task";
 import { LIVE_TASK_CAPACITY, liveTaskRecordSchemas } from "./record";
 
 const { record, storedTask } = liveTaskRecordSchemas(ProductTaskSchema);

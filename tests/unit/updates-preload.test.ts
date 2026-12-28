@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { expect, it, vi } from "vitest";
 import { updatesChannels } from "../../apps/desktop/ipc/release/updates";
 import { createIpc, type IpcPorts } from "../../apps/desktop/shell/ipc";
-import { channels } from "../../src/pkg/ipc/channels";
+import { channels } from "../../apps/desktop/ipc/channels";
 
 // Execute the bundled real preload with controlled Electron ports, never an app.
 async function exposed(args: string[]) {

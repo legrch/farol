@@ -8,7 +8,7 @@ import { act } from "react";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";
 import {

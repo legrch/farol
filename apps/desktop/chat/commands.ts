@@ -2,7 +2,7 @@ import { BridgeError } from "../bridge/errors.ts";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-} from "../../../src/pkg/product-settings/contract.ts";
+} from "../ipc/configuration/contract.ts";
 
 export type ReadAccountCommand = Extract<
   ProductConfigurationCommand,

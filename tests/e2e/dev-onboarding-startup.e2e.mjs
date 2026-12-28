@@ -14,7 +14,7 @@ import { verifyGoCoreArtifact } from "../../tooling/go-core-artifact.mjs";
 import {
   shellGeometry,
   shellRailWidth,
-} from "../../src/pkg/shell-layout/geometry.ts";
+} from "../../apps/desktop/ipc/shell/geometry.ts";
 import {
   startChatGptFixture,
   stopChatGptFixture,

@@ -100,7 +100,7 @@ describe("IPC table wiring in main", () => {
       'import { isTrustedIpcSender } from "../window/sender";',
     );
     expect(factory).toContain(
-      'import { channels } from "../../../src/pkg/ipc/channels";',
+      'import { channels } from "../../../apps/desktop/ipc/channels";',
     );
   });
 

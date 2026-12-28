@@ -2,7 +2,7 @@ import type { ZodType } from "zod";
 import {
   sameHistoryContext,
   type ChatHistoryContext,
-} from "../../../../src/pkg/ipc/history";
+} from "../../ipc/chat/history";
 import type { ReadSession } from "./session";
 
 /** The codes of a read that brought no answer. */

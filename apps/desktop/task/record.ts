@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task";
+import type { ProductTaskSchema } from "../ipc/task/task";
 
 // The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
 // Go registry (`apps/engine/modules/task/infra/repos/registry`) parses and writes the
@@ -10,8 +10,8 @@ import type { ProductTaskSchema } from "../../../src/modules/chat/contract/produ
 //
 // Plain module by design: no class, no parameter properties, no enum, so
 // Node's unflagged type stripping can load it from the `.mjs` CLI. It also
-// carries no runtime import of `product-task.ts`: Node needs a full
-// specifier for that (`../../modules/chat/contract/product-task.ts`) and
+// carries no runtime import of `ipc/task/task.ts`: Node needs a full
+// specifier for that (`../ipc/task/task.ts`) and
 // `tsc` refuses `.ts` extensions under this project's options, so the task
 // schema is a parameter instead. The caller passes the exported
 // `ProductTaskSchema`; the type-only import above is erased by tsc and by

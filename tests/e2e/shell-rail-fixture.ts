@@ -1,6 +1,6 @@
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
 
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract";
 
 const identity = desktopIdentity("preview", "/");
 

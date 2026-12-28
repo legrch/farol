@@ -12,7 +12,7 @@ import {
 } from "../../../../../tests/renderer/adopt-fixture";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationEvidence } from "../../../ipc/configuration/contract";
 import type { Command } from "../../kit/steps";
 import {
   acknowledgeEdit,

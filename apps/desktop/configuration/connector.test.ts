@@ -18,7 +18,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,

@@ -1,4 +1,4 @@
-import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
 
 /**
  * A command that only takes access away: a folder, the right to write in one,

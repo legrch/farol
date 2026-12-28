@@ -1,10 +1,10 @@
 // The start of the window, in named steps: subscribe, read the bootstrap, adopt
 // it, choose the first page, read the update and read again what was missed.
 import type { z } from "zod";
-import { ProductTasksStateSchema } from "../../../../src/modules/chat/contract/product-task";
-import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import { WindowStateSchema } from "../../../../src/pkg/ipc/shell";
-import { TaskSurfaceStatusSchema } from "../../../../src/pkg/ipc/surface";
+import { ProductTasksStateSchema } from "../../ipc/task/task";
+import { engineDown } from "../../ipc/shell/runtime";
+import { WindowStateSchema } from "../../ipc/shell/state";
+import { TaskSurfaceStatusSchema } from "../../ipc/shell/surface";
 import type { ConfigurationRequestOrder } from "./order";
 import type {
   ConnectionStatusClock,

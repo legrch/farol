@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { ChatHistoryContext } from "../../../../../src/pkg/ipc/history";
+import type { ChatHistoryContext } from "../../../ipc/chat/history";
 import type { HistoryPage } from "./list";
 import { current, nextOffset, previousOffset, type Held } from "./model";
 import type { HistoryAnswer, HistoryKey } from "./read";

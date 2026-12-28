@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CodexTaskSelectionSchema } from "../../src/pkg/product-settings/contract.ts";
+import { CodexTaskSelectionSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 
 // Pure Settings values only; no provider membership or native proof.
 const threadId = "0e4b2463-5506-47d5-a1a0-b4b84e941301";

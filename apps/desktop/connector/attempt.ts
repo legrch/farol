@@ -1,7 +1,7 @@
 import {
   SeparateAppVerificationScopeSchema,
   type SeparateAppVerificationScope,
-} from "../../../src/pkg/product-settings/contract";
+} from "../ipc/configuration/contract";
 import type { ComputerConnectorBinding } from "../bridge/wire";
 
 export type SeparateAppVerification = Readonly<{

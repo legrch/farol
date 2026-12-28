@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { createConnectorStops } from "./stops";
 
 const done = { ok: true } as ProductConfigurationResult;

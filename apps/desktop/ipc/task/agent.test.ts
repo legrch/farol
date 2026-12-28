@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { agentOwesResult } from "./agent";
-import type { ProductTaskAgent } from "./product-task";
+import type { ProductTaskAgent } from "./task";
 
 const agent = (
   phase: ProductTaskAgent["phase"],

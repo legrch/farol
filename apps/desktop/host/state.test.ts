@@ -10,7 +10,7 @@ import {
 } from "./state";
 import { CHATGPT_HOME } from "../chatgpt/policy";
 import { shellGeometry } from "../window/layout";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
+import { defaultNavigationShortcuts } from "../ipc/shell/shortcuts";
 
 describe("quit cells", () => {
   it("starts untraced, in startup and not drained", () => {

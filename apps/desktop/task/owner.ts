@@ -3,7 +3,7 @@ import type {
   ProductTaskAgent,
   ProductTaskContext,
   ProductTasksState,
-} from "../../../src/modules/chat/contract/product-task";
+} from "../ipc/task/task";
 import type { TaskRegistryCommand } from "../bridge/wire";
 
 // The one owner of the live tasks: every change of a task goes through it. It is

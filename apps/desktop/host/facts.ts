@@ -6,7 +6,7 @@ import type {
   ComputerDesktopResources,
 } from "../bridge/wire";
 import { TUNNEL_CLIENT } from "../connector/client";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of
 // the authority, a start, a task and an edit from it, and admits none

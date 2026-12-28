@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { shellGeometry } from "../../../../src/pkg/shell-layout/geometry";
+import { shellGeometry } from "../../ipc/shell/geometry";
 import { useRenderer } from "./services";
 import type { ActivityFilter } from "../computer/activity/model";
 import { useFullCheck } from "../computer/check/full";

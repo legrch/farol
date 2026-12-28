@@ -23,12 +23,12 @@ import { currentConnectorAttachment } from "../../apps/desktop/connector/wait.ts
 import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
 import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
 import { createGoComputerMcpServer } from "../../apps/desktop/mcp/server.ts";
-import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice.ts";
+import { selectedConnectorApp } from "../../apps/desktop/ipc/configuration/selected.ts";
+import { connectorWorkspaceSelection } from "../../apps/desktop/ipc/configuration/choice.ts";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../apps/desktop/ipc/configuration/contract.ts";
 import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer.ts";
 import type {
   ComputerCheckPrepareRequest,
