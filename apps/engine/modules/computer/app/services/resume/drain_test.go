@@ -268,6 +268,7 @@ type lost struct {
 }
 
 func (l lost) Held(context.Context) bool                { return false }
+func (l lost) Stands(context.Context) bool              { return false }
 func (l lost) Busy() bool                               { return false }
 func (l lost) Claimed() bool                            { return false }
 func (l lost) EndChecks()                               {}

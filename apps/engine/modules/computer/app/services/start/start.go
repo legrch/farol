@@ -233,7 +233,7 @@ func code(err error) string {
 // start is the admitted sequence. The order is the contract.
 func (a *attempt) start(repair, resume bool) Outcome {
 	s, deps := a.s, a.s.deps
-	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Held(a.kept) {
+	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Stands(a.kept) {
 		return a.end(connector.RefusedAuthority)
 	}
 	if deps.Desktop.Closed() {

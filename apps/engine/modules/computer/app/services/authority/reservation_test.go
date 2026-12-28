@@ -140,6 +140,9 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	if none, held := (Reservation{}).HoldStart(ctx); held || none != nil || !(Reservation{}).Held(ctx) {
 		t.Fatal("a start was let in without an owner")
 	}
+	if (Reservation{}).Stands(ctx) {
+		t.Fatal("a hold was proved without an owner")
+	}
 	if none, refused := (Reservation{}).HoldPublication(ctx); none != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("published without an owner", refused)
 	}
@@ -149,11 +152,11 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 	ctx := context.Background()
 	owner := New(Dependencies{})
 	reservation := Reservation{Authority: owner}
-	if reservation.Held(ctx) {
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
 		t.Fatal("a fresh owner holds nothing")
 	}
 	release, ok := reservation.HoldStart(ctx)
-	if !ok || !reservation.Held(ctx) {
+	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
 		t.Fatal("a start did not take a free reservation")
 	}
 	other, err := owner.Hold(ctx, HoldCommand{Holder: AuthorityChange})
@@ -161,7 +164,7 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 		t.Fatal(other, err)
 	}
 	release()
-	if reservation.Held(ctx) {
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
 		t.Fatal("the released reservation is still held")
 	}
 	// Held by another, a start is refused, and its old release frees nothing.

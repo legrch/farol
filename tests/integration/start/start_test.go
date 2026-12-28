@@ -255,7 +255,8 @@ func (d *desktop) HoldStart(context.Context) (func(), bool) {
 	d.reservationHeld = true
 	return func() { d.reservationHeld = false }, true
 }
-func (d *desktop) Held(context.Context) bool { return d.reservationHeld }
+func (d *desktop) Held(context.Context) bool   { return d.reservationHeld }
+func (d *desktop) Stands(context.Context) bool { return d.reservationHeld }
 
 func (d *desktop) Claim() (func(), bool) {
 	if d.slotHeld {

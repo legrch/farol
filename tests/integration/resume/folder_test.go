@@ -400,6 +400,7 @@ type idle struct{ capability.ResumeConnector }
 
 func (idle) State() capability.ResumeState            { return capability.ResumeState{} }
 func (idle) Held(context.Context) bool                { return false }
+func (idle) Stands(context.Context) bool              { return false }
 func (idle) HoldStart(context.Context) (func(), bool) { return func() {}, true }
 func (idle) Busy() bool                               { return false }
 func (idle) Claimed() bool                            { return false }

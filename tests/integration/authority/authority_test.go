@@ -357,6 +357,9 @@ func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
 func (r reserved) Held(ctx context.Context) bool {
 	return service.Reservation{Authority: r.d.service}.Held(ctx)
 }
+func (r reserved) Stands(ctx context.Context) bool {
+	return service.Reservation{Authority: r.d.service}.Stands(ctx)
+}
 
 // Revision and Prepare complete the lifecycle as a start sees it.
 func (d *bench) Revision(context.Context) (capability.StartRevision, error) {

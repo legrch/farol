@@ -36,8 +36,12 @@ type StartRecords interface {
 type StartReservation interface {
 	// HoldStart takes it for a connector start; false where another holds it.
 	HoldStart(context.Context) (release func(), ok bool)
-	// Held reports that somebody holds it now.
+	// Held reports that somebody holds it now, or that nobody can say: it keeps
+	// others out.
 	Held(context.Context) bool
+	// Stands reports that a hold is known to stand. It is asked of a caller that
+	// brings its hold along, so an owner that cannot say answers false.
+	Stands(context.Context) bool
 }
 
 // StartSlot is the connector's one slot: whoever claims it excludes every other

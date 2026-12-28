@@ -179,13 +179,16 @@ func (c tunnel) State() client.TunnelState {
 // connection of the desktop's rows.
 func starts(t *testing.T) (startapp.Resumes, *outside, app.Starts) {
 	t.Helper()
-	return startsOver(t, "document stopped", strings.NewReplacer())
+	records := saved(t, "document stopped", strings.NewReplacer())
+	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
+	return c, around, records
 }
 
-// startsOver is starts over another of the rows, rewritten by the test.
-func startsOver(t *testing.T, name string, edit *strings.Replacer) (startapp.Resumes, *outside, app.Starts) {
+// saved is the real settings owner over one of the desktop's rows, rewritten by
+// the test.
+func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/connector-start-cases.json")
+	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,16 +210,20 @@ func startsOver(t *testing.T, name string, edit *strings.Replacer) (startapp.Res
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	records := app.Starts{Settings: owner}
-	around := &outside{reservation: authorityapp.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
-		slot: &admission.Slot{}}
+	return app.Starts{Settings: owner}
+}
+
+// startsOver is the real start owner over the records and the two holds of a
+// test.
+func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (startapp.Resumes, *outside) {
+	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Receipts: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-	return startapp.Resumes{Owner: service}, around, records
+	return startapp.Resumes{Owner: service}, around
 }
 
 func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {

@@ -361,6 +361,7 @@ type hold struct {
 }
 
 func (h *hold) Held(context.Context) bool                { return h.Busy() }
+func (h *hold) Stands(context.Context) bool              { return h.Busy() }
 func (h *hold) Claimed() bool                            { return h.Busy() }
 func (h *hold) EndChecks()                               {}
 func (h *hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }

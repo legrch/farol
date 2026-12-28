@@ -270,16 +270,18 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
-	c, outer, records := startsOver(t, "document ready", strings.NewReplacer(
+	records := saved(t, "document ready", strings.NewReplacer(
 		`"00000000-0000-4000-8000-000000000001"`, `"`+workspace+`"`,
 		`/tmp/farol-onboarding-fixture`, a.root,
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
-	a.owner, a.slot = records.Settings, outer.slot
+	a.owner = records.Settings
 	folderRecords := settingssvc.Folders{Settings: a.owner}
 	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
-	folders, _ := foldersOver(a)
+	// One owner of the holds stands behind the drain, the check and the start.
+	folders, holder := foldersOver(a)
+	c, outer := startsOver(records, holder, a.slot)
 	held, owed := 0, ""
 	a.reading = func() {
 		// The drain, which took both holds, recorded the connection as owed.
@@ -295,7 +297,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
 	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
-	_, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +305,10 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if len(check.answers) == 0 || check.answers[0].Status != capability.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
-	if outer.slot.Busy() {
+	if launched.Outcome != resumeapp.Started || !outer.running {
+		t.Fatal(launched.Outcome, outer.running)
+	}
+	if outer.slot.Busy() || outer.reservation.Held(ctx) {
 		t.Fatal("still held")
 	}
 }
