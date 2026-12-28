@@ -280,7 +280,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if err := peer.stream.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.connector.Close(context.Background(), "native-close", wire.ComputerConnectorClose{Binding: peer.opened.Endpoint.Binding}); err != nil {
+	if _, err := viewConnector(r).Close(context.Background(), "native-close", wire.ComputerConnectorClose{Binding: peer.opened.Endpoint.Binding}); err != nil {
 		t.Fatal(err)
 	}
 	close := nativeSettingsCall(t, r, "core.fresh.close", "native-fresh-close", wire.CoreFreshClose{})
