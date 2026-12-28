@@ -92,7 +92,7 @@ func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
 			e = e.restart()
 		}
 		o := e.switchedOff().owner(&ownerWay{e: e})
-		if _, err := e.Stop(context.Background(), stopping(id, "op", "theirs")); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "theirs")); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal("the connector was not switched off", err)
 		}
 		for range 2 {
@@ -187,14 +187,14 @@ func TestTheWayThatOnlyStopsStartsAndSteersNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.grant = *(&ownerWay{e: e}).stopsOnly().stopping
-	if out, err := e.Message(context.Background(), following(id, "op", "message")); out != nil || err == nil {
+	if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "message")); out != nil || err == nil {
 		t.Fatal("message", out, err)
 	}
 	e.codex.end("op", task.Completed, "")
-	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "continue"))); out != nil || err == nil {
+	if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "continue"))); out != nil || err == nil {
 		t.Fatal("continue", out, err)
 	}
-	if out, err := e.Create(context.Background(), creating("create")); out != nil || err == nil {
+	if out, err := For(e.Service, allowed).Create(context.Background(), creating("create")); out != nil || err == nil {
 		t.Fatal("create", out, err)
 	}
 	if e.codex.sent() != 1 {

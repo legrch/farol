@@ -151,7 +151,7 @@ func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 func (o *Owner) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
 	s := &Service{d: o.d}
 	s.d.Grants = over
-	return s.Stop(ctx, StopCommand{Caller: owner, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	return For(s, owner).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
 }
 
 // unproven says that a stop may have failed for what its way proves beyond Codex

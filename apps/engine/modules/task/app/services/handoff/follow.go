@@ -14,7 +14,6 @@ var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
 
 // MessageCommand names the turn the caller saw in DispatchID.
 type MessageCommand struct {
-	Caller                                   capability.HandoffCaller
 	OperationID, TaskID, DispatchID, Message string
 	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
 	// bounds the whole call by it.
@@ -30,8 +29,9 @@ type MessageResult struct {
 
 // Message steers the running turn. Codex took it when the receipt is known, which
 // does not say that the turn acts on it.
-func (s *Service) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
-	receipt, err := s.change(ctx, c.Caller, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
+func (call Call) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
+	s := call.s
+	receipt, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
 	if err != nil {
 		return nil, err
 	}
@@ -46,8 +46,9 @@ type ContinueResult MessageResult
 
 // Continue starts the next turn of a task whose last one completed, failed or was
 // interrupted, also one that was stopped.
-func (s *Service) Continue(ctx context.Context, c ContinueCommand) (*ContinueResult, error) {
-	receipt, err := s.change(ctx, c.Caller, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
+func (call Call) Continue(ctx context.Context, c ContinueCommand) (*ContinueResult, error) {
+	s := call.s
+	receipt, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
 	if err != nil {
 		return nil, err
 	}

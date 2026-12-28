@@ -22,7 +22,7 @@ func TestALostCreateIsSettledFromItsRecordedTurn(t *testing.T) {
 	for _, restarted := range []bool{false, true} {
 		e := start(t)
 		e.codex.lost = "recorded"
-		out, err := e.Create(context.Background(), creating("op"))
+		out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 		if err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
@@ -40,7 +40,7 @@ func TestALostCreateIsSettledFromItsRecordedTurn(t *testing.T) {
 		if again := e.created("op"); again != out.TaskID || e.codex.sent() != 1 {
 			t.Fatal("sent again", e.codex.sent())
 		}
-		if stop, err := e.Stop(context.Background(), stopping(out.TaskID, "op", "stop")); err != nil || !stop.Receipt.CancelRequested {
+		if stop, err := For(e.Service, allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); err != nil || !stop.Receipt.CancelRequested {
 			t.Fatal("a settled task cannot be stopped", stop, err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 	for _, restarted := range []bool{false, true} {
 		e := start(t)
 		e.codex.lost = "start"
-		out, err := e.Create(context.Background(), creating("op"))
+		out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 		if err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
@@ -64,7 +64,7 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused || s.Row.Pending != "" {
 			t.Fatal(s)
 		}
-		if again, err := e.Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: notStarted}) || e.codex.sent() != 2 {
+		if again, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: notStarted}) || e.codex.sent() != 2 {
 			t.Fatal("the refused create ran", again, err)
 		}
 	}
@@ -88,13 +88,13 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				}
 				send := func() (task.Receipt, error) {
 					if action == task.Create {
-						out, err := e.Create(context.Background(), creating("op"))
+						out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 						if err != nil {
 							return task.Receipt{}, err
 						}
 						return out.Receipt, nil
 					}
-					out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "op")))
+					out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "op")))
 					if err != nil {
 						return task.Receipt{}, err
 					}
@@ -121,7 +121,7 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				if receipt, err := send(); err != nil || (receipt.State == task.Known) != found || !found && receipt.State != task.Uncertain {
 					t.Fatal(action, name, restarted, receipt, err)
 				}
-				if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != sent {
+				if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != sent {
 					t.Fatal(action, name, restarted, "sent again, or the folder was given away", err)
 				}
 			}
@@ -142,10 +142,10 @@ func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
 			e.codex.lost = "turn"
 			if action == task.Create {
 				id = e.taskID("op")
-				if out, err := e.Create(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
+				if out, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
 					t.Fatal(out, err)
 				}
-			} else if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
+			} else if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
 			e.codex.lost = ""
@@ -163,7 +163,7 @@ func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
 			if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Running || !s.Observed {
 				t.Fatal(action, restarted, "the turn is not found", s)
 			}
-			if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+			if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
 				t.Fatal(action, restarted, out, err)
 			}
 		}
@@ -176,7 +176,7 @@ func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.codex.lost = "turn"
-		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended || out.Receipt.State != task.Uncertain {
+		if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		if s := e.status(id); s.Row.Pending != task.Cancel || s.Row.Lifecycle != task.Running {
@@ -186,11 +186,11 @@ func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != end || s.Row.CancelRequested != (want == task.Known) {
 			t.Fatal(end, s)
 		}
-		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "stop"})
+		op, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "stop"})
 		if err != nil || op.Receipt.State != want || want == task.Uncertain && op.Receipt != neverKnown || op.Action != task.Cancel || e.codex.sent() != 2 {
 			t.Fatal(end, op, err)
 		}
-		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.codex.sent() != 2 {
+		if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.codex.sent() != 2 {
 			t.Fatal(end, "the end is not told", out, err)
 		}
 	}
@@ -202,14 +202,14 @@ func TestARecordedAcknowledgementSettlesAControl(t *testing.T) {
 		id := e.created("op")
 		e.codex.lost = "recorded"
 		if action == task.Message {
-			if out, err := e.Message(context.Background(), following(id, "op", "control")); err != nil || out.Receipt.State != task.Uncertain {
+			if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "control")); err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
-		} else if out, err := e.Stop(context.Background(), stopping(id, "op", "control")); err != nil || !out.Receipt.CancelRequested {
+		} else if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "control")); err != nil || !out.Receipt.CancelRequested {
 			t.Fatal("the look after the stop was not told", out, err)
 		}
 		s := e.status(id)
-		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "control"})
+		op, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "control"})
 		if err != nil || op.Receipt.State != task.Known || s.Row.Pending != "" || s.Row.CancelRequested != (action == task.Cancel) {
 			t.Fatal(action, s, op, err)
 		}
@@ -223,7 +223,7 @@ func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.codex.lost = "turn"
-		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.codex.lost = ""
@@ -233,7 +233,7 @@ func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || !s.Observed {
 			t.Fatal(ended, s)
 		}
-		out, err := e.Message(context.Background(), following(id, "op", "steer"))
+		out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer"))
 		if err != nil || out.Receipt.State != task.Known || e.codex.sent() != 2 {
 			t.Fatal(ended, out, err)
 		}
@@ -247,7 +247,7 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.codex.lost = lost
-		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.codex.lost, e.codex.unread = "", true
@@ -263,7 +263,7 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
 			t.Fatal(lost, s)
 		}
-		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "steer"})
+		op, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "steer"})
 		if err != nil || op.Receipt.State != want || e.codex.sent() != 2 {
 			t.Fatal(lost, op, err)
 		}
@@ -271,11 +271,11 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.codex.lost = "turn"
-	if _, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil {
+	if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
 	e.codex.lost, e.codex.unread = "", true
-	if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+	if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
 		t.Fatal("an unread history held back a stop", out, err)
 	}
 }
@@ -294,7 +294,7 @@ func lostMessageEnds(t *testing.T, unnamed bool) {
 	if e.codex.lost, e.codex.unnamed = "start", unnamed; unnamed {
 		e.codex.lost = "turn"
 	}
-	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+	if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
 	e.codex.lost = ""
@@ -303,7 +303,7 @@ func lostMessageEnds(t *testing.T, unnamed bool) {
 	if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
 		t.Fatal(s)
 	}
-	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt != neverKnown || e.codex.sent() != 3 {
+	if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt != neverKnown || e.codex.sent() != 3 {
 		t.Fatal("an unknown message was told as known, or sent again", out, err)
 	}
 }
@@ -314,7 +314,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.codex.lost = "start" // The turn's history never shows it.
-	if _, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil {
+	if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
 	e.codex.lost = ""
@@ -382,12 +382,12 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		told["Task service, repeated"] = repeat.Receipt
-		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "steer"})
+		op, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "steer"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		told["operation"] = op.Receipt
-		message, err := e.Message(context.Background(), following(id, "op", "steer"))
+		message, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer"))
 		if err != nil {
 			t.Fatal(err)
 		}

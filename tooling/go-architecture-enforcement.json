@@ -1314,51 +1314,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/catalogue.go",
-      "detail": "CatalogueQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/create.go",
-      "detail": "CreateCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/follow.go",
-      "detail": "ContinueCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/follow.go",
-      "detail": "MessageCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/list.go",
-      "detail": "ListQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/status.go",
-      "detail": "OperationQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/status.go",
-      "detail": "ResultQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/status.go",
-      "detail": "StatusQuery publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/handoff/stop.go",
-      "detail": "StopCommand publishes capability.HandoffCaller: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/task/app/services/profile/read.go",
       "detail": "ClaimCommand publishes client.ProfileSource: keep facts in domain and live objects in the constructor"
     },

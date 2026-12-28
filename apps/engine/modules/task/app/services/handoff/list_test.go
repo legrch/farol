@@ -21,7 +21,7 @@ func TestListPagesInOrder(t *testing.T) {
 	var seen []Row
 	cursor := ""
 	for {
-		page, err := e.List(context.Background(), ListQuery{Caller: allowed, Limit: 2, Cursor: cursor})
+		page, err := For(e.Service, allowed).List(context.Background(), ListQuery{Limit: 2, Cursor: cursor})
 		if err != nil || len(page.Rows) > 2 {
 			t.Fatal(page, err)
 		}
@@ -34,7 +34,7 @@ func TestListPagesInOrder(t *testing.T) {
 		t.Fatal(seen)
 	}
 	for _, limit := range []int{-1, 51} {
-		if _, err := e.List(context.Background(), ListQuery{Caller: allowed, Limit: limit}); !errors.Is(err, task.ErrInvalid) {
+		if _, err := For(e.Service, allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, task.ErrInvalid) {
 			t.Fatal(limit, err)
 		}
 	}
@@ -67,11 +67,11 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				t.Fatal("rows", rows)
 			}
 			for _, asked := range []string{id, "t-000000000000000000000000"} {
-				_, status := e.Status(context.Background(), StatusQuery{Caller: allowed, TaskID: asked})
-				_, result := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: asked, DispatchID: "op"})
-				_, message := e.Message(context.Background(), following(asked, "op", "steer"))
-				_, next := e.Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
-				_, stop := e.Stop(context.Background(), stopping(asked, "op", "stop"))
+				_, status := For(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: asked})
+				_, result := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: asked, DispatchID: "op"})
+				_, message := For(e.Service, allowed).Message(context.Background(), following(asked, "op", "steer"))
+				_, next := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
+				_, stop := For(e.Service, allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
 				for _, err := range []error{status, result, message, next, stop} {
 					if err != task.ErrNotFound {
 						t.Fatal(asked, "told apart", err)
@@ -79,11 +79,11 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				}
 			}
 			for _, asked := range []string{"op", "never"} {
-				if _, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: asked}); err != task.ErrNotFound {
+				if _, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != task.ErrNotFound {
 					t.Fatal(asked, err)
 				}
 			}
-			if _, err := e.Create(context.Background(), creating("op")); err == nil || e.codex.sent() != 1 {
+			if _, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err == nil || e.codex.sent() != 1 {
 				t.Fatal("the same operation ran twice", err)
 			}
 		})
@@ -92,7 +92,7 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	e := start(t)
 	e.created("op")
 	e.grant.Origin.ProfileID = "other"
-	if _, err := e.List(context.Background(), ListQuery{Caller: allowed}); err != task.ErrUnavailable {
+	if _, err := For(e.Service, allowed).List(context.Background(), ListQuery{}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -118,20 +118,20 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	if again := e.created("op"); again != id || e.codex.sent() != 1 {
 		t.Fatal("a repeat did not answer")
 	}
-	if _, err := e.Create(context.Background(), creating("second")); err != task.ErrBusy || e.codex.sent() != 1 {
+	if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); err != task.ErrBusy || e.codex.sent() != 1 {
 		t.Fatal("the reboot freed the folder of a running task", err)
 	}
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if _, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.codex.sent() != 1 {
+	if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.codex.sent() != 1 {
 		t.Fatal("changed under another binding than it was started with", err)
 	}
 	e.codex.end("op", task.Completed, "done")
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if out, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
+	if out, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
 		t.Fatal(out, err)
 	}
 	e.created("second")

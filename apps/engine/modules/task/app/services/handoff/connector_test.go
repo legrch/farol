@@ -191,7 +191,16 @@ type asking struct {
 	began chan struct{}
 }
 
-func (a asking) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
+func (a asking) For(caller capability.HandoffCaller) calls {
+	return waitingCall{a.scripted.For(caller), a.began}
+}
+
+type waitingCall struct {
+	calls
+	began chan struct{}
+}
+
+func (a waitingCall) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
 	execution, cancel := deadlines().Execution(ctx)
 	defer cancel()
 	close(a.began)
@@ -203,7 +212,7 @@ func (a asking) Create(ctx context.Context, c CreateCommand) (*CreateResult, err
 }
 
 // Message is one whose intent was not stored yet.
-func (a asking) Message(ctx context.Context, _ MessageCommand) (*MessageResult, error) {
+func (a waitingCall) Message(ctx context.Context, _ MessageCommand) (*MessageResult, error) {
 	execution, cancel := deadlines().Execution(ctx)
 	defer cancel()
 	close(a.began)
@@ -211,7 +220,7 @@ func (a asking) Message(ctx context.Context, _ MessageCommand) (*MessageResult, 
 	return nil, task.ErrUnavailable
 }
 
-func (a asking) Status(ctx context.Context, _ StatusQuery) (*StatusResult, error) {
+func (a waitingCall) Status(ctx context.Context, _ StatusQuery) (*StatusResult, error) {
 	close(a.began)
 	<-ctx.Done()
 	return nil, task.ErrUnavailable
@@ -233,7 +242,7 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := served(Rights{See: true, Control: true}, nil)
 			waiting := asking{s.scripted, make(chan struct{})}
-			s.tasks = func() (tasks, error) { return waiting, nil }
+			s.tasks = func() (tasks, error) { return waiting.For, nil }
 			over, answered := make(chan struct{}), make(chan error, 1)
 			go func() {
 				out, err := c.call(budget.Ending(context.Background(), over), s.connector())

@@ -40,40 +40,49 @@ func (s *scripted) ask(caller capability.HandoffCaller) error {
 	}
 	return s.err
 }
-func (s *scripted) Catalogue(_ context.Context, q CatalogueQuery) (*CatalogueResult, error) {
-	return &CatalogueResult{}, s.ask(q.Caller)
+
+// scriptedCall is the scripted lifetime for one caller.
+type scriptedCall struct {
+	*scripted
+	caller capability.HandoffCaller
 }
-func (s *scripted) List(_ context.Context, q ListQuery) (*ListResult, error) {
+
+func (s *scripted) For(caller capability.HandoffCaller) calls { return scriptedCall{s, caller} }
+
+func (s scriptedCall) Catalogue(context.Context, CatalogueQuery) (*CatalogueResult, error) {
+	return &CatalogueResult{}, s.ask(s.caller)
+}
+func (s scriptedCall) List(_ context.Context, q ListQuery) (*ListResult, error) {
 	s.message = "list " + strconv.Itoa(q.Limit) + " " + q.Cursor
-	return &ListResult{}, s.ask(q.Caller)
+	return &ListResult{}, s.ask(s.caller)
 }
-func (s *scripted) Status(_ context.Context, q StatusQuery) (*StatusResult, error) {
+func (s scriptedCall) Status(_ context.Context, q StatusQuery) (*StatusResult, error) {
 	s.evidence, s.message = q.IncludeEvidence, "status "+q.TaskID
-	return &StatusResult{}, s.ask(q.Caller)
+	return &StatusResult{}, s.ask(s.caller)
 }
-func (s *scripted) Result(_ context.Context, q ResultQuery) (*ResultResult, error) {
+func (s scriptedCall) Result(_ context.Context, q ResultQuery) (*ResultResult, error) {
 	s.message = "result " + q.TaskID + " " + q.DispatchID
-	return &ResultResult{}, s.ask(q.Caller)
+	return &ResultResult{}, s.ask(s.caller)
 }
-func (s *scripted) Operation(_ context.Context, q OperationQuery) (*OperationResult, error) {
+func (s scriptedCall) Operation(_ context.Context, q OperationQuery) (*OperationResult, error) {
 	s.message = "operation " + q.OperationID
-	return &OperationResult{}, s.ask(q.Caller)
+	return &OperationResult{}, s.ask(s.caller)
 }
-func (s *scripted) Create(_ context.Context, c CreateCommand) (*CreateResult, error) {
+func (s scriptedCall) Create(_ context.Context, c CreateCommand) (*CreateResult, error) {
 	s.message = strings.Join([]string{"create", c.OperationID, c.ProjectID, c.ExpectedRevision, c.Message}, " ")
-	return &CreateResult{TaskID: named, Accepted: true}, s.ask(c.Caller)
+	return &CreateResult{TaskID: named, Accepted: true}, s.ask(s.caller)
 }
-func (s *scripted) Message(_ context.Context, c MessageCommand) (*MessageResult, error) {
+func (s scriptedCall) Message(_ context.Context, c MessageCommand) (*MessageResult, error) {
 	s.message = strings.Join([]string{"message", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &MessageResult{Accepted: true}, s.ask(c.Caller)
+	return &MessageResult{Accepted: true}, s.ask(s.caller)
 }
-func (s *scripted) Continue(_ context.Context, c ContinueCommand) (*ContinueResult, error) {
+func (s scriptedCall) Continue(_ context.Context, c ContinueCommand) (*ContinueResult, error) {
 	s.message = strings.Join([]string{"continue", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &ContinueResult{Accepted: true}, s.ask(c.Caller)
+	return &ContinueResult{Accepted: true}, s.ask(s.caller)
 }
-func (s *scripted) Stop(_ context.Context, c StopCommand) (*StopResult, error) {
+func (s scriptedCall) Stop(_ context.Context, c StopCommand) (*StopResult, error) {
 	s.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
-	return &StopResult{Requested: true}, s.ask(c.Caller)
+	return &StopResult{Requested: true}, s.ask(s.caller)
 }
 
 type granting struct {
@@ -159,7 +168,7 @@ func served(rights Rights, ways capability.HandoffOwners) *serving {
 	if s.Run = NewRun(d); s.Run == nil {
 		return s
 	}
-	s.tasks = opened(func() (tasks, error) { s.opens++; return s.scripted, s.opening })
+	s.tasks = opened(func() (tasks, error) { s.opens++; return s.scripted.For, s.opening })
 	if ways != nil {
 		s.owned = opened(func() (ownedTasks, error) { s.opens++; return s.owner, s.opening })
 	}

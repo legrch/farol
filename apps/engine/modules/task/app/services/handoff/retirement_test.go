@@ -313,7 +313,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
 	shared := profile.NewShared(directory, func() (*shutting, error) { return lifetime, nil }, context.WithTimeout)
 	s := served(Rights{See: true}, nil)
-	s.tasks = func() (tasks, error) { _, err := shared.Open(); return s.scripted, err }
+	s.tasks = func() (tasks, error) { _, err := shared.Open(); return s.scripted.For, err }
 	s.retire, s.total = shared.Retire, 50*time.Millisecond
 	held(t, s, s.catalogue)
 	ended, cancel := context.WithCancel(context.Background())

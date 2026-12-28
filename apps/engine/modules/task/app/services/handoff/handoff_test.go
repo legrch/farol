@@ -457,12 +457,12 @@ func (e *engine) bytes() []byte {
 func allowed(context.Context) error { return nil }
 
 func creating(operation string) CreateCommand {
-	return CreateCommand{Caller: allowed, OperationID: operation, ProjectID: "project", ExpectedRevision: head, Message: "do the work"}
+	return CreateCommand{OperationID: operation, ProjectID: "project", ExpectedRevision: head, Message: "do the work"}
 }
 func (e *engine) created(operation string) string {
 	e.t.Helper()
 	before := e.codex.sent()
-	out, err := e.Create(context.Background(), creating(operation))
+	out, err := For(e.Service, allowed).Create(context.Background(), creating(operation))
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.t.Fatal("create", out, err)
 	}
@@ -476,7 +476,7 @@ func (e *engine) created(operation string) string {
 }
 func (e *engine) status(taskID string) *StatusResult {
 	e.t.Helper()
-	out, err := e.Status(context.Background(), StatusQuery{Caller: allowed, TaskID: taskID})
+	out, err := For(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: taskID})
 	if err != nil {
 		e.t.Fatal("status", err)
 	}
@@ -484,7 +484,7 @@ func (e *engine) status(taskID string) *StatusResult {
 }
 func (e *engine) rows() []Row {
 	e.t.Helper()
-	out, err := e.List(context.Background(), ListQuery{Caller: allowed})
+	out, err := For(e.Service, allowed).List(context.Background(), ListQuery{})
 	if err != nil {
 		e.t.Fatal("list", err)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 func following(taskID, dispatchID, operation string) MessageCommand {
-	return MessageCommand{Caller: allowed, OperationID: operation, TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+	return MessageCommand{OperationID: operation, TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
 }
 
 func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
@@ -18,29 +18,29 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 	id := e.created("op")
 	e.status(id) // An observation in between must not cost the steering.
 	for range 2 {
-		out, err := e.Message(context.Background(), following(id, "op", "steer"))
+		out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer"))
 		if err != nil || out.Receipt.State != task.Known || out.DispatchID != "op" || e.codex.sent() != 2 {
 			t.Fatal(out, err)
 		}
 	}
-	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {Caller: allowed, OperationID: "other", TaskID: id, DispatchID: "op", Message: " "}} {
-		if _, err := e.Message(context.Background(), wrong); !errors.Is(err, task.ErrInvalid) || e.codex.sent() != 2 {
+	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {OperationID: "other", TaskID: id, DispatchID: "op", Message: " "}} {
+		if _, err := For(e.Service, allowed).Message(context.Background(), wrong); !errors.Is(err, task.ErrInvalid) || e.codex.sent() != 2 {
 			t.Fatal(wrong, err)
 		}
 	}
-	if _, err := e.Message(context.Background(), following(id, "stale", "other")); !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
+	if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "stale", "other")); !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
 		t.Fatal("stale dispatch", err)
 	}
-	if _, err := e.Message(context.Background(), following(id, "op", "op")); !errors.Is(err, task.ErrConflict) {
+	if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "op")); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("the create's operation taken for a message", err)
 	}
 	for operation, want := range map[string]error{"other": task.ErrNotFound, "steer": task.ErrConflict} {
-		if _, err := e.Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
+		if _, err := For(e.Service, allowed).Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
 			t.Fatal(operation, err)
 		}
 	}
 	e = e.restart()
-	if _, err := e.Message(context.Background(), following(id, "op", "later")); !errors.Is(err, task.ErrState) || e.codex.sent() != 2 || e.status(id).Capabilities.Message {
+	if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "later")); !errors.Is(err, task.ErrState) || e.codex.sent() != 2 || e.status(id).Capabilities.Message {
 		t.Fatal("steered after a restart", err)
 	}
 }
@@ -50,7 +50,7 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 		for _, restarted := range []bool{false, true} {
 			e := start(t)
 			id := e.created("op")
-			if _, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "early"))); !errors.Is(err, task.ErrState) {
+			if _, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "early"))); !errors.Is(err, task.ErrState) {
 				t.Fatal("continued a running turn", err)
 			}
 			e.codex.end("op", end, "first result")
@@ -58,18 +58,18 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 				e = e.restart()
 			}
 			for range 2 {
-				out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+				out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
 				if err != nil || out.Receipt.State != task.Known || out.DispatchID != "next" || e.codex.sent() != 2 {
 					t.Fatal(end, restarted, out, err)
 				}
 			}
-			if _, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "again"))); !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
+			if _, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "again"))); !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
 				t.Fatal("continued an old turn", err)
 			}
-			if out, err := e.Message(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
+			if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal("the new turn takes no message", out, err)
 			}
-			first, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"})
+			first, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 			if err != nil || !first.Retained || first.Lifecycle != end || first.Text != "first result" {
 				t.Fatal("the first result was lost", first, err)
 			}
@@ -97,12 +97,10 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			var err error
 			if action == task.Message {
 				command := following(id, "op", "gone")
-				command.Caller = caller
-				_, err = e.Message(context.Background(), command)
+				_, err = For(e.Service, caller).Message(context.Background(), command)
 			} else {
 				command := stopping(id, "op", "gone")
-				command.Caller = caller
-				_, err = e.Stop(context.Background(), command)
+				_, err = For(e.Service, caller).Stop(context.Background(), command)
 			}
 			op, lookup := e.store.Lookup(context.Background(), "gone")
 			if lookup != nil {
@@ -117,7 +115,7 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			if s := e.status(id); !s.Capabilities.Message || !s.Capabilities.Cancel {
 				t.Fatal(action, at, "the turn lost its control", s)
 			}
-			if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+			if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal(action, at, "the next message is refused", out, err)
 			}
 		}
@@ -152,16 +150,14 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				ask := func(caller func(context.Context) error, operation string) (task.Receipt, error) {
 					if action == task.Cancel {
 						command := stopping(id, "op", operation)
-						command.Caller = caller
-						out, err := e.Stop(context.Background(), command)
+						out, err := For(e.Service, caller).Stop(context.Background(), command)
 						if err != nil {
 							return task.Receipt{}, err
 						}
 						return out.Receipt, nil
 					}
 					command := following(id, "op", operation)
-					command.Caller = caller
-					out, err := e.Message(context.Background(), command)
+					out, err := For(e.Service, caller).Message(context.Background(), command)
 					if err != nil {
 						return task.Receipt{}, err
 					}
@@ -216,12 +212,10 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 		var err error
 		if action == task.Create {
 			command := creating("op")
-			command.Caller = caller
-			_, err = e.Create(context.Background(), command)
+			_, err = For(e.Service, caller).Create(context.Background(), command)
 		} else {
 			command := ContinueCommand(following(id, "before", "op"))
-			command.Caller = caller
-			_, err = e.Continue(context.Background(), command)
+			_, err = For(e.Service, caller).Continue(context.Background(), command)
 		}
 		if !gone || !errors.Is(err, task.ErrUnknown) {
 			t.Fatal(action, "told", err)
@@ -229,7 +223,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 		if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
 			t.Fatal(action, "stored", op, err)
 		}
-		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+		if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(action, "the turn takes no message", out, err)
 		}
 	}
@@ -243,7 +237,7 @@ func TestAFollowUpUnderARenewedGrantUsesANewClient(t *testing.T) {
 	renewed.approval = "renewed"
 	e.grant.Selection = renewed
 	before := len(e.clients)
-	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+	if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	if !e.clients[0].closed.Load() || len(e.clients) == before {
@@ -257,11 +251,11 @@ func TestContinueDoesNotShareTheFolder(t *testing.T) {
 	id := e.created("op")
 	e.codex.end("op", task.Completed, "")
 	e.created("second")
-	if _, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 2 {
+	if _, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 2 {
 		t.Fatal("two workers in one folder", err)
 	}
 	e.codex.end("second", task.Completed, "")
-	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("the other one has ended", out, err)
 	}
 }
@@ -280,17 +274,17 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 		stored := e.bytes()
 		for range 2 {
 			command, asked := ContinueCommand(following(id, "op", "gone")), 0
-			command.Caller = func(context.Context) error {
+			caller := func(context.Context) error {
 				if asked++; asked > 2 {
 					return task.ErrState
 				}
 				return nil
 			}
-			if out, err := e.Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+			if out, err := For(e.Service, caller).Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
 				t.Fatal(restarted, out, err)
 			}
 		}
-		if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+		if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(restarted, "refused for good", out, err)
 		}
 	}
