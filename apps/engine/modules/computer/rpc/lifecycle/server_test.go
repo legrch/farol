@@ -324,17 +324,37 @@ func TestAnInvalidRequestReachesNoMembership(t *testing.T) {
 	}
 }
 
-func TestACallThatEndedReachesNoMembership(t *testing.T) {
+func TestAJoinOrAWaitThatEndedReachesNoMembership(t *testing.T) {
 	gone, leave := context.WithCancel(ctx)
 	leave()
 	member := &asked{}
-	for name, method := range served(t, member) {
-		out, err := method.Handle(gone, envelope.Request{Body: []byte(bodies[name])})
+	methods := served(t, member)
+	for _, name := range []string{"computer.member.join", "computer.member.observe"} {
+		out, err := methods[name].Handle(gone, envelope.Request{Body: []byte(bodies[name])})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE" {
 			t.Error(name, out, err)
 		}
 	}
 	if member.calls != 0 {
 		t.Fatal("the membership was asked", member.calls)
+	}
+}
+
+// A member that said that nothing of it is left has left, though its connection
+// closed before it was served: its marker is no history of a crash.
+func TestADepartureIsServedAfterItsCallerIsGone(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	c := p.connect()
+	expect(t, c.join(t, a), "ok")
+	gone, leave := context.WithCancel(ctx)
+	leave()
+	out, err := c.methods["computer.member.leave"].Handle(gone, envelope.Request{RequestID: "request", Body: []byte(`{"effectsUnresolved":false}`)})
+	if err != nil || out.Status != "ok" {
+		t.Fatal(out, err)
+	}
+	c.end()
+	if left := p.instances(t); left != 0 {
+		t.Fatal("markers", left)
 	}
 }

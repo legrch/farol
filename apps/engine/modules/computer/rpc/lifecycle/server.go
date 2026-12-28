@@ -45,9 +45,22 @@ func (s *Server) Register(server *connect.Server) {
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"computer.member.join":    joining.Read(refusal),
-		"computer.member.leave":   leaving.Read(refusal),
+		"computer.member.leave":   whole(leaving.Read(refusal)),
 		"computer.member.observe": ahead(observing.Read(refusal)),
 	})
+}
+
+// whole serves a call to its end though its caller is gone. A member that said
+// that nothing of it is left has left; its connection may close behind it.
+func whole(serve invocation.Served) invocation.Served {
+	return func(method rpc.Method) envelope.Method {
+		served := serve(method)
+		handle := served.Handle
+		served.Handle = func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+			return handle(context.WithoutCancel(ctx), r)
+		}
+		return served
+	}
 }
 
 // ahead serves a waiting read as soon as it arrives.
