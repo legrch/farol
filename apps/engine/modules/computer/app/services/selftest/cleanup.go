@@ -55,7 +55,7 @@ func (v *Service) BeginCleanup(ctx context.Context, cmd BeginCleanupCommand) (*B
 			return
 		}
 		eligible := true
-		h.Records()(func(id string, e ledger.Entry, owner *repo.RunToken) bool {
+		h.Records()(func(id string, e ledger.Entry, owner *ledger.RunToken) bool {
 			if id != r.operation && !ledger.CleanupEligible(e, owner == r.Owner()) {
 				eligible = false
 			}

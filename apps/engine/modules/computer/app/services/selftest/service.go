@@ -187,8 +187,8 @@ func (v *Service) Owns(_ context.Context, q OwnsQuery) (*OwnsResult, error) {
 }
 
 // ownerOf is the run an operation's record keeps, nil for none.
-func ownerOf(h repo.LedgerHeld[*Attempt], id string) (owner *repo.RunToken) {
-	h.Records()(func(key string, _ ledger.Entry, o *repo.RunToken) bool {
+func ownerOf(h repo.LedgerHeld[*Attempt], id string) (owner *ledger.RunToken) {
+	h.Records()(func(key string, _ ledger.Entry, o *ledger.RunToken) bool {
 		if key == id {
 			owner = o
 			return false
@@ -201,7 +201,7 @@ func ownerOf(h repo.LedgerHeld[*Attempt], id string) (owner *repo.RunToken) {
 // priorsEligible reports every record but skip eligible for staging beside.
 func priorsEligible(h repo.LedgerHeld[*Attempt], skip string) bool {
 	eligible := true
-	h.Records()(func(id string, e ledger.Entry, _ *repo.RunToken) bool {
+	h.Records()(func(id string, e ledger.Entry, _ *ledger.RunToken) bool {
 		if id != skip && !ledger.StagingEligible(e) {
 			eligible = false
 		}

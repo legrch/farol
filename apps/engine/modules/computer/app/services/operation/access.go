@@ -16,9 +16,9 @@ type Access[P Record[P], A comparable] struct {
 	Attempt func(P) A
 	// New is the pending record of a newly admitted attempt and the
 	// self-test run it keeps, nil for none.
-	New func(A, *repo.RunToken) P
+	New func(A, *ledger.RunToken) P
 	// Owner is the self-test run the record keeps, nil for none.
-	Owner func(P) *repo.RunToken
+	Owner func(P) *ledger.RunToken
 	// Failure is the error the record keeps.
 	Failure func(P) error
 	// Fail keeps a later error on the record without changing its phase.
@@ -168,9 +168,9 @@ func (h *held[P, A]) Entries() ledger.Entries {
 	}
 }
 
-func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
+func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
 	v := h.live()
-	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
 		h.live()
 		for id, r := range v.l.records {
 			if !yield(id, entry(r), v.owner(r)) {
@@ -184,7 +184,7 @@ func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *repo.RunTo
 }
 
 // owner is the run a record keeps; a key without a record keeps none.
-func (v *View[P, A]) owner(r P) *repo.RunToken {
+func (v *View[P, A]) owner(r P) *ledger.RunToken {
 	var missing P
 	if r == missing {
 		return nil

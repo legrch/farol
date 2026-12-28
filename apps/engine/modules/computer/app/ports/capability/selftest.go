@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -31,7 +31,7 @@ type SelfTestRun struct {
 	// Workspace and OperationID are the run's workspace and scratch
 	// operation; Owner is the run its ledger record keeps.
 	Workspace, OperationID string
-	Owner                  *repo.RunToken
+	Owner                  *ledger.RunToken
 	// Native is the workspace bound to the run's scratch, Generation the
 	// Computer generation the scratch was created under.
 	Native     store.MutableWorkspace

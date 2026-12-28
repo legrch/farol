@@ -15,7 +15,7 @@ import (
 // abandoned; one that reached admission keeps its fence until its cleanup
 // completes.
 type Run struct {
-	token                repo.RunToken // its records keep its address
+	token                ledger.RunToken // its records keep its address
 	state                *state
 	service              *Service
 	operation, workspace string
@@ -40,7 +40,7 @@ type Run struct {
 }
 
 // Owner is the token the run's records keep, nil for no run.
-func (r *Run) Owner() *repo.RunToken {
+func (r *Run) Owner() *ledger.RunToken {
 	if r == nil {
 		return nil
 	}

@@ -33,7 +33,7 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            *repo.RunToken
+	owner            *ledger.RunToken
 	process          *ledger.Process
 }
 
@@ -111,8 +111,8 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return false }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
-func (h ledgerHeld) Records() func(func(string, ledger.Entry, *repo.RunToken) bool) {
-	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
 		for id, r := range h.l.records {
 			if !yield(id, h.Entry(id), r.owner) {
 				return

@@ -96,6 +96,11 @@ type Process struct {
 	Collection <-chan struct{}
 }
 
+// RunToken identifies one self-test run on the records it admits. Only its
+// address is compared; it carries no authority and no state. It has a field
+// so that two tokens never share an address.
+type RunToken struct{ _ byte }
+
 // Edit is the identity of a Settings edit record: the workspace, path and
 // Computer generation it was admitted for.
 type Edit struct {

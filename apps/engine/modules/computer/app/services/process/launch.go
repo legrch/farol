@@ -56,7 +56,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	}
 	operation := cmd.OperationID
 	attempt := newAttempt(cmd.Slot, generation, cmd.Audit)
-	var owner *repo.RunToken
+	var owner *ledger.RunToken
 	if cmd.Run != nil {
 		owner = cmd.Run.Owner
 	}
