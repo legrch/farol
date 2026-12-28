@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"maps"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -122,42 +121,42 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling domain.ExecutionCeil
 	}
 	parts.Route, parts.Scratch = route, native
 	id := c.Identify()
-	methods, authorize := c.Workspace(route, peerOf(id))
+	served, authorize := c.Workspace(route, peerOf(id))
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = func(ctx context.Context) error {
 		_, err := c.Dependencies.Publications.Refresh(ctx, publication.RefreshCommand{Renewal: renewal})
 		return err
 	}
-	verifies, err := c.Verifies(c.Service, slot)
+	var read *domain.CodexRead
+	methods, err := SocketMethods{
+		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
+		Verification: func() (map[string]envelope.Method, error) { return c.Verifies(c.Service, slot) },
+		Reads: func() (map[string]envelope.Method, error) {
+			if c.Reads == nil {
+				return nil, nil
+			}
+			added, selection, err := c.Reads(slot)
+			read = selection
+			return added, err
+		},
+		Editing: func() bool { return c.writer().Edits.Records != nil },
+		Edits:   func() (map[string]envelope.Method, error) { return c.mutationMethods(slot) },
+		Selected: func() MethodGroup {
+			selected := c.Shell()
+			if selected == nil {
+				return nil
+			}
+			return func() (map[string]envelope.Method, error) { return c.processMethods(slot, selected) }
+		},
+		Log: func() (map[string]envelope.Method, error) {
+			if c.Log == nil {
+				return nil, nil
+			}
+			return c.Log.Socket(authorize), nil
+		},
+	}.Merge()
 	if err != nil {
 		return nil, err
-	}
-	maps.Copy(methods, verifies)
-	var read *domain.CodexRead
-	if c.Reads != nil {
-		added, selection, err := c.Reads(slot)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(methods, added)
-		read = selection
-	}
-	if c.writer().Edits.Records != nil {
-		writes, err := c.mutationMethods(slot)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(methods, writes)
-		if selected := c.Shell(); selected != nil {
-			commands, err := c.processMethods(slot, selected)
-			if err != nil {
-				return nil, err
-			}
-			maps.Copy(methods, commands)
-		}
-	}
-	if c.Log != nil {
-		maps.Copy(methods, c.Log.Socket(authorize))
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil

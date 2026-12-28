@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +172,109 @@ func TestIDsAreFreshHostIdentifiers(t *testing.T) {
 	second, again := IDs{}.NewID()
 	if err != nil || again != nil || first == second || !envelope.ValidID(first) || !envelope.ValidID(second) {
 		t.Fatal(first, second, err, again)
+	}
+}
+
+// Every group and the two facts are either there or not. The groups and facts
+// are asked in one order, a later group overrides an earlier one, and the first
+// failure ends it with that error.
+func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
+	names := []string{"workspace", "verification", "reads", "edits", "commands", "log"}
+	// Bits 0..5 are the groups of names, then Editing and a selected shell.
+	const editing, selected = 1 << 6, 1 << 7
+	for present := range 1 << 8 {
+		// failing is the group that fails, -1 for none.
+		for failing := -1; failing < len(names); failing++ {
+			var asked []string
+			failure := errors.New("refused")
+			group := func(i int) MethodGroup {
+				if present&(1<<i) == 0 {
+					return nil
+				}
+				return func() (map[string]envelope.Method, error) {
+					asked = append(asked, names[i])
+					var err error
+					if i == failing {
+						err = failure
+					}
+					// Each group offers its own name and the one every group offers.
+					offered := func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+						return &envelope.Outcome{Code: names[i]}, nil
+					}
+					return map[string]envelope.Method{names[i]: {Handle: offered}, "shared": {Handle: offered}}, err
+				}
+			}
+			merged, err := SocketMethods{
+				Workspace: group(0), Verification: group(1), Reads: group(2),
+				Editing: func() bool { asked = append(asked, "editing"); return present&editing != 0 },
+				Edits:   group(3),
+				Selected: func() MethodGroup {
+					asked = append(asked, "selected")
+					if present&selected == 0 {
+						return nil
+					}
+					return group(4)
+				},
+				Log: group(5),
+			}.Merge()
+
+			var order, served []string
+			var failed bool
+			ask := func(i int) {
+				if failed || present&(1<<i) == 0 {
+					return
+				}
+				order, served, failed = append(order, names[i]), append(served, names[i]), i == failing
+			}
+			ask(0)
+			ask(1)
+			ask(2)
+			if !failed {
+				order = append(order, "editing")
+				if present&editing != 0 {
+					ask(3)
+					if !failed {
+						order = append(order, "selected")
+						if present&selected != 0 {
+							ask(4)
+						}
+					}
+				}
+			}
+			ask(5)
+			if !slices.Equal(asked, order) {
+				t.Fatal(present, failing, "asked", asked, "want", order)
+			}
+			if failed {
+				if merged != nil || err != failure {
+					t.Fatal(present, failing, "failure", merged, err)
+				}
+				continue
+			}
+			want := len(served)
+			if want > 0 {
+				want++
+				last, _ := merged["shared"].Handle(t.Context(), envelope.Request{})
+				if last.Code != served[len(served)-1] {
+					t.Fatal(present, "an earlier group overrode a later one", last.Code, served)
+				}
+			}
+			if err != nil || merged == nil || len(merged) != want {
+				t.Fatal(present, failing, "merged", merged, err)
+			}
+			for _, name := range served {
+				if _, ok := merged[name]; !ok {
+					t.Fatal(present, "lost", name)
+				}
+			}
+		}
+	}
+}
+
+func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
+	refuse := func() (map[string]envelope.Method, error) { return nil, errors.New("asked") }
+	merged, err := SocketMethods{Edits: refuse, Selected: func() MethodGroup { return refuse }}.Merge()
+	if err != nil || len(merged) != 0 {
+		t.Fatal(merged, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -90,3 +91,59 @@ type IDs struct{}
 
 // NewID is one host-protocol identifier.
 func (IDs) NewID() (string, error) { return envelope.NewID() }
+
+// MethodGroup answers one group of a slot's socket methods when it is asked.
+type MethodGroup func() (map[string]envelope.Method, error)
+
+// SocketMethods are the method groups of one slot's socket, in the order they
+// are asked. A nil group is skipped.
+type SocketMethods struct {
+	Workspace, Verification MethodGroup
+	// Reads are the reads of another module.
+	Reads MethodGroup
+	// Editing reports that the root has edits. Without them, or without the
+	// report, neither the edits nor the commands are asked.
+	Editing func() bool
+	Edits   MethodGroup
+	// Selected is the group of the commands over the shell selected when it is
+	// asked, nil without one.
+	Selected func() MethodGroup
+	Log      MethodGroup
+}
+
+// Merge asks the groups and joins what they answer; a later group overrides an
+// earlier one. The first error ends it and is returned as it is.
+func (s SocketMethods) Merge() (map[string]envelope.Method, error) {
+	methods := map[string]envelope.Method{}
+	add := func(group MethodGroup) error {
+		if group == nil {
+			return nil
+		}
+		added, err := group()
+		if err != nil {
+			return err
+		}
+		maps.Copy(methods, added)
+		return nil
+	}
+	for _, group := range []MethodGroup{s.Workspace, s.Verification, s.Reads} {
+		if err := add(group); err != nil {
+			return nil, err
+		}
+	}
+	// Read after the groups above, and the shell after the edits.
+	if s.Editing != nil && s.Editing() {
+		if err := add(s.Edits); err != nil {
+			return nil, err
+		}
+		if s.Selected != nil {
+			if err := add(s.Selected()); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := add(s.Log); err != nil {
+		return nil, err
+	}
+	return methods, nil
+}
