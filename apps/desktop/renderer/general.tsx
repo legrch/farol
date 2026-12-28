@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { setupChecklist } from "../../../src/ui/renderer/setup-navigation";
+import { setupChecklist } from "./pages/setup/checklist";
 import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,

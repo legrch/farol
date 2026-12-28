@@ -1,5 +1,5 @@
 import { readySettings } from "../../../tests/renderer/setup-fixture";
-import { computerSetup } from "./computer-setup";
+import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
 import { workspaceReadbackBinding } from "../workspace";
 import { describe, it, expect, vi } from "vitest";
 import { canSetInstallOnQuitPreference, WindowController } from "./controller";
@@ -13,7 +13,7 @@ import {
   signInReply,
 } from "../../../tests/renderer/fixture";
 import { signInPresentation } from "./sign-in-presentation";
-import { setupChecklist } from "./setup-navigation";
+import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import { commandAllowed } from "./command-eligibility";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";

@@ -62,7 +62,6 @@ const tunnelClient = {
   verifiedAt: "2026-10-02T20:00:00.000Z",
 } as const;
 function setup({
-  step = "connection" as PageProps["setupStep"],
   tunnelId = null as string | null,
   stored = false,
   client = true,
@@ -79,7 +78,7 @@ function setup({
     status: "current",
     runtime: "ready",
     buildId,
-    destination: { area: "setup", setupStep: step },
+    destination: { area: "setup", setupStep: "connection" },
     evidence: null,
     activity: [],
     update: { phase: "idle" },
@@ -114,7 +113,7 @@ function setup({
         facade,
         settings: value,
         actions,
-        setupStep: step,
+        setupStep: "connection",
         onSetupInputsChange: inputsChanged,
       } as unknown as PageProps),
     ),
@@ -139,22 +138,6 @@ const kinds = (run: ReturnType<typeof setup>["run"]) =>
   run.mock.calls.map(([command]) => command.kind);
 
 describe("Connection", () => {
-  it("renders the page for the selected setup step", () => {
-    expect(setup().host.querySelector("h3")?.textContent).toBe(
-      "1. Create a tunnel and a key",
-    );
-    expect(
-      setup({ step: "signin" }).host.querySelector(
-        'section[aria-label="ChatGPT sign-in"]',
-      ),
-    ).toBeTruthy();
-    expect(
-      setup({
-        step: "attachment",
-        tunnelId: "synthetic-tunnel",
-      }).host.querySelector("h3")?.textContent,
-    ).toBe("1. Add your app in ChatGPT");
-  });
   it("opens the OpenAI Tunnels help page", async () => {
     const { host, run } = setup();
     await act(async () => button(host, "Open OpenAI Tunnels")!.click());
@@ -211,14 +194,5 @@ describe("Connection", () => {
     run.mockResolvedValueOnce({ id: "scripted", state: "refused" as never });
     await act(async () => button(host, "Connect")!.click());
     expect(kinds(run)).toEqual(["connector.start"]);
-  });
-  it("offers Open ChatGPT when the sign-in status is unknown", async () => {
-    const { host, run } = setup({ step: "signin" });
-    expect(host.textContent).toContain(
-      "Sign in to your ChatGPT account, then return here.",
-    );
-    await act(async () => button(host, "Open ChatGPT")!.click());
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]![0]).toEqual({ kind: "chatgpt.open-browser" });
   });
 });

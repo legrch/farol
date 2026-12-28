@@ -566,6 +566,36 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
     );
   });
 
+  it("keeps an entity off the pages that compose it", () => {
+    const page = "apps/desktop/renderer/pages/setup/gate.ts";
+    const entity = "apps/desktop/renderer/computer/folder/step.ts";
+    const denies = check({
+      [page]: "export type Gate = string;\n",
+      [entity]:
+        'import type { Gate } from "../../pages/setup/gate";\nexport type Step = Gate;\n',
+      [enforcementFile]: enforcement(),
+    });
+    expect(
+      denies.report.violations.filter(({ code }) => code === "TS_REPORT_NEW"),
+    ).toEqual([
+      {
+        code: "TS_REPORT_NEW",
+        file: entity,
+        detail: `TS_RENDERER_IMPORT Imports a page: ${page}: not in the baseline; fix it (adding a row needs reviewed --write-baseline --admit-new)`,
+      },
+    ]);
+    // The page asks the entity, and the window opens the page.
+    const allows = check({
+      [entity]: "export type Step = string;\n",
+      [page]:
+        'import type { Step } from "../../computer/folder/step";\nexport type Gate = Step;\n',
+      "apps/desktop/renderer/window.ts":
+        'export type { Gate } from "./pages/setup/gate";\n',
+      [enforcementFile]: enforcement(),
+    });
+    expect(allows.status, JSON.stringify(allows.report)).toBe(0);
+  });
+
   const boot = (conditions: number) => ({
     "src/boot/chat.ts": `export function open(a: boolean) {\n${"  if (a) {\n  }\n".repeat(conditions)}}\n`,
   });

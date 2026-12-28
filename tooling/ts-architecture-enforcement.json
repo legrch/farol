@@ -272,11 +272,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/computer-setup.ts",
-      "detail": "File name is not one lowercase word: computer-setup"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/connection-guide.tsx",
       "detail": "File name is not one lowercase word: connection-guide"
     },
@@ -294,21 +289,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/read-conversation-state.ts",
       "detail": "File name is not one lowercase word: read-conversation-state"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/setup-checklist.ts",
-      "detail": "File name is not one lowercase word: setup-checklist"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/setup-gate.ts",
-      "detail": "File name is not one lowercase word: setup-gate"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/setup-navigation.ts",
-      "detail": "File name is not one lowercase word: setup-navigation"
     },
     {
       "code": "TS_FILE_WORD",
@@ -712,11 +692,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/computer-setup.ts",
-      "detail": "File with behavior has no co-located test: computer-setup.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/connection-guide.tsx",
       "detail": "File with behavior has no co-located test: connection-guide.test.tsx"
     },
@@ -744,21 +719,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/read-conversation-state.ts",
       "detail": "File with behavior has no co-located test: read-conversation-state.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/setup-checklist.ts",
-      "detail": "File with behavior has no co-located test: setup-checklist.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/setup-gate.ts",
-      "detail": "File with behavior has no co-located test: setup-gate.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/setup-navigation.ts",
-      "detail": "File with behavior has no co-located test: setup-navigation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

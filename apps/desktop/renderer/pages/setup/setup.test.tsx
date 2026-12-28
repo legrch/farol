@@ -1,7 +1,10 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { settings } from "../../../tests/renderer/fixture";
-import { mount, readySettings } from "../../../tests/renderer/setup-fixture";
+import { settings } from "../../../../../tests/renderer/fixture";
+import {
+  mount,
+  readySettings,
+} from "../../../../../tests/renderer/setup-fixture";
 
 const button = (host: Element, label: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find(

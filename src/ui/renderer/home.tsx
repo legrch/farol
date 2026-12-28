@@ -5,24 +5,26 @@ import {
   onlyFileMark,
   refusalAnswered,
 } from "./command-eligibility";
-import { computerSetup } from "./computer-setup";
+import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
+import { connectorVerificationInFlight } from "../../../apps/desktop/renderer/computer/connection/verifying";
+import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint/unknown";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
-import { setupChecklist } from "./setup-navigation";
+import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import {
   busyPingRefusal,
   pingRefusalText,
 } from "../../../apps/desktop/renderer/computer/check/words";
+import { folderRefusal } from "../../../apps/desktop/renderer/computer/folder/refusals";
 import {
   changeHeld,
-  connectorVerificationInFlight,
-  everyStepRefusal,
-  folderRefusal,
   heldSaid,
   KEEP_SETTINGS,
+} from "../../../apps/desktop/renderer/computer/settings/held";
+import { everyStepRefusal } from "../../../apps/desktop/renderer/computer/settings/refusals";
+import {
   setupProves,
   setupStepCheck,
-  unknownOwner,
-} from "./setup-gate";
+} from "../../../apps/desktop/renderer/pages/setup/gate";
 import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
 import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";

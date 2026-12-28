@@ -8,7 +8,7 @@ import {
   earlierClientSentence,
 } from "../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 

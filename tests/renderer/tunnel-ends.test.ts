@@ -6,7 +6,7 @@ import { WindowController } from "../../src/ui/renderer/controller";
 import answers from "../fixtures/connect-failed-client.json";
 import { openAdmission } from "../support/desktop-admission";
 import { fixture } from "./fixture";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "../../page";
-import { SignInStep } from "./step";
+import { SignInStep } from "./signin";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -39,7 +39,12 @@ it("says nothing of signing in without the engine, and asks for it with one", ()
   expect(host.textContent).toContain(
     "Sign in to your ChatGPT account, then return here.",
   );
+  expect(host.querySelector("button")!.textContent).toBe("Open ChatGPT");
   act(() => host.querySelector("button")!.click());
   expect(actions.run).toHaveBeenCalledTimes(1);
+  expect(actions.run.mock.calls[0]).toEqual([
+    { kind: "chatgpt.open-browser" },
+    undefined,
+  ]);
   act(() => root.unmount());
 });

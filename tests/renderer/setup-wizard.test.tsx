@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { change, mount, readySettings, buildId } from "./setup-fixture";
 import { bootstrap, deferred, fixture, signInReply } from "./fixture";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
-import { computerSetup } from "../../src/ui/renderer/computer-setup";
+import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
+import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";
 
 // Actual renderer/controller with scripted responses, never live verification.
 describe("linear Setup", () => {

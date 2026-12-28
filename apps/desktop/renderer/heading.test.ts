@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { setupSteps } from "../../../src/ui/renderer/setup-navigation";
+import { setupSections } from "./pages/setup/sections";
 import { title } from "./heading";
 
 function snap(
@@ -48,7 +48,7 @@ describe("title", () => {
     expect(title(snap({ area: "setup", setupStep: "attachment" }), "all")).toBe(
       "4. Add Farol to ChatGPT",
     );
-    const [step, label] = setupSteps[0]!;
+    const [step, label] = setupSections[0]!;
     expect(title(snap({ area: "setup", setupStep: step }), "all")).toBe(label);
     expect(title(snap({ area: "setup", setupStep: "zzz" }), "all")).toBe(
       "Setup",

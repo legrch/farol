@@ -19,11 +19,11 @@ import {
   configurationEffectOutcome,
 } from "../../src/ui/outcome";
 import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
-import { writtenRefusal } from "../../apps/desktop/renderer/intents";
 import {
-  everyStepRefusal,
-  folderRefusal,
-} from "../../src/ui/renderer/setup-gate";
+  changeRefusal,
+  writtenRefusal,
+} from "../../apps/desktop/renderer/intents";
+import { everyStepRefusal } from "../../apps/desktop/renderer/computer/settings/refusals";
 import {
   connectorSetupCodes,
   uncertainCodes,
@@ -121,7 +121,7 @@ function written(kind: string, code: string): string | null {
   const refused = { id: `settings:${kind}:`, state: "refused", code } as const;
   return (
     everyStepRefusal(refused) ??
-    folderRefusal(refused) ??
+    changeRefusal(refused) ??
     writtenRefusal(refused) ??
     (kind === "chatgpt.run-deep-test" ? chatGptPreSubmitRemedy(code) : null)
   );

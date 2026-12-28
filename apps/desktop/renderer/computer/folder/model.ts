@@ -10,11 +10,9 @@ import {
   folderLimitNotice,
 } from "../../../../../src/ui/access";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import {
-  everyStepRefusal,
-  folderRefusal,
-} from "../../../../../src/ui/renderer/setup-gate";
+import { changeRefusal } from "../../intents";
 import type { Actions } from "../../page";
+import { everyStepRefusal } from "../settings/refusals";
 import type { FolderFlow } from "./flow";
 
 /**
@@ -172,7 +170,7 @@ export function foldersPage(
       ? {
           said: flow.connectRefused
             ? (everyStepRefusal(flow.connectRefused) ??
-              folderRefusal(flow.connectRefused) ??
+              changeRefusal(flow.connectRefused) ??
               "Farol could not connect. Check the folder's access, then Connect again.")
             : "The connection to this Mac was stopped for the folder check and is still stopped.",
           connect: unless(allowed("connector.start")),

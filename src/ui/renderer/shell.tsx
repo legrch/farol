@@ -20,12 +20,12 @@ import { connectionPresentation } from "../../../apps/desktop/renderer/computer/
 import { TaskEditor } from "./task";
 import { Home } from "./home";
 import { DeepTestPrompt } from "./deep";
-import { Setup } from "./setup";
+import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
 import { ChatDirect } from "./direct";
 import { ChatReadonly } from "./readonly";
 import { RetiredReplies } from "../../../apps/desktop/renderer/chat/archive/retired";
 import { SavedAnswers } from "../../../apps/desktop/renderer/chat/history/saved";
-import { setupChecklist } from "./setup-navigation";
+import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
 import { keepFocus } from "../../../apps/desktop/renderer/focus";

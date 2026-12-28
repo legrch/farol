@@ -142,7 +142,7 @@ export async function buildLinuxApp(root = repository) {
           [
             "src/ui/renderer/shell.css",
             "src/ui/renderer/home.css",
-            "src/ui/renderer/setup.css",
+            "apps/desktop/renderer/pages/setup/setup.css",
             "apps/desktop/renderer/chat/archive/archive.css",
             "apps/desktop/renderer/computer/activity/activity.css",
             "apps/desktop/renderer/computer/folder/folder.css",

@@ -13,20 +13,27 @@ import {
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
 import { pendingStarts } from "../../../../../src/ui/renderer/cancel";
-import { computerSetup } from "../../../../../src/ui/renderer/computer-setup";
 import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { setupSections } from "../../../../../src/ui/renderer/setup-checklist";
-import {
-  setupStepCheck,
-  unknownOwner,
-  type SetupCheckResult,
-} from "../../../../../src/ui/renderer/setup-gate";
+import { signInStep } from "../../chat/session/step";
+import { stepNames, type SetupCheckResult } from "../../checkpoint/model";
+import { unknownOwner } from "../../checkpoint/unknown";
 import { actionFeedback, intention } from "../../intents";
 import type { Actions } from "../../page";
+import { computerSetup } from "../connection/ready";
+import { connectionStep } from "../connection/step";
+import { foldersStep } from "../folder/step";
 import type { Separate } from "./run";
+import { attachmentStep } from "./step";
+
+// The steps a test needs before it: the last step asks them.
+const earlierSteps = {
+  signin: signInStep,
+  folders: foldersStep,
+  connection: connectionStep,
+};
 
 /** The name shown for the app: the saved choice, else this environment's. */
 export function selectedAppName(
@@ -52,7 +59,7 @@ export function canPrepareTest(
     computerSetup(current).canReconnect &&
     !computerSetup(current).facts.outcomeUnknown &&
     current.configuration.settings.connectors.secureMcp.challenge === null &&
-    !setupStepCheck(current, "attachment", false, local).allowed
+    !attachmentStep(current, false, local).allowed
   );
 }
 
@@ -157,7 +164,7 @@ export function checkPage({
   const failed =
     (result?.state === "refused" && !result.cancelled) ||
     result?.state === "unknown";
-  const gate = setupStepCheck(snapshot, "attachment", nameChanged, local);
+  const gate = attachmentStep(snapshot, nameChanged, local);
   const starting = pendingStarts(snapshot, local).length > 0;
   const unconfirmedTest =
     connector.appVerificationPending === true ||
@@ -250,9 +257,9 @@ export function checkPage({
           : testDisabled && !needsNewTest && blocker
             ? [blocker]
             : []
-        ).find((step) => !setupStepCheck(snapshot, step, false, local).allowed)
+        ).find((step) => !earlierSteps[step](snapshot, false, local).allowed)
       : undefined;
-  const earlierName = setupSections.find(([step]) => step === earlierStep)?.[1];
+  const earlierName = earlierStep && stepNames[earlierStep];
   const blocked = waitingForConfirmation && !showSavedSetup;
   return {
     down: engineDown(snapshot.engine),

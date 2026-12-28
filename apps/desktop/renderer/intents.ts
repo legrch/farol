@@ -12,12 +12,6 @@ import {
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../../../src/ui/root";
-import {
-  everyStepRefusal,
-  savedCaveat,
-  folderRefusal,
-  NOT_SAVED,
-} from "../../../src/ui/renderer/setup-gate";
 import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
 import {
   fencesNothing,
@@ -26,6 +20,10 @@ import {
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import { connectionRefusal } from "./computer/connection/refusals";
+import { folderRefusal } from "./computer/folder/refusals";
+import { savedCaveat } from "./computer/settings/held";
+import { everyStepRefusal, NOT_SAVED } from "./computer/settings/refusals";
 
 export const intention = (kind: string, workspaceId = "") =>
   `settings:${kind}:${workspaceId}`;
@@ -44,6 +42,12 @@ export function settledEdit(
     (current.state === "applied" || current.state === "refused")
     ? current
     : null;
+}
+/** Why a change of the folders or of the connection was not made. */
+export function changeRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  return folderRefusal(result) ?? connectionRefusal(result);
 }
 /** The sentence written for a refusal's code, for the command that drew it. */
 export function writtenRefusal(result: Intent): string | null {
@@ -107,7 +111,7 @@ export function actionFeedback(result: Intent): string {
       : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
   if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
-  const kept = folderRefusal(result);
+  const kept = changeRefusal(result);
   if (kept) return kept;
   const own = writtenRefusal(result);
   if (own) return own;

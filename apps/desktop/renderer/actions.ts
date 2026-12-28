@@ -10,7 +10,7 @@ import {
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { savedCaveat } from "../../../src/ui/renderer/setup-gate";
+import { savedCaveat } from "./computer/settings/held";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export type UnresolvedAction = Readonly<{

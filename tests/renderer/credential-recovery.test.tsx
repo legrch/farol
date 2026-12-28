@@ -10,7 +10,7 @@ import {
   dependencyFences,
   recoverableKeyFence,
 } from "../../src/ui/renderer/command-eligibility";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
 import { openAdmission } from "../support/desktop-admission";

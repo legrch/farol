@@ -4,7 +4,7 @@ import {
   recoverableKeyFence,
   STOP_INTENT,
 } from "../../../../../src/ui/renderer/command-eligibility";
-import { computerSetup } from "../../../../../src/ui/renderer/computer-setup";
+import { computerSetup } from "./ready";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
 import type { Actions } from "../../page";
 import { recoveryClaim } from "./model";
