@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RendererFacade, WindowSnapshot } from "./contract";
-import { conversationDraftKey } from "./conversation-draft";
+import { conversationDraftKey } from "../../../apps/desktop/renderer/chat/conversation/draft";
 import { fencingIntents } from "./command-eligibility";
 import { ReadConversationPromptSchema } from "../../pkg/product-settings/conversation";
 

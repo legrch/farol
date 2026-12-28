@@ -1,19 +1,15 @@
 import {
-  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  conversationDraftKey,
-  type ConversationDraftStore,
-} from "./conversation-draft";
-import {
-  ReadConversationPromptSchema,
-  type ReadConversationView,
-} from "../../pkg/product-settings/conversation";
+import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
+import { conversationDraftKey, type ConversationDraftStore } from "./draft";
+import { followable, full, observable, offered } from "./model";
+import { CurrentTurn, PreviousTurns } from "./turn";
+import { phaseLabel } from "./words";
 
 export type ReadConversationProps = Readonly<{
   title?: string;
@@ -27,39 +23,6 @@ export type ReadConversationProps = Readonly<{
   onAcknowledge: () => Promise<void>;
   onFollow: (prompt: string) => Promise<void>;
 }>;
-
-function phaseLabel(phase: string): string | null {
-  switch (phase) {
-    case "admitted":
-      return "Turn admitted.";
-    case "pending":
-      return "Turn queued.";
-    case "running":
-      return "Turn in progress.";
-    case "awaiting-owner":
-      return "Turn awaiting owner action.";
-    case "result-ready":
-      return "Result ready.";
-    case "delivered":
-      return "Result delivered.";
-    case "cancelled":
-      return "Turn cancelled.";
-    default:
-      return null;
-  }
-}
-
-// Go ended these turns without sending their message. Nothing is left to observe.
-const unsentCodes: readonly string[] = ["NOT_DISPATCHED", "SEND_NOT_SENT"];
-
-function plainText(text: string) {
-  return text.split("\n").map((line, index) => (
-    <Fragment key={index}>
-      {index > 0 && <br />}
-      {line}
-    </Fragment>
-  ));
-}
 
 /** Presentation and an unsent local draft; the window retains turn ownership. */
 export function ReadConversation({
@@ -90,27 +53,16 @@ export function ReadConversation({
   const observe = useRef(onObserve);
   const label = view ? phaseLabel(view.phase) : null;
   const paused = blocked || busy || pending || failure !== "";
-  const unsent = Boolean(
-    view?.result && unsentCodes.includes(view.result.code),
-  );
-  const observeEnabled = Boolean(
-    view && label && !view.released && !unsent && !paused,
-  );
-  const offered = Boolean(
-    view?.hasResult &&
-    view.result &&
-    !view.result.acknowledged &&
-    !view.deliveryAcknowledged,
-  );
-  const validDraft = ReadConversationPromptSchema.safeParse(draft.text).success;
-  const followEnabled = Boolean(
-    view?.followReady &&
-    label &&
-    history.length < 31 &&
-    !paused &&
-    !composing &&
-    validDraft,
-  );
+  const observeEnabled = observable(view, Boolean(label), paused);
+  const offeredResult = offered(view);
+  const followEnabled = followable({
+    view,
+    known: Boolean(label),
+    history,
+    paused,
+    composing,
+    text: draft.text,
+  });
 
   useEffect(() => {
     mounted.current = true;
@@ -171,7 +123,7 @@ export function ReadConversation({
   }, [observeEnabled]);
 
   async function acknowledge() {
-    if (action.current || failed.current || paused || !offered) return;
+    if (action.current || failed.current || paused || !offeredResult) return;
     action.current = true;
     setPending(true);
     try {
@@ -217,74 +169,14 @@ export function ReadConversation({
   return (
     <section className="settings-group" aria-label={title}>
       <h2>{title}</h2>
-      {history.length > 0 && (
-        <section aria-label="Previous turns">
-          <h3>Previous turns</h3>
-          {history.map((turn) => (
-            <p className="notice" key={turn.view.handleId}>
-              {plainText(turn.view.result?.text ?? turn.text)}
-            </p>
-          ))}
-        </section>
-      )}
-      <section
-        aria-label="Current Chat turn"
-        data-handle-id={view?.handleId}
-        data-turn-id={view?.binding.turnId}
-        data-task-id={view?.binding.taskId}
-        data-conversation-id={view?.conversationId}
-        data-cursor={view?.cursor}
-        data-phase={view?.phase}
-        data-follow-ready={view?.followReady}
-      >
-        <p role="status">
-          {view
-            ? (label ??
-              "The turn state is unknown. Automatic observation is paused.")
-            : "No current turn is available."}
-        </p>
-        <p className="notice" aria-label="Chat answer">
-          {plainText(view?.result?.text ?? text)}
-        </p>
-        {view && (
-          <>
-            {view.result && (
-              <p>
-                {view.result.complete
-                  ? "Result complete."
-                  : "Result incomplete."}
-              </p>
-            )}
-            <dl>
-              <dt>Result acknowledgement</dt>
-              <dd>
-                {view.result
-                  ? view.result.acknowledged
-                    ? "Acknowledged"
-                    : "Not acknowledged"
-                  : "No result offered"}
-              </dd>
-              <dt>Delivery acknowledgement</dt>
-              <dd>
-                {view.deliveryAcknowledged ? "Confirmed" : "Not confirmed"}
-              </dd>
-              <dt>Lifecycle settlement</dt>
-              <dd>{view.lifecycleSettled ? "Settled" : "Not settled"}</dd>
-              <dt>Resource release</dt>
-              <dd>{view.released ? "Released" : "Not released"}</dd>
-            </dl>
-          </>
-        )}
-        <div className="control-row">
-          <button
-            type="button"
-            disabled={paused || !offered}
-            onClick={() => void acknowledge()}
-          >
-            Acknowledge result
-          </button>
-        </div>
-      </section>
+      {history.length > 0 && <PreviousTurns history={history} />}
+      <CurrentTurn
+        view={view}
+        label={label}
+        text={text}
+        offerDisabled={paused || !offeredResult}
+        onAcknowledge={() => void acknowledge()}
+      />
       <label className="field">
         Follow-up message
         <textarea
@@ -328,7 +220,7 @@ export function ReadConversation({
         Follow becomes available when the current turn is ready. Use a nonblank
         prompt of at most 8192 UTF-8 bytes.
       </p>
-      {history.length >= 31 && (
+      {full(history) && (
         <p role="status">
           The retained conversation has reached its turn limit.
         </p>

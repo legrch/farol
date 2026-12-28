@@ -3,7 +3,12 @@ import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import { folderAccessChecked } from "../access";
 import { workspaceCheckRefusalReason } from "../root";
 import { fencingIntents } from "./command-eligibility";
-import { ReadConversation } from "./reading";
+import { ActiveConversation } from "../../../apps/desktop/renderer/chat/conversation/active";
+import {
+  fenced,
+  settings,
+} from "../../../apps/desktop/renderer/chat/conversation/model";
+import { unknownResult } from "../../../apps/desktop/renderer/chat/conversation/words";
 
 export type ChatReadonlyProps = Readonly<{
   snapshot: WindowSnapshot;
@@ -18,8 +23,6 @@ const PREPARE = "chat-readonly:prepare:";
 const DISCARD = "chat-readonly:discard:";
 const LIMITATION =
   "This preview's current state is unavailable. Keep it on hold; preparing or discarding it again is unavailable here.";
-const UNKNOWN =
-  "The result is unknown. The preview may still exist. Do not repeat this action.";
 const BUSY =
   "ChatGPT is busy with another request. Nothing was sent. You can send this preview again.";
 
@@ -31,30 +34,6 @@ function sendableAgain(submission: Intent): boolean {
   return (
     submission.state === "refused" &&
     submission.code === "CHATGPT_CONVERSATION_BUSY"
-  );
-}
-function settings(snapshot: WindowSnapshot) {
-  return snapshot.configuration?.status === "ready"
-    ? snapshot.configuration.settings
-    : null;
-}
-function fenced(snapshot: WindowSnapshot): boolean {
-  const value = settings(snapshot);
-  return (
-    snapshot.status !== "current" ||
-    !value ||
-    fencingIntents(snapshot).some(
-      (intent) => intent.state === "pending" || intent.state === "unknown",
-    ) ||
-    Boolean(
-      value.setup.chatgpt.outcomeUnknown ||
-      (snapshot.readConversation?.origin !== "typed" &&
-        (value.computer.pendingEdit ||
-          Object.values(value.setup).some(
-            (step) => "outcomeUnknown" in step && step.outcomeUnknown,
-          ) ||
-          value.connectors.secureMcp.runtime?.state === "outcome_unknown")),
-    )
   );
 }
 function verifiedWorkspace(snapshot: WindowSnapshot, workspaceId: string) {
@@ -129,7 +108,7 @@ function boundPreview(snapshot: WindowSnapshot) {
     : null;
 }
 function feedback(result: Intent, action: "Prepare" | "Discard"): string {
-  if (result.state === "unknown") return UNKNOWN;
+  if (result.state === "unknown") return unknownResult;
   if (result.cancelled) return "Cancelled.";
   if (result.code === "CHATGPT_PROMPT_TOO_LARGE")
     return "The file and its context exceed the 8192-byte message limit. Choose a smaller text file.";
@@ -213,7 +192,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
       if (result.state === "unknown") setUncertain(true);
     } catch {
       setUncertain(true);
-      setMessage(UNKNOWN);
+      setMessage(unknownResult);
     } finally {
       busy.current = false;
       setPending(false);
@@ -240,7 +219,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
       setMessage(feedback(result, "Discard"));
     } catch {
       setUncertain(true);
-      setMessage(UNKNOWN);
+      setMessage(unknownResult);
     } finally {
       busy.current = false;
       setPending(false);
@@ -277,7 +256,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
       const result = await facade.configure(command, intention);
       if (result.state === "unknown") {
         setUncertain(true);
-        setMessage(UNKNOWN);
+        setMessage(unknownResult);
       } else if (result.state !== "applied")
         setMessage(
           "The account could not be confirmed. Discard this preview before starting again.",
@@ -290,7 +269,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
         );
     } catch {
       setUncertain(true);
-      setMessage(UNKNOWN);
+      setMessage(unknownResult);
     } finally {
       busy.current = false;
       setPending(false);
@@ -336,124 +315,34 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
       if (result.state !== "applied" && !sendableAgain(result))
         setMessage(
           result.state === "unknown"
-            ? UNKNOWN
+            ? unknownResult
             : "Send is unavailable for the current account and model route. The file has not been resent.",
         );
     } catch {
       setUncertain(true);
-      setMessage(UNKNOWN);
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  }
-  async function conversationAction(
-    action: "observe" | "ack" | "follow",
-    prompt?: string,
-  ) {
-    const before = facade.getSnapshot();
-    const retained = before.readConversation;
-    const view = retained?.turns.at(-1)?.view;
-    if (
-      busy.current ||
-      uncertain ||
-      fenced(before) ||
-      !retained ||
-      !view ||
-      retained.buildId !== before.buildId ||
-      retained.revision !== settings(before)?.revision
-    ) {
-      if (action === "observe") return;
-      throw new Error("READ_CONVERSATION_NOT_APPLIED");
-    }
-    const base = { operationId: retained.operationId, handleId: view.handleId };
-    const command =
-      action === "observe"
-        ? {
-            ...base,
-            kind: "chatgpt.observe-readonly-conversation" as const,
-            cursor: view.cursor,
-          }
-        : action === "ack" && view.result && !view.result.acknowledged
-          ? {
-              ...base,
-              kind: "chatgpt.ack-readonly-conversation" as const,
-              resultId: view.result.resultId,
-              cursor: view.cursor,
-            }
-          : action === "follow" && view.followReady && prompt !== undefined
-            ? {
-                ...base,
-                kind: "chatgpt.follow-readonly-conversation" as const,
-                prompt,
-              }
-            : null;
-    if (!command) throw new Error("READ_CONVERSATION_NOT_APPLIED");
-    busy.current = true;
-    setPending(true);
-    try {
-      const result = await facade.configure(
-        command,
-        `chat-readonly:${action}:${view.handleId}`,
-      );
-      if (result.state === "unknown") setUncertain(true);
-      if (result.state !== "applied") {
-        setMessage(
-          result.state === "unknown"
-            ? UNKNOWN
-            : "The conversation action was refused. Its retained result remains available.",
-        );
-        throw new Error("READ_CONVERSATION_NOT_APPLIED");
-      }
-    } catch (error) {
-      if (!(
-        error instanceof Error &&
-        error.message === "READ_CONVERSATION_NOT_APPLIED"
-      )) {
-        setUncertain(true);
-        setMessage(UNKNOWN);
-      }
-      throw error;
+      setMessage(unknownResult);
     } finally {
       busy.current = false;
       setPending(false);
     }
   }
   const conversation = snapshot.readConversation;
-  const latest = conversation?.turns.at(-1);
-  if (conversation && latest)
+  if (conversation && conversation.turns.length)
     return (
-      <section
-        className="settings-group"
-        aria-label={
-          conversation.origin === "typed"
-            ? "Active Chat conversation"
-            : "Read-only Chat conversation"
-        }
-      >
-        <ReadConversation
-          title={
-            conversation.origin === "typed"
-              ? "Chat conversation"
-              : "Read conversation"
-          }
-          drafts={facade.conversationDraft}
-          view={latest.view}
-          text={latest.text}
-          history={conversation.turns.slice(0, -1)}
-          busy={pending}
-          blocked={
-            uncertain ||
-            fenced(snapshot) ||
-            conversation.buildId !== snapshot.buildId ||
-            conversation.revision !== settings(snapshot)?.revision
-          }
-          onObserve={() => conversationAction("observe")}
-          onAcknowledge={() => conversationAction("ack")}
-          onFollow={(prompt) => conversationAction("follow", prompt)}
-        />
-        {message && <p role="status">{message}</p>}
-      </section>
+      <ActiveConversation
+        conversation={conversation}
+        snapshot={snapshot}
+        facade={facade}
+        held={{
+          busy,
+          pending,
+          uncertain,
+          message,
+          setPending,
+          setUncertain,
+          setMessage,
+        }}
+      />
     );
   if (snapshot.directChatPreview) return null;
   return (
@@ -608,7 +497,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
           is unavailable.
         </p>
       )}
-      {outcomeUnknown && <p role="status">{UNKNOWN}</p>}
+      {outcomeUnknown && <p role="status">{unknownResult}</p>}
       {blocked && <p role="alert">{LIMITATION}</p>}
       {!outcomeUnknown && message && <p role="status">{message}</p>}
       {retained && (

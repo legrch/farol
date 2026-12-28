@@ -8,7 +8,7 @@ import type {
   ConnectionStatusView,
 } from "../../../apps/desktop/renderer/status";
 import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
-import type { ConversationDraftStore } from "./conversation-draft";
+import type { ConversationDraftStore } from "../../../apps/desktop/renderer/chat/conversation/draft";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";
 import type { CredentialRecovery } from "../../pkg/product-settings/uncertainty";
 import type {
@@ -292,7 +292,8 @@ export type WindowSnapshot = Readonly<{
   /** Edits whose result delivery this window has seen recorded. */
   deliveredEdits?: readonly string[];
   readConversation:
-    import("./read-conversation-state").ReadConversationState | null;
+    | import("../../../apps/desktop/renderer/chat/conversation/state").ReadConversationState
+    | null;
   directChatPreview: Readonly<{
     intention: string;
     buildId: string;
