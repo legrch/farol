@@ -5,7 +5,7 @@ import type { ConnectionBridge } from "../bridge/connection";
 import type { TaskMutationGate } from "../task/gate";
 import type { DesktopAuthority } from "../host/authority";
 import { BridgeError } from "../bridge/errors";
-import { RESTART_REQUIRED } from "../bridge/update";
+import { RESTART_REQUIRED } from "./driver/lifetime";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../operations/recorder";
 import { createQuitUpdatePreparation } from "../quit/preparation";

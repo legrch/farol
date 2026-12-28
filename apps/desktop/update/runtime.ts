@@ -1,7 +1,7 @@
 import { recordedUpdaterPorts } from "../operations/updater";
 import type { Client } from "../bridge/client";
 import { BridgeError } from "../bridge/errors";
-import { UpdateDriver } from "../bridge/update";
+import { UpdateDriver } from "./driver/driver";
 import { UpdateDelivery } from "./delivery";
 import type { ReleaseDeliveryImage } from "../bridge/wire.ts";
 import type { OperationsRecorder } from "../operations/recorder";
