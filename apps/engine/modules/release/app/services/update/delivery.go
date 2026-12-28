@@ -36,7 +36,7 @@ func (s *Service) Next(ctx context.Context, _ NextCommand) (*NextResult, error) 
 			return nil, err
 		}
 		if found {
-			if s.unkept(ctx, effect) {
+			if !s.offer(effect) {
 				continue
 			}
 			s.arm(effect)
@@ -48,6 +48,21 @@ func (s *Service) Next(ctx context.Context, _ NextCommand) (*NextResult, error) 
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// Next is that of the opened updater. The desktop asks beside its open, so it
+// waits for the open until ctx ends. One that is there is seen even when ctx has
+// ended as well.
+func (l *Lifetime) Next(ctx context.Context, command NextCommand) (*NextResult, error) {
+	select {
+	case <-l.opened:
+	case <-ctx.Done():
+	}
+	service, err := l.Opened()
+	if err != nil {
+		return nil, err
+	}
+	return service.Next(ctx, command)
 }
 
 // take hands out the oldest effect that still may leave. The hand-out is an input
@@ -84,21 +99,44 @@ func (s *Service) take(ctx context.Context) (rules.Effect, bool, error) {
 	return rules.Effect{}, false, nil
 }
 
-// unkept answers an installation whose helper the launcher could not keep now.
-// The desktop would let its pages and the connector go before it asks for the
-// helper, so the look comes before it hears of the installation at all.
-func (s *Service) unkept(ctx context.Context, effect rules.Effect) bool {
-	if effect.Kind != rules.Apply && effect.Kind != rules.ApplyQuitting || s.keeper != nil && s.keeper.Available() {
+// offer lets the consumer have a taken effect, which it can answer from here on, or
+// reports that it does not get it. An installation whose helper the launcher could
+// not keep now is blocked instead: the desktop would let its pages and the connector
+// go before it asks for the helper, so it does not hear of the installation at all.
+func (s *Service) offer(effect rules.Effect) bool {
+	if effect.ID == 0 {
+		return true
+	}
+	kept, now := s.kept(effect.Kind), rules.Clock{}
+	if !kept {
+		now = s.read()
+	}
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	held, outstanding := s.issued[effect.ID]
+	if !outstanding {
+		// The channel was lost meanwhile, which the next look finds.
 		return false
 	}
-	// Refused only once the channel is lost, which the next look finds.
-	_, _ = s.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: rules.Handoff{Status: rules.Blocked, Code: helperUnkept}})
+	if !kept {
+		s.reduce(now, rules.Reply{Effect: effect.ID, Answer: rules.Handoff{Status: rules.Blocked, Code: helperUnkept}})
+		return false
+	}
+	held.offered = true
+	s.issued[effect.ID] = held
 	return true
 }
 
-// AnswerCommand answers one effect the consumer took.
+// kept reports whether an effect of this kind has the helper it needs, if any.
+func (s *Service) kept(kind rules.EffectKind) bool {
+	return kind != rules.Apply && kind != rules.ApplyQuitting || s.keeper != nil && s.keeper.Available()
+}
+
+// AnswerCommand answers one effect the consumer took. Kind is what the consumer
+// took it for, and Answer is nil when what it said is no answer of that kind.
 type AnswerCommand struct {
 	Effect uint64
+	Kind   rules.EffectKind
 	Answer rules.Answer
 }
 
@@ -112,10 +150,12 @@ func (s *Service) Answer(_ context.Context, command AnswerCommand) (*AnswerResul
 	now := s.read()
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	if !s.issued[command.Effect].taken {
+	held := s.issued[command.Effect]
+	if !held.offered {
 		return &AnswerResult{Rejection: rules.NotOutstanding}, nil
 	}
-	if _, expired := command.Answer.(rules.Expired); expired {
+	// The effect stays outstanding and can still be answered.
+	if _, expired := command.Answer.(rules.Expired); expired || command.Answer == nil || held.kind != command.Kind {
 		return &AnswerResult{Rejection: rules.Mismatched}, nil
 	}
 	return &AnswerResult{Rejection: s.reduce(now, rules.Reply{Effect: command.Effect, Answer: command.Answer})}, nil
@@ -132,7 +172,7 @@ func (s *Service) Progress(_ context.Context, command ProgressCommand) (*Progres
 	now := s.read()
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	if !s.issued[command.Effect].taken {
+	if !s.issued[command.Effect].offered {
 		return &ProgressResult{Rejection: rules.NotOutstanding}, nil
 	}
 	return &ProgressResult{Rejection: s.reduce(now, rules.Report{Effect: command.Effect, Progress: command.Progress})}, nil

@@ -37,3 +37,33 @@ func (s *Service) Status(context.Context, StatusQuery) (*StatusResult, error) {
 		Pending: pending, Lost: s.lost,
 	}, nil
 }
+
+// Standing is where the updater of an engine stands: one observation, whether its
+// initialize still runs, and the ports it was opened with.
+type Standing struct {
+	StatusResult
+	Initializing bool
+	Ports        rules.Ports
+}
+
+// Status observes the opened updater.
+func (l *Lifetime) Status(ctx context.Context, query StatusQuery) (*Standing, error) {
+	service, err := l.Opened()
+	if err != nil {
+		return nil, err
+	}
+	// Read before the observation, so one that says initialize ended also shows
+	// what it left.
+	initializing := true
+	select {
+	case <-l.initialized:
+		initializing = false
+	default:
+	}
+	observed, err := service.Status(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	// The ports never change once the updater is there.
+	return &Standing{StatusResult: *observed, Initializing: initializing, Ports: l.ports}, nil
+}

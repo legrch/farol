@@ -44,10 +44,11 @@ type Service struct {
 }
 
 // issued is what the service remembers of an outstanding effect. taken is set
-// under the same lock that removes it from the outbox.
+// under the same lock that removes it from the outbox, and offered once the consumer
+// is to have it: only then does an answer count.
 type issued struct {
-	kind  rules.EffectKind
-	taken bool
+	kind           rules.EffectKind
+	taken, offered bool
 }
 
 // New returns a lifetime that is not initialized. The gate belongs to this

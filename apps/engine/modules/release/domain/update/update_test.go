@@ -997,7 +997,7 @@ type serviceMachine struct {
 	timers  *scriptTimers
 	// bounds are the timers armed for taken effects.
 	bounds            map[uint64]scriptTimer
-	handed            map[uint64]bool
+	handed            map[uint64]EffectKind
 	started, finished int
 	completions       chan Completion
 }
@@ -1013,7 +1013,7 @@ func newServiceMachine(t *testing.T, ports Ports) machine {
 		t: t, clock: clock, timers: timers,
 		service:     service.New(ports, clock, timers, &sync.Mutex{}, kept{}),
 		bounds:      map[uint64]scriptTimer{},
-		handed:      map[uint64]bool{},
+		handed:      map[uint64]EffectKind{},
 		completions: make(chan Completion, 64),
 	}
 }
@@ -1090,7 +1090,7 @@ func (m *serviceMachine) answer(reply Reply) Rejection {
 		}
 		return Applied
 	}
-	result, err := m.service.Answer(context.Background(), service.AnswerCommand{Effect: reply.Effect, Answer: reply.Answer})
+	result, err := m.service.Answer(context.Background(), service.AnswerCommand{Effect: reply.Effect, Kind: m.handed[reply.Effect], Answer: reply.Answer})
 	if err != nil {
 		m.t.Fatal(err)
 	}
@@ -1109,10 +1109,10 @@ func (m *serviceMachine) take() []Effect {
 			m.t.Fatal(err)
 		}
 		if id := next.Effect.ID; id != 0 {
-			if m.handed[id] {
+			if m.handed[id] != "" {
 				m.t.Fatalf("effect %d handed out twice", id)
 			}
-			m.handed[id] = true
+			m.handed[id] = next.Effect.Kind
 		}
 		if m.timers.count() > made {
 			m.bounds[next.Effect.ID] = m.timers.made[made]

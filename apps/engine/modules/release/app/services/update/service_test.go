@@ -135,16 +135,26 @@ type fixture struct {
 	clock   *clock
 	timers  *timers
 	keeper  *keeper
-	handed  map[uint64]bool
+	// handed holds the kinds of the effects taken.
+	handed map[uint64]rules.EffectKind
 }
 
-// keeper is the launcher: gone once it cannot keep a helper.
-type keeper struct{ gone bool }
+// keeper is the launcher: gone once it cannot keep a helper. asked runs inside
+// Available.
+type keeper struct {
+	gone  bool
+	asked func()
+}
 
-func (k *keeper) Available() bool { return !k.gone }
+func (k *keeper) Available() bool {
+	if k.asked != nil {
+		k.asked()
+	}
+	return !k.gone
+}
 
 func setup(t *testing.T, ports rules.Ports) *fixture {
-	f := &fixture{t: t, gate: &lock{}, clock: &clock{now: 1_000}, timers: &timers{}, keeper: &keeper{}, handed: map[uint64]bool{}}
+	f := &fixture{t: t, gate: &lock{}, clock: &clock{now: 1_000}, timers: &timers{}, keeper: &keeper{}, handed: map[uint64]rules.EffectKind{}}
 	f.service = New(ports, f.clock, f.timers, f.gate, f.keeper)
 	return f
 }
@@ -229,10 +239,10 @@ func (f *fixture) poll() (rules.Effect, error) {
 		return rules.Effect{}, err
 	}
 	if id := next.Effect.ID; id != 0 {
-		if f.handed[id] {
+		if f.handed[id] != "" {
 			f.t.Fatalf("effect %d handed out twice", id)
 		}
-		f.handed[id] = true
+		f.handed[id] = next.Effect.Kind
 	}
 	return next.Effect, nil
 }
@@ -255,7 +265,7 @@ func (f *fixture) nothing() {
 
 func (f *fixture) answer(effect uint64, answer rules.Answer) rules.Rejection {
 	f.t.Helper()
-	result, err := f.service.Answer(context.Background(), AnswerCommand{Effect: effect, Answer: answer})
+	result, err := f.service.Answer(context.Background(), AnswerCommand{Effect: effect, Kind: f.handed[effect], Answer: answer})
 	if err != nil {
 		f.t.Fatal(err)
 	}

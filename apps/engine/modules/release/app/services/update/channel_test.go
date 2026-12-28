@@ -498,3 +498,25 @@ func TestLosingTheChannelSettlesEveryLaneAtOnce(t *testing.T) {
 	f.idle()
 	f.unconfirmed()
 }
+
+func TestALostLifetimeAdmitsNoFurtherOpen(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		alive(t, func(t *testing.T, s *stand) {
+			if before {
+				s.opened(rules.Ports{})
+			}
+			for range 2 {
+				if _, err := s.Lose(t.Context(), LoseCommand{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if refused := <-s.open(t.Context(), rules.Ports{}); !errors.Is(refused.err, ErrUnavailable) {
+				t.Error(before, refused)
+			}
+			at, err := s.Status(t.Context(), StatusQuery{})
+			if before && (err != nil || !at.Lost) || !before && !errors.Is(err, ErrNotOpen) {
+				t.Error(before, at, err)
+			}
+		})
+	}
+}

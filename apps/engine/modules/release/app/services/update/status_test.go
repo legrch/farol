@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
@@ -40,4 +41,19 @@ func TestStatusHoldsAChoiceNoPortReads(t *testing.T) {
 		got.View.Automatic.Status != "" || got.Automatic != (rules.Preference{Status: rules.Confirmed}) {
 		t.Fatalf("%+v", got)
 	}
+}
+
+func TestTheStandingOfALifetimeCarriesItsPorts(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		ports := rules.Ports{WriteOnQuit: true}
+		s.open(t.Context(), ports)
+		if at, err := s.Status(t.Context(), StatusQuery{}); err != nil || !at.Initializing || at.Pending != 1 || at.Ports != ports {
+			t.Fatal(at, err)
+		}
+		s.answer(s.take(rules.RecoverRetained), rules.Restored{})
+		synctest.Wait()
+		if at, err := s.Status(gaveUp(t.Context()), StatusQuery{}); err != nil || at.Initializing || at.Pending != 0 || at.Ports != ports {
+			t.Fatal(at, err)
+		}
+	})
 }

@@ -24,7 +24,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
-	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
+	updatesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -224,6 +224,6 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	owned.mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 	releases := new(releaseArea)
-	keptOnce(t, "updates", func() (*updatedesktop.Adapter, error) { return releases.updates(), nil })
+	keptOnce(t, "updates", func() (*updatesvc.Lifetime, error) { return releases.updates(), nil })
 	keptOnce(t, "delivery", func() (*deliverysvc.Service, error) { return releases.delivery(), nil })
 }

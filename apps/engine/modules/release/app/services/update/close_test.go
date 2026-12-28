@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
@@ -165,4 +166,62 @@ func TestCallersThatGaveUpOnACloseLeaveNothingBehind(t *testing.T) {
 		p.succeeds()
 	}
 	f.call(f.close).succeeds()
+}
+
+func TestShutdownBeforeAnOpenIsCleanAndFinal(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		if _, err := s.Shutdown(t.Context(), ShutdownCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		if refused := <-s.open(t.Context(), rules.Ports{}); !errors.Is(refused.err, ErrUnavailable) {
+			t.Error(refused)
+		}
+	})
+}
+
+// A desktop that is gone is not waited for: the initialize it did not serve ends
+// with the channel.
+func TestShutdownDuringAnOpenEndsIt(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		open := s.open(t.Context(), rules.Ports{})
+		began := time.Now()
+		if _, err := s.Shutdown(t.Context(), ShutdownCommand{}); err != nil || time.Since(began) != 0 {
+			t.Fatal(err, time.Since(began))
+		}
+		synctest.Wait()
+		if len(open) != 1 {
+			t.Error("open still waits")
+		}
+	})
+}
+
+// A write that was handed out may still land, so no shutdown calls that clean.
+func TestShutdownWithAWriteOutIsUnconfirmed(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		service := s.opened(rules.Ports{WriteOnQuit: true})
+		go func() { _, _ = service.SetOnQuit(context.Background(), SetOnQuitCommand{Enabled: true}) }()
+		s.take(rules.WriteQuitPreference)
+		for range 2 {
+			if _, err := s.Shutdown(t.Context(), ShutdownCommand{}); err != ErrUnconfirmed {
+				t.Error("reported", err)
+			}
+		}
+	})
+}
+
+// A close that never drains ends the shutdown at its bound.
+func TestShutdownDoesNotWaitForever(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		service := s.opened(rules.Ports{})
+		watching := make(chan struct{})
+		service.gate.Lock()
+		service.watching = watching
+		service.gate.Unlock()
+		began := time.Now()
+		_, err := s.Shutdown(t.Context(), ShutdownCommand{})
+		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || time.Since(began) != closeBound {
+			t.Error(err, time.Since(began))
+		}
+		close(watching)
+	})
 }

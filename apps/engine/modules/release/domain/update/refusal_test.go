@@ -2,8 +2,10 @@ package update
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -117,6 +119,95 @@ func TestScenarioTableCodes(t *testing.T) {
 	for _, code := range unresolvedStages {
 		if !slices.Contains(loaded.Codes.Unresolved, code) {
 			t.Errorf("stage code missing from the table: %s", code)
+		}
+	}
+}
+
+// given collects the codes that the ports of the scenario table give: in a
+// refusal, a status and a notice. A $name stands for its value.
+func given(values map[string]any, node any, codes map[string]bool) {
+	switch node := node.(type) {
+	case string:
+		if name, named := strings.CutPrefix(node, "$"); named {
+			given(values, values[name], codes)
+		}
+	case []any:
+		for _, entry := range node {
+			given(values, entry, codes)
+		}
+	case map[string]any:
+		for key, entry := range node {
+			if code, ok := entry.(string); ok && (key == "code" || key == "blockedBy") && code != "" {
+				codes[code] = true
+				continue
+			}
+			given(values, entry, codes)
+		}
+	}
+}
+
+// The closed list is the shared fixture's, which the desktop's own test holds
+// against the port files, and it admits every code the scenario ports give. The
+// table's two malformed codes are there to be refused.
+func TestTheClosedCodesAreTheSharedList(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../../tests/fixtures/release-update-codes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Schema, Note              string
+		Ports, Desktop, Go, Table []string
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	listed := slices.Concat(shared.Ports, shared.Desktop, shared.Go, shared.Table)
+	slices.Sort(listed)
+	got := slices.Sorted(slices.Values(codes))
+	if !slices.Equal(got, listed) || len(slices.Compact(listed)) != len(got) {
+		t.Errorf("closed codes\n got %v\nwant %v", got, listed)
+	}
+	if slices.ContainsFunc(codes, Recheckable) {
+		t.Error("a recheckable code has two owners")
+	}
+
+	raw, err = os.ReadFile("../../../../../../tests/fixtures/release-updater-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct{ Steps []map[string]any }
+	var loaded struct {
+		Values map[string]any
+		Givens map[string]row
+		Cases  []row
+		Codes  map[string][]string
+	}
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, row := range slices.AppendSeq(loaded.Cases, maps.Values(loaded.Givens)) {
+		for _, step := range row.Steps {
+			given(loaded.Values, step["reply"], found)
+			given(loaded.Values, step["with"], found)
+		}
+	}
+	for code := range found {
+		if malformed := code == "not a code" || code == "bad-code"; Refusable(code) == malformed {
+			t.Errorf("%q refusable %v", code, Refusable(code))
+		}
+	}
+	for _, code := range shared.Table {
+		if !found[code] {
+			t.Errorf("%s is in no port of the table", code)
+		}
+	}
+	if len(loaded.Codes) != 4 {
+		t.Fatal(loaded.Codes)
+	}
+	for class, listed := range loaded.Codes {
+		if slices.ContainsFunc(listed, func(code string) bool { return !Refusable(code) }) {
+			t.Errorf("a %s code is not refusable: %v", class, listed)
 		}
 	}
 }
