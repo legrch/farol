@@ -21,9 +21,9 @@ type Records interface {
 // value is a composition without one.
 type Writer struct {
 	Records Records
-	// Repository also serves whichever of this service's journal ports it
-	// implements.
-	Repository repo.MutationRepository
+	// Repository is the journal of the root's commands. Without it they refuse,
+	// and the records still answer for the attempts they hold.
+	Repository repo.ProcessJournal
 }
 
 // WriterOf is a mutation owner as the composing root reads it. The zero records
@@ -31,7 +31,7 @@ type Writer struct {
 func WriterOf[R interface {
 	comparable
 	Records
-}](records R, repository repo.MutationRepository) Writer {
+}](records R, repository repo.ProcessJournal) Writer {
 	var none R
 	if records == none {
 		return Writer{}
@@ -88,8 +88,9 @@ func (r Root) writer() Writer {
 }
 
 // Connector is the connector process operations over the root's current state.
-// Without a ledger the operations refuse, and a drain has nothing to do. A
-// ledger of another root still answers for the attempts it holds.
+// Without a ledger or a journal the operations refuse, and without a ledger a
+// drain has nothing to do. A ledger of another root, or one without a journal,
+// still answers for the attempts it holds.
 func (r Root) Connector() *Connector {
 	connector, _ := r.read()
 	return connector
@@ -107,15 +108,10 @@ func (r Root) dependencies(w Writer, view repo.Ledger[*Attempt]) ConnectorDepend
 	if view == nil {
 		return ConnectorDependencies{Valid: r.Valid}
 	}
-	reservations, _ := w.Repository.(Reservations)
-	results, _ := w.Repository.(StoredResults)
-	publisher, _ := w.Repository.(Publisher)
-	outputs, _ := w.Repository.(StoredOutput)
 	id := r.Identity()
-	return ConnectorDependencies{Ledger: view, Claim: r.Claim,
+	return ConnectorDependencies{Ledger: view, Journal: w.Repository, Claim: r.Claim,
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
-		Reservations: reservations, Results: results, Outputs: outputs, Publisher: publisher, Observe: r.Observe,
-		Clock: r.Clock(), Timers: r.Timers, Gate: r.Gate,
+		Observe: r.Observe, Clock: r.Clock(), Timers: r.Timers, Gate: r.Gate,
 		Lifetime: r.Lifetime, Filter: r.Filter, Codec: r.Codec, Slots: r.Slots, Valid: r.Valid, Retirement: r.Retirement}
 }
 

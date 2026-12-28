@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -30,4 +31,24 @@ var ErrOperationRecorded = errors.New("process operation already recorded")
 // not add a journal.
 type ProcessReservation interface {
 	Reserve(context.Context, process.Intent) (*ProcessReceipt, error)
+}
+
+// ProcessJournal is the mutation journal as the connector's processes use it.
+// There is no separate process journal, positive admission cache or handle
+// registry.
+type ProcessJournal interface {
+	// ConnectorProcessReservation is this journal's reservation for one
+	// original scope.
+	ConnectorProcessReservation(process.ConnectorScope) (ProcessReservation, error)
+	// PublishProcessTerminal durably publishes one original terminal result and
+	// returns its lowercase hex digest.
+	PublishProcessTerminal(context.Context, process.Completion) (string, error)
+	// LoadProcessTerminal loads the original terminal result a process
+	// published, for a cold read. Nil means that none is stored.
+	LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error)
+	// LoadProcessOutput reads back chosen chunks of the result published with
+	// the given digest, one slice each, for a process whose facts and chunk
+	// digests are still held. Those prove the bytes, so a journal whose writer
+	// is fenced still answers.
+	LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error)
 }

@@ -104,7 +104,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 // them back is an unknown outcome, never other or empty output.
 func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation string, p *Attempt, kept released, facts TerminalResult,
 	workspace ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
-	if c.d.Outputs == nil || workspace == nil {
+	if workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	current := &guard{ReadLease: lease, c: c, operation: operation, original: p}
@@ -123,7 +123,7 @@ func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation stri
 	stdout := windowChunks("stdout", kept.stdout, published.StdoutBytes, request.StdoutOffset)
 	stderr := windowChunks("stderr", kept.stderr, published.StderrBytes, request.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
-	loaded, err := c.d.Outputs.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
+	loaded, err := c.d.Journal.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
 		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, kept.publication, chosen)
 	if currentErr := current.check(ctx); currentErr != nil {
 		return nil, currentErr

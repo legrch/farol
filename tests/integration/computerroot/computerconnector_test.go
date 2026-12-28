@@ -1402,13 +1402,14 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	}
 	// Each queued request then reaches its owner against the finished slot and
 	// answers differently from the in-window refusal. The three mutations take
-	// effect and the verification query is answered. The fixture has no process
-	// repository or producer, so process requests stop at their own refusal
-	// after passing the slot check; they cannot succeed here and reach no shell.
+	// effect and the verification query is answered. The approval has no shell
+	// and the journal holds no process, so process requests stop at their own
+	// refusal after passing the slot check; they cannot succeed here and reach no
+	// shell. The refused start keeps its record.
 	afterOpen := map[string]string{
 		"computer.workspace.write": "outcome ok ", "computer.workspace.edit": "outcome ok ", "computer.workspace.remove": "outcome ok ",
 		"computer.workspace.mutation.read": "outcome refused COMPUTER_MUTATION_OPERATION_NOT_FOUND", "computer.connector.verification": "outcome ok ",
-		"computer.process.start": "outcome refused PROCESS_UNAVAILABLE", "computer.process.read": "outcome refused PROCESS_HANDLE_MISMATCH",
+		"computer.process.start": "outcome refused AUTHORITY_CAPABILITY_DENIED", "computer.process.read": "outcome refused PROCESS_RESULT_UNAVAILABLE",
 		"computer.process.cancel": "outcome refused PROCESS_UNAVAILABLE",
 	}
 	for name, got := range synchronous {
@@ -1429,7 +1430,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	s.mutations().fixture().Gate().Lock()
 	operations := len(s.mutations().fixture().Records())
 	s.mutations().fixture().Gate().Unlock()
-	if operations != 3 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
+	if operations != 4 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}
 }

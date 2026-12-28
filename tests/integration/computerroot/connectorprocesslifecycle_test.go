@@ -317,7 +317,8 @@ func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.
 	done := processCollectionDone(s, "wire-process")
 	close(n.completed)
 	awaitProcessCollectionDone(t, done)
-	if record, _ := ledgerRecord(s.mutations(), "wire-process"); publisher.publishes != 1 || !record.Settled || processsvc.Inspect(record.Process).Publication == "" {
+	kept := awaitProcessReleased(t, s, "wire-process")
+	if record, _ := ledgerRecord(s.mutations(), "wire-process"); publisher.publishes != 1 || !record.Settled || kept.Publication == "" {
 		t.Fatal("collector did not retain the original result after reopen")
 	}
 	current := connectorEndpointOf(t, s).current(t).Execution
@@ -366,8 +367,8 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 				want.Code = "PROCESS_UNAVAILABLE"
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
-			record, _ := ledgerRecord(s.mutations(), "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || processsvc.Inspect(record.Process).Cancelling || processsvc.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			record, snapshot := processSnapshot(s, "wire-process")
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || snapshot.Cancelling || snapshot.CancelUnknown || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})
