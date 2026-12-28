@@ -266,6 +266,23 @@ func (s Served) Gone(left func()) Served {
 	}
 }
 
+// Lane lets the desktop number the calls of the method on their own, under name: a
+// read that waits long then holds back no place of the others. The request that
+// takes a place is the one of the call. The contract names it as the wire does;
+// serving a method whose contract does not panics.
+func (s Served) Lane(name string) Served {
+	return func(method rpc.Method) envelope.Method {
+		asked := method.Descriptor().Input()
+		body := string(asked.Name())
+		if !takes(asked, body) {
+			panic("invocation: " + string(asked.FullName()) + " is not named as a request of the wire")
+		}
+		served := s(method)
+		served.Lane = envelope.Lane{Name: name, Body: body}
+		return served
+	}
+}
+
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
