@@ -36,7 +36,7 @@ func open(t *testing.T) *Service {
 
 func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 	s := New(Dependencies{})
-	careful := FactsResult{Closed: true, Agent: true, Configuring: true, Editing: true, Task: true}
+	careful := FactsResult{Closed: true, Configuring: true, Editing: true, Task: true}
 	if got := facts(t, s); !reflect.DeepEqual(got, careful) {
 		t.Fatalf("%+v", got)
 	}
@@ -58,18 +58,18 @@ func TestOnlyANewerPushChangesAnything(t *testing.T) {
 		t.Fatal("first push")
 	}
 	for _, counter := range []uint64{5, 4, 0} {
-		if push(t, s, counter, Snapshot{Quit: true, Agent: true, Configuring: true}) {
+		if push(t, s, counter, Snapshot{Quit: true, Configuring: true}) {
 			t.Fatal("taken", counter)
 		}
 	}
 	got := facts(t, s)
-	if got.Closed || got.Agent || got.Configuring || !got.Fresh {
+	if got.Closed || got.Configuring || !got.Fresh {
 		t.Fatalf("%+v", got)
 	}
-	if !push(t, s, 6, Snapshot{Agent: true, Configuring: true}) {
+	if !push(t, s, 6, Snapshot{Configuring: true}) {
 		t.Fatal("newer")
 	}
-	if got := facts(t, s); !got.Agent || !got.Configuring || got.Fresh {
+	if got := facts(t, s); !got.Configuring || got.Fresh {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -88,18 +88,6 @@ func TestOnlyACalledOffUpdateOpensAgain(t *testing.T) {
 	push(t, s, 5, Snapshot{})
 	if !facts(t, s).Closed {
 		t.Fatal("Quit never opens")
-	}
-}
-
-func TestAPushedAgentEndsWithAPush(t *testing.T) {
-	s := open(t)
-	push(t, s, 2, Snapshot{Agent: true})
-	if !facts(t, s).Agent {
-		t.Fatal("not recorded")
-	}
-	push(t, s, 3, Snapshot{})
-	if facts(t, s).Agent {
-		t.Fatal("not ended")
 	}
 }
 

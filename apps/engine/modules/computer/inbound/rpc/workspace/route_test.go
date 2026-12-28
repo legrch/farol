@@ -92,19 +92,6 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	}
 }
 
-// The check beside the read asks this route, and there is none without one.
-func TestReadAuthorizationAsksItsRoute(t *testing.T) {
-	if method := (Route{}).ReadAuthorization(Typed{}); method.Handle != nil {
-		t.Fatal("an authorization nobody gave")
-	}
-	method := (Route{}).ReadAuthorization(Typed{ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) envelope.Method {
-		return asking(resolve, wire.Context{})
-	}})
-	if out, err := method.Handle(context.Background(), envelope.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-		t.Fatal(out, err)
-	}
-}
-
 // A read in this process passes the selection and the admission of the method.
 func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 	unknown := false
@@ -132,15 +119,18 @@ func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 
 // A slot serves its route's methods, and gives the log the check beside them.
 func TestSlotServesItsRoute(t *testing.T) {
-	methods, authorize := Slot(Typed{Read: asking[workspacect.ReadRequest], ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) envelope.Method {
-		return asking(resolve, wire.Context{})
-	}})(&execution.Route{}, wire.Context{})
+	asked := errors.New("this route was asked")
+	reached := 0
+	route := &execution.Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { reached++; return asked }}
+	methods, authorize := Slot(Typed{Read: asking[workspacect.ReadRequest]})(route, wire.Context{})
 	if len(methods) != 1 || !methods["computer.workspace.read"].Shared {
 		t.Fatal("socket methods", methods)
 	}
-	for _, method := range []envelope.Method{methods["computer.workspace.read"], authorize} {
-		if out, err := method.Handle(context.Background(), envelope.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-			t.Fatal("the call did not ask the route", out, err)
-		}
+	if out, err := methods["computer.workspace.read"].Handle(context.Background(), envelope.Request{}); out != nil || err != asked {
+		t.Fatal("the call did not ask the route", out, err)
+	}
+	_, _, _, body := readContractFixture(t)
+	if binding := authorize(context.Background(), asRead(body)); binding != "" || reached != 2 {
+		t.Fatal("the check did not ask the route", binding, reached)
 	}
 }

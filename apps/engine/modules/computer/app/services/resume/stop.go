@@ -59,8 +59,8 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 }
 
 // held says that the start was refused only for what holds the connector or the
-// authority at this moment, a check, a change or an Agent: nothing was sent, and
-// no connector runs or starts.
+// authority at this moment, a check or a change: nothing was sent, and no
+// connector runs or starts.
 func (s *Service) held(answer capability.ResumeAnswer) bool {
 	state := s.deps.Connector.State()
 	return answer.Status == capability.RecordRefused &&

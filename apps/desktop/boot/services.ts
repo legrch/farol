@@ -68,7 +68,6 @@ export function composeServices(
       chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
       directChatStart: () => cells.chat.directStart.get() !== null,
       workspaceEdit: () => cells.work.edit.get() !== null,
-      codexAgent: () => done.codexAgentOperationActive(),
       connectorStart: () => cells.connector.startInFlight.get() !== null,
       engineRestart: () => cells.run.engine.get() === "restarting",
       engineDown: () => engineDown(cells.run.engine.get()),

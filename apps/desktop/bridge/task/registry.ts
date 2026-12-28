@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { agentOwesResult } from "../../ipc/task/agent.ts";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
   type ProductTask,
-  type ProductTaskAgent,
   type ProductTaskContext,
   type ProductTasksState,
 } from "../../ipc/task/task.ts";
@@ -59,7 +57,6 @@ export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
   | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
   | Readonly<{ conversation: string | null }>
-  | Readonly<{ agent: ProductTaskAgent | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 
 export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
@@ -89,32 +86,25 @@ export const taskPlans: Readonly<
   rename: [[]],
   pin: [[]],
   close: [["remove", "context", "route"]],
-  cancel: [["agent"], ["page"]],
+  cancel: [["page"]],
 };
 
 /**
- * Whether what a query was sent with, and the tasks held here, allow one of its
- * command's plans, named by its first step. Go refuses a command over each of
- * these facts, so a plan that passes one by is no answer to this query.
+ * Whether what a query was sent with allows a plan of its command at all. Go
+ * refuses a command over each of these facts, so a plan that passes one by is
+ * no answer to this query.
  */
-function allows(
-  query: TaskRegistryCommand,
-  step: string | undefined,
-  held: ProductTasksState | null,
-): boolean {
-  const task = held?.tasks.find((item) => item.taskId === query.task);
+function allows(query: TaskRegistryCommand): boolean {
   if (query.closed || query.demo || query.pending) return false;
   if (query.command === "activate") return true;
   if (!query.writable) return false;
-  const owing = agentOwesResult(task?.agent);
-  if (step === "agent") return owing;
   switch (query.command) {
     case "create":
       return Boolean(query.ready && query.page);
     case "close":
-      return !query.busy && !owing;
+      return !query.busy;
     case "cancel":
-      return !owing && Boolean(query.route);
+      return Boolean(query.route);
     default:
       return true;
   }
@@ -214,7 +204,7 @@ export class TaskRegistryBridge {
         const { steps } = data as TaskRegistrySteps;
         return taskPlans[query.command].some((plan) =>
           isDeepStrictEqual(plan, steps),
-        ) && allows(query, steps[0], this.held?.state ?? null)
+        ) && allows(query)
           ? steps
           : null;
       },
@@ -271,9 +261,6 @@ export class TaskRegistryBridge {
         if (!address.success) return refused("TASK_COMMAND_INVALID");
         body = { conversation: { url: address.data } };
       }
-    } else if ("agent" in fact) {
-      if (fact.agent) identities.push(fact.agent.workspaceId);
-      body = { agent: fact.agent ? { summary: present(fact.agent) } : {} };
     } else if ("context" in fact) {
       const context = fact.context;
       body = {

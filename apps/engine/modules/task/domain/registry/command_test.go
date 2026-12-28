@@ -42,13 +42,7 @@ func orderRow(t *testing.T, left string) (Registry, Command) {
 	}
 	registry := Registry{}
 	if task := facts["task"]; task != "none" {
-		agent := map[string]AgentSummary{
-			"running":     {Presence: Reported, Phase: AgentRunning},
-			"undelivered": {Presence: Reported, Phase: AgentCompleted, Delivery: DeliveryNone},
-			"delivered":   {Presence: Reported, Phase: AgentCompleted, Delivery: DeliveryAcknowledged},
-			"unresolved":  {Presence: Reported, Phase: AgentUnknown},
-		}[task]
-		registry.entries = []entry{{task: Task{ID: orderTask, Agent: agent}}}
+		registry.entries = []entry{{task: Task{ID: orderTask}}}
 	}
 	return registry, command
 }

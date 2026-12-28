@@ -121,8 +121,6 @@ export const ProductTaskCommandResultSchema = z.discriminatedUnion("ok", [
       "TASK_NOT_RUNNING",
       "TASK_CANCEL_FAILED",
       "TASK_CANCEL_PAGE_CHANGED",
-      "AGENT_ALREADY_RUNNING",
-      "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
     ]),
     state: ProductTasksStateSchema,
   }),

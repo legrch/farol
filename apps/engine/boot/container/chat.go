@@ -45,8 +45,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -248,10 +248,10 @@ func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpe
 // promote into, before the first read admission: promotion and subsequent Follow
 // must retain the original facade identity.
 func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Service) error {
-	if err := connectordesktop.Owned(chat != nil, intents != nil); err != nil {
+	if err := connectorrpc.Owned(chat != nil, intents != nil); err != nil {
 		return err
 	}
-	host := connectordesktop.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
+	host := connectorrpc.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
 	err := host.Serves(peerOf(held), held.Identity().OwnerID)
 	if err != nil {
 		return err

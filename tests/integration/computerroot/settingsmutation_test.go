@@ -25,8 +25,8 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
@@ -47,7 +47,7 @@ type taskSelection = publicationpeer.Selection
 type writeOwner interface {
 	Edits() *editsvc.Edits
 	Scratch() selftestsvc.Scratch
-	Writer(mutationsvc.RootID) connectordesktop.Writer
+	Writer(mutationsvc.RootID) connectorrpc.Writer
 	Joined(mutationsvc.RootID) bool
 	Delivery(delivery.Store) (*delivery.Delivery, error)
 	Retire() error

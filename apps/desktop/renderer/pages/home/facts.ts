@@ -143,7 +143,7 @@ export function readFacts(
   // line and message say that. What was last read of tasks stays.
   const down = engineDown(snapshot.engine);
   // What is under way and will end soon. A folder check, or Go giving the
-  // connection back, can wait for as long as an Agent works, so neither takes
+  // connection back, can wait for as long as a task runs, so neither takes
   // the other rows with it.
   const passing =
     updating ||

@@ -8,6 +8,7 @@ import (
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
+	delegationrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
 	proberpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/probe"
@@ -125,6 +126,25 @@ func HandoffOwner(owned *handoffapp.Desktop) invocation.Group {
 		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceStopProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(owned != nil, func() map[string]envelope.Method { return handoffrpc.OwnerMethods(opened) })}
+		},
+	}
+}
+
+// Delegation is the coding task of a selected Chat turn, over the address book of
+// the turns, where there is one. No launch serves it yet: starting and continuing
+// a task from a chat will.
+func Delegation[T any](surface *delegationrpc.Surface[T]) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { delegationrpc.New(surface).Register(server) },
+		Procedures: []string{
+			taskv1connect.DelegationServiceResolveProcedure, taskv1connect.DelegationServiceCreateProcedure,
+			taskv1connect.DelegationServiceContinueProcedure, taskv1connect.DelegationServiceResumeProcedure,
+			taskv1connect.DelegationServiceMessageProcedure, taskv1connect.DelegationServiceObserveProcedure,
+			taskv1connect.DelegationServiceStatusProcedure, taskv1connect.DelegationServiceResultProcedure,
+			taskv1connect.DelegationServiceOperationProcedure, taskv1connect.DelegationServiceObservationProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(surface.Composed(), func() map[string]envelope.Method { return delegationrpc.Methods(opened) })}
 		},
 	}
 }

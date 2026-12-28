@@ -32,7 +32,6 @@ export function composeDesktopHost(inputs: DesktopInputs) {
 function composeDesktop(base: DesktopBase): DesktopSteps {
   const authority: AuthorityStep = composeAuthority(base, {
     desktopAdmission: () => services.desktopAdmission,
-    codexAgentOperationActive: () => tasks.codexAgentOperationActive(),
     installedUpdates: () => services.installedUpdates,
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });

@@ -7,8 +7,7 @@ records or reads a folder for them, and there is no other path: without a core
 each of them answers `SETTINGS_UNAVAILABLE`.
 
 - `domain/folder` holds the refusal codes and their mapping, the lifetime of a
-  pick (5 minutes) and of an edit preview (10 minutes), the input rules and the
-  admission.
+  pick (5 minutes) and of an edit preview (10 minutes) and the input rules.
 - `app/services/folder` is the one owner from the click to the saved result:
   discard and pick, add, check, verify, the withdrawal of vanished folders, list,
   search, the preview, approval and cancel of one edit, its observation and
@@ -25,13 +24,13 @@ each of them answers `SETTINGS_UNAVAILABLE`.
 
 The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
 file pickers, the native consent and the display. What a command asks of the
-Agent, Quit and the connector's slot it asks of the
+Quit and the connector's slot it asks of the
 [owners in Go](authority.md#the-desktops-facts), once per call; no request says
 it. A running connector is asked of the tunnel owner, again right before a write.
 
 An add, a verification and the launch check hold the one
-[reservation](authority.md) of the authority for the call, so no Agent admission,
-connector start or other change begins meanwhile; where another holds it they are
+[reservation](authority.md) of the authority for the call, so no connector start
+or other change begins meanwhile; where another holds it they are
 refused with `AUTHORITY_CHANGE_IN_PROGRESS`. An edit is
 [entered](authority.md#the-desktops-facts) under its own operation while it runs,
 the same entry that the desktop makes for it: a quiet drain, a Quit or an update
@@ -222,7 +221,7 @@ A launch without mutation storage refuses an edit before anything is saved.
 | `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                              |
 | apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                         |
 
-`Closed` and `Agent` are what the desktop pushed to the owner of its
+`Closed` is what the desktop pushed to the owner of its
 [facts](authority.md#the-desktops-facts).
 
 The desktop has no other way to add, verify or bind a folder: the settings route

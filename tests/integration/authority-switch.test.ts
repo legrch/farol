@@ -58,7 +58,6 @@ const none = {
   chatGptReadonlyTask: no,
   directChatStart: no,
   workspaceEdit: no,
-  codexAgent: no,
   connectorStart: no,
   engineRestart: () => false,
   engineDown: () => false,
@@ -74,7 +73,7 @@ async function desktop() {
     new ProductSettingsStore({ root }),
   );
   await service.initialize();
-  const state = { agent: false, opened: true };
+  const state = { opened: true };
   let core: SettingsCore | null = null;
   let link: DesktopFactsBridge | null = null;
   async function start() {
@@ -105,7 +104,6 @@ async function desktop() {
         ? {
             quit: admission.quitInProgress,
             update: admission.installedUpdateAdmission,
-            agent: state.agent,
             configuring: admission.configurationRequests > 0,
             fresh: true,
           }
@@ -207,19 +205,6 @@ describe("a change of the authority over the real core", () => {
     });
     expect(d.name()).toBe("Study");
     await expect(d.saved()).resolves.toBe("Study");
-  });
-
-  it("is refused while an Agent works, and made after it ended", async () => {
-    const d = await desktop();
-    const before = d.name();
-    d.state.agent = true;
-    await expect(d.caller().rename("No")).resolves.toMatchObject({
-      ok: false,
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    await expect(d.saved()).resolves.toBe(before);
-    d.state.agent = false;
-    await expect(d.caller().rename("Yes")).resolves.toMatchObject({ ok: true });
   });
 
   it("is refused while an update holds the authority, and made after it", async () => {

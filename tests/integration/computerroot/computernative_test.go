@@ -23,6 +23,7 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -124,14 +125,14 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	out := invoke("computer.workspace.read", read)
 	// Authorization is a separate policy-only operation: a missing file is not
 	// opened and legacy protected names remain withheld.
-	probe := read
-	probe.RelativePath = "missing-diagnostic-fixture.md"
-	if granted := computerInvoke(t, workspacerpc.RouteOf(route).ReadAuthorization(typedCalls()), probe); granted.Status != "ok" {
-		t.Fatalf("diagnostic authorization refused: %+v", granted)
+	probe := workspacect.ReadRequest{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: 7, ParticipantID: binding.ParticipantID,
+		TurnID: binding.TurnID, Generation: 11, CallID: "read-note", WorkspaceID: "work", RelativePath: "missing-diagnostic-fixture.md"}
+	if granted := workspacerpc.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
+		t.Fatalf("diagnostic authorization refused: %q", granted)
 	}
 	probe.RelativePath = ".env"
-	if denied := computerInvoke(t, workspacerpc.RouteOf(route).ReadAuthorization(typedCalls()), probe); denied.Status != "refused" {
-		t.Fatalf("protected diagnostic was authorized: %+v", denied)
+	if denied := workspacerpc.RouteOf(route).Authorize(ctx, probe); denied != "" {
+		t.Fatalf("protected diagnostic was authorized: %q", denied)
 	}
 	var decoded map[string]any
 	if json.Unmarshal(out.Data, &decoded) != nil || decoded["text"] != contents {

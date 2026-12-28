@@ -84,7 +84,6 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	for name, under := range map[string]func(*Service){
 		"a task":    func(s *Service) { enter(t, s, "one", ChatTask) },
 		"an edit":   func(s *Service) { enter(t, s, "one", Edit) },
-		"an Agent":  func(s *Service) { push(t, s, 2, Snapshot{Agent: true}) },
 		"configure": func(s *Service) { push(t, s, 2, Snapshot{Configuring: true}) },
 		"Quit":      func(s *Service) { push(t, s, 2, Snapshot{Quit: true}) },
 		"an update": func(s *Service) { push(t, s, 2, Snapshot{Update: true}) },
@@ -97,9 +96,8 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	}
 }
 
-// An update asks as it closes the desktop or after a Quit closed it, and the
-// desktop answers for an Agent. What is entered, a configuration request and
-// facts that nobody told keep it back all the same.
+// An update asks as it closes the desktop or after a Quit closed it. What is
+// entered, a configuration request and facts that nobody told keep it back all the same.
 func TestTheQuietOfAnUpdate(t *testing.T) {
 	asks := func(s *Service) func() {
 		t.Helper()
@@ -124,7 +122,6 @@ func TestTheQuietOfAnUpdate(t *testing.T) {
 		"a Quit":             {snapshot: Snapshot{Quit: true}},
 		"a task at Quit":     {snapshot: Snapshot{Quit: true}, entered: ChatTask, waits: true},
 		"the update itself":  {snapshot: Snapshot{Update: true}},
-		"an Agent":           {snapshot: Snapshot{Agent: true}},
 	} {
 		s := open(t)
 		if row.entered != "" && enter(t, s, "one", row.entered) != Entered {

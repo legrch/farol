@@ -742,15 +742,16 @@ K1's Unicode regression supplies a malformed path while an explicitly named U+FF
 
 ## Selected Task common-wire source checkpoint
 
-The source candidate includes generated Task DTOs and `Ingress.Methods()` in
-`apps/engine/modules/task/inbound/desktop/delegation`.
-The facade captures one trusted Task Owner, current turn, provider/model binding
-and parent identity. Request bodies cannot select or renew that authority.
-Construction does not open a journal, connect to a provider or admit work.
-`NativeRuntime` does not register this facade yet; the default unavailable result
-remains until trusted selection, provider qualification and lifetime ownership are
-composed and accepted. These methods are not exposed to React or remote pages by
-this checkpoint.
+The ten methods are described in `api/proto/task/v1/delegation.proto` and served by
+`apps/engine/modules/task/inbound/rpc/delegation` over `Surface`, whose handle
+routes a request to its selected turn. That turn, the facade `Ingress`, captures one
+trusted Task Owner, current turn, provider/model binding and parent identity.
+Request bodies cannot select or renew that authority. Construction does not open a
+journal, connect to a provider or admit work. `bind.Delegation` opens the methods,
+and no launch lists it. `NativeRuntime` does not register this facade yet; the
+default unavailable result remains until trusted selection, provider qualification
+and lifetime ownership are composed and accepted. These methods are not exposed to
+React or remote pages by this checkpoint.
 
 | Method                       | Operation | Behavior                                                                                                           |
 | ---------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -758,6 +759,7 @@ this checkpoint.
 | `task.create`                | Effect    | Create within the captured owner using the envelope operation ID.                                                  |
 | `task.continue`              | Effect    | Continue the exact completed Codex dispatch supplied in the body; the existing journal CAS binds that parent.      |
 | `task.resume`                | Effect    | Resume the exact terminal Claude dispatch in the same selected provider session, with a newly admitted invocation. |
+| `task.message`               | Effect    | Steer the exact active dispatch supplied in the body, where the selected provider can take a message.              |
 | `task.observe`               | Read      | Explicitly observe the current selected provider invocation and retain its state.                                  |
 | `task.status`, `task.result` | Read      | Read one exact retained dispatch, including historical results; never poll or dispatch a provider.                 |
 | `task.operation.status`      | Read      | Inspect an exact module-owned operation receipt, including retained uncertainty.                                   |
@@ -776,8 +778,9 @@ Service, Owner and concrete Codex client against an in-memory storage boundary
 and strict RPC peer. `tests/unit/task-wire.test.ts` covers the generated
 TypeScript boundary. They qualify source composition only. Native
 process/socket/storage behavior, installed provider support, normal app
-selection and owner journeys still need separate evidence. Active steering,
-cancellation and generic execution are not advertised by this facade.
+selection and owner journeys still need separate evidence. `task.resolve` tells
+whether the selected provider can be steered. Cancellation and generic execution
+have no method here, and no launch serves any of the ten.
 
 The selected Claude Root composition defers its Computer execution lease, process
 Service, published contract, concrete peer and Host until the Task Owner has

@@ -73,7 +73,7 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 		}
 	}
 	var absent *Surface[string]
-	if absent.Methods() != nil {
+	if absent.Composed() || (&Surface[string]{}).Composed() {
 		t.Fatal("nil surface advertised methods")
 	}
 	_, err := absent.SelectCodex(ctx, "turn")
@@ -131,7 +131,10 @@ func TestSurfaceRoutesAnAddressToItsFacade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := s.Methods()
+	if !s.Composed() {
+		t.Fatal("a composed surface serves nothing")
+	}
+	methods := opened(t, s)
 	if len(methods) != 10 {
 		t.Fatal("method set changed", len(methods))
 	}

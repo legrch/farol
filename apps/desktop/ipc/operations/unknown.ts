@@ -205,7 +205,6 @@ export const unknownCodes = [
   "truncated_frame",
   "wrong_backend_identity",
   "ACTION_OUTCOME_UNKNOWN",
-  "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
   "APPSERVER_LIFECYCLE_UNKNOWN",
   "CANCEL_AFTER_SEND",
   "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",

@@ -9,8 +9,6 @@ vi.mock("electron", () => ({
   WebContentsView: class {},
 }));
 
-import { createDesktopFacts, measureFacts } from "../host/facts";
-import type { ProductTaskAgent } from "../ipc/task/task";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
 
@@ -46,7 +44,6 @@ function fixture(registry = fakeRegistry({ closed: true })) {
       engineDown: () => false,
     }),
     taskSurfaceFailures: read("taskSurfaceFailures", new Map()),
-    agentChanged: () => undefined,
     operationsStore: unused,
   } as unknown as TaskAssemblyPorts;
   return { ports, later, sent };
@@ -73,93 +70,6 @@ describe("task assembly", () => {
     );
     expect(later.filter((name) => name === "desktopAdmission")).toHaveLength(1);
     expect(sent).toHaveLength(2);
-  });
-
-  it.each<[string, (agent: ProductTaskAgent) => ProductTaskAgent | null]>([
-    [
-      "acknowledged",
-      (agent) => ({
-        ...agent,
-        phase: "completed",
-        parentDelivery: "acknowledged",
-        resultAvailable: true,
-      }),
-    ],
-    ["cancelled", (agent) => ({ ...agent, phase: "cancelled" })],
-    ["unknown", (agent) => ({ ...agent, phase: "outcome_unknown" })],
-    ["removed", () => null],
-  ])("tells Go of an Agent up to its end, which is %s", async (_, at) => {
-    const { ports } = fixture();
-    const pushed: boolean[] = [];
-    const facts = createDesktopFacts({
-      link: () => link,
-      measure: () =>
-        measureFacts({
-          core: { independentSession: false },
-          home: "/fixture/home",
-          admission: () => ({
-            quitInProgress: false,
-            installedUpdateAdmission: false,
-            configurationRequests: 0,
-          }),
-          agent: () => tasks.codexAgentOperationActive(),
-          app: () => ({
-            executable: "/fixture/app",
-            directory: "/fixture/resources",
-            image: undefined,
-            temp: "/fixture/tmp",
-            fixture: undefined,
-            runtime: null,
-          }),
-        }),
-    });
-    const link = {
-      push: async ({ agent }: { agent: boolean }) => {
-        pushed.push(agent);
-        return "applied" as const;
-      },
-      enter: vi.fn(),
-      leave: vi.fn(),
-    };
-    const tasks = assembleTasks({
-      ...ports,
-      agentChanged: () => void facts.changed(),
-    });
-    await tasks.initializeLiveTaskState();
-    await facts.changed();
-    const admitted = await tasks.taskOwner.admit();
-    if (admitted.status !== "done") throw new Error(admitted.status);
-    const { taskId, turnId } = admitted.value;
-    const ref = { taskId, turnId };
-    const running: ProductTaskAgent = {
-      phase: "running",
-      workspaceId: "workspace",
-      parentDelivery: "not_applicable",
-      workspaceEnforcement: "not_applicable",
-      resultAvailable: false,
-    };
-    await tasks.taskOwner.observe(ref, { agent: running });
-    await facts.changed();
-    expect(pushed.at(-1)).toBe(true);
-    await tasks.taskOwner.observe(ref, {
-      agent: {
-        ...running,
-        phase: "completed",
-        parentDelivery: "pending",
-        resultAvailable: true,
-      },
-    });
-    await facts.changed();
-    expect(pushed.at(-1)).toBe(true);
-    const before = pushed.length;
-    // The end is written and nobody says anything else of it.
-    const ended = await tasks.taskOwner.observe(ref, { agent: at(running) });
-    expect(ended.status).toBe("done");
-    await vi.waitFor(() => expect(pushed.at(-1)).toBe(false));
-    // Only the change was sent, and an equal snapshot is not.
-    expect(pushed).toHaveLength(before + 1);
-    await facts.changed();
-    expect(pushed).toHaveLength(before + 1);
   });
 
   it("holds no task while there is no Go core", async () => {

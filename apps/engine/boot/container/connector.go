@@ -29,7 +29,6 @@ import (
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -85,14 +84,13 @@ func TypedCalls() (workspacerpc.Typed, error) {
 		return workspacerpc.Typed{}, err
 	}
 	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
-		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
 }
 
 // connector is the one connector of this root. The late parts are read from the
 // root when called.
-func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
-	return ComputerConnector(ctx, s.held, s.root, s.typed, func() connectordesktop.Writer { return s.mutations.Writer(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes },
+func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectorrpc.Connector, error) {
+	return ComputerConnector(ctx, s.held, s.root, s.typed, func() connectorrpc.Writer { return s.mutations.Writer(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes },
 		func() *selection.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
@@ -100,13 +98,13 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // constructed here, once per backend lifetime. writer, shell, codex and handoff
 // answer with what the root has when the connector is called.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
-	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
+	writer func() connectorrpc.Writer, shell func() computercapability.ShellSelection, codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
-	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
-	if err := connectordesktop.Owned(root != nil); err != nil {
+	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectorrpc.Connector, err error) {
+	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}
-	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
+	connector, err = connectorrpc.Compose(ctx, connectorrpc.Dependencies{
 		Publications: root, Claims: held.Claim,
 		Identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		Native:   held.Native,
@@ -117,10 +115,10 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Authority: settingsAuthority(held, root),
 		Writer:    writer,
 		Shell:     shell,
-		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+		Reads: func(slot *connectorrpc.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
-		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectorrpc.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: connectorinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
 		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})

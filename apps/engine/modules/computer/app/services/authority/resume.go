@@ -43,7 +43,7 @@ func (r Resumes) Verify(ctx context.Context, verification capability.ResumeVerif
 			if r.Runtime != nil {
 				runtime = r.Runtime()
 			}
-			checked, err := deps.Folders.Verify(ctx, capability.AuthorityFacts{Agent: facts.Agent, Connecting: r.Slot.Busy(),
+			checked, err := deps.Folders.Verify(ctx, capability.AuthorityFacts{Connecting: r.Slot.Busy(),
 				Closed: facts.Closed, Editing: facts.Editing}, capability.AuthorityVerification{
 				WorkspaceID: verification.WorkspaceID, Revision: verification.Revision,
 				Confirms: verification.Confirms, Runtime: runtime,

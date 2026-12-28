@@ -26,8 +26,6 @@ func TestAHalfSurrogateLeavesAsAReplacementAndNothingAbsentIsSent(t *testing.T) 
 func TestEveryAnswerIsExact(t *testing.T) {
 	const (
 		first  = `"00000000-0000-4000-8000-`
-		agent  = `{"phase":"running","workspaceId":"w","parentDelivery":"pending","workspaceEnforcement":"verified","resultAvailable":false}`
-		shown  = `{"assignmentBindingSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","phase":"completed","workspaceId":"w","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true,"observation":"current"}`
 		source = `{"epoch":"2","phase":"blocked","source":"retained_agent","code":"CODE"}`
 	)
 	h := serveWith(t, private(t), &counted{})
@@ -42,24 +40,20 @@ func TestEveryAnswerIsExact(t *testing.T) {
 	h.exact("task.registry.steps", `{"command":"close","task":"`+id+`","writable":true}`, `{"steps":["remove","context","route"]}`)
 	h.exact("task.registry.edit", h.of(`{"taskId":"t","pinned":true}`), `{"revision":"2","task":{`+head+`"pinned":true,"lifecycle":"idle"}}`)
 	h.exact("task.registry.observe", h.of(`{"taskId":"t","activity":"running"}`), `{"revision":"3","task":{`+head+`"pinned":true,"lifecycle":"running"}}`)
-	h.exact("task.registry.observe", h.of(`{"taskId":"t","agent":{"summary":`+agent+`}}`),
-		`{"revision":"4","task":{`+head+`"pinned":true,"lifecycle":"running","agent":`+agent+`}}`)
-	h.exact("task.registry.observe", h.of(`{"taskId":"t","agent":{"summary":`+shown+`}}`),
-		`{"revision":"5","task":{`+head+`"pinned":true,"lifecycle":"running","agent":`+shown+`}}`)
 	h.exact("task.registry.observe", h.of(`{"taskId":"t","context":{"summary":`+source+`}}`),
-		`{"revision":"6","task":{`+head+`"pinned":true,"lifecycle":"running","agent":`+shown+`,"context":`+source+`}}`)
-	whole := head + `"pinned":true,"lifecycle":"running","agent":` + shown + `,"context":` + source + `,"conversationUrl":"https://chatgpt.com/c/1"}`
-	h.exact("task.registry.observe", h.of(`{"taskId":"t","conversation":{"url":"https://chatgpt.com/c/1"}}`), `{"revision":"6","task":{`+whole+`}`)
-	h.exact("task.registry.read", `{}`, `{"revision":"6","tasks":[{`+whole+`]}`)
+		`{"revision":"4","task":{`+head+`"pinned":true,"lifecycle":"running","context":`+source+`}}`)
+	whole := head + `"pinned":true,"lifecycle":"running","context":` + source + `,"conversationUrl":"https://chatgpt.com/c/1"}`
+	h.exact("task.registry.observe", h.of(`{"taskId":"t","conversation":{"url":"https://chatgpt.com/c/1"}}`), `{"revision":"4","task":{`+whole+`}`)
+	h.exact("task.registry.read", `{}`, `{"revision":"4","tasks":[{`+whole+`]}`)
 	ticket := h.send("task.registry.cancel", h.of(`{"taskId":"t"}`))
 	var issued wire.TaskRegistryTicket
-	if err := json.Unmarshal(ticket.Data, &issued); err != nil || string(ticket.Data) != `{"revision":"6","ticket":"`+issued.Ticket+`"}` {
+	if err := json.Unmarshal(ticket.Data, &issued); err != nil || string(ticket.Data) != `{"revision":"4","ticket":"`+issued.Ticket+`"}` {
 		t.Fatal(string(ticket.Data), err)
 	}
 	h.exact("task.registry.cancelled", `{"ticket":"`+issued.Ticket+`","result":"cancelled"}`,
-		`{"revision":"7","task":{`+strings.Replace(whole, `"lifecycle":"running"`, `"lifecycle":"cancelled"`, 1)+`}`)
-	h.exact("task.registry.observe", h.of(`{"taskId":"t","agent":{}}`), `{"revision":"8","task":{`+
-		head+`"pinned":true,"lifecycle":"cancelled","context":`+source+`,"conversationUrl":"https://chatgpt.com/c/1"}}`)
-	h.exact("task.registry.close", h.of(`{"taskId":"t"}`), `{"revision":"9"}`)
-	h.exact("task.registry.drain", `{}`, `{"revision":"9"}`)
+		`{"revision":"5","task":{`+strings.Replace(whole, `"lifecycle":"running"`, `"lifecycle":"cancelled"`, 1)+`}`)
+	h.exact("task.registry.observe", h.of(`{"taskId":"t","context":{}}`), `{"revision":"6","task":{`+
+		head+`"pinned":true,"lifecycle":"cancelled","conversationUrl":"https://chatgpt.com/c/1"}}`)
+	h.exact("task.registry.close", h.of(`{"taskId":"t"}`), `{"revision":"7"}`)
+	h.exact("task.registry.drain", `{}`, `{"revision":"7"}`)
 }

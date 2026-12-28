@@ -915,7 +915,7 @@ describe("Setup Folders page", () => {
     const h = await folders(reducible());
     h.reply(async () => ({
       ok: false,
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
       snapshot: h.configuration(),
     }));
     await h.click("Remove scratch");
@@ -935,12 +935,12 @@ describe("Setup Folders page", () => {
     const h = await folders(reducible());
     h.reply(async () => ({
       ok: false,
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
       snapshot: h.configuration(),
     }));
     await h.click("Remove scratch");
     const reason =
-      "Not changed: an agent task is working with your folders. Try again when it has ended.";
+      "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.";
     await vi.waitFor(() =>
       expect(h.host.textContent!.split(reason)).toHaveLength(2),
     );
@@ -980,13 +980,13 @@ describe("Setup Folders page", () => {
     await vi.waitFor(() => expect(disabled(h)).toEqual(takingOnly));
     h.reply(async () => ({
       ok: false,
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
       snapshot: h.configuration(),
     }));
     await h.click("Remove scratch");
     await vi.waitFor(() =>
       expect(h.host.textContent).toContain(
-        "Not changed: an agent task is working with your folders. Try again when it has ended.",
+        "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
       ),
     );
     expect(
@@ -998,7 +998,7 @@ describe("Setup Folders page", () => {
     // It is an alert when it happens, and a status when the owner comes back.
     const role = () =>
       [...h.host.querySelectorAll(".setup-result")]
-        .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
+        .find((e) => e.textContent?.startsWith("Not changed: another change"))
         ?.getAttribute("role");
     expect(role()).toBe("alert");
     expect(

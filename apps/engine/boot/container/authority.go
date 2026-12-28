@@ -30,9 +30,9 @@ import (
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -166,7 +166,7 @@ func (a *authorityArea) host() (tunnelsvc.Host, bool) {
 // admissions is what the folder commands ask before they change anything.
 func (a *authorityArea) admissions() foldersvc.Facts {
 	held := a.facts.Facts()
-	return foldersvc.Facts{Agent: held.Agent, Closed: held.Closed, Connecting: a.slot.Busy()}
+	return foldersvc.Facts{Closed: held.Closed, Connecting: a.slot.Busy()}
 }
 
 // folderAdmissions is what the folder commands ask around their owner. Each
@@ -235,7 +235,7 @@ type writeOwner struct {
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
 func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.MutationOwners) (*writeOwner, error) {
-	if err := connectordesktop.Owned(root != nil); err != nil {
+	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}
 	return WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(root), Identity: held.Identity, Renew: renewal(root),
@@ -305,9 +305,9 @@ func (o *writeOwner) Scratch() selftestsvc.Scratch {
 // Writer is this owner as a connector of root writes through it now: its
 // ledger, whether it serves that root and its write owners. A nil owner has
 // none of them.
-func (o *writeOwner) Writer(root mutationsvc.RootID) connectordesktop.Writer {
+func (o *writeOwner) Writer(root mutationsvc.RootID) connectorrpc.Writer {
 	o = o.own()
-	return connectordesktop.Writer{Edits: mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes), Commands: processsvc.WriterOf(o.Records, o.Writes.Repository)}
+	return connectorrpc.Writer{Edits: mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes), Commands: processsvc.WriterOf(o.Records, o.Writes.Repository)}
 }
 
 // Joined reports that this owner serves exactly root.

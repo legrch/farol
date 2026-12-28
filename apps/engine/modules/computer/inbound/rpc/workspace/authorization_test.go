@@ -2,8 +2,8 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -11,44 +11,75 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func TestReadAuthorizationUsesCurrentGrantWithoutNativeRead(t *testing.T) {
+// asRead is a read of the wire in the values of the contract.
+func asRead(body wire.ComputerReadRequest) workspacect.ReadRequest {
+	return workspacect.ReadRequest{OwnerID: body.OwnerId, SessionID: body.SessionId, TaskID: body.TaskId, TaskEpoch: envelope.Uint(body.TaskEpoch),
+		ParticipantID: body.ParticipantId, TurnID: body.TurnId, Generation: envelope.Uint(body.Generation), CallID: body.CallId, WorkspaceID: body.WorkspaceId, RelativePath: body.RelativePath}
+}
+
+func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {
 	contract, native, access, body := readContractFixture(t)
-	method := ReadAuthorization(only(contract))
-	if out := invokeRead(t, method, body); out.Status != "ok" || native.calls != 0 {
-		t.Fatalf("authorization did not remain policy-only: %+v", out)
+	in := asRead(body)
+	if binding := authorizeRead(context.Background(), only(contract), in); len(binding) != 64 {
+		t.Fatal("no authority", binding)
+	}
+	foreign := in
+	foreign.OwnerID = "other"
+	if binding := authorizeRead(context.Background(), only(contract), foreign); binding != "" {
+		t.Fatal("a foreign owner was granted", binding)
 	}
 	access.RevokeParticipant("participant")
-	if out := invokeRead(t, method, body); out.Status != "refused" || native.calls != 0 {
-		t.Fatalf("revoked authority disclosed: %+v", out)
+	if binding := authorizeRead(context.Background(), only(contract), in); binding != "" || native.calls != 0 {
+		t.Fatal("a revoked authority was granted", binding, native.calls)
 	}
 }
 
-func TestReadAuthorizationKeepsRefusedUnavailableAndUnknownApart(t *testing.T) {
-	_, native, _, body := readContractFixture(t)
-	whole, _ := json.Marshal(body)
-	body.Range = &wire.ComputerReadRange{Offset: "0", Length: 4}
-	part, _ := json.Marshal(body)
-	answers := func(err error) workspacect.Factory[workspacect.ReadRequest] {
-		return func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return nil, err }
-	}
-	const invalid = `{"code":"invalid_read_request","source":"transport","retry":"never"}`
-	for name, tc := range map[string]struct {
-		body    string
-		resolve workspacect.Factory[workspacect.ReadRequest]
-		want    recorded
-	}{
-		"a part of a file": {string(part), answers(nil), recorded{"refused", "invalid_read_request", invalid}},
-		"another body":     {"{}", answers(nil), recorded{"refused", "invalid_read_request", invalid}},
-		"no factory":       {string(whole), nil, recorded{Status: "unavailable", Code: "capability_unavailable"}},
-		"no owner":         {string(whole), answers(nil), recorded{Status: "unavailable", Code: "capability_unavailable"}},
-		"no answer":        {string(whole), answers(errors.New("no answer")), recorded{Status: "unknown"}},
-		"refused": {string(whole), answers(refuses("AUTHORITY_EXPIRED", "task-grant")()),
-			recorded{"refused", "AUTHORITY_EXPIRED", `{"request":` + string(whole) + `,"code":"AUTHORITY_EXPIRED","source":"task-grant","retry":"never"}`}},
-		"may be repeated": {string(whole), answers(&workspacect.Failure{Code: "AUTHORITY_EXPIRED", Source: "task-grant", Retry: "later"}), recorded{Status: "unknown"}},
+func TestWhateverRefusesIsNoAuthority(t *testing.T) {
+	_, _, _, body := readContractFixture(t)
+	for name, err := range map[string]error{
+		"no owner": nil, "no answer": errors.New("no answer"), "refused": refuses("AUTHORITY_EXPIRED", "task-grant")(),
 	} {
-		out, err := ReadAuthorization(tc.resolve).Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(tc.body)})
-		if got := outcome(t, out, err); got != tc.want || native.calls != 0 {
-			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
+		asked := 0
+		resolve := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
+			asked++
+			return nil, err
 		}
+		if binding := authorizeRead(context.Background(), resolve, asRead(body)); binding != "" || asked != 1 {
+			t.Error(name, binding, asked)
+		}
+	}
+}
+
+// Only a read that the wire would admit, of a whole file, reaches the owner.
+func TestAuthorizeAsksNobodyAboutAnotherRead(t *testing.T) {
+	contract, _, _, body := readContractFixture(t)
+	asked := 0
+	resolve := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
+		asked++
+		return contract, nil
+	}
+	for name, change := range map[string]func(*workspacect.ReadRequest){
+		"owner":           func(in *workspacect.ReadRequest) { in.OwnerID = "" },
+		"session":         func(in *workspacect.ReadRequest) { in.SessionID = "a b" },
+		"task":            func(in *workspacect.ReadRequest) { in.TaskID = "" },
+		"participant":     func(in *workspacect.ReadRequest) { in.ParticipantID = "" },
+		"turn":            func(in *workspacect.ReadRequest) { in.TurnID = "" },
+		"call":            func(in *workspacect.ReadRequest) { in.CallID = strings.Repeat("c", 129) },
+		"workspace":       func(in *workspacect.ReadRequest) { in.WorkspaceID = "../w" },
+		"no path":         func(in *workspacect.ReadRequest) { in.RelativePath = "" },
+		"long path":       func(in *workspacect.ReadRequest) { in.RelativePath = strings.Repeat("p", 4097) },
+		"unwritable path": func(in *workspacect.ReadRequest) { in.RelativePath = "\xff" },
+		"a part":          func(in *workspacect.ReadRequest) { in.Range = &workspacect.Range{Length: 4} },
+	} {
+		in := asRead(body)
+		change(&in)
+		if binding := authorizeRead(context.Background(), resolve, in); binding != "" || asked != 0 {
+			t.Error(name, binding, asked)
+		}
+	}
+	in := asRead(body)
+	in.RelativePath = strings.Repeat("p/", 2047) + "pp"
+	if authorizeRead(context.Background(), resolve, in); asked != 1 {
+		t.Error("the longest path was not asked about")
 	}
 }

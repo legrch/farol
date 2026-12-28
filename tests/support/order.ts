@@ -15,10 +15,8 @@ type Choice = readonly [name: string, values: readonly string[]];
 // The first value of each is the allowed one.
 const flag = (name: string): Choice => [name, ["0", "1"]];
 const cleared = (name: string): Choice => [name, ["1", "0"]];
-const TASK: Choice = [
-  "task",
-  ["idle", "none", "running", "undelivered", "delivered", "unresolved"],
-];
+// "delivered" and "unresolved" keep the summary an earlier version's Agent left.
+const TASK: Choice = ["task", ["idle", "none", "delivered", "unresolved"]];
 const PRESENT: Choice = ["task", ["idle", "none"]];
 const PREAMBLE = [
   flag("closed"),

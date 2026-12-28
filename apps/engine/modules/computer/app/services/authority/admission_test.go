@@ -57,7 +57,7 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	}
 }
 
-// What an Agent or a connector start did between the first look and the
+// What a connector start did between the first look and the
 // reservation is seen under the reservation.
 func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 	const folder = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001"}`
@@ -66,7 +66,6 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 		activate func(*world)
 		code     string
 	}{
-		"agent": {AuthorityChange, func(w *world) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
 		// A start in progress holds the slot of the connector.
 		"connector start": {ConnectorStart, func(w *world) { w.busy, w.running = true, true },
 			"CONNECTOR_STOP_REQUIRED"},
@@ -111,10 +110,9 @@ func TestAdmissionAnswers(t *testing.T) {
 		asked   []string
 	}{
 		"unknown command": {`{"kind":"computer.unheard-of"}`, func(*world) {}, Refused, codeInput, nil},
-		"agent":           {rename, func(w *world) { w.agent = true }, Refused, "CODEX_HOST_TASK_IN_PROGRESS", nil},
 		"running":         {rename, func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
 		"starting":        {rename, func(w *world) { w.starting = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
-		"free": {`{"kind":"general.update"}`, func(w *world) { w.agent, w.running = true, true },
+		"free": {`{"kind":"general.update"}`, func(w *world) { w.running = true },
 			Done, "", []string{"apply"}},
 		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeStopUnfinished, []string{"status"}},
 		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
@@ -149,7 +147,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
 			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
 		// Its owner asks Reserve; the command here only applies.
-		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.agent, w.running = true, true },
+		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.running = true },
 			Done, "", []string{"apply"}},
 	} {
 		s, w := open(t)
@@ -309,6 +307,23 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 			t.Fatal("a refused change kept the authority or the slot at look", look)
 		}
 	}
+	// A desktop that has told nothing answers closed, and that alone refuses
+	// each command that changes the authority, whatever else is asked of it.
+	for _, kind := range []string{
+		"host.configure-codex-tasks", "host.clear-codex-tasks", "computer.rename", "computer.add-workspace",
+		"computer.remove-workspace", "computer.update-exclusions", "computer.update-access",
+		"computer.update-git-history", "computer.update-commands", "computer.update-file-policy",
+		"computer.verify-workspace",
+	} {
+		s, w := open(t)
+		w.closed = true
+		if got := change(t, s, w, `{"kind":"`+kind+`"}`); got.Status != Refused || got.Code != codeTransition || got.Applied || w.asked != nil {
+			t.Error(kind, got.Status, got.Code, w.asked)
+		}
+		if got, err := s.Admit(ctx, AdmitQuery{Kind: admission.Command(kind)}); err != nil || got.Code != codeTransition {
+			t.Error(kind, got, err)
+		}
+	}
 	s, w := open(t)
 	w.closed, w.checking = true, true
 	if got := change(t, s, w, `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`); got.Code != codeTransition || !w.checking {
@@ -411,7 +426,6 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 	}{
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
-		"an agent":    {remove, func(w *world, _ *Service) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
 		"a holder": {remove, func(_ *world, s *Service) {
 			_, _ = s.Hold(context.Background(), HoldCommand{Holder: AuthorityChange})
 		}, codeTransition},
@@ -530,13 +544,6 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 			}
 		}
 	}
-	for _, text := range reductions {
-		s, w := open(t)
-		w.agent = true
-		if got := change(t, s, w, text); got.Status != Refused || got.Code != "CODEX_HOST_TASK_IN_PROGRESS" || got.Applied {
-			t.Error("an agent holds its own grant", text, got.Status, got.Code)
-		}
-	}
 }
 
 // A connector that runs is stopped by the ordinary halt, with no original stop
@@ -617,7 +624,6 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 		"an idle Stop fails":     {folders, func(w *world) { w.failures["begin"] = true }, []string{"unconfirmed", "status", "announce", "begin", "unknown"}},
 		"an idle Stop not asked": {folders, func(w *world) { w.failures["idle"] = true }, []string{"unconfirmed", "status", "announce", "retract"}},
 		"a folder not saved":     {strangers, func(w *world) { w.running = true }, []string{"unconfirmed", "status"}},
-		"refused by its facts":   {removal, func(w *world) { w.agent = true }, nil},
 	} {
 		s, w := open(t)
 		row.given(w)
@@ -724,7 +730,6 @@ func TestAdmitOnlyLooks(t *testing.T) {
 		"free":            {route, func(*world) {}, ""},
 		"unknown command": {"host.unheard-of", func(*world) {}, codeInput},
 		"closed":          {route, func(w *world) { w.closed = true }, codeTransition},
-		"agent":           {route, func(w *world) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
 		"running":         {route, func(w *world) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
 	} {
 		s, w := open(t)

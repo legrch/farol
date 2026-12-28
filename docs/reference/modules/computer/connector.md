@@ -47,20 +47,22 @@ is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
 What the session service asks of its neighbours over one root, each answers in
-its own service, in the type `Session` of the package: `publication` the gate, the
-approval and the renewal, `connector` the health, the polling and the owner of a
-verification, `execution` the lease of a verification and `workspace` its
+its own service, in the type `Session` of the package: `publication` the gate,
+the approval and the renewal, `connector` the health, the polling and the owner
+of a verification, `execution` the lease of a verification and `workspace` its
 inspection, `mutation` the ledger and the edits. `process.Root` is the owner of
-the commands; the operations log asks it how one ended. `desktop/connector` joins
-them for one slot. Boot constructs it with the root's parts, reads of which happen
-when used, and wires the self-test and the selected Codex read, which the adapter
-cannot import. `execution.Route` takes the one lease of each operation, and
-`inbound/rpc/workspace` serves the workspace over it. The writes and commands a
-slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`, which boot opens
-for each slot over the contracts `MutationService` and `ProcessService`.
-`inbound/rpc/connector` serves the session itself over `ConnectorService`: the health, the
-polling and the verification of whatever slot is current on the desktop's own
-pipe, and the verification of exactly one slot on that slot's socket.
+the commands; the operations log asks it how one ended. `Connector` in
+`inbound/rpc/connector` joins them for one slot. Boot constructs it with the
+root's parts, reads of which happen when used, and wires the self-test and the
+selected Codex read, which the adapter cannot import. `execution.Route` takes
+the one lease of each operation, and `inbound/rpc/workspace` serves the
+workspace over it. The writes and commands a slot serves on its socket are
+`inbound/rpc/mutation` and `inbound/rpc/process`, which boot opens for each slot
+over the contracts `MutationService` and `ProcessService`.
+`inbound/rpc/connector` serves the session itself over `ConnectorService`: the
+health, the polling and the verification of whatever slot is current on the
+desktop's own pipe, and the verification of exactly one slot on that slot's
+socket.
 
 A started connector's proactive renewal is one refresh per minute, bounded to
 five seconds. It shares the effects gate and then the approval projection with
@@ -891,13 +893,13 @@ A start never runs a check inside itself. It asks the tunnel client's doctor and
 publishes a challenge, and no check's owner. The resume gives its two holds back
 before it checks a folder, so that check claims the slot as any other.
 
-| Claimed by                        | Held                          | Refused with                                                        |
-| --------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
-| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`                                          |
-| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING`                                         |
-| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`, or `CODEX_HOST_TASK_IN_PROGRESS` (Agent) |
+| Claimed by                        | Held                          | Refused with                |
+| --------------------------------- | ----------------------------- | --------------------------- |
+| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`  |
+| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`  |
+| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`  |
+| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING` |
+| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`   |
 
 While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
 resume waits, the supervision neither records nor recovers, a change of the key
@@ -930,16 +932,15 @@ locks the owner out. `EndChecks` takes the slot back from each:
 
 - the owner's Stop, a Quit's and an installed update's, unless an unfinished
   original stop refuses it;
-- the removal of a folder, and a change of a folder's access to `read`, unless an
-  Agent or another holder of the authority refuses it.
+- the removal of a folder, and a change of a folder's access to `read`, unless
+  another holder of the authority refuses it.
 
 The ended connection check is settled at once as a superseded one is: `refused
 before send` where it was never armed, `unknown` after that. No later step of it is
 taken, the record of its Send and its confirmation answer unknown, and it is never
 sent again. A command of a check under way ends by itself. Every other change, the
 key's included, a start and a repair are refused while a check holds the slot. A
-resume refused for the slot, or for a change of the authority or an Agent that
-holds it, sent nothing and is asked again after each command and every 30 seconds,
+resume refused for the slot, or for a change of the authority that holds it, sent nothing and is asked again after each command and every 30 seconds,
 until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the

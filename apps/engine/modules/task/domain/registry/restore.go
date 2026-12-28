@@ -2,7 +2,8 @@ package registry
 
 // Restore takes the stored state into an empty registry, or refuses all of it.
 // A turn that was running when the file was written has an unknown outcome, and
-// reconciling any number of them is one revision step. The order is the file's.
+// so has an Agent that still owes a result. Reconciling any number of them is one
+// revision step. The order is the file's.
 func (r Registry) Restore(stored Stored) (Registry, error) {
 	if r.revision != 0 || len(r.entries) != 0 {
 		return r, ErrOccupied
@@ -25,6 +26,10 @@ func (r Registry) Restore(stored Stored) (Registry, error) {
 		}
 		if task.Lifecycle == Running {
 			task.Lifecycle = Unknown
+			reconciled = true
+		}
+		if task.Agent.pending() {
+			task.Agent = task.Agent.abandoned()
 			reconciled = true
 		}
 		next.entries = append(next.entries, entry{task: task})

@@ -38,7 +38,7 @@ type Writer struct {
 // authority. The connector only carries the methods.
 type OperationLog interface {
 	Host() map[string]envelope.Method
-	Socket(authorize envelope.Method) map[string]envelope.Method
+	Socket(authorize func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method
 	Close()
 	Stopped(confirmed bool)
 }
@@ -48,7 +48,7 @@ type OperationLog interface {
 // the workspace, the mutation owner and the shell producer are the ones the
 // root holds then. Journal, Clock and Dial are read from here at each use.
 type Dependencies struct {
-	// Lifetime is the backend lifetime and Cancel ends it. New derives both
+	// Lifetime is the backend lifetime and Cancel ends it. Compose derives both
 	// from its context.
 	Lifetime context.Context
 	Cancel   context.CancelFunc
@@ -73,7 +73,7 @@ type Dependencies struct {
 	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead, error)
 	// Workspace serves the workspace of one route to a peer: the methods of a
 	// slot's socket, and the check of one read that the operations log asks for.
-	Workspace func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method)
+	Workspace func(*execution.Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string)
 	// Verifies serves the verification of one slot on the slot's own socket, over
 	// the session that owns the slot.
 	Verifies func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error)
@@ -129,9 +129,9 @@ type (
 	routes       = execution.Session[*Parts]
 )
 
-// New composes the connector and its one session. A nil OriginalStop or
+// Compose joins the connector and its one session. A nil OriginalStop or
 // Restriction refuses the Close that needs it.
-func New(ctx context.Context, d Dependencies) (*Connector, error) {
+func Compose(ctx context.Context, d Dependencies) (*Connector, error) {
 	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
 		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.Bound == nil || d.IDs == nil || d.Codec == nil || d.AuditCodec == nil || d.Verifies == nil || d.Workspace == nil {
 		return nil, workspacect.StoreUnavailable()

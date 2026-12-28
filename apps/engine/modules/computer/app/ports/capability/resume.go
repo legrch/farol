@@ -90,8 +90,8 @@ type ResumeDesktop interface {
 	// Facts answers from memory.
 	Facts() ResumeFacts
 	// Quiet holds every task and edit off until release, in the one step they
-	// are taken in; false where a task, an edit, an Agent or a configuration
-	// request is under way, or nothing is admitted. It never waits.
+	// are taken in; false where a task, an edit or a configuration request is
+	// under way, or nothing is admitted. It never waits.
 	Quiet() (release func(), ok bool)
 	// Changed says that what the window shows about a file mark moved. It never
 	// blocks and never calls back.
@@ -102,8 +102,6 @@ type ResumeDesktop interface {
 type ResumeFacts struct {
 	// Closed: Quit or an installed update has closed admission.
 	Closed bool
-	// Agent: a native Agent is working.
-	Agent bool
 	// Editing: a workspace change is reserved.
 	Editing bool
 	// Task: a ChatGPT or Codex host task may be using a running connector.

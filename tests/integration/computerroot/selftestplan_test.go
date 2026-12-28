@@ -6,12 +6,12 @@ import (
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 )
 
 // selfTestPlanFor is the self-test service's plan owner over the connector
 // slot, as newConnectorSelfTest selects it, whose Create already opened run.
-func selfTestPlanFor(s *computerConnector, slot *connectordesktop.Slot, workspace string, ids selftestsvc.IDs, run *selfTestRunLease) selftestsvc.PlanOwner {
+func selfTestPlanFor(s *computerConnector, slot *connectorrpc.Slot, workspace string, ids selftestsvc.IDs, run *selfTestRunLease) selftestsvc.PlanOwner {
 	var publication = slot.Publication()
 	return selftestsvc.PlanOwnerFixture{IDs: ids, Workspace: workspace, Run: run, Steps: connectorSelfTestSteps(s, slot, publication)}.Owner(s.mutations().selftest)
 }

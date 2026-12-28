@@ -190,7 +190,6 @@ type LaunchRecovery interface {
 type StartDesktop interface {
 	// Closed reports a Quit or an installed update.
 	Closed() bool
-	AgentActive() bool
 	// Configuring reports a configuration request being served.
 	Configuring() bool
 	// Fresh reports a session that never owned a tunnel an earlier run left.

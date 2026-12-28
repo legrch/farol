@@ -1,9 +1,9 @@
 // Package host is the one owner, in memory, of what only the desktop knows:
-// whether it admits anything, whether an Agent or a configuration request is
-// under way, which tasks and edits are under way, and what a start needs of the
-// running app. The desktop pushes the whole of its part with a counter, and
-// enters and leaves each task and edit. The Go owners ask here instead of
-// asking the desktop.
+// whether it admits anything, whether a configuration request is under way,
+// which tasks and edits are under way, and what a start needs of the running
+// app. The desktop pushes the whole of its part with a counter, and enters and
+// leaves each task and edit. The Go owners ask here instead of asking the
+// desktop.
 //
 // Until the first push every question is answered as the careful one. All of
 // it ends with this process, as the desktop's own admissions end with theirs.
@@ -26,8 +26,6 @@ type Snapshot struct {
 	// Update: an installed update has closed admission. One that is called off
 	// opens it again.
 	Update bool
-	// Agent: a native Agent is working.
-	Agent bool
 	// Configuring: a configuration request is being served.
 	Configuring bool
 	// Fresh: this session never owned a tunnel an earlier run left.
@@ -120,7 +118,7 @@ type FactsQuery struct{}
 // FactsResult is the desktop's admissions at one moment.
 type FactsResult struct {
 	// Quit is a Closed that never ends.
-	Closed, Quit, Agent, Configuring bool
+	Closed, Quit, Configuring bool
 	// Editing and Task: a workspace edit, or a ChatGPT or Codex host task, is
 	// entered.
 	Editing, Task, Fresh bool
@@ -134,10 +132,10 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if !s.pushed {
-		return &FactsResult{Closed: true, Agent: true, Configuring: true, Editing: true, Task: true}, nil
+		return &FactsResult{Closed: true, Configuring: true, Editing: true, Task: true}, nil
 	}
 	result := &FactsResult{
-		Closed: s.closed(), Quit: s.quit, Agent: s.held.Agent, Configuring: s.held.Configuring,
+		Closed: s.closed(), Quit: s.quit, Configuring: s.held.Configuring,
 		Fresh: s.held.Fresh, Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {

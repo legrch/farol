@@ -1,7 +1,6 @@
 package registry
 
-// The facts a page, a window, the record of an earlier version's Agent and the
-// context store report about a task.
+// The facts a page, a window and the context store report about a task.
 
 // Activity is what a task's page shows.
 type Activity string
@@ -43,22 +42,6 @@ func (r Registry) Window(id string, opened bool) (Registry, error) {
 			return e.move(Failed), nil
 		}
 		return 0, nil
-	})
-}
-
-// SetAgent replaces the summary of the Agent an earlier version gave the task, or
-// clears it. Nothing starts one.
-func (r Registry) SetAgent(id string, agent AgentSummary) (Registry, error) {
-	if agent.Presence == Omitted || !agent.valid() {
-		return r, ErrValue
-	}
-	return r.change(id, func(e *entry) (uint64, error) {
-		// Clearing what was never written changes nothing and writes no null.
-		if e.task.Agent == agent || (agent.Presence == Cleared && e.task.Agent.Presence == Omitted) {
-			return 0, nil
-		}
-		e.task.Agent = agent
-		return 1, nil
 	})
 }
 

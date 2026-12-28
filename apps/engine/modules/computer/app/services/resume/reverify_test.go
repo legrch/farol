@@ -59,7 +59,6 @@ func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {
 func TestTheStepWaitsWhileAnythingIsBusy(t *testing.T) {
 	for name, row := range map[string]struct{ busy, free func(*world) }{
 		"an edit":      {func(w *world) { w.facts.Editing = true }, func(w *world) { w.facts.Editing = false }},
-		"an Agent":     {func(w *world) { w.facts.Agent = true }, func(w *world) { w.facts.Agent = false }},
 		"a start":      {func(w *world) { w.state.Starting = true }, func(w *world) { w.state.Starting = false }},
 		"the slot":     {func(w *world) { w.taken["slot"] = true }, func(w *world) { w.taken["slot"] = false }},
 		"a change":     {func(w *world) { w.taken["authority"] = true }, func(w *world) { w.taken["authority"] = false }},

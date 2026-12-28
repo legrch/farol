@@ -674,7 +674,6 @@ function fixture(
     chatGptJournalObservation: () => ({}),
     liveTaskRegistry: {},
     initializeLiveTaskState: opened("task-state"),
-    recoverAgentRecord: async () => {},
     installIpc: () => void log.push("ipc"),
     installApplicationMenu: () => void log.push("menu"),
     nativeMenuBarEnabled: () => true,

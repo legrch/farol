@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAgentRecords } from "./agent";
 import { TaskMutationGate } from "./gate";
 import type { ShellOverlay, SurfaceSection } from "../window/layout";
 import {
@@ -207,9 +206,6 @@ async function build(
     createLiveChatGptRoute: (taskId, label) => {
       log(`route:${label}`);
       return fakeRoute(taskId);
-    },
-    recordAgentUnknown: async (target) => {
-      log(`agent-unknown:${target.taskId}`);
     },
     ...options.overrides,
   };
@@ -768,20 +764,6 @@ describe("task.rename and task.pin", () => {
 });
 
 describe("task.close", () => {
-  it.each([
-    ["running", agentOf("running")],
-    ["completed and not yet acknowledged", agentOf("completed", "pending")],
-  ])("refuses a task whose agent is %s", async (_name, agent) => {
-    const only = task(1, { agent });
-    const h = await build({ tasks: [only] });
-    expect(await h.run({ kind: "task.close", taskId: only.taskId })).toEqual(
-      h.failure("AGENT_ALREADY_RUNNING"),
-    );
-    expect(h.events).toEqual(["admission"]);
-    expect(h.registry.get(only.taskId)).not.toBeNull();
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
   it("closes a completed, acknowledged agent's task", async () => {
     const only = task(1, { agent: agentOf("completed", "acknowledged") });
     const h = await build({ tasks: [only] });
@@ -891,62 +873,25 @@ describe("task.cancel", () => {
   });
 
   it.each([
-    ["running agent", agentOf("running")],
-    ["agent whose result was never taken", agentOf("completed", "pending")],
+    ["is unknown", agentOf("outcome_unknown")],
+    ["was delivered", agentOf("completed", "acknowledged")],
   ])(
-    "records an earlier version's %s as unknown, says so and does nothing else",
+    "cancels a running chat at its page, whatever %s of its old Agent",
     async (_name, agent) => {
-      const only = task(1, { agent });
+      const only = task(1, { lifecycle: "running", agent });
       const h = await build({ tasks: [only] });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
-      );
-      expect(h.events).toEqual(["admission", `agent-unknown:${only.taskId}`]);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
-      expect(h.gate.inFlight()).toBe(false);
-    },
-  );
-
-  it.each([
-    ["running", agentOf("running")],
-    ["finished", agentOf("completed", "pending")],
-  ])(
-    "on an idle chat records that %s agent unknown and permits Close, without the browser",
-    async (_name, agent) => {
-      const only = task(1, { agent });
-      let records: ReturnType<typeof createAgentRecords> | undefined;
-      const h = await build({
-        tasks: [only],
-        overrides: {
-          recordAgentUnknown: (target) => records!.recordAgentUnknown(target),
-        },
+      const cancelActiveTask = vi.fn(async () => "cancelled" as const);
+      h.routes.set(only.taskId, {
+        setTitle: () => undefined,
+        holdSend,
+        cancelActiveTask,
       });
-      records = createAgentRecords({
-        owner: h.owner,
-        publishTasksState: () => undefined,
-      });
-      const release = vi.fn();
-      const route = {
-        setTitle: vi.fn(),
-        holdSend: () => release,
-        cancelActiveTask: vi.fn(async () => "cancelled" as const),
-      };
-      h.routes.set(only.taskId, route);
-
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
-      );
-      expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
-      // Every Cancel holds the sends of its page until Go has judged it.
-      expect(release).toHaveBeenCalledTimes(1);
-      expect(route.cancelActiveTask).not.toHaveBeenCalled();
-      // Saved and shown; no surface is opened and no route is built.
-      expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
-
       expect(
-        await h.run({ kind: "task.close", taskId: only.taskId }),
+        await h.run({ kind: "task.cancel", taskId: only.taskId }),
       ).toMatchObject({ ok: true });
-      expect(h.registry.get(only.taskId)).toBeNull();
+      expect(cancelActiveTask).toHaveBeenCalledTimes(1);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
+      expect(h.registry.get(only.taskId)?.agent).toEqual(agent);
     },
   );
 

@@ -21,9 +21,9 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/reservation"
@@ -41,12 +41,12 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	reservationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/reservation"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
@@ -106,7 +106,7 @@ func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot. The handoff is served beside it; handoff is nil
 // where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *connectorrpc.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
 	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.Route.LendRead, Owner: codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
@@ -135,7 +135,7 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 	if err != nil {
 		return nil, err
 	}
-	return delegation.New(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
+	return delegation.NewIngress(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
 }
 
 // NewClaudeHost is Task's deferred Claude host over one Computer execution. Nil

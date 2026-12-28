@@ -12,16 +12,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -61,6 +63,15 @@ func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
 
 func (s *TaskSurface) SelectCodex(ctx context.Context, in CodexTaskTurn) (*wire.TaskHandle, error) {
 	return s.Surface.SelectCodex(ctx, in.turn())
+}
+
+// Methods opens the ten methods as boot would.
+func (s *TaskSurface) Methods() map[string]envelope.Method {
+	methods, err := invocation.Open(bind.Delegation(s.Surface))
+	if err != nil {
+		panic(err)
+	}
+	return methods
 }
 
 func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {

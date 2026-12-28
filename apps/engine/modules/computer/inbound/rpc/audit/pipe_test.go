@@ -10,7 +10,7 @@ import (
 
 func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 	log := openedWith(t, composed(nil))
-	for side, methods := range map[string]map[string]envelope.Method{"host": log.Host(), "socket": log.Socket(envelope.Method{})} {
+	for side, methods := range map[string]map[string]envelope.Method{"host": log.Host(), "socket": log.Socket(nil)} {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
 			want[3] = "operation.log.lookup"

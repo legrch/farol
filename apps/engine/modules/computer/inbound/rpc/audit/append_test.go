@@ -28,7 +28,7 @@ func TestAWriteIsMadeThoughItsCallerHasLeft(t *testing.T) {
 	log := openedWith(t, composed(store))
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	for _, methods := range []map[string]envelope.Method{log.Host(), log.Socket(envelope.Method{})} {
+	for _, methods := range []map[string]envelope.Method{log.Host(), log.Socket(nil)} {
 		_, err := methods["operation.log.append"].Handle(gone, envelope.Request{Body: []byte(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)})
 		if err != nil {
 			t.Fatal(err)

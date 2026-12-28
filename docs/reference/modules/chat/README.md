@@ -546,7 +546,7 @@ found the journal held is read again without a second settlement. A write that w
 started and not confirmed stays unknown.
 
 The reads that follow an observation meet the same pending write and change
-nothing. The desktop adapter answers a busy state, event or result read as a
+nothing. `inbound/rpc/turn` answers a busy state, event or result read as a
 refusal with `CHAT_LIFECYCLE_BUSY`, never as an empty batch, which would read as
 a finished turn without its frames. A desktop poll asks such a read again at its
 own pace, at the same cursor and within its step deadline. Sends, cancellations

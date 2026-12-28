@@ -162,11 +162,10 @@ func (c counted) Facts() capability.ResumeFacts {
 	if err != nil {
 		return capability.ResumeFacts{Closed: true}
 	}
-	return capability.ResumeFacts{Closed: held.Closed, Agent: held.Agent, Editing: held.Editing, Task: held.Task}
+	return capability.ResumeFacts{Closed: held.Closed, Editing: held.Editing, Task: held.Task}
 }
 
-func (c counted) Closed() bool      { return c.Facts().Closed }
-func (c counted) AgentActive() bool { return c.Facts().Agent }
+func (c counted) Closed() bool { return c.Facts().Closed }
 
 func (c counted) QuietForUpdate() (func(), bool) {
 	held, err := c.owner.Quiet(context.Background(), host.QuietCommand{Update: true})

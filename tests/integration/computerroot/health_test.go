@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -824,7 +823,7 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 		})
 	}
 	s, _, _, _ := observeMutationFixture(t)
-	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), &connectordesktop.Parts{}, "runtime"); out != nil || err == nil {
+	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), &connectorrpc.Parts{}, "runtime"); out != nil || err == nil {
 		t.Fatal("an origin without an owner answered stopped", out, err)
 	}
 }

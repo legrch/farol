@@ -1,6 +1,5 @@
 import type {
   ProductTask,
-  ProductTaskAgent,
   ProductTaskContext,
   ProductTasksState,
 } from "../ipc/task/task";
@@ -38,7 +37,6 @@ export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
   | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
   | Readonly<{ conversation: string | null }>
-  | Readonly<{ agent: ProductTaskAgent | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 
 export type TaskTicket = Readonly<{ revision: number; ticket: string }>;

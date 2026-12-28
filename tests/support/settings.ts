@@ -148,7 +148,6 @@ export async function tellCore(
       counter: String(counter),
       quit,
       update: false,
-      agent: false,
       configuring: false,
       fresh: false,
     },

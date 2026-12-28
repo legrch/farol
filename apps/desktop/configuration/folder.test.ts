@@ -59,7 +59,6 @@ const preview = {
 function fixture(replies: Record<string, Reply | Reply[]> = {}) {
   const state = {
     served: true,
-    agent: false,
     editing: false,
     fence: null as "AUTHORITY_CHANGE_IN_PROGRESS" | null,
     previewed: null as { operationId: string } | null,
@@ -118,7 +117,6 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
         return (replies.change ?? { status: "done", answer: {} }) as never;
       },
     },
-    codexAgentOperationActive: () => state.agent,
     desktopAdmission: {
       occupied: (kind) => kind === "workspace-mutation" && state.editing,
       reserveAdmitted: (kind) => {
@@ -327,16 +325,6 @@ describe("choosing a folder", () => {
       { add: { selectionId: operationId, access: "write" } },
       { add: { picked: { answer: "cancelled" } } },
     ]);
-  });
-
-  it("opens no picker for an add an Agent would refuse", async () => {
-    const f = fixture();
-    f.state.agent = true;
-    await expect(
-      f.run({ kind: "computer.add-workspace" }),
-    ).resolves.toMatchObject({ error: "CODEX_HOST_TASK_IN_PROGRESS" });
-    expect(f.selectedWorkspace).not.toHaveBeenCalled();
-    expect(f.asked).toEqual([]);
   });
 });
 

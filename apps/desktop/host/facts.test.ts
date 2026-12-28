@@ -10,7 +10,6 @@ import {
 const open: DesktopFacts = {
   quit: false,
   update: false,
-  agent: false,
   configuring: false,
   fresh: true,
 };
@@ -107,11 +106,11 @@ describe("the facts Go holds of the desktop", () => {
   it("are measured and pushed once more where they changed during a push that failed", async () => {
     const h = harness();
     const first = h.owner.changed();
-    h.set({ agent: true });
+    h.set({ update: true });
     const second = h.owner.changed();
     h.answers.shift()!("unknown");
     await settle();
-    expect(h.pushed).toEqual([open, { ...open, agent: true }]);
+    expect(h.pushed).toEqual([open, { ...open, update: true }]);
     h.answers.shift()!("applied");
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
   });
@@ -232,7 +231,6 @@ describe("the snapshot", () => {
       installedUpdateAdmission: false,
       configurationRequests: 2,
     }),
-    agent: () => true,
     fence: () => null,
     app: () => ({
       executable: "/a/Farol",
@@ -248,7 +246,6 @@ describe("the snapshot", () => {
     expect(facts).toMatchObject({
       quit: true,
       update: false,
-      agent: true,
       configuring: true,
       fresh: false,
       resources: { home: "/h", pinned: false },
