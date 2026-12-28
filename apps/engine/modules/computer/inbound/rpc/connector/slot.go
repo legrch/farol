@@ -27,17 +27,20 @@ import (
 // scope, and the renewal scope once the slot started. The ports write each
 // field once, in that order.
 type Parts struct {
-	Guard   *publication.Guard
-	Owner   *connectorsvc.Service
-	Route   *execution.Route
+	Guard *publication.Guard
+	Owner *connectorsvc.Service
+	Route *execution.Route
+	// Scratch reads a self-test's fixture in the files Route serves; nil without
+	// a workspace.
+	Scratch store.ScratchReader
 	Methods map[string]envelope.Method
 	publication.Renewals
 }
 
-// SlotRoute is the native workspace a slot's route serves now, and the read of
-// that route.
-func SlotRoute[S interface{ Attachment() *Parts }](slot S) (store.Workspace, func() *execution.Route) {
-	return slot.Attachment().Route.Workspace, func() *execution.Route { return slot.Attachment().Route }
+// SlotRoute is the native workspace a slot's route serves now, the fixture reads
+// of the same files, and the read of that route.
+func SlotRoute[S interface{ Attachment() *Parts }](slot S) (store.Workspace, store.ScratchReader, func() *execution.Route) {
+	return slot.Attachment().Route.Workspace, slot.Attachment().Scratch, func() *execution.Route { return slot.Attachment().Route }
 }
 
 // Slot is one connector incarnation. Its pointer is its identity.
@@ -116,11 +119,12 @@ func (c *Connector) Owner(parts *Parts, launch repo.ConnectorLaunch) (capability
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
 func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.ConnectorExecutionCeiling) (*domain.CodexRead, error) {
-	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
+	native := c.Native()
+	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, native, c.Clock)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	parts.Route = route
+	parts.Route, parts.Scratch = route, native
 	id := c.Identify()
 	methods, authorize := c.Workspace(route, peerOf(id))
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
