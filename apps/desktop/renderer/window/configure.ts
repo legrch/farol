@@ -96,16 +96,6 @@ export function createConfigure(
     return step?.ends ?? null;
   }
 
-  async function transport(
-    command: ProductConfigurationCommand,
-  ): Promise<ConfigurationTransport> {
-    try {
-      return { settled: "fulfilled", value: await api.configure(command) };
-    } catch {
-      return { settled: "rejected" };
-    }
-  }
-
   async function send(
     command: ProductConfigurationCommand,
     intention: string,
@@ -115,7 +105,15 @@ export function createConfigure(
     if (refusal) return refusal;
     const before = snapshot();
     const order = ports.order.begin();
-    const outcome = classifyConfigurationResponse(await transport(command));
+    // The reply is adopted in the step that receives it. Another await here
+    // would let a read that begins meanwhile count as asked before it.
+    let transport: ConfigurationTransport;
+    try {
+      transport = { settled: "fulfilled", value: await api.configure(command) };
+    } catch {
+      transport = { settled: "rejected" };
+    }
+    const outcome = classifyConfigurationResponse(transport);
     if (outcome.kind === "unconfirmed") return outcomeUnknown(intention);
     const result = outcome.result;
     const evidence = result.ok ? result.evidence : undefined;
