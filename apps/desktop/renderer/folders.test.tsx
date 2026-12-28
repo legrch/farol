@@ -5,7 +5,8 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
-import { Folders, folderSetupByWindow } from "./folders";
+import { Folders } from "./folders";
+import { folderSetupByWindow } from "./computer/folder/flow";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import type { RendererFacade } from "../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "./page";
