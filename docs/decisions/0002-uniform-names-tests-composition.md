@@ -453,6 +453,7 @@ second path segment (`apps`, `boot`, `pkg`, `ui` under `src/`; `desktop` for
 | `TS_BOOT_TEST`           | No test under `src/boot` or `apps/<host>/boot`.                                                                                                                                                                                                             |
 | `TS_BOOT_LOGIC`          | Composition holds no `if`, `?:`, `switch`, loop, `try` or class, and stays within 400 lines; one row per kind and file with an amount.                                                                                                                      |
 | `TS_APP_MODULE_INTERNAL` | Application code under `apps/desktop` and `src/apps` imports a module only through its `contract`/`contracts` layer.                                                                                                                                        |
+| `TS_RENDERER_IMPORT`     | Source outside the renderer trees (`apps/desktop/renderer`, `src/ui`) imports nothing from them, type imports included.                                                                                                                                     |
 
 The import rules classify `contracts` as the contract layer, keep co-located
 tests out of the production import graph and refuse a production import of a

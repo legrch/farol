@@ -36,6 +36,7 @@ const migrationCodes = [
   "TS_BOOT_TEST",
   "TS_BOOT_LOGIC",
   "TS_APP_MODULE_INTERNAL",
+  "TS_RENDERER_IMPORT",
 ];
 // A finding's scope is its module under src/modules, otherwise the second
 // path segment: src/apps -> apps, src/boot -> boot, src/pkg -> pkg, src/ui ->
@@ -68,6 +69,9 @@ const enforcement = enforcementSwitch({
   label: "TypeScript",
   command: "node tooling/check-architecture.mjs",
 });
+// What the window runs. The rest of the source never depends on it: what both
+// sides need belongs to neither tree.
+const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;
@@ -738,6 +742,15 @@ export function checkArchitecture(root, options = {}) {
           file: relative(file),
           detail: `${specifier} -> ${relative(resolved)}`,
         });
+      if (
+        !rendererTree.test(relative(file)) &&
+        rendererTree.test(relativeTarget)
+      )
+        report(
+          "TS_RENDERER_IMPORT",
+          relative(file),
+          `Imports the renderer: ${relativeTarget}`,
+        );
       // Application code reaches a module only through its published
       // contract (ADR-0002 decision 7); composition in boot is exempt.
       if (

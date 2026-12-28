@@ -42,6 +42,7 @@ const migrationCodes = [
   "TS_BOOT_TEST",
   "TS_BOOT_LOGIC",
   "TS_APP_MODULE_INTERNAL",
+  "TS_RENDERER_IMPORT",
 ];
 // The migration switch only grows. When an area migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
@@ -99,6 +100,16 @@ const migratedFloor: Record<string, string[]> = {
     "ui",
   ],
   TS_APP_MODULE_INTERNAL: [
+    "agent",
+    "boot",
+    "chat",
+    "computer",
+    "pkg",
+    "release",
+    "task",
+    "ui",
+  ],
+  TS_RENDERER_IMPORT: [
     "agent",
     "boot",
     "chat",
@@ -463,6 +474,55 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
       }),
       "TS_BASELINE_STALE",
       wordFile,
+    );
+  });
+
+  const importer = "apps/desktop/chat/retired.ts";
+  const target = "apps/desktop/renderer/replies.ts";
+  const rendererFinding = {
+    code: "TS_RENDERER_IMPORT",
+    file: importer,
+    detail: `Imports the renderer: ${target}`,
+  };
+  const shared = {
+    [target]: "export type Reply = string;\n",
+    "src/ui/window.ts": "export type Window = string;\n",
+  };
+
+  it("refuses a new import of the renderer, type imports included", () => {
+    const result = check({
+      ...shared,
+      [importer]:
+        'import type { Reply } from "../renderer/replies";\nexport type Retired = Reply | import("../../../src/ui/window").Window;\n',
+      "src/ui/renderer/view.ts":
+        'export type { Reply } from "../../../apps/desktop/renderer/replies";\n',
+      [enforcementFile]: enforcement(),
+    });
+    expect(
+      result.report.violations.filter(({ code }) => code === "TS_REPORT_NEW"),
+    ).toEqual(
+      [target, "src/ui/window.ts"].map((file) => ({
+        code: "TS_REPORT_NEW",
+        file: importer,
+        detail: `TS_RENDERER_IMPORT Imports the renderer: ${file}: not in the baseline; fix it (adding a row needs reviewed --write-baseline --admit-new)`,
+      })),
+    );
+  });
+
+  it("fails a listed renderer import that is gone", () => {
+    const listed = {
+      [enforcementFile]: enforcement({ baseline: [rendererFinding] }),
+    };
+    const kept = check({
+      ...shared,
+      ...listed,
+      [importer]: 'import type { Reply } from "../renderer/replies";\n',
+    });
+    expect(kept.status, JSON.stringify(kept.report)).toBe(0);
+    denied(
+      check({ ...shared, ...listed, [importer]: "export type R = string;\n" }),
+      "TS_BASELINE_STALE",
+      importer,
     );
   });
 
