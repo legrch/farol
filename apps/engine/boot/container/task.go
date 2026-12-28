@@ -24,6 +24,7 @@ import (
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -46,8 +47,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/model"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -90,10 +89,10 @@ func codexDiscovery() *discoverapp.Service {
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
-func taskReaders() (policydesktop.Tasks, policydesktop.Models) {
+func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
-	return policydesktop.Tasks{Compare: settings.Compared(current)}, policydesktop.Models{Resolve: model.Ready(modelct.New(policy))}
+	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
 }
 
 // TaskCurrentSource derives what a publication carries for Task from the saved

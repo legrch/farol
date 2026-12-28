@@ -1,7 +1,7 @@
 # Current Task settings comparison
 
 The Go settings writer asks Task, in process, whether a change moves what Task
-was authorized for: `apps/engine/modules/task/desktop/settings.Compared` over
+was authorized for: `apps/engine/modules/computer/infra/peer/policy` over Task's
 `contracts/settings` and `app/services/settings`. There is no wire method. This
 capability does not open a provider, activate Task lifecycle or register Task
 tools.
