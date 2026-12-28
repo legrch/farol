@@ -98,31 +98,11 @@ func Bind(ctx context.Context, input []byte, parser capability.HelperRequestPars
 			return nil, internal()
 		}
 	}
-	bound := &Service{request: copyRequest(request), codec: codecs.Protocol, slot: codecs.Slot, relaunch: codecs.Relaunch, sender: codecs.Sender}
+	bound := &Service{request: request.Clone(), codec: codecs.Protocol, slot: codecs.Slot, relaunch: codecs.Relaunch, sender: codecs.Sender}
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
 	return bound, nil
-}
-
-func copyRequest(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	return r
 }
 
 func (s *Service) ready(ctx context.Context) error {
@@ -144,11 +124,11 @@ func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, 
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	return &RequestResult{Request: copyRequest(s.request)}, nil
+	return &RequestResult{Request: s.request.Clone()}, nil
 }
 
 func correlation(request release.HelperRequest) client.HelperCorrelation {
-	r := copyRequest(request)
+	r := request.Clone()
 	return client.HelperCorrelation{OperationID: r.OperationID, Action: r.Action, Source: r.Source, Target: r.Target, PID: r.PID, ProcessStart: r.ProcessStart, Predecessor: r.Predecessor, LeaseIdentity: r.LeaseIdentity, RelaunchPresentation: r.RelaunchPresentation}
 }
 
@@ -179,7 +159,7 @@ func (s *Service) BuildHandoff(ctx context.Context, query BuildHandoffQuery) (*B
 			return nil, failure("handoff_phase")
 		}
 	case Refused:
-		if code == nil || !validCode(*code) {
+		if code == nil || !updaterdomain.Code(*code) {
 			return nil, failure("handoff_phase")
 		}
 	default:
@@ -274,18 +254,6 @@ func sameCorrelation(a, b client.HelperCorrelation) bool {
 		return false
 	}
 	return a.LeaseIdentity == nil || *a.LeaseIdentity == *b.LeaseIdentity
-}
-
-func validCode(s string) bool {
-	if len(s) < 1 || len(s) > 80 || s[0] < 'a' || s[0] > 'z' {
-		return false
-	}
-	for _, c := range s[1:] {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
 }
 
 // Binder binds the release updater's requests with one parser and codec
@@ -466,7 +434,7 @@ func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*Con
 // refusal is the code of a frame that refuses exactly this request.
 func (s *Service) refusal(ctx context.Context, frame []byte) (string, error) {
 	code, err := s.sender.HandoffError(append([]byte(nil), frame...))
-	if err != nil || !validCode(code) {
+	if err != nil || !updaterdomain.Code(code) {
 		return "", failure("handoff_identity")
 	}
 	refused, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: Refused, Code: &code})
@@ -491,7 +459,7 @@ func (b bound) Refusal(ctx context.Context, code string, data []byte) (updaterdo
 	if err := b.service.ready(ctx); err != nil {
 		return updaterdomain.Outcome{}, err
 	}
-	if b.service.sender == nil || !validCode(code) || len(data) == 0 || len(data) > 4096 {
+	if b.service.sender == nil || !updaterdomain.Code(code) || len(data) == 0 || len(data) > 4096 {
 		return updaterdomain.Outcome{}, internal()
 	}
 	return b.service.sender.RefusedTerminal(b.service.request.OperationID, code, append([]byte(nil), data...))

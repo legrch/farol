@@ -199,7 +199,7 @@ func (f *closedHelperFixture) deps() closedDependencies {
 		},
 		open: func(_ context.Context, r release.HelperRequest, u time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
-			f.captured = requestCopy(r)
+			f.captured = r.Clone()
 			if !u.Equal(f.until) {
 				panic("bound changed")
 			}
@@ -427,7 +427,7 @@ func TestClosedHelperDeterministicCopiedRetainedScope(t *testing.T) {
 		retained = s
 		copied = s
 		return copied.withFiles(context.Background(), func(_ context.Context, files client.UpdaterFiles, request release.HelperRequest, u time.Time) error {
-			r = requestCopy(request)
+			r = request.Clone()
 			if files != f.routesFiles || !u.Equal(f.until) {
 				t.Fatal("borrow/bound changed")
 			}
@@ -458,7 +458,7 @@ func TestClosedHelperDeterministicOneShotAndUnknown(t *testing.T) {
 			cause := errors.New("private-uncertainty")
 			err := f.run(context.Background(), func(s helper) error {
 				copy := s
-				r := requestCopy(s.state.request)
+				r := s.state.request.Clone()
 				if mode == "copy-used" {
 					if e := s.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error { return nil }); e != nil {
 						return e
@@ -479,7 +479,7 @@ func TestClosedHelperDeterministicOneShotAndUnknown(t *testing.T) {
 				if mode == "changed-request" {
 					*r.InstallLocation = "shared"
 					closedHelperFailureCheck(t, s.reverify(context.Background(), r))
-					r = requestCopy(s.state.request)
+					r = s.state.request.Clone()
 				} else {
 					s.retainUnknown(cause)
 				}
@@ -534,7 +534,7 @@ func TestClosedHelperDeterministicOriginalDeadlineAndCancellation(t *testing.T) 
 			err := f.run(ctx, func(s helper) error {
 				if mode == "fresh-wrapper" {
 					time.Sleep(time.Until(deadline) + time.Millisecond)
-					return s.reverify(context.Background(), requestCopy(s.state.request))
+					return s.reverify(context.Background(), s.state.request.Clone())
 				}
 				t.Fatal("late request reached callback")
 				return nil

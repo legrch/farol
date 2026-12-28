@@ -31,7 +31,7 @@ func TestClosedHelperJournalObservationAdmissionRefusals(t *testing.T) {
 	})
 	t.Run("active-ended-and-mismatch", func(t *testing.T) {
 		f := newClosedHelperFixture(t)
-		state := testState(state{request: requestCopy(f.captured), original: ctx, until: f.until, admission: closedHelperFixtureAdmission{f}})
+		state := testState(state{request: f.captured.Clone(), original: ctx, until: f.until, admission: closedHelperFixtureAdmission{f}})
 		state.request = closedHelperRequestFixtureParsed(t)
 		a := &journalObservation{helper: helper{state}, gate: &fakeGate{}, operation: op, binding: binding}
 		if a.JournalGate() == nil || a.JournalUnknown(op) {
@@ -77,7 +77,7 @@ func closedHelperRequestFixtureParsed(t *testing.T) release.HelperRequest {
 	if err := f.run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	return requestCopy(f.captured)
+	return f.captured.Clone()
 }
 
 func TestClosedHelperReadyRefusesUnboundInputs(t *testing.T) {
@@ -174,7 +174,7 @@ func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 			ready, err := service.ready(context.Background(), milestone, h)
 			if tc.observe == nil {
 				operation, directory := operationOf(request)
-				if observed.Files != files || observed.Binding != binding || observed.Operation != operation || observed.Directory != directory || !observed.Until.Equal(f.until) || observed.Admission == nil || observed.Reverify == nil || observed.Unknown == nil || observed.RetainUnknown == nil || !sameRequest(observed.Request, request) {
+				if observed.Files != files || observed.Binding != binding || observed.Operation != operation || observed.Directory != directory || !observed.Until.Equal(f.until) || observed.Admission == nil || observed.Reverify == nil || observed.Unknown == nil || observed.RetainUnknown == nil || !observed.Request.Same(request) {
 					t.Fatalf("observation not bound to the scope: %+v", observed)
 				}
 			}

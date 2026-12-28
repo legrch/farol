@@ -118,7 +118,7 @@ func TestHelperMilestoneApplyThroughDurableLaunch(t *testing.T) {
 			request, r := milestoneFixture("apply", true)
 			request.InstallLocation = &location
 			request.Relaunch = true
-			r.request = captureRequest(request)
+			r.request = request.Clone()
 			milestone, err := testMilestone(context.Background(), request)
 			if err != nil {
 				t.Fatal(err)
@@ -152,7 +152,7 @@ func TestHelperMilestoneApplyThroughDurableLaunch(t *testing.T) {
 func TestHelperMilestoneKnownLaunchFailureDoesNotCompleteOrReplay(t *testing.T) {
 	r, native := milestoneFixture("apply", true)
 	r.Relaunch = true
-	native.request = captureRequest(r)
+	native.request = r.Clone()
 	milestone, err := testMilestone(context.Background(), r)
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestHelperMilestoneRecoverAndHistoricalLaunch(t *testing.T) {
 				r.trees[client.EntryApp] = r.trees[client.EntryStaged]
 				delete(r.trees, client.EntryStaged)
 			}
-			r.request = captureRequest(request)
+			r.request = request.Clone()
 			m, _ := testMilestone(context.Background(), request)
 			ready, err := m.Inspect(context.Background(), r)
 			if err != nil {
@@ -259,7 +259,7 @@ func TestHelperMilestoneFailedOrLateLaunchNeverCompletesOrRetries(t *testing.T) 
 			request.Relaunch = true
 			location := "shared"
 			request.InstallLocation = &location
-			r.request = captureRequest(request)
+			r.request = request.Clone()
 			m, _ := testMilestone(context.Background(), request)
 			ready, err := m.Inspect(context.Background(), r)
 			if err != nil {
@@ -320,7 +320,7 @@ func TestHelperMilestoneInterruptedApplyJournalWrites(t *testing.T) {
 		t.Run(tc.phase+"/"+tc.when, func(t *testing.T) {
 			request, r := milestoneFixture("apply", true)
 			request.Relaunch = true
-			r.request = captureRequest(request)
+			r.request = request.Clone()
 			m, err := testMilestone(context.Background(), request)
 			if err != nil {
 				t.Fatal(err)
@@ -408,7 +408,7 @@ func TestHelperMilestoneInterruptedCompensationJournalWrites(t *testing.T) {
 			request, r := milestoneFixture("apply", false)
 			request.Relaunch = tc.launch
 			r.match = false
-			r.request = captureRequest(request)
+			r.request = request.Clone()
 			m, err := testMilestone(context.Background(), request)
 			if err != nil {
 				t.Fatal(err)

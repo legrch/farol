@@ -66,3 +66,60 @@ func TestOutcomesKeepTheOriginalTerminalTable(t *testing.T) {
 		}
 	}
 }
+
+// Code is the one rule for a refusal code: recovery and the frame protocol ask
+// it too.
+func TestCodeBoundaries(t *testing.T) {
+	for value, want := range map[string]bool{
+		"": false, "a": true, "a1_": true,
+		strings.Repeat("a", 80): true, strings.Repeat("a", 81): false,
+		"1code": false, "_code": false, "Code": false, "coDe": false,
+		"code\n": false, "\ncode": false, "co-de": false, "codé": false,
+	} {
+		if Code(value) != want {
+			t.Errorf("%q: %v", value, !want)
+		}
+	}
+}
+
+func TestReportedIsAClosedListOfPhases(t *testing.T) {
+	for _, phase := range []string{"refused", "prepared", "predecessor_saved", "new_installed", "verified", "rollback_started", "rolled_back", "cancelled", "launch_requested", "completed", "cancel_launch_requested", "cancel_completed", "rollback_launch_requested", "rollback_completed"} {
+		if !Reported(phase) || !Phase(phase) {
+			t.Errorf("%q refused", phase)
+		}
+	}
+	for _, phase := range []string{"", "unknown", "waiting_for_exit", "Prepared", "prepared\n", "rollback"} {
+		if Reported(phase) {
+			t.Errorf("%q reported", phase)
+		}
+	}
+}
+
+func TestKeepsTargetAsksOnlyWhatItNeeds(t *testing.T) {
+	pair, yes, no := Entries{App: true, Previous: true}, true, false
+	due := func(entries *Entries, matched *bool) Sight {
+		return Sight{Phase: "rollback_started", Unqualified: true, Recover: true, Entries: entries, Matched: matched}
+	}
+	for name, c := range map[string]struct {
+		seen Sight
+		want Judgment
+	}{
+		"other phase":                      {Sight{Phase: "verified", Unqualified: true, Recover: true}, Unaffected},
+		"qualified":                        {Sight{Phase: "rollback_started", Recover: true}, Unaffected},
+		"not a recover":                    {Sight{Phase: "rollback_started", Unqualified: true}, Refuses},
+		"not a recover with a proven pair": {Sight{Phase: "rollback_started", Unqualified: true, Entries: &pair, Matched: &yes}, Refuses},
+		"entries unseen":                   {due(nil, nil), SeeEntries},
+		"no app":                           {due(&Entries{Previous: true}, nil), Refuses},
+		"no previous":                      {due(&Entries{App: true}, nil), Refuses},
+		"staged":                           {due(&Entries{App: true, Previous: true, Staged: true}, nil), Refuses},
+		"failed":                           {due(&Entries{App: true, Previous: true, Failed: true}, nil), Refuses},
+		"rejected":                         {due(&Entries{App: true, Previous: true, Rejected: true}, nil), Refuses},
+		"pair unseen":                      {due(&pair, nil), SeePair},
+		"pair differs":                     {due(&pair, &no), Refuses},
+		"pair matches":                     {due(&pair, &yes), Keeps},
+	} {
+		if got := KeepsTarget(c.seen); got != c.want {
+			t.Errorf("%s: got %d want %d", name, got, c.want)
+		}
+	}
+}

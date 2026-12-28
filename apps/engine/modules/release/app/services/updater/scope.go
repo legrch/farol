@@ -222,7 +222,7 @@ func (h helper) reverify(ctx context.Context, r release.HelperRequest) (err erro
 	if err = o.unknown(); err != nil {
 		return err
 	}
-	if ctx == nil || !sameRequest(r, o.request) {
+	if ctx == nil || !r.Same(o.request) {
 		return fail(false)
 	}
 	effective, cancel := o.clock.Effective(ctx, o.original, o.until)
@@ -255,53 +255,11 @@ func (h helper) withFiles(ctx context.Context, fn func(context.Context, client.U
 	}
 	effective, cancel := o.clock.Effective(ctx, o.original, o.until)
 	defer cancel()
-	err = call(func() error { return fn(effective, o.files, requestCopy(o.request), o.until) })
+	err = call(func() error { return fn(effective, o.files, o.request.Clone(), o.until) })
 	if err != nil {
 		return fail(true, err)
 	}
 	return h.reverify(ctx, o.request)
-}
-
-func requestCopy(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	return r
-}
-
-// sameRequest compares every field of two requests, including the values
-// behind each optional pointer.
-func sameRequest(a, b release.HelperRequest) bool {
-	if (a.RelaunchPresentation == nil) != (b.RelaunchPresentation == nil) || a.RelaunchPresentation != nil && *a.RelaunchPresentation != *b.RelaunchPresentation {
-		return false
-	}
-	if (a.InstallLocation == nil) != (b.InstallLocation == nil) || a.InstallLocation != nil && *a.InstallLocation != *b.InstallLocation {
-		return false
-	}
-	if (a.Predecessor == nil) != (b.Predecessor == nil) || a.Predecessor != nil && *a.Predecessor != *b.Predecessor {
-		return false
-	}
-	if (a.LeaseIdentity == nil) != (b.LeaseIdentity == nil) || a.LeaseIdentity != nil && *a.LeaseIdentity != *b.LeaseIdentity {
-		return false
-	}
-	a.RelaunchPresentation, b.RelaunchPresentation = nil, nil
-	a.InstallLocation, b.InstallLocation = nil, nil
-	a.Predecessor, b.Predecessor = nil, nil
-	a.LeaseIdentity, b.LeaseIdentity = nil, nil
-	return a == b
 }
 
 // logTo writes a best-effort diagnostic record when a route set is borrowed.

@@ -267,7 +267,7 @@ func (h helper) execute(ctx context.Context) (result *capability.UpdaterResult, 
 	var executed *capability.UpdaterResult
 	err = call(func() (e error) {
 		executed, e = o.execution(effective, execution{
-			files: o.files, request: requestCopy(o.request), until: o.until,
+			files: o.files, request: o.request.Clone(), until: o.until,
 			helper: h, milestone: o.milestone, readiness: o.readiness, relaunch: o.relaunch,
 		})
 		return e

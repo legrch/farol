@@ -528,7 +528,7 @@ func TestExecuteOpensOneAdmissionAndClosesEveryOwner(t *testing.T) {
 			if _, isWriter := admission.(*journalAdmission); !isWriter {
 				t.Fatalf("admission %T", admission)
 			}
-			if executes == 1 && (config.Files != client.UpdaterFiles(files) || !sameRequest(config.Request, request) || config.Journal == nil || config.Rejection == nil) {
+			if executes == 1 && (config.Files != client.UpdaterFiles(files) || !config.Request.Same(request) || config.Journal == nil || config.Rejection == nil) {
 				t.Fatal("the runtime was not configured over the scope's owners")
 			}
 		})

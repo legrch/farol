@@ -165,7 +165,7 @@ func withClosed(ctx context.Context, until time.Time, fn func(helper) error, dep
 			// Application readiness follows the first custody proof and precedes
 			// the frame. A provably clean refusal here sends the one refused
 			// frame; any other failure exposes nothing and is unknown.
-			preflight := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission})
+			preflight := deps.state(state{files: borrow, request: request.Clone(), original: effective, until: until, admission: admission})
 			var readiness capability.UpdaterReadiness
 			err = call(func() (e error) {
 				if deps.ready == nil {
@@ -234,7 +234,7 @@ func withClosed(ctx context.Context, until time.Time, fn func(helper) error, dep
 			if err = check(); err != nil {
 				return err
 			}
-			callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, milestone: milestone, readiness: readiness, execution: deps.execute, updateHeld: true})
+			callback := deps.state(state{files: borrow, request: request.Clone(), original: effective, until: until, admission: admission, milestone: milestone, readiness: readiness, execution: deps.execute, updateHeld: true})
 			scoped = callback
 			return settleCallback(callback, fn, check)
 		})), closeRoutes)

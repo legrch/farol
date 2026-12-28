@@ -19,6 +19,50 @@ type HelperRequest struct {
 	StagedBirth    string
 }
 
+// Clone shares no pointer with its source, so an owner can keep a request that
+// the caller cannot change afterwards.
+func (r HelperRequest) Clone() HelperRequest {
+	if r.RelaunchPresentation != nil {
+		v := *r.RelaunchPresentation
+		r.RelaunchPresentation = &v
+	}
+	if r.InstallLocation != nil {
+		v := *r.InstallLocation
+		r.InstallLocation = &v
+	}
+	if r.Predecessor != nil {
+		v := *r.Predecessor
+		r.Predecessor = &v
+	}
+	if r.LeaseIdentity != nil {
+		v := *r.LeaseIdentity
+		r.LeaseIdentity = &v
+	}
+	return r
+}
+
+// Same compares every field of two requests, including the values behind each
+// optional pointer: where they were allocated says nothing.
+func (r HelperRequest) Same(other HelperRequest) bool {
+	if (r.RelaunchPresentation == nil) != (other.RelaunchPresentation == nil) || r.RelaunchPresentation != nil && *r.RelaunchPresentation != *other.RelaunchPresentation {
+		return false
+	}
+	if (r.InstallLocation == nil) != (other.InstallLocation == nil) || r.InstallLocation != nil && *r.InstallLocation != *other.InstallLocation {
+		return false
+	}
+	if (r.Predecessor == nil) != (other.Predecessor == nil) || r.Predecessor != nil && *r.Predecessor != *other.Predecessor {
+		return false
+	}
+	if (r.LeaseIdentity == nil) != (other.LeaseIdentity == nil) || r.LeaseIdentity != nil && *r.LeaseIdentity != *other.LeaseIdentity {
+		return false
+	}
+	r.RelaunchPresentation, other.RelaunchPresentation = nil, nil
+	r.InstallLocation, other.InstallLocation = nil, nil
+	r.Predecessor, other.Predecessor = nil, nil
+	r.LeaseIdentity, other.LeaseIdentity = nil, nil
+	return r == other
+}
+
 type HelperBuild struct{ Digest, Version, BuildID string }
 
 type HelperIdentity struct{ Device, Inode string }

@@ -9,22 +9,6 @@ import (
 	"testing"
 )
 
-func TestReadinessComparesPresentationValuesRatherThanPointers(t *testing.T) {
-	a, b := "sidecar-only", "sidecar-only"
-	left, right := release.HelperRequest{RelaunchPresentation: &a}, release.HelperRequest{RelaunchPresentation: &b}
-	if !sameHelperRequest(left, right) {
-		t.Fatal("independently owned equal values refused")
-	}
-	b = "other"
-	if sameHelperRequest(left, right) {
-		t.Fatal("changed presentation accepted")
-	}
-	right.RelaunchPresentation = nil
-	if sameHelperRequest(left, right) {
-		t.Fatal("omitted presentation accepted")
-	}
-}
-
 func TestInstallationReadinessRejectsBeforeAnyEffect(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string

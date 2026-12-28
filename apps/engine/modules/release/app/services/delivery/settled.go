@@ -9,7 +9,6 @@ import (
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
@@ -1058,7 +1057,7 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		return nil, delivery.Uncertain(delivery.ExtractionUnconfirmed)
 	}
 	if _, err := s.Verify(ctx, VerifyCommand{Root: at.Root, ID: at.kept.ID, Handle: at.kept.Handle, Manifest: at.manifest, Image: at.Source.Image}); err != nil {
-		return nil, unverified(err)
+		return nil, settled.Unverified(err)
 	}
 	if _, err := s.Discard(ctx, DiscardCommand{Handle: at.kept.Handle}); err != nil {
 		return nil, unknown
@@ -1078,20 +1077,4 @@ func (s *Service) offer(ctx context.Context, at *start) (*SettleResult, error) {
 		result.Notes = *at.kept.Notes
 	}
 	return result, nil
-}
-
-// unverified is why a kept package is not offered. A disk without room and a check
-// that is in the way say nothing against the package.
-func unverified(err error) error {
-	code := settled.PackageInvalid
-	var failure *delivery.Failure
-	switch {
-	case !errors.As(err, &failure) || failure.Unknown:
-		code = delivery.StagingUnknown
-	case failure.Reason == string(download.ReasonCapacity):
-		code = settled.VerificationBlocked
-	case failure.Reason == string(download.ReasonDisk):
-		code = delivery.NoRoom
-	}
-	return delivery.Uncertain(code)
 }

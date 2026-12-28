@@ -115,27 +115,7 @@ func NewCaptured(ctx context.Context, r release.HelperRequest, runtime client.He
 	if r.Action != "apply" {
 		return nil, &Failure{Code: "input", Phase: "refused"}
 	}
-	return &Service{request: captureRequest(r), runtime: runtime, attempt: make(chan struct{}, 1)}, nil
-}
-
-func captureRequest(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	return r
+	return &Service{request: r.Clone(), runtime: runtime, attempt: make(chan struct{}, 1)}, nil
 }
 
 type operation struct {

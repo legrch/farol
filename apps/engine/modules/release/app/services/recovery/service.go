@@ -116,27 +116,7 @@ func ObserveCaptured(ctx context.Context, r release.HelperRequest, observation c
 	if err := ctx.Err(); err != nil {
 		return nil, canceled(err, false)
 	}
-	return &Service{request: copyRequest(r), observation: observation, attempt: make(chan struct{}, 1)}, nil
-}
-
-func copyRequest(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	return r
+	return &Service{request: r.Clone(), observation: observation, attempt: make(chan struct{}, 1)}, nil
 }
 
 func canceled(cause error, uncertain bool) error {
@@ -161,7 +141,7 @@ func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, 
 	if err != nil {
 		return nil, err
 	}
-	r := copyRequest(s.request)
+	r := s.request.Clone()
 	if err := op.check(); err != nil {
 		return nil, err
 	}
@@ -265,7 +245,7 @@ func (op *operation) result(err error) error {
 		// opaque joined syscall/internal error into an original policy refusal.
 		uncertain := op.effected || failure.Marked(err)
 		f, classified := err.(*release.HelperRecoveryFailure)
-		if classified && f != nil && validCode(f.Code) && validPhase(f.Phase) {
+		if classified && f != nil && updaterdomain.Code(f.Code) && updaterdomain.Reported(f.Phase) {
 			return &Failure{Code: f.Code, Phase: f.Phase, Internal: f.Internal, Uncertain: uncertain, Cause: cause}
 		}
 		if err == context.Canceled || err == context.DeadlineExceeded {
@@ -276,26 +256,6 @@ func (op *operation) result(err error) error {
 	return op.check()
 }
 
-func validCode(v string) bool {
-	if len(v) < 1 || len(v) > 80 || v[0] < 'a' || v[0] > 'z' {
-		return false
-	}
-	for _, c := range v[1:] {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
-}
-
-func validPhase(v string) bool {
-	switch v {
-	case "refused", "prepared", "predecessor_saved", "new_installed", "verified", "rollback_started", "rolled_back", "cancelled", "launch_requested", "completed", "cancel_launch_requested", "cancel_completed", "rollback_launch_requested", "rollback_completed":
-		return true
-	}
-	return false
-}
-
 func (op *operation) phase() (string, error) {
 	if err := op.check(); err != nil {
 		return "", err
@@ -304,7 +264,7 @@ func (op *operation) phase() (string, error) {
 	if err := op.result(err); err != nil {
 		return "", err
 	}
-	if p == "refused" || !validPhase(p) {
+	if p == "refused" || !updaterdomain.Reported(p) {
 		return "", internal(nil, false)
 	}
 	return p, nil
@@ -388,27 +348,36 @@ func (op *operation) predecessor() error {
 	return nil
 }
 
+// keepsTarget gathers what the domain rule asks to see, one look at a time, so
+// the disk is read only as far as the answer needs.
 func (op *operation) keepsTarget(phase string) (bool, error) {
-	if phase != "rollback_started" {
-		return false, nil
+	seen := updaterdomain.Sight{
+		Phase:       phase,
+		Unqualified: release.PredecessorStateUnqualified(op.request.Source.Version, op.request.Target.Version),
+		Recover:     op.request.Action == "recover",
 	}
-	if err := op.predecessor(); err == nil {
-		return false, nil
-	}
-	if op.request.Action == "recover" {
+	judgment := updaterdomain.KeepsTarget(seen)
+	if judgment == updaterdomain.SeeEntries {
 		e, err := op.entries()
 		if err != nil {
 			return false, err
 		}
-		if e.App.Present && e.Previous.Present && !e.Staged.Present && !e.Failed.Present && !e.RejectedTarget.Present {
-			match, err := op.pair(client.EntryApp, op.request.Target, client.EntryPrevious, op.request.Source)
-			if err != nil {
-				return false, err
-			}
-			if match {
-				return true, nil
-			}
+		seen.Entries = &updaterdomain.Entries{App: e.App.Present, Previous: e.Previous.Present, Staged: e.Staged.Present, Failed: e.Failed.Present, Rejected: e.RejectedTarget.Present}
+		judgment = updaterdomain.KeepsTarget(seen)
+	}
+	if judgment == updaterdomain.SeePair {
+		match, err := op.pair(client.EntryApp, op.request.Target, client.EntryPrevious, op.request.Source)
+		if err != nil {
+			return false, err
 		}
+		seen.Matched = &match
+		judgment = updaterdomain.KeepsTarget(seen)
+	}
+	switch judgment {
+	case updaterdomain.Unaffected:
+		return false, nil
+	case updaterdomain.Keeps:
+		return true, nil
 	}
 	return false, refuse("predecessor_state_unqualified", "refused")
 }

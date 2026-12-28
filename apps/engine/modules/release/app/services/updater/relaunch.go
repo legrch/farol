@@ -38,7 +38,7 @@ func (d liveDependencies) reopenInstalled(ctx context.Context, until time.Time, 
 		}
 	}
 	reverify := func(ctx context.Context, current release.HelperRequest) error {
-		if !sameRequest(request, current) {
+		if !request.Same(current) {
 			return fail(false)
 		}
 		if err := admission.Check(ctx); err != nil {
@@ -53,7 +53,7 @@ func (d liveDependencies) reopenInstalled(ctx context.Context, until time.Time, 
 	logTo(borrow, "reopening", "")
 	err := call(func() error {
 		return d.reopen(ctx, client.UpdaterConfig{
-			Request: requestCopy(request), Files: borrow, Until: until, Reverify: reverify,
+			Request: request.Clone(), Files: borrow, Until: until, Reverify: reverify,
 			Unknown:           func() error { return unknown },
 			RetainUnknown:     func(e error) { unknown = join(true, unknown, e) },
 			PhaseLog:          func(phase, code string) { logTo(borrow, phase, code) },

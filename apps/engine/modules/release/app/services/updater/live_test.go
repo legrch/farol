@@ -186,7 +186,7 @@ func (f *liveHelperFixture) deps() liveDependencies {
 		},
 		open: func(_ context.Context, r release.HelperRequest, _ time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
-			f.captured = requestCopy(r)
+			f.captured = r.Clone()
 			return liveHelperFixtureRoutes{f}, nil
 		},
 		admission: func(_ client.UpdaterFiles, r release.HelperRequest, _ []byte, _ time.Time) (client.UpdaterLiveAdmission, error) {
