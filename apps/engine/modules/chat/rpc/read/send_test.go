@@ -2,6 +2,7 @@ package read
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,17 +61,64 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 	if !got.Valid(captured()) || got.Valid(broken) || got.Valid(invalid) {
 		t.Fatal("validity")
 	}
-	// The digest is that of the model question alone, in its own order.
-	same, other := sending(), sending()
-	same.Saved, same.Confirmed = false, false
-	other.Requested = wire.ChatModelRequest{}
-	submitted(t, owner, same)
-	if owner.said.(service.SubmitCommand).Digest != got.Digest {
-		t.Fatal("digest of the same question")
+}
+
+// asking is a Send with two of everything that a model question lists.
+func asking() wire.ChatReadonlySubmit {
+	body := sending()
+	profile := func(name string) wire.ChatBrowserModelProfile {
+		return wire.ChatBrowserModelProfile{Id: name, Executor: "chatgpt", RuntimeModel: "chatgpt", ModelId: name, DefaultEffort: "high", Mode: "standard",
+			Efforts: []wire.ChatModelEffort{{Requested: "high", Resolved: "high"}, {Requested: "low", Resolved: "low"}}}
 	}
-	submitted(t, owner, other)
-	if owner.said.(service.SubmitCommand).Digest == got.Digest {
-		t.Fatal("digest of another question")
+	body.Profiles = []wire.ChatBrowserModelProfile{profile("one"), profile("two")}
+	body.Policy.Harnesses = append(body.Policy.Harnesses, wire.ChatHarnessPolicy{Name: "other", DefaultModel: "alias",
+		Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}, {Alias: "second", Model: "n"}}})
+	return body
+}
+
+// The digest names the model question alone, so a captured model is never taken
+// for another question. The lists keep their order in it.
+func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
+	digest := func(operation string, change func(*wire.ChatReadonlySubmit)) [32]byte {
+		t.Helper()
+		body := asking()
+		change(&body)
+		owner := &owned{sent: service.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED"}}
+		if out := call(t, owner, "submit", operation, body); out.Status != "ok" {
+			t.Fatal(out)
+		}
+		return owner.said.(service.SubmitCommand).Digest
+	}
+	asked := digest("send", func(*wire.ChatReadonlySubmit) {})
+	for name, change := range map[string]func(*wire.ChatReadonlySubmit){
+		"facts":     func(b *wire.ChatReadonlySubmit) { b.Facts.BuildId = "other" },
+		"saved":     func(b *wire.ChatReadonlySubmit) { b.Saved = false },
+		"confirmed": func(b *wire.ChatReadonlySubmit) { b.Confirmed = false },
+		"task":      func(b *wire.ChatReadonlySubmit) { b.OperationId = strings.Replace(id, "0", "1", 1) },
+	} {
+		if digest("another", change) != asked {
+			t.Error(name, "is no part of the question")
+		}
+	}
+	seen := map[[32]byte]string{asked: "the question"}
+	for name, change := range map[string]func(*wire.ChatReadonlySubmit){
+		"requested":         func(b *wire.ChatReadonlySubmit) { b.Requested = wire.ChatModelRequest{} },
+		"default harness":   func(b *wire.ChatReadonlySubmit) { b.Policy.DefaultHarness = "other" },
+		"configured model":  func(b *wire.ChatReadonlySubmit) { b.Policy.Harnesses[1].Models[1].Model = "o" },
+		"harness order":     func(b *wire.ChatReadonlySubmit) { slices.Reverse(b.Policy.Harnesses) },
+		"model order":       func(b *wire.ChatReadonlySubmit) { slices.Reverse(b.Policy.Harnesses[1].Models) },
+		"profile":           func(b *wire.ChatReadonlySubmit) { b.Profiles[1].ModelId = "three" },
+		"required control":  func(b *wire.ChatReadonlySubmit) { b.Profiles[0].Required.Effort = true },
+		"profile left out":  func(b *wire.ChatReadonlySubmit) { b.Profiles = b.Profiles[:1] },
+		"profile order":     func(b *wire.ChatReadonlySubmit) { slices.Reverse(b.Profiles) },
+		"order of efforts":  func(b *wire.ChatReadonlySubmit) { slices.Reverse(b.Profiles[0].Efforts) },
+		"resolution effort": func(b *wire.ChatReadonlySubmit) { b.Profiles[0].Efforts[0].Resolved = "max" },
+	} {
+		got := digest("send", change)
+		if other, taken := seen[got]; taken {
+			t.Errorf("%s has the digest of %s", name, other)
+		}
+		seen[got] = name
 	}
 }
 

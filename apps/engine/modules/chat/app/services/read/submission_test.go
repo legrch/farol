@@ -95,6 +95,21 @@ func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 	}
 }
 
+// A discard that did not reach the intent leaves it admitted, and the owner of
+// the preview still gave it up.
+func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
+	w := approved(t)
+	w.fail["id"] = errLost
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrReview {
+		t.Fatal(err)
+	}
+	w.fail["id"], w.said = nil, nil
+	if out, err := w.submit(true); out != nil || err != rules.ErrReview {
+		t.Fatal(out, err)
+	}
+	w.heard()
+}
+
 func TestNothingIsSentWithoutAnApprovedAccount(t *testing.T) {
 	w := previewed(t)
 	for range 2 {

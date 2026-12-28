@@ -105,6 +105,7 @@ message ReadSubmitted {
   bool dropped = 2;
   // Present when a turn was queued.
   TurnStarted started = 3;
-  // False with a started turn that found no free page and stays queued.
+  // False with a started turn whose message this call did not send: the turn
+  // stays queued, or it has ended. Its state says which.
   bool sent = 4;
 }

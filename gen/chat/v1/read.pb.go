@@ -557,7 +557,8 @@ type ReadSubmitted struct {
 	Dropped bool `protobuf:"varint,2,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	// Present when a turn was queued.
 	Started *TurnStarted `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
-	// False with a started turn that found no free page and stays queued.
+	// False with a started turn whose message this call did not send: the turn
+	// stays queued, or it has ended. Its state says which.
 	Sent          bool `protobuf:"varint,4,opt,name=sent,proto3" json:"sent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
