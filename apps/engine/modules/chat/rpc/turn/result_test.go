@@ -1,10 +1,14 @@
 package turn
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -46,15 +50,72 @@ func TestEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 }
 
 func TestResultAnswersTheExactJSON(t *testing.T) {
-	picked := &chatv1.TurnSelection{Provider: "p", Alias: "a", AccountId: "c", ModelId: "m", Effort: "e", Mode: "o", ToolsEnabled: true, ConnectorId: "i", ConnectorGrantId: "g"}
-	message := &chatv1.TurnResult{Handle: &chatv1.TurnHandle{HandleId: "h", Binding: &chatv1.TurnBinding{ProfileId: "profile", TaskEpoch: 1, TurnGeneration: 2}}, ConversationId: "conversation", UserTurnId: "user", ReplyId: "reply", ResultId: "result",
-		Evidence: &chatv1.TurnEvidence{Requested: picked, Resolution: &chatv1.TurnResolution{Resolved: picked, ConfigSha256: "digest"}, ResolutionSource: "r", AdmissionSource: "unknown", ObservationSource: "unknown", EvidenceId: "evidence", PinnedSource: "pinned"},
-		Phase:    "phase", Outcome: "outcome", Code: "code", Text: "text", Complete: true}
-	got, err := json.Marshal(shown[wire.ChatResult](t, message))
-	selection := `{"provider":"p","alias":"a","accountId":"c","modelId":"m","effort":"e","mode":"o","connectorId":"i","connectorGrantId":"g","toolsEnabled":true}`
-	want := `{"handle":{"handleId":"h","binding":{"profileId":"profile","backendGeneration":"","ownerId":"","sessionId":"","taskId":"","taskEpoch":"1","participantId":"","turnId":"","operationId":"","turnGeneration":"2"}},"conversationId":"conversation","userTurnId":"user","replyId":"reply","resultId":"result","evidence":{"requested":` + selection +
-		`,"resolution":{"requestedAlias":"","requestedExecutor":"","requestedEffort":"","requestedMode":"","configSHA256":"digest","translationId":"","resolved":` + selection + `},"resolutionSource":"r","admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"phase","outcome":"outcome","code":"code","text":"text","complete":true,"acknowledged":false}`
-	if err != nil || string(got) != want {
-		t.Fatal(string(got), err)
+	f, h := wired(t)
+	send(t, f, h)
+	for _, operation := range []string{"observe-1", "observe-2", "observe-3", "observe-4"} {
+		step(t, f, operation, h)
+	}
+	out, err := f.call(t, "chat.conversation.result", "", wire.ChatHandleRequest{HandleId: h.HandleId})
+	decoded[wire.ChatResult](t, out, err)
+	named, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := `{"provider":"farol","alias":"chatgpt","accountId":"controlled-account","modelId":"controlled-model","effort":"low","mode":"standard","connectorId":"","connectorGrantId":"","toolsEnabled":false}`
+	seen := func(value string) string {
+		return `{"source":"public-control","value":"` + value + `","literal":"` + value + `"}`
+	}
+	want := `{"handle":` + string(named) + `,"conversationId":"conversation-` + h.Binding.TaskId + `","userTurnId":"user-` + h.Binding.TurnId + `","replyId":"reply-` + h.Binding.TurnId + `","resultId":"wired",` +
+		`"evidence":{"requested":` + selection + `,"resolution":{"requestedAlias":"chatgpt","requestedExecutor":"browser","requestedEffort":"low","requestedMode":"standard","configSHA256":"` + strings.Repeat("a", 64) + `","translationId":"configured","resolved":` + selection + `},"resolutionSource":"configured",` +
+		`"admitted":` + selection + `,"admissionSource":"chat-policy","observed":{"model":` + seen("controlled-model") + `,"effort":` + seen("low") + `,"mode":` + seen("standard") + `,"connector":{"source":"unknown","value":"","literal":""},"observedAtMillis":"1"},"observationSource":"field-facts","evidenceId":"proof-wired","pinnedSource":"configured-pinned-scope"},` +
+		`"phase":"result-ready","outcome":"completed","code":"PROVIDER_COMPLETED","text":"Useful before tool. Continued after read.","complete":true,"acknowledged":false}`
+	if string(out.Data) != want {
+		t.Fatal(string(out.Data))
+	}
+}
+
+// Nothing was verified for a turn that was never sent. The desktop still learns
+// that it was not, and can take the result.
+func TestAnUnsentTurnShowsItsResult(t *testing.T) {
+	for name, c := range map[string]struct {
+		code string
+		turn func(*testing.T) (*chatFixture, wire.ChatHandle)
+	}{
+		"without a page": {"NOT_DISPATCHED", func(t *testing.T) (*chatFixture, wire.ChatHandle) {
+			f := newChatFixture(t)
+			h, err := f.create(context.Background(), "unsent", chatInput(false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.physical.unsent = true
+			if out, err := f.turns.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: stepDeadline()}); !errors.Is(err, client.ErrNotHandedOut) {
+				t.Fatal(out, err)
+			}
+			return f, *h
+		}},
+		"before its check": {"SEND_NOT_SENT", func(t *testing.T) (*chatFixture, wire.ChatHandle) {
+			f, h := wired(t)
+			f.physical.unsent = true
+			if _, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId, DeadlineMillis: stepDeadline()}); !errors.Is(err, client.ErrNotHandedOut) {
+				t.Fatal(err)
+			}
+			return f, h
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h := c.turn(t)
+			read := wire.ChatHandleRequest{HandleId: h.HandleId}
+			out, err := f.call(t, "chat.conversation.result", "", read)
+			got := decoded[wire.ChatResult](t, out, err)
+			if got.Code != c.code || got.Evidence.EvidenceId != "" || f.physical.sends != 0 {
+				t.Fatal(got)
+			}
+			out, err = f.call(t, "chat.conversation.result.ack", "ack", wire.ChatResultAck{HandleId: h.HandleId, ResultId: got.ResultId})
+			decoded[wire.Empty](t, out, err)
+			out, err = f.call(t, "chat.conversation.result", "", read)
+			if !decoded[wire.ChatResult](t, out, err).Acknowledged {
+				t.Fatal("the result of an unsent turn was not taken")
+			}
+		})
 	}
 }

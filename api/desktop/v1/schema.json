@@ -2515,7 +2515,9 @@
           "type": "text"
         },
         "evidenceId": {
-          "type": "text"
+          "type": "string",
+          "maxBytes": 256,
+          "pattern": "^[^\\x00\\r\\n]*$"
         },
         "pinnedSource": {
           "type": "text"
