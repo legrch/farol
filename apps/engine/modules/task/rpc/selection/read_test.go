@@ -51,6 +51,11 @@ func TestTheReadRefusesBeforeAdmissionAndBoundsTheRead(t *testing.T) {
 			t.Fatal("request or lease deadline lost", f.asked, f.bounded)
 		}
 	}
+	f.asked, admitted = nil, 0
+	//nolint:staticcheck // A caller without a context is judged like any other bad request.
+	if out, err := method.Handle(nil, envelope.Request{Body: []byte(`{}`)}); err != nil || out.Status != "refused" || out.Code != "TASK_INPUT_INVALID" || admitted != 0 || f.asked != nil {
+		t.Fatal(out, err, admitted, f.asked)
+	}
 	f.answer.Snapshot = "atomic"
 	if out := call(envelope.Request{Body: []byte(`{}`)}); out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || out.Data != nil {
 		t.Fatal("unnameable answer disclosed", out)

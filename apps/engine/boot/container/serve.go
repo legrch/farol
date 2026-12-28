@@ -43,6 +43,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -56,6 +57,8 @@ type nativeRuntime struct {
 	buildID  string
 	lifetime desktoplifetime.Lifetime
 	owners
+	// handedOffSeen is what the looks for a handed off task showed so far.
+	handedOffSeen taskchild.Seen
 }
 
 // owners is what Close, the retirement freeze, Methods or a request reads. The

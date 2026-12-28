@@ -327,7 +327,7 @@ func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 // launch that turned none on: an earlier one may have left it. Whether this one
 // did is known once the start composed it, so it is asked with every look.
 func (r *nativeRuntime) handedOff() func() string {
-	return taskchild.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
+	return taskchild.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() }, &r.handedOffSeen)
 }
 
 func (a *taskArea) codexOf() taskCodex {

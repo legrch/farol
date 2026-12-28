@@ -36,7 +36,7 @@ func judged(served invocation.Served) invocation.Served {
 		out := served(method)
 		admitted := out.Handle
 		out.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			if _, err := reading.Admit(request); err != nil || request.OperationID != "" {
+			if _, err := reading.Admit(request); err != nil || ctx == nil || request.OperationID != "" {
 				return refusal(task.ErrInvalid)
 			}
 			return admitted(ctx, request)
