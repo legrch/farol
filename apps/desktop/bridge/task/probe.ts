@@ -5,6 +5,7 @@ import {
   type Json,
   type TaskCodexHost,
   type TaskCodexProbeResponse,
+  type TaskCodexSchemaWitness,
 } from "../wire.ts";
 
 // Go bounds each of the two runs, 5 s and 15 s, and reads the executable around
@@ -117,12 +118,78 @@ function refusal(answer: TaskCodexProbeResponse): Error {
   });
 }
 
-// A proof carries its contract and a missing one its code, never both.
-function closed(host: TaskCodexHost): boolean {
-  return [host.taskSource.handoff, host.taskSource.followup].every((source) =>
-    source.status === "supported"
-      ? source.contract !== undefined && source.code === undefined
-      : source.contract === undefined && source.code !== undefined,
+const PROTOCOL = "codex-app-server/v2";
+const MESSAGE_LACKING = "CODEX_HOST_MESSAGE_UNAVAILABLE";
+const SOURCE_REFUSALS: readonly string[] = [
+  "CODEX_HOST_SCHEMA_UNSAFE",
+  "CODEX_HOST_SCHEMA_INVALID",
+  "CODEX_HOST_HANDOFF_UNAVAILABLE",
+  "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
+  "CODEX_HOST_TASK_SOURCE_CHANGED",
+  "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+] satisfies TaskSourceFailure[];
+const digest = (text: string) => /^[a-f0-9]{64}$/u.test(text);
+
+// Whether every part of the answer speaks of the one executable and none
+// contradicts another. What is lacking is saved as a fact, so a proof that could
+// not be read may not pass for one that was found missing.
+function consistent(host: TaskCodexHost): boolean {
+  const { capabilities, taskControls, taskControlsRefused } = host;
+  const { handoff, followup } = host.taskSource;
+  const proven = handoff.status === "supported" ? handoff.contract : undefined;
+  const witnessed = (
+    witness: TaskCodexSchemaWitness | undefined,
+    kind: string,
+  ) =>
+    proven !== undefined &&
+    witness !== undefined &&
+    witness.kind === kind &&
+    witness.protocol === PROTOCOL &&
+    witness.baseSchemaSha256 === proven.schemaSha256 &&
+    digest(witness.schemaSha256);
+  const source = (from: typeof handoff | typeof followup, holds: boolean) =>
+    from.executablePath === host.executablePath &&
+    from.executableSha256 === host.executableSha256 &&
+    from.baseSchemaSha256 === host.schemaSha256 &&
+    (from.status === "supported"
+      ? holds && from.code === undefined
+      : from.contract === undefined &&
+        SOURCE_REFUSALS.includes(from.code ?? ""));
+  // Either a proof or the reason there is none, and neither without the handoff.
+  const control = (name: "message" | "interrupt", lacking: string) => {
+    const { [name]: witness } = taskControls;
+    const { [name]: refused } = taskControlsRefused;
+    if (!proven || witness === undefined)
+      return (
+        witness === undefined &&
+        (proven
+          ? refused === lacking || SOURCE_REFUSALS.includes(refused ?? "")
+          : refused === undefined)
+      );
+    return (
+      refused === undefined && witnessed(witness, `codex-${name}-schema/v1`)
+    );
+  };
+  return (
+    Object.values(capabilities).every(Boolean) &&
+    host.protocol === PROTOCOL &&
+    digest(host.executableSha256) &&
+    digest(host.schemaSha256) &&
+    source(
+      handoff,
+      proven?.version === host.version &&
+        proven.protocol === PROTOCOL &&
+        digest(proven.schemaSha256) &&
+        proven.projectBoundCreateStatus,
+    ) &&
+    source(
+      followup,
+      witnessed(followup.contract, "codex-followup-schema/v1"),
+    ) &&
+    control("message", MESSAGE_LACKING) &&
+    control("interrupt", "CODEX_HOST_INTERRUPT_UNAVAILABLE") &&
+    taskControls.messageLacking ===
+      (taskControlsRefused.message === MESSAGE_LACKING ? true : undefined)
   );
 }
 
@@ -151,11 +218,12 @@ export class CodexProbeBridge {
   private async asked(
     input: Parameters<CodexHostCheck>[0],
   ): Promise<CodexHostProbe> {
-    const context = { ...this.client.verifiedContext };
     const id = randomUUID();
     const expected = input.expectedDiscovery;
-    let outcome;
+    let context, outcome, current;
     try {
+      // A connection that has ended names no context: that too is a failed check.
+      context = { ...this.client.verifiedContext };
       outcome = await this.client.request(
         "task.codex.probe",
         {
@@ -165,10 +233,10 @@ export class CodexProbeBridge {
         // A check that outlives its caller ends this call, not the connection.
         { id, timeoutMs: PROBE_TIMEOUT_MS, late: () => undefined },
       );
+      current = this.client.verifiedContext;
     } catch {
       throw failed();
     }
-    const current = this.client.verifiedContext;
     if (
       !validate("Outcome", outcome) ||
       outcome.requestId !== id ||
@@ -184,7 +252,17 @@ export class CodexProbeBridge {
     const answer = outcome.data as unknown as TaskCodexProbeResponse;
     if (answer.status === "refused") throw refusal(answer);
     const { host } = answer;
-    if (!host || answer.code !== undefined || !closed(host)) throw failed();
+    if (
+      !host ||
+      answer.code !== undefined ||
+      answer.check !== undefined ||
+      answer.version !== undefined ||
+      !consistent(host) ||
+      (expected !== undefined &&
+        (host.executablePath !== expected.canonicalPath ||
+          host.executableSha256 !== expected.sha256))
+    )
+      throw failed();
     const { taskControlsRefused: refused } = host;
     return {
       ...(host as unknown as Omit<CodexHostProbe, "taskControlsRefused">),

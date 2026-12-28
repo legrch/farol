@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CodexProbeBridge, engineCodexCheck } from "./probe";
 import type { Client } from "../client";
+import answers from "../../../../tests/fixtures/codex-probe-answers.json";
 
 const context = { profileId: "profile", backendGeneration: "generation" };
 const sha = "a".repeat(64);
@@ -29,6 +30,31 @@ const host = {
   },
   taskSource: { handoff: lacking, followup: lacking },
   taskControls: {},
+  taskControlsRefused: {},
+};
+const [handed, further] = ["b".repeat(64), "c".repeat(64)];
+const witness = (kind: string) => ({
+  kind: `codex-${kind}-schema/v1`,
+  protocol: host.protocol,
+  baseSchemaSha256: handed,
+  schemaSha256: further,
+});
+const proven = {
+  ...host,
+  taskSource: {
+    handoff: {
+      ...bound,
+      status: "supported",
+      contract: {
+        version: host.version,
+        protocol: host.protocol,
+        schemaSha256: handed,
+        projectBoundCreateStatus: true,
+      },
+    },
+    followup: { ...bound, status: "supported", contract: witness("followup") },
+  },
+  taskControls: { message: witness("message") },
   taskControlsRefused: { interrupt: "CODEX_HOST_SCHEMA_UNSAFE" },
 };
 
@@ -54,11 +80,11 @@ const input = { executablePath: "/link" };
 
 describe("the Codex check over the core", () => {
   it("asks once with the name and what a search read", async () => {
-    const { codex, request } = bridge({ status: "completed", host });
+    const { codex, request } = bridge({ status: "completed", host: proven });
     const expectedDiscovery = { canonicalPath: "/real", sha256: sha };
     await expect(codex.probe({ ...input, expectedDiscovery })).resolves.toEqual(
       {
-        ...host,
+        ...proven,
         taskControlsRefused: {
           message: null,
           interrupt: "CODEX_HOST_SCHEMA_UNSAFE",
@@ -133,6 +159,145 @@ describe("the Codex check over the core", () => {
       "CODEX_HOST_PROBE_FAILED",
     );
   });
+
+  // Go spells the same answers in apps/engine/modules/task/rpc/probe.
+  it.each(Object.entries(answers))(
+    "reads what the engine says of %s",
+    async (_name, answer) => {
+      const { taskControlsRefused, ...measured } = answer.host;
+      await expect(bridge(answer).codex.probe(input)).resolves.toEqual({
+        ...measured,
+        taskControlsRefused: {
+          message: null,
+          interrupt: null,
+          ...taskControlsRefused,
+        },
+      });
+    },
+  );
+
+  it("tells a control that was found missing from one that was not read", async () => {
+    const lacks = {
+      ...proven,
+      taskControls: { messageLacking: true, interrupt: witness("interrupt") },
+      taskControlsRefused: { message: "CODEX_HOST_MESSAGE_UNAVAILABLE" },
+    };
+    await expect(
+      bridge({ status: "completed", host: lacks }).codex.probe(input),
+    ).resolves.toEqual({
+      ...lacks,
+      taskControlsRefused: {
+        message: "CODEX_HOST_MESSAGE_UNAVAILABLE",
+        interrupt: null,
+      },
+    });
+    const { taskSource } = proven;
+    const refused = proven.taskControlsRefused;
+    for (const [name, change] of Object.entries({
+      "lacking although it was not read": {
+        taskControls: { messageLacking: true },
+        taskControlsRefused: {
+          ...refused,
+          message: "CODEX_HOST_SCHEMA_UNSAFE",
+        },
+      },
+      "lacking beside a proof": {
+        taskControls: { ...proven.taskControls, messageLacking: true },
+      },
+      "missing and not said": {
+        taskControls: {},
+        taskControlsRefused: {
+          ...refused,
+          message: "CODEX_HOST_MESSAGE_UNAVAILABLE",
+        },
+      },
+      "neither a proof nor a reason": { taskControlsRefused: {} },
+      "a proof and a reason": {
+        taskControlsRefused: {
+          ...refused,
+          message: "CODEX_HOST_SCHEMA_INVALID",
+        },
+      },
+      "a reason of another control": {
+        taskControlsRefused: { interrupt: "CODEX_HOST_MESSAGE_UNAVAILABLE" },
+      },
+      "a proof of another kind": {
+        taskControls: { message: witness("interrupt") },
+      },
+      "a proof over another handoff": {
+        taskControls: {
+          message: { ...witness("message"), baseSchemaSha256: sha },
+        },
+      },
+      "a control without the handoff": {
+        taskSource: { handoff: lacking, followup: lacking },
+      },
+      "a follow-up without the handoff": {
+        taskSource: { ...taskSource, handoff: lacking },
+        taskControls: {},
+        taskControlsRefused: {},
+      },
+      "a source of another file": {
+        taskSource: {
+          ...taskSource,
+          handoff: { ...taskSource.handoff, executablePath: "/other" },
+        },
+      },
+      "a handoff of another version": { version: "1.2.4" },
+      "an open reason": {
+        taskSource: {
+          ...taskSource,
+          followup: { ...lacking, code: "CODEX_HOST_OTHER" },
+        },
+      },
+      "a capability that is lacking": {
+        capabilities: { ...host.capabilities, compaction: false },
+      },
+      "another protocol": { protocol: "codex-app-server/v3" },
+      "a digest that is none": { schemaSha256: "" },
+    }))
+      await expect(
+        bridge({
+          status: "completed",
+          host: { ...proven, ...change },
+        }).codex.probe(input),
+        name,
+      ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+  });
+
+  it("takes another file than the one that a search read for a failed check", async () => {
+    const { codex } = bridge({ status: "completed", host });
+    for (const expectedDiscovery of [
+      { canonicalPath: "/other", sha256: sha },
+      { canonicalPath: "/real", sha256: handed },
+    ])
+      await expect(
+        codex.probe({ ...input, expectedDiscovery }),
+      ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+  });
+
+  it.each([1, 2])(
+    "takes a connection that ended at look %i for a failed check",
+    async (at) => {
+      let looks = 0;
+      const client = {
+        request: async (_method: string, _body: unknown, { id = "" }) => ({
+          requestId: id,
+          context,
+          status: "ok",
+          data: { status: "completed", host },
+        }),
+        get verifiedContext() {
+          if (++looks === at) throw new Error("backend_unavailable");
+          return context;
+        },
+      };
+      await expect(
+        new CodexProbeBridge(client as unknown as Client).probe(input),
+      ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+      expect(looks).toBe(at);
+    },
+  );
 
   it("takes a lost answer for a failed check", async () => {
     const { codex, request } = bridge(undefined);

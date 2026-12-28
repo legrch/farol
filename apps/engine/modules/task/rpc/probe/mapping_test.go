@@ -2,7 +2,9 @@ package probe
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -23,50 +25,47 @@ func same(t *testing.T, got []byte, want string) {
 	}
 }
 
+func digest(letter string) string { return strings.Repeat(letter, 64) }
+
 func found() codex.Probed {
-	return codex.Probed{Path: "/codex", SHA256: "a", Version: "1.2.3", Protocol: codex.Protocol, SchemaSHA256: "b",
-		Handoff: codex.Witness{BaseSchemaSHA256: "b", SchemaSHA256: "c"}, Followup: codex.Witness{BaseSchemaSHA256: "c", SchemaSHA256: "d"},
-		Message: codex.Witness{BaseSchemaSHA256: "c", SchemaSHA256: "e"}, Interrupt: codex.Witness{BaseSchemaSHA256: "c", SchemaSHA256: "f"}}
+	over := func(base, letter string) codex.Witness {
+		return codex.Witness{BaseSchemaSHA256: digest(base), SchemaSHA256: digest(letter)}
+	}
+	return codex.Probed{Path: "/codex", SHA256: digest("a"), Version: "1.2.3", Protocol: codex.Protocol, SchemaSHA256: digest("b"),
+		Handoff: over("b", "c"), Followup: over("c", "d"), Message: over("c", "e"), Interrupt: over("c", "f")}
 }
 
-func spelled(t *testing.T, probed codex.Probed, want string) {
-	t.Helper()
-	answer, err := checked(probed)
+// The desktop reads the same answers in apps/desktop/bridge/task/probe.test.ts.
+func TestCheckedSpellsTheAnswersThatTheDesktopReads(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../../tests/fixtures/codex-probe-answers.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(answer)
-	if err != nil {
+	var answers map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &answers); err != nil {
 		t.Fatal(err)
 	}
-	same(t, raw, want)
-}
-
-const (
-	head = `{"status":"completed","host":{"executablePath":"/codex","executableSha256":"a","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"b",
-"capabilities":{"dynamicTools":true,"correlatedToolCalls":true,"descendantObservation":true,"collabObservation":true,"compaction":true},`
-	bound = `"executablePath":"/codex","executableSha256":"a","baseSchemaSha256":"b"`
-)
-
-func TestCheckedSpellsEveryProof(t *testing.T) {
-	spelled(t, found(), head+`"taskSource":{"handoff":{`+bound+`,"status":"supported","contract":{"version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"c","projectBoundCreateStatus":true}},
-"followup":{`+bound+`,"status":"supported","contract":{"kind":"codex-followup-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"c","schemaSha256":"d"}}},
-"taskControls":{"message":{"kind":"codex-message-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"c","schemaSha256":"e"},
-"interrupt":{"kind":"codex-interrupt-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"c","schemaSha256":"f"}},
-"taskControlsRefused":{}}}`)
-}
-
-func TestCheckedSpellsWhyAProofIsMissing(t *testing.T) {
-	probed := found()
-	probed.Followup = codex.Witness{Code: codex.FollowupLacking}
-	probed.Message, probed.Interrupt = codex.Witness{Code: codex.MessageLacking}, codex.Witness{Code: codex.SchemaUnsafe}
-	spelled(t, probed, head+`"taskSource":{"handoff":{`+bound+`,"status":"supported","contract":{"version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"c","projectBoundCreateStatus":true}},
-"followup":{`+bound+`,"status":"unavailable","code":"CODEX_HOST_FOLLOWUP_UNAVAILABLE"}},"taskControls":{"messageLacking":true},
-"taskControlsRefused":{"message":"CODEX_HOST_MESSAGE_UNAVAILABLE","interrupt":"CODEX_HOST_SCHEMA_UNSAFE"}}}`)
-	moved := codex.Witness{Code: codex.TaskSourceChanged}
-	probed.Handoff, probed.Followup, probed.Message, probed.Interrupt = moved, moved, codex.Witness{}, codex.Witness{}
-	gone := `{` + bound + `,"status":"unavailable","code":"CODEX_HOST_TASK_SOURCE_CHANGED"}`
-	spelled(t, probed, head+`"taskSource":{"handoff":`+gone+`,"followup":`+gone+`},"taskControls":{},"taskControlsRefused":{}}}`)
+	lacking, moved := found(), found()
+	lacking.Followup = codex.Witness{Code: codex.FollowupLacking}
+	lacking.Message, lacking.Interrupt = codex.Witness{Code: codex.MessageLacking}, codex.Witness{Code: codex.SchemaUnsafe}
+	moved.Handoff = codex.Witness{Code: codex.TaskSourceChanged}
+	cases := map[string]codex.Probed{"everything proven": found(), "a control lacking and one not read": lacking, "files that moved": moved}
+	if len(cases) != len(answers) {
+		t.Fatalf("%d answers", len(answers))
+	}
+	for name, probed := range cases {
+		t.Run(name, func(t *testing.T) {
+			answer, err := checked(probed.Joined())
+			if err != nil {
+				t.Fatal(err)
+			}
+			spelled, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			same(t, spelled, string(answers[name]))
+		})
+	}
 }
 
 func TestCheckedCarriesNoPathThatIsNotText(t *testing.T) {
