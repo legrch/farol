@@ -48,7 +48,7 @@ vi.mock("../operations/store", () => ({
     loadWorkspaceLabels = ports.operationsLabels;
   },
 }));
-vi.mock("./engine/connector-launch", () => ({
+vi.mock("./engine/launch", () => ({
   loadConnectorLaunch: () => ({
     sha256: "b".repeat(64),
     launch: {

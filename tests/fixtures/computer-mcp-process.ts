@@ -8,7 +8,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { build } from "esbuild";
-import { connectorLaunchBasename } from "../../apps/desktop/mcp/engine/connector-launch.ts";
+import { connectorLaunchBasename } from "../../apps/desktop/mcp/engine/launch.ts";
 import type { ComputerConnectorBinding } from "../../apps/desktop/bridge/wire.ts";
 
 // Linux has no /private/tmp: its shared temporary directory stands in for the

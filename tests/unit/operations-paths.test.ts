@@ -24,7 +24,7 @@ const ports = vi.hoisted(() => ({
   log: undefined as import("../support/operations-log").FakeLog | undefined,
   server: undefined as McpServer | undefined,
 }));
-vi.mock("../../apps/desktop/mcp/engine/connector-launch", () => ({
+vi.mock("../../apps/desktop/mcp/engine/launch", () => ({
   loadConnectorLaunch: () => ({
     sha256: "b".repeat(64),
     launch: {

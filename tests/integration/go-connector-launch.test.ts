@@ -9,7 +9,7 @@ import {
   connectorLaunchBasename,
   loadConnectorLaunch,
   type ConnectorLaunch,
-} from "../../apps/desktop/mcp/engine/connector-launch.ts";
+} from "../../apps/desktop/mcp/engine/launch.ts";
 import { connectorParent } from "../../apps/desktop/mcp/engine/parent.ts";
 
 // Linux is a test target: its shared temporary directory stands in for the

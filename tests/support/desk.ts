@@ -13,7 +13,7 @@ import { composeConfiguration } from "../../apps/desktop/boot/configuration";
 import { composeServices } from "../../apps/desktop/boot/services";
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { SocketConnectorClient } from "../../apps/desktop/mcp/engine/connector";
-import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/connector-launch";
+import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch";
 import type { Json } from "../../apps/desktop/bridge/wire";
 import { createLostChat } from "../../apps/desktop/chat/lost";
 import { createWorkspaceCommands } from "../../apps/desktop/configuration/files";

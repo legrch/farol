@@ -10,7 +10,7 @@ import {
   connectorSupportsProcesses,
 } from "./engine/process";
 import { SocketConnectorClient } from "./engine/connector";
-import { loadConnectorLaunch } from "./engine/connector-launch";
+import { loadConnectorLaunch } from "./engine/launch";
 import { ComputerBridge } from "./engine/computer";
 import { ConnectorVerificationBridge } from "../bridge/verification";
 import { createGoComputerMcpServer } from "./server";
