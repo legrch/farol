@@ -40,14 +40,6 @@ func ExecutionToWire(e domain.Execution) wire.ComputerConnectorExecution {
 	return wire.ComputerConnectorExecution{OwnerId: e.OwnerID, SessionId: e.SessionID, TaskId: e.TaskID, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantID, TurnId: e.TurnID, Generation: e.Generation}
 }
 
-func PublicationFromWire(p wire.ComputerAuthorityPublication) domain.Publication {
-	return domain.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
-}
-
-func PublicationToWire(p domain.Publication) wire.ComputerAuthorityPublication {
-	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
-}
-
 func rootFromWire(r wire.TaskRoot) domain.CodexRoot {
 	return domain.CodexRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 }
@@ -101,11 +93,6 @@ func pointer[From, To any](p *From, convert func(From) To) *To {
 }
 
 func text(v string) string { return v }
-
-func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
-	return domain.Opened{Endpoint: EndpointFromWire(o.Endpoint), Execution: ExecutionFromWire(o.Execution), AdmissionOperationID: o.AdmissionOperationId,
-		CodexRead: pointer(o.CodexRead, CodexReadFromWire), LaunchFile: pointer(o.LaunchFile, text), LaunchSHA256: pointer(o.LaunchSha256, text)}
-}
 
 func OpenedToWire(o domain.Opened) wire.ComputerConnectorOpened {
 	return wire.ComputerConnectorOpened{Endpoint: EndpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID,

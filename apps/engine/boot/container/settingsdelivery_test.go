@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 const deliveryOperation = "00000000-0000-4000-8000-000000000003"
@@ -65,7 +65,7 @@ func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.Compu
 		edits[i] = delivery.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
 	}
 	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
-		Publication: connectordesktop.PublicationFromWire(in.Publication),
+		Publication: mapping.PublicationFromWire(in.Publication),
 		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 	if err != nil {
 		return delivery.Offer{}, err

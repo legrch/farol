@@ -36,6 +36,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // ComputerIngress is the root as these tests hold it: the four locks its owners
@@ -153,7 +154,7 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {
-	return container.SettingsSource(s.shared(), s.root).Approval(ctx, connectordesktop.PublicationFromWire(requested))
+	return container.SettingsSource(s.shared(), s.root).Approval(ctx, mapping.PublicationFromWire(requested))
 }
 
 // settingsReads is the listing as an owner in process asks it, with the request
@@ -165,7 +166,7 @@ func (s *ComputerIngress) settingsReads() settingsReads {
 }
 
 func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListResult, error) {
-	return r.owner.List(ctx, browsesvc.SettingsListQuery{Publication: connectordesktop.PublicationFromWire(in.Publication),
+	return r.owner.List(ctx, browsesvc.SettingsListQuery{Publication: mapping.PublicationFromWire(in.Publication),
 		ListQuery: browsesvc.ListQuery{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}})
 }
 
@@ -204,6 +205,6 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 	if err != nil {
 		return nil, err
 	}
-	receipt := connectordesktop.PublicationToWire(out.Publication)
+	receipt := mapping.PublicationToWire(out.Publication)
 	return &receipt, nil
 }

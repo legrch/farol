@@ -31,6 +31,7 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // settingsMutationOperation is the data of one ledger record, which only the
@@ -70,7 +71,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 	for i, v := range in.Edits {
 		edits[i] = delivery.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: connectordesktop.PublicationFromWire(in.Publication),
+	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
 		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
@@ -122,7 +123,7 @@ func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().Set
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
-	return connectordesktop.PublicationToWire(s.known().Publication)
+	return mapping.PublicationToWire(s.known().Publication)
 }
 
 // task is the live record's Task selection, which tests may mutate.
@@ -131,7 +132,7 @@ func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSe
 // withKnown installs a publication record on a literal root, as Publish
 // does.
 func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publication.Known{Publication: connectordesktop.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
 	return root
 }
 

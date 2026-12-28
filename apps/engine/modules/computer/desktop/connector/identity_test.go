@@ -22,6 +22,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // The hub type-asserts the launch publisher on its endpoint, so the wrapper must
@@ -92,9 +93,9 @@ func TestIdentityMappersRoundTripEveryField(t *testing.T) {
 	roundTrip(t, "binding", BindingFromWire, BindingToWire)
 	roundTrip(t, "endpoint", EndpointFromWire, EndpointToWire)
 	roundTrip(t, "execution", ExecutionFromWire, ExecutionToWire)
-	roundTrip(t, "publication", PublicationFromWire, PublicationToWire)
+	roundTrip(t, "publication", mapping.PublicationFromWire, mapping.PublicationToWire)
 	roundTrip(t, "codex read", CodexReadFromWire, CodexReadToWire)
-	roundTrip(t, "opened", OpenedFromWire, OpenedToWire)
+	roundTrip(t, "opened", mapping.OpenedFromWire, OpenedToWire)
 }
 
 func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
@@ -111,7 +112,7 @@ func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			original := filled[wire.ComputerConnectorOpened]()
 			tc.mask(&original)
-			domain := OpenedFromWire(original)
+			domain := mapping.OpenedFromWire(original)
 			if (domain.CodexRead == nil) != (original.CodexRead == nil) || (domain.LaunchFile == nil) != (original.LaunchFile == nil) || (domain.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
 				t.Fatal("wire to domain changed which optional fields are present")
 			}
@@ -134,7 +135,7 @@ func TestIdentityEqualityMatchesWire(t *testing.T) {
 	binding := filled[wire.ComputerConnectorBinding]()
 	execution := filled[wire.ComputerConnectorExecution]()
 	publication := filled[wire.ComputerAuthorityPublication]()
-	if BindingFromWire(binding) != BindingFromWire(binding) || ExecutionFromWire(execution) != ExecutionFromWire(execution) || PublicationFromWire(publication) != PublicationFromWire(publication) {
+	if BindingFromWire(binding) != BindingFromWire(binding) || ExecutionFromWire(execution) != ExecutionFromWire(execution) || mapping.PublicationFromWire(publication) != mapping.PublicationFromWire(publication) {
 		t.Fatal("equal wire values map to unequal domain values")
 	}
 	for i := range reflect.TypeFor[wire.ComputerConnectorBinding]().NumField() {
@@ -154,7 +155,7 @@ func TestIdentityEqualityMatchesWire(t *testing.T) {
 	for i := range reflect.TypeFor[wire.ComputerAuthorityPublication]().NumField() {
 		other := publication
 		reflect.ValueOf(&other).Elem().Field(i).SetString("other")
-		if (other == publication) != (PublicationFromWire(other) == PublicationFromWire(publication)) {
+		if (other == publication) != (mapping.PublicationFromWire(other) == mapping.PublicationFromWire(publication)) {
 			t.Fatalf("publication field %d: equality differs between wire and domain", i)
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real existing root, connector and ledger owners; injected journals, endpoint,
@@ -661,7 +662,7 @@ func recoveryOrigin(t *testing.T, s *computerConnector) computerclient.Connector
 	if e.live || e.kept == nil {
 		t.Fatal("no closed origin")
 	}
-	closed := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(e.kept.Endpoint.Binding), Publication: connectordesktop.PublicationFromWire(e.request.Publication),
+	closed := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(e.kept.Endpoint.Binding), Publication: mapping.PublicationFromWire(e.request.Publication),
 		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
 	return closed.Recovery()
 }

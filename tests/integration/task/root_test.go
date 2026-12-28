@@ -35,6 +35,7 @@ import (
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // ComputerIngress is one Computer root over the Store, files and clock a test
@@ -149,7 +150,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 	if err != nil {
 		return nil, err
 	}
-	receipt := connectordesktop.PublicationToWire(out.Publication)
+	receipt := mapping.PublicationToWire(out.Publication)
 	return &receipt, nil
 }
 
