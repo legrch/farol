@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -15,12 +16,15 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -430,4 +434,64 @@ func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
 	}
 	p.frames = append(p.frames, taskWireTestFrame{Method: method, Response: append(json.RawMessage(nil), raw...)})
 	return response
+}
+
+// checkTimers are the timers of a connection check's owner: those of its newest
+// settlement fire only when the test says, and no hold idles out.
+type checkTimers struct{ tick, window chan time.Time }
+
+func (c *checkTimers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
+	// An idle time is asked beside the test, and never expires here.
+	if after != 90*time.Second {
+		return nil, func() bool { return true }
+	}
+	c.window = make(chan time.Time, 1)
+	return c.window, func() bool { return true }
+}
+func (c *checkTimers) Ticker(time.Duration) (<-chan time.Time, func()) {
+	c.tick = make(chan time.Time, 1)
+	return c.tick, func() {}
+}
+
+// heldCheck composes owner over the real slot and closes it with the test.
+func heldCheck(t *testing.T, owner *connectorsvc.ConnectionCheckOwner) *checkTimers {
+	t.Helper()
+	timers := &checkTimers{}
+	owner.Holds(&admission.Slot{}, timers)
+	t.Cleanup(func() {
+		if err := owner.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	return timers
+}
+
+// ended fires one timer of the check id's settlement and waits for its end.
+func ended(t *testing.T, owner *connectorsvc.ConnectionCheckOwner, id string, timer chan time.Time) check.Entry {
+	t.Helper()
+	timer <- time.Time{}
+	for deadline := time.Now().Add(5 * time.Second); ; runtime.Gosched() {
+		seen, err := owner.Observe(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !seen.Settling {
+			return seen.Entry
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still settling", id)
+		}
+	}
+}
+
+// receiptNow asks the native owner itself whether the armed check id has its
+// receipt now. It publishes nothing.
+func receiptNow(t *testing.T, owner *connectorsvc.ConnectionCheckOwner, native computercapability.ConnectionCheckNative, id string) bool {
+	t.Helper()
+	seen, err := owner.Observe(context.Background(), id)
+	if err != nil || seen.Entry.Scope == nil {
+		return false
+	}
+	digest, err := native.ConfirmOriginalConnectionCheck(context.Background(), id, *seen.Entry.Scope)
+	return err == nil && digest != ""
 }

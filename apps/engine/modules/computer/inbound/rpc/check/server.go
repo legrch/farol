@@ -25,11 +25,9 @@ type Owner interface {
 	Claim(ctx context.Context, id, fingerprint string) (domain.Entry, bool, error)
 	Prepare(ctx context.Context, id string, selected connectorsvc.ConnectionCheckSelection) (domain.Entry, string, error)
 	Arm(ctx context.Context, id string) (domain.Entry, error)
-	RetainSend(ctx context.Context, id string, knownSend bool) (domain.Entry, error)
-	Confirm(ctx context.Context, id string) (domain.Entry, domain.AttachmentRecord, error)
+	RecordSend(ctx context.Context, id string) (domain.Entry, error)
 	RefuseBeforeDispatch(ctx context.Context, id string) (domain.Entry, error)
-	Observe(ctx context.Context, id string) (domain.Entry, error)
-	ReceiptAvailable(ctx context.Context, id string) bool
+	Observe(ctx context.Context, id string) (connectorsvc.Observation, error)
 }
 
 // Server holds the one owner of the checks.

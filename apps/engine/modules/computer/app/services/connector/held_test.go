@@ -3,6 +3,7 @@ package connector_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,8 @@ type slotDouble struct {
 	claimed bool
 	// lasting are the checks told where their hold is ended.
 	lasting map[*func()]struct{}
+	// timers are those of the owner this slot was composed with.
+	timers handTimers
 }
 
 func (s *slotDouble) Check() (func(), bool) {
@@ -65,17 +68,72 @@ func (s *slotDouble) end() {
 }
 func (s *slotDouble) count() int { s.mu.Lock(); defer s.mu.Unlock(); return s.held }
 
-// idleTimers hands each timer to the test, which alone lets one expire.
-type idleTimers struct{ armed chan chan time.Time }
+// handTimers hands each timer and ticker to the test, which alone fires them:
+// armed are the idle times of the holds, windows and ticks the settlements'.
+type handTimers struct{ armed, windows, ticks chan chan time.Time }
 
-func (c idleTimers) Timer(time.Duration) (<-chan time.Time, func() bool) {
+func newTimers() handTimers {
+	return handTimers{armed: make(chan chan time.Time, 64), windows: make(chan chan time.Time, 64), ticks: make(chan chan time.Time, 64)}
+}
+
+func (c handTimers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	expire := make(chan time.Time, 1)
-	c.armed <- expire
+	switch after {
+	case 90 * time.Second:
+		c.windows <- expire
+	case 5 * time.Minute:
+		c.armed <- expire
+	default:
+		panic("a timer of " + after.String())
+	}
 	return expire, func() bool { return true }
 }
-func (idleTimers) Ticker(time.Duration) (<-chan time.Time, func()) { panic("a check ticks nothing") }
+func (c handTimers) Ticker(every time.Duration) (<-chan time.Time, func()) {
+	if every != 500*time.Millisecond {
+		panic("a ticker of " + every.String())
+	}
+	tick := make(chan time.Time, 1)
+	c.ticks <- tick
+	return tick, func() {}
+}
 
-func holding(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble, *slotDouble, idleTimers) {
+// settlement are the timers of the settlement that the last arm started.
+func (c handTimers) settlement(t *testing.T) (tick, window chan time.Time) {
+	t.Helper()
+	select {
+	case tick = <-c.ticks:
+	default:
+		t.Fatal("no settlement ticks")
+	}
+	return tick, <-c.windows
+}
+
+// eventually waits for what a settlement does beside the test.
+func eventually(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !done(); runtime.Gosched() {
+		if time.Now().After(deadline) {
+			t.Fatal(what)
+		}
+	}
+}
+
+// settled waits until the check id is settled no longer.
+func settled(t *testing.T, owner *connector.ConnectionCheckOwner, id string) connector.Observation {
+	t.Helper()
+	var seen connector.Observation
+	eventually(t, "still settling", func() bool {
+		next, err := owner.Observe(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen = next
+		return !seen.Settling
+	})
+	return seen
+}
+
+func holding(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble, *slotDouble, handTimers) {
 	t.Helper()
 	store := &checkStoreDouble{journal: check.Journal{Entries: []check.Entry{}}}
 	native := &checkNativeDouble{digest: checkDigest, binding: connector.ConnectionCheckBinding{BuildID: checkDigest,
@@ -83,7 +141,8 @@ func holding(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, 
 		ChallengeDigest: checkDigest, ProofDigest: checkDigest, ProofWorkspaceID: "work", ProofCurrent: true}}
 	owner := connector.NewConnectionCheckOwner(store, native, scopes,
 		connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	slot, timers := &slotDouble{}, idleTimers{armed: make(chan chan time.Time, 64)}
+	timers := newTimers()
+	slot := &slotDouble{timers: timers}
 	owner.Holds(slot, timers)
 	return owner, store, native, slot, timers
 }
@@ -108,19 +167,11 @@ var (
 		return err
 	}}
 	sent = step{"sent", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
-		_, err := o.RetainSend(ctx, checkID, true)
+		_, err := o.RecordSend(ctx, checkID)
 		return err
 	}}
 	observing = step{"observe", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
 		_, err := o.Observe(ctx, checkID)
-		return err
-	}}
-	confirming = step{"confirm", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
-		_, _, err := o.Confirm(ctx, checkID)
-		return err
-	}}
-	unsent = step{"unknown", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
-		_, err := o.RetainSend(ctx, checkID, false)
 		return err
 	}}
 	refusing = step{"refuse", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
@@ -128,6 +179,31 @@ var (
 		return err
 	}}
 )
+
+// receipt is the tick at which the settlement of the armed check finds it.
+func receipt(t *testing.T, slot *slotDouble) step {
+	return step{"receipt", func(_ context.Context, o *connector.ConnectionCheckOwner) error {
+		tick, _ := slot.timers.settlement(t)
+		tick <- time.Time{}
+		if seen := settled(t, o, checkID); seen.Entry.Phase != check.Verified {
+			return errors.New("not verified: " + string(seen.Entry.Phase))
+		}
+		return nil
+	}}
+}
+
+// expiry is the end of the window of the armed check, with no receipt.
+func expiry(t *testing.T, native *checkNativeDouble, slot *slotDouble) step {
+	return step{"expiry", func(_ context.Context, o *connector.ConnectionCheckOwner) error {
+		native.digest = ""
+		_, window := slot.timers.settlement(t)
+		window <- time.Time{}
+		if seen := settled(t, o, checkID); seen.Entry.Phase != check.OutcomeUnknown {
+			return errors.New("not unknown: " + string(seen.Entry.Phase))
+		}
+		return nil
+	}}
+}
 
 func taken(t *testing.T, owner *connector.ConnectionCheckOwner, steps ...step) {
 	t.Helper()
@@ -138,17 +214,29 @@ func taken(t *testing.T, owner *connector.ConnectionCheckOwner, steps ...step) {
 	}
 }
 
-// A check holds the slot from its claim until the call which ends it.
+// A check holds the slot from its claim until the call or the settlement which
+// ends it.
 func TestAConnectionCheckHoldsTheSlotFromItsClaimToItsEnd(t *testing.T) {
-	for name, steps := range map[string][]step{
-		"confirmed":         {claiming, preparing, arming, sent, observing, confirming},
-		"confirmed at once": {claiming, preparing, arming, confirming},
-		"a send unknown":    {claiming, preparing, arming, unsent},
-		"refused":           {claiming, preparing, refusing},
-		"refused at once":   {claiming, refusing},
+	for name, ending := range map[string]func(*testing.T, *checkNativeDouble, *slotDouble) []step{
+		"verified": func(t *testing.T, _ *checkNativeDouble, s *slotDouble) []step {
+			return []step{claiming, preparing, arming, sent, observing, receipt(t, s)}
+		},
+		"verified at once": func(t *testing.T, _ *checkNativeDouble, s *slotDouble) []step {
+			return []step{claiming, preparing, arming, receipt(t, s)}
+		},
+		"no receipt in time": func(t *testing.T, n *checkNativeDouble, s *slotDouble) []step {
+			return []step{claiming, preparing, arming, expiry(t, n, s)}
+		},
+		"refused": func(*testing.T, *checkNativeDouble, *slotDouble) []step {
+			return []step{claiming, preparing, refusing}
+		},
+		"refused at once": func(*testing.T, *checkNativeDouble, *slotDouble) []step {
+			return []step{claiming, refusing}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			owner, _, _, slot, _ := holding(t)
+			owner, _, native, slot, _ := holding(t)
+			steps := ending(t, native, slot)
 			for _, one := range steps[:len(steps)-1] {
 				taken(t, owner, one)
 				if slot.count() != 1 {
@@ -170,25 +258,22 @@ func TestAStepThatFailsEndsTheHold(t *testing.T) {
 	cancel()
 	for name, row := range map[string]struct {
 		before []step
-		broken func(*checkNativeDouble, *checkStoreDouble)
+		broken func(*checkNativeDouble)
 		last   step
 		ctx    context.Context
 	}{
-		"a preparation the native refuses": {[]step{claiming}, func(n *checkNativeDouble, _ *checkStoreDouble) { n.binding.ChallengeDigest = "" }, preparing, nil},
-		"an arm which fails":               {[]step{claiming, preparing}, func(n *checkNativeDouble, _ *checkStoreDouble) { n.armErr = errors.New("synthetic") }, arming, nil},
-		"a send not recorded":              {[]step{claiming, preparing, arming}, func(n *checkNativeDouble, _ *checkStoreDouble) { n.sendErr = errors.New("synthetic") }, sent, nil},
-		"a receipt not written":            {[]step{claiming, preparing, arming, sent}, func(_ *checkNativeDouble, s *checkStoreDouble) { s.verify = errors.New("synthetic") }, confirming, nil},
+		"a preparation the native refuses": {[]step{claiming}, func(n *checkNativeDouble) { n.binding.ChallengeDigest = "" }, preparing, nil},
+		"an arm which fails":               {[]step{claiming, preparing}, func(n *checkNativeDouble) { n.armErr = errors.New("synthetic") }, arming, nil},
+		"a send not recorded":              {[]step{claiming, preparing, arming}, func(n *checkNativeDouble) { n.sendErr = errors.New("synthetic") }, sent, nil},
 		"a caller gone at prepare":         {[]step{claiming}, nil, preparing, left},
 		"a caller gone at arm":             {[]step{claiming, preparing}, nil, arming, left},
-		"a caller gone at sent":            {[]step{claiming, preparing, arming}, nil, sent, left},
-		"a caller gone at confirm":         {[]step{claiming, preparing, arming, sent}, nil, confirming, left},
 		"a caller gone at refuse":          {[]step{claiming}, nil, refusing, left},
 	} {
 		t.Run(name, func(t *testing.T) {
-			owner, store, native, slot, _ := holding(t)
+			owner, _, native, slot, _ := holding(t)
 			taken(t, owner, row.before...)
 			if row.broken != nil {
-				row.broken(native, store)
+				row.broken(native)
 			}
 			ctx := row.ctx
 			if ctx == nil {
@@ -218,12 +303,25 @@ func TestARepeatedStepLeavesTheHoldOfACheckWhichGotFurther(t *testing.T) {
 					t.Fatal(one.name, err, slot.count())
 				}
 			}
-			taken(t, owner, confirming)
+			taken(t, owner, receipt(t, slot))
 			if slot.count() != 0 {
 				t.Fatal("still held")
 			}
 		})
 	}
+}
+
+// The hold is the settlement's once armed: a caller of a Send record who left
+// records nothing and ends nothing.
+func TestASendRecordWhoseCallerLeftLeavesTheHold(t *testing.T) {
+	left, cancel := context.WithCancel(context.Background())
+	cancel()
+	owner, store, _, slot, _ := holding(t)
+	taken(t, owner, claiming, preparing, arming)
+	if err := sent.call(left, owner); !errors.Is(err, check.ErrRefused) || slot.count() != 1 || store.entry().Phase != check.DispatchIntent {
+		t.Fatal(err, slot.count(), store.entry().Phase)
+	}
+	taken(t, owner, receipt(t, slot))
 }
 
 // Only the claim which began an attempt holds for it. A new one settles the
@@ -272,7 +370,7 @@ func TestAStartUnderWayRefusesTheStepsBeforeASend(t *testing.T) {
 	slot.claimed = false
 	taken(t, owner, claiming, preparing, arming)
 	slot.claimed = true
-	taken(t, owner, sent, observing, confirming)
+	taken(t, owner, sent, observing, receipt(t, slot))
 	if native.armed != 1 || store.entry().Phase != check.Verified {
 		t.Fatal(native.armed, store.entry().Phase)
 	}
@@ -350,7 +448,7 @@ func TestAnEndedCheckIsSettledAndNeverSent(t *testing.T) {
 					t.Fatal(one.name, err)
 				}
 			}
-			for _, one := range []step{sent, confirming} {
+			for _, one := range []step{sent} {
 				if err := one.call(context.Background(), owner); !errors.Is(err, check.ErrUnknown) || errors.Is(err, check.ErrRefused) {
 					t.Fatal(one.name, err)
 				}

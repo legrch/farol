@@ -9,9 +9,9 @@ import (
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// checkIdle ends the hold of a check that is asked nothing more. The desktop can
-// give a check up without a further call, and the longest it waits between two
-// calls of one it goes on with is a Send, which it ends within three minutes.
+// checkIdle ends the hold of a check that is asked nothing more before it is
+// armed: the desktop can give a check up without a further call. An armed one is
+// ended by its settlement, within a shorter time.
 const checkIdle = 5 * time.Minute
 
 // checkHolds is the connector's slot as the connection checks claim it: the
@@ -47,12 +47,11 @@ type reached uint8
 const (
 	claimed reached = iota
 	armed
-	sent
 )
 
 // Holds makes each connection check of this owner claim the connector's slot for
 // as long as it lasts. Composition calls it once, before the owner serves; an
-// owner it was not called on claims nothing.
+// owner it was not called on claims nothing and arms nothing.
 func (o *ConnectionCheckOwner) Holds(slot capability.CheckSlot, timers client.Timers) {
 	o.holds = &checkHolds{slot: slot, timers: timers, turn: make(chan struct{}, 1), settle: o.settle}
 }
@@ -105,29 +104,29 @@ func (h *checkHolds) ended(id string) bool {
 
 // keep makes the check id the one that holds the slot between calls, which ends
 // any hold before it. Its caller still has the claim of its step. It is false
-// where the check was ended while the step ran.
-func (h *checkHolds) keep(id string, at reached) bool {
+// where the check was ended while the step ran. ended closes with the hold.
+func (h *checkHolds) keep(id string, at reached) (ended <-chan struct{}, standing bool) {
 	if h == nil {
-		return true
+		return nil, true
 	}
 	h.turn <- struct{}{}
 	defer func() { <-h.turn }()
 	if id != "" && h.over == id {
-		return false
+		return nil, false
 	}
 	if h.held != nil && h.held.id == id {
 		h.held.reach(at)
-		return true
+		return h.held.ended, true
 	}
 	next := &underWay{id: id, reached: at, asked: make(chan struct{}, 1), ended: make(chan struct{})}
 	release, ok := h.slot.Hold(func() { h.take(next) })
 	if !ok {
-		return false
+		return nil, false
 	}
 	h.drop()
 	next.release, h.held = release, next
 	go h.watch(next)
-	return true
+	return next.ended, true
 }
 
 // take ends a hold that the slot took back, and settles its check.
@@ -145,10 +144,7 @@ func (h *checkHolds) take(held *underWay) {
 }
 
 // ask restarts the idle time of the check id.
-func (h *checkHolds) ask(id string) { h.reach(id, claimed) }
-
-// reach records how far the check id got and restarts its idle time.
-func (h *checkHolds) reach(id string, at reached) {
+func (h *checkHolds) ask(id string) {
 	if h == nil {
 		return
 	}
@@ -157,7 +153,7 @@ func (h *checkHolds) reach(id string, at reached) {
 	if h.held == nil || h.held.id != id {
 		return
 	}
-	h.held.reach(at)
+	h.held.reach(claimed)
 }
 
 // reach is asked with the turn held.

@@ -6,28 +6,14 @@ import (
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// checkedOver keeps what one check was over, from its preparation to its
-// confirm, in memory alone: an engine that lost it records nothing. A later
-// preparation replaces it.
+// checkedOver keeps what one check was over, from its preparation to the end of
+// its settlement, in memory alone: an engine that lost it records nothing. A
+// later preparation replaces it.
 type checkedOver struct {
 	// turn guards the rest. It is held over no call to anybody.
 	turn chan struct{}
 	id   string
 	over check.CheckedOver
-	// confirming are the checks whose confirm is under way.
-	confirming map[string]bool
-}
-
-// confirm is false where a confirm of id is under way: another one must end
-// neither its hold nor what it is over.
-func (c *checkedOver) confirm(id string) bool {
-	c.turn <- struct{}{}
-	defer func() { <-c.turn }()
-	if c.confirming[id] {
-		return false
-	}
-	c.confirming[id] = true
-	return true
 }
 
 func (c *checkedOver) keep(id string, over check.CheckedOver) {
@@ -42,11 +28,10 @@ func (c *checkedOver) of(id string) (check.CheckedOver, bool) {
 	return c.over, id != "" && c.id == id
 }
 
-// drop ends the confirm of id and forgets what it was over.
+// drop forgets what the check id was over.
 func (c *checkedOver) drop(id string) {
 	c.turn <- struct{}{}
 	defer func() { <-c.turn }()
-	delete(c.confirming, id)
 	if c.id == id {
 		c.id, c.over = "", check.CheckedOver{}
 	}

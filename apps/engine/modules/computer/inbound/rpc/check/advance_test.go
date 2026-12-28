@@ -21,6 +21,8 @@ func advanceCases() []hostPipeCase {
 		`{"operationId":"`+pipeParent+`"}`,
 		pipeCheckAdvanceBody(pipeParent, "send"),
 		pipeCheckAdvanceBody(pipeParent, ""),
+		pipeCheckAdvanceBody(pipeParent, "confirm"),
+		pipeCheckAdvanceBody(pipeParent, "unknown"),
 		pipeCheckAdvanceBody("!bad", "dispatch"),
 	)...)
 	sent := pipeCheckEntry(domain.SendAcknowledged, pipeCheckScope(pipeCheckID))
@@ -30,12 +32,6 @@ func advanceCases() []hostPipeCase {
 			want:  ok(`{"operationId":"` + pipeParent + `","phase":"dispatch_intent","sendAuthorized":true}`)},
 		hostPipeCase{name: "advance/sent", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "sent"), entry: sent,
 			want: ok(`{"operationId":"` + pipeParent + `","phase":"send_acknowledged","sendAuthorized":false}`)},
-		hostPipeCase{name: "advance/unknown", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "unknown"),
-			entry: pipeCheckEntry(domain.OutcomeUnknown, pipeCheckScope(pipeCheckID)),
-			want:  ok(`{"operationId":"` + pipeParent + `","phase":"outcome_unknown","sendAuthorized":false}`)},
-		hostPipeCase{name: "advance/confirm", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "confirm"), observed: &sent, record: domain.AttachmentRecorded,
-			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Verified, Scope: pipeCheckScope(pipeCheckID), Receipt: &domain.Receipt{CheckID: pipeCheckID, Kind: "status", Digest: pipeDigest("f")}},
-			want:  ok(`{"operationId":"` + pipeParent + `","phase":"verified","sendAuthorized":false,"receiptDigest":"` + pipeDigest("f") + `","attachment":"recorded"}`)},
 		hostPipeCase{name: "advance/refuse", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "refuse"),
 			entry: pipeCheckEntry(domain.RefusedBeforeSend, nil),
 			want:  ok(`{"operationId":"` + pipeParent + `","phase":"refused_before_send","sendAuthorized":false}`)},
@@ -45,15 +41,12 @@ func advanceCases() []hostPipeCase {
 			want: hostPipeWant{status: "refused", code: pipeInvalid}},
 	)
 	cases = append(cases, pipeCheckFailures(advance, pipeOp, pipeCheckAdvanceBody(pipeParent, "dispatch"), true)...)
-	for _, stage := range []string{"sent", "unknown", "confirm", "refuse"} {
+	for _, stage := range []string{"sent", "refuse"} {
 		for _, c := range pipeCheckFailures(advance, pipeOp, pipeCheckAdvanceBody(pipeParent, stage), false) {
 			if c.noOwner {
 				continue
 			}
 			c.name = stage + "/" + c.name
-			if stage == "confirm" {
-				c.observed = &sent
-			}
 			cases = append(cases, c)
 		}
 	}
@@ -76,9 +69,7 @@ func TestAdvanceStagesReachTheirOwnStep(t *testing.T) {
 		authorized bool
 	}{
 		{"dispatch", step{name: "arm", id: pipeParent}, true},
-		{"sent", step{name: "retain", id: pipeParent, send: true}, false},
-		{"unknown", step{name: "retain", id: pipeParent, send: false}, false},
-		{"confirm", step{name: "confirm", id: pipeParent}, false},
+		{"sent", step{name: "record", id: pipeParent}, false},
 		{"refuse", step{name: "refuse", id: pipeParent}, false},
 	} {
 		t.Run(c.stage, func(t *testing.T) {
@@ -91,23 +82,13 @@ func TestAdvanceStagesReachTheirOwnStep(t *testing.T) {
 	}
 }
 
-// The confirm answers what became of the record, each value as the wire names it.
-func TestConfirmAnswersItsRecord(t *testing.T) {
-	for _, record := range []domain.AttachmentRecord{domain.AttachmentRecorded, domain.AttachmentUnverified,
-		domain.AttachmentChanged, domain.AttachmentUnsaved} {
-		owner := &fakeOwner{c: &hostPipeCase{entry: pipeCheckEntry(domain.Verified, pipeCheckScope(pipeCheckID)), record: record}}
-		out, err := New(owner).Advance(t.Context(), &computerv1.CheckAdvanceRequest{OperationId: pipeParent, Stage: "confirm"})
-		if err != nil || out.GetAttachment() != string(record) {
-			t.Fatal(record, out.GetAttachment(), err)
-		}
-	}
-}
-
-// A stage outside the five is refused by the method itself, before any owner.
+// A stage outside the three is refused by the method itself, before any owner.
 func TestAdvanceRefusesAnUnknownStage(t *testing.T) {
 	owner := &fakeOwner{c: &hostPipeCase{}}
-	out, err := New(owner).Advance(t.Context(), &computerv1.CheckAdvanceRequest{OperationId: pipeParent, Stage: "send"})
-	if out != nil || !errors.Is(err, errRequest) || len(owner.steps) != 0 {
-		t.Fatalf("an unknown stage was taken: %#v %v", out, err)
+	for _, stage := range []string{"send", "confirm", "unknown"} {
+		out, err := New(owner).Advance(t.Context(), &computerv1.CheckAdvanceRequest{OperationId: pipeParent, Stage: stage})
+		if out != nil || !errors.Is(err, errRequest) || len(owner.steps) != 0 {
+			t.Fatalf("an unknown stage was taken: %#v %v", out, err)
+		}
 	}
 }

@@ -216,11 +216,8 @@ func (e *engine) checksAnew(c *connector) {
 		}
 	}
 	unsent("dispatch-again")
-	if got := advance(attempt, "confirm", "confirm-old"); got.Status == "ok" {
-		t.Fatalf("the interrupted check was confirmed: %s", got.Data)
-	}
 	if seen := data[wire.ComputerCheckObserveResponse](t, "ComputerCheckObserveResponse",
-		e.ok("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")); seen.Phase == "verified" {
+		e.ok("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")); seen.Phase == "verified" || seen.Settling {
 		t.Fatalf("observed: %+v", seen)
 	}
 
@@ -237,8 +234,8 @@ func (e *engine) checksAnew(c *connector) {
 	}
 	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
 		WorkspaceId: c.folder, CallId: c.callID()}, "")
-	if done := data[wire.ComputerCheckAdvanceResponse](t, "ComputerCheckAdvanceResponse", advance(second, "confirm", "confirm")); done.Phase != "verified" {
-		t.Fatalf("confirm: %+v", done)
+	if done := e.settled(second); done.Phase != "verified" {
+		t.Fatalf("settled: %+v", done)
 	}
 	unsent("dispatch-after")
 }

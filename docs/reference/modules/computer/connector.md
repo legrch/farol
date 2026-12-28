@@ -918,7 +918,7 @@ verification of a folder does not, because it claims the slot itself. `Busy` say
 that anybody holds the slot and `Claimed` that one claim holds it alone: a caller
 that must hold it proves that with `Claimed`. A check or a verification
 claims it as a check (`Check`): checks do not refuse each other, because one runs
-inside another (the desktop's connection check records the attachment before it
+inside another (the connection check records the attachment before it
 ends), and the desktop's admissions keep two of the owner's apart. Each kind
 refuses the other at once; neither waits.
 
@@ -948,13 +948,13 @@ that is being stopped. What a check already sent is still recorded. A start and 
 repair of the owner are refused meanwhile too, as saving and connecting is, with
 `CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
 
-The hold of a connection check ends with its confirmation, its refusal, an
-unknown or unrecorded Send, and any preparation, arming or record of a Send that
-fails or loses its caller. A repeated step of a check that already got further
-leaves the hold, because its Send may be under way. The desktop can give a check
-up without a further call, so a check asked nothing for five minutes loses its
-hold. A record of what became of a Send, and the confirmation, are never refused
-for the slot.
+Before a connection check is armed, its hold ends with its refusal and with any
+preparation or arming that fails or loses its caller. A repeated step of a check
+that already got further leaves the hold, because its Send may be under way. The
+desktop can give a check up without a further call, so a check asked nothing for
+five minutes loses its hold. From the arming on the hold is
+[the settlement's](#how-a-connection-check-ends) and ends with it, or with a Send
+that the slot could not record. A record of a Send is never refused for the slot.
 
 No Go owner covers the whole of an app check or of a deep test: the Send is the
 desktop's, and Go sees no end of it. The wait for the receipt of an app check is
@@ -972,14 +972,35 @@ locks the owner out. `EndChecks` takes the slot back from each:
 
 The ended connection check is settled at once as a superseded one is: `refused
 before send` where it was never armed, `unknown` after that. No later step of it is
-taken, the record of its Send and its confirmation answer unknown, and it is never
-sent again. A command of a check under way ends by itself. Every other change, the
+taken, the record of its Send answers unknown, its settlement publishes nothing,
+and it is never sent again. A command of a check under way ends by itself. Every other change, the
 key's included, a start and a repair are refused while a check holds the slot. A
 resume refused for the slot, or for a change of the authority that holds it, sent nothing and is asked again after each command and every 30 seconds,
 until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
+
+### How a connection check ends
+
+The engine ends an armed check by itself, whether anybody asks or not. The arming
+starts one settlement for the attempt, which every 500 ms asks the native owner
+for the receipt, for 90 s from the arming; no call extends that window.
+
+- A receipt publishes `verified` with its digest, retires the armed check and
+  records the attachment.
+- Where the window closes, one last look decides: a receipt that is there wins,
+  else the attempt is `unknown`.
+- Each publication is tried once; one that fails ends the settlement.
+- A Stop, a removal of a folder, a newer claim or an unrecorded Send ends the
+  settlement without a publication, as closing the owner does (`Close`). A
+  settlement that already published `verified` still records the attachment.
+
+`computer.check.observe` says `settling` until the settlement has ended, the
+record of the attachment included, and then gives what became of that record for
+the attempt that was armed last. An arming that fails after its intent was
+recorded settles the attempt at once, because no Send was authorized. An owner
+that holds no slot arms nothing.
 
 ## Why a connection check may not begin
 

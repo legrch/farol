@@ -42,10 +42,9 @@ type hostPipeCase struct {
 	err         error
 	notFirst    bool
 	entry       domain.Entry
-	observed    *domain.Entry
 	record      domain.AttachmentRecord
 	prompt      string
-	available   bool
+	settling    bool
 	want        hostPipeWant
 }
 
@@ -78,7 +77,6 @@ type fakeOwner struct {
 type step struct {
 	name string
 	id   string
-	send bool
 }
 
 func (o *fakeOwner) Claim(_ context.Context, id, fingerprint string) (domain.Entry, bool, error) {
@@ -96,14 +94,9 @@ func (o *fakeOwner) Arm(_ context.Context, id string) (domain.Entry, error) {
 	return o.c.entry, o.c.err
 }
 
-func (o *fakeOwner) RetainSend(_ context.Context, id string, knownSend bool) (domain.Entry, error) {
-	o.steps = append(o.steps, step{name: "retain", id: id, send: knownSend})
+func (o *fakeOwner) RecordSend(_ context.Context, id string) (domain.Entry, error) {
+	o.steps = append(o.steps, step{name: "record", id: id})
 	return o.c.entry, o.c.err
-}
-
-func (o *fakeOwner) Confirm(_ context.Context, id string) (domain.Entry, domain.AttachmentRecord, error) {
-	o.steps = append(o.steps, step{name: "confirm", id: id})
-	return o.c.entry, o.c.record, o.c.err
 }
 
 func (o *fakeOwner) RefuseBeforeDispatch(_ context.Context, id string) (domain.Entry, error) {
@@ -111,14 +104,9 @@ func (o *fakeOwner) RefuseBeforeDispatch(_ context.Context, id string) (domain.E
 	return o.c.entry, o.c.err
 }
 
-func (o *fakeOwner) Observe(_ context.Context, id string) (domain.Entry, error) {
+func (o *fakeOwner) Observe(_ context.Context, id string) (connectorsvc.Observation, error) {
 	o.steps = append(o.steps, step{name: "observe", id: id})
-	return o.c.entry, o.c.err
-}
-
-func (o *fakeOwner) ReceiptAvailable(_ context.Context, id string) bool {
-	o.steps = append(o.steps, step{name: "available", id: id})
-	return o.c.available
+	return connectorsvc.Observation{Entry: o.c.entry, Settling: o.c.settling, Attachment: o.c.record}, o.c.err
 }
 
 // procedures are what boot opens.

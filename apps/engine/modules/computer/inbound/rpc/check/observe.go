@@ -22,12 +22,13 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.CheckObserveRequest
 	if !s.ready() {
 		return nil, workspacect.StoreUnavailable()
 	}
-	entry, err := s.owner.Observe(ctx, in.GetOperationId())
+	observed, err := s.owner.Observe(ctx, in.GetOperationId())
 	if err != nil {
 		return nil, err
 	}
+	entry := observed.Entry
 	out := &computerv1.CheckObserveResponse{OperationId: entry.Request.OperationID, Phase: string(entry.Phase),
-		Delivery: "not_recorded", ReceiptAvailable: s.owner.ReceiptAvailable(ctx, in.GetOperationId())}
+		Delivery: "not_recorded", Settling: observed.Settling, Attachment: optional(string(observed.Attachment))}
 	if scope := entry.Scope; scope != nil {
 		mode := string(scope.Mode)
 		out.Mode, out.CheckId = &mode, optional(scope.CheckID)
