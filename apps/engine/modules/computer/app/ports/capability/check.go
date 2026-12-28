@@ -33,6 +33,13 @@ type CheckClaims interface {
 	Claimed(challengeSHA256 string) (bool, error)
 }
 
+// CheckAttachments records the proof of a verified check over scope, the folder
+// of the check among it. It never refuses the check: the answer says what
+// became of the record.
+type CheckAttachments interface {
+	Attach(ctx context.Context, scope connector.AppScope) connector.AttachmentRecord
+}
+
 // VerificationOwner is a slot's participant owner as its verification and
 // connection check use it: the challenge preflight, the one-shot attempt and
 // its recorded proof, and the current proof.

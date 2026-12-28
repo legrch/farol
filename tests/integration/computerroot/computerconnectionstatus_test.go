@@ -102,7 +102,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("wrong provider ID accepted")
 	}
-	if _, err = owner.Confirm(ctx, id); err == nil {
+	if _, _, err = owner.Confirm(ctx, id); err == nil {
 		t.Fatal("uncorrelated receipt confirmed")
 	}
 	// ChatGPT's cached schema sends {}: a public call acknowledges once this
@@ -116,7 +116,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("argument-free provider call was not observed")
 	}
-	confirmed, err := owner.Confirm(ctx, id)
+	confirmed, _, err := owner.Confirm(ctx, id)
 	if err != nil || confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
 		t.Fatal("original receipt not confirmed", err)
 	}
@@ -375,7 +375,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId != nil || owner.ReceiptAvailable(ctx, later) {
 		t.Fatal("an argument-free call before this check's Send acknowledged it")
 	}
-	if _, err = owner.Confirm(ctx, later); err == nil {
+	if _, _, err = owner.Confirm(ctx, later); err == nil {
 		t.Fatal("a call before Send confirmed the newer check")
 	}
 	if _, err = owner.RetainSend(ctx, later, true); err != nil {
@@ -399,7 +399,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, later) {
 		t.Fatal("argument-free call after this check's Send was not observed")
 	}
-	confirmed, err := owner.Confirm(ctx, later)
+	confirmed, _, err := owner.Confirm(ctx, later)
 	if err != nil || confirmed.Phase != check.Verified || confirmed.Receipt == nil || confirmed.Receipt.CheckID != prepared.Scope.CheckID {
 		t.Fatal("newer check was not confirmed", err)
 	}
@@ -482,7 +482,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if state := verificationState(t, out, err); state.CheckId != nil {
 		t.Fatal("an argument-free call acknowledged a check whose Send was not recorded")
 	}
-	if _, err = owner.Confirm(ctx, id); err == nil {
+	if _, _, err = owner.Confirm(ctx, id); err == nil {
 		t.Fatal("an unknown check was confirmed")
 	}
 }
@@ -593,14 +593,14 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 			t.Fatal("the closed slot's socket observed or acknowledged the new slot", out, err)
 		}
 	}
-	if _, err = owner.Confirm(ctx, id); err == nil {
+	if _, _, err = owner.Confirm(ctx, id); err == nil {
 		t.Fatal("an old socket callback confirmed the new slot's check")
 	}
 	out, err = verificationInvoke(t, newSocket, argumentFree)
 	if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != prepared.Scope.CheckID || !owner.ReceiptAvailable(ctx, id) {
 		t.Fatal("the new slot's own socket was not observed")
 	}
-	if confirmed, err := owner.Confirm(ctx, id); err != nil || confirmed.Phase != check.Verified {
+	if confirmed, _, err := owner.Confirm(ctx, id); err != nil || confirmed.Phase != check.Verified {
 		t.Fatal("new slot's check was not confirmed", err)
 	}
 }
@@ -1267,7 +1267,7 @@ func TestConfirmRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T) {
 		if fail {
 			probe.err = errors.New("verified publication failed")
 		}
-		_, err = owner.Confirm(ctx, id)
+		_, _, err = owner.Confirm(ctx, id)
 		if !atPublication {
 			t.Fatal("the check was retired before VERIFIED was published")
 		}

@@ -26,7 +26,7 @@ type Owner interface {
 	Prepare(ctx context.Context, id string, selected connectorsvc.ConnectionCheckSelection) (domain.Entry, string, error)
 	Arm(ctx context.Context, id string) (domain.Entry, error)
 	RetainSend(ctx context.Context, id string, knownSend bool) (domain.Entry, error)
-	Confirm(ctx context.Context, id string) (domain.Entry, error)
+	Confirm(ctx context.Context, id string) (domain.Entry, domain.AttachmentRecord, error)
 	RefuseBeforeDispatch(ctx context.Context, id string) (domain.Entry, error)
 	Observe(ctx context.Context, id string) (domain.Entry, error)
 	ReceiptAvailable(ctx context.Context, id string) bool

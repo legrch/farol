@@ -428,6 +428,7 @@ type CheckAdvanceResponse struct {
 	Phase          string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
 	SendAuthorized bool                   `protobuf:"varint,3,opt,name=send_authorized,json=sendAuthorized,proto3" json:"send_authorized,omitempty"`
 	ReceiptDigest  *string                `protobuf:"bytes,4,opt,name=receipt_digest,json=receiptDigest,proto3,oneof" json:"receipt_digest,omitempty"`
+	Attachment     *string                `protobuf:"bytes,5,opt,name=attachment,proto3,oneof" json:"attachment,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -486,6 +487,13 @@ func (x *CheckAdvanceResponse) GetSendAuthorized() bool {
 func (x *CheckAdvanceResponse) GetReceiptDigest() string {
 	if x != nil && x.ReceiptDigest != nil {
 		return *x.ReceiptDigest
+	}
+	return ""
+}
+
+func (x *CheckAdvanceResponse) GetAttachment() string {
+	if x != nil && x.Attachment != nil {
+		return *x.Attachment
 	}
 	return ""
 }
@@ -669,13 +677,17 @@ const file_computer_v1_check_proto_rawDesc = "" +
 	"\r_workspace_id\"N\n" +
 	"\x13CheckAdvanceRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
-	"\x05stage\x18\x02 \x01(\tR\x05stage\"\xb7\x01\n" +
+	"\x05stage\x18\x02 \x01(\tR\x05stage\"\xeb\x01\n" +
 	"\x14CheckAdvanceResponse\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12'\n" +
 	"\x0fsend_authorized\x18\x03 \x01(\bR\x0esendAuthorized\x12*\n" +
-	"\x0ereceipt_digest\x18\x04 \x01(\tH\x00R\rreceiptDigest\x88\x01\x01B\x11\n" +
-	"\x0f_receipt_digest\"8\n" +
+	"\x0ereceipt_digest\x18\x04 \x01(\tH\x00R\rreceiptDigest\x88\x01\x01\x12#\n" +
+	"\n" +
+	"attachment\x18\x05 \x01(\tH\x01R\n" +
+	"attachment\x88\x01\x01B\x11\n" +
+	"\x0f_receipt_digestB\r\n" +
+	"\v_attachment\"8\n" +
 	"\x13CheckObserveRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xa6\x02\n" +
 	"\x14CheckObserveResponse\x12!\n" +

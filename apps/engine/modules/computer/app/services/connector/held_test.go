@@ -116,7 +116,7 @@ var (
 		return err
 	}}
 	confirming = step{"confirm", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {
-		_, err := o.Confirm(ctx, checkID)
+		_, _, err := o.Confirm(ctx, checkID)
 		return err
 	}}
 	unsent = step{"unknown", func(ctx context.Context, o *connector.ConnectionCheckOwner) error {

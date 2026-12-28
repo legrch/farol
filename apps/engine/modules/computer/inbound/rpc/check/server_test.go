@@ -43,6 +43,7 @@ type hostPipeCase struct {
 	notFirst    bool
 	entry       domain.Entry
 	observed    *domain.Entry
+	record      domain.AttachmentRecord
 	prompt      string
 	available   bool
 	want        hostPipeWant
@@ -100,9 +101,9 @@ func (o *fakeOwner) RetainSend(_ context.Context, id string, knownSend bool) (do
 	return o.c.entry, o.c.err
 }
 
-func (o *fakeOwner) Confirm(_ context.Context, id string) (domain.Entry, error) {
+func (o *fakeOwner) Confirm(_ context.Context, id string) (domain.Entry, domain.AttachmentRecord, error) {
 	o.steps = append(o.steps, step{name: "confirm", id: id})
-	return o.c.entry, o.c.err
+	return o.c.entry, o.c.record, o.c.err
 }
 
 func (o *fakeOwner) RefuseBeforeDispatch(_ context.Context, id string) (domain.Entry, error) {

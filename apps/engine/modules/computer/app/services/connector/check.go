@@ -41,10 +41,13 @@ type ConnectionCheckOwner struct {
 	holds *checkHolds
 	// readiness is nil where no settings are composed.
 	readiness *CheckReadiness
+	// checked is what the newest prepared check was over.
+	checked checkedOver
 }
 
 func NewConnectionCheckOwner(store ConnectionCheckStore, native capability.ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
-	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope}
+	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope,
+		checked: checkedOver{turn: make(chan struct{}, 1)}}
 }
 func (o *ConnectionCheckOwner) valid() bool {
 	return o != nil && o.store != nil && o.native != nil && o.digester != nil && o.scope.ProfileID != "" &&
@@ -129,7 +132,9 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 		selected.TunnelID == "" {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	if selected.WorkspaceID, err = o.readiness.folder(ctx, selected.WorkspaceID); err != nil {
+	// The settings the folder is chosen from are the ones the check is over.
+	var held *check.Settings
+	if selected.WorkspaceID, held, err = o.readiness.folder(ctx, selected.WorkspaceID); err != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	switch selected.Mode {
@@ -176,6 +181,7 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 			return check.Entry{}, "", check.ErrRefused
 		}
 		kept = true
+		o.freeze(id, held, selected, current)
 	}
 	return prepared, prompt, err
 }
@@ -289,21 +295,28 @@ func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id stri
 
 // A sent result is not verification. Only the retained Go connector owner can
 // supply an exact matching current proof (status nonce or original challenge).
-func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.Entry, error) {
+// A verified check then has its attachment recorded, and the answer says what
+// became of that record, which changes nothing of the verified attempt.
+func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.Entry, check.AttachmentRecord, error) {
 	if !o.valid() || ctx == nil {
-		return check.Entry{}, check.ErrRefused
+		return check.Entry{}, "", check.ErrRefused
 	}
 	// The desktop asks once: whatever the answer, the check is over.
 	defer o.holds.end(id)
+	defer o.checked.drop(id)
 	if ctx.Err() != nil {
-		return check.Entry{}, check.ErrRefused
+		return check.Entry{}, "", check.ErrRefused
 	}
 	entry, err := o.confirm(ctx, id)
-	// The owner's Stop or removal ended it: what became of its Send is unknown.
-	if err != nil && o.holds.ended(id) {
-		return check.Entry{}, check.ErrUnknown
+	if err != nil {
+		// The owner's Stop or removal ended it: what became of its Send is unknown.
+		if o.holds.ended(id) {
+			return check.Entry{}, "", check.ErrUnknown
+		}
+		return entry, "", err
 	}
-	return entry, err
+	// The verified attempt is durable: a caller who left does not lose its record.
+	return entry, o.record(context.WithoutCancel(ctx), id), nil
 }
 
 func (o *ConnectionCheckOwner) confirm(ctx context.Context, id string) (check.Entry, error) {

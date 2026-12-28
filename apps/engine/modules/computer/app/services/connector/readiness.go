@@ -19,7 +19,9 @@ type CheckReadiness struct {
 	// Recovered is what this launch concluded of the execution fence. A Full check
 	// asks it; a Ping needs a connector that runs, which none does before that.
 	Recovered capability.LaunchRecovery
-	BuildID   string
+	// Attachments records the proof of a verified Ping.
+	Attachments capability.CheckAttachments
+	BuildID     string
 }
 
 // Judges makes this owner refuse a check that the connector cannot carry or
@@ -78,13 +80,13 @@ func (o *ConnectionCheckOwner) judged(ctx context.Context, shown *document.Objec
 }
 
 // folder is the folder a check is for, empty for none: the one the settings
-// name, or asked where no settings are composed.
-func (r *CheckReadiness) folder(ctx context.Context, asked string) (string, error) {
+// name, with those settings, or asked and none where no settings are composed.
+func (r *CheckReadiness) folder(ctx context.Context, asked string) (string, *check.Settings, error) {
 	if r == nil {
-		return asked, nil
+		return asked, nil, nil
 	}
 	held, err := r.settings(ctx)
-	return folderOf(held), err
+	return folderOf(held), &held, err
 }
 
 func (r *CheckReadiness) settings(ctx context.Context) (check.Settings, error) {

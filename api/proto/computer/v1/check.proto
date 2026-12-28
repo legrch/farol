@@ -85,6 +85,7 @@ message CheckAdvanceResponse {
   string phase = 2;
   bool send_authorized = 3;
   optional string receipt_digest = 4;
+  optional string attachment = 5;
 }
 
 message CheckObserveRequest {

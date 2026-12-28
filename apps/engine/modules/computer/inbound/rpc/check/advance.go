@@ -17,19 +17,29 @@ var advancing = invocation.Call[wire.ComputerCheckAdvanceRequest, *computerv1.Ch
 // dispatch is the one stage that can authorize a Send.
 const dispatch = "dispatch"
 
-// stages are the owner steps by the stage that asks for them.
-var stages = map[string]func(context.Context, Owner, string) (domain.Entry, error){
-	dispatch: func(ctx context.Context, owner Owner, id string) (domain.Entry, error) { return owner.Arm(ctx, id) },
-	"sent": func(ctx context.Context, owner Owner, id string) (domain.Entry, error) {
-		return owner.RetainSend(ctx, id, true)
+// stages are the owner steps by the stage that asks for them. Only confirm
+// records an attachment and answers what became of it.
+var stages = map[string]func(context.Context, Owner, string) (domain.Entry, domain.AttachmentRecord, error){
+	dispatch: func(ctx context.Context, owner Owner, id string) (domain.Entry, domain.AttachmentRecord, error) {
+		return unrecorded(owner.Arm(ctx, id))
 	},
-	"unknown": func(ctx context.Context, owner Owner, id string) (domain.Entry, error) {
-		return owner.RetainSend(ctx, id, false)
+	"sent": func(ctx context.Context, owner Owner, id string) (domain.Entry, domain.AttachmentRecord, error) {
+		return unrecorded(owner.RetainSend(ctx, id, true))
 	},
-	"confirm": func(ctx context.Context, owner Owner, id string) (domain.Entry, error) { return owner.Confirm(ctx, id) },
-	"refuse": func(ctx context.Context, owner Owner, id string) (domain.Entry, error) {
-		return owner.RefuseBeforeDispatch(ctx, id)
+	"unknown": func(ctx context.Context, owner Owner, id string) (domain.Entry, domain.AttachmentRecord, error) {
+		return unrecorded(owner.RetainSend(ctx, id, false))
 	},
+	"confirm": func(ctx context.Context, owner Owner, id string) (domain.Entry, domain.AttachmentRecord, error) {
+		return owner.Confirm(ctx, id)
+	},
+	"refuse": func(ctx context.Context, owner Owner, id string) (domain.Entry, domain.AttachmentRecord, error) {
+		return unrecorded(owner.RefuseBeforeDispatch(ctx, id))
+	},
+}
+
+// unrecorded is the answer of a stage that records no attachment.
+func unrecorded(entry domain.Entry, err error) (domain.Entry, domain.AttachmentRecord, error) {
+	return entry, "", err
 }
 
 // Advance records exactly one owner step of a prepared attempt. Only the
@@ -44,12 +54,12 @@ func (s *Server) Advance(ctx context.Context, in *computerv1.CheckAdvanceRequest
 	if !s.ready() {
 		return nil, workspacect.StoreUnavailable()
 	}
-	entry, err := step(ctx, s.owner, in.GetOperationId())
+	entry, record, err := step(ctx, s.owner, in.GetOperationId())
 	if err != nil {
 		return nil, err
 	}
 	out := &computerv1.CheckAdvanceResponse{OperationId: entry.Request.OperationID, Phase: string(entry.Phase),
-		SendAuthorized: in.GetStage() == dispatch}
+		SendAuthorized: in.GetStage() == dispatch, Attachment: optional(string(record))}
 	if entry.Receipt != nil {
 		out.ReceiptDigest = &entry.Receipt.Digest
 	}

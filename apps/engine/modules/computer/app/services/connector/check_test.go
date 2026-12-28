@@ -95,8 +95,8 @@ type checkNativeDouble struct {
 	armErr, sendErr error
 	armed, retired  int
 	digest          string
-	// arming runs while the native arms.
-	arming func()
+	// arming runs while the native arms and retiring while it retires.
+	arming, retiring func()
 	// silent makes the native unable to say what it holds.
 	silent error
 }
@@ -119,6 +119,9 @@ func (d *checkNativeDouble) ConfirmOriginalConnectionCheck(context.Context, stri
 }
 func (d *checkNativeDouble) RetireOriginalConnectionCheck(context.Context, string, check.Scope) error {
 	d.retired++
+	if d.retiring != nil {
+		d.retiring()
+	}
 	return nil
 }
 
@@ -203,21 +206,21 @@ func TestConnectionCheckUnrecordedSendEndsUnknown(t *testing.T) {
 
 func TestConnectionCheckConfirmRetiresOnlyAVerifiedReceipt(t *testing.T) {
 	owner, _, native := preparedCheck(t)
-	if _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || native.retired != 0 {
+	if _, _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || native.retired != 0 {
 		t.Fatal("unsent check confirmed", err)
 	}
 	owner, store, native := armedCheck(t)
 	if _, err := owner.RetainSend(ctx, checkID, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.retired != 0 {
+	if _, _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.retired != 0 {
 		t.Fatal("missing proof", err)
 	}
 	native.digest = strings.Repeat("e", 64)
 	if !owner.ReceiptAvailable(ctx, checkID) || store.entry().Phase != check.SendAcknowledged {
 		t.Fatal("observation changed the attempt")
 	}
-	entry, err := owner.Confirm(ctx, checkID)
+	entry, _, err := owner.Confirm(ctx, checkID)
 	if err != nil || entry.Phase != check.Verified || entry.Receipt.Digest != native.digest || native.retired != 1 {
 		t.Fatal(entry.Phase, err)
 	}
@@ -229,7 +232,7 @@ func TestConnectionCheckUnrecordedReceiptKeepsTheSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	native.digest, store.verify = strings.Repeat("e", 64), errors.New("receipt ACK lost")
-	if _, err := owner.Confirm(ctx, checkID); err == nil || native.retired != 0 || store.entry().Phase != check.SendAcknowledged {
+	if _, _, err := owner.Confirm(ctx, checkID); err == nil || native.retired != 0 || store.entry().Phase != check.SendAcknowledged {
 		t.Fatal("unrecorded receipt released the slot", err)
 	}
 }
