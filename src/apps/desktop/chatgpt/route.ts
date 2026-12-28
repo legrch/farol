@@ -9,10 +9,8 @@ import {
   activateTaskScript,
   activityProbe,
   composerHoldsContentProbe,
-  bindChatGptAppScript,
   collapseChatGptSidebarScript,
   installManualAppGateScript,
-  prepareTaskScript,
   signInBannerRemovalScript,
   stampTurnScript,
   taskProbeScript,
@@ -27,6 +25,8 @@ import {
   type ChatGptPageObservation,
 } from "./policy";
 import type { StagedChatGptAttachment } from "./staging";
+import { beginTurn, type TurnRoute } from "./begin";
+import { prepareTurn } from "./prepare";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { ChatGptTaskObserver } from "./observer";
 import {
@@ -41,15 +41,12 @@ import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
 } from "./surface";
-import { uploadChatGptAttachments } from "./upload";
 import { type BrowserUpdateAdmission } from "./idle";
 import { ChatGptPublicTurn } from "./turn";
 
 import {
-  activityProbeSchema,
   activatedTaskSchema,
   appBindingSchema,
-  preparedTaskSchema,
   taskProbeSchema,
 } from "../../../../apps/desktop/chat/probe";
 import { createActivityWatch } from "../../../../apps/desktop/chat/activity";
@@ -70,24 +67,16 @@ import {
   DEFAULT_TASK_POLL_MS,
   SUBMIT_WINDOW_MS,
   activationDecision,
-  appBindingRefusal,
   appVerificationRefusal,
   appendAnswerItem,
   assistantCorrelation,
-  connectorTimingElapsed,
   conversationCreatedBySubmission,
-  initialReadinessRefusal,
-  instantProfileFailureCode,
   isValidAppTargetName,
   nextStablePolls,
   pageLostAcrossAwait,
   pinnedConversationAfter,
-  preparedTaskDecision,
-  readinessRefusal,
-  remainingMs,
   submittedProbeFailureCode,
   taskCallRefusal,
-  taskDeadline,
   taskInProgressRefusal,
   textGrowth,
   textTurnCompleted,
@@ -363,6 +352,7 @@ export class ChatGptRoute {
   private readonly manualTargets: ManualTargets;
   private readonly cancelTask: ReturnType<typeof createTaskCanceller>;
   private readonly resetRoute: () => void;
+  private readonly turnRoute: TurnRoute;
   private signInMode = false;
   private signInAttempt = 0;
   private signInReported = false;
@@ -541,6 +531,7 @@ export class ChatGptRoute {
       },
       changed: () => this.options.onConversationChanged,
     });
+    this.turnRoute = this.asTurnRoute();
     this.entryUrl = options.initialUrl;
     this.displayTitle = routeTitle(options.title);
     if (
@@ -1526,324 +1517,30 @@ export class ChatGptRoute {
     if (inProgressRefusal !== null) {
       return new TurnSeen().refused(inProgressRefusal);
     }
-    this.exitSignInMode();
-    this.taskInFlight = true;
-    const timingStart = performance.now();
-    const timing = (
-      stage:
-        | "started"
-        | "profile_ready"
-        | "send_requested"
-        | "send_acknowledged"
-        | "receipt_confirmed"
-        | "finished",
-    ) => {
-      if (
-        !appTarget ||
-        !observer.readConnectorReceipt ||
-        !observer.onConnectorTiming
-      )
-        return;
-      const elapsedMs = connectorTimingElapsed(timingStart, performance.now());
-      if (elapsedMs === null) return;
-      try {
-        observer.onConnectorTiming({ stage, elapsedMs });
-      } catch {
-        /* Diagnostics cannot affect the original check. */
-      }
-    };
-    timing("started");
-    const observationGeneration = ++this.taskObservationGeneration;
-    // A Cancel binds this turn from here on, before the first page effect.
-    const activeTurn = {
-      // Every turn has an epoch of its own, so a Cancel of one can never be
-      // taken for a Cancel of the next.
-      epoch: ++this.turnEpoch,
-      // Set when the Send script is about to leave, the first moment the turn
-      // may have sent.
-      dispatched: false,
-    };
-    this.activeTurn = activeTurn;
-    this.activeTurnLocal = local;
-    // Checked right before an effect on the page.
-    const throwIfCancelled = (): void => {
-      if (observationGeneration !== this.taskObservationGeneration)
-        throw new Error("CHATGPT_TASK_CANCELLED");
-    };
-    const deadline = taskDeadline(
-      monotonicNow(),
-      Boolean(observer.manualSubmissionOnly),
-      this.options.taskTimeoutMs,
+    const turn = beginTurn(
+      this.turnRoute,
+      { prompt, attachments, observer, profile, appTarget, local },
+      requiredAppName,
     );
-    // The explicit connection check ("Ping") is Farol's own check, not a
-    // system operation. It is best effort and has no exactly-once guarantee: it
-    // binds no document identity, so a page that moves, a double click or an
-    // interruption at worst sends the check twice or not at all. Only the
-    // ordinary task routes keep the identity fences below.
-    const ping = observer.connectionCheck === true;
+    const { seen, active: activeTurn, deadline, ping, timing } = turn;
+    const observationGeneration = turn.generation;
+    const { throwIfCancelled } = turn;
     const execute = (
       contents: WebContents,
       script: string,
-      gesture: boolean,
-      allowNavigationAfter: boolean | "response" = false,
+      _gesture: boolean,
+      allowNavigationAfter?: boolean | "response",
       gate?: TaskScriptDispatchGate,
-    ) => {
-      return this.runTaskScript(
-        contents,
-        script,
-        gesture,
-        deadline,
-        observationGeneration,
-        allowNavigationAfter,
-        gate,
-      );
-    };
-    const observeTaskReadiness = async () => {
-      if (monotonicNow() >= deadline)
-        throw new Error("ChatGPT task deadline exceeded");
-      return raceDeadline(this.observe(), deadline, monotonicClock, () => {
-        this.readiness.invalidate();
-        throw new Error("ChatGPT task deadline exceeded");
-      });
-    };
-    let publicTurn: ChatGptPublicTurn | null = null;
+    ) => turn.execute(contents, script, allowNavigationAfter, gate);
     const semanticOutput =
       this.options.publicOutputProfile === "message-anchors-v1";
-    const seen = new TurnSeen();
+    let publicTurn: ChatGptPublicTurn | null = null;
     let sequence = 0;
     try {
-      const opened = await this.open();
-      throwIfCancelled();
-      if (opened.status !== "opened") {
-        return seen.refused("CHATGPT_PAGE_UNREACHABLE");
-      }
-      const readiness = await observeTaskReadiness();
-      throwIfCancelled();
-      const readinessFailure = initialReadinessRefusal(readiness);
-      if (readinessFailure !== null) {
-        return seen.notReady(readinessFailure);
-      }
-      const candidate = this.routeWindow;
-      if (!candidate || candidate.isDestroyed()) {
-        return seen.refused("CHATGPT_COMPOSER_UNAVAILABLE");
-      }
-      // A Cancel that ended this turn while it waited must not reach the page.
-      throwIfCancelled();
-      // The page learns which turn this is before the turn's first effect on it.
-      this.markTurnInPage(
-        candidate.webContents,
-        stampTurnScript(activeTurn.epoch),
-      );
-      if (profile === "temporary-instant" || profile === "connector-instant") {
-        const running = ping
-          ? null
-          : await execute(candidate.webContents, activityProbe, true)
-              .then((answer) => activityProbeSchema.safeParse(answer))
-              .catch(() => activityProbeSchema.safeParse(null));
-        if (running && (!running.success || running.data.running)) {
-          return seen.refused("CHATGPT_TASK_IN_PROGRESS");
-        }
-        let profileFailure: InstantProfileRefusal | null;
-        if (ping) {
-          // The explicit connection check never refuses for a profile step.
-          const prepared = await this.prepareConnectionCheckProfile(
-            candidate,
-            deadline,
-            observationGeneration,
-          );
-          try {
-            observer.onProfileSteps?.(prepared.steps);
-          } catch {
-            // Reporting cannot change what is sent.
-          }
-          profileFailure = prepared.refusal;
-        } else {
-          profileFailure = await this.prepareTemporaryInstantProfile(
-            candidate,
-            profile === "temporary-instant",
-            deadline,
-            observationGeneration,
-            undefined,
-          );
-        }
-        if (profileFailure !== null) {
-          return seen.refused(
-            instantProfileFailureCode(profile, profileFailure),
-          );
-        }
-      }
-      timing("profile_ready");
-      if (profile === "temporary-instant" || profile === "connector-instant") {
-        // Profile preparation may navigate. Its composer/model probes are not
-        // authentication evidence for the new document's dispatch.
-        const currentReadiness = await observeTaskReadiness();
-        if (currentReadiness.state !== "authenticated") {
-          return seen.notReady(readinessRefusal(currentReadiness.state));
-        }
-      }
-      // The page identity `observe()` just validated, checked once before
-      // dispatch. Every remaining step before the click that actually
-      // submits (the activity read, typing the prompt, an attachment
-      // upload, and each retry of the click itself) re-checks this exact
-      // identity first: a navigation in between must never let a later step
-      // act on a conversation nobody validated. Once the click is
-      // acknowledged, the page is already committed and the poll loop below
-      // owns tracking it from there.
-      const dispatchIdentityUrl = candidate.webContents.getURL();
-      // Preparing the profile may have replaced the document.
-      throwIfCancelled();
-      this.markTurnInPage(
-        candidate.webContents,
-        stampTurnScript(activeTurn.epoch),
-      );
-      const dispatchDocumentGeneration = this.routeDocumentGeneration;
-      // The page the next script is addressed to. Ping addresses whatever page
-      // is current; every other route addresses the validated identity.
-      const targetHref = (): string =>
-        ping ? candidate.webContents.getURL() : dispatchIdentityUrl;
-      const dispatchIdentityLost = (): boolean => {
-        const active = this.routeWindow;
-        if (ping) return !active || active.isDestroyed();
-        return (
-          !active ||
-          active !== candidate ||
-          active.isDestroyed() ||
-          observationGeneration !== this.taskObservationGeneration ||
-          dispatchDocumentGeneration !== this.routeDocumentGeneration ||
-          active.webContents.getURL() !== dispatchIdentityUrl
-        );
-      };
-      const dispatchReadinessRefusal = (): ChatGptReadonlyTaskResult | null => {
-        if (ping) return null;
-        const latest = this.readiness.latest();
-        if (dispatchIdentityLost()) return null;
-        const current =
-          latest &&
-          latest.surface === candidate &&
-          latest.documentGeneration === dispatchDocumentGeneration &&
-          latest.url === dispatchIdentityUrl
-            ? latest
-            : null;
-        if (
-          current?.observation.state === "authenticated" &&
-          current.sequence === this.readiness.sequence()
-        )
-          return null;
-        return seen.notReady(readinessRefusal(current?.observation.state));
-      };
-      let activityCandidate: unknown;
-      // Ping types and sends regardless of what the page is doing.
-      if (!ping) {
-        try {
-          activityCandidate = await execute(
-            candidate.webContents,
-            activityProbe,
-            true,
-          );
-        } catch {
-          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
-        }
-        const activity = activityProbeSchema.safeParse(activityCandidate);
-        if (!activity.success) {
-          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
-        }
-        this.activity.record(activity.data.running);
-        if (activity.data.running) {
-          return seen.refused("CHATGPT_TASK_IN_PROGRESS");
-        }
-      }
-      const beforeBinding = dispatchReadinessRefusal();
-      if (beforeBinding) return beforeBinding;
-      if (dispatchIdentityLost()) {
-        return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
-      }
-      if (requiredAppName !== undefined) {
-        let appBindingCandidate: unknown;
-        try {
-          appBindingCandidate = await execute(
-            candidate.webContents,
-            bindChatGptAppScript(
-              requiredAppName,
-              targetHref(),
-              observer.manualDeepTest === true,
-            ),
-            true,
-          );
-        } catch {
-          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
-        }
-        const appBinding = appBindingSchema.safeParse(appBindingCandidate);
-        if (!appBinding.success) {
-          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
-        }
-        const bindingRefusal = appBindingRefusal(appBinding.data);
-        if (bindingRefusal !== null) {
-          return seen.refused(bindingRefusal);
-        }
-      }
-      const beforePrepare = dispatchReadinessRefusal();
-      if (beforePrepare) return beforePrepare;
-      if (dispatchIdentityLost()) {
-        return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
-      }
-      const prepared = preparedTaskSchema.safeParse(
-        await execute(
-          candidate.webContents,
-          prepareTaskScript(
-            prompt,
-            targetHref(),
-            requiredAppName,
-            // The page has no access to this clock: it gets the instant
-            // (counting any wait before it runs) and the same time left as a
-            // budget on its own monotonic clock (holding across a backward
-            // wall-clock step), and refuses at whichever comes first.
-            ((left) => ({ deadlineAt: Date.now() + left, budgetMs: left }))(
-              remainingMs(deadline, monotonicNow()),
-            ),
-            observer.manualDeepTest === true ||
-              observer.connectionCheck === true,
-            observer.connectionCheck === true,
-          ),
-          true,
-        ),
-      );
-      if (!prepared.success) {
-        return seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE");
-      }
-      // The page compared its own location against the validated identity
-      // before touching the composer, and found another page: nothing was
-      // typed anywhere.
-      const preparedDecision = preparedTaskDecision(prepared.data, {
-        requiresComposerText: Boolean(
-          observer.manualDeepTest || observer.connectionCheck,
-        ),
-      });
-      if (preparedDecision.kind === "refused") {
-        return seen.refused(preparedDecision.code);
-      }
-      if (preparedDecision.kind === "unavailable") {
-        return seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE");
-      }
-      const preparedTask = preparedDecision.task;
-      if (attachments.length > 0) {
-        const beforeUpload = dispatchReadinessRefusal();
-        if (beforeUpload) return beforeUpload;
-        if (dispatchIdentityLost()) {
-          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
-        }
-        const uploaded = await uploadChatGptAttachments(
-          candidate.webContents,
-          attachments,
-          {
-            // Checked right before every effect the upload has on the page.
-            cancelled: () =>
-              observationGeneration !== this.taskObservationGeneration,
-          },
-        );
-        if (uploaded.status === "failed") {
-          return seen.refused(uploaded.code);
-        }
-      }
+      const ready = await prepareTurn(turn);
+      if ("refused" in ready) return ready.refused;
+      const { target, task: preparedTask } = ready;
+      const { candidate, href: targetHref, url: dispatchIdentityUrl } = target;
       const submitDeadline = monotonicNow() + SUBMIT_WINDOW_MS;
       let connectionActivationAttempted = false;
       while (monotonicNow() < submitDeadline) {
@@ -1856,11 +1553,8 @@ export class ChatGptRoute {
         // The script then compares the page's own location once more,
         // in-page, before it clicks.
         await observer.onDispatchIntent?.();
-        const beforeAppVerification = dispatchReadinessRefusal();
+        const beforeAppVerification = target.refusal();
         if (beforeAppVerification) return beforeAppVerification;
-        if (dispatchIdentityLost()) {
-          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
-        }
         if (requiredAppName !== undefined) {
           const selected = appBindingSchema.safeParse(
             await execute(
@@ -1896,11 +1590,8 @@ export class ChatGptRoute {
         // App verification above awaits the browser. Recheck cancellation and
         // identity after that final await, immediately before dispatching Send.
         timing("send_requested");
-        const beforeSend = dispatchReadinessRefusal();
+        const beforeSend = target.refusal();
         if (beforeSend) return beforeSend;
-        if (dispatchIdentityLost()) {
-          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
-        }
         if (observer.beforeSend && !observer.beforeSend()) {
           return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
         }
@@ -2284,10 +1975,61 @@ export class ChatGptRoute {
       timing("finished");
       // The epoch is not touched: it names this turn for good, so nothing
       // that ends or follows it can look like the absence of a turn.
-      if (this.activeTurn === activeTurn) this.activeTurn = null;
-      if (this.activeTurnLocal === local) this.activeTurnLocal = null;
-      this.taskInFlight = false;
+      this.turnRoute.leave(activeTurn, local);
     }
+  }
+
+  // The route as a turn sees it. Every member reads or writes the route at the
+  // moment it is called.
+  private asTurnRoute(): TurnRoute {
+    return {
+      options: this.options,
+      updateAdmitted: () => Boolean(this.updateAdmission),
+      taskInFlight: () => this.taskInFlight,
+      occupy: () => {
+        this.exitSignInMode();
+        this.taskInFlight = true;
+      },
+      enter: (local) => {
+        const generation = ++this.taskObservationGeneration;
+        // A Cancel binds this turn from here on, before the first page effect.
+        const active = { epoch: ++this.turnEpoch, dispatched: false };
+        this.activeTurn = active;
+        this.activeTurnLocal = local;
+        return { active, generation };
+      },
+      leave: (active, local) => {
+        // The epoch is not touched: it names this turn for good, so nothing
+        // that ends or follows it can look like the absence of a turn.
+        if (this.activeTurn === active) this.activeTurn = null;
+        if (this.activeTurnLocal === local) this.activeTurnLocal = null;
+        this.taskInFlight = false;
+      },
+      surface: () => this.routeWindow,
+      documentGeneration: () => this.routeDocumentGeneration,
+      observationGeneration: () => this.taskObservationGeneration,
+      open: () => this.open(),
+      observe: () => this.observe(),
+      readiness: this.readiness,
+      runScript: this.runTaskScript,
+      prepareInstantProfile: (candidate, temporary, deadline, generation) =>
+        this.prepareTemporaryInstantProfile(
+          candidate,
+          temporary,
+          deadline,
+          generation,
+        ),
+      prepareCheckProfile: (candidate, deadline, generation) =>
+        this.prepareConnectionCheckProfile(candidate, deadline, generation),
+      recordActivity: (running) => this.activity.record(running),
+      markTurn: (contents, epoch) =>
+        this.markTurnInPage(contents, stampTurnScript(epoch)),
+      heldSends: (epoch) =>
+        [...this.heldSends]
+          .filter(([, held]) => held.epoch === epoch)
+          .map(([released]) => released),
+      pollDelay: (ms) => (this.options.taskPollDelay ?? delay)(ms),
+    };
   }
 
   /** The page-turn epoch of this route (0 until a turn ran). */
