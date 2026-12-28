@@ -1,0 +1,12 @@
+.notice {
+  margin: 12px 20px;
+  padding: 12px;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.notice button {
+  margin-left: 12px;
+}

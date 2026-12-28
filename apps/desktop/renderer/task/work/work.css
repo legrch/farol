@@ -1,0 +1,44 @@
+.chat-work-list {
+  padding: 16px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chat-work-list h2 {
+  width: 100%;
+}
+.chat-work-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slot-number {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--button);
+  font-weight: 550;
+  flex: none;
+}
+.work-label {
+  flex: 1;
+  min-width: 0;
+}
+.phase {
+  font-size: 0.75rem;
+  color: var(--good);
+}
+.work-list + .description {
+  margin-top: 22px;
+}
+@media (max-width: 650px) {
+  .phase {
+    max-width: 90px;
+  }
+  .work-row {
+    gap: 10px;
+  }
+}

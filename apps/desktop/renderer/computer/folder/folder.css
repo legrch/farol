@@ -1,3 +1,23 @@
+.workspace-detail {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--sheet);
+  min-width: 0;
+}
+.workspace-detail .notice {
+  margin: 12px 0;
+}
+.workspace-detail .field {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .workspace-detail .setting-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
 .setup-workspace-row {
   display: flex;
   flex-wrap: wrap;

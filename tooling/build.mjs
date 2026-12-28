@@ -19,6 +19,7 @@ import path from "node:path";
 import { releaseBuildFields } from "./release-identity.mjs";
 import {
   BUILD_ENTRIES,
+  WINDOW_STYLE_SHEETS,
   snapshotBuildEntries,
   verifyAbsentIntegrations,
 } from "./build-contract.mjs";
@@ -294,17 +295,7 @@ await Promise.all([
   readBuildInput("apps/desktop/renderer/shell/shell.html").then((bytes) =>
     fs.writeFile("_output/build/app/shell.html", bytes),
   ),
-  Promise.all([
-    readBuildInput("apps/desktop/renderer/shell/shell.css"),
-    readBuildInput("apps/desktop/renderer/pages/home/home.css"),
-    readBuildInput("apps/desktop/renderer/pages/setup/setup.css"),
-    readBuildInput("apps/desktop/renderer/chat/archive/archive.css"),
-    readBuildInput("apps/desktop/renderer/computer/activity/activity.css"),
-    readBuildInput("apps/desktop/renderer/computer/folder/folder.css"),
-    readBuildInput("apps/desktop/renderer/computer/connection/connection.css"),
-    readBuildInput("apps/desktop/renderer/computer/check/check.css"),
-    readBuildInput("apps/desktop/renderer/release/update/update.css"),
-  ]).then((parts) =>
+  Promise.all(WINDOW_STYLE_SHEETS.map(readBuildInput)).then((parts) =>
     fs.writeFile(
       "_output/build/app/shell.css",
       Buffer.concat(parts.flatMap((bytes) => [bytes, Buffer.from("\n")])),
