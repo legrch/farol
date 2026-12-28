@@ -77,7 +77,7 @@ async function bootstrapFixture(
 describe("first-import E2E window bootstrap", () => {
   it("is the first main import and depends only on minimal validation and observer modules", () => {
     const main = fs.readFileSync("apps/desktop/boot/run.ts", "utf8");
-    expect(main.startsWith('import "./bootstrap.ts";\n')).toBe(true);
+    expect(main.startsWith('import "../window/bootstrap.ts";\n')).toBe(true);
     const source = fs.readFileSync("apps/desktop/window/bootstrap.ts", "utf8");
     const dependencies = [...source.matchAll(/from "([^" ]+)"/gu)].map(
       (match) => match[1],
