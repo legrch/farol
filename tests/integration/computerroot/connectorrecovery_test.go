@@ -16,8 +16,8 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -652,7 +652,7 @@ func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.
 }
 
 // connectorRecoveryOrigin is the closed origin the session service keeps.
-type connectorRecoveryOrigin = session.Closed[*connectordesktop.Parts]
+type connectorRecoveryOrigin = session.Closed[*connectorrpc.Parts]
 
 // recoveryOrigin is the recovery origin of the endpoint's last closed slot,
 // built from its kept wire Open result as the Close built it.

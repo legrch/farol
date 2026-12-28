@@ -8,8 +8,8 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 )
 
 // This exercises the common foreground entry point with the real connector
@@ -49,14 +49,14 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 
 // startQualifiedShell starts one shell process on slot for current outside
 // any self-test run.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectordesktop.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorrpc.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processct.StartResponse, error) {
 	return s.startQualifiedShellForRun(ctx, slot, current, operation, call, request, selectLaunch, nil)
 }
 
 // startQualifiedShellForRun starts one shell process on slot for current as
 // run's check, as the self-test shell check wires it, or outside any run
 // for a nil run.
-func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectordesktop.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorrpc.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
 	var owned *processsvc.Run
 	if run != nil {
 		owned = &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool {

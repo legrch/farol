@@ -22,11 +22,10 @@ apps/engine/modules/<module>/
   domain/
   app/
   inbound/
-    rpc/<service>      a method described in api/proto
-    desktop/<feature>  a call of the framed wire that proto does not describe yet
-    cli/<command>      a command of the program (ADR-0003)
-    peers/<topic>      what a neighboring module may ask
-  infra/               what the module itself asks: repos, clients, peers
+    rpc/<service>    a method described in api/proto
+    cli/<command>    a command of the program (ADR-0003)
+    peers/<topic>    what a neighboring module may ask
+  infra/             what the module itself asks: repos, clients, peers
 ```
 
 1. **An adapter translates and decides nothing.** It turns the caller's words into
@@ -35,16 +34,19 @@ apps/engine/modules/<module>/
    owns, so a neighbor never depends on another module's domain.
 3. **A neighbor has one door.** It imports only `inbound/peers`, and only from its
    own `infra/peers`. `inbound/peers` is asked, `infra/peers` asks.
-4. **`desktop` is a remainder.** It holds the connector's session and the Task
-   delegation. A method that gets a description in `api/proto` moves to `rpc`.
+4. **What is a call is a described RPC.** A method that the desktop or a connector
+   calls is described in `api/proto` and served from `rpc`. A call that proto does
+   not describe has no place in a module. The two packages that were left in
+   `inbound/desktop`, the connector's session and the Task delegation, are in
+   `inbound/rpc`, and that folder is gone.
 
-| Before        | Now                |
-| ------------- | ------------------ |
-| `rpc/`        | `inbound/rpc/`     |
-| `contracts/`  | `inbound/peers/`   |
-| `command/`    | `inbound/cli/`     |
-| `desktop/`    | `inbound/desktop/` |
-| `infra/peer/` | `infra/peers/`     |
+| Before        | Now              |
+| ------------- | ---------------- |
+| `rpc/`        | `inbound/rpc/`   |
+| `contracts/`  | `inbound/peers/` |
+| `command/`    | `inbound/cli/`   |
+| `desktop/`    | `inbound/rpc/`   |
+| `infra/peer/` | `infra/peers/`   |
 
 A kind of caller that does not exist yet, a schedule for example, gets its folder
 with its first adapter and a change of the checker.
@@ -69,8 +71,10 @@ puts such values. The checker does not refuse it. It is a change of its own.
 ## Enforcement
 
 [`tooling/check-go-architecture.mjs`](../../tooling/check-go-architecture.mjs)
-admits only the new places. A file in an old one is `GO_UNCLASSIFIED`. The import
-rules are the same as before.
+admits only the new places. A file in an old one, `inbound/desktop` too, is
+`GO_UNCLASSIFIED`. The import rules are the same as before, but for
+`GO_DESKTOP_DEPENDENCY` of ADR-0002: it went with the desktop adapters, and
+`GO_RPC_DEPENDENCY` holds the packages that were under it.
 
 ## Consequences
 

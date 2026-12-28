@@ -185,7 +185,7 @@ func (f *delegationTestFixture) selected(t *testing.T, epoch uint64) Selected {
 
 func delegationTestNew(t *testing.T, selected Selected) *Ingress {
 	t.Helper()
-	g, err := New(selected)
+	g, err := NewIngress(selected)
 	if err != nil {
 		t.Fatal(err)
 	}

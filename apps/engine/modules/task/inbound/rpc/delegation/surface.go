@@ -2,7 +2,6 @@ package delegation
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/ipc"
 )
 
 // Profile is the backend lifetime a surface routes for. T is its trusted turn
@@ -72,68 +70,48 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 	return &wire.TaskHandle{HandleId: id}, nil
 }
 
-func (s *Surface[T]) Methods() map[string]envelope.Method {
-	if s == nil || s.profile == nil {
-		return nil
+// Composed tells whether there is a surface over a profile, whose methods can be
+// served.
+func (s *Surface[T]) Composed() bool { return s != nil && s.profile != nil }
+
+// turn is the facade behind a handle, while the profile is available. The
+// retained facade checks its own captured Task scope and authority: nothing is
+// reselected from IDs, journal contents or EOF.
+func (s *Surface[T]) turn(ctx context.Context, handle string) (*Ingress, error) {
+	if s.profile.Available(ctx) != nil {
+		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
-	shapes := map[string]string{
-		"task.resolve":          "TaskRoutedRequest",
-		"task.create":           "TaskRoutedCreate",
-		"task.continue":         "TaskRoutedContinue",
-		"task.resume":           "TaskRoutedResume",
-		"task.message":          "TaskRoutedMessage",
-		"task.observe":          "TaskRoutedRequest",
-		"task.status":           "TaskRoutedDispatchRequest",
-		"task.result":           "TaskRoutedDispatchRequest",
-		"task.operation.status": "TaskRoutedOperationRequest",
-		"task.observation.read": "TaskRoutedObservationRequest",
+	return s.held(handle)
+}
+
+// effect is turn for a change, and the context the change has until its deadline.
+// This absolute timestamp includes time in the desktop queue. Never start a fresh
+// relative budget when a handler finally gets control.
+func (s *Surface[T]) effect(ctx context.Context, handle, deadlineMillis string) (*Ingress, context.Context, context.CancelFunc, error) {
+	if s.profile.Available(ctx) != nil {
+		return nil, nil, nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
-	methods := make(map[string]envelope.Method, len(shapes))
-	for name, shape := range shapes {
-		methods[name] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-			if wire.RequiresOperationID(name) != (r.OperationID != "") || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
-				return envelope.InvalidRequest()
-			}
-			if s.profile.Available(ctx) != nil {
-				return wireFailure(refusal(&Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}))
-			}
-			var in struct {
-				HandleID       string          `json:"handleId"`
-				Request        json.RawMessage `json:"request"`
-				DeadlineMillis string          `json:"deadlineMillis"`
-			}
-			if json.Unmarshal(r.Body, &in) != nil {
-				return envelope.InvalidRequest()
-			}
-			if wire.RequiresOperationID(name) {
-				// This absolute timestamp includes time in the desktop queue. Never
-				// start a fresh relative budget when a handler finally gets control.
-				var cancel context.CancelFunc
-				var err error
-				ctx, cancel, err = s.budget.Effect(ctx, in.DeadlineMillis)
-				if err != nil {
-					if err == task.ErrInvalid {
-						return envelope.InvalidRequest()
-					}
-					return wireFailure(refusal(err))
-				}
-				defer cancel()
-			}
-			s.mu.Lock()
-			g := s.handles[in.HandleID]
-			s.mu.Unlock()
-			if g == nil {
-				return wireFailure(&Failure{Code: "TASK_NOT_FOUND"})
-			}
-			// Retained facade checks its own captured Task scope and authority.
-			// Delegation does not reselect from IDs, journal contents or EOF.
-			inner := r
-			inner.Body = in.Request
-			if len(inner.Body) == 0 {
-				inner.Body = json.RawMessage(`{}`)
-			}
-			return g.Methods()[name].Handle(ctx, inner)
-		}}
+	bounded, cancel, err := s.budget.Effect(ctx, deadlineMillis)
+	if err != nil {
+		if err == task.ErrInvalid {
+			return nil, nil, nil, errRequest
+		}
+		return nil, nil, nil, failure(err)
 	}
-	return methods
+	g, err := s.held(handle)
+	if err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	return g, bounded, cancel, nil
+}
+
+func (s *Surface[T]) held(handle string) (*Ingress, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.handles[handle]
+	if g == nil {
+		return nil, &Failure{Code: "TASK_NOT_FOUND"}
+	}
+	return g, nil
 }
