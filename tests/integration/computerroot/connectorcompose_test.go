@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
@@ -13,6 +14,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -21,9 +23,11 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -42,6 +46,7 @@ type connectorInputs struct {
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
 
 	held     *ComputerIngress
+	shared   rootinfra.Root
 	store    *settingsStoreFixture
 	publish  wire.ComputerAuthorityPublication
 	endpoint *connectorEndpointFixture
@@ -64,11 +69,11 @@ func connectorComposition(t *testing.T) *connectorInputs {
 			endpoint.methods = methods
 			return endpoint, nil
 		},
-		held: held, store: store, publish: request.Publication, endpoint: endpoint}
+		held: held, shared: held.shared(), store: store, publish: request.Publication, endpoint: endpoint}
 }
 
 func (in *connectorInputs) compose() (*container.Connector, error) {
-	return container.ComputerConnector(in.ctx, in.held.shared(), in.root, in.held.typed, in.edits, in.commands, in.shell, in.codex, in.handoff,
+	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.codex, in.handoff,
 		BuildID, in.journal, in.clock, in.start, nil, nil)
 }
 
@@ -87,6 +92,8 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 	for name, remove := range map[string]func(*connectorInputs){
 		"ended context": func(in *connectorInputs) { in.ctx = ended },
 		"nil context":   func(in *connectorInputs) { in.ctx = nil },
+		"claims":        func(in *connectorInputs) { in.shared.Claim = nil },
+		"native":        func(in *connectorInputs) { in.shared.Native = nil },
 		"publications":  func(in *connectorInputs) { in.root = nil },
 		"edits":         func(in *connectorInputs) { in.edits = nil },
 		"commands":      func(in *connectorInputs) { in.commands = nil },
@@ -176,8 +183,8 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
-	// The methods are those boot opens; no log answers them here.
-	pipes, err := bind.OperationsLog(nil)
+	// The methods are those boot opens; the test only watches how the log ends.
+	pipes, err := bind.OperationsLog(auditsvc.Open(t.Context(), auditsvc.LifetimeDependencies{Log: auditsvc.New(auditsvc.Dependencies{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
 	if err != nil {
 		t.Fatal(err)
 	}

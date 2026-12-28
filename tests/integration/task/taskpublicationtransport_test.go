@@ -254,6 +254,20 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("operation read changed original scope/client/journal or replayed effect", err)
 			}
+			// The facade still admits the exact turn it was selected for, epoch
+			// included: another one is refused as another identity. A lost
+			// provider reply closes the route instead, which then admits none.
+			if providerReplyLost {
+				return
+			}
+			var held *task.CurrentBinding
+			err = owned.Turns[scope].Route.WithCurrent(context.Background(), func(current *task.CurrentBinding) error { held = current; return nil })
+			if err != nil || held == nil || held.TaskEpoch != 1 || *held != scope {
+				t.Fatal("the route holds another turn", held, err)
+			}
+			if _, err := first.Resolve(context.Background()); err != nil {
+				t.Fatal("the retained facade lost its original turn", err)
+			}
 		})
 	}
 }

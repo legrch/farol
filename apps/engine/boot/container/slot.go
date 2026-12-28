@@ -146,7 +146,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
-	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, root != nil, edits != nil, commands != nil, shell != nil, codex != nil, handoff != nil, journal != nil, clock != nil, start != nil)
+	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, codex != nil, handoff != nil, journal != nil, clock != nil, start != nil)
 	if err != nil {
 		return nil, err
 	}
