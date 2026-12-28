@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -36,6 +37,20 @@ type FolderRecords interface {
 type FolderVerification struct {
 	Revision *uint64
 	Command  settings.VerifyCommand
+}
+
+// FolderPublication is the root's publication as the folder commands use it. A
+// refusal, which alone proves that nothing happened, is a *folder.Failure that
+// is not Unknown; any other failure leaves the read or the edit open.
+type FolderPublication interface {
+	// Published is the receipt of the publication in force at the generation. It
+	// renews nothing.
+	Published(ctx context.Context, generation uint64) (connector.Publication, error)
+	// Renew refreshes the owner approval.
+	Renew(context.Context) error
+	// Lease takes the approval of exactly that publication, so it reads nothing
+	// once the publication is withdrawn or replaced.
+	Lease(context.Context, connector.Publication) (CurrentOwnerApproval, error)
 }
 
 // FolderConnector says whether the connector process is running.

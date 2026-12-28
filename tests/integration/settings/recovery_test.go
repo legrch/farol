@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -28,7 +29,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -189,7 +189,7 @@ type composed struct {
 	root      *publicationsvc.Service
 	authority *authoritysvc.Service
 	folders   *foldersvc.Service
-	browser   folderroute.Browse
+	browser   browsesvc.Folders
 	slot      *admission.Slot
 	window    map[string]envelope.Method
 	change    map[string]envelope.Method
@@ -284,9 +284,9 @@ func compose(t *testing.T) *composed {
 
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
-	published := folderroute.Published{Root: c.root, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
 	beside := around{slot: c.slot}
-	c.browser = folderroute.Browse{Open: published.Open}
+	c.browser = browsesvc.Folders{Publication: publicationsvc.Folders{Root: c.root}, Native: native,
+		Clock: func() port.Clock { return accessrepo.Clock{} }}
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})

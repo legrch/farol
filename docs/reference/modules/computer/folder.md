@@ -16,11 +16,12 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   unknown.
 - `rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
-- `app/services/settings` answers its record port as `Folders`. `desktop/folder`
-  composes it with the browsing contract of the publication in force at the asked
-  generation and the edit delivery;
-  `infra/repos/folder` measures a saved root and reads the journal the desktop
-  wrote itself before it delivered edits through Go.
+- The owners answer its other ports, each as `Folders`: `app/services/settings`
+  the record, `app/services/browse` the reads and `app/services/delivery` the
+  edit, the last two under the publication in force at the asked generation, which
+  `app/services/publication` answers. `infra/repos/folder` measures a saved root
+  and reads the journal the desktop wrote itself before it delivered edits through
+  Go.
 
 The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
 file pickers, the native consent and the display. What a command asks of the
@@ -196,9 +197,10 @@ Decided differences:
 ## What `serve` composes
 
 `startFolders` (`apps/engine/boot/container/settings.go`) composes the commands for a launch
-that serves a settings document: `Records` over the settings writer; `Published` for
-`Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
-`Slots`, which stores the pending edit through the same writer; `Journal` of
+that serves a settings document: `Records` over the settings writer;
+`publication.Folders` for the reads and the edit; `delivery.NewFolders` over the
+mutation owner and `settings.Deliveries`, which stores the pending edit through
+the same writer; `Journal` of
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
 roots of this machine. A mutation owner composes one delivery, so this is the
 only one: retirement freezes it in process, and no wire method delivers, observes

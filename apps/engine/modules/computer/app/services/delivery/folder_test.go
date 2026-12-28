@@ -1,8 +1,10 @@
-package folder
+package delivery_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,9 +12,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -22,6 +27,69 @@ const (
 	computer = "00000000-0000-4000-8000-0000000000cc"
 	edited   = "00000000-0000-4000-8000-0000000000ee"
 )
+
+const folderA = "00000000-0000-4000-8000-000000000001"
+
+// memory is the settings file in memory.
+type memory struct {
+	saved  *document.Object
+	writes int
+}
+
+func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
+
+func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+		if check != nil {
+			if err := check(); err != nil {
+				return false, err
+			}
+		}
+	}
+	m.saved, m.writes = next, m.writes+1
+	return true, nil
+}
+
+func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
+	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+}
+
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
+
+// records is the folders' record over the owner of one document of the recorded rows.
+func records(t *testing.T, name string) (app.Folders, *memory) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/folder-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Cases []struct{ Name, Document string }
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	file := &memory{}
+	for _, one := range table.Cases {
+		if one.Name == "document:"+name {
+			value, err := document.Decode([]byte(one.Document))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file.saved, _ = value.(*document.Object)
+		}
+	}
+	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return folderA }})
+	out := app.Folders{Settings: owner}
+	if out.Current(context.Background()) != nil {
+		t.Fatal("nothing is shown before the owner read the file")
+	}
+	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	return out, file
+}
 
 type clock struct{}
 
@@ -75,7 +143,21 @@ func (p *pended) Observe(context.Context, delivery.Selection, delivery.Observati
 	return p.out, nil
 }
 
-func edits(t *testing.T) (Edits, *pended) {
+// looks is what the delivery asks of the publication: a look, answered by the
+// function of the moment.
+type looks struct {
+	look func(context.Context, uint64) (connector.Publication, error)
+}
+
+func (l *looks) Published(ctx context.Context, generation uint64) (connector.Publication, error) {
+	return l.look(ctx, generation)
+}
+func (*looks) Renew(context.Context) error { return errors.New("SYNTHETIC_RENEWAL") }
+func (*looks) Lease(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
+	return nil, errors.New("SYNTHETIC_LEASE")
+}
+
+func edits(t *testing.T) (delivery.Folders, *pended) {
 	t.Helper()
 	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
@@ -88,10 +170,10 @@ func edits(t *testing.T) (Edits, *pended) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Edits{Delivery: owner, Publication: func(_ context.Context, generation uint64) (connector.Publication, error) {
+	return delivery.Folders{Delivery: owner, Publication: &looks{func(_ context.Context, generation uint64) (connector.Publication, error) {
 		return connector.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4",
 			Generation: strconv.FormatUint(generation, 10), ApprovalDigest: "digest", PublishOperationID: "publish"}, nil
-	}}, port
+	}}}, port
 }
 
 func TestAnEditIsSentOnceOfferedAndAcknowledged(t *testing.T) {
@@ -121,7 +203,7 @@ func TestAnEditIsSentOnceOfferedAndAcknowledged(t *testing.T) {
 
 func TestAnUncomposedOwnerTakesNoEdit(t *testing.T) {
 	ctx := context.Background()
-	var e Edits
+	var e delivery.Folders
 	_, applied := e.Apply(ctx, capability.FolderEdit{})
 	_, observed := e.Observe(ctx, capability.FolderPending{})
 	if e.Ready(ctx) == nil || applied == nil || observed == nil || e.Acknowledge(ctx, capability.FolderReceipt{}) == nil {
@@ -152,7 +234,7 @@ func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability
 
 // commands is the folder owner over the real writer of a recorded document and
 // the real delivery owner of its generation.
-func commands(t *testing.T, document string) (*service.Service, *held, *Edits, *pended) {
+func commands(t *testing.T, document string) (*service.Service, *held, *delivery.Folders, *pended) {
 	t.Helper()
 	kept, _ := records(t, document)
 	hold := &held{FolderRecords: kept}
@@ -199,8 +281,8 @@ func answered(t *testing.T, label string, got service.Outcome, status service.St
 }
 
 // sought is a publication that waits for the request to end.
-func sought(e *Edits, end func()) {
-	e.Publication = func(ctx context.Context, _ uint64) (connector.Publication, error) {
+func sought(e *delivery.Folders, end func()) {
+	e.Publication.(*looks).look = func(ctx context.Context, _ uint64) (connector.Publication, error) {
 		end()
 		select {
 		case <-ctx.Done():
@@ -213,24 +295,24 @@ func sought(e *Edits, end func()) {
 
 func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 	for name, one := range map[string]struct {
-		arrange func(cancel context.CancelFunc, e *Edits, p *pended)
+		arrange func(cancel context.CancelFunc, e *delivery.Folders, p *pended)
 		status  service.Status
 		code    string
 		sent    int
 	}{
-		"before admission": {func(cancel context.CancelFunc, _ *Edits, _ *pended) { cancel() },
+		"before admission": {func(cancel context.CancelFunc, _ *delivery.Folders, _ *pended) { cancel() },
 			service.Refused, rules.CodeMutationFailed, 0},
-		"while the publication is sought": {func(cancel context.CancelFunc, e *Edits, _ *pended) { sought(e, cancel) },
+		"while the publication is sought": {func(cancel context.CancelFunc, e *delivery.Folders, _ *pended) { sought(e, cancel) },
 			service.Refused, rules.CodeMutationFailed, 0},
-		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *Edits, _ *pended) { sought(e, func() {}) },
+		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *delivery.Folders, _ *pended) { sought(e, func() {}) },
 			service.Refused, rules.CodeMutationFailed, 0},
-		"before the pending publication": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+		"before the pending publication": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.loading = func(context.Context) { cancel() }
 		}, service.Refused, rules.CodeMutationFailed, 0},
-		"during the pending publication": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+		"during the pending publication": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.saving = func(context.Context) { cancel() }
 		}, service.Unknown, rules.CodeMutationUnknown, 0},
-		"after dispatch": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+		"after dispatch": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.executing = func(context.Context) { cancel() }
 		}, service.Unknown, rules.CodeMutationUnknown, 1},
 	} {
@@ -315,4 +397,49 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 		t.Fatal("an ended request cleared the record")
 	}
 	answered(t, "acknowledge", acknowledge(ctx), service.Done, "")
+}
+
+// composing is a mutation owner that records what its delivery stores to.
+type composing struct {
+	given repo.DeliveryStore
+	err   error
+}
+
+func (c *composing) Delivery(s repo.DeliveryStore) (*delivery.Delivery, error) {
+	c.given = s
+	return &delivery.Delivery{}, c.err
+}
+
+func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
+	store := &pended{}
+	published := &looks{}
+	owner := &composing{}
+	composed, err := delivery.NewFolders(owner, store, published)
+	if err != nil || composed.Delivery == nil || composed.Ready(context.Background()) != nil || owner.given != repo.DeliveryStore(store) {
+		t.Fatal(composed, err)
+	}
+	refused := errors.New("SYNTHETIC_OWNER")
+	for name, compose := range map[string]func() (delivery.Folders, error){
+		"no record":      func() (delivery.Folders, error) { return delivery.NewFolders(owner, nil, published) },
+		"no publication": func() (delivery.Folders, error) { return delivery.NewFolders(owner, store, nil) },
+		"owner refuses": func() (delivery.Folders, error) {
+			return delivery.NewFolders(&composing{err: refused}, store, published)
+		},
+	} {
+		if edits, err := compose(); err == nil || edits.Ready(context.Background()) == nil {
+			t.Error(name, edits, err)
+		}
+	}
+	// A launch without a mutation owner serves the commands with no edit.
+	var none *composing
+	for name, compose := range map[string]func() (delivery.Folders, error){
+		"an absent one": func() (delivery.Folders, error) { return delivery.NewFolders(none, store, published) },
+		"none at all": func() (delivery.Folders, error) {
+			return delivery.NewFolders[delivery.Mutations](nil, store, published)
+		},
+	} {
+		if edits, err := compose(); err != nil || edits.Delivery != nil || edits.Ready(context.Background()) == nil {
+			t.Error(name, edits, err)
+		}
+	}
 }

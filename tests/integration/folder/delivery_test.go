@@ -16,12 +16,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -85,7 +86,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	saved := owner.New(owner.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
 	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
 	must(t, err)
-	slots := adapter.Slots{Settings: saved, Scope: settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"}}
+	slots := owner.Deliveries{Settings: saved, Scope: settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"}}
 	before, err := slots.Load(ctx)
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation
@@ -144,11 +145,12 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	}})
 	must(t, err)
 
-	published := adapter.Published{Root: root, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
-	edits, err := adapter.NewEdits(mutations, slots, published)
+	published := publicationsvc.Folders{Root: root}
+	edits, err := deliverysvc.NewFolders(mutations, slots, published)
 	must(t, err)
 
-	content, err := adapter.Browse{Open: published.Open}.Snapshot(ctx,
+	browser := browsesvc.Folders{Publication: published, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
+	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
 	must(t, err)
 	offered, err := edits.Apply(ctx, capability.FolderEdit{OperationID: liveEdit, Generation: generation, WorkspaceID: liveWorkspace,

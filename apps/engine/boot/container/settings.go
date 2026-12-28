@@ -15,6 +15,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -23,7 +24,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -298,8 +298,8 @@ func (c folderConnector) Running() bool {
 // takes their edit, and retirement freezes it; elsewhere an edit is refused
 // before anything is saved.
 func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
-	published := folderdesktop.Published{Root: r.ingress.root, Native: r.ingress.native, Clock: r.ingress.publicationClock}
-	edits, err := folderdesktop.EditsOf(r.mutations, folderdesktop.Slots{Settings: area.writer,
+	published := publication.Folders{Root: r.ingress.root}
+	edits, err := deliverysvc.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
 	if err != nil {
 		return err
@@ -307,7 +307,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	r.settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
 		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: folderdesktop.Browse{Open: published.Open}, Edits: edits,
+		Browser: browsesvc.Folders{Publication: published, Native: r.ingress.native, Clock: r.ingress.publicationClock}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
