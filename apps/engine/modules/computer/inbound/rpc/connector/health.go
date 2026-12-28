@@ -17,7 +17,7 @@ var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computerv1.C
 // observation publishes authority, renews an approval, verifies a connector or
 // changes an unknown effect or its lifetime.
 func (s *Server) Health(ctx context.Context, in *computerv1.ComputerConnectorHealthRequest) (*computerv1.ConnectorHealthState, error) {
-	read, err := Snapshot(in.GetSnapshot())
+	read, err := snapshot(in.GetSnapshot())
 	if err != nil {
 		return nil, err
 	}
