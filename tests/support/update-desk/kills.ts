@@ -278,11 +278,14 @@ async function owner(
         ),
         from: mac.trace().length,
       };
+      // Whether a helper runs is asked first: it writes what it opens before it
+      // ends, so with none left the list below is whole.
+      const alone = helpers(mac).length === 0;
       const opened = mac.opened()[consumed];
       if (opened) {
         consumed++;
         app = mac.start(opened.slice(opened.indexOf("--args") + 1));
-      } else if (helpers(mac).length === 0) app = mac.start();
+      } else if (alone) app = mac.start();
       else {
         await delay(20);
         continue;
