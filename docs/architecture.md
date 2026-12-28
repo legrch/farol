@@ -11,9 +11,10 @@ browser/DOM mechanics. Go owns backend policy, state, orchestration and native
 execution. Modules communicate through consumer-owned ports and published
 contracts; HTTP is not an internal module boundary.
 
-The current source combines that target with remaining TypeScript routes under
-`src/`. A Go-enabled normal host starts an attested backend and composes Chat and
-Computer; unmigrated behaviour runs in the Electron main process.
+A normal host starts an attested engine, which composes the four modules. What the
+engine does not decide yet runs in the Electron main process: most of the update
+flow, whose old controller is the one module left under `src/`, and the order of
+the steps of a turn and of a connector check.
 See the [bounded packaged startup/reopen witness](desktop-core.md#normal-startup-and-empty-profile-reopen-candidate)
 and the remaining cutover limits there.
 
@@ -87,7 +88,8 @@ private temporary copy behind.
 
 ## Enforced dependency direction
 
-The existing TypeScript modules under `src/` use this dependency direction:
+The one TypeScript module left under `src/`, the old update controller, uses this
+dependency direction:
 
 ```text
 domain -> kernel/domain
@@ -210,9 +212,9 @@ white-box tests sit beside it until they leave for their own places.
 
 Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
-values and shared peer ports under `apps/engine/kernel`, flat `pkg/<word>` kits for
-module infrastructure, adapters and boot, and a boot-built shared peer under
-`apps/engine/kernel/infra/peers`. Module failures and cancellation remain separately
+values under `apps/engine/kernel/domain` and flat `pkg/<word>` kits for module
+infrastructure, adapters and boot. The shared peer ports and the shared peer that
+the decision also allows have no consumer today and do not exist. Module failures and cancellation remain separately
 owned.
 
 ## Isolation and evidence boundary

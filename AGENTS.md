@@ -16,15 +16,15 @@ identities. See [identity cutover](docs/identity-cutover.md).
 
 - The accepted target is React + TypeScript for Farol-owned UI, plain TypeScript
   for Electron/preload/browser adapters, and Go for backend policy, application,
-  state, orchestration, and native execution. New desktop source belongs under
-  `apps/desktop/`; existing TypeScript remains under `src/` until its owned slice
-  switches. Strict checks cover both trees. Do not move backend code into desktop
+  state, orchestration, and native execution. Desktop source belongs under
+  `apps/desktop/`. `src/` holds only the old update controller
+  (`src/modules/release`) and the kits it uses, and goes with it: add nothing
+  there. Strict checks cover both trees. Do not move backend code into desktop
   adapters to evade the cutover.
 - The engine's Go code lives in `apps/engine`: `cmd`, `boot`, `modules` and
   `kernel`. The root holds one `go.mod`, `api`, `gen`, the kits in `pkg`
   and `tests`; no second root of modules is admitted.
-- The Go modules are `apps/engine/modules/{computer,task,chat,release}`. Existing TypeScript
-  `agent` behavior moves to `task` only where it represents coding-task delegation.
+- The Go modules are `apps/engine/modules/{computer,task,chat,release}`.
   `Turn` belongs to `chat`; Browser, Responses/SSE, IPC, and MCP are adapters.
 - Canonical module specifications and indexes are under
   [docs/reference/modules/](docs/reference/modules/README.md); keep ordinary
@@ -36,21 +36,16 @@ identities. See [identity cutover](docs/identity-cutover.md).
   machine requirement, not another canonical copy.
 - Pure `domain` and `app` depend on values and consumer-owned ports, without host
   APIs, networking, filesystem, ambient clocks, or concrete infrastructure. `apps/engine/boot/`
-  composes Go; `src/boot/` composes the remaining TypeScript slices.
+  composes Go; `apps/desktop/boot/` composes the desktop.
 - Every call enters a Go module through `inbound`, one adapter for each kind of
   caller: `rpc`, `cli` and `peers`. What is a call is described in `api/proto`
   ([ADR-0007](docs/decisions/0007-every-entry-through-inbound.md)).
 - A neighbor is visible only through its Go `inbound/peers`, adapted by the
-  consumer's `infra/peers`, or its TypeScript `contract`, adapted by the
-  consumer's `infra/peer`. Never import neighbor
-  domain/app/infra. Go peers delegate to their own app with independent DTOs
-  and explicit mapping; TypeScript contracts retain their documented DTO surface.
-- Shared Go code lives in the root `pkg/` and in the engine's kernel:
-  `apps/engine/kernel/domain` values and
-  `apps/engine/kernel/app/port` shared peer ports that modules include, flat
-  `pkg/<word>` kits for module `infra`, adapters and boot, and
-  `apps/engine/kernel/infra/peers`, which no module imports and boot builds over the
-  owner's contract. Every shared package needs at least two real consumers with
+  consumer's `infra/peers`. Never import neighbor domain/app/infra. Peers
+  delegate to their own app with independent DTOs and explicit mapping.
+- Shared Go code lives in the root `pkg/`, flat `pkg/<word>` kits for module
+  `infra`, adapters and boot, and in the engine's kernel, the values of
+  `apps/engine/kernel/domain`. Every shared package needs at least two real consumers with
   identical semantics and no business type. Shared implementations own no
   mutable cross-consumer singleton state.
 - Go names, test pairing, the shape of `boot` and operation shapes follow
