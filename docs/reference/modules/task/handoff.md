@@ -17,7 +17,7 @@ registered on the host pipe with every such launch, and are told under
 [The owner](#the-owner).
 
 The methods are the typed contract `api/proto/task/v1/handoff.proto`, served by
-`task/rpc/handoff`, which only decodes, asks once and encodes. What is checked
+`task/inbound/rpc/handoff`, which only decodes, asks once and encodes. What is checked
 around each call below is the `Run` of the application service, and the one
 lifetime of an engine belongs to the `profile` service.
 

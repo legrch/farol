@@ -268,7 +268,9 @@ const LIVE_HELPER_LAYOUTS = [
 // The boot entry is boot.go in newer candidates, application.go in older ones.
 const BOOT_ENTRY = "boot/boot.go";
 const LEGACY_BOOT_ENTRY = "boot/application.go";
-const PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
+const PUBLICATION_ADAPTER = "modules/release/inbound/cli/slot/slot.go";
+// Where a candidate from before ADR-0007 keeps it.
+const LEGACY_PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
 const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
 // activeGo blanks the comments and raw strings of Go source, so what only
 // looks like a declaration or a registration does not count. Quoted literals
@@ -393,9 +395,17 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
       )
     ).toString("utf8"),
   );
-  const adapter = path.join(engine, PUBLICATION_ADAPTER);
-  if (await present(adapter)) {
-    const source = (await readBounded(adapter, 128 * 1024)).toString("utf8");
+  const [adapter, legacyAdapter] = [
+    PUBLICATION_ADAPTER,
+    LEGACY_PUBLICATION_ADAPTER,
+  ].map((name) => path.join(engine, name));
+  const placed = [await present(adapter), await present(legacyAdapter)];
+  // An adapter in both places does not say which one was built.
+  check(!placed.every(Boolean), "HELPER_PROTOCOL_UNSUPPORTED");
+  if (placed.some(Boolean)) {
+    const source = (
+      await readBounded(placed[0] ? adapter : legacyAdapter, 128 * 1024)
+    ).toString("utf8");
     check(
       PUBLICATION_DECLARATION.test(activeGo(source)) &&
         PUBLICATION_REGISTRATION.test(entry),

@@ -9,8 +9,8 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 

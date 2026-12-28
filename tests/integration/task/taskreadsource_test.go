@@ -17,10 +17,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 

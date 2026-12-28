@@ -3,16 +3,16 @@
 ## Reference documents
 
 - [Task handoff](handoff.md)
-- [Control contract](contracts/control.md)
-- [Observation contract](contracts/observation.md)
-- [Selected thread contract](contracts/selectedthread.md)
-- [Configured model policy](contracts/modelpolicy.md)
-- [Current Task settings comparison](contracts/currentsettings.md)
-- [Saved current Task source](contracts/currentsource.md)
+- [Control contract](inbound/peers/control.md)
+- [Observation contract](inbound/peers/observation.md)
+- [Selected thread contract](inbound/peers/selectedthread.md)
+- [Configured model policy](inbound/peers/modelpolicy.md)
+- [Current Task settings comparison](inbound/peers/currentsettings.md)
+- [Saved current Task source](inbound/peers/currentsource.md)
 - [Claude client](infra/clients/claude.md)
 - [Codex client](infra/clients/codex.md)
-- [Parent Chat peer](infra/peer/parent.md)
-- [Process peer](infra/peer/process.md)
+- [Parent Chat peer](infra/peers/parent.md)
+- [Process peer](infra/peers/process.md)
 - [Workflow runtime](infra/workflow.md)
 
 The optional trusted desktop launch pair `codexRead: { hostId: "codex",
@@ -37,8 +37,8 @@ transport, authority issuer or parent messenger is implemented by this slice.
 `domain` owns coding-task identity and lifecycle. `app/services/task` owns
 resolve, create, observation/result retention, supported control and parent
 delivery. Every `Service` method takes one `...Command` or `...Query` and
-returns `*...Result` (ADR-0002); the `contracts/control` and
-`contracts/observation` wire types keep `Request`/`Response` and map explicitly.
+returns `*...Result` (ADR-0002); the `inbound/peers/control` and
+`inbound/peers/observation` wire types keep `Request`/`Response` and map explicitly.
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
 owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
@@ -229,7 +229,7 @@ stored file from `open` to the end of the run. It holds the
 committed state in memory and takes one change at a time: the domain gives the
 next state, the repository saves it, and only then is it what the service holds
 and answers. A change that leaves the file as it is saves nothing. The adapter is
-`rpc/registry`, under the contract `api/proto/task/v1/registry.proto`; no
+`inbound/rpc/registry`, under the contract `api/proto/task/v1/registry.proto`; no
 `task.registry.*` method is concurrent, so their answers leave in the order of
 their revisions.
 
@@ -239,7 +239,7 @@ have it 30 more for the sentinel, so the desktop gives them 75 and loses one tha
 is late alone. It asks again, as a new call, for one that Go had no room to run. A
 late recovery is unknown until its answer comes: the desktop then reads the tasks
 again, and until then counts them as unsaved, so that no update begins and Quit
-waits for it within its deadline. `recover` asks Chat through `infra/peer` for
+waits for it within its deadline. `recover` asks Chat through `infra/peers` for
 what an earlier version kept of the tasks' conversations
 ([Chat](../chat/README.md)), writes each task's context that changed and answers
 the state; a context that cannot be read is shown blocked. A save of unknown
@@ -383,7 +383,7 @@ the same dispatch.
 selected coding task. It wraps the existing Task journal port and adds atomic
 admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
 `Route` is injected into `app/services/task.NewOwned` and the published
-`contracts/admission` controller. There is one owner per TaskID and backend/profile
+`inbound/peers/admission` controller. There is one owner per TaskID and backend/profile
 lifetime; all writes for that task must pass through it. This is an owner of Task
 state, with no Computer grant issuer or provider/process engine.
 
@@ -465,7 +465,7 @@ The callback path performs no journal/provider reads, native IO, polling or
 Computer calls. Its value is copied under the owner gate and inspected once
 synchronously. Missing/closed/revoked (`nil`) and unavailable (error) differ.
 The contract copies DTOs and sanitizes owner failures; callback refusals are
-preserved. Computer maps this published DTO in its consumer-owned `infra/peer`.
+preserved. Computer maps this published DTO in its consumer-owned `infra/peers`.
 Ordinary Chat turns use the separate Chat owner contract. Lock order remains
 Computer's qualified `AccessRepository.WithSnapshot` then Task `WithCurrent`.
 Neither callback may reenter/mutate an owner. Task releases its gate before a
@@ -575,7 +575,7 @@ and [CLI reference](https://code.claude.com/docs/en/cli-reference).
 not have to use the file picker. Go owns the whole read: `domain/codex` the
 rules, `app/services/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
-`rpc/codex` the wire. The request carries nothing; the answer names
+`inbound/rpc/codex` the wire. The request carries nothing; the answer names
 candidates and grants nothing. Nothing is executed: `task.codex.probe` stays the
 only authority on whether a chosen binary runs, and the desktop's owner
 confirmation (`apps/desktop/update/reverify.ts`) stays.
@@ -584,7 +584,7 @@ confirmation (`apps/desktop/update/reverify.ts`) stays.
 or the saved one, with the digest a search read where one did:
 `app/services/probe` owns the call, `infra/clients/probe` runs the program twice,
 in folders below `codex-host-probe` of the state directory, and reads what that
-proves, and `rpc/probe` spells the answer. Nothing is saved: the desktop hands
+proves, and `inbound/rpc/probe` spells the answer. Nothing is saved: the desktop hands
 what was measured to the settings owner. It is offered by a launch with a state
 directory.
 
@@ -629,7 +629,7 @@ The tunnel client is not searched for: it is the one bundled with the app.
 ## Codex route approval
 
 `app/services/route` approves the one saved route by which coding tasks reach the
-owner's Codex, and forgets it. `rpc/route` serves it to the engine's callers as
+owner's Codex, and forgets it. `inbound/rpc/route` serves it to the engine's callers as
 `task.codex.route.approve` and `task.codex.route.revoke`. Both are effects: a
 repeated operation ID answers `unknown` and runs nothing. No window calls them yet.
 
@@ -641,7 +641,7 @@ through a proxy of the same file, and measures both folders before and after. It
 starts no task and sends no other method. A proof that differs from the saved one
 is `CODEX_HOST_RECHECK_REQUIRED`. Everything before the save has 25 seconds.
 
-The settings stay with the Computer: `contracts/route` there is the one writer of
+The settings stay with the Computer: `inbound/peers/route` there is the one writer of
 a route, admits the change and saves it over exactly the revision that was read. A lost answer is `Unknown` with
 `SETTINGS_WRITE_FAILED` and is never repeated by itself; the same approval may be
 given again. A route lasts twelve hours and is not renewed. `Revoke` forgets it,

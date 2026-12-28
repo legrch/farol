@@ -32,8 +32,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
 

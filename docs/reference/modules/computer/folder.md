@@ -14,7 +14,7 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   search, the preview, approval and cancel of one edit, its observation and
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
-- `rpc/folder` serves it, one `computer.folder.*` method per operation, under
+- `inbound/rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
 - The owners answer its other ports, each as `Folders`: `app/services/settings`
   the record, `app/services/browse` the reads and `app/services/delivery` the

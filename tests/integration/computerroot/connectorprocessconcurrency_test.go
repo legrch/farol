@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {

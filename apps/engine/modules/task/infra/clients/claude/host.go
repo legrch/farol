@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/process"
+	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 )
 
 // HostOptions is trusted per-invocation Root composition, not a wire grant.

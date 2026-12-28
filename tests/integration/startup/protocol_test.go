@@ -16,10 +16,10 @@ import (
 
 	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
-	command "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
+	command "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/lock"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"

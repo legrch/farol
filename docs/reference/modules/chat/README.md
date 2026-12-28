@@ -24,7 +24,7 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Admission ownership](admission.md)
 - [Lifecycle owner](lifecycle.md)
 - [One-shot ChatGPT operations, step by step](oneshot.md)
-- [Conversation conformance](contracts/conversation/conformance.md)
+- [Conversation conformance](inbound/peers/conversation/conformance.md)
 - [Browser exchange attachment](infra/browser.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
 - [Lifetime result retention](infra/results.md)
@@ -116,7 +116,7 @@ nothing. `Shown` is what a restored task shows. The orphan sweep removes only co
 operation is over.
 
 The engine runs this itself; a host only asks for it, without arguments.
-`contracts/continuity` publishes it, and [the task module](../task/README.md)
+`inbound/peers/continuity` publishes it, and [the task module](../task/README.md)
 serves it as `task.context.recover` and `task.context.delete` and copies what it
 found into its registry. `app/services/session` asks the launch root once per
 engine whether a record stands in the fence, one it cannot list counting as
@@ -138,7 +138,7 @@ stands, records come down again, since the sentinel sends the next launch into
 the store. Where not even the sentinel could be raised, none does.
 
 The engine keeps the conclusion, which the connector's start gate and the Full
-check read through `contracts/continuity`; a Ping needs a connector that runs. A recovery that failed or
+check read through `inbound/peers/continuity`; a Ping needs a connector that runs. A recovery that failed or
 was cut off concludes nothing, and the connector is refused. A second call
 answers the state and runs nothing again. A deletion is refused for a task that
 is still in the registry; a store that the recovery left alone is opened for it.
@@ -318,11 +318,11 @@ steps that take it, so one owner writes the ledger at a time.
 
 ### The desktop side
 
-`rpc/operation` serves `chat.operation.*`, which recover, read and
+`inbound/rpc/operation` serves `chat.operation.*`, which recover, read and
 acknowledge; a launch without a state directory has none of them. What is
 prepared, sent and retained is written in process: in the shared journal by the
 prepared task's owner, and in the journal of a deep-test attempt by
-`app/services/check`, which `rpc/check` serves as `chat.check.*` (see
+`app/services/check`, which `inbound/rpc/check` serves as `chat.check.*` (see
 [one-shot operations](oneshot.md#deep-test-and-connection-test)).
 `apps/desktop/chat/ledger.ts` is the one caller of both in the app:
 
@@ -351,7 +351,7 @@ for the tools that run without a core; its schema is
 ## Prepared ChatGPT task
 
 `app/services/task` holds the one task the owner is looking at, read-only or
-attachment, and `rpc/task` serves it as `chat.task.*`. The rules are in
+attachment, and `inbound/rpc/task` serves it as `chat.task.*`. The rules are in
 `domain/task`. The task is in memory only: a restart forgets it, and nothing was
 sent. It lives ten minutes and is expired at that moment, not after it, by Go's
 monotonic clock or by the wall clock, whichever gets there first: the monotonic
@@ -371,7 +371,7 @@ and writes nothing:
 
 A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). `app/services/read` takes its steps in order,
-from the admission to the Send, and `rpc/read` serves them as
+from the admission to the Send, and `inbound/rpc/read` serves them as
 `chat.readonly.*`; `app/services/dispatch` sends a queued turn once
 (`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
 An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`

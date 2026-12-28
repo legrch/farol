@@ -23,7 +23,7 @@ import (
 	releaseclient "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
-	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/updater"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"

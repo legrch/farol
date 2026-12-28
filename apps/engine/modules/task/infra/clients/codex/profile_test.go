@@ -11,9 +11,9 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 )
 
 type foreignSelection struct{ clientport.ProfileSelection }

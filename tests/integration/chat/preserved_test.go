@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/recovery"
 )
 
 type preservedProfileInspectionInput = store.PreservedRecoveryInput

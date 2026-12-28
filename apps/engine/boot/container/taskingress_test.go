@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )

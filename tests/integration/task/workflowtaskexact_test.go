@@ -10,9 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	workflowapp "github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 )

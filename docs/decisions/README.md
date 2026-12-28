@@ -12,7 +12,10 @@ Farol only; it does not amend another project's decisions.
 | [ADR-0004](0004-passive-ports-and-capabilities.md)  | Passive ports by kind, capabilities behind ports, formats in adapters, one owner per error                                                                                                                                   |
 | [ADR-0005](0005-assembly-container.md)              | An assembly container with one area per file, one root per role and explicit shutdown protocols; supersedes decision 3 of ADR-0002                                                                                           |
 | [ADR-0006](0006-owner-stop-after-restart.md)        | Proposed: an owner who must stop a handed off task after an engine restart, with its route gone, does it in Codex; nothing more is stored unless that proves impossible                                                      |
+| [ADR-0007](0007-every-entry-through-inbound.md)     | Every entry into a module goes through `inbound`, one adapter for each kind of caller; a neighbor asks `inbound/peers` from its own `infra/peers`                                                                            |
 
 The records name the engine's files from the engine's root, `apps/engine`:
 `boot/`, `cmd/farol` and `modules/` stand there, and `pkg/kernel` is
 `apps/engine/kernel`.
+Records before ADR-0007 keep the older names `rpc/`, `contracts/`, `command/`,
+`desktop/` and `infra/peer/`; ADR-0007 has the table.

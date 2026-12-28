@@ -207,7 +207,7 @@ bound before execution began (the earlier bound, now replaced). It is captured b
 refusal `{"phase","error","operationId"}` exit 70; everything else
 (internal, uncertain, wrapped or non-Failure errors, malformed phase or code)
 `{"phase":"unknown","error":"internal","operationId"}` exit 79.
-`apps/engine/modules/release/command/updater` is the executable entry
+`apps/engine/modules/release/inbound/cli/updater` is the executable entry
 `farol run-closed-release-helper`. It accepts no further argv (any extra argument
 exits 2 with no descriptor or stdout use) and fixes its original absolute
 bound at process start plus 600 s (`EntryBudget` in

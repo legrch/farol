@@ -8,9 +8,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 )
 

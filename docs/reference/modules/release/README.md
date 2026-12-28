@@ -55,7 +55,7 @@ policy needs its own runtime wiring, build closure and fresh source acceptance.
 `domain/update` owns the pure updater rules and `app/services/update` owns one
 lifetime of them. The application performs no native execution, filesystem,
 networking or ambient timing. A clock and a timer are injected. The service has
-no background discovery/restart loop; `rpc/update` is its only transport.
+no background discovery/restart loop; `inbound/rpc/update` is its only transport.
 
 `domain/recovery.go` classifies exact measured physical pairs and process evidence.
 It does not mutate directories, clear journals, replay apply, or issue launch.
@@ -187,7 +187,7 @@ even a second one over the same profile, keeps its download.
 
 `services/work` runs the commands of both owners, because a download outlives the
 fifteen seconds of a request. It knows which work is on the network, that a `sweep`
-runs beside the others, and what the end of the engine stops. `rpc/delivery` serves it
+runs beside the others, and what the end of the engine stops. `inbound/rpc/delivery` serves it
 as `release.delivery.begin`, `wait` and `cancel` under
 [its contract](../../../../api/proto/release/v1/delivery.proto). `begin` names one
 work and its body and answers its identity; a second work while one runs is refused
@@ -337,7 +337,7 @@ unknown there: it then asks for a restart ([lost channel](#driver)).
 
 ## Desktop methods
 
-`rpc/update` serves the updater on the desktop protocol under
+`inbound/rpc/update` serves the updater on the desktop protocol under
 [its contract](../../../../api/proto/release/v1/update.proto). It only reads and
 spells the wire: `Lifetime` in `app/services/update` keeps the one updater of the
 engine. There is one method for each of the service's: `release.update.` followed
@@ -622,7 +622,7 @@ these new Go packages.
 
 ## Integration boundaries
 
-`contracts/image` is Release's one published Go contract: it answers whether the
+`inbound/peers/image` is Release's one published Go contract: it answers whether the
 application tree at a path has a given `farol.tree-digest/v2`, read anew on each
 call by `infra/native/tree`, with no identity document and no identity policy.
 Computer uses it for the [private copy of the installed

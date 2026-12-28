@@ -12,7 +12,7 @@
 
 For current source ownership, follow [Go authority](../../../../apps/engine/modules/computer/domain/authority/),
 [workspace application services](../../../../apps/engine/modules/computer/app/services/workspace/),
-[published workspace contracts](../../../../apps/engine/modules/computer/contracts/workspace/),
+[published workspace contracts](../../../../apps/engine/modules/computer/inbound/peers/workspace/),
 [native filesystem guards](../../../../apps/engine/modules/computer/infra/filesystem/), the
 [durable authority owner](../../../../apps/engine/modules/computer/infra/repos/access/), and
 [trusted operation composition](../../../../apps/engine/boot/container/computer.go).

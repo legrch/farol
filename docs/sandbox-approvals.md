@@ -208,7 +208,7 @@ a qualifier that always refuses execution.
 
 The host/backend startup boundary can now carry a private Shell declaration on
 inherited descriptor 3, read by the
-[`serve` launch adapter](../apps/engine/modules/computer/command/launch/shell.go). The host copies at most 256 KiB and delivers it once;
+[`serve` launch adapter](../apps/engine/modules/computer/inbound/cli/launch/shell.go). The host copies at most 256 KiB and delivers it once;
 delivery consumes the original handshake budget. Go accepts only a pipe/socket,
 requires bounded EOF within two seconds and closes the original descriptor once.
 Strict JSON and exact field spellings bind the payload to the compiled BuildID,

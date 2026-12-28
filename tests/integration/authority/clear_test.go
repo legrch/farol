@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"

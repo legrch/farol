@@ -5,9 +5,9 @@ import (
 	"errors"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 )
 
 // SelectedThreadReader retains the original selected Client. It owns no

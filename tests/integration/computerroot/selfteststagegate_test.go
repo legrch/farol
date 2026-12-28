@@ -8,12 +8,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 

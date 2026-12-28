@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 )
 
 // scriptedRoutes returns the configured route results without any Task owner.

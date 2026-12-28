@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

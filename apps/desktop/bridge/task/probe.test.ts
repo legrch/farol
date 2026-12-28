@@ -160,7 +160,7 @@ describe("the Codex check over the core", () => {
     );
   });
 
-  // Go spells the same answers in apps/engine/modules/task/rpc/probe.
+  // Go spells the same answers in apps/engine/modules/task/inbound/rpc/probe.
   it.each(Object.entries(answers))(
     "reads what the engine says of %s",
     async (_name, answer) => {

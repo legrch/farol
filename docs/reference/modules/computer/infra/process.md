@@ -385,7 +385,7 @@ The build tag keeps this real native operation out of ordinary pure tests.
 
 Boot supplies one already admitted immutable execution lease, a prepared native
 launch, a durable reservation owner, a dedicated no-IO gate and a clock to
-`app/services/process.New`. The published `contracts/process.Contract` maps
+`app/services/process.New`. The published `inbound/peers/process.Contract` maps
 independent DTOs to that service. Consumers reach Computer through this contract;
 Task and Chat private implementations are never imported here.
 
@@ -508,7 +508,7 @@ source checks cannot be promoted to those evidence levels.
 ## Selected invocation construction
 
 The source-only constructor increment adds independent published
-`contracts/process.Invocation`, `PrepareRequest`, `PrepareResponse` and
+`inbound/peers/process.Invocation`, `PrepareRequest`, `PrepareResponse` and
 `Contract.Prepare`. The consumer first calls Prepare on its selected operation's
 contract, then existing Start/Read/Cancel on that SAME contract. Observe/reconnect
 never builds another CLI invocation or guesses a latest session. Prepare receipt
@@ -517,8 +517,8 @@ qualification, provider input acceptance or final result.
 
 Trusted root composition creates `infra/process.NewPreparer(runtimeID, template,
 qualification, clock)`, then `app/services/process.NewForInvocation(operationID,
-lease, preparer, reservation, gate, clock)` and publishes `contracts/process.New`.
-The Claude route does not repeat this: `contracts/process.NewAdmission(...).Admit`
+lease, preparer, reservation, gate, clock)` and publishes `inbound/peers/process.New`.
+The Claude route does not repeat this: `inbound/peers/process.NewAdmission(...).Admit`
 admits the lease, and its `Lease.Open` builds both over that same lease.
 The existing New constructors remain compatible. Template owns executable/hash,
 workspace/root/cwd/physical identity, write mode and explicit environment. Template

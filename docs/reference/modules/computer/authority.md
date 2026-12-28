@@ -6,7 +6,7 @@
 connector where the change needs it, records each durable step, writes the
 stopped settings and applies the change. The desktop asks it over
 `computer.authority.change`, `hold` and `release` and does none of this itself:
-see [what the desktop does](#what-the-desktop-does). `rpc/authority` serves the
+see [what the desktop does](#what-the-desktop-does). `inbound/rpc/authority` serves the
 calls over `api/proto/computer/v1/authority.proto`.
 
 - `Change` takes the parsed command and the function that applies it. It answers
@@ -289,7 +289,7 @@ Go, and a restart reads the stop from the same journal.
 ## The desktop's facts
 
 `app/services/host` holds, in memory, what only the desktop knows,
-`rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
+`inbound/rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
 and `ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit and before an installed update goes on, where it waits for
@@ -321,7 +321,7 @@ same.
 
 ## The private copy of the installed image
 
-`infra/peer/image` is the Go owner of `InstalledImage`. The desktop's update
+`infra/peers/image` is the Go owner of `InstalledImage`. The desktop's update
 still makes and authenticates the copy
 (`<private>/installed-execution/<digest>/Farol.app`); this owner copies and
 repairs nothing. `Recheck` takes the copy's code directory, executable and
@@ -334,7 +334,7 @@ repairs nothing. `Recheck` takes the copy's code directory, executable and
   the executable is a runnable file of this user with one name that no one else
   writes;
 - the whole tree has that digest, read by Release through
-  `contracts/image`, and the directories look the same after the read;
+  `inbound/peers/image`, and the directories look the same after the read;
 - it is the copy that first passed in this process: another path, digest or
   physical directory or executable is refused.
 

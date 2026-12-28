@@ -1,0 +1,79 @@
+# ADR-0007: Every entry into a module goes through inbound
+
+Status: Accepted. The owner chose it on 2026-12-28.
+Date: 2026-12-28
+Amends: [ADR-0002](0002-uniform-names-tests-composition.md) decision 5 and
+[ADR-0003](0003-command-adapters.md) decision 2 (the places of the adapters).
+Their rules on what an adapter may import stay.
+
+## Question
+
+A module had four folders for the ways into it, beside its `domain`, `app` and
+`infra`. A reader could not see which folders let a call in and which reach out,
+and the same neighbor was a "contract" on one side and a "peer" on the other.
+
+## Decision
+
+Everything that calls a module enters through `inbound`, and every kind of caller
+has its own adapter:
+
+```text
+apps/engine/modules/<module>/
+  domain/
+  app/
+  inbound/
+    rpc/<service>      a method described in api/proto
+    desktop/<feature>  a call of the framed wire that proto does not describe yet
+    cli/<command>      a command of the program (ADR-0003)
+    peers/<topic>      what a neighboring module may ask
+  infra/               what the module itself asks: repos, clients, peers
+```
+
+1. **An adapter translates and decides nothing.** It turns the caller's words into
+   a command or a query, calls the use case and turns the result back.
+2. **A domain type stays in its module.** `inbound/peers` answers with types it
+   owns, so a neighbor never depends on another module's domain.
+3. **A neighbor has one door.** It imports only `inbound/peers`, and only from its
+   own `infra/peers`. `inbound/peers` is asked, `infra/peers` asks.
+4. **`desktop` is a remainder.** It holds the connector's session and the Task
+   delegation. A method that gets a description in `api/proto` moves to `rpc`.
+
+| Before        | Now                |
+| ------------- | ------------------ |
+| `rpc/`        | `inbound/rpc/`     |
+| `contracts/`  | `inbound/peers/`   |
+| `command/`    | `inbound/cli/`     |
+| `desktop/`    | `inbound/desktop/` |
+| `infra/peer/` | `infra/peers/`     |
+
+A kind of caller that does not exist yet, a schedule for example, gets its folder
+with its first adapter and a change of the checker.
+
+## Not taken over yet
+
+In Papersure a use case's command, query and result name no type of an outbound
+port. Farol does not hold that: on 2026-12-28 about 200 fields of them use types of
+`app/port` and `app/ports`, where [ADR-0004](0004-passive-ports-and-capabilities.md)
+puts such values. The checker does not refuse it. It is a change of its own.
+
+## Rejected
+
+- **Calls between modules through the generated client.** Papersure tried it. Each
+  internal question got a message and a second path through the interceptors, and
+  a remote protocol between packages of one binary paid for nothing. Calls here
+  also hand over live handles, which a message cannot carry.
+- **A neighbor calls a use case directly.** It removes adapter code, but nothing
+  in the folders shows any more what a neighbor may ask, and domain types begin
+  to travel between modules.
+
+## Enforcement
+
+[`tooling/check-go-architecture.mjs`](../../tooling/check-go-architecture.mjs)
+admits only the new places. A file in an old one is `GO_UNCLASSIFIED`. The import
+rules are the same as before.
+
+## Consequences
+
+- The move changes no behavior, wire format, command or stored data.
+- Older records and documents that cite a pinned commit keep the older names.
+- The TypeScript under `src/modules` keeps its layers until it is deleted.

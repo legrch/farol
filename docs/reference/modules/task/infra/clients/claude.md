@@ -1,7 +1,7 @@
 # Selected Claude invocation and observation (source candidate)
 
 This bounded slice ships an immutable argument/stdin builder and strict bounded
-NDJSON parser. It includes the concrete Task peer in `infra/peer/process` against
+NDJSON parser. It includes the concrete Task peer in `infra/peers/process` against
 the published Computer Prepare/Start/Read/Cancel contract. Constructors execute
 nothing. The concrete per-invocation `Host` composes those selected bytes/parser
 and the existing Computer peer; it does not register or qualify a production

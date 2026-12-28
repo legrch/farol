@@ -172,25 +172,27 @@ The engine's code lives in `apps/engine`: `cmd`, `boot`, `modules` and `kernel`.
 The root keeps one `go.mod`, `api`, `gen`, the kits in `pkg`, `tests` and
 the development tool `cmd/dev`.
 
-The accepted Go layout uses `apps/engine/modules/<module>/contracts/<feature>` as a thin
+Every call enters a Go module through its `inbound` folder, one adapter for each
+kind of caller ([ADR-0007](decisions/0007-every-entry-through-inbound.md)).
+`apps/engine/modules/<module>/inbound/peers/<topic>` is the door of a neighbor, a thin
 published in-process facade. It may import its own application/domain to delegate
 to the owner, and deliberately shared pure kernel vocabulary. Its request/response
 DTOs remain independent: no aliases to app/domain/transport types, no exposed
 implementation types, and explicit conversions at the boundary. This Go facade
 rule does not change the TypeScript DTO-only contract rule above.
 
-Go neighbors still cross module boundaries only through `infra/peer` to the
-owning module's published contracts. Contracts cannot import infrastructure,
+Go neighbors still cross module boundaries only through `infra/peers` to the
+owning module's `inbound/peers`. That door cannot import infrastructure,
 boot, executable hosts, or neighbor internals. The Go import gate enforces these
 edges; source review verifies delegation, independent DTO signatures, absence
 of implementation aliases and explicit mappings. The shared desktop server imports
 no module, not even its contracts; it uses kernel domain/app, `pkg/ipc`,
 the generated wire and flat `pkg` kits. Under
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md) each module's
-desktop handlers move into its own `apps/engine/modules/<module>/desktop/<feature>`
+desktop handlers move into its own `apps/engine/modules/<module>/inbound/desktop/<feature>`
 adapter, which may also use its own application services; the common transport
 remains the shared server. A call with a protobuf contract is served by
-`apps/engine/modules/<module>/rpc/<feature>` instead, the only module layer that may import
+`apps/engine/modules/<module>/inbound/rpc/<feature>` instead, the only module layer that may import
 the contract libraries ([Typed contracts](desktop-core.md#typed-contracts)). `boot` owns concrete composition and lifetimes and
 holds no logic.
 
@@ -211,7 +213,7 @@ Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
 values and shared peer ports under `apps/engine/kernel`, flat `pkg/<word>` kits for
 module infrastructure, adapters and boot, and a boot-built shared peer under
-`apps/engine/kernel/infra/peer`. Module failures and cancellation remain separately
+`apps/engine/kernel/infra/peers`. Module failures and cancellation remain separately
 owned.
 
 ## Isolation and evidence boundary

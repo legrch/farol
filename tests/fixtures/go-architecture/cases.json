@@ -426,13 +426,13 @@
   {
     "name": "cross-layer same-operation alias from app/services/turn",
     "files": {
-      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/inbound/peers/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\ntype ReadRequest = operation.ReadRequest\n",
       "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/inbound/peers/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],
@@ -441,13 +441,13 @@
   {
     "name": "cross-layer same-operation alias from domain/turn",
     "files": {
-      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/domain/turn\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/inbound/peers/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/domain/turn\"\ntype ReadRequest = operation.ReadRequest\n",
       "apps/engine/modules/chat/domain/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/inbound/peers/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],
@@ -502,13 +502,13 @@
   {
     "name": "same-layer independent contract DTO alias",
     "files": {
-      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/contracts/browse\"\ntype ReadRequest = operation.ReadRequest\n",
-      "apps/engine/modules/chat/contracts/browse/contract.go": "package browse\ntype ReadRequest struct{}\n"
+      "apps/engine/modules/chat/inbound/peers/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/browse\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/inbound/peers/browse/contract.go": "package browse\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/inbound/peers/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],

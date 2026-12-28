@@ -37,7 +37,7 @@ state directory, migrates it before the first command and attaches the authority
 of the approval it publishes; a launch without a state directory composes none.
 The desktop writes nothing and judges nothing about the file.
 
-`rpc/settings` serves the calls over `api/proto/computer/v1/settings.proto`:
+`inbound/rpc/settings` serves the calls over `api/proto/computer/v1/settings.proto`:
 `computer.settings.document.` +
 
 | Method    | What it asks                                                                                                                                                                           |
@@ -59,7 +59,7 @@ of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime and the challenge of its start
 through the connection. A new kind is refused until this list admits it.
 
-The Task route has no kind on the wire. Its one writer is `contracts/route`,
+The Task route has no kind on the wire. Its one writer is `inbound/peers/route`,
 which saves what the Task module proved; a route that
 `computer.authority.change` states is refused like any other kind it cannot read.
 

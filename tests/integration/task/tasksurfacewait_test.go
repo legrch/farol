@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

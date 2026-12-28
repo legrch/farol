@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"

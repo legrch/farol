@@ -122,7 +122,7 @@ asks Go three times: `chat.check.begin`, `chat.check.intent` and
 | keep the result, by whether the intent was recorded                        | Go `finish` | `result_retained`: shown by the next start              |
 | the owner acknowledges (`chat.operation.acknowledge`)                      | Go          | `delivery_acknowledged`                                 |
 
-`begin` asks Computer through its published `contracts/connection`, and is refused
+`begin` asks Computer through its published `inbound/peers/connection`, and is refused
 by the first cause that keeps the connector from carrying
 [a check](../computer/connector.md#why-a-connection-check-may-not-begin)
 before anything is stored, so the same click may be made again. Its message carries

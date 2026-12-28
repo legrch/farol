@@ -7,9 +7,9 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 

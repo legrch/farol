@@ -37,15 +37,19 @@ identities. See [identity cutover](docs/identity-cutover.md).
 - Pure `domain` and `app` depend on values and consumer-owned ports, without host
   APIs, networking, filesystem, ambient clocks, or concrete infrastructure. `apps/engine/boot/`
   composes Go; `src/boot/` composes the remaining TypeScript slices.
-- A neighbor is visible only through its published Go `contracts` or TypeScript
-  `contract`, adapted by the consumer's `infra/peer`. Never import neighbor
-  domain/app/infra. Go contracts delegate to their own app with independent DTOs
+- Every call enters a Go module through `inbound`, one adapter for each kind of
+  caller: `rpc`, `desktop`, `cli` and `peers`
+  ([ADR-0007](docs/decisions/0007-every-entry-through-inbound.md)).
+- A neighbor is visible only through its Go `inbound/peers`, adapted by the
+  consumer's `infra/peers`, or its TypeScript `contract`, adapted by the
+  consumer's `infra/peer`. Never import neighbor
+  domain/app/infra. Go peers delegate to their own app with independent DTOs
   and explicit mapping; TypeScript contracts retain their documented DTO surface.
 - Shared Go code lives in the root `pkg/` and in the engine's kernel:
   `apps/engine/kernel/domain` values and
   `apps/engine/kernel/app/port` shared peer ports that modules include, flat
   `pkg/<word>` kits for module `infra`, adapters and boot, and
-  `apps/engine/kernel/infra/peer`, which no module imports and boot builds over the
+  `apps/engine/kernel/infra/peers`, which no module imports and boot builds over the
   owner's contract. Every shared package needs at least two real consumers with
   identical semantics and no business type. Shared implementations own no
   mutable cross-consumer singleton state.

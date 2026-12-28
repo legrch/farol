@@ -7,7 +7,7 @@ import (
 	"time"
 
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"

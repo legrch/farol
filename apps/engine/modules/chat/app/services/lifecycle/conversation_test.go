@@ -245,7 +245,7 @@ func completedFirst(t *testing.T, s *Service, b *conversationBrowser) (*Conversa
 	return c, followInput()
 }
 func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
-	bytes, err := os.ReadFile("../../../contracts/conversation/testdata/followup.json")
+	bytes, err := os.ReadFile("../../../inbound/peers/conversation/testdata/followup.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // Actual root/connector/execution/application policy with controlled journal,
