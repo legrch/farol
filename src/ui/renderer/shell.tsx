@@ -13,7 +13,8 @@ import {
   sidebarPreferenceKey,
 } from "../../../apps/desktop/renderer/sidebar";
 import { PanelBoundary } from "./boundary";
-import { Settings, useSetupIntents } from "./settings";
+import { Settings } from "../../../apps/desktop/renderer/pages/settings/settings";
+import { useSetupIntents } from "../../../apps/desktop/renderer/feedback";
 import { UnresolvedSheet } from "../../../apps/desktop/renderer/unresolved";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";

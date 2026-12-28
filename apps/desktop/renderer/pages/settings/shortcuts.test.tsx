@@ -1,8 +1,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
-import type { PageProps } from "./page";
+import { defaultNavigationShortcuts } from "../../../../../src/pkg/ipc/shortcuts";
+import type { PageProps } from "../../page";
 import { Shortcuts } from "./shortcuts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

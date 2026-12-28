@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppearancePage } from "./appearance";
-import type { PageProps } from "./page";
+import type { PageProps } from "../../page";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

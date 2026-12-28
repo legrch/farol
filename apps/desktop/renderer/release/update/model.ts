@@ -1,11 +1,15 @@
-// What may be done with an update now, and what the panel and the recovery sheet
-// show of it. The two views word it differently; both sets of words are here.
+// What may be done with an update now, and what the panel, the recovery sheet and
+// the General page show of it. The views word it differently; all their words are
+// here.
 import {
   canRecheckUpdateAdmission,
   updateOutcomeUnresolved,
   type InstalledUpdateView,
 } from "../../../../../src/modules/release/contract/installed";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 import {
   updateHoldMessage,
   updateResultMessage,
@@ -274,4 +278,52 @@ export function recoveryDismiss(update: InstalledUpdateView): string {
   return update.phase === "failed" && update.recoveryRequired
     ? "Cancel"
     : "Done";
+}
+
+// The General page: the preference and the check its owner starts there.
+
+/** What is said under the preference, and whether it is told as a status. */
+export function preferenceNotice(
+  snapshot: WindowSnapshot,
+): Readonly<{ text: string; status: boolean }> | null {
+  const preference = snapshot.update.automaticUpdatePreference;
+  const updateIntent = snapshot.intents["update-automatic-downloads"];
+  const quitIntent = snapshot.intents["update-install-on-quit"];
+  if (
+    preference?.status === "unknown" ||
+    updateIntent?.state === "unknown" ||
+    quitIntent?.state === "unknown"
+  )
+    return {
+      text: "The update preference could not be confirmed. Wait for its saved result before changing it again.",
+      status: true,
+    };
+  if (preference?.status !== "confirmed")
+    return {
+      text: "The update preference is unavailable in this session.",
+      status: false,
+    };
+  if (updateIntent?.state === "refused")
+    return { text: "The update preference could not be saved.", status: true };
+  return null;
+}
+
+// The reason the check gave, as the update sheet says it.
+export function checkResultSentence(
+  state: Intent["state"],
+  update: InstalledUpdateView,
+): string {
+  if (state === "applied") return "Update check completed.";
+  if (state === "unknown")
+    return "The update check could not be confirmed. Do not repeat it.";
+  if (update.phase === "failed")
+    return updateResultMessage(
+      "failed",
+      update.recoveryRequired,
+      update.code,
+      update.retryAt,
+    );
+  return update.phase === "unavailable"
+    ? updateResultMessage("unavailable", false, update.code)
+    : "The update check could not be completed.";
 }

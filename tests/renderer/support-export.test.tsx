@@ -1,7 +1,7 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Settings } from "../../src/ui/renderer/settings";
+import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
 import { UnresolvedSheet } from "../../apps/desktop/renderer/unresolved";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";

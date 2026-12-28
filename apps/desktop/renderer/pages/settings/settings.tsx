@@ -1,19 +1,11 @@
-import { useActions } from "../../../apps/desktop/renderer/command/owner";
-import {
-  retainedSetupIntents,
-  useSetupIntents,
-  useSettingsAttention,
-} from "../../../apps/desktop/renderer/feedback";
-export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
-import { engineDown } from "../../pkg/ipc/runtime";
-import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
-import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
-import { Shortcuts } from "../../../apps/desktop/renderer/shortcuts";
-import {
-  type PageProps,
-  type SettingsProps,
-} from "../../../apps/desktop/renderer/page";
-export type { SettingsProps };
+// The frame of the settings pages: which page stands, and what it says where the
+// settings were never read.
+import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { useActions } from "../../command/owner";
+import type { PageProps, SettingsProps } from "../../page";
+import { AppearancePage } from "./appearance";
+import { General, SupportGroup } from "./general";
+import { Shortcuts } from "./shortcuts";
 
 export function Settings({ snapshot, facade }: SettingsProps) {
   const configuration = snapshot.configuration;
