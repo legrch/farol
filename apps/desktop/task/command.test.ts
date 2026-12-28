@@ -8,7 +8,7 @@ import {
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
-import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { ChatGptRoute } from "../chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createTaskCommands,

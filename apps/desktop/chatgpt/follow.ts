@@ -1,9 +1,6 @@
 import type { z } from "zod";
-import {
-  boundedProbe,
-  type BoundedProbe,
-} from "../../../../apps/desktop/chat/bounded";
-import { taskProbeSchema } from "../../../../apps/desktop/chat/probe";
+import { boundedProbe, type BoundedProbe } from "../chat/bounded";
+import { taskProbeSchema } from "../chat/probe";
 import {
   DEFAULT_TASK_POLL_MS,
   appendAnswerItem,
@@ -17,8 +14,8 @@ import {
   textTurnCompleted,
   userCorrelation,
   type PreparedSnapshot,
-} from "../../../../apps/desktop/chat/task";
-import { atDeadline } from "../../../pkg/deadline/deadline";
+} from "../chat/task";
+import { atDeadline } from "../../../src/pkg/deadline/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock, monotonicNow } from "./clock";
 import {

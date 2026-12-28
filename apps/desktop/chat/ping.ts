@@ -6,7 +6,7 @@ import {
   openTemporaryPersonalizationScript,
   selectTemporaryPersonalizationScript,
   temporaryInstantProfileProbe,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import type { ConnectionCheckSteps } from "../../../src/pkg/product-settings/evidence";
 import type { InstantProfilePorts } from "./instant";
 import {

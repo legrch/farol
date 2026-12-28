@@ -2,7 +2,7 @@ import {
   isValidAppTargetName,
   taskCallRefusal,
   taskInProgressRefusal,
-} from "../../../../apps/desktop/chat/task";
+} from "../chat/task";
 import { beginTurn, type TurnCall, type TurnRoute } from "./begin";
 import { followTurn } from "./follow";
 import { prepareTurn } from "./prepare";

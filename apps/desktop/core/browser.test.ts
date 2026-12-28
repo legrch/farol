@@ -6,7 +6,7 @@ import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";
 import { captureChatStartupProfile } from "../chat/startup";
 import type { OperationsRecorder } from "../operations/recorder";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 
 // The chat browser the Go core is started with, over the real physical
 // assignment host and driver and a recording route. The cases pin what each

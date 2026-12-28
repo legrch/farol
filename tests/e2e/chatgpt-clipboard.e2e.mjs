@@ -768,7 +768,7 @@ try {
       sourcefile: "clipboard-fixture-entry.mjs",
       contents: `
       import { app, BrowserWindow, WebContentsView, session, clipboard } from 'electron';
-      import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
+      import { ChatGptRoute } from './apps/desktop/chatgpt/route.ts';
       import { keepDictionaryLocal } from './tests/support/electron.mjs';
       keepDictionaryLocal(app);
       import assert from 'node:assert/strict'; import fs from 'node:fs';

@@ -1,5 +1,5 @@
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { ConnectionBridge } from "../bridge/computer/connection";
 import type { TaskMutationGate } from "../task/gate";

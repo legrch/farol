@@ -7,7 +7,7 @@ import {
   openTemporaryPersonalizationScript,
   selectTemporaryPersonalizationScript,
   temporaryInstantProfileProbe,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import { BEST_EFFORT_SETTLE_MS, createBestEffortProfilePreparer } from "./ping";
 
 const HOME = "https://chatgpt.com/";

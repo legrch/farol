@@ -1,19 +1,13 @@
 import type { WebContents } from "electron";
-import {
-  createActivityWatch,
-  type ActivityWatch,
-} from "../../../../apps/desktop/chat/activity";
+import { createActivityWatch, type ActivityWatch } from "../chat/activity";
 import {
   createReadinessObserver,
   createTaskScriptRunner,
   type ReadinessObserver,
   type SignInStatusReason,
   type TaskScriptRunner,
-} from "../../../../apps/desktop/chat/observe";
-import {
-  createOpenStepRace,
-  type OpenStepRace,
-} from "../../../../apps/desktop/chat/open";
+} from "../chat/observe";
+import { createOpenStepRace, type OpenStepRace } from "../chat/open";
 import { monotonicClock } from "./clock";
 import type { LiveRoute } from "./live";
 import { protectsManualMessages } from "./options";

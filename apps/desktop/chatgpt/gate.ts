@@ -1,5 +1,5 @@
 import type { BrowserWindow, WebContents } from "electron";
-import { isChatGptPage } from "../../../../apps/desktop/chat/policy";
+import { isChatGptPage } from "../chat/policy";
 import type { LiveRoute } from "./live";
 import { protectsManualMessages } from "./options";
 import { installManualAppGateScript } from "./scripts";

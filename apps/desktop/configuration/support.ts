@@ -4,7 +4,7 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import { onboardingHelpUrl } from "./help";
 import type { ProductConfigurationService } from "./product";
 import type { SupportHostFacts } from "./facts";

@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
+import type { StagedChatGptAttachment } from "../../apps/desktop/chatgpt/staging";
 import { channels } from "../../src/pkg/ipc/channels";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
@@ -28,12 +28,12 @@ vi.mock("electron", () => ({
   },
 }));
 
-vi.mock("../../src/apps/desktop/chatgpt/upload", () => ({
+vi.mock("../../apps/desktop/chatgpt/upload", () => ({
   uploadChatGptAttachments: attachmentMock.upload,
 }));
 
-import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
-import type { ChatGptRouteOptions } from "../../src/apps/desktop/chatgpt/options";
+import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../apps/desktop/chatgpt/options";
 import {
   ChatGptSignInBlockLedger,
   type ChatGptSignInOutcomeDiagnostic,
@@ -43,7 +43,7 @@ import {
   classifyChatGptProviderError,
   resolveChatGptWindowPresentation,
 } from "../../apps/desktop/chat/policy";
-import type { ChatGptRouteSurfaceFactory } from "../../src/apps/desktop/chatgpt/surface";
+import type { ChatGptRouteSurfaceFactory } from "../../apps/desktop/chatgpt/surface";
 import type {
   ChatGptUpdateAdmissionDiagnostic,
   ChatGptUpdateIdleEffectGuard,
@@ -65,7 +65,7 @@ import {
   installManualAppGateScript,
   prepareTaskScript,
   verifyChatGptAppScript,
-} from "../../src/apps/desktop/chatgpt/scripts";
+} from "../../apps/desktop/chatgpt/scripts";
 
 // The route's retained readiness lives in its observer since the move to
 // chat/observe; tests still read it through the route instance.

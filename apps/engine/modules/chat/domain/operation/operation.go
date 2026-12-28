@@ -2,7 +2,7 @@
 // operations: what a record may say, which step may follow which, what a
 // restart makes of each phase and what an update must wait for. They decide
 // every operation of the product; the desktop's update tooling reads the same
-// records with src/apps/desktop/chatgpt/record.ts and writes none.
+// records with apps/desktop/chatgpt/record.ts and writes none.
 //
 // It is not domain/journal, the content-free lifecycle journal of the turns
 // Chat runs itself, nor domain/turn: an operation here has one Send, no queue,

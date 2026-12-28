@@ -14,11 +14,11 @@ vi.mock("electron", () => ({
     getMediaAccessStatus: vi.fn(),
   },
 }));
-vi.mock("../../src/apps/desktop/chatgpt/upload", () => ({
+vi.mock("../../apps/desktop/chatgpt/upload", () => ({
   uploadChatGptAttachments: upload,
 }));
 // Each script is only its name here, so a trace reads as the steps of a turn.
-vi.mock("../../src/apps/desktop/chatgpt/scripts", async (original) => ({
+vi.mock("../../apps/desktop/chatgpt/scripts", async (original) => ({
   ...(await original<object>()),
   readinessProbe: "readiness",
   activityProbe: "activity",
@@ -30,11 +30,11 @@ vi.mock("../../src/apps/desktop/chatgpt/scripts", async (original) => ({
   taskProbeScript: () => "probe",
 }));
 
-import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
-import type { ChatGptRouteOptions } from "../../src/apps/desktop/chatgpt/options";
-import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer";
+import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../apps/desktop/chatgpt/options";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer";
 
-import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
+import type { StagedChatGptAttachment } from "../../apps/desktop/chatgpt/staging";
 
 const HOME = "https://chatgpt.com/";
 const APP = { name: "Farol DEV" };

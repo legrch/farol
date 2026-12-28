@@ -3,8 +3,8 @@ import {
   taskThrowOutcome,
   type ReadinessRefusal,
   type SubmissionPhase,
-} from "../../../../apps/desktop/chat/task";
-import { taskScriptRefusalReason } from "../../../../apps/desktop/chat/observe";
+} from "../chat/task";
+import { taskScriptRefusalReason } from "../chat/observe";
 
 // What one turn answers, and the record it is built from.
 

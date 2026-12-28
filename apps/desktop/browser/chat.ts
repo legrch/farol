@@ -50,10 +50,7 @@ import type {
   PhysicalPrevious,
   PhysicalFrame,
 } from "../physical/api.ts";
-import {
-  ChatGptPublicTurn,
-  PublicTurnFrameSchema,
-} from "../../../src/apps/desktop/chatgpt/turn.ts";
+import { ChatGptPublicTurn, PublicTurnFrameSchema } from "../chatgpt/turn.ts";
 
 export type { QualifiedControlTranslation };
 export type AssignedChatBrowser = Readonly<{

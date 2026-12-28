@@ -1,4 +1,4 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import { taskOf, tasksOf, type TaskOwner } from "./owner";
 

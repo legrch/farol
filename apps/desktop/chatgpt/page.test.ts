@@ -1,10 +1,7 @@
 import { createHash, webcrypto } from "node:crypto";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import type {
-  ChatGptPhysicalApi,
-  PhysicalBinding,
-} from "../../../../apps/desktop/physical/api";
+import type { ChatGptPhysicalApi, PhysicalBinding } from "../physical/api";
 import {
   physicalComposerDraft,
   physicalPrepareProbeScript,

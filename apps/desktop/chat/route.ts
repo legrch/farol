@@ -1,6 +1,6 @@
 import type { PageNoticeOwner } from "./notice";
 import type { BrowserWindow } from "electron";
-import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/options";
+import type { ChatGptRouteOptions } from "../chatgpt/options";
 import { channels } from "../../../src/pkg/ipc/channels";
 
 type Presentation = Partial<ChatGptRouteOptions>;

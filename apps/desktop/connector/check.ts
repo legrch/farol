@@ -1,5 +1,5 @@
 import type { BrowserWindow } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import { currentConnectorAttachment } from "./wait";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";

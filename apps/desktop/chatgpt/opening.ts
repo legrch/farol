@@ -4,8 +4,8 @@ import {
   createOrdinaryReady,
   hideAfterOpenTimeout,
   type OpenStepRace,
-} from "../../../../apps/desktop/chat/open";
-import { isChatGptPage } from "../../../../apps/desktop/chat/policy";
+} from "../chat/open";
+import { isChatGptPage } from "../chat/policy";
 import { monotonicNow } from "./clock";
 import { gateRoutePage } from "./gate";
 import type { LiveRoute } from "./live";

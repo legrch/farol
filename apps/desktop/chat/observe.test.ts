@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readinessProbe } from "../../../src/apps/desktop/chatgpt/scripts";
+import { readinessProbe } from "../chatgpt/scripts";
 import {
   READINESS_OBSERVATION_MS,
   createReadinessObserver,

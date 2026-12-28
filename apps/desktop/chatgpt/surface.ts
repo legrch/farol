@@ -2,7 +2,7 @@ import { BrowserWindow, type WebContents } from "electron";
 import {
   resolveChatGptWindowPresentation,
   type ChatGptWindowPresentation,
-} from "../../../../apps/desktop/chat/policy";
+} from "../chat/policy";
 
 // The browser surface a route drives: a window of its own or a view inside the
 // main window, behind the same few operations.

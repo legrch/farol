@@ -29,7 +29,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../src/pkg/product-settings/contract.ts";
-import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer.ts";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer.ts";
 import type {
   ComputerCheckPrepareRequest,
   ComputerCheckAdvanceRequest,

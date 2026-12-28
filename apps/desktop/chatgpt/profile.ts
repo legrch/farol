@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { InstantProfilePorts } from "../../../../apps/desktop/chat/instant";
-import type { TaskScriptRunner } from "../../../../apps/desktop/chat/observe";
-import { ROUTE_OPEN_DEADLINE_MS } from "../../../../apps/desktop/chat/open";
+import type { InstantProfilePorts } from "../chat/instant";
+import type { TaskScriptRunner } from "../chat/observe";
+import { ROUTE_OPEN_DEADLINE_MS } from "../chat/open";
 import type { WebContents } from "electron";
 import { monotonicNow } from "./clock";
 import type { LiveRoute } from "./live";

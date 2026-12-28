@@ -5,15 +5,15 @@ import {
   type ChatGptSignInOutcomeDiagnostic,
   type SignInObservation,
   type SignInRead,
-} from "../../../../apps/desktop/chat/signin";
-import { routeTitle } from "../../../../apps/desktop/chat/conversation";
+} from "../chat/signin";
+import { routeTitle } from "../chat/conversation";
 import {
   decideSignInExit,
   decideSignInReturn,
   shouldReportUnopenedSignIn,
   signInReturnStillCurrent,
   signInStatusFromObservation,
-} from "../../../../apps/desktop/chat/open";
+} from "../chat/open";
 import type { LiveRoute } from "./live";
 import type { ChatGptSignInStatus } from "./options";
 import { signInBannerRemovalScript } from "./scripts";

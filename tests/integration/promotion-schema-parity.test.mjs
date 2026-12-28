@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt/record.ts";
+import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../apps/desktop/chatgpt/record.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
   PRODUCT_SETTINGS_MAX_BYTES,

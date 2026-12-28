@@ -2,7 +2,7 @@ import { captureChatStartupProfile } from "../chat/startup";
 import { AccountObservationConfirmation } from "../chat/confirmation";
 import { ReadAccountConfirmation } from "../chat/verification";
 import type { BrowserWindow } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "./product";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";

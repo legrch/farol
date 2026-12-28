@@ -3,7 +3,7 @@ import {
   ChatGptTaskJournalRecordSchema,
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
-} from "../../../../src/apps/desktop/chatgpt/record.ts";
+} from "../../chatgpt/record.ts";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
 import { BridgeError, RequestNotSentError } from "../errors.ts";

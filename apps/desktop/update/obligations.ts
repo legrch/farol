@@ -18,7 +18,7 @@ import {
   MAX_DEEP_TEST_HISTORY_BYTES,
   MAX_DEEP_TEST_HISTORY_RECORDS,
   type ChatGptTaskJournalRecord,
-} from "../../../src/apps/desktop/chatgpt/record.ts";
+} from "../chatgpt/record.ts";
 import {
   LIVE_TASK_FILE_NAME,
   MAX_LIVE_TASK_BYTES,
@@ -61,7 +61,7 @@ import {
 // the owners themselves parse and write with —
 // `apps/desktop/task/record.ts` (built from the same shared
 // `ProductTaskSchema` the store passes in, see that module for why the task
-// schema is a parameter), `src/apps/desktop/chatgpt/record.ts`,
+// schema is a parameter), `apps/desktop/chatgpt/record.ts`,
 // `src/pkg/product-settings/contract.ts`, `apps/desktop/quit/receipt.ts`
 // and `apps/desktop/recovery/marker.ts`. All of them are class-free and
 // enum-free so Node's unflagged type stripping, the runtime this CLI ships

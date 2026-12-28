@@ -10,8 +10,8 @@ vi.mock("electron", () => ({
   session: { fromPartition: electronMock.fromPartition },
 }));
 
-import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
-import type { ChatGptRouteSurfaceFactory } from "../../src/apps/desktop/chatgpt/surface";
+import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
+import type { ChatGptRouteSurfaceFactory } from "../../apps/desktop/chatgpt/surface";
 
 // The route's host allowlist (`chatgpt/policy.ts`) is what keeps the
 // managed ChatGPT session — which carries the owner's signed-in cookies —

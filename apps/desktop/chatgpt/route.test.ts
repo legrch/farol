@@ -6,7 +6,7 @@ vi.mock("electron", () => ({
 }));
 import { session } from "electron";
 import { ChatGptRoute } from "./route";
-import type { PhysicalBinding } from "../../../../apps/desktop/physical/api";
+import type { PhysicalBinding } from "../physical/api";
 import * as pageScripts from "./page";
 
 function fixture(

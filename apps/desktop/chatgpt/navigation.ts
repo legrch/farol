@@ -5,8 +5,8 @@ import {
   decideRetryFailedOpen,
   temporaryChatUrl,
   type OpenStepRace,
-} from "../../../../apps/desktop/chat/open";
-import { raceDeadline } from "../../../pkg/deadline/deadline";
+} from "../chat/open";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { LiveRoute } from "./live";
 import { protectsManualMessages } from "./options";

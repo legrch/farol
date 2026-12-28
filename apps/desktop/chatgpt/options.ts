@@ -1,11 +1,11 @@
 import type { BrowserWindow, WebPreferences } from "electron";
-import type { ChatGptUpdateAdmissionDiagnostic } from "../../../../apps/desktop/chat/admission";
-import type { ChatGptProfilePreparationDiagnostic } from "../../../../apps/desktop/chat/instant";
-import type { ChatGptWindowPresentation } from "../../../../apps/desktop/chat/policy";
+import type { ChatGptUpdateAdmissionDiagnostic } from "../chat/admission";
+import type { ChatGptProfilePreparationDiagnostic } from "../chat/instant";
+import type { ChatGptWindowPresentation } from "../chat/policy";
 import type {
   ChatGptSignInBlockedDiagnostic,
   ChatGptSignInOutcomeDiagnostic,
-} from "../../../../apps/desktop/chat/signin";
+} from "../chat/signin";
 import type { PhysicalPageContentProfile } from "./page";
 import {
   CHATGPT_PARTITION,

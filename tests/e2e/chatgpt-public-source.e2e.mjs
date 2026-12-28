@@ -938,10 +938,10 @@ try {
       import fs from 'node:fs';
       import path from 'node:path';
       import { createHash } from 'node:crypto';
-      import { taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
-      import { publicMarkdownBlock } from './src/apps/desktop/chatgpt/markdown.ts';
-      import { publicContentVisible, ChatGptPublicTurn } from './src/apps/desktop/chatgpt/turn.ts';
-      import { physicalComposerDraft } from './src/apps/desktop/chatgpt/page.ts';
+      import { taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
+      import { publicMarkdownBlock } from './apps/desktop/chatgpt/markdown.ts';
+      import { publicContentVisible, ChatGptPublicTurn } from './apps/desktop/chatgpt/turn.ts';
+      import { physicalComposerDraft } from './apps/desktop/chatgpt/page.ts';
       import { keepDictionaryLocal } from './tests/support/electron.mjs';
       keepDictionaryLocal(app);
       (${childMain.toString()})({ app, BrowserWindow, session, assert, fs, path,

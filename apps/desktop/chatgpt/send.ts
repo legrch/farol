@@ -1,18 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  activatedTaskSchema,
-  appBindingSchema,
-} from "../../../../apps/desktop/chat/probe";
+import { activatedTaskSchema, appBindingSchema } from "../chat/probe";
 import {
   TaskScriptNotDispatchedError,
   type TaskScriptDispatchGate,
-} from "../../../../apps/desktop/chat/observe";
+} from "../chat/observe";
 import {
   SUBMIT_WINDOW_MS,
   activationDecision,
   appVerificationRefusal,
-} from "../../../../apps/desktop/chat/task";
-import { raceDeadline } from "../../../pkg/deadline/deadline";
+} from "../chat/task";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { PreparedTurn, TurnTarget } from "./prepare";

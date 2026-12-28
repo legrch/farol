@@ -27,7 +27,7 @@ import {
 import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
-} from "../../src/apps/desktop/chatgpt/record";
+} from "../../apps/desktop/chatgpt/record";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import { engineChild } from "../support/engine-child";

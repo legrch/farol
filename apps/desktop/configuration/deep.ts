@@ -3,11 +3,11 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { OperationLedger } from "../chat/ledger";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import {
   ChatGptTaskJournalOperationIdSchema,
   type ChatGptTaskJournalRecord,
-} from "../../../src/apps/desktop/chatgpt/record";
+} from "../chatgpt/record";
 import { connectionCause } from "../connector/connection";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { ProductConfigurationService } from "./product";

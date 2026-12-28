@@ -1,4 +1,4 @@
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { OperationLedger } from "../chat/ledger";

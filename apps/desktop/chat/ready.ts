@@ -5,7 +5,7 @@ import {
   SIGN_IN_RETURN_SENTINEL,
   collapseChatGptSidebarScript,
   signInBannerScript,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 
 // How the ChatGPT route learns that its page is ready, and the same for the
 // popups a page opens. The route keeps every field these listeners write (the

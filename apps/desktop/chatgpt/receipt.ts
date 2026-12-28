@@ -1,4 +1,4 @@
-import { raceDeadline } from "../../../pkg/deadline/deadline";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 import type { Turn } from "./begin";
 import { monotonicClock } from "./clock";
 import type { ChatGptRouteSurface } from "./surface";

@@ -578,9 +578,9 @@ async function attest(selected) {
   if (selected.readAccount) {
     readAccountInputs = [
       "apps/desktop/boot/run.ts",
-      "src/apps/desktop/chatgpt/route.ts",
-      "src/apps/desktop/chatgpt/physical.ts",
-      "src/apps/desktop/chatgpt/scripts.ts",
+      "apps/desktop/chatgpt/route.ts",
+      "apps/desktop/chatgpt/physical.ts",
+      "apps/desktop/chatgpt/scripts.ts",
       "apps/desktop/renderer/chat/readonly/page.tsx",
       "apps/desktop/renderer/chat/readonly/preview.tsx",
       "apps/desktop/renderer/chat/readonly/account.tsx",
@@ -671,9 +671,9 @@ async function attest(selected) {
     conversationInputs = [
       "apps/desktop/boot/run.ts",
       "apps/desktop/chat/readonly.ts",
-      "src/apps/desktop/chatgpt/route.ts",
-      "src/apps/desktop/chatgpt/physical.ts",
-      "src/apps/desktop/chatgpt/scripts.ts",
+      "apps/desktop/chatgpt/route.ts",
+      "apps/desktop/chatgpt/physical.ts",
+      "apps/desktop/chatgpt/scripts.ts",
       "apps/desktop/renderer/chat/readonly/page.tsx",
       "apps/desktop/renderer/chat/readonly/preview.tsx",
       "apps/desktop/renderer/chat/readonly/account.tsx",
@@ -705,7 +705,7 @@ async function attest(selected) {
       "apps/desktop/chat/model.ts",
       "apps/desktop/browser/chat.ts",
       "apps/desktop/physical/chatgpt.ts",
-      "src/apps/desktop/chatgpt/page.ts",
+      "apps/desktop/chatgpt/page.ts",
       "apps/desktop/chat/projection.ts",
       "apps/desktop/bridge/chat/conversation.ts",
       ...(selected.chatTyped
