@@ -12,6 +12,7 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/archive"
@@ -23,6 +24,7 @@ import (
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	readrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/read"
 	retirementrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/retirement"
+	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/session"
 	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -116,6 +118,22 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 				envelope.When(services.Reads != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) }),
 				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, services.Browser) }),
+			}
+		},
+	}
+}
+
+// Session is the calls of the fresh session, which only the launch of one opens.
+func Session(fresh bool, session *sessionapp.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { sessionrpc.New(session).Register(server) },
+		Procedures: []string{
+			chatv1connect.SessionServiceStatusProcedure,
+			chatv1connect.SessionServiceCloseProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{
+				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, session) }),
 			}
 		},
 	}

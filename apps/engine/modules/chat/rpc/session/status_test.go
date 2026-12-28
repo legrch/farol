@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/pkg/envelope"
@@ -9,7 +10,7 @@ import (
 
 func TestStatusReportsTheInterruptedCommand(t *testing.T) {
 	for interrupted, data := range map[bool]string{true: `{"interruptedCommand":true}`, false: `{"interruptedCommand":false}`} {
-		handle := Methods(&closer{}, interrupted)["core.fresh.status"].Handle
+		handle := served(t, &owner{interrupted: interrupted})["core.fresh.status"].Handle
 		out, err := handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
 		if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != data {
 			t.Fatal(out, err)
@@ -20,5 +21,12 @@ func TestStatusReportsTheInterruptedCommand(t *testing.T) {
 				t.Fatal("status admitted", out, err)
 			}
 		}
+	}
+}
+
+func TestAStatusThatCannotBeReadIsUnknown(t *testing.T) {
+	out, err := served(t, &owner{err: errors.New("lost")})["core.fresh.status"].Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
+	if out != nil || err == nil {
+		t.Fatal(out, err)
 	}
 }

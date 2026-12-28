@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -17,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // P10b pin. After retirement every root entry that publishes, admits, renews
@@ -68,13 +70,23 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 }
 
+// freshSessionMethods are the methods of the session alone, without the guard.
+func freshSessionMethods(t *testing.T, r *nativeRuntime) map[string]envelope.Method {
+	t.Helper()
+	methods, err := invocation.Open(bind.Session(r.fresh != nil, r.session))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
+}
+
 // The status read is serialized and carries no operation. The close claims its
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	runtime := &nativeRuntime{owners: owners{fresh: &fresh.Session{}, historicalProcessUnknown: true}}
 	runtime.session = (&chatArea{owned: &runtime.owners, drain: runtime.drainSession}).session()
-	methods := runtime.freshSessionMethods()
+	methods := freshSessionMethods(t, runtime)
 	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]
 	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
 		t.Fatal("fresh routes", len(methods), status.Concurrent, closing.Concurrent)
@@ -106,7 +118,7 @@ func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
 	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
 	// A new method map is the same one attempt.
-	closing = runtime.freshSessionMethods()["core.fresh.close"]
+	closing = freshSessionMethods(t, runtime)["core.fresh.close"]
 	refused(envelope.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
 }
 

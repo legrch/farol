@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -89,7 +88,9 @@ type chatArea struct {
 // it, so another start never reaches its absent claim.
 func (a *chatArea) session() *chatsession.Service {
 	return a.sessions.Get(func() *chatsession.Service {
-		return chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain})
+		return chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
+			// The mutation journal is read later in the start, before anything is served.
+			Interrupted: func() bool { return a.owned.historicalProcessUnknown }})
 	})
 }
 
@@ -109,10 +110,6 @@ func (a *chatArea) retirement() *chathandoff.Retirement {
 	return a.retirements.Get(func() *chathandoff.Retirement {
 		return chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
-}
-
-func (r *nativeRuntime) freshSessionMethods() map[string]envelope.Method {
-	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
 }
 
 // exchange is the host's half of the browser.

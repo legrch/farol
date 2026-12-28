@@ -16,7 +16,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
-	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
@@ -24,6 +23,7 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/session"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
@@ -381,11 +381,10 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	merged, err := envelope.Merge(typed,
 		r.ingress.Methods(),
 		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
-		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.connection != nil, r.authority.Methods))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
-	admitted := sessiondesktop.Admitted(r.lifetime.Closed, r.fresh)
-	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessiondesktop.Unconfirmed), nil
+	admitted := sessionrpc.Admitted(r.session, r.lifetime.Closed)
+	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil
 }
