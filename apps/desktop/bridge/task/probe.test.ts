@@ -305,19 +305,6 @@ describe("the Codex check over the core", () => {
     await expect(codex.probe(input)).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
   });
 
-  it("waits no more for a check that is given up", async () => {
-    const { codex, request } = bridge(undefined);
-    request.mockImplementation(() => new Promise<never>(() => undefined));
-    const given = new AbortController();
-    const check = codex.probe({ ...input, signal: given.signal });
-    given.abort();
-    await expect(check).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
-    await expect(
-      codex.probe({ ...input, signal: given.signal }),
-    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
-    expect(request).toHaveBeenCalledOnce();
-  });
-
   it("fails without an engine", async () => {
     await expect(engineCodexCheck(() => null)(input)).rejects.toThrow(
       "CODEX_HOST_PROBE_FAILED",

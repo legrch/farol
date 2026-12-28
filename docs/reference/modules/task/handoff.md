@@ -365,35 +365,43 @@ for them either.
 
 Create and continue need the message proof of the published Codex, stop needs its
 interrupt proof; a Codex without one has that action refused by name, and keeps
-the rest. Both are read from the schema the Codex generates when the desktop
-checks the host. They are saved nowhere: the engine holds the last ones measured,
+the rest. Both are read from the schema the Codex generates when the host is
+checked. They are saved nowhere: the engine holds the last ones measured,
 also for the owner's stop, and only a launch that may control tasks puts them
 into the publications of the same executable. So after a restart there is no
 create, continue or stop until Codex is checked again, and the work of an ended
 turn is not read. A turn lost to a start or a continue is looked for all the same.
 
-The desktop makes that check by itself, once per start of the engine and beside
-it. It is a task of the Codex host like the owner's check: none begins beside one
-or once Farol is closing, and Quit gives it up, ends its command with everything
-that command started and waits for it. A lost engine's check is given up, so that
-its restart does not wait for it, and the engine started in its place gets one of
-its own. The engine asks for it in the state of the settings (`unproven`, the path and
-digest of the saved executable) where the saved settings have a task route, no
-measurement of that file is held, and either the launch may control tasks or the
-journal holds a task no Chat turn started that is not seen at its end. In a
-launch that may not control tasks that last case serves one thing, the owner's
-stop of the task, so the two belong together: without that stop such a check has
-no reader. The check reads only. Its result goes to the engine with
-`computer.settings.document.publish` (`measured`), which writes nothing to the
-settings and withdraws nothing: the publication that serves them is told the
+The engine makes that check by itself, once in its life
+(`computer/app/services/settings/probe.go`). `computer.settings.document.publish`,
+which the desktop asks for at each start of an engine, begins it beside itself,
+whatever becomes of the publication, and waits for none of it. It is made where the
+saved settings have a task route, no measurement of that file is held, and either
+the launch may control tasks or the journal holds a task no Chat turn started that
+is not seen at its end. In a launch that may not control tasks that last case serves
+one thing, the owner's stop of the task, so the two belong together: without that
+stop such a check has no reader. Where nothing is to be checked, the next
+publication looks again.
+
+Task runs the file and reads what it proves, as for the owner's check, and
+publishes that as `task/inbound/peers/probe`. The program runs outside every lock
+and holds back no start, no change and no update. A runtime that retires or closes
+gives it up, ends it with everything it started and waits for that; nothing is
+taken from it afterwards. An engine started in the place of a lost one makes a check
+of its own.
+
+What was found is taken in the turn of the settings' changes and writes nothing to
+the settings and withdraws nothing: the publication that serves them is told the
 proofs in place, so a connector that runs keeps running. A call under way and a
 selected read that was opened before go on: a proof that joins is no change to
 them, while one that is gone or different is. A publication that could not be told is
 told after the next saved change of the settings. That change is saved and
 answered the same when the telling fails again, and withdraws nothing for it:
-only the owner's own check, which states the proofs, publishes anew for them. A file that is no longer the saved
-one, a version, protocol or schema that is not the saved one, or a check that
-fails, gives no proof, is not tried again and tells the owner nothing.
+only the owner's own check, which states the proofs, publishes anew for them. A file
+that is no longer the saved one, a version, protocol or schema that is not the saved
+one, or a check that fails, gives no proof, is not tried again and tells the owner
+nothing. A check of the owner's recorded meanwhile stands, and under an update
+nothing is taken. The first schema proof that refused is a row of the operations log.
 
 ## Not built yet
 

@@ -22,3 +22,12 @@ func Settled(code string, lost bool) (outcome, recorded string) {
 		return class, code
 	}
 }
+
+// SchemaRefused is the outcome of a Codex check whose schema proof refused with
+// code: the files of the one proof that could not be confirmed say nothing.
+func SchemaRefused(code string) string {
+	if code == "CODEX_HOST_TASK_SOURCE_UNCONFIRMED" {
+		return unknown
+	}
+	return refused
+}

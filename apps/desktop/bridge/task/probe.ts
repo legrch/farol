@@ -96,8 +96,6 @@ export type CodexHostCheck = (
   input: Readonly<{
     executablePath: string;
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>;
-    /** Gives the check up: it is waited for no more and fails. */
-    signal?: AbortSignal;
   }>,
 ) => Promise<CodexHostProbe>;
 
@@ -201,23 +199,6 @@ export class CodexProbeBridge {
   ) {}
 
   readonly probe: CodexHostCheck = async (input) => {
-    const { signal } = input;
-    if (signal?.aborted) throw failed();
-    let giveUp = () => {};
-    const given = new Promise<never>((_resolve, reject) => {
-      giveUp = () => reject(failed());
-      signal?.addEventListener("abort", giveUp, { once: true });
-    });
-    try {
-      return await Promise.race([given, this.asked(input)]);
-    } finally {
-      signal?.removeEventListener("abort", giveUp);
-    }
-  };
-
-  private async asked(
-    input: Parameters<CodexHostCheck>[0],
-  ): Promise<CodexHostProbe> {
     const id = randomUUID();
     const expected = input.expectedDiscovery;
     let context, outcome, current;
@@ -271,7 +252,7 @@ export class CodexProbeBridge {
         interrupt: (refused.interrupt ?? null) as TaskControlRefusal | null,
       },
     };
-  }
+  };
 }
 
 /** The check over the engine that runs now; without one it failed. */

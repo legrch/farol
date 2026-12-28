@@ -3,16 +3,22 @@
 package handoff_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -84,8 +90,92 @@ func (m *machine) approve() {
 	if selected.Status != "done" {
 		t.Fatal("the tunnel client ", selected.Status, " ", text(selected.Code))
 	}
-	m.selectCodex("1.2.3")
+	m.selectCodex(codexVersion)
 	m.route(time.Hour)
+}
+
+// The version of the Codex of these cases, and the schema it generates: the one that
+// the tests of the check read.
+const (
+	codexVersion = "0.153.4"
+	codexSchema  = "../../../apps/engine/modules/task/infra/clients/probe/testdata/schema.json"
+)
+
+// generated is what the check proves of that schema, the same for each machine.
+var generated struct {
+	once   sync.Once
+	proven codex.Probed
+	err    error
+}
+
+// proven checks this machine's Codex for the first of them, and leaves it without
+// answers.
+func (m *machine) proven() codex.Probed {
+	m.t.Helper()
+	generated.once.Do(func() {
+		m.answers()()
+		generated.proven, generated.err = probe.New(filepath.Join(m.stand, "scratch")).Probe(m.t.Context(), codex.Selected{Path: m.executable, SHA256: m.sha256})
+	})
+	must(m.t, generated.err)
+	must(m.t, os.RemoveAll(filepath.Join(m.stand, "answers")))
+	return generated.proven
+}
+
+// placeCodex is the executable the owner selects: a script that says its version,
+// copies the schema that answers laid out and is else the stand-in proxy. Without
+// answers its check fails, as that of a Codex that does not start. A file held
+// beside it keeps the check waiting.
+func (m *machine) placeCodex(directory, proxy string) {
+	m.t.Helper()
+	m.stand = directory
+	m.executable = filepath.Join(directory, "codex")
+	script := `#!/bin/sh
+cd '` + directory + `' || exit 70
+case "$*" in
+--version) echo checked >> checked; [ -d answers ] || exit 64; echo 'codex-cli ` + codexVersion + `' ;;
+"app-server generate-json-schema --experimental --out "*) while [ -e held ]; do sleep 0.02; done; cp -R answers "$5" ;;
+*) exec '` + proxy + `' "$@" ;;
+esac
+`
+	// No process may be forked while it is open for writing, or Linux refuses to run
+	// it.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(m.executable, []byte(script), 0700)
+	syscall.ForkLock.RUnlock()
+	must(m.t, err)
+	sum := sha256.Sum256([]byte(script))
+	m.sha256 = hex.EncodeToString(sum[:])
+	m.codexProven = m.proven()
+}
+
+// answers has the next check of Codex succeed over the whole schema but without
+// the named files, once it is let go.
+func (m *machine) answers(without ...string) (let func()) {
+	m.t.Helper()
+	raw, err := os.ReadFile(codexSchema)
+	must(m.t, err)
+	var schema map[string]json.RawMessage
+	must(m.t, json.Unmarshal(raw, &schema))
+	for name, text := range schema {
+		path := filepath.Join(m.stand, "answers", name)
+		must(m.t, os.MkdirAll(filepath.Dir(path), 0700))
+		if !slices.Contains(without, name) {
+			must(m.t, os.WriteFile(path, text, 0600))
+		}
+	}
+	held := filepath.Join(m.stand, "held")
+	must(m.t, os.WriteFile(held, nil, 0600))
+	return func() { must(m.t, os.Remove(held)) }
+}
+
+// checks is how often a check of Codex began.
+func (m *machine) checks() int {
+	m.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(m.stand, "checked"))
+	if !os.IsNotExist(err) {
+		must(m.t, err)
+	}
+	return strings.Count(string(raw), "\n")
 }
 
 // selectCodex records the Codex of that version, which the owner chose, with what
@@ -101,23 +191,24 @@ func (m *machine) selectCodex(version string) {
 func (m *machine) checked() map[string]any {
 	version := m.version
 	const protocol = "codex-app-server/v2"
-	base, handoff, followup := strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)
+	proven := m.codexProven
+	baseSchema, handoffSchema, followupSchema := proven.SchemaSHA256, proven.Handoff.SchemaSHA256, proven.Followup.SchemaSHA256
 	witness := func(contract map[string]any) map[string]any {
-		return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256, "baseSchemaSha256": base, "status": "supported", "contract": contract}
+		return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256, "baseSchemaSha256": baseSchema, "status": "supported", "contract": contract}
 	}
 	controls := map[string]any{}
 	for _, kind := range m.controls {
-		controls[kind] = map[string]any{"kind": "codex-" + kind + "-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff,
-			"schemaSha256": strings.Repeat(map[string]string{"message": "8", "interrupt": "9"}[kind], 64)}
+		controls[kind] = map[string]any{"kind": "codex-" + kind + "-schema/v1", "protocol": protocol, "baseSchemaSha256": handoffSchema,
+			"schemaSha256": map[string]string{"message": proven.Message.SchemaSHA256, "interrupt": proven.Interrupt.SchemaSHA256}[kind]}
 	}
 	// As the desktop states it: a schema it read and found no message proof in.
 	if !slices.Contains(m.controls, "message") && !m.unreadSchema {
 		controls["messageLacking"] = true
 	}
 	return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,
-		"version": version, "protocol": protocol, "schemaSha256": base, "buildId": buildID, "taskControls": controls, "taskSource": map[string]any{
-			"handoff":  witness(map[string]any{"version": version, "protocol": protocol, "schemaSha256": handoff, "projectBoundCreateStatus": true}),
-			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff, "schemaSha256": followup})}}
+		"version": version, "protocol": protocol, "schemaSha256": baseSchema, "buildId": buildID, "taskControls": controls, "taskSource": map[string]any{
+			"handoff":  witness(map[string]any{"version": version, "protocol": protocol, "schemaSha256": handoffSchema, "projectBoundCreateStatus": true}),
+			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoffSchema, "schemaSha256": followupSchema})}}
 }
 
 // verify checks the folder as it is approved now.
@@ -175,10 +266,10 @@ func (m *machine) seed(route map[string]any) {
 	m.start()
 	m.engine.push()
 	m.publish()
-	// What the desktop checks by itself is kept by no settings. An engine that
-	// serves no handoff takes none.
+	// What a check proves of the controls is kept by no settings, and the check that
+	// this engine made by itself failed.
 	if m.rights != "" {
-		m.proves()
+		m.selectCodex(m.version)
 	}
 }
 
@@ -210,13 +301,26 @@ func (m *machine) published(body wire.SettingsDocumentPublish) wire.SettingsDocu
 	return served.State
 }
 
-// proves gives the engine the check the desktop makes by itself, which nobody
-// decides and no settings keep.
-func (m *machine) proves() wire.SettingsDocumentState {
+// proves lets the engine's own check of Codex go and waits for the state that
+// follows it. Nobody asks for that check, and no settings keep it.
+func (m *machine) proves(let func()) wire.SettingsDocumentState {
 	m.t.Helper()
-	raw, err := json.Marshal(m.checked())
-	must(m.t, err)
-	return m.published(wire.SettingsDocumentPublish{Measured: new(string(raw))})
+	// The present state is answered where none follows it in that time.
+	next := func(after string, wait time.Duration) wire.SettingsDocumentState {
+		return ok[wire.SettingsDocumentState](m.engine.line, "computer.settings.document.next", "SettingsDocumentState",
+			wire.SettingsDocumentNext{After: after, DeadlineMillis: strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10)}, "")
+	}
+	// What else moves the settings has been shown before the check may end.
+	before := next("0", time.Second)
+	for later := next(before.Sequence, 300*time.Millisecond); later.Sequence != before.Sequence; later = next(before.Sequence, 300*time.Millisecond) {
+		before = later
+	}
+	let()
+	proven := next(before.Sequence, 14*time.Second)
+	if proven.Sequence == before.Sequence {
+		m.t.Fatal("the check changed nothing")
+	}
+	return proven
 }
 
 func identity(m *machine) (device, inode string) {

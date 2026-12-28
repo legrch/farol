@@ -97,10 +97,7 @@ type SettingsDocumentPublish struct {
 	// The engine before this one withheld a change that nobody can name.
 	Withheld *bool `protobuf:"varint,1,opt,name=withheld,proto3,oneof" json:"withheld,omitempty"`
 	// The owner's changes that engine gave no answer to, or withheld.
-	Unanswered []*SettingsDocumentChange `protobuf:"bytes,2,rep,name=unanswered,proto3" json:"unanswered,omitempty"`
-	// A check of the chosen Codex that the owner did not ask for. With it nothing is
-	// published.
-	Measured      *string `protobuf:"bytes,3,opt,name=measured,proto3,oneof" json:"measured,omitempty"`
+	Unanswered    []*SettingsDocumentChange `protobuf:"bytes,2,rep,name=unanswered,proto3" json:"unanswered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,13 +144,6 @@ func (x *SettingsDocumentPublish) GetUnanswered() []*SettingsDocumentChange {
 		return x.Unanswered
 	}
 	return nil
-}
-
-func (x *SettingsDocumentPublish) GetMeasured() string {
-	if x != nil && x.Measured != nil {
-		return *x.Measured
-	}
-	return ""
 }
 
 type SettingsDocumentNext struct {
@@ -370,59 +360,6 @@ func (x *AuthorityPublication) GetPublishOperationId() string {
 	return ""
 }
 
-// The Codex to be checked again.
-type SettingsUnproven struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ExecutablePath   string                 `protobuf:"bytes,1,opt,name=executable_path,json=executablePath,proto3" json:"executable_path,omitempty"`
-	ExecutableSha256 string                 `protobuf:"bytes,2,opt,name=executable_sha256,json=executableSha256,proto3" json:"executable_sha256,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *SettingsUnproven) Reset() {
-	*x = SettingsUnproven{}
-	mi := &file_computer_v1_settings_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SettingsUnproven) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SettingsUnproven) ProtoMessage() {}
-
-func (x *SettingsUnproven) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SettingsUnproven.ProtoReflect.Descriptor instead.
-func (*SettingsUnproven) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *SettingsUnproven) GetExecutablePath() string {
-	if x != nil {
-		return x.ExecutablePath
-	}
-	return ""
-}
-
-func (x *SettingsUnproven) GetExecutableSha256() string {
-	if x != nil {
-		return x.ExecutableSha256
-	}
-	return ""
-}
-
 // The settings document as its owner shows it.
 type SettingsState struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -434,14 +371,13 @@ type SettingsState struct {
 	Withheld      *bool                 `protobuf:"varint,5,opt,name=withheld,proto3,oneof" json:"withheld,omitempty"`
 	Served        string                `protobuf:"bytes,6,opt,name=served,proto3" json:"served,omitempty"`
 	Publication   *AuthorityPublication `protobuf:"bytes,7,opt,name=publication,proto3" json:"publication,omitempty"`
-	Unproven      *SettingsUnproven     `protobuf:"bytes,8,opt,name=unproven,proto3" json:"unproven,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SettingsState) Reset() {
 	*x = SettingsState{}
-	mi := &file_computer_v1_settings_proto_msgTypes[6]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -453,7 +389,7 @@ func (x *SettingsState) String() string {
 func (*SettingsState) ProtoMessage() {}
 
 func (x *SettingsState) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[6]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -466,7 +402,7 @@ func (x *SettingsState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsState.ProtoReflect.Descriptor instead.
 func (*SettingsState) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SettingsState) GetSequence() string {
@@ -518,13 +454,6 @@ func (x *SettingsState) GetPublication() *AuthorityPublication {
 	return nil
 }
 
-func (x *SettingsState) GetUnproven() *SettingsUnproven {
-	if x != nil {
-		return x.Unproven
-	}
-	return nil
-}
-
 var File_computer_v1_settings_proto protoreflect.FileDescriptor
 
 const file_computer_v1_settings_proto_rawDesc = "" +
@@ -535,15 +464,13 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"\x03now\x18\x02 \x01(\tR\x03now\x12\x1f\n" +
 	"\brevision\x18\x03 \x01(\x04H\x00R\brevision\x88\x01\x01\x12\x14\n" +
 	"\x05input\x18\x04 \x01(\tR\x05inputB\v\n" +
-	"\t_revision\"\xc0\x01\n" +
+	"\t_revision\"\x98\x01\n" +
 	"\x17SettingsDocumentPublish\x12\x1f\n" +
 	"\bwithheld\x18\x01 \x01(\bH\x00R\bwithheld\x88\x01\x01\x12I\n" +
 	"\n" +
 	"unanswered\x18\x02 \x03(\v2).farol.computer.v1.SettingsDocumentChangeR\n" +
-	"unanswered\x12\x1f\n" +
-	"\bmeasured\x18\x03 \x01(\tH\x01R\bmeasured\x88\x01\x01B\v\n" +
-	"\t_withheldB\v\n" +
-	"\t_measured\"\x80\x01\n" +
+	"unansweredB\v\n" +
+	"\t_withheldJ\x04\b\x03\x10\x04\"\x80\x01\n" +
 	"\x14SettingsDocumentNext\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\x04R\x05after\x12'\n" +
 	"\x0fdeadline_millis\x18\x02 \x01(\x04R\x0edeadlineMillis\x12\x1d\n" +
@@ -565,10 +492,7 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"generation\x18\x04 \x01(\tR\n" +
 	"generation\x12'\n" +
 	"\x0fapproval_digest\x18\x05 \x01(\tR\x0eapprovalDigest\x120\n" +
-	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"h\n" +
-	"\x10SettingsUnproven\x12'\n" +
-	"\x0fexecutable_path\x18\x01 \x01(\tR\x0eexecutablePath\x12+\n" +
-	"\x11executable_sha256\x18\x02 \x01(\tR\x10executableSha256\"\xf2\x02\n" +
+	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xb7\x02\n" +
 	"\rSettingsState\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\tR\bsequence\x12\x1f\n" +
 	"\bdocument\x18\x02 \x01(\tH\x00R\bdocument\x88\x01\x01\x12\x19\n" +
@@ -576,12 +500,11 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"\x04held\x18\x04 \x01(\tH\x02R\x04held\x88\x01\x01\x12\x1f\n" +
 	"\bwithheld\x18\x05 \x01(\bH\x03R\bwithheld\x88\x01\x01\x12\x16\n" +
 	"\x06served\x18\x06 \x01(\tR\x06served\x12I\n" +
-	"\vpublication\x18\a \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublication\x12?\n" +
-	"\bunproven\x18\b \x01(\v2#.farol.computer.v1.SettingsUnprovenR\bunprovenB\v\n" +
+	"\vpublication\x18\a \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublicationB\v\n" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheld2\x8b\x03\n" +
+	"\t_withheldJ\x04\b\b\x10\t2\x8b\x03\n" +
 	"\x0fSettingsService\x12}\n" +
 	"\x06Change\x12).farol.computer.v1.SettingsDocumentChange\x1a!.farol.computer.v1.SettingsAnswer\"%\xca\xf3\x18!computer.settings.document.change\x12\x80\x01\n" +
 	"\aPublish\x12*.farol.computer.v1.SettingsDocumentPublish\x1a!.farol.computer.v1.SettingsAnswer\"&\xca\xf3\x18\"computer.settings.document.publish\x12v\n" +
@@ -599,32 +522,30 @@ func file_computer_v1_settings_proto_rawDescGZIP() []byte {
 	return file_computer_v1_settings_proto_rawDescData
 }
 
-var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_computer_v1_settings_proto_goTypes = []any{
 	(*SettingsDocumentChange)(nil),  // 0: farol.computer.v1.SettingsDocumentChange
 	(*SettingsDocumentPublish)(nil), // 1: farol.computer.v1.SettingsDocumentPublish
 	(*SettingsDocumentNext)(nil),    // 2: farol.computer.v1.SettingsDocumentNext
 	(*SettingsAnswer)(nil),          // 3: farol.computer.v1.SettingsAnswer
 	(*AuthorityPublication)(nil),    // 4: farol.computer.v1.AuthorityPublication
-	(*SettingsUnproven)(nil),        // 5: farol.computer.v1.SettingsUnproven
-	(*SettingsState)(nil),           // 6: farol.computer.v1.SettingsState
+	(*SettingsState)(nil),           // 5: farol.computer.v1.SettingsState
 }
 var file_computer_v1_settings_proto_depIdxs = []int32{
 	0, // 0: farol.computer.v1.SettingsDocumentPublish.unanswered:type_name -> farol.computer.v1.SettingsDocumentChange
-	6, // 1: farol.computer.v1.SettingsAnswer.state:type_name -> farol.computer.v1.SettingsState
+	5, // 1: farol.computer.v1.SettingsAnswer.state:type_name -> farol.computer.v1.SettingsState
 	4, // 2: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
-	5, // 3: farol.computer.v1.SettingsState.unproven:type_name -> farol.computer.v1.SettingsUnproven
-	0, // 4: farol.computer.v1.SettingsService.Change:input_type -> farol.computer.v1.SettingsDocumentChange
-	1, // 5: farol.computer.v1.SettingsService.Publish:input_type -> farol.computer.v1.SettingsDocumentPublish
-	2, // 6: farol.computer.v1.SettingsService.Next:input_type -> farol.computer.v1.SettingsDocumentNext
-	3, // 7: farol.computer.v1.SettingsService.Change:output_type -> farol.computer.v1.SettingsAnswer
-	3, // 8: farol.computer.v1.SettingsService.Publish:output_type -> farol.computer.v1.SettingsAnswer
-	6, // 9: farol.computer.v1.SettingsService.Next:output_type -> farol.computer.v1.SettingsState
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0, // 3: farol.computer.v1.SettingsService.Change:input_type -> farol.computer.v1.SettingsDocumentChange
+	1, // 4: farol.computer.v1.SettingsService.Publish:input_type -> farol.computer.v1.SettingsDocumentPublish
+	2, // 5: farol.computer.v1.SettingsService.Next:input_type -> farol.computer.v1.SettingsDocumentNext
+	3, // 6: farol.computer.v1.SettingsService.Change:output_type -> farol.computer.v1.SettingsAnswer
+	3, // 7: farol.computer.v1.SettingsService.Publish:output_type -> farol.computer.v1.SettingsAnswer
+	5, // 8: farol.computer.v1.SettingsService.Next:output_type -> farol.computer.v1.SettingsState
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_settings_proto_init() }
@@ -636,14 +557,14 @@ func file_computer_v1_settings_proto_init() {
 	file_computer_v1_settings_proto_msgTypes[1].OneofWrappers = []any{}
 	file_computer_v1_settings_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_settings_proto_msgTypes[3].OneofWrappers = []any{}
-	file_computer_v1_settings_proto_msgTypes[6].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_settings_proto_rawDesc), len(file_computer_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

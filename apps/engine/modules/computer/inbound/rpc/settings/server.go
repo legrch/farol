@@ -23,7 +23,6 @@ type Owner interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Next(context.Context, service.NextQuery) (*service.NextResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
-	Unproven(context.Context, service.UnprovenQuery) (*service.UnprovenResult, error)
 }
 
 // Server holds the one owner of the document.

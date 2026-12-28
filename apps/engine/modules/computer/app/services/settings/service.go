@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -137,6 +138,11 @@ type Dependencies struct {
 	// Work begins one record of the desktop, false while an update holds the
 	// authority. Without it nothing refuses one.
 	Work func() (leave func(), begun bool)
+	// Codex checks the chosen Codex, once in this engine. Without it none is checked
+	// by itself.
+	Codex peer.CodexProbe
+	// Refusals is told which schema proof refused in that check. It may be absent.
+	Refusals capability.CodexLog
 }
 
 // Service is the one writer of the settings document.
@@ -167,12 +173,15 @@ type Service struct {
 	quiet    bool
 	// measured is what is held of the Codex beside the document.
 	measured measurement
+	// probing is the check that measures it without being asked.
+	probing probing
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not
 	// tried while heldBack, as the file would give back what a write was to take
 	// away, nor before retry. One Restore of it at a time runs beside a caller
-	// (restoring, closed as it ends), and none once stopped.
+	// (restoring, closed as it ends). stopped ends that and the check of the chosen
+	// Codex.
 	owed      bool
 	heldBack  bool
 	retry     time.Time

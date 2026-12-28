@@ -51,7 +51,6 @@ export function armQuit(
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
     stagingCleanups: cells.chatTask.stagingCleanups,
-    hostCheckClients: cells.work.hostCheckClients,
     desktopGoCore: cells.desk.goCore.get,
     stopTaskAdmission: () => done.operationLedger.stop(),
     // One order inside one deadline, ahead of the core's close: the admitted

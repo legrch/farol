@@ -28,7 +28,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
@@ -319,14 +318,8 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)
 	}
-	chosen, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":{},"codex":{"localVerification":{}}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, _ := chosen.(*document.Object)
-	wanted, err := r.settings.Unproven(t.Context(), settingssvc.UnprovenQuery{Document: saved})
-	if err != nil || wanted.Codex != nil || (settingssvc.Measurements{Settings: r.settings}).Last() != nil {
-		t.Fatal("a measurement is asked for", wanted, err)
+	if (settingssvc.Measurements{Settings: r.settings}).Last() != nil {
+		t.Fatal("a measurement was invented")
 	}
 	if err := r.closeCodexRead(); err != nil {
 		t.Fatal("the end of nothing", err)

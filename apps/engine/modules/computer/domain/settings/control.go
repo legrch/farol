@@ -60,14 +60,28 @@ func ChosenCodex(saved *document.Object) *Codex {
 	return &Codex{ExecutablePath: saved.Text("nativeHosts.codex.executablePath"), ExecutableSHA256: saved.Text("nativeHosts.codex.executableSha256")}
 }
 
-// Rechecks reports a check of the very Codex that is saved. The version, protocol
-// and schema have to be the saved ones too: a launcher script keeps its bytes while
-// the program behind it becomes another one.
-func Rechecks(saved, checked *document.Object) bool {
-	for _, key := range []string{"executablePath", "executableSha256", "version", "protocol", "schemaSha256"} {
-		if checked.Text(key) != saved.Text("nativeHosts.codex."+key) {
+// Checked is what one check found of a Codex file: the file it ran, what that said
+// of itself and what it proves of the further controls.
+type Checked struct {
+	Codex
+	Version, Protocol, SchemaSHA256 string
+	Controls                        Controls
+}
+
+// SchemaRefusal is the first proof that refused a Codex file, and its closed code.
+type SchemaRefusal struct{ Proof, Code string }
+
+// Rechecks reports a check of the very Codex that is saved, with controls of that
+// file. The version, protocol and schema have to be the saved ones too: a launcher
+// script keeps its bytes while the program behind it becomes another one.
+func Rechecks(saved *document.Object, checked Checked) bool {
+	for key, found := range map[string]string{
+		"executablePath": checked.ExecutablePath, "executableSha256": checked.ExecutableSHA256,
+		"version": checked.Version, "protocol": checked.Protocol, "schemaSha256": checked.SchemaSHA256,
+	} {
+		if found == "" || found != saved.Text("nativeHosts.codex."+key) {
 			return false
 		}
 	}
-	return true
+	return checked.Controls.ExecutableSHA256 == checked.ExecutableSHA256
 }

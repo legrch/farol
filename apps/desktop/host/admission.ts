@@ -47,8 +47,6 @@ export class DesktopAdmission {
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
-  // How the work that yields to an update leaves Go before its own end.
-  private readonly yielding = new Map<DesktopReservation, () => void>();
   // What has ended here and Go has not answered yet.
   private readonly parting = new Set<Promise<void>>();
   private purpose: ConnectorPurpose = null;
@@ -133,22 +131,15 @@ export class DesktopAdmission {
   // The caller has already selected its operation-specific admission/refusal
   // order. In particular combined Setup reserves dispatch before its existing
   // closed-desktop check. Holding dispatch grants no effect authority.
-  //
-  // An update does not wait for work that yields to it: work that only reads and
-  // keeps nothing of what it read once the desktop is closed. Go is told that it
-  // ended before the update asks (`settled`).
   reserveAdmitted(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
-    yields = false,
   ): WorkReservation {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
     // The connector's task is Go's to admit where its effect is asked.
     const entry = kind === "connector-task" ? null : this.facts.enter(kind);
-    let left = false;
     const leave = () => {
-      if (left || !entry) return;
-      left = true;
+      if (!entry) return;
       const parted = entry
         .then((entered) => (entered.entered ? entered.leave() : undefined))
         .finally(() => this.parting.delete(parted));
@@ -163,22 +154,19 @@ export class DesktopAdmission {
         if (this.work.get(kind) !== reservation) return;
         this.work.delete(kind);
         if (kind === "connector-task") this.purpose = null;
-        this.yielding.delete(reservation);
         leave();
       },
     };
     this.work.set(kind, reservation);
-    if (yields) this.yielding.set(reservation, leave);
     if (kind === "connector-task") this.purpose = purpose;
     return reservation;
   }
 
   /**
    * Go alone counts the tasks and edits that keep an update back. This answers
-   * once it has heard of all that ended here, and of the work that yields.
+   * once it has heard of all that ended here.
    */
   async settled(): Promise<void> {
-    for (const leave of this.yielding.values()) leave();
     await Promise.all(this.parting);
   }
 

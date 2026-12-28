@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -85,7 +87,7 @@ func TestAnotherCodexThatProvesLessTakesNoPlace(t *testing.T) {
 }
 
 // The proofs are saved nowhere. After a restart the task is followed, and nothing
-// that needs a proof changes it until the desktop checked Codex again.
+// that needs a proof changes it until Codex was checked again.
 func TestAfterARestartAProofIsMeasuredAgain(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
@@ -106,36 +108,77 @@ func TestAfterARestartAProofIsMeasuredAgain(t *testing.T) {
 	m.reached(1, 1, 0, 1)
 }
 
-// After a restart the engine holds no proof and says which Codex to check. The
-// check the desktop makes by itself writes nothing to the settings, works while
-// the connector runs and gives the actions back.
-func TestTheDesktopsOwnCheckGivesTheActionsBack(t *testing.T) {
+// After a restart the engine holds no proof and checks the chosen Codex by itself,
+// which no desktop asks for. That writes nothing to the settings, works while the
+// connector runs and gives the actions back. There is one check per engine.
+func TestTheEnginesOwnCheckGivesTheActionsBack(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
 	m.codex.finish(t, threadOf(made), "done")
 	m.is(made, "create-1", "completed")
+	let, before := m.answers(), m.checks()
 	m.restart("killed")
-	wanted := m.published(wire.SettingsDocumentPublish{})
-	if wanted.Unproven == nil || wanted.Unproven.ExecutableSha256 != m.sha256 || wanted.Unproven.ExecutablePath != m.executable {
-		t.Fatalf("wanted %+v", wanted.Unproven)
-	}
+	// Published again while the check is under way.
+	unproven := m.published(wire.SettingsDocumentPublish{})
 	m.connect()
 	m.refused("task.handoff.continue", following(made, "create-1", "next"), "continue-0", "TASK_CAPABILITY_UNAVAILABLE")
-	proven := m.proves()
-	if proven.Unproven != nil {
-		t.Fatalf("still wanted %+v", proven.Unproven)
-	}
+	proven := m.proves(let)
 	// A record of a check would say when it was made. The connector writes what it
 	// saves elsewhere.
-	if before, after := hosts(t, wanted), hosts(t, proven); before != after {
+	if before, after := hosts(t, unproven), hosts(t, proven); before != after {
 		t.Fatal("the check wrote ", before, " then ", after)
 	}
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	m.disconnect()
+	m.published(wire.SettingsDocumentPublish{})
+	if ran := m.checks() - before; ran != 1 {
+		t.Fatal("checks of one engine: ", ran)
+	}
 	m.reached(1, 2, 0, 0)
 }
 
-// The desktop's check can end while a look is at Codex. It only adds proofs, so
+// A proof that refuses in the engine's own check is a row of the operations log,
+// and what the others prove is taken.
+func TestTheEnginesOwnCheckLogsTheProofThatRefused(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	let := m.answers("v2/TurnInterruptParams.json")
+	m.restart("killed")
+	m.connect()
+	m.proves(let)
+	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_CAPABILITY_UNAVAILABLE")
+	m.codex.finish(t, threadOf(made), "done")
+	m.is(made, "create-1", "completed")
+	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	var rows []string
+	must(t, filepath.WalkDir(m.at("state/operations"), func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		for line := range strings.Lines(string(raw)) {
+			if strings.Contains(line, `"host.codex-`) {
+				rows = append(rows, line)
+			}
+		}
+		return err
+	}))
+	if len(rows) != 1 {
+		t.Fatal("rows ", rows)
+	}
+	for _, said := range []string{`"host.codex-interrupt-schema"`, `"CODEX_HOST_SCHEMA_UNSAFE"`, `"refused"`, `"Codex"`} {
+		if !strings.Contains(rows[0], said) {
+			t.Error("the row lacks ", said, ": ", rows[0])
+		}
+	}
+	if strings.Contains(rows[0], m.stand) {
+		t.Error("the row names a path: ", rows[0])
+	}
+}
+
+// The engine's own check can end while a look is at Codex. It only adds proofs, so
 // the look ends as it would have, at whichever of its requests it was. A change
 // cannot be under way then: after a restart none is taken before the proofs.
 func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
@@ -145,6 +188,7 @@ func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
 	var steps []string
 	for n, reached := 1, true; reached; n++ {
 		// The restart forgets the proofs.
+		let := m.answers()
 		m.restart("killed")
 		m.connect()
 		arrived, release := m.codex.holdNth(n)
@@ -153,11 +197,12 @@ func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
 		select {
 		case method := <-arrived:
 			steps = append(steps, method)
-			m.proves()
+			m.proves(let)
 			release()
 			response = <-answer
 		case response = <-answer:
 			reached = false
+			let()
 		}
 		if response == nil || response.Result == nil || response.Result.Status != "ok" {
 			t.Fatal("proofs at step ", n, " of ", steps, ": ", told(response))
@@ -186,7 +231,7 @@ func hosts(t *testing.T, state wire.SettingsDocumentState) string {
 
 // Without the right to control nothing is checked unless an earlier launch left a
 // task that is not seen at its end, which its owner may have to stop.
-func TestALaunchWithoutTheRightWantsACheckOnlyOverAnUnfinishedTask(t *testing.T) {
+func TestALaunchWithoutTheRightChecksOnlyOverAnUnfinishedTask(t *testing.T) {
 	t.Parallel()
 	for name, finished := range map[string]bool{"unfinished": false, "finished": true} {
 		t.Run(name, func(t *testing.T) {
@@ -198,13 +243,17 @@ func TestALaunchWithoutTheRightWantsACheckOnlyOverAnUnfinishedTask(t *testing.T)
 				m.is(made, "create-1", "completed")
 			}
 			m.rights = ""
-			m.restart("killed")
-			state := m.published(wire.SettingsDocumentPublish{})
-			if (state.Unproven != nil) == finished {
-				t.Fatalf("wanted %+v", state.Unproven)
+			let, before := m.answers(), m.checks()
+			m.restart("retired")
+			if finished {
+				let()
+			} else {
+				m.proves(let)
 			}
-			if !finished && m.proves().Unproven != nil {
-				t.Fatal("still wanted")
+			// The end of the engine waits for a check under way.
+			m.engine.retire()
+			if ran := m.checks() - before; (ran == 0) != finished {
+				t.Fatal("checks ", ran)
 			}
 		})
 	}

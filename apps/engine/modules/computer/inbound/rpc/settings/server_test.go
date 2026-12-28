@@ -14,7 +14,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,10 +33,8 @@ type recorder struct {
 	outcome service.Outcome
 	next    service.NextResult
 	shown   service.SnapshotResult
-	// unproven is the Codex that every shown document leaves to be measured.
-	unproven *settings.Codex
-	// fails is what every ask fails with, and lost what a look at the Codex does.
-	fails, lost error
+	// fails is what every ask fails with.
+	fails error
 	// begun, where set, runs while the owner has an effect.
 	begun func()
 }
@@ -65,10 +62,6 @@ func (r *recorder) Next(ctx context.Context, q service.NextQuery) (*service.Next
 
 func (r *recorder) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
 	return &r.shown, r.fails
-}
-
-func (r *recorder) Unproven(context.Context, service.UnprovenQuery) (*service.UnprovenResult, error) {
-	return &service.UnprovenResult{Codex: r.unproven}, r.lost
 }
 
 // served are the methods over owner, opened as boot does.
@@ -186,23 +179,21 @@ func TestAnInvalidRequestReachesNoOwner(t *testing.T) {
 	}
 }
 
-// A failure of the owner, or of the look at the Codex, is no outcome: what the call
-// did is not known.
+// A failure of the owner is no outcome: what the call did is not known.
 func TestAFailureIsNoOutcome(t *testing.T) {
 	lost := errors.New("lost")
-	for _, owner := range []*recorder{{fails: lost}, {lost: lost}} {
-		methods := served(t, owner)
-		for name, body := range bodies() {
-			request := envelope.Request{RequestID: "request", Body: []byte(body)}
-			if name != observation {
-				request.OperationID = "operation-" + name
-			}
-			if out, err := methods[name].Handle(t.Context(), request); out != nil || !errors.Is(err, lost) {
-				t.Error(name, out, err)
-			}
+	owner := &recorder{fails: lost}
+	methods := served(t, owner)
+	for name, body := range bodies() {
+		request := envelope.Request{RequestID: "request", Body: []byte(body)}
+		if name != observation {
+			request.OperationID = "operation-" + name
 		}
-		if state, err := New(owner).Shown(t.Context()); state != nil || !errors.Is(err, lost) {
-			t.Error("shown", state, err)
+		if out, err := methods[name].Handle(t.Context(), request); out != nil || !errors.Is(err, lost) {
+			t.Error(name, out, err)
 		}
+	}
+	if state, err := New(owner).Shown(t.Context()); state != nil || !errors.Is(err, lost) {
+		t.Error("shown", state, err)
 	}
 }

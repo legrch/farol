@@ -8,11 +8,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// What the desktop last proved of the further controls of its Codex is held beside
+// What was last proven of the further controls of the chosen Codex is held beside
 // the document: for the owner of the tasks, and for the publications that follow
-// where the launch enabled them. Nothing of it is saved: a restart forgets it until
-// the host is checked again. A measurement that proves neither control is held too:
-// it may say that Codex lacks the message proof.
+// where the launch enabled them. Nothing of it is saved: a restart forgets it, and
+// the first publication after one has the file checked again (probe.go). A
+// measurement that proves neither control is held too: it may say that Codex lacks
+// the message proof.
 
 // hostKind records what the desktop measured of its Codex.
 const hostKind = "codexHost"
@@ -48,7 +49,7 @@ type OweCommand struct{ Unfinished func() bool }
 // OweResult is its answer.
 type OweResult struct{}
 
-// Owe has Unfinished asked once, when the first state needs it.
+// Owe has Unfinished asked once, when a chosen Codex first needs it.
 func (s *Service) Owe(_ context.Context, command OweCommand) (*OweResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
@@ -86,24 +87,20 @@ func (s *Service) proven() *settings.Controls {
 	return s.measured.held
 }
 
-// UnprovenQuery asks which Codex a shown document leaves to be measured.
-type UnprovenQuery struct{ Document *document.Object }
-
-// UnprovenResult names it, nil where nothing is wanted.
-type UnprovenResult struct{ Codex *settings.Codex }
-
-// Unproven names the Codex the document chose for its tasks, where a measurement of
-// it is wanted and none is held. The desktop checks it by itself.
-func (s *Service) Unproven(_ context.Context, query UnprovenQuery) (*UnprovenResult, error) {
-	return &UnprovenResult{s.unproven(query.Document)}, nil
-}
-
+// unproven names the Codex the document chose for its tasks, where a measurement of
+// it is wanted and none is held.
 func (s *Service) unproven(saved *document.Object) *settings.Codex {
-	chosen := settings.ChosenCodex(saved)
-	if chosen == nil {
+	chosen := unmeasured(saved, s.proven())
+	if chosen == nil || !s.wanted() {
 		return nil
 	}
-	if held := s.proven(); held != nil && held.ExecutableSHA256 == chosen.ExecutableSHA256 || !s.wanted() {
+	return chosen
+}
+
+// unmeasured is the Codex that saved chose, nil where held is a measurement of it.
+func unmeasured(saved *document.Object, held *settings.Controls) *settings.Codex {
+	chosen := settings.ChosenCodex(saved)
+	if chosen == nil || held != nil && held.ExecutableSHA256 == chosen.ExecutableSHA256 {
 		return nil
 	}
 	return chosen
@@ -142,6 +139,11 @@ func (s *Service) measure(checked *document.Object) (undo func()) {
 	if err != nil || next == nil {
 		return nil
 	}
+	return s.remember(next)
+}
+
+// remember holds one measurement in the place of the last.
+func (s *Service) remember(next *settings.Controls) (undo func()) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	previous := s.measured.held
@@ -159,16 +161,12 @@ func (s *Service) measure(checked *document.Object) (undo func()) {
 // recheck takes the measurement of a check nobody asked for, only of the file the
 // saved document chose and only where none of it is held: one an owner's check took
 // meanwhile stands. The caller holds the turn.
-func (s *Service) recheck(saved *document.Object, raw []byte) bool {
-	chosen := s.unproven(saved)
-	if chosen == nil {
+func (s *Service) recheck(saved *document.Object, found settings.Checked) bool {
+	if s.unproven(saved) == nil || !settings.Rechecks(saved, found) {
 		return false
 	}
-	input, err := Asked{Kind: hostKind, Input: raw}.input()
-	if err != nil || !settings.Rechecks(saved, input) {
-		return false
-	}
-	return s.measure(input) != nil
+	s.remember(&found.Controls)
+	return true
 }
 
 // behind reports that the last publication carried other facts than are held.

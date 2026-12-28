@@ -3,6 +3,8 @@ package capability
 import (
 	"context"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // What the operations log says was asked of the connector.
@@ -55,4 +57,12 @@ type ConnectorLog interface {
 	Begin(context.Context, ConnectorOperation) (ended func(context.Context, ConnectorEnd))
 	// Sampled writes a row where the health of that connector changed.
 	Sampled(context.Context, ConnectorSample)
+}
+
+// CodexLog writes the row of the operations log about a check of the chosen Codex
+// that nobody asked for. It answers no error: a row that cannot be written changes
+// nothing else.
+type CodexLog interface {
+	// Refused writes the schema proof that refused, after a check that took so long.
+	Refused(ctx context.Context, refusal settings.SchemaRefusal, took time.Duration)
 }

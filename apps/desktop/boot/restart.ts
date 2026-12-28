@@ -7,18 +7,13 @@ import type { DesktopGoCore } from "../core/host";
 import { launchSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
-import { endCodexRecheck } from "../host/recheck";
 import type { Sequence } from "../host/sequence";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
 import { noticeInterrupted, settingsPorts, startEngine } from "./owners";
 import { resumeConnector } from "./quit";
-import {
-  recheckCodex,
-  recoverEngineContext,
-  recoverEngineRecords,
-} from "./recover";
+import { recoverEngineContext, recoverEngineRecords } from "./recover";
 import type { Admission, DesktopSteps } from "./steps";
 
 // What each step of a restart is over the owners of this run; their order and
@@ -84,8 +79,6 @@ export function composeRestart(
         ran = old.connection.ran ?? ran;
         restarts = countedRestarts(old.connection.seen, restarts);
         old.withdrawBrowser();
-        // Its result was for the lost engine, and the restart waits for it.
-        endCodexRecheck(cells.work.hostCheckClients);
       },
       pending: () =>
         desktopAdmission.working() || done.taskMutations.inFlight(),
@@ -119,7 +112,6 @@ export function composeRestart(
           restarts,
           cancelled: () => desktopAdmission.quitInProgress,
         });
-        recheckCodex(base, done);
         void done.installedUpdates.engineReplaced();
       },
     },

@@ -16,7 +16,6 @@ export function collectFromContext(
       installedUpdates: context.installedUpdates,
       coreCloseReserveMs: 0,
       stagingCleanups: createCleanups(),
-      hostCheckClients: context.hostCheckClients,
       told: async () => true,
       toldQuitBudgetMs: 2_000,
       desktopGoCore: () => context.desktopGoCore,

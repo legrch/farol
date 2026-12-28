@@ -24,16 +24,17 @@ func (m *machine) ownerStops(at wire.TaskHandoffMutation, dispatch, operation st
 	return ok[wire.TaskHandoffStopped](m.engine.line, "task.owner.stop", "TaskHandoffStopped", stopping(at, dispatch), operation)
 }
 
-// A launch without the rights publishes no proof. The desktop's own check still
+// A launch without the rights publishes no proof. The engine's own check still
 // lets its owner stop what an earlier launch left running.
 func TestTheOwnerStopsATaskOfAnEarlierLaunchOnceCodexIsChecked(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
 	m.rights = ""
+	let := m.answers()
 	m.restart("killed")
 	m.owned(made, "create-1", "running", false)
-	m.proves()
+	m.proves(let)
 	m.owned(made, "create-1", "running", true)
 	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Requested || stopped.Receipt.State != "known" {
 		t.Fatalf("stop %+v", stopped)

@@ -222,19 +222,6 @@ describe("DesktopAdmission", () => {
     },
   );
 
-  it("tells Go of the end of work that yields before an update asks", async () => {
-    const { admission, leave } = fixture();
-    const work = admission.reserveAdmitted("codex-host-task", null, true);
-    await admission.settled();
-    expect(leave).toHaveBeenCalledOnce();
-    // It still runs here, and none of its kind begins beside it.
-    expect(admission.occupied("codex-host-task")).toBe(true);
-    work.release();
-    await admission.settled();
-    expect(leave).toHaveBeenCalledOnce();
-    expect(admission.occupied("codex-host-task")).toBe(false);
-  });
-
   it("counts overlapping configuration requests through rejection", async () => {
     const { admission } = fixture();
     let finish!: () => void;

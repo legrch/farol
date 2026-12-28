@@ -44,9 +44,8 @@ message SettingsDocumentPublish {
   optional bool withheld = 1;
   // The owner's changes that engine gave no answer to, or withheld.
   repeated SettingsDocumentChange unanswered = 2;
-  // A check of the chosen Codex that the owner did not ask for. With it nothing is
-  // published.
-  optional string measured = 3;
+  // A check of the chosen Codex that the desktop made: the engine makes it.
+  reserved 3;
 }
 
 message SettingsDocumentNext {
@@ -73,12 +72,6 @@ message AuthorityPublication {
   string publish_operation_id = 6;
 }
 
-// The Codex to be checked again.
-message SettingsUnproven {
-  string executable_path = 1;
-  string executable_sha256 = 2;
-}
-
 // The settings document as its owner shows it.
 message SettingsState {
   string sequence = 1;
@@ -89,5 +82,6 @@ message SettingsState {
   optional bool withheld = 5;
   string served = 6;
   AuthorityPublication publication = 7;
-  SettingsUnproven unproven = 8;
+  // The Codex that the desktop was to check.
+  reserved 8;
 }

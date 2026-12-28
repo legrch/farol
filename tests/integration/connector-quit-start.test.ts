@@ -42,7 +42,6 @@ function fixture(startupAdmission = false) {
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
       desktopGoCore: core,
       installedUpdates: { close: async () => {} },
-      hostCheckClients: [],
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
       stopRuntime() {},

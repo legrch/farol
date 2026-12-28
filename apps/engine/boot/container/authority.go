@@ -176,9 +176,9 @@ func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
 }
 
-// codexCheck checks a Codex that the desktop names, in folders of its own below
-// the folder of the state directory that the desktop's own check used, so that
-// what that one left is swept too.
+// codexCheck checks a Codex, one that the desktop names or the chosen one, in
+// folders of its own below the folder of the state directory that the desktop's own
+// check used, so that what that one left is swept too.
 func codexCheck(directory string) *probesvc.Service {
 	return probesvc.New(probesvc.Dependencies{Probe: probe.New(filepath.Join(directory, "codex-host-probe"))})
 }

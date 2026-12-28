@@ -13,6 +13,7 @@ import (
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
@@ -29,6 +30,7 @@ import (
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
+	probepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
@@ -36,6 +38,7 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -112,6 +115,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
+		Codex: probepeer.Codex{Task: probect.New(r.codexCheck)}, Refusals: auditsvc.NewCodex(r.log, time.Now),
 		BuildID: r.buildID, Work: hostsvc.Desktop{Owner: r.desktopFacts}.Work,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
@@ -130,8 +134,8 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	return r.startCustody(area, directory)
 }
 
-// measures lets what the desktop measures of its Codex travel beside the saved
-// facts where the launch may control tasks. One that may not still asks for it while
+// measures lets what is measured of the chosen Codex travel beside the saved facts
+// where the launch may control tasks. One that may not still has it checked while
 // unfinished says that the owner may have to stop a task an earlier one made.
 func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
 	_ = lifetime.Owned(r.settings, func(s *settingssvc.Service) error {
@@ -297,17 +301,18 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	return nil
 }
 
-// stopRestores ends what the writer publishes by itself, before the publication is
-// closed: a Restore that met it closed would lose the writer.
-func stopRestores(s *settingssvc.Service) error {
-	_, err := s.StopRestores(context.Background(), settingssvc.StopRestoresCommand{})
+// stopOwnWork ends what the writer does by itself, before the publication is closed:
+// a Restore that met it closed would lose the writer, and a check of the chosen
+// Codex amends it.
+func stopOwnWork(s *settingssvc.Service) error {
+	_, err := s.StopOwnWork(context.Background(), settingssvc.StopOwnWorkCommand{})
 	return err
 }
 
-// retireSettings ends the restoring and the waiting of the desktop for the next
-// state, for a runtime that retires or closes.
+// retireSettings ends the writer's own work and the waiting of the desktop for the
+// next state, for a runtime that retires or closes.
 func retireSettings(s *settingssvc.Service) error {
-	if err := stopRestores(s); err != nil {
+	if err := stopOwnWork(s); err != nil {
 		return err
 	}
 	_, err := s.Quiesce(context.Background(), settingssvc.QuiesceCommand{})

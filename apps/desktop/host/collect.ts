@@ -13,8 +13,6 @@ import type { Cleanups } from "./cleanups";
 // closers they feed. Nothing here awaits: the closers are returned for the drain
 // to run concurrently.
 
-type Closeable = Readonly<{ close: () => Promise<void> }>;
-
 export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
@@ -23,7 +21,6 @@ export type CollectPorts = Readonly<{
   coreCloseReserveMs: number;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
-  hostCheckClients: Iterable<Closeable>;
   /** Whether Go was told of this Quit and admits nothing new. */
   told: () => Promise<boolean>;
   toldQuitBudgetMs: number;
@@ -88,9 +85,6 @@ export function quitCollect(
         await ports.stagingCleanups.settled();
       },
     });
-    for (const client of ports.hostCheckClients) {
-      closers.push({ name: "host-check", close: () => client.close() });
-    }
     const core = ports.desktopGoCore();
     // A start under way, or one the launch may still begin, is given its own
     // budget, so that the core has time to close behind it.
