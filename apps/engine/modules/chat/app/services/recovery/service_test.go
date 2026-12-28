@@ -43,25 +43,47 @@ var (
 	publication  = handoff.Publication{HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
 )
 
-// input is an ordinary interrupted selection: the planner port selects its
-// plan, so the fakes need no canonical handoff head.
+// The interrupted selection pins these digests; the observed head and lifecycle
+// below answer it, so the real rule selects the plan.
+var (
+	headDigest      = [32]byte{3}
+	lifecycleDigest = [32]byte{4}
+)
+
+func chatIdentity() domainjournal.Root {
+	return domainjournal.Root{Device: 1, Inode: 4, OwnerUID: 501}
+}
+
+func originalBinding() handoff.Binding {
+	return handoff.Binding{ProfileID: "p1", BackendGeneration: "original", BuildID: "old-build", HostLifetimeID: "original-host", ChildLaunchID: "original-child", ParentRoot: domainjournal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatIdentity()}
+}
+
+func retirement() domainjournal.RetirementWrite {
+	return domainjournal.RetirementWrite{Scope: domainjournal.Scope{ProfileID: "p1", BackendGeneration: "original"}, Root: chatIdentity(), Revision: 1, Turns: []domainjournal.RetirementTurn{}}
+}
+
+// input is an ordinary interrupted selection.
 func input() recovery.EmptyRecoveryInput {
 	return recovery.EmptyRecoveryInput{
 		Profile:     recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2},
 		OwnerID:     "owner",
 		ComputerID:  "computer",
-		Interrupted: &recovery.InterruptedRecovery{OriginalHandoffID: "original"},
+		Interrupted: &recovery.InterruptedRecovery{OriginalHandoffID: "original-handoff", ExpectedACKDigest: headDigest},
 		Selection: recovery.EmptyRecoverySelection{
-			OperationID: "0123abcd-4567-89ab-cdef-0123456789ab",
-			BuildID:     "build",
-			Current:     handoff.Binding{ProfileID: "p1", ParentRoot: domainjournal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: domainjournal.Root{Device: 1, Inode: 4, OwnerUID: 501}},
-			Next:        domainjournal.Scope{ProfileID: "p1", BackendGeneration: "next"},
+			OperationID:     "0123abcd-4567-89ab-cdef-0123456789ab",
+			BuildID:         "build",
+			Current:         originalBinding(),
+			HeadDigest:      headDigest,
+			LifecycleDigest: lifecycleDigest,
+			Next:            domainjournal.Scope{ProfileID: "p1", BackendGeneration: "next"},
+			HostLifetimeID:  "fresh-host",
+			ChildLaunchID:   "fresh-child",
 		},
 	}
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Interrupted: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build"})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build"})
 }
 
 // Profiles and the qualified profile.
@@ -106,7 +128,9 @@ type claim struct {
 func (c claim) Verify() error { return c.h.record(c.name + " verify") }
 func (c claim) Close() error  { return c.h.record(c.name + " close") }
 func (c claim) handoff() (repo.RecoveryHandoffObservation, error) {
-	return repo.RecoveryHandoffObservation{Head: &handoff.Head{}, Steps: 2}, nil
+	p := handoff.Publication{Binding: originalBinding(), HandoffID: "original-handoff", ReceiptDigest: lifecycleDigest}
+	r := handoff.Record{Version: 1, Stage: handoff.Acknowledged, Origin: handoff.LiveOwner, Publication: p, Receipt: domainjournal.RetirementReceipt{Write: retirement(), PublicationDigest: lifecycleDigest}, ACK: &handoff.ACK{Publication: p}}
+	return repo.RecoveryHandoffObservation{Head: &handoff.Head{Record: &r, Digest: headDigest, EmptyRetirementChain: true}, Steps: 2}, nil
 }
 
 type handoffClaim struct{ claim }
@@ -116,13 +140,14 @@ func (c handoffClaim) Observation() (repo.RecoveryHandoffObservation, error) { r
 type lifecycleClaim struct{ claim }
 
 func (c lifecycleClaim) Observation() (repo.RecoveryLifecycleObservation, error) {
-	return repo.RecoveryLifecycleObservation{}, nil
+	w := retirement()
+	return repo.RecoveryLifecycleObservation{Scope: w.Scope, Root: w.Root, SnapshotDigest: lifecycleDigest, Incarnations: []string{w.Scope.BackendGeneration}, Retirement: &w}, nil
 }
 
 type resultsClaim struct{ claim }
 
 func (c resultsClaim) Observation() (repo.RecoveryResultsObservation, error) {
-	return repo.RecoveryResultsObservation{}, c.h.fail["results observation"]
+	return repo.RecoveryResultsObservation{Root: chatIdentity(), StorageRoot: domainjournal.Root{Device: 1, Inode: 7, OwnerUID: 501}}, c.h.fail["results observation"]
 }
 
 type acknowledgedClaim struct{ claim }
@@ -236,11 +261,8 @@ func (o owner) Acknowledge(context.Context, handoff.ACK) ([32]byte, error) {
 	return [32]byte{9}, o.h.record("acknowledge")
 }
 
-// Planner and record rules.
-func (h *harness) Select(recovery.InterruptedRetirementSelection, recovery.InterruptedRetirementObservation, capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
-	return &recovery.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
-}
-func (h *harness) Validate(handoff.Record) error { return nil }
+// Record rules; the interrupted selection asks them once, at its planning step.
+func (h *harness) Validate(handoff.Record) error { return h.record("plan") }
 
 // Computer peer: each inspection holds its claim across visit.
 func (h *harness) InspectAccess(_ context.Context, _ string, _ recovery.ComputerAccessBinding, _ [32]byte, visit func(recovery.ComputerAccessInspection) error) error {
@@ -315,7 +337,7 @@ func TestInspectHoldsEveryClaimAcrossTwoRechecksThroughThePeer(t *testing.T) {
 	}
 	requireEvents(t, h, join(claimsOpen, recheck(), sequence("visit"), recheck(), claimsClose))
 	v := seen[0]
-	if v.Computer != computerRoot || v.Chat != chatRoot || v.Task != taskRoot || v.HandoffSteps != 2 || v.Plan.ArchiveName != "chat-retired-x" || v.InterruptedRetained == nil {
+	if v.Computer != computerRoot || v.Chat != chatRoot || v.Task != taskRoot || v.HandoffSteps != 2 || v.Plan.ArchiveName != "chat-retired-"+input().Selection.OperationID || v.InterruptedRetained == nil {
 		t.Fatalf("observation = %+v", v)
 	}
 }

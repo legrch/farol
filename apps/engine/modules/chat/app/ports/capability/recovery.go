@@ -16,11 +16,6 @@ type RecoveryRetirement interface {
 	Retire(ctx context.Context, scope journal.Scope, gate owner.Gate, journal repo.Journal) (repo.CleanRetirement, error)
 }
 
-// InterruptedRecoveryPlanner selects the plan of an interrupted retirement.
-type InterruptedRecoveryPlanner interface {
-	Select(domainrecovery.InterruptedRetirementSelection, domainrecovery.InterruptedRetirementObservation, EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error)
-}
-
 // EmptyRecoveryPlanner selects the plan of a consumed empty Chat.
 type EmptyRecoveryPlanner interface {
 	Select(domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error)

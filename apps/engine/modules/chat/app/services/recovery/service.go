@@ -15,15 +15,14 @@ import (
 
 // Dependencies are the Chat-owned ports of the closed-profile empty recovery.
 type Dependencies struct {
-	Profiles    client.RecoveryProfiles
-	Namespaces  client.RecoveryNamespaces
-	Journals    repo.RecoveryJournals
-	Archive     store.RecoveryArchive
-	Stores      repo.RecoveryStores
-	Retirement  capability.RecoveryRetirement
-	Handoffs    capability.RecoveryHandoffs
-	Interrupted capability.InterruptedRecoveryPlanner
-	Records     capability.EmptyRecoveryRecordValidator
+	Profiles   client.RecoveryProfiles
+	Namespaces client.RecoveryNamespaces
+	Journals   repo.RecoveryJournals
+	Archive    store.RecoveryArchive
+	Stores     repo.RecoveryStores
+	Retirement capability.RecoveryRetirement
+	Handoffs   capability.RecoveryHandoffs
+	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
@@ -145,7 +144,7 @@ func (s *Service) withClaims(ctx context.Context, in recovery.EmptyRecoveryInput
 			if in.Interrupted == nil {
 				plan, err = recovery.SelectEmpty(in.Selection, observation, s.deps.Records)
 			} else {
-				plan, err = s.deps.Interrupted.Select(recovery.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, recovery.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, s.deps.Records)
+				plan, err = selectInterrupted(recovery.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, recovery.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, s.deps.Records)
 			}
 			if err != nil {
 				return err
