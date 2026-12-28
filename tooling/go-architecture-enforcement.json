@@ -1138,28 +1138,8 @@
     },
     {
       "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/evidence/audit.go",
-      "detail": "Log.Retained answers audit.Read: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/evidence/settings.go",
-      "detail": "Settings.Shown answers document.Object: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/workspace/route.go",
       "detail": "Slot answers execution.Route: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/ingress.go",
-      "detail": "Failure answers profile.Failure: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/task/inbound/rpc/delegation/ingress.go",
-      "detail": "Ingress.Scope answers task.CurrentBinding: an adapter gives out only its own responses"
     },
     {
       "code": "GO_INBOUND_VALUE",
