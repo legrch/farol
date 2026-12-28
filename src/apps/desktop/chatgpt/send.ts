@@ -35,6 +35,10 @@ export async function sendTurn(
   while (monotonicNow() < submitDeadline) {
     if (observer.connectionCheck && attempted) break;
     attempted = true;
+    // A Cancel may have ended the turn while the page was prepared, or in the
+    // pause before another try. The intent spends the owner's permit, so an
+    // ended turn never asks for it.
+    turn.throwIfCancelled();
     // The dispatch-intent record is written first (it is a disk write, and
     // anything may happen to the page while it lands), so that the identity
     // check is the last thing before the click script leaves this process:

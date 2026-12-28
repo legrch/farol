@@ -232,7 +232,7 @@ describe("the order of one turn", () => {
   });
 
   it("keeps every exception of the explicit connection check", async () => {
-    // A page that is running something, and signed out by the second read.
+    // A page that is running something, and moves before the Send.
     const h = pageRoute({ activity: () => ({ running: true }) });
     const result = await h.route.runReadonlyTask(
       "ping",
@@ -259,6 +259,24 @@ describe("the order of one turn", () => {
       ...["readiness", "profile", "readiness"],
       ...["bind", "prepare", "intent", "verify", "send"],
     ]);
+  });
+
+  it("still refuses a connection check whose page signed out while it was prepared", async () => {
+    const h = pageRoute({
+      readiness: (n) => ({ composerVisible: n === 1, signInVisible: n > 1 }),
+    });
+    const result = await h.route.runReadonlyTask(
+      "ping",
+      [],
+      { connectionCheck: true, readConnectorReceipt: async () => true },
+      "temporary-instant",
+      APP,
+    );
+    expect(result).toMatchObject({
+      state: "not_authenticated",
+      code: "CHATGPT_SIGN_IN_REQUIRED",
+    });
+    expect(h.trace).toEqual(["readiness", "profile", "readiness"]);
   });
 
   it("lets a connection check press Send once, even where nothing was clicked", async () => {
@@ -325,7 +343,8 @@ describe("the stretch before the Send script leaves", () => {
     });
     // The page's readiness is only read, and the profile stubbed here fences
     // its own steps: neither is an effect of this turn.
-    const steps = ["activity", "bind", "prepare", "verify", "send"];
+    // The intent spends the owner's permit, so it counts as an effect.
+    const steps = ["activity", "bind", "prepare", "intent", "verify", "send"];
     const reached = new Set<number>();
     let after = 0;
     for (let at = 0; at < 200 && after < 5; at += 1) {
@@ -335,7 +354,7 @@ describe("the stretch before the Send script leaves", () => {
         profile === "ordinary" ? [attachment] : [],
         {
           ...extra,
-          onDispatchIntent: async () => undefined,
+          onDispatchIntent: async () => void h.trace.push("intent"),
           readConnectorReceipt: async () => false,
         },
         profile,
@@ -375,6 +394,90 @@ describe("the stretch before the Send script leaves", () => {
     expect(after).toBe(5);
     expect(reached.size).toBeGreaterThanOrEqual(4);
   });
+
+  it("asks for no second permit once a Cancel came in the pause between two tries", async () => {
+    const h = pageRoute({ send: () => ({ activated: false }) });
+    let intents = 0;
+    const settled = h.route.runReadonlyTask("hello", [], {
+      onDispatchIntent: () => void (intents += 1),
+    });
+    await vi.waitFor(() => {
+      expect([h.sends(), h.dispatched()]).toEqual([1, false]);
+    });
+    expect(await h.route.cancelActiveTask()).toBe("cancelled");
+    await expect(settled).resolves.toMatchObject({
+      state: "failed_before_submit",
+      code: "CHATGPT_TASK_CANCELLED",
+    });
+    expect(intents).toBe(1);
+  });
+
+  // The page is found signed out in the very ticks a Cancel lands in.
+  it("reports the Cancel of a turn that also found the page signed out", async () => {
+    let cancelled = 0;
+    for (let at = 0; at < 60; at += 1) {
+      const h = pageRoute({
+        readiness: () => ({ composerVisible: false, signInVisible: true }),
+      });
+      const settled = h.route.runReadonlyTask("hello");
+      for (let tick = 0; tick < at; tick += 1) await Promise.resolve();
+      const running = h.dispatched() !== undefined;
+      const cancel = h.route.cancelActiveTask();
+      const result = await settled;
+      if (!running) {
+        expect(result.state, `microtask ${at}`).toBe("not_authenticated");
+        await cancel;
+        continue;
+      }
+      cancelled += 1;
+      expect(await cancel, `microtask ${at}`).toBe("cancelled");
+      expect(result, `microtask ${at}`).toMatchObject({
+        state: "failed_before_submit",
+        code: "CHATGPT_TASK_CANCELLED",
+      });
+    }
+    expect(cancelled).toBeGreaterThan(3);
+    expect(cancelled).toBeLessThan(60);
+  });
+
+  // The owner's answer may come after the turn it is about has ended.
+  it.each([
+    ["unsent", false],
+    ["sent", true],
+  ])(
+    "touches the page for a held Cancel only of a turn that was sent: %s",
+    async (_name, send) => {
+      const h = pageRoute();
+      let release: () => void = () => undefined;
+      let epoch = 0;
+      const settled = h.route.runReadonlyTask("hello", [], {
+        beforeSend: () => {
+          epoch = h.route.pageTurnEpoch();
+          release = h.route.holdSend(epoch);
+          return send;
+        },
+      });
+      await expect(settled).resolves.toMatchObject({
+        state: send ? "completed" : "failed_before_submit",
+      });
+      const bind = vi.fn(async (script: string) =>
+        script.includes("activated")
+          ? { activated: false }
+          : { path: "/", bound: true },
+      );
+      Reflect.get(h.route, "routeWindow").webContents.executeJavaScript = bind;
+      const cancelled = await h.route.cancelActiveTask(epoch);
+      release();
+      // A Stop the page shows now belongs to an older generation, unless the
+      // turn was sent.
+      expect(bind.mock.calls.length > 0).toBe(send);
+      if (!send) expect(cancelled).toBe("cancelled");
+      // Without the hold a Cancel is for the page as it is.
+      bind.mockClear();
+      await h.route.cancelActiveTask(epoch);
+      expect(bind).toHaveBeenCalled();
+    },
+  );
 
   // The same for a Cancel that still has to ask its owner: it only holds.
   it("holds the Send for a hold taken at any microtask before it leaves", async () => {

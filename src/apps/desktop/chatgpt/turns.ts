@@ -59,11 +59,16 @@ export class RouteTurns {
   // unchanged. "No turn" is not a value.
   private turnEpoch = 0;
   private taskObservationGeneration = 0;
-  // The Sends held back (see `hold`): each release, with its epoch and whether
-  // the page still is the one shown when it was taken.
+  // The Sends held back (see `hold`): each release, with its epoch, the turn in
+  // flight when it was taken, and whether the page still is the one shown then.
   private readonly heldSends = new Map<
     Promise<void>,
-    Readonly<{ epoch: number; open: () => void; samePage: () => boolean }>
+    Readonly<{
+      epoch: number;
+      turn: ActiveTurn | null;
+      open: () => void;
+      samePage: () => boolean;
+    }>
   >();
   private readonly route: TurnRoute;
   private readonly cancelTask: ReturnType<typeof createTaskCanceller>;
@@ -88,9 +93,17 @@ export class RouteTurns {
     const local = { cancelled: false };
     const result = await runTurn(this.route, { ...call, local });
     // A turn a local Cancel ended before it was sent reports the cancellation,
-    // whichever step noticed it and however that step classifies its failure.
-    return local.cancelled && result.state === "failed_before_submit"
-      ? { ...result, code: "CHATGPT_TASK_CANCELLED" }
+    // whichever step noticed it and however that step classifies its failure. A
+    // page that is not signed in is such a failure: nothing was sent from it.
+    const unsent =
+      result.state === "failed_before_submit" ||
+      result.state === "not_authenticated";
+    return local.cancelled && unsent
+      ? {
+          ...result,
+          state: "failed_before_submit",
+          code: "CHATGPT_TASK_CANCELLED",
+        }
       : result;
   }
 
@@ -107,7 +120,8 @@ export class RouteTurns {
     let open: () => void = () => undefined;
     const released = new Promise<void>((resolve) => (open = resolve));
     const samePage = this.ports.captureTarget() ?? (() => false);
-    this.heldSends.set(released, { epoch, open, samePage });
+    const turn = this.activeTurn;
+    this.heldSends.set(released, { epoch, turn, open, samePage });
     return () => {
       this.heldSends.delete(released);
       open();
@@ -179,6 +193,15 @@ export class RouteTurns {
     }
   }
 
+  // The turn a waiting Cancel was asked for, although it has ended since. One
+  // that ended unsent stays unsent for that Cancel: the Stop the page may show
+  // is an older generation's, and the page is not touched.
+  private heldTurn(): ActiveTurn | null {
+    for (const { epoch, turn } of this.heldSends.values())
+      if (epoch === this.turnEpoch && turn !== null) return turn;
+    return null;
+  }
+
   private createCanceller() {
     const { live, activity } = this.ports;
     return createTaskCanceller<WebContents, ChatGptRouteSurface>({
@@ -209,7 +232,10 @@ export class RouteTurns {
         [...this.heldSends.values()].some(
           ({ epoch, samePage }) => epoch === this.turnEpoch && !samePage(),
         ),
-      turn: () => (this.activeTurn === null ? null : { ...this.activeTurn }),
+      turn: () => {
+        const turn = this.activeTurn ?? this.heldTurn();
+        return turn === null ? null : { ...turn };
+      },
       now: () => Date.now(),
       newToken: () => randomUUID(),
       after: (callback, ms) => {

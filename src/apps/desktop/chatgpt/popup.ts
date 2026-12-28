@@ -13,7 +13,8 @@ export type Popups = Readonly<{
   // Destroys every popup that still lives; the books keep it until `forget`.
   destroy: () => void;
   forget: () => void;
-  // Popups whose gate is installed in the document they show.
+  // Popups whose gate is installed in the document they show. Only tests read
+  // it from outside: the route has no use for it.
   gated: ReadonlySet<BrowserWindow>;
 }>;
 
