@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -142,7 +143,7 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)
 	for side, methods := range map[string]func(opened) map[string]envelope.Method{
 		"host":   func(l opened) map[string]envelope.Method { return l.Host() },
-		"socket": func(l opened) map[string]envelope.Method { return l.Socket(envelope.Method{}) },
+		"socket": func(l opened) map[string]envelope.Method { return l.Socket(nil) },
 	} {
 		t.Run(side, func(t *testing.T) {
 			store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
@@ -234,10 +235,10 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
 			log := openedWith(t, composed(store))
 			var asked atomic.Int32
-			granting := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			granting := func(context.Context, workspacect.ReadRequest) string {
 				asked.Add(1)
-				return &envelope.Outcome{Status: "ok", Data: []byte(`{"request":{},"diagnosticBinding":"` + strings.Repeat("a", 64) + `"}`)}, nil
-			}}
+				return strings.Repeat("a", 64)
+			}
 			call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

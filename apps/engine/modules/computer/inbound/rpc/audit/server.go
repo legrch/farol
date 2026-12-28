@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -49,7 +50,7 @@ func (s *Server) Register(server *connect.Server) {
 // path authority over one read, under which a lookup runs; without it nothing is
 // found. They run beside each other: the log orders them itself, and none waits
 // behind other work.
-func Methods(opened map[string]rpc.Method, authorize envelope.Method) map[string]envelope.Method {
+func Methods(opened map[string]rpc.Method, authorize func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"operation.log.append":      outliving(appending.Read(refusal)),
 		"operation.log.labels":      outliving(labelling.Read(refusal)),

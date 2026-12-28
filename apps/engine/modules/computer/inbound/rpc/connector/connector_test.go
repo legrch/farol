@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -56,8 +57,8 @@ func connectorDependencies(t *testing.T) Dependencies {
 			return wire.ComputerConnectorBinding{RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 		},
 		IDs: idsDouble{}, Codec: codecDouble{}, AuditCodec: auditCodecDouble{}, Digests: digestDouble{},
-		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method) {
-			return map[string]envelope.Method{}, envelope.Method{}
+		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
+			return map[string]envelope.Method{}, nil
 		},
 		Verifies: func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error) {
 			return nil, nil
@@ -180,9 +181,11 @@ type carriedLog struct {
 func (*carriedLog) Host() map[string]envelope.Method {
 	return map[string]envelope.Method{"operation.log.flush": {}}
 }
-func (*carriedLog) Socket(envelope.Method) map[string]envelope.Method { return nil }
-func (l *carriedLog) Close()                                          { l.closed++ }
-func (l *carriedLog) Stopped(confirmed bool)                          { l.stopped = append(l.stopped, confirmed) }
+func (*carriedLog) Socket(func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
+	return nil
+}
+func (l *carriedLog) Close()                 { l.closed++ }
+func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, confirmed) }
 
 func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	d := connectorDependencies(t)

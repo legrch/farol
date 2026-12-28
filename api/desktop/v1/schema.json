@@ -802,17 +802,6 @@
         }
       }
     },
-    "ComputerReadDiagnosticAuthorizationResponse": {
-      "type": "object",
-      "fields": {
-        "request": { "type": "ComputerReadRequest" },
-        "diagnosticBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64
-        }
-      }
-    },
     "ComputerCatalogueRequest": {
       "type": "object",
       "fields": {
